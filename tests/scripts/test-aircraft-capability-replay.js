@@ -3,8 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
-const { listProfiles, loadProfile } = require(runtime('aircraft/aircraft-profile-loader.js'));
-const { buildAircraftControlCapabilities } = require(runtime('aircraft/aircraft-control-service.js'));
+const { listProfiles, loadProfile } = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
+const { buildAircraftControlCapabilities } = require(runtime('aircraft/control/aircraft-control-service.js'));
 const { createProviderBroadcastRelay } = require(runtime('core/simbridge-core.js'));
 const { createSimbridgeRuntimeState, rememberReplayMessage, getReplayMessages } = require(runtime('core/simbridge-runtime-state.js'));
 const { projectSerializedServerMessageForClient } = require(runtime('core/server-message-projection.js'));

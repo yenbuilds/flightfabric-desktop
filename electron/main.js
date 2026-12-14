@@ -15,7 +15,7 @@ const net = require('net');
 const os = require('os');
 const { createSettingsStore, createDesktopWindowStateStore } = require('./settings-store');
 const { restoreMainWindowState } = require('./main-window-bounds');
-const { trackMainWindowState, showMainWindow, setAutotaxiBackgroundActivity } = require('./main-window-state');
+const { trackMainWindowState, showMainWindow, setTaxiBackgroundActivity } = require('./main-window-state');
 const { createDesktopMenuTemplate } = require('./desktop-menu');
 const { detectMsfsInstalls } = require('./msfs-detect');
 const { createPmdgSdkSetup } = require('./pmdg-sdk-setup');
@@ -51,8 +51,8 @@ const {
   shouldOfferWindowsPortFallback,
 } = require('./backend-lifecycle');
 
-const APP_PRODUCT_NAME = 'FlightFabric';
-const APP_ID = 'com.flightfabric.app';
+const desktopPackage = require('./package.json');
+const { productName: APP_PRODUCT_NAME, appId: APP_ID } = desktopPackage.desktopIdentity || desktopPackage.build;
 const APP_USER_MODEL_ID = app.isPackaged ? APP_ID : `${APP_ID}.dev`;
 const OPENSTREETMAP_TILE_REQUEST_PATTERN = 'https://tile.openstreetmap.org/*';
 const OPENSTREETMAP_CONTACT_URL = 'https://github.com/yenbuilds/flight-fabric';
@@ -65,6 +65,11 @@ const BACKEND_FORCE_EXIT_VERIFY_TIMEOUT_MS = 3000;
 const BACKEND_EXIT_POLL_INTERVAL_MS = 150;
 const BACKEND_STARTUP_TIMEOUT_MS = 30000;
 const BACKEND_OUTPUT_BUFFER_MAX_LENGTH = 64 * 1024;
+// An unexpected stop shows the backend's error output from its final minute
+// on the System page, held in memory only and never written to disk.
+const BACKEND_EXIT_ERROR_WINDOW_MS = 60000;
+const BACKEND_EXIT_ERROR_LINE_LIMIT = 20;
+const BACKEND_EXIT_ERROR_LINE_MAX_CHARS = 300;
 const FRONTEND_CLOSE_TIMEOUT_MS = 2000;
 const SHUTDOWN_RESOURCE_TIMEOUT_MS = 2500;
 const PROCESS_GUARDIAN_READY_MARKER = '[FF_PROCESS_GUARDIAN_READY]';
@@ -85,10 +90,10 @@ function buildEmergencyFallbackDocument() {
         <html>
           <head>
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'sha256-${scriptHash}'; script-src-attr 'none'; style-src 'unsafe-inline'">
-            <title>FlightFabric</title>
+            <title>${APP_PRODUCT_NAME}</title>
           </head>
           <body style="font-family: sans-serif; padding: 20px; background: #1a1a2e; color: #fff;">
-            <h1>FlightFabric</h1>
+            <h1>${APP_PRODUCT_NAME}</h1>
             <p>Experimental release. Use with care.</p>
             <p>Backend status: <span id="status">Starting...</span></p>
             <pre id="log" style="background: #0f0f1a; padding: 10px; max-height: 400px; overflow: auto;"></pre>
@@ -296,8 +301,8 @@ function loadFlightLogsDir() {
 }
 
 const {
+  DOCUMENTS_APP_DIR_NAME,
   getAppDataRoot,
-  getCabinAnnouncementAudioDir,
   getSettingsDir,
   getSettingsFilePath,
 } = loadStoragePaths();
@@ -305,7 +310,6 @@ const { resolveFlightLogsDir } = loadFlightLogsDir();
 const ELECTRON_USER_DATA_DIR = path.join(getAppDataRoot(), 'Electron');
 fs.mkdirSync(ELECTRON_USER_DATA_DIR, { recursive: true });
 app.setPath('userData', ELECTRON_USER_DATA_DIR);
-const CABIN_ANNOUNCEMENTS_DIR = getCabinAnnouncementAudioDir();
 
 // Determine if we're in development or packaged
 const isDev = !app.isPackaged;
@@ -371,8 +375,19 @@ function enforceLogSize() {
 }
 
 // Debug logging helper - writes to console, optionally to file
+function formatDebugArg(value) {
+  if (typeof value === 'string') return value;
+  if (value instanceof Error) return value.message;
+  try {
+    // Objects such as Kokoro's timing metrics printed as [object Object] with join().
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
+
 function debugLog(...args) {
-  const rawMsg = args.join(' ');
+  const rawMsg = args.map(formatDebugArg).join(' ');
   const msg = `[${new Date().toISOString()}] ${redactPaths(rawMsg)}`;
   console.log(msg);
   
@@ -596,6 +611,8 @@ let updateFinalQuit = false;
 // Backend state for IPC
 let backendStatus = 'stopped';
 let lastBackendOutput = [];
+// The most recent stop that nobody asked for, until the next backend launch.
+let lastUnexpectedBackendExit = null;
 
 // Frontend HTTP server state for IPC
 let frontendServerStatus = 'stopped';
@@ -642,9 +659,6 @@ const MIME_TYPES = {
   '.js': 'text/javascript',
   '.mjs': 'text/javascript',
   '.json': 'application/json',
-  '.mp3': 'audio/mpeg',
-  '.ogg': 'audio/ogg',
-  '.wav': 'audio/wav',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -826,25 +840,6 @@ function startFrontendServer() {
       // Handle root requests
       if (pathname === '/') {
         pathname = '/frontend/index.html';
-      }
-
-      if (pathname.startsWith('/user-assets/cabin/')) {
-        const cabinRoot = path.resolve(CABIN_ANNOUNCEMENTS_DIR);
-        const relativePath = pathname.slice('/user-assets/cabin/'.length);
-        const filePath = resolveSafeStaticPath(cabinRoot, relativePath);
-        if (!filePath) {
-          res.writeHead(403);
-          res.end('Forbidden');
-          return;
-        }
-
-        const ext = path.extname(filePath).toLowerCase();
-        const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-
-        streamStaticFile(req, res, filePath, contentType, {
-          notFoundMessage: `File not found: ${pathname}`,
-        });
-        return;
       }
 
       // Resolve requested path within the bundled frontend, falling back to source assets
@@ -1389,7 +1384,7 @@ async function promptToUseAvailableBackendPorts(blockedPorts, replacementPorts) 
     type: 'question',
     title: 'Backend Ports Unavailable',
     message: 'Windows will not allow FlightFabric to use the configured backend ports.',
-    detail: `No process is listening on ${blockedPortText}. Windows may have reserved these ports for virtual networking. FlightFabric can use WebSocket ${replacementPorts.wsPort} and HTTP ${replacementPorts.httpPort} instead. This choice will be saved.`,
+    detail: `No process is listening on ${blockedPortText}. Windows has reserved these ports. FlightFabric can use WebSocket ${replacementPorts.wsPort} and HTTP ${replacementPorts.httpPort} instead. This choice will be saved.`,
     buttons: ['Use Available Ports', 'Cancel Startup and Quit'],
     defaultId: 1,
     cancelId: 1,
@@ -1688,7 +1683,7 @@ async function runStartupHealthChecks() {
       dialog.showMessageBox({
         type: 'warning',
         title: 'FlightFabric Startup Checks',
-        message: 'Some startup checks failed. The app may not work correctly.',
+        message: 'Some startup checks failed, so parts of FlightFabric won\'t work.',
         detail: criticalFailures.join('\n'),
         buttons: ['Continue'],
         defaultId: 0,
@@ -1738,6 +1733,41 @@ function appendBackendOutput(type, text) {
   lastBackendOutput.push({ type, text: line, ts: Date.now() });
   if (lastBackendOutput.length > 100) lastBackendOutput.shift();
   sendToRenderer('backend-log', { type, text: line });
+}
+
+function escapeRegExp(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Error lines often carry install or data paths under the Windows profile
+// folder. Show that folder as ~ so a shared screenshot omits the user name.
+function maskHomeFolder(text) {
+  let home = '';
+  try {
+    home = os.homedir();
+  } catch {
+    return text;
+  }
+  if (!home) return text;
+  const forms = new Set([home, home.replace(/\\/g, '/'), home.replace(/\\/g, '\\\\')]);
+  let masked = text;
+  for (const form of forms) {
+    masked = masked.replace(new RegExp(escapeRegExp(form), 'gi'), '~');
+  }
+  return masked;
+}
+
+// A backend that shuts itself down names the reason on stdout, from
+// handleShutdown in backend/core/simbridge.ts, and can still exit with code 0.
+const BACKEND_SHUTDOWN_REASON_LINE = /^\[simbridge\] (?:Received \S+, shutting down|Force exit)/;
+
+function collectBackendExitErrorLines(spawnedAt, exitedAt) {
+  const since = Math.max(spawnedAt, exitedAt - BACKEND_EXIT_ERROR_WINDOW_MS);
+  return lastBackendOutput
+    .filter((entry) => entry.ts >= since
+      && (entry.type === 'stderr' || BACKEND_SHUTDOWN_REASON_LINE.test(entry.text)))
+    .slice(-BACKEND_EXIT_ERROR_LINE_LIMIT)
+    .map((entry) => maskHomeFolder(entry.text).slice(0, BACKEND_EXIT_ERROR_LINE_MAX_CHARS));
 }
 
 function scheduleLifecycleSmokeQuit(proc) {
@@ -2088,8 +2118,11 @@ async function startBackendOnce(attemptId) {
     return false;
   }
 
+  const spawnedAt = Date.now();
+  let unexpectedExit = null;
+  lastUnexpectedBackendExit = null;
   backendStatus = 'starting';
-  sendToRenderer('backend-status', { status: backendStatus });
+  sendToRenderer('backend-status', { status: backendStatus, lastExit: null });
 
   const startupGate = createStartupReadinessGate({
     timeoutMs: BACKEND_STARTUP_TIMEOUT_MS,
@@ -2142,13 +2175,24 @@ async function startBackendOnce(attemptId) {
   proc.stderr?.on('error', (error) => handleBackendStreamError('stderr', error));
   proc.stdin?.on('error', (error) => handleBackendStreamError('stdin', error));
 
-  proc.on('exit', (code) => {
+  proc.on('exit', (code, signal) => {
     if (backendProcess !== proc) {
       debugLog('Ignoring stale backend exit event for PID:', proc.pid);
       return;
     }
     console.log('[electron] Backend exited with code:', code);
     recordLifecycleSmokeEvent('backend-exit', { backendPid: proc.pid, code });
+    // A desktop update asks the backend to shut itself down; that is expected.
+    if (backendStatus !== 'stopping' && !isQuitting && !updatePreparing) {
+      const at = Date.now();
+      unexpectedExit = {
+        at,
+        code: Number.isInteger(code) ? code : null,
+        signal: signal || null,
+        errorLines: collectBackendExitErrorLines(spawnedAt, at),
+      };
+      lastUnexpectedBackendExit = unexpectedExit;
+    }
     const state = backendStartupState?.proc === proc ? backendStartupState : null;
     if (state) {
       backendStartupState = null;
@@ -2158,7 +2202,25 @@ async function startBackendOnce(attemptId) {
     backendProcess = null;
     clearBackendGuardianForTarget(proc, { force: true });
     backendStatus = 'stopped';
-    sendToRenderer('backend-status', { status: backendStatus, exitCode: code });
+    sendToRenderer('backend-status', {
+      status: backendStatus,
+      exitCode: code,
+      lastExit: lastUnexpectedBackendExit,
+    });
+  });
+
+  // Error output can still be arriving through the pipe when 'exit' fires.
+  // 'close' follows the end of every stream, so complete the lines then.
+  proc.on('close', () => {
+    if (!unexpectedExit || lastUnexpectedBackendExit !== unexpectedExit || backendProcess) return;
+    const errorLines = collectBackendExitErrorLines(spawnedAt, unexpectedExit.at);
+    if (errorLines.length === unexpectedExit.errorLines.length) return;
+    unexpectedExit.errorLines = errorLines;
+    sendToRenderer('backend-status', {
+      status: backendStatus,
+      lastExit: unexpectedExit,
+      exitDetailsUpdate: true,
+    });
   });
 
   proc.on('error', (err) => {
@@ -2511,8 +2573,8 @@ function showTrayCloseNotice() {
   if (hasShownTrayCloseNotice) return;
   hasShownTrayCloseNotice = true;
 
-  const title = 'FlightFabric is still running';
-  const body = 'Flight logging and SimBridge keep running in the tray. Right-click the tray icon and choose Quit to exit.';
+  const title = `${APP_PRODUCT_NAME} is still running`;
+  const body = 'Flight logging and SimBridge keep running in the tray. Right click the tray icon and choose Quit to exit.';
 
   try {
     if (Notification.isSupported()) {
@@ -2642,7 +2704,7 @@ function setRecordingBadge(payload = {}) {
 
   const isActive = nextState === 'recording' || nextState === 'finalizing';
   const activityLabel = nextState === 'finalizing' ? 'Saving flight log' : 'Recording';
-  const tooltip = isActive ? `FlightFabric - ${activityLabel}` : 'FlightFabric';
+  const tooltip = isActive ? `${APP_PRODUCT_NAME} - ${activityLabel}` : APP_PRODUCT_NAME;
 
   try {
     setTaskbarRecordingBadgeImage(nextState);
@@ -2674,7 +2736,7 @@ function createWindow() {
     desktopWindowStateStore.read(), screen.getAllDisplays(), screen.getPrimaryDisplay(),
   );
   mainWindow = new BrowserWindow({
-    title: 'FlightFabric',
+    title: APP_PRODUCT_NAME,
     ...restoredState.windowOptions,
     resizable: true,
     backgroundColor: '#11141a',
@@ -2687,7 +2749,7 @@ function createWindow() {
       nodeIntegration: false,
       webviewTag: false,
       webSecurity: true, // Keep true for security, but log if CSS fails
-      autoplayPolicy: 'no-user-gesture-required', // Allow cabin PA audio to play without a click first
+      autoplayPolicy: 'no-user-gesture-required', // Allow push-to-talk tones to play without a click first
     },
     show: false, // Don't show until ready
   });
@@ -2739,13 +2801,13 @@ function createWindow() {
   mainWindow.webContents.on('did-start-navigation', (_event, _url, _isInPlace, isMainFrame) => {
     if (isMainFrame !== false) voiceRuntime?.cancelActiveSession();
     if (isMainFrame !== false && !_isInPlace) {
-      setAutotaxiBackgroundActivity(mainWindow?.webContents, false);
+      setTaxiBackgroundActivity(mainWindow?.webContents, false);
     }
   });
 
   mainWindow.webContents.on('render-process-gone', () => {
     voiceRuntime?.cancelActiveSession();
-    setAutotaxiBackgroundActivity(mainWindow?.webContents, false);
+    setTaxiBackgroundActivity(mainWindow?.webContents, false);
   });
 
   void loadInitialWindowContent(mainWindow);
@@ -2776,6 +2838,7 @@ function createWindow() {
 
 function createApplicationMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(createDesktopMenuTemplate({
+    productName: APP_PRODUCT_NAME,
     hasTray: Boolean(tray),
     isDev,
     hideWindow: () => mainWindow?.close(),
@@ -2784,8 +2847,8 @@ function createApplicationMenu() {
     resetPlacement: () => mainWindowState?.resetPlacement(),
     showAbout: () => {
       void dialog.showMessageBox(mainWindow, {
-        type: 'info', title: 'About FlightFabric', message: 'FlightFabric',
-        detail: `Version ${app.getVersion()}\n\nYour flight companion for Microsoft Flight Simulator.`,
+        type: 'info', title: `About ${APP_PRODUCT_NAME}`, message: APP_PRODUCT_NAME,
+        detail: `Version ${app.getVersion()}\n\nYour flight companion for Microsoft Flight Simulator and X-Plane 12.`,
         buttons: ['Close'],
       });
     },
@@ -2810,7 +2873,7 @@ function createTray() {
   
   const contextMenu = Menu.buildFromTemplate([
     { 
-      label: 'Show FlightFabric',
+      label: `Show ${APP_PRODUCT_NAME}`,
       click: () => {
         showMainWindow(mainWindow);
       }
@@ -2839,19 +2902,9 @@ function createTray() {
         });
       },
     },
-    {
-      label: 'Recovery Launcher',
-      click: () => {
-        if (!mainWindow) return;
-        showMainWindow(mainWindow);
-        loadLegacyLauncher(mainWindow).catch((err) => {
-          debugLog('Tray launcher fallback failed:', err.message);
-        });
-      },
-    },
     { type: 'separator' },
     { 
-      label: 'Quit FlightFabric',
+      label: `Quit ${APP_PRODUCT_NAME}`,
       click: () => {
         isQuitting = true;
         app.quit();
@@ -2859,7 +2912,7 @@ function createTray() {
     },
   ]);
 
-  tray.setToolTip(recordingBadgeState === 'stopped' ? 'FlightFabric' : `FlightFabric - ${recordingBadgeState === 'finalizing' ? 'Saving flight log' : 'Recording'}`);
+  tray.setToolTip(recordingBadgeState === 'stopped' ? APP_PRODUCT_NAME : `${APP_PRODUCT_NAME} - ${recordingBadgeState === 'finalizing' ? 'Saving flight log' : 'Recording'}`);
   tray.setContextMenu(contextMenu);
   if (recordingBadgeState !== 'stopped') {
     setTrayRecordingBadgeImage(recordingBadgeState, { force: true });
@@ -2887,7 +2940,10 @@ registerTrustedIpcHandler('app-restart', async () => {
   const ok = await shutdownApplication({ relaunch: true });
   return { ok };
 });
-registerTrustedIpcHandler('backend-status', () => ({ status: backendStatus }));
+registerTrustedIpcHandler('backend-status', () => ({
+  status: backendStatus,
+  lastExit: lastUnexpectedBackendExit,
+}));
 registerTrustedIpcHandler('desktop-update-state', () => desktopUpdater?.snapshot() || { supported: false, phase: 'unavailable' });
 registerTrustedIpcHandler('desktop-update-check', () => desktopUpdater?.check());
 registerTrustedIpcHandler('desktop-update-download', () => desktopUpdater?.download());
@@ -2899,7 +2955,7 @@ registerTrustedIpcHandler('backend-http-port', () => getBackendRuntimePorts().ht
 registerTrustedIpcHandler('backend-bootstrap', () => fetchBackendBootstrapViaBackend());
 registerTrustedIpcHandler('simbrief-fetch', (_, username) => fetchSimbriefViaBackend(username));
 registerTrustedIpcHandler('recording-badge-set', (_, payload) => setRecordingBadge(payload));
-registerTrustedIpcHandler('autotaxi-background-set', (event, active) => setAutotaxiBackgroundActivity(event.sender, active));
+registerTrustedIpcHandler('taxi-background-set', (event, active) => setTaxiBackgroundActivity(event.sender, active));
 
 registerTrustedIpcHandler('settings-get', () => {
   const settings = settingsStore.getSettings();
@@ -2940,7 +2996,7 @@ registerTrustedIpcHandler('storage-locations-get', () => ({
       id: 'appData',
       label: 'App Data',
       path: getAppDataRoot(),
-      description: 'Settings, logbook metadata, local SDK connectors, and app-owned runtime state.',
+      description: 'Settings, logbook metadata, local SDK connectors, and app runtime state.',
     },
     {
       id: 'settings',
@@ -2952,13 +3008,13 @@ registerTrustedIpcHandler('storage-locations-get', () => ({
       id: 'electronData',
       label: 'Electron Data',
       path: ELECTRON_USER_DATA_DIR,
-      description: 'Window state, Chromium cache/session data, and Electron-owned desktop app data.',
+      description: 'Window state, Chromium cache/session data, and other desktop app data.',
     },
     {
       id: 'flightLogs',
       label: 'Flight Logs',
       path: resolveFlightLogsDir({ createIfMissing: false }),
-      description: 'User-visible CSV flight recordings saved under your Documents folder.',
+      description: 'Your CSV flight recordings, saved in your Documents folder.',
     },
     {
       id: 'settingsDir',
@@ -3036,9 +3092,9 @@ registerTrustedIpcHandler('reveal-in-explorer', async (_, folderPath) => {
     }
     const resolved = path.resolve(folderPath);
     const docsDir = app.getPath('documents');
-    const docsAppDir = path.join(docsDir, 'Flight Fabric');
+    const docsAppDir = path.join(docsDir, DOCUMENTS_APP_DIR_NAME);
     const flightLogsAppDir = path.dirname(resolveFlightLogsDir({ createIfMissing: false }));
-    const appDataDir = path.join(app.getPath('appData'), 'Flight Fabric');
+    const appDataDir = getAppDataRoot();
     const inAllowedDir =
       isPathInsideOrEqual(docsAppDir, resolved) ||
       isPathInsideOrEqual(flightLogsAppDir, resolved) ||
@@ -3121,9 +3177,9 @@ void app.whenReady().then(async () => {
     if (!lifecycleSmokeConfig) {
       await dialog.showMessageBox({
         type: 'error',
-        title: 'FlightFabric Already Running',
+        title: `${APP_PRODUCT_NAME} could not start`,
         message: 'Another FlightFabric launch mode is already active.',
-        detail: 'Close the standalone backend window or quit the other FlightFabric desktop instance, then try again. This app will not attach to a backend it does not own.',
+        detail: 'Quit the open copy of FlightFabric from its tray menu, or close the standalone backend window, then try again.',
         buttons: ['Quit FlightFabric'],
         defaultId: 0,
       });

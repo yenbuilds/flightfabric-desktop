@@ -17,16 +17,17 @@ const props = defineProps({
   open: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['close', 'open-guide', 'open-settings']);
+const emit = defineEmits(['close', 'open-library', 'open-settings']);
 const aircraftControls = useAircraftControlsStore();
 const voice = useVoiceControlStore();
 const mounted = ref(false);
 const panelRef = ref(null);
 const closeButtonRef = ref(null);
 
+// Count what Control library lists; preset phrases stay on their Presets cards.
 const voiceCommandCount = computed(() => Object.values(
   aircraftControls.aircraftCommandCatalogue.commands || {},
-).filter((command) => Array.isArray(command?.speech?.patterns)
+).filter((command) => command?.kind !== 'preset' && Array.isArray(command?.speech?.patterns)
   && command.speech.patterns.some((pattern) => typeof pattern === 'string' && pattern.trim())).length);
 
 const commandCountLabel = computed(() => (
@@ -85,7 +86,7 @@ onMounted(() => { mounted.value = true; });
                 Voice commands
               </h2>
               <p id="aircraft-voice-control-description" class="mt-1 max-w-2xl text-xs leading-5 text-muted-fg sm:text-sm">
-                <template v-if="voice.bridgeAvailable">Hold your push-to-talk button or the button below, say a phrase, then release.</template>
+                <template v-if="voice.bridgeAvailable">Hold your push to talk button or the button below, say a phrase, then release.</template>
                 <template v-else>Browse phrases to use with voice control on your PC.</template>
               </p>
             </div>
@@ -108,8 +109,8 @@ onMounted(() => { mounted.value = true; });
               type="button"
               class="rounded-full border border-accent/30 bg-accent/[0.07] px-3 py-1.5 text-[11px] font-medium text-accent transition-colors hover:border-accent/55 hover:bg-accent/15"
               aria-haspopup="dialog"
-              aria-controls="aircraft-integration-cheatsheet-modal"
-              @click="emit('open-guide')"
+              aria-controls="aircraft-controls-modal"
+              @click="emit('open-library')"
             >
               Browse {{ commandCountLabel }}
             </button>

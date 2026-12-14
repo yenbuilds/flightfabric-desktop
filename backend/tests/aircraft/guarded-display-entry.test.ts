@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { executeGuardedDisplayEntry, readDisplayEntryPage } = require('../../aircraft/guarded-display-entry');
+const { executeGuardedDisplayEntry, readDisplayEntryPage } = require('../../aircraft/recipes/guarded-display-entry');
 const { defaultAircraftIntegrationRegistry } = require('../../aircraft/integration-engine');
 const recipeFor = (target) => defaultAircraftIntegrationRegistry.getById('fbw-a32nx')
   .actions[`approach.minimums.${target}`].routes[0].displayEntry;

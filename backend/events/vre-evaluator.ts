@@ -28,7 +28,12 @@
  *   - Ground proximity + descent rate
  *   - High-speed ground roll
  *   - Configuration transitions (gear, flaps, spoilers, reversers)
- * 
+ *
+ * FROZEN TELEMETRY: while the simulator reports a pause, or position, attitude
+ * and configuration have not changed for 3 s (1 s while it reports a menu),
+ * sampling holds at 1 Hz and the escalation state is left untouched until the
+ * values move again.
+ *
  * Invariants:
  *   - Max evaluator target and runtime CSV rate of 10 Hz
  *   - Escalation reason persistence
@@ -88,6 +93,15 @@ type VreFrame = {
   gs?: number | null;
   groundSpeed?: number | null;
   phase?: string | null;
+  // Frozen-telemetry evidence: position, attitude and the simulator's own
+  // pause and menu reports. Neutral frame fields, read the same way for MSFS
+  // and X-Plane.
+  lat?: number | null;
+  lon?: number | null;
+  altMslFt?: number | null;
+  heading?: number | null;
+  paused?: boolean | null;
+  inMenu?: boolean | null;
 };
 
 type VreEvaluationResult = {
@@ -96,6 +110,21 @@ type VreEvaluationResult = {
   rateHz: number;
   escalationReasons: number;
   escalationString: string;
+  /** True while the telemetry is frozen and sampling is held at baseline. */
+  frozen: boolean;
+};
+
+type FrozenSignature = {
+  lat: number | null;
+  lon: number | null;
+  altMslFt: number | null;
+  heading: number | null;
+  pitch: number | null;
+  bank: number | null;
+  gearDown: boolean | null;
+  flapsNotch: string | null;
+  spoilerState: string | null;
+  wow: boolean | null;
 };
 
 type VreState = {
@@ -295,7 +324,7 @@ const THRESHOLDS = Object.freeze({
   RA_DELTA_ELEVATED: 50,      // |ΔRA| > 50 ft/sec → ELEVATED
   RA_DELTA_HIGH_FIDELITY: 100,// |ΔRA| > 100 ft/sec → HIGH_FIDELITY
   RA_DELTA_MAX_RA: 2500,      // Ignore terrain-driven RA swings above radio-altimeter range
-  VS_CLIMB_MAX_RA: 2500,      // Positive VS alone above this RA is normal climb, not sample-worthy
+  VS_MAGNITUDE_MAX_RA: 2500,  // VS alone above this RA is a steady climb or descent, not sample-worthy
 
   // Ground proximity
   GROUND_PROXIMITY_RA: 500,   // RA < 500 ft AND descending → escalate
@@ -331,6 +360,64 @@ const HYSTERESIS = Object.freeze({
   // ULTRA_FIDELITY → HIGH_FIDELITY → ELEVATED → BASELINE
   DECAY_STEP_MS: 1000,        // 1s between decay steps
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Frozen Telemetry
+// ═══════════════════════════════════════════════════════════════════════════
+// A paused simulator, an open menu or a stalled feed keeps delivering the last
+// values. Absolute triggers (vertical speed near the ground, ground roll, the
+// flare zone) would then hold a raised rate on identical rows for as long as
+// the freeze lasts. Only position, attitude and configuration are compared:
+// a flying aircraft always moves, and speeds or wind may still update while
+// the aircraft itself is held. A stationary aircraft on the ground also
+// matches, which changes nothing because it already samples at baseline.
+//
+// A simulator pause report counts at once. The menu report (the app's "sim is
+// in menus" state) only shortens the wait: in MSFS it also covers some
+// in-flight camera views, so it must never hold back a moving aircraft.
+
+const FROZEN_TELEMETRY = Object.freeze({
+  UNCHANGED_MS: 3000,           // No position/attitude/configuration change for 3 s
+  UNCHANGED_IN_MENU_MS: 1000,   // The same, while the simulator reports a menu
+  POSITION_TOLERANCE_DEG: 1e-7, // About 1 cm of latitude
+  ALTITUDE_TOLERANCE_FT: 0.01,
+  ANGLE_TOLERANCE_DEG: 0.001,
+});
+
+function readFrozenSignature(frame: VreFrame): FrozenSignature {
+  return {
+    lat: finiteNumberOrNull(frame.lat),
+    lon: finiteNumberOrNull(frame.lon),
+    altMslFt: finiteNumberOrNull(frame.altMslFt),
+    heading: finiteNumberOrNull(frame.heading),
+    pitch: finiteNumberOrNull(frame.pitch),
+    bank: finiteNumberOrNull(frame.bank),
+    gearDown: firstBooleanOrNull(frame.gearDown, frame.gearDownLocked),
+    flapsNotch: stateTokenOrNull(frame.flapsNotch),
+    spoilerState: stateTokenOrNull(frame.spoilerState),
+    wow: firstBooleanOrNull(frame.wow, frame.onGround),
+  };
+}
+
+function valueMoved(previous: number | null, next: number | null, tolerance: number, wrapDeg = 0): boolean {
+  if (previous === null || next === null) return previous !== next;
+  let delta = Math.abs(next - previous);
+  if (wrapDeg > 0) delta = Math.min(delta, Math.abs(wrapDeg - delta));
+  return delta > tolerance;
+}
+
+function frozenSignatureChanged(previous: FrozenSignature, next: FrozenSignature): boolean {
+  return valueMoved(previous.lat, next.lat, FROZEN_TELEMETRY.POSITION_TOLERANCE_DEG)
+    || valueMoved(previous.lon, next.lon, FROZEN_TELEMETRY.POSITION_TOLERANCE_DEG, 360)
+    || valueMoved(previous.altMslFt, next.altMslFt, FROZEN_TELEMETRY.ALTITUDE_TOLERANCE_FT)
+    || valueMoved(previous.heading, next.heading, FROZEN_TELEMETRY.ANGLE_TOLERANCE_DEG, 360)
+    || valueMoved(previous.pitch, next.pitch, FROZEN_TELEMETRY.ANGLE_TOLERANCE_DEG)
+    || valueMoved(previous.bank, next.bank, FROZEN_TELEMETRY.ANGLE_TOLERANCE_DEG)
+    || previous.gearDown !== next.gearDown
+    || previous.flapsNotch !== next.flapsNotch
+    || previous.spoilerState !== next.spoilerState
+    || previous.wow !== next.wow;
+}
 
 const HIGH_FIDELITY_NON_VS_TRIGGERS = Object.freeze(
   ESCALATION.ACCEL_Z |
@@ -398,7 +485,50 @@ function createVreEvaluator(options: VreOptions = {}): VreEvaluator {
   let ultraFidelityTransientDisabled = false; // Re-arms after touchdown/go-around recovery.
   let ultraFidelitySampleCount = 0; // Total samples recorded in ULTRA_FIDELITY
   let ultraFidelityConsecutiveEvals = 0; // Consecutive evals in ULTRA_FIDELITY (diagnostic only)
-  
+
+  // Frozen-telemetry tracking: the values last seen to change, and when.
+  // Compared against that reference, not the previous tick, so slow drift
+  // still counts as movement once it exceeds the tolerance.
+  let frozenReference: FrozenSignature | null = null;
+  let frozenReferenceTs: number | null = null;
+
+  function isTelemetryFrozen(frame: VreFrame, now: number): boolean {
+    const signature = readFrozenSignature(frame);
+    if (frozenReference === null || frozenReferenceTs === null || frozenSignatureChanged(frozenReference, signature)) {
+      frozenReference = signature;
+      frozenReferenceTs = now;
+    }
+    if (frame.paused === true) return true;
+    // Without a position the values cannot show a freeze; keep normal sampling.
+    if (signature.lat === null || signature.lon === null) return false;
+    const requiredUnchangedMs = frame.inMenu === true
+      ? FROZEN_TELEMETRY.UNCHANGED_IN_MENU_MS
+      : FROZEN_TELEMETRY.UNCHANGED_MS;
+    return now - frozenReferenceTs >= requiredUnchangedMs;
+  }
+
+  /**
+   * Frozen values carry no new information: write one row a second and leave
+   * the band, hysteresis timers, previous values and Ultra budget untouched,
+   * so sampling resumes from the pre-freeze state when the values move again.
+   */
+  function holdFrozenCadence(now: number): VreEvaluationResult {
+    lastEvalTs = now;
+    const timeSinceLastSample = lastSampleTs !== null ? (now - lastSampleTs) : Infinity;
+    const shouldSample = lastSampleTs === null || timeSinceLastSample >= BAND_INTERVALS_MS[BAND.BASELINE];
+    if (shouldSample) {
+      lastSampleTs = now;
+    }
+    return {
+      shouldSample,
+      band: BAND.BASELINE,
+      rateHz: BAND_RATES[BAND.BASELINE],
+      escalationReasons: ESCALATION.INTERVAL,
+      escalationString: escalationToString(ESCALATION.INTERVAL),
+      frozen: true,
+    };
+  }
+
   // ─────────────────────────────────────────────────────────────────────────
   // Core Evaluation
   // ─────────────────────────────────────────────────────────────────────────
@@ -424,6 +554,9 @@ function createVreEvaluator(options: VreOptions = {}): VreEvaluator {
    */
   function evaluate(frame: VreFrame): VreEvaluationResult {
     const now = getNow();
+    if (isTelemetryFrozen(frame, now)) {
+      return holdFrozenCadence(now);
+    }
     const dtMs = lastEvalTs !== null ? Math.max(0, now - lastEvalTs) : 0;
     const dtSec = dtMs / 1000;
     
@@ -523,11 +656,13 @@ function createVreEvaluator(options: VreOptions = {}): VreEvaluator {
     
     const ultraFidelityDisabled = ultraFidelityHardDisabled || ultraFidelityTransientDisabled;
 
-    // VS magnitude. Descent remains interesting across the flight, but steady
-    // high-altitude climb is usually smooth and should not hold 5 Hz by itself.
+    // VS magnitude. Above radio-altimeter range a steady climb or descent is
+    // smooth, so vertical speed alone does not raise the rate there; every
+    // other trigger still does. Below it, takeoff, approach and go-around keep
+    // their denser capture.
     const vsAbs = Math.abs(vs);
-    const steadyHighAltitudeClimb = !wow && vs > 0 && ra > THRESHOLDS.VS_CLIMB_MAX_RA;
-    if (!steadyHighAltitudeClimb) {
+    const aboveVsMagnitudeRa = !wow && ra > THRESHOLDS.VS_MAGNITUDE_MAX_RA;
+    if (!aboveVsMagnitudeRa) {
       if (vsAbs > THRESHOLDS.VS_HIGH_FIDELITY) {
         newEscalation |= ESCALATION.VS_MAGNITUDE;
         targetBand = raiseTargetBand(targetBand, BAND.HIGH_FIDELITY);
@@ -808,9 +943,10 @@ function createVreEvaluator(options: VreOptions = {}): VreEvaluator {
       rateHz: BAND_RATES[currentBand],
       escalationReasons,
       escalationString: escalationToString(escalationReasons),
+      frozen: false,
     };
   }
-  
+
   /**
    * Reset evaluator state (e.g., on flight start).
    */
@@ -837,8 +973,11 @@ function createVreEvaluator(options: VreOptions = {}): VreEvaluator {
     ultraFidelityTransientDisabled = false;
     ultraFidelitySampleCount = 0;
     ultraFidelityConsecutiveEvals = 0;
+
+    frozenReference = null;
+    frozenReferenceTs = null;
   }
-  
+
   /**
    * Get current state (for diagnostics).
    */

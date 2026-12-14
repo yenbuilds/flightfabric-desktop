@@ -14,10 +14,11 @@
 
 'use strict';
 
+import { normalizeLongitudeDelta } from '../utils/aviation-frames';
+import { inferSurfaceCondition } from '../utils/weather-telemetry';
+
 type NullableNumber = number | null | undefined;
 type RunwaySide = 'left' | 'right' | 'center';
-type KnownSurface = 'dry' | 'wet' | 'ice' | 'snow';
-type SurfaceSource = 'simconnect' | 'xplane' | 'inferred' | 'unavailable';
 type BandKey = 'NEAR_THRESHOLD' | 'PERFECT' | 'GOOD' | 'ACCEPTABLE' | 'POOR' | 'DANGEROUS';
 
 type CoordinateLike = {
@@ -94,20 +95,6 @@ type BounceScore = {
   bounceCount: number;
   distanceTraveledFt: number;
   worstGforce: number | null;
-};
-
-type SurfaceConditionInputs = {
-  surfaceCondition?: NullableNumber;
-  xplaneRunwayFriction?: NullableNumber;
-  precipState?: NullableNumber;
-  precipRateMm?: NullableNumber;
-  oatC?: NullableNumber;
-};
-
-type ResolvedSurfaceCondition = {
-  surface: KnownSurface | null;
-  source: SurfaceSource;
-  confident: boolean;
 };
 
 type TouchdownScoreOptions = {
@@ -210,10 +197,6 @@ const FT_PER_DEG_LAT = 364567;
 
 function isNumericValue(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
-}
-
-function normalizeLongitudeDelta(deltaDeg: number): number {
-  return ((deltaDeg % 360) + 540) % 360 - 180;
 }
 
 function normalizeHeadingDeg(headingDeg: number): number {
@@ -845,89 +828,6 @@ function scoreTouchdownDistance(distanceFt: NullableNumber, options: TouchdownSc
 }
 
 
-
-// -----------------------------------------------------------------------------
-// Surface Condition Inference
-// -----------------------------------------------------------------------------
-
-/**
- * SimConnect surface condition enum (when present): 0=Normal, 1=Wet, 2=Icy, 3=Snow.
- * NOTE: as of MSFS 2024 this SimVar is not exposed by the stock SimConnect SDK,
- * so the raw value is virtually always null. Weather telemetry can provide an
- * explicitly uncertain proxy; missing observations remain unknown.
- */
-const SIMCONNECT_SURFACE_ENUM = ['dry', 'wet', 'ice', 'snow'] as const;
-
-/**
- * Resolve runway surface condition for landing-distance scoring.
- *
- * Resolution order:
- *   1. If `surfaceCondition` is a known SimConnect enum (0-3), use it.
- *   2. Else use precipitation telemetry as a conservative weather proxy:
- *        - explicit snow state -> 'snow'
- *        - explicit rain state or measurable rate -> 'wet'
- *        - explicit no precipitation + warm OAT -> 'dry'
- *        - explicit no precipitation + freezing OAT -> 'wet' (conservative)
- *   3. If inputs are missing, return null with source 'unavailable'.
- *      Weather-derived values are never marked confident because precipitation
- *      and OAT are not an observed runway assessment. They do not alter TDZ scoring.
- *
- * @param {Object} inputs
- * @param {number|null} [inputs.surfaceCondition] - SimConnect enum if present
- * @param {number|null} [inputs.precipState]      - MSFS 2024 mask: 2 = none, 4 = rain, 8 = snow
- * @param {number|null} [inputs.precipRateMm]     - mm/hr
- * @param {number|null} [inputs.oatC]             - outside air temperature, °C
- * @returns Resolved observation or uncertain weather proxy; null when unavailable.
- */
-function inferSurfaceCondition(inputs: SurfaceConditionInputs = {}): ResolvedSurfaceCondition {
-  const { surfaceCondition, xplaneRunwayFriction, precipState, precipRateMm, oatC } = inputs;
-
-  if (typeof surfaceCondition === 'number' && Number.isInteger(surfaceCondition) && surfaceCondition >= 0 && surfaceCondition < SIMCONNECT_SURFACE_ENUM.length) {
-    return { surface: SIMCONNECT_SURFACE_ENUM[surfaceCondition] as KnownSurface, source: 'simconnect', confident: true };
-  }
-
-  // X-Plane 12 runway_friction enum: dry=0, wet/puddly=1-6,
-  // snowy=7-9, icy=10-12, snowy/icy=13-15.
-  if (typeof xplaneRunwayFriction === 'number' && Number.isInteger(xplaneRunwayFriction)) {
-    if (xplaneRunwayFriction === 0) return { surface: 'dry', source: 'xplane', confident: true };
-    if (xplaneRunwayFriction >= 1 && xplaneRunwayFriction <= 6) return { surface: 'wet', source: 'xplane', confident: true };
-    if (xplaneRunwayFriction >= 7 && xplaneRunwayFriction <= 9) return { surface: 'snow', source: 'xplane', confident: true };
-    if (xplaneRunwayFriction >= 10 && xplaneRunwayFriction <= 15) return { surface: 'ice', source: 'xplane', confident: true };
-  }
-
-  const oatKnown = typeof oatC === 'number' && Number.isFinite(oatC);
-  const precipStateKnown = typeof precipState === 'number' && Number.isFinite(precipState);
-  const precipRateKnown = typeof precipRateMm === 'number' && Number.isFinite(precipRateMm);
-  // MSFS 2024 exposes AMBIENT PRECIP STATE as a mask: 2=None, 4=Rain, 8=Snow.
-  // Keep 0/1 as legacy no-precip values for older/fixture data.
-  const precipStateMask = precipStateKnown ? Math.trunc(precipState) : null;
-  const stateHasRain = precipStateMask != null && (precipStateMask & 4) !== 0;
-  const stateHasSnow = precipStateMask != null && (precipStateMask & 8) !== 0;
-  const stateHasPrecip = stateHasRain || stateHasSnow;
-  const stateNoPrecip = precipStateMask != null
-    ? ((precipStateMask & 2) !== 0 || precipStateMask <= 1)
-    : false;
-  // "No precipitation" requires either an explicit none state OR a measured rate of 0.
-  const hasPrecip = (precipStateKnown && stateHasPrecip) || (precipRateKnown && precipRateMm > 0.05);
-  const noPrecip = (precipStateKnown && stateNoPrecip) || (precipRateKnown && precipRateMm <= 0.05);
-
-  // The state mask already identifies rain versus snow. OAT cannot turn a
-  // reported rain state into snow; freezing rain and runway ice would require
-  // observations that the simulator does not provide here.
-  if (stateHasSnow) return { surface: 'snow', source: 'inferred', confident: false };
-  if (hasPrecip) {
-    // A rate without a precipitation-type state cannot distinguish rain/snow.
-    return { surface: 'wet', source: 'inferred', confident: false };
-  }
-  if (noPrecip && oatKnown) {
-    if (oatC <= -2) return { surface: 'wet', source: 'inferred', confident: false }; // residual contamination plausible
-    return { surface: 'dry', source: 'inferred', confident: false };
-  }
-  // OAT alone cannot establish whether precipitation or residual runway
-  // contamination is present. Without an explicit precipitation observation,
-  // treat the available weather data as insufficient and fail safe to wet.
-  return { surface: null, source: 'unavailable', confident: false };
-}
 
 // -----------------------------------------------------------------------------
 // Exports

@@ -29,6 +29,11 @@
  *   - High-speed ground roll
  *   - Configuration transitions (gear, flaps, spoilers, reversers)
  *
+ * FROZEN TELEMETRY: while the simulator reports a pause, or position, attitude
+ * and configuration have not changed for 3 s (1 s while it reports a menu),
+ * sampling holds at 1 Hz and the escalation state is left untouched until the
+ * values move again.
+ *
  * Invariants:
  *   - Max evaluator target and runtime CSV rate of 10 Hz
  *   - Escalation reason persistence

@@ -62,7 +62,7 @@ const surfaceCommands = computed(() => {
     : (telemetry.flaps === 'UP'
     ? 'UP'
     : `${telemetry.flaps || '---'}${telemetry.flapsUnit || ''}`);
-  const parkingBrakeState = !hasLiveTelemetry
+  const parkingBrakeState = !hasLiveTelemetry || telemetry.gear.parkingBrake == null
     ? '---'
     : (telemetry.gear.parkingBrake === true ? 'SET' : 'RELEASED');
   const spoilersState = hasLiveTelemetry ? (telemetry.spoilers || '---') : '---';
@@ -222,7 +222,7 @@ const hasAnyAutopilotWriteCapability = computed(() => (
 const autopilotCapabilityText = computed(() => (
   hasAnyAutopilotWriteCapability.value
     ? 'Standard simulator writes are enabled for this profile.'
-    : 'Readback only for this profile.'
+    : 'Read only for this aircraft.'
 ));
 
 const unsupportedNavModeLabels = computed(() => (
@@ -289,7 +289,7 @@ function getSelectorTargetDisabledReason(mode) {
 }
 
 function getSelectorTargetTitle(mode) {
-  return getSelectorTargetDisabledReason(mode) || 'Open the large one-thumb target editor';
+  return getSelectorTargetDisabledReason(mode) || 'Open the large target editor';
 }
 
 function getAdjustmentLabel(selector, action) {
@@ -651,11 +651,11 @@ function requestLightSet(light, value) {
         <span class="controls-kicker">Control diagnostics</span>
         <span class="controls-status-summary">
           <span id="controls-availability-text" class="text-xs text-gray-400">{{ aircraftControls.availability.reason }}</span>
-          <span class="controls-status-chevron" aria-hidden="true">⌄</span>
+          <svg class="controls-status-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </span>
       </summary>
       <div class="controls-status-context text-xs text-gray-500">
-        Standard simulator controls are active because this aircraft does not have a dedicated control page. Some add-ons may ignore these commands.
+        Standard simulator controls are active because this aircraft does not have a dedicated control page. Some add-ons ignore these commands.
       </div>
       <div class="controls-status-grid">
         <div class="controls-status-item">
@@ -672,6 +672,9 @@ function requestLightSet(light, value) {
         </div>
       </div>
     </details>
+
+    <!-- Shared cards stay inside this container so the sticky section menu follows them. -->
+    <slot name="after-controls" />
 
     <AutopilotTargetEditor
       :open="Boolean(activeSelector)"
@@ -806,9 +809,10 @@ function requestLightSet(light, value) {
 }
 
 .controls-status-chevron {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
   color: rgb(var(--muted-foreground));
-  font-size: 1rem;
-  line-height: 1;
   transition: transform 140ms ease;
 }
 

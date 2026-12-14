@@ -466,7 +466,7 @@ const rawControlSections = [
   {
     id: 'cockpit-lighting',
     title: 'Cockpit Lighting',
-    note: 'Integral lighting uses five fixed, bounded levels from the Fenix-published 0–1 contract.',
+    note: 'Integral lighting uses five fixed levels across the 0–1 range Fenix publishes.',
     controls: [
       twoPosition('ICE / STBY COMPASS', 'displays.iceStandby', 'displays.iceStandby'),
       positions('DOME', 'displays.domeLightMode', 'displays.domeLight', THREE_OFF_DIM_BRIGHT),
@@ -849,11 +849,11 @@ function actionDisabledReason(control, actionId) {
   if (aircraftControls.availability.enabled !== true) {
     return aircraftControls.availability.reason || 'Aircraft control is unavailable in this browser session.';
   }
-  if (controlValue(control) === null) return 'Live switch readback unavailable.';
+  if (controlValue(control) === null) return 'Waiting for aircraft data.';
   if (!commandRouteSupported(control, actionId) && props.controlSetupRequired) {
     return 'Requires MobiFlight Event Module setup.';
   }
-  if (!commandRouteSupported(control, actionId)) return 'Compatible write transport unavailable.';
+  if (!commandRouteSupported(control, actionId)) return 'Not supported for this aircraft.';
   return 'Control temporarily unavailable.';
 }
 
@@ -881,11 +881,11 @@ function controlStatus(control) {
   if (aircraftControls.availability.enabled !== true) {
     return aircraftControls.availability.reason || 'Aircraft control is unavailable in this browser session.';
   }
-  if (controlValue(control) === null) return 'Live switch readback unavailable; control disabled.';
+  if (controlValue(control) === null) return 'Waiting for aircraft data.';
   if (!control.actions.some((action) => commandRouteSupported(control, action.id))) {
     return props.controlSetupRequired
       ? 'Requires MobiFlight Event Module setup.'
-      : 'Compatible write transport unavailable.';
+      : 'Not supported for this aircraft.';
   }
   return 'Ready.';
 }
@@ -990,7 +990,7 @@ function selectorDisabledReason(control) {
   if (aircraftControls.availability.enabled !== true) {
     return aircraftControls.availability.reason || 'Aircraft control is unavailable in this browser session.';
   }
-  if (numberValue(control.fieldId) === null) return 'Live FCU target readback unavailable.';
+  if (numberValue(control.fieldId) === null) return 'Waiting for aircraft data.';
   if (props.controlSetupRequired) return 'Requires MobiFlight Event Module setup for Fenix FCU writes.';
   if (selectorModeIssue(control)) return selectorModeIssue(control);
   if (selectorIsMach(control)) return 'Mach mode detected. Switch the FCU to SPD in the cockpit before setting knots.';
@@ -1010,7 +1010,7 @@ function selectorDisabledReason(control) {
   if (!routeSupported && props.controlSetupRequired) {
     return 'Requires MobiFlight Event Module setup for Fenix FCU writes.';
   }
-  if (!routeSupported) return 'Compatible Fenix FCU write transport unavailable.';
+  if (!routeSupported) return 'Not supported for this aircraft.';
   return 'FCU target temporarily unavailable.';
 }
 
@@ -1100,7 +1100,7 @@ function verticalReadbackText() {
 }
 
 const flightGuidanceStatusText = computed(() => {
-  if (props.sourceStatus !== 'connected') return 'Waiting for live Fenix FCU data; flight-guidance controls are disabled.';
+  if (props.sourceStatus !== 'connected') return 'Waiting for live Fenix FCU data; FCU controls are disabled.';
   if (aircraftControls.availability.enabled !== true) {
     return aircraftControls.availability.reason || 'Aircraft control is unavailable in this browser session.';
   }
@@ -1137,7 +1137,6 @@ function controlGridClass(control) {
     <div class="flex flex-wrap items-baseline justify-between gap-2">
       <div>
         <h3 class="text-base font-semibold text-gray-100">Fenix {{ variant }}</h3>
-        <p class="text-xs text-gray-500">Live cockpit controls and aircraft status.</p>
       </div>
       <span class="text-[10px] uppercase tracking-widest text-gray-500">{{ sourceStatus }}</span>
     </div>
@@ -1403,7 +1402,7 @@ function controlGridClass(control) {
       Unofficial Fenix A32X compatibility. FlightFabric is not affiliated with FenixSim. A separately licensed Fenix aircraft is required, and no Fenix software is included.
     </p>
     <p class="text-[10px] leading-relaxed text-amber-300/80">
-      These controls change the simulated aircraft. Most expanded controls still need live testing across every A319, A320, and A321 release. Check critical changes in the cockpit. Emergency, maintenance, circuit breaker, arbitrary axis, and reverse-thrust controls are not included.
+      These controls change the simulated aircraft. Most expanded controls still need live testing across every A319, A320, and A321 release. Check critical changes in the cockpit. Emergency, maintenance, circuit breaker, arbitrary axis, and reverse thrust controls are not included.
     </p>
   </div>
 </template>

@@ -446,6 +446,15 @@ var FlightFabricToolbarTaxi = (() => {
     hideRoute: "Hide taxi route",
     complete: "Pushback complete. Taxi manually along the route to the runway holding point."
   });
+  function runwayEntryCaution(route) {
+    if (!route || route.kind === "stand") return "";
+    const atStart = route.departureEnd !== false && route.startFound !== false;
+    if (atStart && !(route.entryM > 60)) return "";
+    const where = "This hold joins the runway about " + route.entryM + " m along.";
+    if (route.departureEnd === false) return "No route to the start of runway " + route.runway + " from here. " + where;
+    if (route.startFound === false) return "No holding point found near the start of runway " + route.runway + ". " + where;
+    return where;
+  }
 
   // frontend/src/aircraft/pushback-controls.js
   function createPushbackControls({ send, changed, complete = () => {
@@ -1012,7 +1021,8 @@ var FlightFabricToolbarTaxi = (() => {
         map.removeAttribute("data-taxi-map");
         renderPushbackMap(map, departure.data, departure.fresh, formatText);
         caption.textContent = formatText(pushbackCaption(departure.data, departure.fresh));
-        cautions.hidden = true;
+        cautions.textContent = formatText(runwayEntryCaution(departure.data.route));
+        cautions.hidden = !cautions.textContent;
         return;
       }
       map.removeAttribute("data-pushback-map");
@@ -1030,11 +1040,12 @@ var FlightFabricToolbarTaxi = (() => {
       caption.textContent = formatText(!a ? "Reference only \xB7 Live aircraft position unavailable." : offRoute ? "Off route \xB7 Check your position or show a new route." : arrived ? route2.kind === "stand" ? "At " + destination : "At holding point \xB7 Hold short of runway " + route2.runway : Math.round(remaining) + " m to " + destination);
       if (a && route2 === ((_a = departure.data) == null ? void 0 : _a.route) && departure.data.pushbackPreview.phase !== "complete") caption.textContent = "Taxi route after pushback to runway " + route2.runway + ". You control the aircraft.";
       cautions.textContent = [
+        runwayEntryCaution(route2),
         route2.runwayTravelM > 1 ? "Includes " + Math.round(route2.runwayTravelM) + " m along an intervening runway." : "",
         route2.joinM >= 1 ? "The first " + Math.round(route2.joinM) + " m cross open ground to reach the centreline. Check for obstacles." : ""
       ].filter(Boolean).join(" ");
       cautions.hidden = !cautions.textContent;
-      map.setAttribute("aria-label", "North-up taxi route to " + destination + ". " + caption.textContent);
+      map.setAttribute("aria-label", "North up taxi route to " + destination + ". " + caption.textContent);
       renderTaxiMap(map, route2, a);
     }
     refresh();

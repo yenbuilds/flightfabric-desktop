@@ -2,7 +2,7 @@
 
 const test: typeof import('node:test') = require('node:test');
 const assert: typeof import('node:assert/strict') = require('node:assert/strict');
-const { defaultAircraftTimelineProjectionRegistry } = require('../../../../aircraft/aircraft-timeline-projections');
+const { defaultAircraftTimelineProjectionRegistry } = require('../../../../aircraft/state/aircraft-timeline-projections');
 const projection = defaultAircraftTimelineProjectionRegistry.getDefinition('pmdg-777.flight-guidance');
 const createPmdg777FlightGuidanceProjector = projection.createProjector;
 const pmdgFlightGuidanceEventMatchesAutomation = projection.automationDedupe.matches;

@@ -45,6 +45,12 @@ export function initLogbookRuntime({
     return sendMessage({ type: 'requestHistoryIndexStatus' });
   }
 
+  function refreshIndexedHistory(indexRefresh) {
+    if (!hasFullControl()) return;
+    requestLogbook();
+    timelineStore?.requestList?.({ indexRefresh });
+  }
+
   if (typeof subscribeWsOpenSignal === 'function') {
     cleanupFns.push(subscribeWsOpenSignal(() => {
       requestLogbook();
@@ -70,8 +76,7 @@ export function initLogbookRuntime({
     () => Number(logbookStore.historyIndexStatus?.generation) || 0,
     (generation, previousGeneration) => {
       if (generation <= previousGeneration) return;
-      requestLogbook();
-      timelineStore?.refreshTimelinePage?.();
+      refreshIndexedHistory('complete');
     },
   ));
 
@@ -82,8 +87,7 @@ export function initLogbookRuntime({
     // Refresh the bounded SQLite pages while a long first-time migration is
     // running so recent flights appear progressively instead of only at 100%.
     if (indexPollCount % 2 === 0) {
-      requestLogbook();
-      timelineStore?.refreshTimelinePage?.();
+      refreshIndexedHistory('poll');
     }
   }, 1000) ?? null;
 

@@ -46,7 +46,7 @@ const selectorControls = Object.freeze([
     groupId: 'afcs.altitude',
     decreaseActionId: 'afcs.altitude.decrease',
     increaseActionId: 'afcs.altitude.increase',
-    help: 'Altitude selector knob; the aircraft may accelerate repeated adjustments',
+    help: 'Altitude selector knob; quick repeated turns can take bigger steps',
   },
   {
     id: 'vertical-speed',
@@ -232,8 +232,8 @@ function actionDisabledReason(control, actionId) {
   if (aircraftControls.availability.enabled !== true) {
     return aircraftControls.availability.reason || 'Aircraft control is unavailable in this browser session.';
   }
-  if (control.fieldId && !actionReadbackAvailable(control)) return 'Live cockpit readback unavailable.';
-  if (!actionSupported(actionId)) return 'Compatible SimConnect event transport unavailable.';
+  if (control.fieldId && !actionReadbackAvailable(control)) return 'Waiting for aircraft data.';
+  if (!actionSupported(actionId)) return 'Not supported for this aircraft.';
   return 'Control temporarily unavailable.';
 }
 
@@ -247,16 +247,16 @@ function controlStatus(control) {
   if (aircraftControls.availability.enabled !== true) {
     return aircraftControls.availability.reason || 'Aircraft control is unavailable in this browser session.';
   }
-  if (control.fieldId && !actionReadbackAvailable(control)) return 'Live cockpit readback unavailable; control disabled.';
+  if (control.fieldId && !actionReadbackAvailable(control)) return 'Waiting for aircraft data.';
   const actionIds = control.offActionId
     ? [control.offActionId, control.onActionId]
     : [control.decreaseActionId, control.increaseActionId];
   if (!actionIds.some((actionId) => actionSupported(actionId))) {
-    return 'Compatible SimConnect event transport unavailable.';
+    return 'Not supported for this aircraft.';
   }
   return control.offActionId
-    ? 'Fixed target; fresh live readback confirms the requested state.'
-    : 'Ready. Each press sends one documented knob event; confirm the value on the cockpit display.';
+    ? 'The aircraft confirms each change.'
+    : 'Each press moves the knob one step. Check the value in the cockpit.';
 }
 
 function requestControlAction(control, actionId) {
@@ -322,13 +322,9 @@ function requestCommand(command) {
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <h3 class="text-base font-semibold text-gray-100">iniBuilds L-1011-500 compatibility</h3>
-        <p class="mt-0.5 text-xs leading-relaxed text-gray-500">
-          A focused remote panel for the TriStar's AFCS, exterior lights, flight configuration and RB211 indications.
-        </p>
       </div>
       <div class="flex flex-wrap justify-end gap-1.5">
         <span class="rounded border border-surface-300 px-2 py-1 text-[9px] uppercase tracking-widest text-gray-400">{{ sourceStatus }}</span>
-        <span class="rounded border border-cyan-500/35 bg-cyan-500/10 px-2 py-1 text-[9px] uppercase tracking-widest text-cyan-300">Official SimConnect events</span>
         <span class="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[9px] uppercase tracking-widest text-amber-300">Experimental</span>
       </div>
     </header>
@@ -336,7 +332,6 @@ function requestCommand(command) {
     <section data-tristar-section="afcs-selectors">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="dashboard-section-kicker">AFCS Selector Knobs</div>
-        <span class="text-[9px] font-semibold uppercase tracking-widest text-cyan-300/80">Documented step controls</span>
       </div>
       <p class="mb-2 text-[10px] leading-relaxed text-gray-500">
         iniBuilds documents the decrement and increment events, but not a reliable remote value source or direct target event.
@@ -436,7 +431,6 @@ function requestCommand(command) {
     <section data-tristar-section="exterior-lights">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="dashboard-section-kicker">Exterior Lights</div>
-        <span class="text-[9px] font-semibold uppercase tracking-widest text-cyan-300/80">Fixed target + readback</span>
       </div>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <div
@@ -515,7 +509,7 @@ function requestCommand(command) {
         </article>
       </div>
       <p class="mt-2 text-[10px] leading-relaxed text-gray-500">
-        EPR, N2, fuel-flow and reverser values use standard simulator engine variables and remain neutral when the aircraft does not publish them.
+        EPR, N2, fuel flow and reverser values use standard simulator engine variables and remain neutral when the aircraft does not publish them.
       </p>
     </section>
 
@@ -560,7 +554,7 @@ function requestCommand(command) {
       </section>
 
       <section data-tristar-section="aircraft-summary">
-        <div class="dashboard-section-kicker">Fuel, Weight &amp; Pressurization</div>
+        <div class="dashboard-section-kicker">Fuel, Weight &amp; Environment</div>
         <div class="grid grid-cols-2 gap-2">
           <div class="rounded-lg border border-surface-200 bg-surface-50 p-3">
             <div class="text-[9px] uppercase tracking-widest text-gray-500">FUEL</div>
@@ -579,23 +573,15 @@ function requestCommand(command) {
             <div class="mt-1 font-mono text-lg font-semibold text-gray-100">{{ decimalText('systems.outsideAirTemperatureC') }}&deg; / {{ decimalText('systems.mach', 3) }}</div>
           </div>
         </div>
-        <div class="mt-2 grid grid-cols-1 gap-2 text-[10px] text-gray-300 sm:grid-cols-3">
-          <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB ALT <span class="float-right font-semibold">{{ integerText('systems.cabinAltitudeFt') }} ft</span></div>
-          <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB V/S <span class="float-right font-semibold">{{ integerText('systems.cabinVerticalSpeedFpm') }} fpm</span></div>
-          <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">DELTA P <span class="float-right font-semibold">{{ decimalText('systems.cabinDeltaPressurePsi', 2) }} psi</span></div>
-        </div>
       </section>
     </div>
 
     <footer class="space-y-1.5 border-t border-surface-200 pt-3">
       <p class="text-[10px] leading-relaxed text-gray-500">
-        Aircraft-specific writes are limited to iniBuilds-published or Microsoft-documented standard MSFS event IDs. Light and selector targets require fresh readback; no free-form simulator code, raw axis input, automatic retry or multi-control macro is accepted.
-      </p>
-      <p class="text-[10px] leading-relaxed text-gray-500">
         Unofficial compatibility with the iniBuilds TriStar Airliner; not affiliated with or endorsed by iniBuilds. Requires a separately licensed aircraft; no iniBuilds software is included.
       </p>
       <p class="text-[10px] leading-relaxed text-amber-300/80">
-        Experimental integration: verify critical aircraft and AFCS state in the simulator. Controls without documented semantics or reliable readback are intentionally excluded.
+        Experimental. Check critical changes in the cockpit.
       </p>
     </footer>
   </div>

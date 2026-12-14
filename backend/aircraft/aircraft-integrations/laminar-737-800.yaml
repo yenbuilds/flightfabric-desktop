@@ -1,0 +1,2936 @@
+# FlightFabric aircraft definition.
+# Schema version 1.
+#
+# Laminar Research Boeing 737-800 (stock) on X-Plane 12.4.4 through the X-Plane Web API.
+# Sources, in order of authority:
+# - The installed aircraft: objects/b738_cockpit.obj binds each switch, knob and
+#   button below, and the B738 XLua scripts define the laminar/B738 commands.
+# - X-Plane's Commands.txt and DataRefs.txt for the sim/ names, recorded in the
+#   bundled profile provenance.
+# - The running simulator's Web API registry: every name below exists in GET
+#   /api/v2/commands and /api/v2/datarefs. The registry also keeps commands from
+#   a previously loaded aircraft that do nothing here, so each laminar/B738
+#   command was checked against the stock scripts.
+# - Parked checks on 9 December 2026, recorded with their limits in
+#   docs/LAMINAR-737-PROFILE-VALIDATION.md. "verified" means the aircraft's
+#   switch, dial or annunciator followed the command and its restore; "partial"
+#   means only one direction or one side was observed; "untested" was not run
+#   or showed no effect while parked.
+# Not mapped: thrust, TO/GA, N1, speed and altitude intervention, Mach
+# targets, hPa QNH, packs, APU start and cockpit lighting.
+
+schemaVersion: 1
+integration:
+  id: laminar-737-800
+  aircraft:
+    vendor: Laminar Research
+    family: B737-800
+  trustedProfileKeys:
+    - bundled/xplane/laminar-737-800
+  presentation:
+    templateId: laminar-737-800
+  # Actions are the integration's readback-confirmed routes. The taxi, POSITION and seat-belt
+  # switches step to a counted position.
+  commands:
+    defaults: none
+    bindings:
+    # The profile keeps its gear buttons and its flap lever steps.
+      surfaces.gear.set: generic
+      surfaces.flaps.adjust: generic
+      flightGuidance.speed.set:
+        action: flightGuidance.speed.set
+        input: { kind: number, min: 100, max: 399, step: 1, units: knots }
+      flightGuidance.heading.set: flightGuidance.heading.set
+      flightGuidance.altitude.set:
+        action: flightGuidance.altitude.set
+        input: { kind: number, min: 0, max: 50000, step: 100, units: feet }
+      flightGuidance.verticalSpeed.set:
+        action: flightGuidance.verticalSpeed.set
+        input: { kind: number, min: -7900, max: 6000, step: 100, units: feet-per-minute }
+      flightGuidance.course.captain: flightGuidance.courseCaptain.set
+      flightGuidance.course.firstOfficer: flightGuidance.courseFirstOfficer.set
+      flightGuidance.course.setBoth:
+        description: Set both course windows.
+        steps:
+          - { label: Captain course, action: flightGuidance.courseCaptain.set }
+          - { label: First officer course, action: flightGuidance.courseFirstOfficer.set }
+      flightGuidance.flightDirectorCaptain.set:
+        choices: { 'false': flightGuidance.fdCaptain.off, 'true': flightGuidance.fdCaptain.on }
+      flightGuidance.flightDirectorFirstOfficer.set:
+        choices: { 'false': flightGuidance.fdFirstOfficer.off, 'true': flightGuidance.fdFirstOfficer.on }
+      flightGuidance.autothrottleArm.set:
+        choices: { 'false': flightGuidance.autothrottleArmed.off, 'true': flightGuidance.autothrottleArmed.on }
+    # A lit CMD button ignores another press; the disengage bar releases both channels and must be
+    # raised again before either can engage.
+      flightGuidance.autopilot1.set:
+        description: OFF lowers and raises the disengage bar, which releases both autopilot channels.
+        choices:
+          'true':
+            - { label: CMD A ON, action: flightGuidance.cmdA.on }
+          'false':
+            - { label: Autopilot disengage bar DOWN, action: flightGuidance.autopilot.disconnect, settleMs: 400 }
+            - { label: Autopilot disengage bar UP, action: flightGuidance.disengageBar.up }
+      flightGuidance.autopilot2.set:
+        description: OFF lowers and raises the disengage bar, which releases both autopilot channels.
+        choices:
+          'true':
+            - { label: CMD B ON, action: flightGuidance.cmdB.on }
+          'false':
+            - { label: Autopilot disengage bar DOWN, action: flightGuidance.autopilot.disconnect, settleMs: 400 }
+            - { label: Autopilot disengage bar UP, action: flightGuidance.disengageBar.up }
+      flightGuidance.autopilot.disconnect:
+        description: 'Disengage bar down, then up: releases both autopilot channels.'
+        steps:
+          - { label: Autopilot disengage bar DOWN, action: flightGuidance.autopilot.disconnect, settleMs: 400 }
+          - { label: Autopilot disengage bar UP, action: flightGuidance.disengageBar.up }
+      flightGuidance.headingSelect.engage: flightGuidance.headingSelect.engage
+      flightGuidance.lnav.engage: flightGuidance.lnav.engage
+      flightGuidance.vnav.engage: flightGuidance.vnav.engage
+      flightGuidance.flightLevelChange.engage: flightGuidance.flightLevelChange.engage
+      flightGuidance.localizer.engage: flightGuidance.localizer.engage
+      flightGuidance.approach.engage: flightGuidance.approach.engage
+      flightGuidance.altitudeHold.engage: flightGuidance.altitudeHold.engage
+      flightGuidance.verticalSpeed.engage: flightGuidance.verticalSpeed.engage
+      flightGuidance.speed.engage: flightGuidance.speed.engage
+      warnings.masterCaution.press: warnings.masterCaution.press
+      surfaces.parkingBrake.set:
+        choices: { 'false': systems.parkingBrake.released, 'true': systems.parkingBrake.set }
+      surfaces.autobrake.set:
+        input: { kind: enum, values: [ rto, off, '1', '2', '3', max ] }
+        choices:
+          '1': controls.autobrake.one
+          '2': controls.autobrake.two
+          '3': controls.autobrake.three
+          rto: controls.autobrake.rto
+          off: controls.autobrake.off
+          max: controls.autobrake.max
+      lights.wing.set:
+        choices: { 'false': lights.wing.off, 'true': lights.wing.on }
+      lights.logo.set:
+        choices: { 'false': lights.logo.off, 'true': lights.logo.on }
+      lights.wheelWell.set:
+        choices: { 'false': lights.wheelWell.off, 'true': lights.wheelWell.on }
+      lights.beacon.set:
+        choices: { 'false': lights.beacon.off, 'true': lights.beacon.on }
+      lights.taxi.set:
+        choices:
+          'false': { action: lights.taxi.off, value: 0 }
+          'true': { action: lights.taxi.on, value: 2 }
+      lights.nav.set:
+        choices:
+          'false': { action: lights.nav.off, value: 0 }
+          'true': { action: lights.nav.on, value: -1 }
+      lights.strobe.set:
+        choices:
+          'false': { action: lights.strobe.off, value: -1 }
+          'true': { action: lights.strobe.on, value: 1 }
+      configuration.lights.takeoff:
+        description: All four landing lights ON · Runway turnoffs ON · Taxi ON · Position STROBE + STEADY
+        steps:
+          - { label: Wing-root landing light left ON, action: lights.landingWingrootLeft.on }
+          - { label: Belly landing light left ON, action: lights.landingBellyLeft.on }
+          - { label: Belly landing light right ON, action: lights.landingBellyRight.on }
+          - { label: Wing-root landing light right ON, action: lights.landingWingrootRight.on }
+          - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
+          - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
+          - { label: Taxi light ON, action: lights.taxi.on, value: 2 }
+          - { label: Position lights STROBE + STEADY, action: lights.position.set, value: 1 }
+      configuration.lights.afterTakeoff:
+        description: Landing lights OFF · Runway turnoffs OFF · Taxi OFF
+        steps:
+          - { label: Wing-root landing light left OFF, action: lights.landingWingrootLeft.off }
+          - { label: Belly landing light left OFF, action: lights.landingBellyLeft.off }
+          - { label: Belly landing light right OFF, action: lights.landingBellyRight.off }
+          - { label: Wing-root landing light right OFF, action: lights.landingWingrootRight.off }
+          - { label: Runway turnoff light left OFF, action: lights.turnoffLeft.off }
+          - { label: Runway turnoff light right OFF, action: lights.turnoffRight.off }
+          - { label: Taxi light OFF, action: lights.taxi.off, value: 0 }
+      configuration.lights.landing: { sameAs: configuration.lights.takeoff }
+      configuration.lights.afterLanding:
+        description: Position STEADY · Landing lights OFF · Taxi ON · Runway turnoffs ON
+        steps:
+          - { label: Position lights STEADY, action: lights.position.set, value: -1 }
+          - { label: Wing-root landing light left OFF, action: lights.landingWingrootLeft.off }
+          - { label: Belly landing light left OFF, action: lights.landingBellyLeft.off }
+          - { label: Belly landing light right OFF, action: lights.landingBellyRight.off }
+          - { label: Wing-root landing light right OFF, action: lights.landingWingrootRight.off }
+          - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
+          - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
+          - { label: Taxi light ON, action: lights.taxi.on, value: 2 }
+      cabin.seatBelts.set:
+        choices:
+          off: { action: cabin.seatBelts.position, value: 0 }
+          auto: { action: cabin.seatBelts.position, value: 1 }
+          on: { action: cabin.seatBelts.position, value: 2 }
+      systems.wingAntiIce.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.wingAntiIce.off, on: systems.wingAntiIce.on }
+      systems.engineAntiIce1.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.engineAntiIce1.off, on: systems.engineAntiIce1.on }
+      systems.engineAntiIce2.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.engineAntiIce2.off, on: systems.engineAntiIce2.on }
+      systems.engineBleed1.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.engineBleed1.off, on: systems.engineBleed1.on }
+      systems.engineBleed2.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.engineBleed2.off, on: systems.engineBleed2.on }
+      systems.apuBleed.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.apuBleed.off, on: systems.apuBleed.on }
+      navigation.captain.range:
+        input: { kind: enum, values: [ '5', '10', '20', '40', '80', '160', '320', '640' ] }
+        choices:
+          '5': navigation.captain.range.nm5
+          '10': navigation.captain.range.nm10
+          '20': navigation.captain.range.nm20
+          '40': navigation.captain.range.nm40
+          '80': navigation.captain.range.nm80
+          '160': navigation.captain.range.nm160
+          '320': navigation.captain.range.nm320
+          '640': navigation.captain.range.nm640
+      navigation.captain.mode:
+        input: { kind: enum, values: [ approach, vor, map, plan ] }
+        choices:
+          approach: navigation.captain.mode.approach
+          vor: navigation.captain.mode.vor
+          map: navigation.captain.mode.map
+          plan: navigation.captain.mode.plan
+      baro.captain.qnhInHg: baro.captain.qnhInHg
+      baro.captain.std: baro.captain.std
+      navigation.firstOfficer.range:
+        input: { kind: enum, values: [ '5', '10', '20', '40', '80', '160', '320', '640' ] }
+        choices:
+          '5': navigation.firstOfficer.range.nm5
+          '10': navigation.firstOfficer.range.nm10
+          '20': navigation.firstOfficer.range.nm20
+          '40': navigation.firstOfficer.range.nm40
+          '80': navigation.firstOfficer.range.nm80
+          '160': navigation.firstOfficer.range.nm160
+          '320': navigation.firstOfficer.range.nm320
+          '640': navigation.firstOfficer.range.nm640
+      navigation.firstOfficer.mode:
+        input: { kind: enum, values: [ approach, vor, map, plan ] }
+        choices:
+          approach: navigation.firstOfficer.mode.approach
+          vor: navigation.firstOfficer.mode.vor
+          map: navigation.firstOfficer.mode.map
+          plan: navigation.firstOfficer.mode.plan
+      baro.firstOfficer.qnhInHg: baro.firstOfficer.qnhInHg
+      baro.firstOfficer.std: baro.firstOfficer.std
+      baro.both.std:
+        description: Select standard pressure on both altimeters.
+        steps:
+          - { label: Captain standard pressure, action: baro.captain.std }
+          - { label: First officer standard pressure, action: baro.firstOfficer.std }
+      baro.both.qnhInHg:
+        description: Set both altimeters.
+        steps:
+          - { label: Captain altimeter, action: baro.captain.qnhInHg }
+          - { label: First officer altimeter, action: baro.firstOfficer.qnhInHg }
+      lights.landingLeft.set:
+        choices:
+          'true':
+            - { label: Wing-root landing light left ON, action: lights.landingWingrootLeft.on }
+            - { label: Belly landing light left ON, action: lights.landingBellyLeft.on }
+          'false':
+            - { label: Wing-root landing light left OFF, action: lights.landingWingrootLeft.off }
+            - { label: Belly landing light left OFF, action: lights.landingBellyLeft.off }
+      lights.landingRight.set:
+        choices:
+          'true':
+            - { label: Belly landing light right ON, action: lights.landingBellyRight.on }
+            - { label: Wing-root landing light right ON, action: lights.landingWingrootRight.on }
+          'false':
+            - { label: Belly landing light right OFF, action: lights.landingBellyRight.off }
+            - { label: Wing-root landing light right OFF, action: lights.landingWingrootRight.off }
+      lights.landing.set:
+        description: 'All four landing lights: both wing root and both belly lights.'
+        choices:
+          'true':
+            - { label: Wing-root landing light left ON, action: lights.landingWingrootLeft.on }
+            - { label: Belly landing light left ON, action: lights.landingBellyLeft.on }
+            - { label: Belly landing light right ON, action: lights.landingBellyRight.on }
+            - { label: Wing-root landing light right ON, action: lights.landingWingrootRight.on }
+          'false':
+            - { label: Wing-root landing light left OFF, action: lights.landingWingrootLeft.off }
+            - { label: Belly landing light left OFF, action: lights.landingBellyLeft.off }
+            - { label: Belly landing light right OFF, action: lights.landingBellyRight.off }
+            - { label: Wing-root landing light right OFF, action: lights.landingWingrootRight.off }
+      lights.runwayTurnoff.set:
+        choices:
+          'true':
+            - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
+            - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
+          'false':
+            - { label: Runway turnoff light left OFF, action: lights.turnoffLeft.off }
+            - { label: Runway turnoff light right OFF, action: lights.turnoffRight.off }
+      lights.turnoffLeft.set:
+        choices:
+          'true':
+            - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
+          'false':
+            - { label: Runway turnoff light left OFF, action: lights.turnoffLeft.off }
+      lights.turnoffRight.set:
+        choices:
+          'true':
+            - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
+          'false':
+            - { label: Runway turnoff light right OFF, action: lights.turnoffRight.off }
+  fields:
+    baro.captain.hpa:
+      id: baro.captain.hpa
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot
+          decode:
+            type: number
+            precision: 0
+            scale: 33.8639
+    baro.captain.inHg:
+      id: baro.captain.inHg
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot
+          decode:
+            type: number
+            precision: 2
+    baro.captain.std:
+      id: baro.captain.std
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/EFIS_control/capt/std_status
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    baro.captain.unitHpa:
+      id: baro.captain.unitHpa
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/EFIS_control/capt/baro_in_hpa
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    baro.firstOfficer.hpa:
+      id: baro.firstOfficer.hpa
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot
+          decode:
+            type: number
+            precision: 0
+            scale: 33.8639
+    baro.firstOfficer.inHg:
+      id: baro.firstOfficer.inHg
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot
+          decode:
+            type: number
+            precision: 2
+    baro.firstOfficer.std:
+      id: baro.firstOfficer.std
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/EFIS_control/fo/std_status
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    baro.firstOfficer.unitHpa:
+      id: baro.firstOfficer.unitHpa
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/EFIS_control/fo/baro_in_hpa
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    cabin.seatBelts:
+      id: cabin.seatBelts
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/toggle_switch/seatbelt_sign_pos
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": auto
+              "2": on
+    cabin.seatBeltsPosition:
+      id: cabin.seatBeltsPosition
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/toggle_switch/seatbelt_sign_pos
+          decode:
+            type: number
+            precision: 0
+    controls.autobrake:
+      id: controls.autobrake
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/switches/auto_brake_level
+          decode:
+            type: enum
+            values:
+              "0": rto
+              "1": off
+              "2": "1"
+              "3": "2"
+              "4": "3"
+              "5": max
+    controls.parkingBrake:
+      id: controls.parkingBrake
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/controls/park_brake_valve
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.autothrottleArmed:
+      id: flightGuidance.autothrottleArmed
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/autothrottle_arm
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.cmdA:
+      id: flightGuidance.cmdA
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/autopilot/cmd_a_status
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.cmdB:
+      id: flightGuidance.cmdB
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/autopilot/cmd_b_status
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.disengageBar:
+      id: flightGuidance.disengageBar
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/autopilot/disconnect_pos
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.fdCaptain:
+      id: flightGuidance.fdCaptain
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/flight_director_command_bars_pilot
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.fdFirstOfficer:
+      id: flightGuidance.fdFirstOfficer
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/flight_director_command_bars_copilot
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.mode.altitudeHold:
+      id: flightGuidance.mode.altitudeHold
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/autopilot/alt_hld_status
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.mode.approach:
+      id: flightGuidance.mode.approach
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/autopilot/app_status
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.mode.flightLevelChange:
+      id: flightGuidance.mode.flightLevelChange
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/autopilot/lvl_chg_status
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.mode.headingSelect:
+      id: flightGuidance.mode.headingSelect
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/autopilot/hdg_sel_status
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.mode.lnav:
+      id: flightGuidance.mode.lnav
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/autopilot/lnav_status
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.mode.localizer:
+      id: flightGuidance.mode.localizer
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/autopilot/vorloc_status
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.mode.speed:
+      id: flightGuidance.mode.speed
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/autopilot/speed_status1
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.mode.verticalSpeed:
+      id: flightGuidance.mode.verticalSpeed
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/autopilot/vs_status
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.mode.vnav:
+      id: flightGuidance.mode.vnav
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/autopilot/vnav_status1
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lights.beacon:
+      id: lights.beacon
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/switches/beacon_on
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lights.landingBellyLeft:
+      id: lights.landingBellyLeft
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/switches/landing_lights_switch
+            index: 1
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lights.landingBellyRight:
+      id: lights.landingBellyRight
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/switches/landing_lights_switch
+            index: 2
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lights.landingWingrootLeft:
+      id: lights.landingWingrootLeft
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/switches/landing_lights_switch
+            index: 0
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lights.landingWingrootRight:
+      id: lights.landingWingrootRight
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/switches/landing_lights_switch
+            index: 3
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lights.logo:
+      id: lights.logo
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/switches/generic_lights_switch
+            index: 1
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lights.navOn:
+      id: lights.navOn
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/toggle_switch/position_light_pos
+          decode:
+            type: boolean
+            trueValues:
+              - -1
+              - 1
+            falseValues:
+              - 0
+    lights.position:
+      id: lights.position
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/toggle_switch/position_light_pos
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": strobeSteady
+              "-1": steady
+    lights.positionSwitch:
+      id: lights.positionSwitch
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/toggle_switch/position_light_pos
+          decode:
+            type: number
+            precision: 0
+    lights.strobeOn:
+      id: lights.strobeOn
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/toggle_switch/position_light_pos
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - -1
+              - 0
+    lights.taxi:
+      id: lights.taxi
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/toggle_switch/taxi_light_brightness_pos
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+              - 2
+            falseValues:
+              - 0
+    lights.taxiSwitch:
+      id: lights.taxiSwitch
+      sources:
+        - route:
+            type: xplane-dataref
+            name: laminar/B738/toggle_switch/taxi_light_brightness_pos
+          decode:
+            type: number
+            precision: 0
+    lights.turnoffLeft:
+      id: lights.turnoffLeft
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/switches/generic_lights_switch
+            index: 2
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lights.turnoffRight:
+      id: lights.turnoffRight
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/switches/generic_lights_switch
+            index: 3
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lights.wheelWell:
+      id: lights.wheelWell
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/switches/generic_lights_switch
+            index: 5
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lights.wing:
+      id: lights.wing
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/switches/generic_lights_switch
+            index: 0
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    mcp.altitude:
+      id: mcp.altitude
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/altitude_dial_ft
+          decode:
+            type: number
+            precision: 0
+    mcp.courseCaptain:
+      id: mcp.courseCaptain
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/radios/actuators/hsi_obs_deg_mag_pilot
+          decode:
+            type: number
+            precision: 0
+    mcp.courseFirstOfficer:
+      id: mcp.courseFirstOfficer
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/radios/actuators/hsi_obs_deg_mag_copilot
+          decode:
+            type: number
+            precision: 0
+    mcp.heading:
+      id: mcp.heading
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/heading_dial_deg_mag_pilot
+          decode:
+            type: number
+            precision: 0
+    mcp.speed:
+      id: mcp.speed
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/airspeed_dial_kts
+          decode:
+            type: number
+            precision: 0
+    mcp.speedIsMach:
+      id: mcp.speedIsMach
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/airspeed_is_mach
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    mcp.speedWindowOpen:
+      id: mcp.speedWindowOpen
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/vnav_speed_window_open
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    mcp.verticalSpeed:
+      id: mcp.verticalSpeed
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/vvi_dial_fpm
+          decode:
+            type: number
+            precision: 0
+    navigation.captain.mode:
+      id: navigation.captain.mode
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/EFIS/map_mode
+          decode:
+            type: enum
+            values:
+              "0": approach
+              "1": vor
+              "2": map
+              "4": plan
+    navigation.captain.range:
+      id: navigation.captain.range
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/EFIS/map_range
+          decode:
+            type: enum
+            values:
+              "0": "5"
+              "1": "10"
+              "2": "20"
+              "3": "40"
+              "4": "80"
+              "5": "160"
+              "6": "320"
+              "7": "640"
+    navigation.firstOfficer.mode:
+      id: navigation.firstOfficer.mode
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/EFIS/map_mode_copilot
+          decode:
+            type: enum
+            values:
+              "0": approach
+              "1": vor
+              "2": map
+              "4": plan
+    navigation.firstOfficer.range:
+      id: navigation.firstOfficer.range
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/EFIS/map_range_copilot
+          decode:
+            type: enum
+            values:
+              "0": "5"
+              "1": "10"
+              "2": "20"
+              "3": "40"
+              "4": "80"
+              "5": "160"
+              "6": "320"
+              "7": "640"
+    systems.apuBleed:
+      id: systems.apuBleed
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/bleedair/actuators/apu_bleed
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.engineAntiIce1:
+      id: systems.engineAntiIce1
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/ice/ice_inlet_heat_on_per_engine
+            index: 0
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.engineAntiIce2:
+      id: systems.engineAntiIce2
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/ice/ice_inlet_heat_on_per_engine
+            index: 1
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.engineBleed1:
+      id: systems.engineBleed1
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/bleedair/actuators/engine_bleed_sov
+            index: 0
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.engineBleed2:
+      id: systems.engineBleed2
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/bleedair/actuators/engine_bleed_sov
+            index: 1
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.wingAntiIce:
+      id: systems.wingAntiIce
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/ice/ice_surfce_heat_on
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+  actions:
+    baro.captain.qnh:
+      id: baro.captain.qnh
+      guard:
+        cooldownMs: 300
+        groupId: captain.baro
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/EFIS_control/capt/push_button/std_press
+          readback:
+            fieldId: baro.captain.std
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    baro.captain.qnhInHg:
+      id: baro.captain.qnhInHg
+      guard:
+        cooldownMs: 300
+        groupId: captain.baro
+        retry: never
+        requires:
+          - fieldId: baro.captain.unitHpa
+            expectedValue: false
+            freshness: field
+            failureHint: The baro reference is set to hPa.
+      input:
+        type: number
+        min: 27.99
+        max: 32.01
+        step: 0.01
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: sim/instruments/barometer_up
+          decreaseCommand: sim/instruments/barometer_down
+          maxSteps: 300
+          maxBatchSteps: 30
+          prepare:
+            command: laminar/B738/EFIS_control/capt/push_button/std_press
+            readback:
+              fieldId: baro.captain.std
+              expectedValue: false
+              timeoutMs: 1500
+              freshness: field
+          readback:
+            fieldId: baro.captain.inHg
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    baro.captain.std:
+      id: baro.captain.std
+      guard:
+        cooldownMs: 300
+        groupId: captain.baro
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/EFIS_control/capt/push_button/std_press
+          readback:
+            fieldId: baro.captain.std
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    baro.firstOfficer.qnh:
+      id: baro.firstOfficer.qnh
+      guard:
+        cooldownMs: 300
+        groupId: firstOfficer.baro
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/EFIS_control/fo/push_button/std_press
+          readback:
+            fieldId: baro.firstOfficer.std
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    baro.firstOfficer.qnhInHg:
+      id: baro.firstOfficer.qnhInHg
+      guard:
+        cooldownMs: 300
+        groupId: firstOfficer.baro
+        retry: never
+        requires:
+          - fieldId: baro.firstOfficer.unitHpa
+            expectedValue: false
+            freshness: field
+            failureHint: The baro reference is set to hPa.
+      input:
+        type: number
+        min: 27.99
+        max: 32.01
+        step: 0.01
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: sim/instruments/barometer_copilot_up
+          decreaseCommand: sim/instruments/barometer_copilot_down
+          maxSteps: 300
+          maxBatchSteps: 30
+          prepare:
+            command: laminar/B738/EFIS_control/fo/push_button/std_press
+            readback:
+              fieldId: baro.firstOfficer.std
+              expectedValue: false
+              timeoutMs: 1500
+              freshness: field
+          readback:
+            fieldId: baro.firstOfficer.inHg
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    baro.firstOfficer.std:
+      id: baro.firstOfficer.std
+      guard:
+        cooldownMs: 300
+        groupId: firstOfficer.baro
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/EFIS_control/fo/push_button/std_press
+          readback:
+            fieldId: baro.firstOfficer.std
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    cabin.seatBelts.position:
+      id: cabin.seatBelts.position
+      guard:
+        cooldownMs: 300
+        groupId: cabin.seatBelts
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 2
+        step: 1
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: laminar/B738/toggle_switch/seatbelt_sign_dn
+          decreaseCommand: laminar/B738/toggle_switch/seatbelt_sign_up
+          maxSteps: 2
+          maxBatchSteps: 2
+          readback:
+            fieldId: cabin.seatBeltsPosition
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.autobrake.max:
+      id: controls.autobrake.max
+      guard:
+        cooldownMs: 300
+        groupId: controls.autobrake
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/auto_brake_level
+          value: 5
+          readback:
+            fieldId: controls.autobrake
+            expectedValue: max
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.autobrake.off:
+      id: controls.autobrake.off
+      guard:
+        cooldownMs: 300
+        groupId: controls.autobrake
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/auto_brake_level
+          value: 1
+          readback:
+            fieldId: controls.autobrake
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.autobrake.one:
+      id: controls.autobrake.one
+      guard:
+        cooldownMs: 300
+        groupId: controls.autobrake
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/auto_brake_level
+          value: 2
+          readback:
+            fieldId: controls.autobrake
+            expectedValue: "1"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.autobrake.rto:
+      id: controls.autobrake.rto
+      guard:
+        cooldownMs: 300
+        groupId: controls.autobrake
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/auto_brake_level
+          value: 0
+          readback:
+            fieldId: controls.autobrake
+            expectedValue: rto
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.autobrake.three:
+      id: controls.autobrake.three
+      guard:
+        cooldownMs: 300
+        groupId: controls.autobrake
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/auto_brake_level
+          value: 4
+          readback:
+            fieldId: controls.autobrake
+            expectedValue: "3"
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    controls.autobrake.two:
+      id: controls.autobrake.two
+      guard:
+        cooldownMs: 300
+        groupId: controls.autobrake
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/auto_brake_level
+          value: 3
+          readback:
+            fieldId: controls.autobrake
+            expectedValue: "2"
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    flightGuidance.altitude.set:
+      id: flightGuidance.altitude.set
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.altitude
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 50000
+        step: 100
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/autopilot/altitude_dial_ft
+          inputValue:
+            source: input
+          readback:
+            fieldId: mcp.altitude
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.altitudeHold.engage:
+      id: flightGuidance.altitudeHold.engage
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.mode.altitudeHold
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/alt_hld_press
+          readback:
+            fieldId: flightGuidance.mode.altitudeHold
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.approach.engage:
+      id: flightGuidance.approach.engage
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.mode.approach
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/app_press
+          readback:
+            fieldId: flightGuidance.mode.approach
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.autopilot.disconnect:
+      id: flightGuidance.autopilot.disconnect
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.disengageBar
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/disconnect_toggle
+          readbacks:
+            - fieldId: flightGuidance.disengageBar
+              expectedValue: true
+              timeoutMs: 1500
+              freshness: field
+            - fieldId: flightGuidance.cmdA
+              expectedValue: false
+              timeoutMs: 1500
+              freshness: field
+            - fieldId: flightGuidance.cmdB
+              expectedValue: false
+              timeoutMs: 1500
+              freshness: field
+      verification: verified
+    flightGuidance.autothrottleArmed.off:
+      id: flightGuidance.autothrottleArmed.off
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.autothrottleArmed
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/autopilot/autothrottle_hard_off
+          readback:
+            fieldId: flightGuidance.autothrottleArmed
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.autothrottleArmed.on:
+      id: flightGuidance.autothrottleArmed.on
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.autothrottleArmed
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/autopilot/autothrottle_arm
+          readback:
+            fieldId: flightGuidance.autothrottleArmed
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.cmdA.on:
+      id: flightGuidance.cmdA.on
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.cmdA
+        retry: never
+        requires:
+          - fieldId: flightGuidance.disengageBar
+            expectedValue: false
+            freshness: field
+            failureHint: The autopilot disengage bar is down.
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/cmd_a_press
+          readback:
+            fieldId: flightGuidance.cmdA
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.cmdB.on:
+      id: flightGuidance.cmdB.on
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.cmdB
+        retry: never
+        requires:
+          - fieldId: flightGuidance.disengageBar
+            expectedValue: false
+            freshness: field
+            failureHint: The autopilot disengage bar is down.
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/cmd_b_press
+          readback:
+            fieldId: flightGuidance.cmdB
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.courseCaptain.set:
+      id: flightGuidance.courseCaptain.set
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.courseCaptain
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 359
+        step: 1
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: sim/radios/obs_HSI_up
+          decreaseCommand: sim/radios/obs_HSI_down
+          maxSteps: 180
+          maxBatchSteps: 30
+          circular: true
+          readback:
+            fieldId: mcp.courseCaptain
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.courseFirstOfficer.set:
+      id: flightGuidance.courseFirstOfficer.set
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.courseFirstOfficer
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 359
+        step: 1
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: sim/radios/copilot_obs_HSI_up
+          decreaseCommand: sim/radios/copilot_obs_HSI_down
+          maxSteps: 180
+          maxBatchSteps: 30
+          circular: true
+          readback:
+            fieldId: mcp.courseFirstOfficer
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.disengageBar.up:
+      id: flightGuidance.disengageBar.up
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.disengageBar
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/disconnect_toggle
+          readback:
+            fieldId: flightGuidance.disengageBar
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.fdCaptain.off:
+      id: flightGuidance.fdCaptain.off
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.fdCaptain
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/autopilot/fdir_command_bars_toggle
+          readback:
+            fieldId: flightGuidance.fdCaptain
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.fdCaptain.on:
+      id: flightGuidance.fdCaptain.on
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.fdCaptain
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/autopilot/fdir_command_bars_toggle
+          readback:
+            fieldId: flightGuidance.fdCaptain
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.fdFirstOfficer.off:
+      id: flightGuidance.fdFirstOfficer.off
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.fdFirstOfficer
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/autopilot/fdir2_command_bars_toggle
+          readback:
+            fieldId: flightGuidance.fdFirstOfficer
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.fdFirstOfficer.on:
+      id: flightGuidance.fdFirstOfficer.on
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.fdFirstOfficer
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/autopilot/fdir2_command_bars_toggle
+          readback:
+            fieldId: flightGuidance.fdFirstOfficer
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.flightLevelChange.engage:
+      id: flightGuidance.flightLevelChange.engage
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.mode.flightLevelChange
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/lvl_chg_press
+          readback:
+            fieldId: flightGuidance.mode.flightLevelChange
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.heading.set:
+      id: flightGuidance.heading.set
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.heading
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 359
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/autopilot/heading_dial_deg_mag_pilot
+          inputValue:
+            source: input
+          readback:
+            fieldId: mcp.heading
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.headingSelect.engage:
+      id: flightGuidance.headingSelect.engage
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.mode.headingSelect
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/hdg_sel_press
+          readback:
+            fieldId: flightGuidance.mode.headingSelect
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.lnav.engage:
+      id: flightGuidance.lnav.engage
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.mode.lnav
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/lnav_press
+          readback:
+            fieldId: flightGuidance.mode.lnav
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    flightGuidance.localizer.engage:
+      id: flightGuidance.localizer.engage
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.mode.localizer
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/vorloc_press
+          readback:
+            fieldId: flightGuidance.mode.localizer
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.speed.engage:
+      id: flightGuidance.speed.engage
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.mode.speed
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/speed_press
+          readback:
+            fieldId: flightGuidance.mode.speed
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    flightGuidance.speed.set:
+      id: flightGuidance.speed.set
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.speed
+        retry: never
+        requires:
+          - fieldId: mcp.speedWindowOpen
+            expectedValue: true
+            freshness: field
+            failureHint: The MCP speed window is blank.
+          - fieldId: mcp.speedIsMach
+            expectedValue: false
+            freshness: field
+            failureHint: The MCP speed window shows Mach.
+      input:
+        type: number
+        min: 100
+        max: 399
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/autopilot/airspeed_dial_kts
+          inputValue:
+            source: input
+          readback:
+            fieldId: mcp.speed
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.verticalSpeed.engage:
+      id: flightGuidance.verticalSpeed.engage
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.mode.verticalSpeed
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/vs_press
+          readback:
+            fieldId: flightGuidance.mode.verticalSpeed
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.verticalSpeed.set:
+      id: flightGuidance.verticalSpeed.set
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.verticalSpeed
+        retry: never
+      input:
+        type: number
+        min: -7900
+        max: 6000
+        step: 100
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/autopilot/vvi_dial_fpm
+          inputValue:
+            source: input
+          readback:
+            fieldId: mcp.verticalSpeed
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    flightGuidance.vnav.engage:
+      id: flightGuidance.vnav.engage
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.mode.vnav
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/autopilot/vnav_press
+          readback:
+            fieldId: flightGuidance.mode.vnav
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.beacon.off:
+      id: lights.beacon.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.beacon
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/lights/beacon_lights_off
+          readback:
+            fieldId: lights.beacon
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.beacon.on:
+      id: lights.beacon.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.beacon
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/lights/beacon_lights_on
+          readback:
+            fieldId: lights.beacon
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingBellyLeft.off:
+      id: lights.landingBellyLeft.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingBellyLeft
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/landing_lights_switch
+          index: 1
+          value: 0
+          readback:
+            fieldId: lights.landingBellyLeft
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingBellyLeft.on:
+      id: lights.landingBellyLeft.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingBellyLeft
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/landing_lights_switch
+          index: 1
+          value: 1
+          readback:
+            fieldId: lights.landingBellyLeft
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingBellyRight.off:
+      id: lights.landingBellyRight.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingBellyRight
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/landing_lights_switch
+          index: 2
+          value: 0
+          readback:
+            fieldId: lights.landingBellyRight
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingBellyRight.on:
+      id: lights.landingBellyRight.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingBellyRight
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/landing_lights_switch
+          index: 2
+          value: 1
+          readback:
+            fieldId: lights.landingBellyRight
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingWingrootLeft.off:
+      id: lights.landingWingrootLeft.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingWingrootLeft
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/landing_lights_switch
+          index: 0
+          value: 0
+          readback:
+            fieldId: lights.landingWingrootLeft
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingWingrootLeft.on:
+      id: lights.landingWingrootLeft.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingWingrootLeft
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/landing_lights_switch
+          index: 0
+          value: 1
+          readback:
+            fieldId: lights.landingWingrootLeft
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingWingrootRight.off:
+      id: lights.landingWingrootRight.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingWingrootRight
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/landing_lights_switch
+          index: 3
+          value: 0
+          readback:
+            fieldId: lights.landingWingrootRight
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingWingrootRight.on:
+      id: lights.landingWingrootRight.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingWingrootRight
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/landing_lights_switch
+          index: 3
+          value: 1
+          readback:
+            fieldId: lights.landingWingrootRight
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.logo.off:
+      id: lights.logo.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.logo
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/generic_lights_switch
+          index: 1
+          value: 0
+          readback:
+            fieldId: lights.logo
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.logo.on:
+      id: lights.logo.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.logo
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/generic_lights_switch
+          index: 1
+          value: 1
+          readback:
+            fieldId: lights.logo
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.nav.off:
+      id: lights.nav.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.position
+        retry: never
+      input:
+        type: number
+        min: -1
+        max: 1
+        step: 1
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: laminar/B738/toggle_switch/position_light_up
+          decreaseCommand: laminar/B738/toggle_switch/position_light_down
+          maxSteps: 2
+          maxBatchSteps: 2
+          readback:
+            fieldId: lights.positionSwitch
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.nav.on:
+      id: lights.nav.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.position
+        retry: never
+        skipWhen:
+          - fieldId: lights.navOn
+            expectedValue: true
+      input:
+        type: number
+        min: -1
+        max: 1
+        step: 1
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: laminar/B738/toggle_switch/position_light_up
+          decreaseCommand: laminar/B738/toggle_switch/position_light_down
+          maxSteps: 2
+          maxBatchSteps: 2
+          readback:
+            fieldId: lights.positionSwitch
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.position.set:
+      id: lights.position.set
+      guard:
+        cooldownMs: 300
+        groupId: lights.position
+        retry: never
+      input:
+        type: number
+        min: -1
+        max: 1
+        step: 1
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: laminar/B738/toggle_switch/position_light_up
+          decreaseCommand: laminar/B738/toggle_switch/position_light_down
+          maxSteps: 2
+          maxBatchSteps: 2
+          readback:
+            fieldId: lights.positionSwitch
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.strobe.off:
+      id: lights.strobe.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.position
+        retry: never
+        skipWhen:
+          - fieldId: lights.strobeOn
+            expectedValue: false
+      input:
+        type: number
+        min: -1
+        max: 1
+        step: 1
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: laminar/B738/toggle_switch/position_light_up
+          decreaseCommand: laminar/B738/toggle_switch/position_light_down
+          maxSteps: 2
+          maxBatchSteps: 2
+          readback:
+            fieldId: lights.positionSwitch
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.strobe.on:
+      id: lights.strobe.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.position
+        retry: never
+      input:
+        type: number
+        min: -1
+        max: 1
+        step: 1
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: laminar/B738/toggle_switch/position_light_up
+          decreaseCommand: laminar/B738/toggle_switch/position_light_down
+          maxSteps: 2
+          maxBatchSteps: 2
+          readback:
+            fieldId: lights.positionSwitch
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.taxi.off:
+      id: lights.taxi.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.taxi
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 2
+        step: 1
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: laminar/B738/toggle_switch/taxi_light_brightness_pos_dn
+          decreaseCommand: laminar/B738/toggle_switch/taxi_light_brightness_pos_up
+          maxSteps: 2
+          maxBatchSteps: 2
+          readback:
+            fieldId: lights.taxiSwitch
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.taxi.on:
+      id: lights.taxi.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.taxi
+        retry: never
+        skipWhen:
+          - fieldId: lights.taxi
+            expectedValue: true
+      input:
+        type: number
+        min: 0
+        max: 2
+        step: 1
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: laminar/B738/toggle_switch/taxi_light_brightness_pos_dn
+          decreaseCommand: laminar/B738/toggle_switch/taxi_light_brightness_pos_up
+          maxSteps: 2
+          maxBatchSteps: 2
+          readback:
+            fieldId: lights.taxiSwitch
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.turnoffLeft.off:
+      id: lights.turnoffLeft.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.turnoffLeft
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/generic_lights_switch
+          index: 2
+          value: 0
+          readback:
+            fieldId: lights.turnoffLeft
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.turnoffLeft.on:
+      id: lights.turnoffLeft.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.turnoffLeft
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/generic_lights_switch
+          index: 2
+          value: 1
+          readback:
+            fieldId: lights.turnoffLeft
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.turnoffRight.off:
+      id: lights.turnoffRight.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.turnoffRight
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/generic_lights_switch
+          index: 3
+          value: 0
+          readback:
+            fieldId: lights.turnoffRight
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.turnoffRight.on:
+      id: lights.turnoffRight.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.turnoffRight
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/generic_lights_switch
+          index: 3
+          value: 1
+          readback:
+            fieldId: lights.turnoffRight
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.wheelWell.off:
+      id: lights.wheelWell.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.wheelWell
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/generic_lights_switch
+          index: 5
+          value: 0
+          readback:
+            fieldId: lights.wheelWell
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.wheelWell.on:
+      id: lights.wheelWell.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.wheelWell
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/generic_lights_switch
+          index: 5
+          value: 1
+          readback:
+            fieldId: lights.wheelWell
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.wing.off:
+      id: lights.wing.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.wing
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/generic_lights_switch
+          index: 0
+          value: 0
+          readback:
+            fieldId: lights.wing
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.wing.on:
+      id: lights.wing.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.wing
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/switches/generic_lights_switch
+          index: 0
+          value: 1
+          readback:
+            fieldId: lights.wing
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.mode.approach:
+      id: navigation.captain.mode.approach
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_mode
+          value: 0
+          readback:
+            fieldId: navigation.captain.mode
+            expectedValue: approach
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.mode.map:
+      id: navigation.captain.mode.map
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_mode
+          value: 2
+          readback:
+            fieldId: navigation.captain.mode
+            expectedValue: map
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.mode.plan:
+      id: navigation.captain.mode.plan
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_mode
+          value: 4
+          readback:
+            fieldId: navigation.captain.mode
+            expectedValue: plan
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.mode.vor:
+      id: navigation.captain.mode.vor
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_mode
+          value: 1
+          readback:
+            fieldId: navigation.captain.mode
+            expectedValue: vor
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.range.nm10:
+      id: navigation.captain.range.nm10
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range
+          value: 1
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "10"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.range.nm160:
+      id: navigation.captain.range.nm160
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range
+          value: 5
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "160"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.range.nm20:
+      id: navigation.captain.range.nm20
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range
+          value: 2
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "20"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.range.nm320:
+      id: navigation.captain.range.nm320
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range
+          value: 6
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "320"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.range.nm40:
+      id: navigation.captain.range.nm40
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range
+          value: 3
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "40"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.range.nm5:
+      id: navigation.captain.range.nm5
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range
+          value: 0
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "5"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.range.nm640:
+      id: navigation.captain.range.nm640
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range
+          value: 7
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "640"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.range.nm80:
+      id: navigation.captain.range.nm80
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range
+          value: 4
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "80"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.firstOfficer.mode.approach:
+      id: navigation.firstOfficer.mode.approach
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_mode_copilot
+          value: 0
+          readback:
+            fieldId: navigation.firstOfficer.mode
+            expectedValue: approach
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.firstOfficer.mode.map:
+      id: navigation.firstOfficer.mode.map
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_mode_copilot
+          value: 2
+          readback:
+            fieldId: navigation.firstOfficer.mode
+            expectedValue: map
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.firstOfficer.mode.plan:
+      id: navigation.firstOfficer.mode.plan
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_mode_copilot
+          value: 4
+          readback:
+            fieldId: navigation.firstOfficer.mode
+            expectedValue: plan
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.firstOfficer.mode.vor:
+      id: navigation.firstOfficer.mode.vor
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_mode_copilot
+          value: 1
+          readback:
+            fieldId: navigation.firstOfficer.mode
+            expectedValue: vor
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.firstOfficer.range.nm10:
+      id: navigation.firstOfficer.range.nm10
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range_copilot
+          value: 1
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "10"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.firstOfficer.range.nm160:
+      id: navigation.firstOfficer.range.nm160
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range_copilot
+          value: 5
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "160"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.firstOfficer.range.nm20:
+      id: navigation.firstOfficer.range.nm20
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range_copilot
+          value: 2
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "20"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.firstOfficer.range.nm320:
+      id: navigation.firstOfficer.range.nm320
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range_copilot
+          value: 6
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "320"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.firstOfficer.range.nm40:
+      id: navigation.firstOfficer.range.nm40
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range_copilot
+          value: 3
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "40"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.firstOfficer.range.nm5:
+      id: navigation.firstOfficer.range.nm5
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range_copilot
+          value: 0
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "5"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.firstOfficer.range.nm640:
+      id: navigation.firstOfficer.range.nm640
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range_copilot
+          value: 7
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "640"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.firstOfficer.range.nm80:
+      id: navigation.firstOfficer.range.nm80
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/EFIS/map_range_copilot
+          value: 4
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "80"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.apuBleed.off:
+      id: systems.apuBleed.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.apuBleed
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/bleed_air/apu_off
+          readback:
+            fieldId: systems.apuBleed
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.apuBleed.on:
+      id: systems.apuBleed.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.apuBleed
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/bleed_air/apu_on
+          readback:
+            fieldId: systems.apuBleed
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.engineAntiIce1.off:
+      id: systems.engineAntiIce1.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineAntiIce1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/ice/inlet_heat0_off
+          readback:
+            fieldId: systems.engineAntiIce1
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.engineAntiIce1.on:
+      id: systems.engineAntiIce1.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineAntiIce1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/ice/inlet_heat0_on
+          readback:
+            fieldId: systems.engineAntiIce1
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.engineAntiIce2.off:
+      id: systems.engineAntiIce2.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineAntiIce2
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/ice/inlet_heat1_off
+          readback:
+            fieldId: systems.engineAntiIce2
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.engineAntiIce2.on:
+      id: systems.engineAntiIce2.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineAntiIce2
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/ice/inlet_heat1_on
+          readback:
+            fieldId: systems.engineAntiIce2
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.engineBleed1.off:
+      id: systems.engineBleed1.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineBleed1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/bleed_air/engine_1_off
+          readback:
+            fieldId: systems.engineBleed1
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.engineBleed1.on:
+      id: systems.engineBleed1.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineBleed1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/bleed_air/engine_1_on
+          readback:
+            fieldId: systems.engineBleed1
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.engineBleed2.off:
+      id: systems.engineBleed2.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineBleed2
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/bleed_air/engine_2_off
+          readback:
+            fieldId: systems.engineBleed2
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.engineBleed2.on:
+      id: systems.engineBleed2.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineBleed2
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/bleed_air/engine_2_on
+          readback:
+            fieldId: systems.engineBleed2
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.parkingBrake.released:
+      id: systems.parkingBrake.released
+      guard:
+        cooldownMs: 300
+        groupId: controls.parkingBrake
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/flight_controls/park_brake_valve_toggle
+          readback:
+            fieldId: controls.parkingBrake
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    systems.parkingBrake.set:
+      id: systems.parkingBrake.set
+      guard:
+        cooldownMs: 300
+        groupId: controls.parkingBrake
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/flight_controls/park_brake_valve_toggle
+          readback:
+            fieldId: controls.parkingBrake
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    systems.wingAntiIce.off:
+      id: systems.wingAntiIce.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.wingAntiIce
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/ice/wing_heat_off
+          readback:
+            fieldId: systems.wingAntiIce
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.wingAntiIce.on:
+      id: systems.wingAntiIce.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.wingAntiIce
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/ice/wing_heat_on
+          readback:
+            fieldId: systems.wingAntiIce
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    warnings.masterCaution.press:
+      id: warnings.masterCaution.press
+      guard:
+        cooldownMs: 300
+        groupId: warnings.masterCaution
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: laminar/B738/push_button/master_caution1
+          confirmation: transport-acknowledged
+      verification: untested
+  catalogue:
+    order: 20
+    legacyExports: {}

@@ -85,22 +85,41 @@ test('tracked BPE vocabulary matches the voice model manifest', async () => {
   assert.equal(await sha256File(filename), expected.sha256);
 });
 
-test('literal aircraft command hints stay represented in the Zipformer hotwords', () => {
-  const catalogueSource = fs.readFileSync(
-    path.resolve(ORIGINAL_SOURCE_DIR, '..', 'backend', 'aircraft', 'aircraft-command-catalogue.ts'),
-    'utf8',
-  );
+test('aircraft command hints stay represented in the Zipformer hotwords', () => {
+  const aircraftDir = path.resolve(ORIGINAL_SOURCE_DIR, '..', 'backend', 'aircraft');
+  const { parse } = require(require.resolve('yaml', { paths: [ORIGINAL_SOURCE_DIR] }));
+  const { commands } = parse(fs.readFileSync(path.join(aircraftDir, 'aircraft-integrations', 'shared-commands.yaml'), 'utf8'));
+  const catalogueSource = fs.readFileSync(path.join(aircraftDir, 'control', 'aircraft-command-catalogue.ts'), 'utf8');
   const hotwordPhrases = new Set(
     fs.readFileSync(path.resolve(ORIGINAL_SOURCE_DIR, 'resources', 'voice', 'hotwords.txt'), 'utf8')
       .split(/\r?\n/u)
       .map((line) => line.split(':', 1)[0].trim())
       .filter(Boolean),
   );
-  const literalHints = [...catalogueSource.matchAll(/hints:\s*\[([^\]]*)\]/gu)]
-    .flatMap((match) => [...match[1].matchAll(/['"]([^'"]+)['"]/gu)].map((hint) => hint[1]));
-  const missing = [...new Set(literalHints)].filter((hint) => !hotwordPhrases.has(hint));
+  const hints = new Set([
+    ...Object.values(commands).flatMap((command) => command.speech?.hints || []),
+    // Lighting preset speech that the catalogue derives for every aircraft.
+    ...[...catalogueSource.matchAll(/hints:\s*\[([^\]]*)\]/gu)]
+      .flatMap((match) => [...match[1].matchAll(/['"]([^'"]+)['"]/gu)].map((hint) => hint[1])),
+  ]);
+  // These hints were generated in TypeScript until 12 December 2026, where this
+  // check could not read them, and have never had a hotword line. Adding the
+  // lines changes local recognition, so they stay listed until reviewed.
+  const withoutHotword = new Set([
+    'CAPTAIN RADIO MINIMUMS', 'FIRST OFFICER RADIO MINIMUMS', 'PRESS AUTOPILOT 1', 'PRESS AUTOPILOT 2',
+    'DISCONNECT AUTOPILOT', 'TOGGLE AUTOTHRUST', 'TOGGLE FIRST OFFICER FLIGHT DIRECTOR', 'PUSH VERTICAL SPEED KNOB',
+    'PULL VERTICAL SPEED KNOB', 'INCREASE SPEED WINDOW', 'DECREASE SPEED WINDOW', 'PRESS SPEED INTERVENTION',
+    'PRESS ALTITUDE INTERVENTION', 'TOGGLE PARKING BRAKE', 'AUTOBRAKE SELECTOR UP ONE STEP',
+    'AUTOBRAKE SELECTOR DOWN ONE STEP', 'ACKNOWLEDGE MASTER WARNING', 'ACKNOWLEDGE MASTER CAUTION', 'PRESS ECAM CLEAR',
+    'INCREASE CAPTAIN DISPLAY RANGE', 'DECREASE CAPTAIN DISPLAY RANGE', 'INCREASE CAPTAIN DISPLAY MODE',
+    'DECREASE CAPTAIN DISPLAY MODE', 'INCREASE FIRST OFFICER DISPLAY RANGE', 'DECREASE FIRST OFFICER DISPLAY RANGE',
+    'INCREASE FIRST OFFICER DISPLAY MODE', 'DECREASE FIRST OFFICER DISPLAY MODE',
+  ]);
+  const missing = [...hints].filter((hint) => !hotwordPhrases.has(hint) && !withoutHotword.has(hint));
+  const stale = [...withoutHotword].filter((hint) => hotwordPhrases.has(hint) || !hints.has(hint));
 
-  assert.deepEqual(missing, [], `Missing Zipformer hotwords for catalogue hints: ${missing.join(', ')}`);
+  assert.deepEqual(missing, [], `Missing Zipformer hotwords for command hints: ${missing.join(', ')}`);
+  assert.deepEqual(stale, [], `Remove from the list of hints without a hotword: ${stale.join(', ')}`);
 });
 
 test('generated PMDG 777 command hints stay represented in the Zipformer hotwords', () => {
@@ -216,7 +235,7 @@ test('disposing a starting PTT hook cannot reactivate its helper', async () => {
     assert.deepEqual(hook.getInfo(), { accelerator: '', registered: false, helperState: 'idle', failureReason: '', retryable: false });
     assert.ok(candidate.killCalls >= 1, 'dispose must stop the exact in-flight helper object');
     candidate.stdout.emit('data', Buffer.from('{"type":"down"}\n'));
-    assert.equal(downEvents, 0, 'a disposed helper must not emit push-to-talk events');
+    assert.equal(downEvents, 0, 'a disposed helper must not emit push to talk events');
     await assert.rejects(hook.setBinding({ accelerator: 'Control+Alt+F12' }), /disposed/i);
   } finally {
     candidate.emit('close');
@@ -897,7 +916,7 @@ test('PTT hook delivers keyboard holds, replaces shortcuts and ignores retired d
     assert.deepEqual(spawned[1].args, ['--shortcut', 'LeftAlt']);
     assert.equal(spawned[0].child.killCalls, 1, 'the superseded helper is stopped');
     spawned[0].child.say({ type: 'down' });
-    assert.equal(events.length, 2, 'a superseded helper cannot press push-to-talk');
+    assert.equal(events.length, 2, 'a superseded helper cannot press push to talk');
 
     spawned[1].child.say({ type: 'down' });
     spawned[1].child.say({ type: 'down' });
@@ -984,7 +1003,7 @@ test('voice recognition is default-off and starts local resources only after exp
     assert.equal(initial.needsInitialPreference, true, 'only missing voice settings allow the intro to suggest On');
     assert.equal(initial.available, false);
     assert.equal(engineInitializations, 0, 'disabled startup must not initialize recognition');
-    assert.equal(hookCreations, 0, 'disabled startup must not create the push-to-talk hook');
+    assert.equal(hookCreations, 0, 'disabled startup must not create the push to talk hook');
     assert.throws(
       () => handlers.get('voice:speech-start')({ sender: { id: 7 } }),
       /disabled/i,
@@ -1039,7 +1058,7 @@ test('voice recognition is default-off and starts local resources only after exp
       assert.equal(restored.needsInitialPreference, false, 'saved choices are never replaced by the intro default');
       assert.equal(restored.available, choice, 'the restored preference controls recognition availability');
       assert.equal(engineInitializations - initializationsBeforeRestart, Number(choice), 'startup only loads recognition when enabled');
-      assert.equal(hookCreations - hooksBeforeRestart, Number(choice), 'startup only acquires push-to-talk input when enabled');
+      assert.equal(hookCreations - hooksBeforeRestart, Number(choice), 'startup only acquires push to talk input when enabled');
     }
     const settingsPath = path.join(userDataDir, 'voice-control.json');
     for (const original of ['{broken', '{}', 'null', '[]', '{"voiceRecognitionEnabled":"true"}', '{"pushToTalkShortcut":"Control+Alt+Space"}']) {
@@ -1531,7 +1550,7 @@ test('worker rejects audio beyond ten seconds without producing a command', () =
   assert.equal(worker.events.filter(event => event.type === 'final').length, 0);
 });
 
-test('each push-to-talk utterance uses a fresh Zipformer stream', () => {
+test('each push to talk utterance uses a fresh Zipformer stream', () => {
   const workerSource = fs.readFileSync(path.join(ORIGINAL_SOURCE_DIR, 'voice-speech-worker.js'), 'utf8');
   assert.match(workerSource, /const stream = recognizer\.createStream\(\);/);
   assert.match(workerSource, /FINAL_SILENCE_SECONDS/);
@@ -1718,8 +1737,8 @@ test('native Zipformer short-command and incomplete-phrase regressions', {
   const { Worker } = require('node:worker_threads');
   const { interpretAircraftVoiceCommand } = await import('../../frontend/src/voice/command-interpreter.js');
   const { resolveBackendRuntimeFile } = require('../../tests/scripts/backend-runtime-paths');
-  const { loadProfile } = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-loader.js'));
-  const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft', 'aircraft-control-service.js'));
+  const { loadProfile } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+  const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft', 'control', 'aircraft-control-service.js'));
   const catalogues = Object.fromEntries(['pmdg-737', 'fenix-a320'].map(aircraft => [aircraft,
     buildAircraftControlCapabilities(loadProfile(`bundled/msfs/${aircraft}`), {
       capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration', 'key-event', 'simvar', 'lvar'],

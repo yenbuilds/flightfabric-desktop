@@ -44,7 +44,7 @@ const recordingChanged = computed(() => typeof automaticRecording.value === 'boo
 const voiceComplete = computed(() => canChooseVoice.value
   ? typeof voiceEnabled.value === 'boolean' : voiceEnabled.value === 'keep');
 const recordingComplete = computed(() => typeof automaticRecording.value === 'boolean');
-const toolbarComplete = computed(() => toolbarChoice.value === 'later'
+const toolbarComplete = computed(() => !toolbar.appliesToSimulator || toolbarChoice.value === 'later'
   || (toolbarChoice.value === 'install' && toolbar.available && toolbar.hasLoaded
     && !toolbar.busy && !toolbar.error && !toolbar.sourceError
     && toolbar.rows.some(row => row.found && row.status === 'installed')));
@@ -127,10 +127,10 @@ async function startService() {
     if (!disposed) recovering.value = false;
   }
 }
-const steps = [
+const allSteps = [
   {
     label: 'Voice', title: 'Fly with your voice',
-    intro: 'Use spoken commands with supported aircraft. Choose your microphone and push-to-talk button in Settings next.',
+    intro: 'Use spoken commands with supported aircraft. Choose your microphone and push to talk button in Settings next.',
     caption: 'Your cockpit, within reach.',
     artwork: new URL('../../../assets/onboarding/voice.svg', import.meta.url).href,
     next: 'Next: flight recording',
@@ -147,10 +147,14 @@ const steps = [
     intro: 'View your plan, voice phrases and landing report, and use aircraft presets inside MSFS 2024.',
     caption: 'Stay in the cockpit.',
     artwork: new URL('../../../assets/onboarding/toolbar.svg', import.meta.url).href,
-    next: 'Save and finish',
   },
 ];
-const currentStep = computed(() => steps[step.value - 1]);
+const steps = computed(() => toolbar.appliesToSimulator ? allSteps : allSteps.slice(0, 2));
+const currentStep = computed(() => steps.value[step.value - 1]);
+const lastStep = computed(() => step.value === steps.value.length);
+watch(() => steps.value.length, length => {
+  if (step.value > length) step.value = length;
+});
 
 // The PC owns these preferences. Paired phone / toolbar viewers cannot write
 // settings and must not be trapped behind a setup they cannot complete.
@@ -235,7 +239,7 @@ function closeIntro() {
 }
 
 async function changeStep(value) {
-  if (busy.value || value < 1 || value > steps.length || (value > step.value && !stepComplete.value)) return;
+  if (busy.value || value < 1 || value > steps.value.length || (value > step.value && !stepComplete.value)) return;
   if (step.value === 1 && value > 1) voiceInitialized = true;
   step.value = value;
   await nextTick();
@@ -244,7 +248,7 @@ async function changeStep(value) {
 }
 
 async function finish() {
-  if (busy.value || !canSave.value || step.value !== steps.length || !choicesComplete.value) return;
+  if (busy.value || !canSave.value || !lastStep.value || !choicesComplete.value) return;
   const firstVisit = required.value;
   saving.value = true;
   attempted = true;
@@ -314,7 +318,7 @@ onBeforeUnmount(() => {
         <button v-if="showReconnect" type="button" class="ff-button-secondary" data-reconnect :disabled="systemHost.isBusy" @click="reconnect">Reconnect</button>
       </div>
     </section>
-    <form v-else-if="required || settingsUi.introOpen" class="onboarding-form" :data-onboarding-step="step" :aria-busy="busy" @submit.prevent="step < steps.length ? changeStep(step + 1) : finish()">
+    <form v-else-if="required || settingsUi.introOpen" class="onboarding-form" :data-onboarding-step="step" :aria-busy="busy" @submit.prevent="lastStep ? finish() : changeStep(step + 1)">
       <button v-if="settingsUi.introOpen" type="button" class="ff-icon-button onboarding-close" aria-label="Close setup" data-close-intro-top :disabled="busy" @click="closeIntro">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
       </button>
@@ -342,7 +346,7 @@ onBeforeUnmount(() => {
             <legend>Would you like to use voice control?</legend>
             <label class="onboarding-choice">
               <input v-model="voiceEnabled" type="radio" name="onboarding-voice" :value="true">
-              <span><strong>Use voice control</strong><small>Try your microphone next. Saving these choices won’t open it.</small></span>
+              <span><strong>Use voice control</strong><small>Use your microphone to control the plane</small></span>
             </label>
             <label class="onboarding-choice">
               <input v-model="voiceEnabled" type="radio" name="onboarding-voice" :value="false">
@@ -381,8 +385,8 @@ onBeforeUnmount(() => {
               </label>
             </fieldset>
             <OnboardingToolbarStep :disabled="saving || !canSave || toolbarChoice !== 'install'" />
-            <p v-if="!voiceComplete" class="onboarding-note" role="status">Voice preferences changed. Go back to Voice to confirm your choice.</p>
           </template>
+          <p v-if="lastStep && !voiceComplete" class="onboarding-note" role="status">Voice preferences changed. Go back to Voice to confirm your choice.</p>
           <p v-if="step === 2 && recordingChanged" class="onboarding-note">Restart FlightFabric after setup to apply this change. The current recording continues until you end the flight.</p>
           <p v-if="error" ref="errorMessage" class="onboarding-error" role="alert" tabindex="-1">{{ error }}</p>
           <p v-if="!canSave" class="onboarding-note" role="status">Waiting for the connection to FlightFabric before saving.</p>
@@ -394,7 +398,7 @@ onBeforeUnmount(() => {
         <div class="onboarding-actions">
           <button v-if="settingsUi.introOpen" type="button" class="ff-button-secondary" data-close-intro :disabled="busy" @click="closeIntro">Close</button>
           <button v-if="step > 1" type="button" class="ff-button-secondary" data-onboarding-back :disabled="busy" @click="changeStep(step - 1)">Back</button>
-          <button type="submit" class="ff-button-primary" :disabled="busy || !stepComplete || (step === steps.length && (!canSave || !choicesComplete))">{{ saving ? 'Saving…' : currentStep.next }}</button>
+          <button type="submit" class="ff-button-primary" :disabled="busy || !stepComplete || (lastStep && (!canSave || !choicesComplete))">{{ saving ? 'Saving…' : lastStep ? 'Save and finish' : currentStep.next }}</button>
         </div>
       </footer>
     </form>

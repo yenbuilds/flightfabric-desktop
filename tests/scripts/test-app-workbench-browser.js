@@ -133,7 +133,7 @@ async function browser() {
       assert(layout.gap >= 16 && layout.gap <= 40 && layout.aligned,
         `${width}: feedback sits directly beneath the microphone test: ${JSON.stringify(layout)}`);
       assert(width >= 1200 ? layout.beside : layout.stacked,
-        `${width}: push-to-talk uses the desktop column or follows the phone stack`);
+        `${width}: push to talk uses the desktop column or follows the phone stack`);
       assert(layout.removedHelp, 'retired microphone test disclosure is absent');
       await evaluate("const select=document.getElementById('voice-readback-voice');select.value='bf_emma';select.dispatchEvent(new Event('change',{bubbles:true}));await workbenchTest.nextTick();");
       assert.equal(await evaluate('return workbenchTest.voice.runtime.readback.selectedVoice;'), 'bf_emma');
@@ -299,7 +299,7 @@ async function browser() {
           pushToTalk:{accelerator:'Control+Alt+Space',registered:false,helperState:'failed',retryable:true,
             failureReason:'watchdog-timeout',error:'Controller input stopped responding.'}};
         workbenchTest.voice.applyRuntimeInfo(window.pttRetryInfo);
-        workbenchTest.voice.setState('ready','Global push-to-talk stopped. The on-screen button is available.');
+        workbenchTest.voice.setState('ready','Global push to talk stopped. The on-screen button is available.');
         workbenchTest.voice.bindRuntime({retryPushToTalk:async()=>{
           window.pttRetryCalls++; workbenchTest.voice.runtime.pttRetrying=true;
           await new Promise(resolve=>{window.resolvePttRetry=resolve;});
@@ -350,7 +350,7 @@ async function browser() {
         return {text:note.textContent, described:!note.closest('[inert]') && document.getElementById('voice-ptt-shortcut').getAttribute('aria-describedby').includes(note.id),
           fits:r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1 && document.documentElement.scrollWidth<=innerWidth+1};`);
       assert.equal(shortcutNote.fits && shortcutNote.described, true, `${width}: shortcut conflict guidance fits and is attached to the recorder`);
-      assert.match(shortcutNote.text, /also reaches the app in front.*unassigned in MSFS and other apps/);
+      assert.match(shortcutNote.text, /also reaches the app in front.*unassigned in your simulator and other apps/);
       await capture(`voice-shortcut-foreground-${width}`);
       await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
       await evaluate(`const voice=workbenchTest.voice;
@@ -495,7 +495,7 @@ async function browser() {
         ? 'Setup navigation passed: permanent expanded/collapsed sidebar and narrow More entries, keyboard/pointer activation, search, saved choices, cancellation, focus return, retained page, draft guards and remote permissions.'
         : process.env.FF_ONBOARDING_LAYOUT_ONLY === '1'
         ? 'Onboarding layout passed: all three steps without scrolling at 1440x900, 1180x760, 1180x680, 900x600 and 760x520; expanded toolbar choices, both MSFS installations at laptop sizes, and reachable 390/320px phone layouts.'
-        : 'Onboarding passed: three-step desktop flow without scrolling, phone, narrow phone and short landscape; keyboard modal, saved/default preferences, failed writes, retries, reconnects, explicit toolbar installation or deferral, completed/unfinished relaunch and remote access boundaries.');
+        : 'X-Plane and MSFS onboarding passed on desktop and phone layouts, including voice and recording preferences, MSFS toolbar setup, keyboard input, retries, relaunch and remote access.');
       app.exit(0);
       return;
     }
@@ -541,7 +541,7 @@ async function browser() {
     await evaluate(`workbenchTest.takeoff.handleTakeoffMessage({ type:'takeoff', final:true, timestampMs:Date.now(),
       aircraft:'PMDG 737-800', icao:'YSSY', runway:'16R', grade:'Recorded', score:null, zone:'Observed runway remaining',
       assessment:'critical', runwayExcursion:true, hopCount:1, flags:[{code:'runway_excursion',severity:'critical',label:'Runway excursion during the takeoff roll'},
-        {code:'ground_contact_uncertain',severity:'caution',label:'Brief ground-contact indication; contact not confirmed'}],
+        {code:'ground_contact_uncertain',severity:'caution',label:'Brief ground contact, not confirmed'}],
       runwayUse:{remainingFt:3200,runwayLengthFt:8000,usedPct:60,verified:true},
       roll:{distanceFt:4600,durationS:32,durationBasis:'capture',startSource:'standstill'}, liftoff:{iasKts:146,pitchDeg:9},
       rotation:{rateDegS:5,priorMaxRateDegS:8,maxPitchDeg:18},
@@ -623,6 +623,49 @@ async function browser() {
     if (process.env.FF_SIMBRIEF_ROUTE_ONLY === '1') {
       await checkSimbriefMapRoute();
       assert.deepEqual(errors, [], 'SimBrief route checks have no browser errors');
+      app.exit(0); return;
+    }
+    async function checkSimulatorSwitch() {
+      await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+      for (const width of [1440, 320]) {
+        win.setContentSize(width, 844);
+        const url = new URL(process.env.FF_WORKBENCH_TEST_URL);
+        url.search = '?restart=1';
+        await win.loadURL(url.href);
+        for (let n = 0; n < 180 && !await evaluate('return !!window.workbenchTest;'); n++) await wait(50);
+        await evaluate('await workbenchTest.nextTick();');
+        const fits = "Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)<=innerWidth+1";
+        assert(await evaluate(`const button=document.getElementById('header-simulator-btn'), r=button?.getBoundingClientRect();
+          return button?.textContent.includes('MSFS 2024') && button.textContent.includes('Connected') && r.right<=innerWidth && (innerWidth>760 || r.height>=44) && ${fits};`),
+          `${width}: the header names the running simulator in a fitting control`);
+        await capture(`simulator-header-${width}`);
+        await pointerActivate('#header-simulator-btn', false);
+        const panel = await evaluate(`const button=document.getElementById('header-simulator-btn'), dialog=document.getElementById(button.getAttribute('aria-controls')), r=dialog.getBoundingClientRect();
+          return {expanded:button.getAttribute('aria-expanded'), text:dialog.textContent, inside:r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight, fits:${fits}};`);
+        assert.equal(panel.expanded, 'true', `${width}: native pointer opens the simulator switch`);
+        assert.match(panel.text, /Switch to X-Plane 12[\s\S]*FlightFabric restarts\.[\s\S]*Ends and saves the current recording\./);
+        assert(panel.inside && panel.fits, `${width}: the simulator switch stays inside the viewport: ${JSON.stringify(panel)}`);
+        await capture(`simulator-switch-${width}`);
+        await evaluate('workbenchTest.sent.length=0;');
+        await pointerActivate('#header-simulator-switch', false);
+        const saving = await evaluate(`const button=document.getElementById('header-simulator-switch'), saves=workbenchTest.sent.filter(m=>m.type==='saveAppSettings');
+          return {saves:saves.length, protocol:saves[0]?.settings.simulator.protocol, busy:button.getAttribute('aria-disabled'), label:button.textContent.trim(), focus:document.activeElement.id,
+            open:document.getElementById('header-simulator-btn').getAttribute('aria-expanded')};`);
+        assert.deepEqual(saving, { saves: 1, protocol: 'XPLANE_WEB', busy: 'true', label: 'Saving...', focus: 'header-simulator-switch', open: 'true' },
+          `${width}: the switch saves the simulator and keeps its progress visible`);
+        await pointerActivate('#header-simulator-switch', false);
+        assert.equal(await evaluate("return workbenchTest.sent.filter(m=>m.type==='saveAppSettings').length;"), 1, `${width}: native input cannot send a second switch while saving`);
+        await evaluate(`const request=workbenchTest.sent.find(m=>m.type==='saveAppSettings');
+          workbenchTest.emitAppSettingsSaved({requestId:request.requestId, ok:true, settings:request.settings}); await workbenchTest.nextTick();`);
+        for (let n = 0; n < 40 && !await evaluate('return workbenchTest.setupFixture.restarts > 0;'); n++) await wait(25);
+        assert.equal(await evaluate('return workbenchTest.setupFixture.restarts;'), 1, `${width}: a confirmed save restarts once`);
+      }
+      await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false });
+      console.log('Simulator switch passed at 1440px and 320px: running simulator label, native pointer, viewport fit, single confirmed save and restart.');
+    }
+    if (process.env.FF_SIMULATOR_SWITCH_ONLY === '1') {
+      await checkSimulatorSwitch();
+      assert.deepEqual(errors, [], 'simulator switch checks have no browser errors');
       app.exit(0); return;
     }
     if (process.env.FF_AIRCRAFT_WORKSPACE_ONLY === '1') {
@@ -751,7 +794,7 @@ async function browser() {
         await evaluate("document.getElementById('settings-phone-tablet-access').scrollIntoView({block:'start',behavior:'instant'});");
         await capture(`phone-linking-ready-${width}`);
         assert.equal(await evaluate('return document.querySelectorAll("[data-mobile-voice-setup], [data-phone-voice-access], [data-phone-voice-download]").length;'), 0, 'phone microphone and certificate setup are absent at every width');
-        assert.deepEqual(await evaluate('return workbenchTest.phoneFixture.voiceActions;'), [], 'opening phone settings never enables voice');
+        assert.equal(await evaluate('return workbenchTest.phoneFixture.voiceRequests;'), 0, 'opening phone settings never requests the retired microphone endpoint');
         assert.equal(await evaluate('return document.querySelectorAll("#settings-phone-tablet-access [role=img]").length;'), 1, 'only the normal phone connection QR remains');
         assert(await evaluate("return document.getElementById('phone-setup-address').getClientRects().length>0 && document.querySelector('[data-phone-copy]').getClientRects().length>0;"), 'address and copy action are available without a disclosure');
         assert.equal(await evaluate("return document.getElementById('phone-setup-address').textContent;"), 'http://192.168.1.42:8100/phone');
@@ -858,6 +901,7 @@ async function browser() {
       for (const [width, desktop] of [[1440, true], [320, true], [390, false]]) {
         const fixtureUrl = new URL(process.env.FF_WORKBENCH_TEST_URL);
         fixtureUrl.search = desktop ? '?desktop=1' : '?scope=read-only';
+        if (desktop && width === 320) fixtureUrl.searchParams.set('simulator', 'xplane');
         if (!desktop) fixtureUrl.pathname='/remote';
         win.setContentSize(width, 900);
         await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: width < 760, maxTouchPoints: 5 });
@@ -887,43 +931,34 @@ async function browser() {
         assert.equal(initial.overflow, false);
         await capture(`aircraft-waiting-${width}-${desktop ? 'desktop' : 'remote'}`);
         const sentBefore = await evaluate('return workbenchTest.sent.length;');
-        await evaluate("document.querySelector('.aircraft-welcome-catalogue summary').scrollIntoView({block:'center'});");
-        await pointerActivate('.aircraft-welcome-catalogue summary', width < 760);
-        assert.equal(await evaluate("return document.querySelectorAll('.aircraft-welcome-catalogue select, .aircraft-welcome-catalogue button').length;"), 0, 'browsing has no profile override action');
+        assert.doesNotMatch(initial.text, /Other MSFS aircraft|alpha support/i);
         if (desktop) {
-          const names = await evaluate("return document.querySelector('.aircraft-welcome').innerText;");
-          for (const family of ['PMDG', 'Fenix', 'FlyByWire', 'A350']) assert(names.includes(family), `${family}: actual bundled profiles are discoverable`);
-          assert.doesNotMatch(names, /Generic|X-Plane|Aircraft Base|Regional Jet Base|General Aviation Base|Base Profile/);
-          const discovery = await evaluate(`const featuredNames = {
-            'pmdg-737':'PMDG Boeing 737', 'pmdg-777':'PMDG Boeing 777',
-            'fenix-a320':'Fenix Airbus A32X', 'fbw-a32nx':'FlyByWire A32NX',
-            'inibuilds-a350-900':'iniBuilds Airbus A350'
-          }; return {
-            expected: workbenchTest.profiles.builtInProfiles.filter(profile => profile.simulator === 'msfs'
-              && !profile.abstract && !['generic','ga-base','regional-jet','turboprop-base','widebody-base'].includes(profile.id)).map(profile => featuredNames[profile.id] || profile.name).sort(),
-            actual: [...document.querySelectorAll('.aircraft-welcome-featured li, .aircraft-welcome-catalogue li')].map(item => item.textContent.trim()).sort(),
-            otherCount: document.querySelectorAll('.aircraft-welcome-catalogue li').length,
-            hasXplaneFixture: workbenchTest.profiles.builtInProfiles.some(profile => profile.simulator === 'xplane')
-          };`);
-          assert(discovery.hasXplaneFixture, 'real bundled catalogue includes X-Plane profiles for exclusion coverage');
-          assert.deepEqual(discovery.actual, discovery.expected, 'MSFS profiles appear once across both lists, with family labels for featured rows');
-          assert(discovery.otherCount < discovery.actual.length, 'featured aircraft are not repeated in the secondary list');
-          await evaluate("document.querySelector('.aircraft-welcome-catalogue ul').focus();");
-          await key('End');
-          // Native keyboard scrolling animates; wait for the destination, not a fixed frame.
-          let listScroll;
-          for (let attempt = 0; attempt < 30; attempt++) {
-            listScroll = await evaluate(`const list=document.querySelector('.aircraft-welcome-catalogue ul');
-              return { top:list.scrollTop, height:list.clientHeight, total:list.scrollHeight };`);
-            if (Math.abs(listScroll.total-listScroll.top-listScroll.height) <= 1) break;
-            await wait(50);
+          const expected = {
+            KittyHawk: ['FlyByWire A32NX', 'Fenix Airbus A32X', 'iniBuilds Airbus A350',
+              'iniBuilds Airbus A380-800 RR Basic', 'PMDG Boeing 737', 'PMDG Boeing 777', 'TFDi Design MD-11'],
+            XPLANE_WEB: ['Boeing 737-800 (stock)', 'Airbus A330-300 (stock)', 'Zibo Boeing 737-800X', 'ToLiss Airbus A320neo'],
+          };
+          const protocols = width === 320 ? ['XPLANE_WEB', 'KittyHawk'] : ['KittyHawk', 'XPLANE_WEB'];
+          for (const [index, protocol] of protocols.entries()) {
+            if (index > 0) {
+              await evaluate(`workbenchTest.settings.apply({ settings: { ...workbenchTest.settings.settings,
+                simulator: { protocol: ${JSON.stringify(protocol)} } } }); await workbenchTest.nextTick();`);
+            }
+            const group = await evaluate(`const section = document.querySelector('.aircraft-welcome-featured');
+              const items = Array.from(section.querySelectorAll('li'));
+              return { heading: section.querySelector('h4').textContent, names: items.map(item => item.textContent),
+                fits: document.documentElement.scrollWidth <= innerWidth && items.every(item => item.scrollWidth <= item.clientWidth + 1),
+                actions: section.querySelectorAll('button, a, select').length };`);
+            assert.deepEqual(group.names, expected[protocol], 'the waiting page lists just the featured aircraft for the selected simulator');
+            assert.equal(group.heading, protocol === 'XPLANE_WEB' ? 'X-Plane 12 aircraft controls (experimental)' : 'MSFS 2024 aircraft controls');
+            assert(group.fits, `${protocol} aircraft list fits at ${width}px`);
+            assert.equal(group.actions, 0, 'browsing the featured list is read-only');
+            await capture(`aircraft-waiting-${protocol}-${width}`);
           }
-          assert(listScroll.top > 0 && listScroll.height < listScroll.total
-            && Math.abs(listScroll.total-listScroll.top-listScroll.height) <= 1,
-          `compact aircraft list can be scrolled to its end with the keyboard: ${JSON.stringify(listScroll)}`);
-          await evaluate("document.querySelector('.aircraft-welcome-catalogue ul').scrollTop=0;");
-          await capture(`aircraft-catalogue-${width}`);
-        } else assert.match(await evaluate("return document.querySelector('.aircraft-welcome-catalogue').innerText;"), /on your PC/);
+        } else {
+          assert.match(initial.text, /Set up voice on your PC/);
+          assert.equal(await evaluate("return document.querySelector('.aircraft-welcome-featured') !== null;"), false);
+        }
         assert.deepEqual(await evaluate(`return workbenchTest.sent.slice(${sentBefore}).filter(message=>!message.type.startsWith('request') && message.type!=='listProfiles');`), [], 'browsing sends no commands or settings');
         if (desktop) {
           assert.equal(await evaluate("return document.querySelector('[data-aircraft-voice-setup]').textContent.trim();"), 'Set up voice control', 'first-time voice keeps its setup action');
@@ -943,15 +978,15 @@ async function browser() {
         }
         await evaluate("workbenchTest.status.ingestMessage({type:'simState',simconnectConnected:true,inMenu:true}); await workbenchTest.nextTick();");
         assert.match(await evaluate("return document.querySelector('.aircraft-welcome').innerText;"), /Load an aircraft to get started/);
-        // Detection can remove the focused discovery action. Its replacement must keep keyboard focus usable.
-        await evaluate(`document.querySelector('.aircraft-welcome-catalogue summary').focus();
+        // The waiting title can own focus after an aircraft change, including on a read-only phone.
+        await evaluate(`(document.querySelector('[data-aircraft-voice-setup]') || document.getElementById('aircraft-welcome-title')).focus();
           workbenchTest.status.updateAircraftProfile({profile:{id:'generic',name:'Generic',aircraftTitle:'Cessna 172 Skyhawk'}});
           workbenchTest.status.ingestMessage({type:'simState',simconnectConnected:true,inMenu:false}); await workbenchTest.nextTick();`);
         assert(await evaluate("return document.querySelector('[data-aircraft-page-mode]').dataset.aircraftPageMode==='generic' && !!document.getElementById('controls-diagnostics');"), 'a loaded fallback aircraft gets standard controls');
         assert.equal(await evaluate("return document.getElementById('aircraft-profile-name').textContent.trim();"), 'Standard controls');
-        assert(await evaluate("return document.activeElement===document.querySelector('.aircraft-tools-toggle');"), 'detection restores focus when the welcome action disappears');
+        assert(await evaluate("return document.activeElement===document.querySelector('[data-aircraft-controls-trigger]');"), 'detection restores focus when the welcome action disappears');
         await evaluate("workbenchTest.status.resetTelemetry('simconnectDisconnected'); workbenchTest.specific.clearSnapshot('disconnected'); await workbenchTest.nextTick();");
-        assert(await evaluate("return workbenchTest.status.aircraftNameLabel==='Cessna 172 Skyhawk' && !document.querySelector('.aircraft-welcome') && !workbenchTest.controls.availability.enabled;"), 'disconnect retains display identity and the disabled standard surface');
+        assert(await evaluate("return workbenchTest.status.aircraftNameLabel==='Waiting for aircraft' && /Waiting for your simulator/.test(document.querySelector('.aircraft-welcome')?.innerText || '');"), 'a simulator disconnect returns to the waiting page');
         await evaluate(`workbenchTest.status.resetTelemetry('aircraftChanged'); workbenchTest.specific.prepareForAircraftChange(); await workbenchTest.nextTick();`);
         assert(await evaluate("return !!document.querySelector('.aircraft-welcome');"), 'an actual aircraft change clears the old identity');
         await evaluate(`workbenchTest.status.updateAircraftProfile({profile:{id:'pmdg-737',name:'PMDG 737-800',aircraftTitle:'PMDG 737-800'}});
@@ -959,11 +994,13 @@ async function browser() {
           workbenchTest.specific.applyProfile({_profileKey:'bundled/msfs/pmdg-737',profileRevision:2,aircraftSpecificTemplateId:'pmdg-737'}); await workbenchTest.nextTick();`);
         await wait(150);
         assert.match(await evaluate("return document.getElementById('tab-autopilot').innerText;"), /Waiting for aircraft data/);
-        for (const reason of ['simconnectDisconnected', 'wsDisconnected']) {
-          await evaluate(`workbenchTest.status.resetTelemetry('${reason}'); workbenchTest.specific.clearSnapshot('disconnected'); await workbenchTest.nextTick();`);
-          assert(await evaluate("return workbenchTest.status.aircraftNameLabel==='PMDG 737-800' && document.querySelector('[data-aircraft-page-mode]').dataset.aircraftPageMode==='specific' && !workbenchTest.controls.availability.enabled;"), 'recognized aircraft retains its template with controls unavailable');
-          assert.match(await evaluate("return document.getElementById('tab-autopilot').innerText;"), /Simulator disconnected/);
-        }
+        await evaluate("workbenchTest.status.resetTelemetry('simconnectDisconnected'); workbenchTest.specific.clearSnapshot('disconnected'); await workbenchTest.nextTick();");
+        assert(await evaluate("return workbenchTest.status.aircraftNameLabel==='Waiting for aircraft' && document.querySelector('[data-aircraft-page-mode]').dataset.aircraftPageMode==='waiting' && !document.querySelector('[data-cdu-trigger]');"), 'a disconnected simulator hides the recognized aircraft page');
+        await evaluate("workbenchTest.status.ingestMessage({type:'simState',simconnectConnected:true,inMenu:false}); await workbenchTest.nextTick();");
+        assert(await evaluate("return workbenchTest.status.aircraftNameLabel==='PMDG 737-800' && document.querySelector('[data-aircraft-page-mode]').dataset.aircraftPageMode==='specific';"), 'the retained template returns when the simulator reconnects');
+        await evaluate("workbenchTest.status.resetTelemetry('wsDisconnected'); workbenchTest.specific.clearSnapshot('disconnected'); await workbenchTest.nextTick();");
+        assert(await evaluate("return workbenchTest.status.aircraftNameLabel==='PMDG 737-800' && document.querySelector('[data-aircraft-page-mode]').dataset.aircraftPageMode==='specific' && !workbenchTest.controls.availability.enabled;"), 'a lost FlightFabric connection keeps the template with controls unavailable');
+        assert.match(await evaluate("return document.getElementById('tab-autopilot').innerText;"), /Simulator disconnected/);
         assert.deepEqual(await evaluate('return waitingVoiceCalls;'), [], 'discovery and setup do not start audio');
       }
       console.log('Aircraft waiting passed: startup, menus, real bundled catalogue, voice setup, standard fallback, detection focus, aircraft changes, and disconnects on desktop/phone/remote.');
@@ -1028,7 +1065,7 @@ async function browser() {
         await pointerActivate(`${touch ? '.mobile-tab-bar' : '.app-sidebar'} [data-tab="autopilot"]`, touch);
         assert(await evaluate("return workbenchTest.tabs.activeTabId==='autopilot' && !workbenchTest.voice.panelOpen;"), 'Aircraft navigation opens a page');
         const command = '[data-aircraft-voice-control-trigger]';
-        assert(await evaluate(`return document.querySelector('${command}').checkVisibility() && !document.querySelector('#aircraft-secondary-tools-panel').contains(document.querySelector('${command}'));`), 'voice commands are directly available with Tools closed');
+        assert(await evaluate(`return document.querySelector('${command}').checkVisibility() && !document.querySelector('.aircraft-tools-toggle');`), 'voice commands are directly available without a Tools disclosure');
         await capture(`voice-navigation-${name}-actions`);
         if (touch) await pointerActivate(command, true);
         else { await evaluate(`document.querySelector('${command}').focus();`); await key('Return'); }
@@ -1097,6 +1134,21 @@ async function browser() {
       assert.deepEqual(errors, [], 'voice navigation has no browser errors');
       app.exit(0);
       return;
+    }
+    async function checkDesktopLogbookFit(label) {
+      const fit = await evaluate(`
+        const main = document.getElementById('vue-main-root');
+        const workspace = document.querySelector('.logbook-workspace').getBoundingClientRect();
+        const events = document.getElementById('timeline-card').getBoundingClientRect();
+        const map = document.getElementById('vue-timeline-map-shell-root').getBoundingClientRect();
+        return {
+          overflow: main.scrollHeight - main.clientHeight,
+          aboveFooter: workspace.bottom <= main.getBoundingClientRect().bottom + 1,
+          mapBesideEvents: events.width > 0 && map.width > 0 && map.left >= events.right - 1,
+        };`);
+      assert.equal(fit.overflow, 0, `${label}: the desktop Logbook fits without page scrolling`);
+      assert(fit.aboveFooter, `${label}: the whole flight workspace sits above the footer`);
+      assert(fit.mapBesideEvents, `${label}: both events and the replay map are visible side by side`);
     }
     async function checkReplayLayout(name, width) {
       await evaluate(`document.querySelectorAll('.logbook-review-views button')[1].click();
@@ -1253,8 +1305,14 @@ async function browser() {
     assert.equal(await evaluate('return document.activeElement.id;'), 'recording-details-btn', 'recording dismissal returns focus to its trigger');
     assert.equal(await evaluate("return Boolean(document.querySelector('[data-workspace-toggle], #workspace-welcome, #workspace-suggestion'));"), false, 'retired workspace UI is absent even with a saved Planning preference');
     assert(await evaluate("const a=document.querySelector('.sidebar-bottom .app-support-link'),r=a.getBoundingClientRect();return a.href==='https://www.flightfabric.com/support/' && a.textContent.includes('Buy me a coffee') && r.top>=0 && r.bottom<=innerHeight;"), 'desktop support action is visible and uses the stable first-party support URL');
+    await evaluate("await workbenchTest.open('livemap'); document.getElementById('vue-main-root').focus();");
+    for (const type of ['keyDown', 'keyUp']) {
+      await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type, key: '2', code: 'Digit2', windowsVirtualKeyCode: 50 });
+    }
+    assert.equal(await evaluate('return workbenchTest.tabs.activeTabId;'), 'livemap', 'pressing 2 leaves the Map open');
+    await evaluate("document.querySelector('.workspace-view-switch [aria-controls=tab-flight]').click(); await workbenchTest.nextTick();");
+    assert.equal(await evaluate('return workbenchTest.tabs.activeTabId;'), 'flight', 'the Flight view switch opens Overview');
     win.setContentSize(390,844); await win.webContents.capturePage(); await wait(180);
-    await evaluate("await workbenchTest.open('flight');");
     assert(await evaluate("return document.querySelector('.mobile-tab[data-tab=livemap]').getAttribute('aria-current')==='page' && !document.querySelector('#mobile-more-btn.active');"), 'Overview belongs to the visible Flight navigation entry');
     await evaluate("document.querySelector('.workspace-view-switch [aria-controls=tab-livemap]').click(); await workbenchTest.nextTick();");
     assert(await evaluate("return document.querySelector('.mobile-tab[data-tab=livemap]').getAttribute('aria-current')==='page';"), 'switching Map/Overview does not change primary navigation ownership');
@@ -1303,6 +1361,17 @@ async function browser() {
         if (tab === 'timeline') {
           await evaluate('await workbenchTest.review();');
           await wait(170);
+          if (width > 1100) await checkDesktopLogbookFit(name);
+          if (name === 'desktop') {
+            win.webContents.setZoomFactor(1.25);
+            win.setContentSize(1376, 875);
+            await win.webContents.capturePage();
+            assert(await evaluate("return matchMedia('(1100px < width < 1101px)').matches;"), '125% zoom exercises a fractional Logbook width');
+            await checkDesktopLogbookFit('125% zoom');
+            win.webContents.setZoomFactor(1);
+            win.setContentSize(width, height);
+            await win.webContents.capturePage();
+          }
         }
         const layout = await evaluate(`const rect = selector => { const el = document.querySelector(selector); if (!el || !el.getClientRects().length) return null; const r = el.getBoundingClientRect(); return { x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height }; };
           return { header: rect('#vue-header-root'), main: rect('#vue-main-root'), footer: rect('#vue-footer-root'),
@@ -1474,7 +1543,7 @@ async function browser() {
           assert.equal(report.overflow, false, `${scenario}/${width}: report fits`);
           assert.equal(report.collapsed, true, `${scenario}/${width}: observations start collapsed`);
           assert.doesNotMatch(report.text, /Stayed airborne|\bClean\b/);
-          if (scenario === 'interrupted') assert.match(report.text, /Not observed[\s\S]*capture incomplete/);
+          if (scenario === 'interrupted') assert.match(report.text, /Not observed[\s\S]*climb not fully recorded/);
           if (scenario === 'settle-back') assert.match(report.text, /Distance to final liftoff[\s\S]*Includes airborne intervals/);
           if (scenario === 'barometric') assert.match(report.text, /Height gained[\s\S]*height gained since liftoff/);
           if (scenario === 'geometric') assert.match(report.text, /Height gained[\s\S]*geometric height gained since liftoff/);
@@ -1724,7 +1793,7 @@ async function browser() {
     await capture('voice-aircraft-panel');
     await pointerActivate('[data-voice-settings-link]', false);
     assert(await evaluate("return workbenchTest.tabs.activeTabId==='settings' && !workbenchTest.voice.panelOpen && document.activeElement.id==='settings-voice-control';"), 'Aircraft links to the same Settings section');
-    assert(await evaluate("return document.getElementById('voice-ptt-shortcut').getAttribute('aria-label').startsWith('Unsaved push-to-talk shortcut: Control+Shift+F8');"), 'navigation preserves an unsaved shortcut draft');
+    assert(await evaluate("return document.getElementById('voice-ptt-shortcut').getAttribute('aria-label').startsWith('Unsaved push to talk shortcut: Control+Shift+F8');"), 'navigation preserves an unsaved shortcut draft');
     await evaluate("document.querySelector('[data-voice-shortcut-save]').focus();");
     await key('Return');
     assert.equal(await evaluate('return workbenchTest.voice.runtime.shortcut;'), 'Control+Shift+F8');
@@ -1995,6 +2064,7 @@ async function browser() {
     await capture('authorization-revoked-settings');
     reportPhase('Desktop authorization recovery');
     await checkSimbriefMapRoute();
+    await checkSimulatorSwitch();
     await checkDesktopAuthorizationRecovery();
     reportPhase('Cloud voice settings');
     await checkReadbackVoiceSettings();
@@ -2054,9 +2124,9 @@ async function main() {
   fs.mkdirSync(OUTPUT, { recursive: true });
   const css = fs.readFileSync(path.join(ROOT, 'frontend-dist/tailwind.css'), 'utf8');
   const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
-  const profile = require(runtime('aircraft/aircraft-profile-loader.js')).loadProfile('bundled/msfs/pmdg-737');
-  const profiles = require(runtime('aircraft/aircraft-profile-loader.js')).listProfiles();
-  const { buildAircraftControlCapabilities } = require(runtime('aircraft/aircraft-control-service.js'));
+  const profile = require(runtime('aircraft/profiles/aircraft-profile-loader.js')).loadProfile('bundled/msfs/pmdg-737');
+  const profiles = require(runtime('aircraft/profiles/aircraft-profile-loader.js')).listProfiles();
+  const { buildAircraftControlCapabilities } = require(runtime('aircraft/control/aircraft-control-service.js'));
   const capabilities = buildAircraftControlCapabilities(profile, { profileRevision: 1, capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration', 'key-event', 'lvar'], integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator'] } });
   const integration = require(runtime('aircraft/integration-engine/index.js')).defaultAircraftIntegrationRegistry.getById('pmdg-737');
   const values = Object.fromEntries(Object.values(integration.fields).map(field => {
@@ -2090,4 +2160,4 @@ async function main() {
 }
 // Electron's main module is its bootstrap, not this entry file.
 if (process.versions.electron || require.main === module) (process.versions.electron ? browser() : main()).catch(error => { console.error(error); process.exit(1); });
-module.exports = { runBrowserProcess };
+module.exports = { runWorkbenchBrowser: main, runBrowserProcess };

@@ -2,7 +2,7 @@
 import { useSettingsUiStore } from '../stores/settings-ui.js';
 import { useDocumentEvent } from '../composables/useDocumentEvent.js';
 
-const introCopy = 'Detection is read-only. It does not change simulator files.';
+const introCopy = 'This only looks for installs. It doesn\'t change any simulator files.';
 const settingsUi = useSettingsUiStore();
 
 function closeModal() {

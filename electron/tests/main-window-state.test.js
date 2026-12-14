@@ -7,17 +7,17 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { normalizeWindowState, restoreMainWindowState } = require('../main-window-bounds');
-const { trackMainWindowState, showMainWindow, setAutotaxiBackgroundActivity } = require('../main-window-state');
+const { trackMainWindowState, showMainWindow, setTaxiBackgroundActivity } = require('../main-window-state');
 const { createDesktopWindowStateStore } = require('../settings-store');
 
-test('Autotaxi background activity enables timers without changing focus and restores throttling', () => {
+test('Taxi background activity enables timers without changing focus and restores throttling', () => {
   const calls = [];
   const contents = { isDestroyed: () => false, setBackgroundThrottling: value => calls.push(value) };
-  assert.deepEqual(setAutotaxiBackgroundActivity(contents, true), { ok: true });
-  assert.deepEqual(setAutotaxiBackgroundActivity(contents, false), { ok: true });
-  for (const invalid of [1, 'true', null, {}]) assert.throws(() => setAutotaxiBackgroundActivity(contents, invalid), /Invalid/);
+  assert.deepEqual(setTaxiBackgroundActivity(contents, true), { ok: true });
+  assert.deepEqual(setTaxiBackgroundActivity(contents, false), { ok: true });
+  for (const invalid of [1, 'true', null, {}]) assert.throws(() => setTaxiBackgroundActivity(contents, invalid), /Invalid/);
   assert.deepEqual(calls, [false, true]);
-  assert.deepEqual(setAutotaxiBackgroundActivity({ isDestroyed: () => true }, true), { ok: false });
+  assert.deepEqual(setTaxiBackgroundActivity({ isDestroyed: () => true }, true), { ok: false });
 });
 const { createDesktopMenuTemplate } = require('../desktop-menu');
 

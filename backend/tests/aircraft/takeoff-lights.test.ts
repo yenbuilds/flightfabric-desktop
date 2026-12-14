@@ -1,12 +1,12 @@
 import assert = require('node:assert/strict');
 import test = require('node:test');
 
-const { loadProfile } = require('../../aircraft/aircraft-profile-loader');
+const { loadProfile } = require('../../aircraft/profiles/aircraft-profile-loader');
 const { defaultAircraftIntegrationRegistry: registry } = require('../../aircraft/integration-engine');
 const { buildAircraftControlCapabilities, executeAircraftCommand, resolveAircraftCommand,
-  resolveAircraftControl } = require('../../aircraft/aircraft-control-service');
+  resolveAircraftControl } = require('../../aircraft/control/aircraft-control-service');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
-const profileLoader = require('../../aircraft/aircraft-profile-loader');
+const profileLoader = require('../../aircraft/profiles/aircraft-profile-loader');
 
 const capabilities = { simulator: 'msfs', actionTypes: ['aircraft-integration', 'key-event'],
   integrationTransports: ['simconnect-sequence'] };
@@ -147,7 +147,7 @@ test('Microsoft MAX takeoff preset requires native transport and stops after any
 // behavior are covered by the provider tests; these profiles use standard events.
 for (const id of standardLightProfiles) {
   test(`${id}: fixed light commands still dispatch when aggregate readback already matches`, async () => {
-    profileLoader.setActiveProfile(id);
+    profileLoader.setActiveProfile(`bundled/msfs/${id}`);
     const config = profileLoader.getLvarConfig().aircraftSpecific;
     const profile = loadProfile(`bundled/msfs/${id}`);
     for (const on of [false, true]) {

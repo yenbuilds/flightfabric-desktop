@@ -1,3 +1,5 @@
+import { toFiniteNumber } from '../utils/number.js';
+
 export const LIVE_TELEMETRY_MESSAGE_TYPES = new Set([
   'ias',
   'gs',
@@ -16,6 +18,11 @@ export const LIVE_TELEMETRY_MESSAGE_TYPES = new Set([
   'engines',
   'flightTime',
 ]);
+
+export function roundedDisplayHeading(message) {
+  const degrees = toFiniteNumber(message.mag) ?? toFiniteNumber(message.true);
+  return degrees == null ? null : Math.round(degrees);
+}
 
 export function createTelemetryDisplay({
   currentState,
@@ -63,8 +70,7 @@ export function createTelemetryDisplay({
       flightStore?.updateHeadingDisplay?.(msg);
     }
 
-    const heading = Math.round(msg.mag ?? msg.true ?? 0);
-    if (currentState) currentState.hdg = heading;
+    if (currentState) currentState.hdg = roundedDisplayHeading(msg);
   }
 
   function updateFuelDisplay(fuel) {

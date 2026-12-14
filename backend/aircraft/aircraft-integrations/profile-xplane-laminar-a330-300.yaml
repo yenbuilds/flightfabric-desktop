@@ -1,0 +1,128 @@
+schemaVersion: 1
+profiles:
+  bundled/xplane/laminar-a330-300:
+    $schema: ../../aircraft-profile.schema.json
+    version: 2
+    id: laminar-a330-300
+    name: Laminar Research Airbus A330-300
+    simulator: xplane
+    namespace: bundled
+    createdAt: 2026-12-06T13:11:00Z
+    updatedAt: 2026-12-09T14:00:00Z
+    extends: bundled/xplane/generic
+    aircraft:
+      engines: { count: 2, type: jet }
+      flaps:
+        notches:
+          - { value: 0, label: "0", handleRatio: 0 }
+          - { value: 1, label: "1", handleRatio: 0.25 }
+          - { value: 2, label: "2", handleRatio: 0.5 }
+          - { value: 3, label: "3", handleRatio: 0.75 }
+          - { value: 4, label: FULL, handleRatio: 1 }
+    integration:
+      matching:
+        priority: 130
+        xplane:
+          acfPaths: [Aircraft/Laminar Research/Airbus A330-300/A330.acf]
+      controls:
+        backend: xplane
+        xplaneIdentity:
+          icao: A333
+          acfPathPattern: '/A330\.acf$'
+        gear:
+          upAction: { type: command, name: sim/flight_controls/landing_gear_up, verification: untested }
+          downAction: { type: command, name: sim/flight_controls/landing_gear_down, verification: untested }
+        flaps:
+          setAction: { type: dataref, name: sim/cockpit2/controls/flap_handle_request_ratio, valueType: float, verification: untested }
+          notchMapping: { "0": 0, "1": 0.25, "2": 0.5, "3": 0.75, "4": 1 }
+          incrementAction: { type: command, name: sim/flight_controls/flaps_down, verification: untested }
+          decrementAction: { type: command, name: sim/flight_controls/flaps_up, verification: untested }
+        _comment: Gear and flap routes for the stock Laminar A330-300. Cockpit controls come from the laminar-a330-300 integration.
+      aircraftSpecific:
+        adapter: laminar-a330-300
+      presentation:
+        visualSupport: basic
+    meta:
+      developer: Laminar Research
+      platforms: [xplane12]
+      status: experimental
+      notes: Controls require the flyable stock A330-300 aircraft file and A333 identity. Cockpit controls come from the laminar-a330-300 integration.
+    provenance:
+      sources:
+        - type: official-docs
+          name: Laminar Research A330-300 pilot operating manual
+          url: https://www.x-plane.com/manuals/A330_Pilot_Operating_Manual.pdf
+          authority: aircraft-vendor
+          access: public
+          retrievedAt: 2026-12-06
+          notes: Pages 32, 45 and 50 describe the gear, flight control unit, flap lever and parking brake. The manual distinguishes knob presses from numeric target selection.
+        - type: official-docs
+          name: Laminar stock A330 cockpit input bindings, X-Plane 12.4.4-r2
+          url: https://developer.x-plane.com/article/obj8-file-format-specification/
+          authority: aircraft-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-12-06
+          notes: The published cockpit input interface assigns these commands to AP1, AP2, each flight director, A/THR, LOC, APPR, ALT and the two beacon switch positions.
+          coveredNames:
+            - sim/autopilot/servos_toggle
+            - sim/autopilot/servos2_toggle
+            - sim/autopilot/fdir_command_bars_toggle
+            - sim/autopilot/fdir2_command_bars_toggle
+            - laminar/A333/autopilot/a_thr_toggle
+            - sim/autopilot/NAV
+            - sim/autopilot/approach
+            - sim/autopilot/altitude_hold
+            - sim/lights/beacon_lights_on
+            - sim/lights/beacon_lights_off
+        - type: official-docs
+          name: Laminar A330-300 controller bindings, X-Plane 12.4.4-r2
+          url: https://developer.x-plane.com/article/aircraft-vr-configuration-_vrconfig-txt-file-format-specification/
+          authority: aircraft-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-12-06
+          notes: The published format identifies the commands assigned to a stock cockpit control. A330_vrconfig.txt supplies the individual FCU push/pull pairs, speed knob, captain's EFIS mode and range controls, and clockwise/on and counterclockwise/off parking brake selectors. Only the interface identifiers are used.
+          coveredNames:
+            - laminar/A333/autopilot/speed_knob_push
+            - laminar/A333/autopilot/speed_knob_pull
+            - laminar/A333/autopilot/heading_knob_push
+            - laminar/A333/autopilot/heading_knob_pull
+            - laminar/A333/autopilot/altitude_knob_push
+            - laminar/A333/autopilot/altitude_knob_pull
+            - laminar/A333/autopilot/vertical_knob_push
+            - laminar/A333/autopilot/vertical_knob_pull
+            - laminar/A333/switch/parking_brake_right
+            - laminar/A333/switch/parking_brake_left
+            - laminar/A333/knobs/capt_EFIS_knob_right
+            - laminar/A333/knobs/capt_EFIS_knob_left
+            - sim/autopilot/airspeed_up
+            - sim/autopilot/airspeed_down
+        - type: official-sdk
+          name: X-Plane SDK command and dataref catalogues
+          url: https://developer.x-plane.com/2009/04/datarefs-vs-commands-i-whats-the-difference/
+          authority: simulator-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-12-06
+          notes: Laminar's published Commands.txt and DataRefs.txt for 12.4.4-r2 describe the two servo and flight director channels, gear directions, flap steps, captain's map zoom and writable altitude and flap-handle units. FlightFabric uses quarter-travel targets for the five documented lever positions and feet for the altitude selector.
+          coveredNames:
+            - sim/autopilot/servos_toggle
+            - sim/autopilot/servos2_toggle
+            - sim/autopilot/servos_off_any
+            - sim/autopilot/fdir_command_bars_toggle
+            - sim/autopilot/fdir2_command_bars_toggle
+            - sim/cockpit2/autopilot/altitude_dial_ft
+            - sim/cockpit2/controls/flap_handle_request_ratio
+            - sim/flight_controls/flaps_down
+            - sim/flight_controls/flaps_up
+            - sim/flight_controls/landing_gear_up
+            - sim/flight_controls/landing_gear_down
+            - sim/instruments/map_zoom_out
+            - sim/instruments/map_zoom_in
+      verification:
+        status: partial
+        knownIssues:
+          - The gear and flap routes have not been exercised in the running simulator. Check the gear lever or flap
+            lever after each request.
+          - Mach targets, A/THR and APU start are not mapped.

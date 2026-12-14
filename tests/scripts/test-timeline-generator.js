@@ -36,7 +36,7 @@ delete process.env.OneDriveCommercial;
 const timelineGeneratorPath = resolveBackendRuntimeFile('events', 'timeline-generator.js');
 const timelineTouchdownPath = resolveBackendRuntimeFile('events', 'timeline-touchdown.js');
 const runwayDatabasePath = resolveBackendRuntimeFile('landing', 'runway-database.js');
-const profileLoader = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-loader.js'));
+const profileLoader = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js'));
 const {
   CURRENT_ANALYSIS_RESCORE_CONTRACT,
   _toFiniteNumber: toFiniteNumber,
@@ -182,6 +182,7 @@ test('flight listing converts CSV coordinates before deriving airport route labe
 
     const flights = listCSVFlights({ allowedCsvPaths: [csvPath] });
     assert(flights.length === 1, `expected one listed flight, got ${flights.length}`);
+    assert(flights[0].simulator == null, 'a legacy CSV without a recorded source has no simulator label');
     assert(
       flights[0].displayRouteLabel === 'YMML \u2192 YSCB',
       `expected YMML to YSCB, got ${flights[0].displayRouteLabel}`,
@@ -432,49 +433,23 @@ test('recorded approach profile honors the runway-aware source locked by scoring
 
 console.log('\ncsvRowToStabilityFrame: thrust averaging');
 
-test('2-engine aircraft: averages thr1+thr2 only', () => {
-  const row2eng = { ...baseRow, thr1_pct: 60.0, thr2_pct: 70.0, thr3_pct: null, thr4_pct: null };
-  const f = csvRowToStabilityFrame(row2eng, 100);
-  assert(approx(f.thrustPct, 65.0), `expected 65.0, got ${f.thrustPct}`);
+test('thrust is the average N1 of the engines that are turning', () => {
+  const thrust = (row) => csvRowToStabilityFrame(row, 200).thrustPct;
+  // MSFS reports 0 for the slots a twin does not have.
+  assert(thrust({ eng1_n1_pct: 52, eng2_n1_pct: 56, eng3_n1_pct: 0, eng4_n1_pct: 0 }) === 54, 'twin with zero slots');
+  assert(thrust({ eng1_n1_pct: 52, eng2_n1_pct: 56, eng3_n1_pct: '', eng4_n1_pct: null }) === 54, 'twin with blank slots');
+  assert(thrust({ eng1_n1_pct: 50, eng2_n1_pct: 60, eng3_n1_pct: 70, eng4_n1_pct: 0 }) === 60, 'three engines');
+  assert(thrust({ eng1_n1_pct: 50, eng2_n1_pct: 60, eng3_n1_pct: 70, eng4_n1_pct: 80 }) === 65, 'four engines');
+  assert(thrust({ eng1_n1_pct: 61, eng2_n1_pct: 0, eng3_n1_pct: 0, eng4_n1_pct: 0 }) === 61, 'one engine');
+  assert(thrust({ eng1_n1_pct: 0, eng2_n1_pct: 0, eng3_n1_pct: 0, eng4_n1_pct: 0 }) === null, 'no engine turning');
+  assert(thrust({ eng1_n1_pct: '', eng2_n1_pct: null }) === null, 'no N1 recorded');
+  assert(thrust({ eng1_n1_pct: NaN, eng2_n1_pct: 56 }) === 56, 'unreadable value left out');
 });
 
-test('3-engine aircraft: averages thr1+thr2+thr3 only', () => {
-  const row3eng = { ...baseRow, thr1_pct: 60.0, thr2_pct: 60.0, thr3_pct: 60.0, thr4_pct: null };
-  const f = csvRowToStabilityFrame(row3eng, 100);
-  assert(approx(f.thrustPct, 60.0), `expected 60.0, got ${f.thrustPct}`);
-});
-
-test('3-engine aircraft with asymmetric thrust: correct average', () => {
-  const row3eng = { ...baseRow, thr1_pct: 70.0, thr2_pct: 80.0, thr3_pct: 90.0, thr4_pct: null };
-  const f = csvRowToStabilityFrame(row3eng, 100);
-  // (70 + 80 + 90) / 3 = 80
-  assert(approx(f.thrustPct, 80.0), `expected 80.0, got ${f.thrustPct}`);
-});
-
-test('4-engine aircraft: averages all four', () => {
-  const row4eng = { ...baseRow, thr1_pct: 50.0, thr2_pct: 60.0, thr3_pct: 70.0, thr4_pct: 80.0 };
-  const f = csvRowToStabilityFrame(row4eng, 100);
-  // (50 + 60 + 70 + 80) / 4 = 65
-  assert(approx(f.thrustPct, 65.0), `expected 65.0, got ${f.thrustPct}`);
-});
-
-test('all throttles absent → thrust null', () => {
-  const noThrust = { ...baseRow, thr1_pct: null, thr2_pct: null, thr3_pct: null, thr4_pct: null };
-  const f = csvRowToStabilityFrame(noThrust, 100);
-  assert(f.thrustPct === null, `expected null, got ${f.thrustPct}`);
-});
-
-test('single working engine → thrust equals that engine', () => {
-  const row1eng = { ...baseRow, thr1_pct: 75.0, thr2_pct: null, thr3_pct: null, thr4_pct: null };
-  const f = csvRowToStabilityFrame(row1eng, 100);
-  assert(approx(f.thrustPct, 75.0), `expected 75.0, got ${f.thrustPct}`);
-});
-
-test('NaN throttle value excluded from average', () => {
-  // In production, NaN string → parseValue → NaN (number) → toFiniteNumber(NaN) → null
-  const row2eng = { ...baseRow, thr1_pct: NaN, thr2_pct: 60.0, thr3_pct: null, thr4_pct: null };
-  const f = csvRowToStabilityFrame(row2eng, 100);
-  assert(approx(f.thrustPct, 60.0), `expected 60.0, got ${f.thrustPct}`);
+test('throttle lever columns no longer feed the thrust signal', () => {
+  assert(csvRowToStabilityFrame({ ...baseRow, thr1_pct: 60, thr2_pct: 70 }, 100).thrustPct === null, 'levers alone give no signal');
+  const withN1 = { ...baseRow, thr1_pct: 0, thr2_pct: 0, eng1_n1_pct: 40, eng2_n1_pct: 44 };
+  assert(csvRowToStabilityFrame(withN1, 100).thrustPct === 42, 'N1 is used even with the levers at idle');
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -566,6 +541,45 @@ test('timeline exposes the first valid simulator-local and UTC flight datetimes'
   assert(result.timeline.events[0].simDateTimeUtc === '2026-08-13T09:24:36Z', 'first timeline dot should use the nearest valid simulator UTC sample');
   assert(result.timeline.events.at(-1).simDateTimeLocal === '2026-08-13T19:25:36', 'last timeline dot should retain its own simulator-local sample');
   assert(result.timeline.events.at(-1).simDateTimeUtc === '2026-08-13T09:25:36Z', 'last timeline dot should retain its own simulator UTC sample');
+  assert(result.timeline.simDateHasYear === true, 'a recording without an X-Plane source keeps the simulator year');
+});
+
+test('an X-Plane timeline marks its simulator date as having no year and keeps the stored value', () => {
+  const baseTs = 1700000350000;
+  const row = (offsetMs, hms) => ({
+    flight_id: 'xplane-sim-datetime',
+    timestamp_utc: new Date(baseTs + offsetMs).toISOString(),
+    ts: baseTs + offsetMs,
+    flight_elapsed_ms: offsetMs,
+    record_type: 'SAMPLE',
+    phase: 'PARKED',
+    data_source: 'xplane',
+    sim_datetime_valid: 1,
+    sim_datetime_local: `2026-12-13T${hms}`,
+    sim_datetime_utc: `2026-12-14T${hms}Z`,
+  });
+  const result = generateTimelineFromRows('xplane-sim-datetime.csv', [row(0, '02:05:00'), row(60_000, '02:06:00')]);
+  assert(result.success === true, `expected success, got ${result.error}`);
+  assert(result.timeline.simDateHasYear === false, 'X-Plane has no year, so the timeline says so');
+  assert(result.timeline.simDateTimeUtc === '2026-12-14T02:05:00Z', 'the stored value is unchanged for the 3D map lighting');
+});
+
+test('replay preserves distinct indicated and geometric altitudes across a barometer adjustment and reads older CSVs', () => {
+  const { deepStrictEqual } = require('node:assert');
+  const start = Date.UTC(2026, 10, 21, 4);
+  const samples = [10250, 10000].map((indicated, i) => ({
+    flight_id: 'level-flight', record_type: 'SAMPLE', phase: 'CRUISE', on_ground: false,
+    timestamp_utc: new Date(start + i * 4000).toISOString(), flight_elapsed_ms: i * 4000,
+    lat_deg: -37.9, lon_deg: 145 + i * 0.0052, hdg_true_deg: 90, gs_kts: 220,
+    alt_indicated_ft: String(indicated), alt_msl_ft: String(indicated), alt_plane_ft: '10000.0', vs_fpm: 0,
+  }));
+  const replay = generateTimelineFromRows('level-flight.csv', samples);
+  assert(replay.success, replay.error);
+  deepStrictEqual(replay.timeline.track.map(p => [p.altFt, p.altPlaneFt]), [[10250, 10000], [10000, 10000]]);
+
+  const legacy = generateTimelineFromRows('older-flight.csv', samples.map(({ alt_indicated_ft, alt_plane_ft, ...row }) => row));
+  assert(legacy.success, legacy.error);
+  deepStrictEqual(legacy.timeline.track.map(p => [p.altFt, p.altPlaneFt]), [[10250, null], [10000, null]]);
 });
 
 test('high-frequency moving samples produce timed breadcrumb track points', () => {
@@ -796,6 +810,32 @@ test('settled generic flap percentages create one destination event', () => {
   assert(flapEvents[0].summary === 'UP -> 37%', `unexpected percent summary ${flapEvents[0].summary}`);
   assert(flapEvents[0].context.value_type === 'percent', 'expected percent value type');
   assert(flapEvents[0].confidence === 'simconnect', 'percent fallback should not claim profile-confirmed provenance');
+});
+
+test('generic flight history uses each recording’s simulator for flap events and landing rescores', () => {
+  const start = Date.parse('2026-11-18T04:13:02Z');
+  for (const [dataSource, simulator, profileName] of [
+    ['rust-simvars', 'msfs', 'Generic Aircraft'],
+    ['xplane', 'xplane', 'Generic X-Plane Aircraft'],
+  ]) {
+    const sample = (elapsedMs, values) => ({
+      flight_id: simulator, ts: start + elapsedMs, timestamp_utc: new Date(start + elapsedMs).toISOString(),
+      flight_elapsed_ms: elapsedMs, aircraft_profile_id: 'generic', data_source: dataSource,
+      lat_deg: -33.94, lon_deg: 151.17, alt_msl_ft: 20, ra_ft: 0, on_ground: true, ...values,
+    });
+    const taxi = [0, 0, 10, 22, 33, 33, 33, 33].map((flaps_pct, index) => sample(index * 1000, {
+      record_type: 'SAMPLE', phase: 'TAXI', ias_kts: 4, gs_kts: 4, vs_fpm: 0, flaps_pct, flaps_source: 'percent',
+    }));
+    const flap = generateTimelineFromRows('taxi.csv', taxi).timeline.events.find(event => event.eventType === 'flaps_changed');
+    assert(flap?.aircraftProfileId === `bundled/${simulator}/generic`, `${dataSource} flap profile: ${flap?.aircraftProfileId}`);
+    const touchdown = sample(490000, {
+      record_type: 'LANDING', phase: 'LANDING', sample_index: 490, ias_kts: 108, gs_kts: 105, vs_fpm: -180, grade: 'GOOD',
+    });
+    const preview = generateTimelineFromRows('arrival.csv', [touchdown], { scoringMode: 'current-preview' });
+    const landing = preview.timeline.events.find(event => event.type === 'landing');
+    assert(landing?.landingRateContext?.profile?.name === profileName, `${dataSource} rescore profile`);
+    assert(landing.grade === 'GOOD' && landing.aircraftProfileId === 'generic', 'preserve the recorded grade and identity');
+  }
 });
 
 test('documented third-party profile detents create flap events from profile mapping', () => {
@@ -1476,8 +1516,8 @@ async function runAsyncTests() {
   });
 
   await testAsync('generateMissing scans canonical recording bundles', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
-    const logsDir = path.join(logsRoot, 'Flight Logs');
+    const logsDir = getFlightLogsDir();
+    const logsRoot = path.dirname(logsDir);
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
     const fixture = createCanonicalBundleFixture(logsDir, 'missing-case');

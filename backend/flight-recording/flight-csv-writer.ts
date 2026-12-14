@@ -205,8 +205,6 @@ const V1_COLUMNS = schemaFieldMap.getV1Columns();
 const CSV_SCHEMA_VERSION = 3;
 const COMPACT_REPEAT_COLUMNS = [
   'schema_version',
-  'user_id',
-  'session_id',
   'recording_session_id',
   'bundle_status_required',
   'flight_id',
@@ -345,8 +343,8 @@ function buildRecordingManifestCsvLine(
   lastCompactValues: Record<string, string>,
 ): string {
   // Build this sparse row explicitly. Normal telemetry defaults such as
-  // sim_paused=0 and attitude_valid=1 are meaningful for SAMPLE rows but would
-  // be fabricated state in a startup identity record.
+  // sim_paused=0 are meaningful for SAMPLE rows but would be fabricated state
+  // in a startup identity record.
   const row = Object.fromEntries(V1_COLUMNS.map((column) => [column, ''])) as CsvRow;
   Object.assign(row, {
     record_type: 'RECORDING_MANIFEST',
@@ -356,8 +354,6 @@ function buildRecordingManifestCsvLine(
     bundle_status_required: envelope.bundleStatusRequired ? '1' : '0',
     ts: String(Math.round(envelope.recordingStartEpochMs)),
     timestamp_utc: envelope.recordingStartIso,
-    recorded_at_ms: String(Math.round(envelope.recordingStartEpochMs)),
-    recorded_at_utc: envelope.recordingStartIso,
     flight_id: String(envelope.flightId || ''),
     flight_elapsed_ms: '0',
     timestamp_monotonic: '0',
@@ -730,10 +726,6 @@ class FlightCSVWriter {
         goaroundAltitudeFt: eventData.altitude_ft,
         goaround_altitude_ft: eventData.altitude_ft,
         // Overspeed/Stall warning context (sparse - only for warning events)
-        warningType: eventData.warning_type,
-        warning_type: eventData.warning_type,
-        warningActive: eventData.warning_active,
-        warning_active: eventData.warning_active,
         overspeedType: eventData.overspeed_type,
         overspeed_type: eventData.overspeed_type,
         barberPoleKts: eventData.barber_pole_kts,
@@ -1677,10 +1669,6 @@ class WorkerFlightCSVWriter {
         previous_phase: eventData.previous_phase,
         goaroundAltitudeFt: eventData.altitude_ft,
         goaround_altitude_ft: eventData.altitude_ft,
-        warningType: eventData.warning_type,
-        warning_type: eventData.warning_type,
-        warningActive: eventData.warning_active,
-        warning_active: eventData.warning_active,
         overspeedType: eventData.overspeed_type,
         overspeed_type: eventData.overspeed_type,
         barberPoleKts: eventData.barber_pole_kts,

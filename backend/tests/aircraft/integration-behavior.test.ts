@@ -1,8 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { defaultAircraftIntegrationRegistry, defineAircraftIntegration } = require('../../aircraft/integration-engine');
-const { resolveProfileKeyEventPolicy, getAircraftReadbackFailureHint } = require('../../aircraft/aircraft-control-policy');
-const { resolveLightingOverlay } = require('../../aircraft/lighting-overlay');
+const { resolveProfileKeyEventPolicy, getAircraftReadbackFailureHint, resolveLightingOverlay } = require('../../aircraft/control/integration-behavior');
 
 function changed(id, mutate) {
   const definition = structuredClone(defaultAircraftIntegrationRegistry.getById(id));

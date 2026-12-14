@@ -10,7 +10,7 @@ const {
 } = require('../../utils/safe-fs.js') as {
   safeReplaceTextFileSync: (_options: {
     allowedExtensions?: string[];
-    data: string;
+    data: string | Iterable<string>;
     operation: string;
     rootDir: string;
     targetPath: string;
@@ -55,6 +55,19 @@ try {
       targetPath: target,
     });
     assert.equal(fs.readFileSync(target, 'utf8'), '{"ok":true}');
+  });
+
+  test('an interrupted chunked write preserves the existing file and removes the temporary file', () => {
+    const target = path.join(ownedRoot, 'chunked.json');
+    const options = { rootDir: ownedRoot, targetPath: target, operation: 'testChunkedWrite' };
+    safeReplaceTextFileSync({ ...options, data: ['{"city":', '"Montréal"}'] });
+    function* interrupted() {
+      yield '{"partial":';
+      throw new Error('read interrupted');
+    }
+    assert.throws(() => safeReplaceTextFileSync({ ...options, data: interrupted() }), /read interrupted/);
+    assert.equal(fs.readFileSync(target, 'utf8'), '{"city":"Montréal"}');
+    assert.deepEqual(fs.readdirSync(ownedRoot).filter(name => name.startsWith('chunked.json.')), []);
   });
 
   test('safeReplaceTextFileSync does not share a predictable temporary path', () => {

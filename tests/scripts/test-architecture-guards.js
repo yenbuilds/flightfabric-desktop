@@ -51,14 +51,6 @@ const CANONICAL_DOMAIN_TYPES = {
     allow: [relPath('frontend', 'flight-phases.d.ts')],
     message: 'Use PhaseValue from shared/flight-phases.d.ts instead of deriving a local flight phase union.',
   },
-  FlightTypeMap: {
-    owner: relPath('backend', 'lifecycle', 'flight-types.ts'),
-    message: 'Use FlightTypeMap from backend/lifecycle/flight-types.ts instead of redeclaring flight classification labels.',
-  },
-  FlightTypeValue: {
-    owner: relPath('backend', 'lifecycle', 'flight-types.ts'),
-    message: 'Use FlightTypeValue from backend/lifecycle/flight-types.ts instead of deriving a local flight classification union.',
-  },
 };
 
 const CANONICAL_STRING_LITERALS = [
@@ -349,28 +341,27 @@ function main() {
   for (const hit of findViolations(controlProvider,
     /(?:fenix-baro|fbw-a380x|(?:capture|execute)(?:Fenix|A380)?Baro(?:State|Transaction)|["'][^"']*baro-control(?:\.js)?["']|A32NX[._]FCU_EFIS|[SE]_FCU_EFIS)/)) {
     failures.push({ rule: 'barometer-adapter-ownership', file: normalizeRel(controlProvider), ...hit,
-      message: 'Barometer aircraft selection, decoding and write recipes belong behind aircraft/barometer-execution.ts.',
+      message: 'Barometer aircraft selection, decoding and write recipes belong behind aircraft/recipes/barometer-execution.ts.',
     });
   }
   for (const hit of findViolations(controlProvider, /(?:executeA32nxMinimums|a32nx-minimums-control|fbw-a32nx[\\/]minimums-control)/)) {
     failures.push({ rule: 'minimums-adapter-ownership', file: normalizeRel(controlProvider), ...hit,
-      message: 'Minimums aircraft selection and procedures belong behind aircraft/minimums-execution.ts.',
+      message: 'Minimums aircraft selection and procedures belong behind aircraft/recipes/guarded-display-entry.ts.',
     });
   }
   const aircraftControlOwners = [
-    'backend/aircraft/aircraft-control-policy.ts',
-    'backend/aircraft/barometer-contract.ts', 'backend/aircraft/barometer-execution.ts',
-    'backend/aircraft/conditional-write-execution.ts',
-    'backend/aircraft/staged-control-contract.ts', 'backend/aircraft/staged-control-execution.ts',
-    'backend/aircraft/minimums-execution.ts',
-    'backend/aircraft/guarded-display-entry-contract.ts', 'backend/aircraft/guarded-display-entry.ts',
-    'backend/aircraft/integration-behavior.ts', 'backend/aircraft/lighting-overlay.ts',
-    'backend/aircraft/flight-guidance-projection.ts',
+    'backend/aircraft/control/integration-behavior.ts',
+    'backend/aircraft/recipes/barometer-execution.ts',
+    'backend/aircraft/recipes/conditional-write-execution.ts',
+    'backend/aircraft/recipes/staged-control-contract.ts', 'backend/aircraft/recipes/staged-control-execution.ts',
+    'backend/aircraft/recipes/guarded-display-entry-contract.ts', 'backend/aircraft/recipes/guarded-display-entry.ts',
+    'backend/aircraft/integration-engine/behavior-schema.ts',
+    'backend/aircraft/state/flight-guidance-projection.ts',
   ];
   for (const hit of findViolations(controlProvider,
     /(?:INIBUILDS_TRISTAR|PMDG_777_INTEGRATION_ID|inibuilds-tristar|["']pmdg-777["']|TriStar AFCS|PMDG Realistic|aircraft-integrations[\\/])/)) {
     failures.push({ rule: 'aircraft-control-policy-ownership', file: normalizeRel(controlProvider), ...hit,
-      message: 'Aircraft control policy and feedback belong behind aircraft/aircraft-control-policy.ts.',
+      message: 'Aircraft control policy and feedback belong behind aircraft/control/integration-behavior.ts.',
     });
   }
   for (const owner of aircraftControlOwners) {

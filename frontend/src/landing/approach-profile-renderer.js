@@ -251,7 +251,7 @@ function buildChartHtml(profile, landing, opts = {}) {
   if (!focused) {
     const available = renderer(profile, landing, { ...opts, fullContext: true });
     return available
-      ? `<p class="mb-2 text-sm text-gray-500">Limited final-approach data; showing available context. Before the gate is not scored.</p>${available}`
+      ? `<p class="mb-2 text-sm text-gray-500">Limited data on final approach, so this shows what was recorded. Anything before the gate isn't scored.</p>${available}`
       : '';
   }
   const reference = landing?.runwayReferenceElevFt ?? landing?.thresholdElevFt;
@@ -259,7 +259,7 @@ function buildChartHtml(profile, landing, opts = {}) {
   const hasEarlier = profile.some(point => heightOf(point) > gateHeightOfLanding(landing) + 500);
   if (!hasEarlier) return focused;
   const full = renderer(profile, landing, { ...opts, fullContext: true, idSuffix: `${opts.idSuffix || ''}-full` });
-  return `${focused}<details class="mt-3 text-sm text-gray-500"><summary class="cursor-pointer">Show full approach context (before the gate is not scored)</summary>${full}</details>`;
+  return `${focused}<details class="mt-3 text-sm text-gray-500"><summary class="ff-disclosure">Show full approach context (before the gate is not scored)</summary>${full}</details>`;
 }
 const RUNWAY_RELATIVE_ALTITUDE_SOURCES = new Set([
   'selected',
@@ -605,7 +605,7 @@ function buildSvg(profile, landing, opts) {
 
   // Neutral aiming-point marker: do not depict the first 1,000 ft as a graded zone.
   const aimingPointX = threshX + 14 + (rwyW - 18) * tdzFraction;
-  svg += `<rect x="${aimingPointX}" y="${rwyY + 1}" width="2" height="${rwyH - 2}" fill="#94a3b8"><title>1,000 ft aiming-point reference; not a touchdown limit</title></rect>`;
+  svg += `<rect x="${aimingPointX}" y="${rwyY + 1}" width="2" height="${rwyH - 2}" fill="#94a3b8"><title>1,000 ft aiming point marker, not a touchdown limit</title></rect>`;
   svg += `<text x="${aimingPointX}" y="${rwyY + rwyH + 11}" text-anchor="middle" fill="#94a3b8" font-size="8" font-family="system-ui, sans-serif">1,000 ft</text>`;
 
   // --- Flight path filled area ---

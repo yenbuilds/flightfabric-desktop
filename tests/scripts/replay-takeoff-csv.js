@@ -21,6 +21,7 @@ function boolean(value) {
 
 function takeoffFrameFromCsv(row) {
   const flapsPercent = number(row.flaps_pct);
+  const onRunway = boolean(row.surface_on_runway);
   return {
     wow: boolean(row.on_ground), paused: boolean(row.sim_paused), inMenu: boolean(row.sim_in_menu),
     alt_msl: number(row.alt_msl_ft), lat: number(row.lat_deg), lon: number(row.lon_deg),
@@ -30,9 +31,13 @@ function takeoffFrameFromCsv(row) {
       hdgTrueDeg: number(row.hdg_true_deg), hdgMagDeg: number(row.hdg_mag_deg), magvarDeg: number(row.magvar_deg),
     },
     attitudeDebug: { pitchDegPrimary: number(row.pitch_deg), bankDegPrimary: number(row.bank_deg) },
+    // Recordings made since 2026-12-13 have no surface_on_ground,
+    // surface_runway_like, surface_raw or magvar_deg column. The provider sets
+    // runwayLike to the simulator's on-runway flag whenever it has one, and the
+    // runner reads runwayLike only next to that flag, so the flag stands in.
     surface: {
-      valid: boolean(row.surface_valid), onGround: boolean(row.surface_on_ground),
-      onRunway: boolean(row.surface_on_runway), runwayLike: boolean(row.surface_runway_like),
+      valid: boolean(row.surface_valid), onGround: boolean(row.surface_on_ground) ?? boolean(row.on_ground),
+      onRunway, runwayLike: boolean(row.surface_runway_like) ?? onRunway,
       raw: number(row.surface_raw), name: row.surface_name, class: row.surface_class,
     },
     assists: { slewActive: boolean(row.assist_slew_active) },
@@ -59,13 +64,9 @@ function replayTakeoffRows(rows, { createRunner, context = {} } = {}) {
       const frame = takeoffFrameFromCsv(row);
       if (previousWow === true && frame.wow === false) edges.push({ timestampMs: nowEpochMs, gsKts: frame.display.gsKts });
       previousWow = frame.wow;
-      runner.update(frame, (message) => messages.push(message), {
-        nowEpochMs, nowIso: new Date(nowEpochMs).toISOString(),
-        flightStartIso: row.flight_start_iso || '',
-        flightStartEpochMs: row.flight_start_iso ? Date.parse(row.flight_start_iso) : null,
-      }, {
+      runner.update(frame, (message) => messages.push(message), { nowEpochMs }, {
         aircraftName: row.aircraft, aircraftProfileId: row.aircraft_profile_id || 'generic', phase: row.phase,
-        dataSource: row.data_source, simulator: row.data_source === 'xplane' ? 'xplane' : 'msfs', ...context,
+        dataSource: row.data_source, simulator: row.data_source || 'msfs', ...context, offline: true,
       });
     }
   } finally {

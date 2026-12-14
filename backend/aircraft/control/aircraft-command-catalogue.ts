@@ -1,0 +1,550 @@
+'use strict';
+
+import { normalizeComFrequencyMhz } from '../../utils/radio-frequency.js';
+import { encodeSquawkBco16 } from '../../utils/transponder-code.js';
+import type { LightingPresetGroup, LightingPresetSwitch } from '../integration-engine/cockpit-lighting-schema.js';
+import type {
+  AircraftCommandBinding,
+  AircraftCommandDefinition,
+  AircraftCommandInput,
+  AircraftCommandInputStep,
+  AircraftCommandRequest,
+  AircraftCommandSet,
+} from '../integration-engine/command-schema.js';
+
+// Command vocabulary and per-aircraft bindings are data: see
+// aircraft-integrations/shared-commands.yaml and each integration's `commands`
+// section. This module holds only rules that are the same for every aircraft.
+const { defaultAircraftCommandSet, defaultAircraftIntegrationRegistry } = require('../integration-engine') as {
+  defaultAircraftCommandSet: AircraftCommandSet;
+  defaultAircraftIntegrationRegistry: { getById(adapterId: string): GenericRecord | null };
+};
+
+const AIRCRAFT_COMMAND_DEFINITIONS: Readonly<Record<string, AircraftCommandDefinition>> = defaultAircraftCommandSet.definitions;
+const GENERIC_AIRCRAFT_COMMAND_CONFIGURATION: AircraftCommandConfiguration = Object.freeze({
+  id: 'generic',
+  bindings: defaultAircraftCommandSet.genericBindings,
+});
+
+/** Return independent presentation values; callers cannot mutate the frozen catalogue. */
+export function cockpitLightingGroups(adapterId: string): readonly LightingPresetGroup[] {
+  const groups: readonly LightingPresetGroup[] = defaultAircraftIntegrationRegistry.getById(adapterId)
+    ?.presentation.cockpitLightingGroups || [];
+  return groups.map(group => ({ ...group, fields: [...group.fields] }));
+}
+
+type GenericRecord = Record<string, any>;
+
+// Publish short forms in the catalogue so voice, search, toolbar and generated
+// references share one contract. Only omit SET when a target remains explicit;
+// do not turn an incomplete switch name or procedure into an executable command.
+function withShortSettingPatterns(speech: AircraftCommandDefinition['speech']): AircraftCommandDefinition['speech'] {
+  if (!speech) return undefined;
+  const short = speech.patterns.filter(pattern => pattern.startsWith('set ') && pattern.includes('{value}'))
+    .map(pattern => pattern.slice(4));
+  return { ...speech, patterns: [...new Set([...speech.patterns, ...short])] };
+}
+
+export type AircraftCommandConfiguration = Readonly<{
+  bindings: readonly AircraftCommandBinding[];
+  id: string;
+}>;
+
+export type NormalizedAircraftCommandRequest = Readonly<{
+  commandId: string;
+  input: Readonly<Record<string, boolean | number | string>>;
+  profileKey: string | null;
+  profileRevision: number | null;
+  requestId: string | null;
+}>;
+
+const BOOLEAN_INPUT = Object.freeze({ kind: 'boolean' } as const);
+const enumInput = (values: readonly string[]): AircraftCommandInput => ({ kind: 'enum', values });
+
+const aircraftAction = (actionId: string): AircraftCommandRequest => ({
+  control: 'aircraft-specific',
+  operation: 'execute',
+  actionId,
+  target: actionId,
+});
+
+function fixed(commandId: string, request: AircraftCommandRequest): AircraftCommandBinding {
+  return Object.freeze({ commandId, kind: 'fixed', request: Object.freeze({ ...request }) });
+}
+
+function input(commandId: string, request: AircraftCommandRequest): AircraftCommandBinding {
+  return Object.freeze({ commandId, kind: 'input', inputKey: 'value', request: Object.freeze({ ...request }) });
+}
+
+function choice(
+  commandId: string,
+  choices: Record<string, AircraftCommandRequest>,
+  inputOverride?: AircraftCommandInput,
+): AircraftCommandBinding {
+  return Object.freeze({
+    commandId,
+    kind: 'choice',
+    choices: Object.freeze(Object.fromEntries(
+      Object.entries(choices).map(([key, request]) => [key, Object.freeze({ ...request })]),
+    )),
+    ...(inputOverride ? { input: Object.freeze(inputOverride) } : {}),
+  });
+}
+
+function sequence(
+  commandId: string,
+  description: string,
+  steps: readonly Readonly<{ label: string; request: AircraftCommandRequest }>[],
+): AircraftCommandBinding {
+  return Object.freeze({
+    commandId,
+    kind: 'sequence',
+    description,
+    steps: Object.freeze(steps.map(step => Object.freeze({ label: step.label, request: Object.freeze({ ...step.request }) }))),
+  });
+}
+
+function inputSequence(commandId: string, description: string, steps: readonly AircraftCommandInputStep[]): AircraftCommandBinding {
+  return Object.freeze({
+    commandId,
+    kind: 'input-sequence',
+    description,
+    inputKey: 'value',
+    steps: Object.freeze(steps.map((step): AircraftCommandInputStep => (step.positions === undefined
+      ? Object.freeze({ label: step.label, request: Object.freeze({ ...step.request }) })
+      : Object.freeze({ label: step.label, positions: Object.freeze(step.positions.map(position => Object.freeze({
+        from: position.from, request: Object.freeze({ ...position.request }),
+      }))) })))),
+  });
+}
+
+function getDeclaredAdapterId(profile: unknown): string {
+  const adapter = (profile as GenericRecord | null)?.integration?.aircraftSpecific?.adapter;
+  return typeof adapter === 'string' ? adapter.trim() : '';
+}
+
+/**
+ * Bindings derived from a profile's own selector and action ids, for aircraft
+ * that start from the generic set. They follow the aircraft's authored list.
+ */
+function profileActionBindings(controls: GenericRecord | undefined): AircraftCommandBinding[] {
+  const bindings: AircraftCommandBinding[] = [];
+  const actions = controls?.aircraftSpecific?.actions;
+  // Separate left and right runway turnoff lights also make the combined command.
+  const turnoffLights = ['lights.turnoffLeft', 'lights.turnoffRight'];
+  if (actions && !actions['lights.runwayTurnoff.on'] && !actions['lights.runwayTurnoff.off']
+    && turnoffLights.every(light => actions[`${light}.on`] && actions[`${light}.off`])) {
+    const steps = (state: string) => Object.freeze(turnoffLights.map(light => Object.freeze({
+      label: `${AIRCRAFT_COMMAND_DEFINITIONS[`${light}.set`].label} ${state.toUpperCase()}`,
+      request: aircraftAction(`${light}.${state}`),
+    })));
+    bindings.push(Object.freeze({ commandId: 'lights.runwayTurnoff.set', kind: 'choice-sequence', input: BOOLEAN_INPUT,
+      description: '', choices: Object.freeze({ true: steps('on'), false: steps('off') }) }));
+  }
+  const selectors = controls?.autopilot?.selectorActions;
+  if (selectors) {
+    const courses = [
+      { id: 'flightGuidance.course.captain', label: 'Captain course', request: { control: 'autopilot', target: 'courseCaptain', operation: 'set' } },
+      { id: 'flightGuidance.course.firstOfficer', label: 'First officer course', request: { control: 'autopilot', target: 'courseFirstOfficer', operation: 'set' } },
+    ].filter(({ request }) => selectors[`${request.target}Set`]);
+    for (const { id, request } of courses) bindings.push(input(id, request));
+    if (courses.length === 2) bindings.push(inputSequence('flightGuidance.course.setBoth', 'Set both course windows.', courses));
+  }
+  if (actions) {
+    for (const id of Object.keys(actions)) {
+      if (AIRCRAFT_COMMAND_DEFINITIONS[id]?.input.kind === 'none') bindings.push(fixed(id, aircraftAction(id)));
+    }
+    if (actions['baro.captain.std'] && actions['baro.firstOfficer.std'] && !actions['baro.both.std']) {
+      bindings.push(sequence('baro.both.std', 'Select standard pressure on both altimeters.', [
+        { label: 'Captain standard pressure', request: aircraftAction('baro.captain.std') },
+        { label: 'First officer standard pressure', request: aircraftAction('baro.firstOfficer.std') },
+      ]));
+    }
+    // Only the positions that the aircraft actually maps are valid speech inputs.
+    const settings = new Set(Object.keys(actions).map(id => id.slice(0, id.lastIndexOf('.'))));
+    for (const setting of settings) {
+      const id = `${setting}.set`;
+      const contract = AIRCRAFT_COMMAND_DEFINITIONS[id]?.input;
+      if (contract?.kind !== 'boolean' && contract?.kind !== 'enum') continue;
+      const values = (contract.kind === 'boolean' ? ['off', 'on'] : contract.values)
+        .filter(value => Object.hasOwn(actions, `${setting}.${value}`));
+      if (values.length < 2) continue;
+      bindings.push(choice(id, Object.fromEntries(values.map(value => [
+        contract.kind === 'boolean' ? String(value === 'on') : value, aircraftAction(`${setting}.${value}`),
+      ])), contract.kind === 'boolean' ? contract : enumInput(values)));
+    }
+  }
+  return bindings;
+}
+
+/** Flap detents from a profile's flap set action and notch mapping, labelled as in the cockpit. */
+function flapDetentBindings(profile: unknown, controls: GenericRecord | undefined): AircraftCommandBinding[] {
+  if (!controls?.flaps?.setAction || !controls.flaps.notchMapping) return [];
+  const notches = (profile as GenericRecord).aircraft?.flaps?.notches;
+  const choices: Record<string, AircraftCommandRequest> = Object.create(null);
+  const values: string[] = [];
+  const aliases: Record<string, string> = {};
+  for (const key of Object.keys(controls.flaps.notchMapping)) {
+    const value = Number(key);
+    const notch = Array.isArray(notches) ? notches.find(entry => entry?.value === value) : undefined;
+    const cockpitLabel = typeof notch?.label === 'string' ? notch.label.trim().toLowerCase() : '';
+    const label = cockpitLabel || (key === '0' ? 'up' : key);
+    values.push(label);
+    choices[label] = { control: 'flaps', operation: 'set', value };
+    if (notch?.handleRatio === 0 && (label === '0' || label === 'up')) {
+      aliases[label === 'up' ? '0' : 'up'] = label;
+    }
+  }
+  return [choice('surfaces.flaps.set', choices, {
+    kind: 'enum', values, ...(Object.keys(aliases).length ? { aliases } : {}),
+  })];
+}
+
+export function resolveAircraftCommandConfiguration(profile: unknown): AircraftCommandConfiguration {
+  const adapterId = getDeclaredAdapterId(profile);
+  const controls = (profile as GenericRecord | null)?.integration?.controls;
+  // `defaults: none` makes the authored list the aircraft's command set;
+  // otherwise it starts from the generic set and the authored list comes first.
+  const authored = defaultAircraftCommandSet.forIntegration(adapterId);
+  const fromGeneric = !authored || authored.defaults === 'generic';
+  const original = fromGeneric ? GENERIC_AIRCRAFT_COMMAND_CONFIGURATION : Object.freeze({ id: adapterId, bindings: authored.bindings });
+  const overrides = [
+    ...(fromGeneric ? [...(authored?.bindings || []), ...profileActionBindings(controls)] : []),
+    ...flapDetentBindings(profile, controls),
+  ];
+  // An override replaces the binding of the same command in place, otherwise
+  // it is appended; the first override for a command wins.
+  const configuration = overrides.length ? { id: adapterId || original.id, bindings: [
+    ...original.bindings.map(binding => overrides.find(override => override.commandId === binding.commandId) || binding),
+    ...overrides.filter(override => !original.bindings.some(binding => binding.commandId === override.commandId)),
+  ] } : original;
+  const groups = cockpitLightingGroups(adapterId);
+  if (groups.length === 0) return configuration;
+  const bindings = [...configuration.bindings];
+  const hasAmbient = groups.some(group => group.ambient);
+  // Multi-position switches, such as a dome OFF/DIM/BRT switch, follow the
+  // flood/task and all-cockpit presets but are not dimmers: they stay out of
+  // brightnessFields, and the description states which value selects each position.
+  const switches: readonly LightingPresetSwitch[] = defaultAircraftIntegrationRegistry.getById(adapterId)
+    ?.presentation.cockpitLightingSwitches || [];
+  const switchSteps: AircraftCommandInputStep[] = switches.map(item => ({ label: item.label,
+    positions: item.positions.map(position => ({ from: position.from, request: aircraftAction(position.actionId) })) }));
+  const switchText = switches.map(item => ` · ${item.label} ${item.positions.map((position, index) => `${position.value.toUpperCase()} ${
+    index === 0 ? `below ${item.positions[1].from}%` : `from ${position.from}%`}`).join(', ')}`).join('');
+  for (const target of ['cockpit', 'flood', 'displays', 'all']) {
+    const selected = groups.filter(group => target === 'displays' ? group.displays
+      : target === 'flood' ? group.ambient
+        : target === 'all' ? !group.displays : !group.displays && !group.ambient);
+    if (selected.length === 0) continue;
+    const commandId = `configuration.lighting.${target}`;
+    const brightnessFields = Object.freeze(selected.flatMap(group => [...group.fields]));
+    const followsSwitches = target === 'flood' || target === 'all';
+    bindings.push(Object.freeze({
+      ...inputSequence(commandId, `${brightnessFields.length} dimmers · ${target === 'displays'
+        ? 'PFD, navigation and engine displays · cockpit lighting unchanged'
+        : target === 'flood' ? `${selected.map(group => group.label).join('; ')}${switchText} · panel backlighting and flight displays unchanged`
+          : target === 'cockpit' && hasAmbient ? 'panel backlighting · flood/task lights and flight displays unchanged'
+            : `panel, flood and background lighting${followsSwitches ? switchText : ''} · flight displays unchanged`}`,
+      [...selected.map(group => ({ label: group.label, request: aircraftAction(group.actionId) })),
+        ...(followsSwitches ? switchSteps : [])]),
+      brightnessFields,
+      // The flood card reads each switch position back beside its dimmers.
+      ...(target === 'flood' && switches.length ? { switchFields: Object.freeze(switches.map(item =>
+        Object.freeze({ fieldId: item.fieldId, label: item.label }))) } : {}),
+      ...(target === 'cockpit' && hasAmbient ? {
+        label: 'Panel backlighting',
+        speech: {
+          patterns: ['set cockpit lighting {value}', 'set cockpit lights {value}',
+            'set panel lighting {value}', 'set panel backlighting {value}', 'set panel lights {value}'],
+          example: 'panel lights fifty percent',
+          hints: ['SET PANEL BACKLIGHTING', 'SET COCKPIT LIGHTING'],
+        },
+      } : {}),
+    }));
+  }
+  return Object.freeze({ id: adapterId, bindings: Object.freeze(bindings) });
+}
+
+function normalizeProfileKey(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed && trimmed.length <= 180 ? trimmed : null;
+}
+
+function normalizeProfileRevision(value: unknown): number | null {
+  const numeric = Number(value);
+  return Number.isSafeInteger(numeric) && numeric >= 0 ? numeric : null;
+}
+
+function normalizeAircraftCommandRequest(rawRequest: unknown): NormalizedAircraftCommandRequest | null {
+  if (!rawRequest || typeof rawRequest !== 'object' || Array.isArray(rawRequest)) return null;
+  const request = rawRequest as GenericRecord;
+  const commandId = typeof request.commandId === 'string' ? request.commandId.trim() : '';
+  if (!Object.prototype.hasOwnProperty.call(AIRCRAFT_COMMAND_DEFINITIONS, commandId)) return null;
+  if (request.input != null && (typeof request.input !== 'object' || Array.isArray(request.input))) return null;
+  return Object.freeze({
+    commandId,
+    input: Object.freeze({ ...(request.input || {}) }),
+    profileKey: normalizeProfileKey(request.profileKey ?? request.expectedProfileKey),
+    profileRevision: normalizeProfileRevision(request.profileRevision ?? request.expectedProfileRevision),
+    requestId: typeof request.requestId === 'string' && request.requestId.trim()
+      ? request.requestId.trim().slice(0, 160)
+      : null,
+  });
+}
+
+function isStepAligned(value: number, min: number, step: number): boolean {
+  const quotient = (value - min) / step;
+  return Math.abs(quotient - Math.round(quotient)) < 1e-7;
+}
+
+function normalizeCommandInput(
+  definition: AircraftCommandDefinition,
+  binding: AircraftCommandBinding,
+  rawInput: Readonly<Record<string, unknown>>,
+): Readonly<{ ok: true; input: Readonly<Record<string, boolean | number | string>> } | { ok: false; error: string }> {
+  const contract = binding.input || definition.input;
+  const keys = Object.keys(rawInput);
+  if (contract.kind === 'none') {
+    if (keys.length > 0) return { ok: false, error: `${definition.label} does not accept input.` };
+    return { ok: true, input: Object.freeze({}) };
+  }
+  if (keys.length !== 1 || keys[0] !== 'value') {
+    return { ok: false, error: `${definition.label} requires exactly one value.` };
+  }
+  const value = rawInput.value;
+  if (contract.kind === 'boolean') {
+    if (typeof value !== 'boolean') return { ok: false, error: `${definition.label} requires an on/off value.` };
+    return { ok: true, input: Object.freeze({ value }) };
+  }
+  if (contract.kind === 'enum') {
+    const key = typeof value === 'string' ? value.trim().toLowerCase() : String(value);
+    const normalized = !contract.values.includes(key) && contract.aliases && Object.hasOwn(contract.aliases, key)
+      ? contract.aliases[key] : key;
+    if (!contract.values.includes(normalized)) {
+      return { ok: false, error: `${definition.label} requires one of: ${contract.values.join(', ')}.` };
+    }
+    return { ok: true, input: Object.freeze({ value: normalized }) };
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return { ok: false, error: `${definition.label} requires a finite numeric value.` };
+  }
+  if (contract.units === 'com-megahertz' && normalizeComFrequencyMhz(value) == null) {
+    return { ok: false, error: 'Enter a valid COM channel from 118.000 to 136.990 MHz. Unsupported channels are not rounded.' };
+  }
+  if (contract.units === 'squawk' && encodeSquawkBco16(value) == null) {
+    return { ok: false, error: 'Squawk requires four digits from 0 to 7.' };
+  }
+  if (value < contract.min || value > contract.max || !isStepAligned(value, contract.min, contract.step)) {
+    return {
+      ok: false,
+      error: `${definition.label} must be ${contract.min} to ${contract.max} in steps of ${contract.step}.`,
+    };
+  }
+  return { ok: true, input: Object.freeze({ value }) };
+}
+
+function requestsForBinding(
+  binding: AircraftCommandBinding,
+  inputValue: Readonly<Record<string, boolean | number | string>>,
+): readonly Readonly<{ label: string; request: AircraftCommandRequest }>[] | null {
+  if (binding.kind === 'sequence') {
+    return binding.steps.map((step) => ({ label: step.label, request: { ...step.request }, ...(step.settleMs ? { settleMs: step.settleMs } : {}) }));
+  }
+  if (binding.kind === 'input-sequence') {
+    const value = inputValue[binding.inputKey];
+    const steps: Readonly<{ label: string; request: AircraftCommandRequest }>[] = [];
+    for (const step of binding.steps) {
+      if (step.positions === undefined) {
+        steps.push({ label: step.label, request: { ...step.request, value } });
+        continue;
+      }
+      const reached = step.positions.filter(position => typeof value === 'number' && value >= position.from);
+      if (reached.length === 0) return null;
+      steps.push({ label: step.label, request: { ...reached[reached.length - 1].request } });
+    }
+    return steps;
+  }
+  if (binding.kind === 'fixed') return [{ label: '', request: { ...binding.request } }];
+  if (binding.kind === 'input') {
+    return [{ label: '', request: { ...binding.request, value: inputValue[binding.inputKey] } }];
+  }
+  const key = String(inputValue.value);
+  if (binding.kind === 'choice-sequence') return Object.prototype.hasOwnProperty.call(binding.choices, key)
+    ? binding.choices[key].map(step => ({ label: step.label, request: { ...step.request }, ...(step.settleMs ? { settleMs: step.settleMs } : {}) })) : null;
+  return Object.prototype.hasOwnProperty.call(binding.choices, key)
+    ? [{ label: '', request: { ...binding.choices[key] } }]
+    : null;
+}
+
+export function resolveAircraftCommandRequest(rawRequest: unknown, profile: unknown): GenericRecord {
+  const request = normalizeAircraftCommandRequest(rawRequest);
+  if (!request) {
+    return { ok: false, code: 'invalid_command_request', error: 'Invalid aircraft command request.' };
+  }
+  const configuration = resolveAircraftCommandConfiguration(profile);
+  const binding = configuration.bindings.find((candidate) => candidate.commandId === request.commandId);
+  if (!binding) {
+    return {
+      ok: false,
+      code: 'unsupported_command',
+      error: 'The active aircraft does not support this command.',
+      command: request,
+      configurationId: configuration.id,
+    };
+  }
+  const definition = { ...AIRCRAFT_COMMAND_DEFINITIONS[request.commandId],
+    ...(binding.label ? { label: binding.label } : {}), ...(binding.speech ? { speech: binding.speech } : {}) };
+  const normalizedInput = normalizeCommandInput(definition, binding, request.input);
+  if (normalizedInput.ok === false) {
+    return {
+      ok: false,
+      code: 'invalid_command_input',
+      error: normalizedInput.error,
+      command: request,
+      configurationId: configuration.id,
+    };
+  }
+  const boundSteps = requestsForBinding(binding, normalizedInput.input);
+  if (!boundSteps || boundSteps.length === 0) {
+    return {
+      ok: false,
+      code: 'invalid_command_input',
+      error: 'The command value is not mapped for the active aircraft.',
+      command: request,
+      configurationId: configuration.id,
+    };
+  }
+  const controlSteps = boundSteps.map((step) => Object.freeze({
+    label: step.label || definition.label,
+    request: Object.freeze({
+      ...step.request,
+      profileKey: request.profileKey,
+      profileRevision: request.profileRevision,
+      requestId: request.requestId,
+    }),
+    ...(Number.isFinite((step as GenericRecord).settleMs) && Number((step as GenericRecord).settleMs) > 0 ? { settleMs: Number((step as GenericRecord).settleMs) } : {}),
+  }));
+  const controlRequests = controlSteps.map((step) => step.request);
+  return {
+    ok: true,
+    command: Object.freeze({ ...request, input: normalizedInput.input }),
+    configurationId: configuration.id,
+    controlRequest: controlRequests[0],
+    controlRequests,
+    controlSteps,
+    definition,
+    input: binding.input || definition.input,
+    kind: binding.kind === 'sequence' || binding.kind === 'input-sequence' ? 'preset' : 'action',
+  };
+}
+
+function sampleInputs(
+  inputContract: AircraftCommandInput,
+  binding: AircraftCommandBinding,
+): readonly Readonly<Record<string, boolean | number | string>>[] {
+  switch (inputContract.kind) {
+    case 'none': return Object.freeze([Object.freeze({})]);
+    case 'boolean': return Object.freeze([
+      Object.freeze({ value: false }),
+      Object.freeze({ value: true }),
+    ]);
+    case 'number': {
+      // Also reach every position a switch step can select, so each of its
+      // actions is listed and checked for an available route.
+      const values = new Set([inputContract.min]);
+      for (const step of binding.kind === 'input-sequence' ? binding.steps : []) {
+        for (const position of step.positions || []) {
+          if (position.from > inputContract.min && position.from <= inputContract.max
+            && isStepAligned(position.from, inputContract.min, inputContract.step)) values.add(position.from);
+        }
+      }
+      return Object.freeze([...values].map(value => Object.freeze({ value })));
+    }
+    case 'enum': return Object.freeze(inputContract.values.map((value) => Object.freeze({ value })));
+    default: return Object.freeze([Object.freeze({})]);
+  }
+}
+
+export function buildAircraftCommandCatalogue(
+  profile: unknown,
+  options: {
+    profileRevision?: unknown;
+    resolveControl: (request: unknown) => GenericRecord;
+  },
+): GenericRecord {
+  const configuration = resolveAircraftCommandConfiguration(profile);
+  const profileKey = String(
+    (profile as GenericRecord | null)?._profileKey
+      || (profile as GenericRecord | null)?._qualifiedId
+      || (profile as GenericRecord | null)?.id
+      || 'generic',
+  );
+  const commands: GenericRecord[] = [];
+  const inventory: GenericRecord[] = [];
+  for (const binding of configuration.bindings) {
+    const definition = AIRCRAFT_COMMAND_DEFINITIONS[binding.commandId];
+    if (!definition) continue;
+    const inputContract = binding.input || definition.input;
+    const actionIds = new Set<string>();
+    let allRoutesAvailable = true;
+    for (const commandInput of sampleInputs(inputContract, binding)) {
+      const resolved = resolveAircraftCommandRequest({
+        commandId: definition.id,
+        input: commandInput,
+      }, profile);
+      if (resolved.ok !== true) {
+        allRoutesAvailable = false;
+        continue;
+      }
+      for (const request of resolved.controlRequests as AircraftCommandRequest[]) {
+        if (
+          request.control === 'aircraft-specific'
+          && typeof request.actionId === 'string'
+          && request.actionId
+        ) {
+          actionIds.add(request.actionId);
+        }
+      }
+      if (!resolved.controlRequests.every(
+        (request: AircraftCommandRequest) => options.resolveControl(request).ok === true,
+      )) allRoutesAvailable = false;
+    }
+    const descriptor = {
+      id: definition.id,
+      label: binding.label || definition.label,
+      group: definition.group,
+      kind: definition.kind || 'action',
+      input: inputContract,
+      ...(binding.kind === 'sequence' || binding.kind === 'input-sequence' || binding.kind === 'choice-sequence'
+        ? { description: binding.description }
+        : (definition.description ? { description: definition.description } : {})),
+      ...((binding.speech || definition.speech) ? { speech: withShortSettingPatterns(binding.speech || definition.speech) } : {}),
+      ...(binding.observations ? { observations: binding.observations } : {}),
+      ...(binding.brightnessFields ? { brightnessFields: binding.brightnessFields } : {}),
+      ...(binding.switchFields ? { switchFields: binding.switchFields } : {}),
+    };
+    inventory.push({
+      ...descriptor,
+      supported: allRoutesAvailable,
+      ...(actionIds.size > 0 ? { actionIds: [...actionIds] } : {}),
+    });
+    if (allRoutesAvailable) commands.push(descriptor);
+  }
+  return {
+    configurationId: configuration.id,
+    profileKey,
+    profileRevision: normalizeProfileRevision(options.profileRevision),
+    commands,
+    inventory,
+  };
+}
+
+
+module.exports = {
+  AIRCRAFT_COMMAND_DEFINITIONS,
+  cockpitLightingGroups,
+  buildAircraftCommandCatalogue,
+  resolveAircraftCommandConfiguration,
+  resolveAircraftCommandRequest,
+};

@@ -106,7 +106,7 @@ function writeTimelineListCsv(filePath, options: Record<string, any> = {}) {
   const lat = Number.isFinite(options.lat) ? options.lat : 47.45;
   const lon = Number.isFinite(options.lon) ? options.lon : -122.31;
   const rows = [
-    'record_type,timestamp_utc,ts,lat_deg,lon_deg,ias_kts,vs_fpm,ra_ft,on_ground,phase,aircraft,flight_id,fuel_total_gal',
+    'record_type,timestamp_utc,ts,lat_deg,lon_deg,ias_kts,vs_fpm,ra_ft,on_ground,phase,aircraft,flight_id,fuel_total_gal,data_source',
   ];
 
   for (let index = 0; index < sampleCount; index += 1) {
@@ -115,16 +115,17 @@ function writeTimelineListCsv(filePath, options: Record<string, any> = {}) {
       'SAMPLE',
       new Date(ts).toISOString(),
       ts,
-      (lat + index * 0.01).toFixed(5),
-      (lon + index * 0.01).toFixed(5),
-      140 + index,
-      -500 + index,
-      1500 - index * 100,
+      (lat + index * 0.00065).toFixed(5),
+      lon,
+      140,
+      -480,
+      1500 - index * 8,
       0,
-      index < sampleCount - 1 ? 'APPROACH' : 'TAXI_IN',
+      'APPROACH',
       aircraft,
       options.flightId || path.basename(filePath, path.extname(filePath)),
-      1000 - index * 5,
+      1000 - index * 0.2,
+      index === 1 ? options.dataSource : '',
     ].join(','));
   }
 
@@ -475,19 +476,20 @@ test('timeline flight index preserves current listCSVFlights output shape', asyn
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
 
-    writeTimelineListCsv(canonicalTimelineCsv(logsDir, '2026-07-09T00-00-00_alpha'), {
-      aircraft: 'Parity Test A',
-      flightId: 'alpha',
-      startIso: '2026-07-09T00:00:00.000Z',
-    });
-    writeTimelineListCsv(canonicalTimelineCsv(logsDir, '2026-07-10T00-00-00_bravo'), {
-      aircraft: 'Parity Test B',
-      flightId: 'bravo',
-      startIso: '2026-07-10T00:00:00.000Z',
-    });
+    const expectedSimulators = new Map();
+    for (const [date, dataSource, simulator] of [
+      ['2026-07-09', 'simconnect', 'msfs'],
+      ['2026-11-20', 'xplane', 'xplane'],
+      ['2026-11-21', 'rust-simvars', 'msfs'],
+      ['2026-11-22', 'unknown', null],
+    ]) {
+      const csvPath = canonicalTimelineCsv(logsDir, `${date}T00-00-00_flight`);
+      writeTimelineListCsv(csvPath, { aircraft: 'Boeing 737-800', startIso: `${date}T00:00:00.000Z`, dataSource });
+      expectedSimulators.set(csvPath, simulator);
+    }
 
     const currentRows = timelineGenerator.listCSVFlights();
-    assert.equal(currentRows.length, 2);
+    assert.equal(currentRows.length, expectedSimulators.size);
 
     withTempStore((store) => {
       refreshTimelineFlightsIndex(store, currentRows);
@@ -500,6 +502,8 @@ test('timeline flight index preserves current listCSVFlights output shape', asyn
         assert.equal(indexed.filePath, current.filePath);
         assert.equal(indexed.flightId, current.flightId);
         assert.equal(indexed.aircraft, current.aircraft);
+        assert.equal(current.simulator, expectedSimulators.get(current.filePath));
+        assert.equal(indexed.simulator, current.simulator);
         assert.equal(indexed.displayRouteLabel, current.displayRouteLabel);
         assert.equal(indexed.durationFormatted, current.durationFormatted);
         assert.equal(indexed.sampleCount, current.sampleCount);

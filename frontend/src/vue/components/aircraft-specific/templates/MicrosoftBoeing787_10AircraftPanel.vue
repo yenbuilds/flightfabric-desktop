@@ -26,7 +26,6 @@ const modes = [
   <StandardAircraftMonitoringPanel
     template-id="asobo-787"
     title="Microsoft / Asobo Studio Boeing 787-10 Dreamliner"
-    subtitle="Included MSFS 2024 Premium Deluxe/Aviator aircraft with Working Title avionics."
     guidance-label="Mode Control Panel"
     guidance-prefix="mcp"
     :mode-indicators="modes"

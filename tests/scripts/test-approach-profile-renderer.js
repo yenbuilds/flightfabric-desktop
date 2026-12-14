@@ -620,7 +620,7 @@ async function main() {
       profilePoint({ alongFt: -20000 + index * 4000, crossFt: 0, raFt: height, altMslFt: height }));
     for (const topDown of [false, true]) {
       const html = approachProfileApi.buildChartHtml(profile, {}, { topDown });
-      assert.match(html, /Limited final-approach data; showing available context/);
+      assert.match(html, /Limited data on final approach, so this shows what was recorded/);
       assert.equal([...html.matchAll(/<svg/g)].length, 1, 'show the available chart once');
       assert.doesNotMatch(html, /data-approach-segment="assessed"/);
       assertNoBadNumbers(html, 'sparse final-approach fallback');

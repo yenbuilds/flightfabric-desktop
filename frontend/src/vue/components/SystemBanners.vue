@@ -10,6 +10,7 @@ const settingsUi = useSettingsUiStore();
 const bannerInnerClass = 'max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-3';
 const bannerMessageWrapClass = 'min-w-0 flex items-center gap-2';
 const bannerActionWrapClass = 'shrink-0 flex items-center gap-2';
+const updateActionClass = 'inline-flex items-center gap-1 whitespace-nowrap py-1 text-xs sm:text-sm font-medium underline underline-offset-2 hover:decoration-2 focus-visible:outline-current';
 const dismissButtonClass = 'hover:text-white p-1';
 const closeIconClass = 'w-4 h-4';
 const restartButtonClass = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-amber-100/60 bg-amber-700/25 text-xs font-semibold text-white hover:bg-amber-700/40 transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
@@ -105,18 +106,22 @@ useBodyStyle(
       class="backdrop-blur-sm border-b"
       :class="[status.updateBannerToneClass, { hidden: !status.updateBannerVisible }]"
     >
-      <div :class="bannerInnerClass" class="h-10">
+      <div :class="bannerInnerClass" class="h-10 text-white max-sm:gap-1 max-sm:px-2">
         <div :class="bannerMessageWrapClass">
-          <svg id="update-icon" class="w-4 h-4" :class="status.updateIconToneClass" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <svg id="update-icon" class="hidden sm:block w-4 h-4 shrink-0" :class="status.updateIconToneClass" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          <span class="text-sm text-white truncate">
+          <span class="min-w-0 overflow-hidden text-sm leading-tight sm:truncate">
             <span class="hidden sm:inline">Update available: </span><span id="update-version" class="font-semibold">{{ status.updateVersionLabel }}</span>
             <span id="update-message" class="ml-2 hidden lg:inline" :class="[status.updateMessageToneClass, { hidden: !status.updateMessageVisible }]">{{ status.updateMessageLabel }}</span>
           </span>
         </div>
-        <div class="shrink-0 flex items-center gap-3">
-          <button v-if="updates.supported" type="button" class="text-xs sm:text-sm whitespace-nowrap font-medium text-white underline underline-offset-2 disabled:opacity-60"
+        <div class="shrink-0 flex items-center gap-1.5 sm:gap-3">
+          <a v-if="status.updateWhatsNewUrl" id="update-whats-new-link" :href="status.updateWhatsNewUrl"
+            target="_blank" rel="noopener noreferrer" :class="updateActionClass">
+            <span aria-hidden="true" class="hidden min-[360px]:inline">🎉</span> See what’s new
+          </a>
+          <button v-if="updates.supported" type="button" :class="updateActionClass" class="disabled:opacity-60"
             :disabled="updates.busy || (updates.phase === 'ready' && Boolean(updates.installBlocker))"
             :title="updates.phase === 'ready' ? updates.installBlocker : ''"
             @click="updates.primaryAction()">{{ updates.actionLabel }}</button>
@@ -126,7 +131,7 @@ useBodyStyle(
             :href="status.updateDownloadUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="text-sm font-medium text-white hover:text-blue-100 underline underline-offset-2"
+            :class="updateActionClass"
           >
             Download
           </a>

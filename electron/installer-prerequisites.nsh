@@ -101,3 +101,18 @@ FunctionEnd
 !macro customInit
   Call ffEnsureRuntime
 !macroend
+
+; electron-builder stores a full copy of Setup for differential updates, which
+; update-engine.js disables. Remove it, including one left by an older version.
+; RMDir without /r only removes the folder when nothing else is in it.
+!macro customInstall
+  ${If} $installMode == "all"
+    SetShellVarContext current
+  ${EndIf}
+  Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
+  RMDir "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}\.."
+  ClearErrors
+  ${If} $installMode == "all"
+    SetShellVarContext all
+  ${EndIf}
+!macroend

@@ -377,7 +377,7 @@ test('setup PCM flush timeout prevents recognition, clears playback and permits 
   assert.equal(tracks[0].readyState, 'ended');
   assert.equal(h.controller.busy, false);
   assert.equal(h.state.voiceTest.phase, 'error');
-  assert.equal(h.state.voiceTest.message, 'Audio capture did not finish. Please try again.');
+  assert.equal(h.state.voiceTest.message, 'Audio capture did not finish. Try again.');
   assert.equal(h.state.voiceTest.playbackAvailable, false);
   assert.equal(h.scheduled.size, 0);
   assert.equal(timers.size, 0);

@@ -3,17 +3,19 @@
 const assert = require('node:assert/strict');
 
 const {
+  AIRCRAFT_SPECIFIC_STATE_BROADCAST_INTERVAL_MS,
   buildAircraftSpecificState,
   createAircraftSpecificStateProjector,
   decodeAircraftSpecificValue,
-} = require('../../aircraft/aircraft-specific-state.js') as {
+} = require('../../aircraft/state/aircraft-specific-state.js') as {
+  AIRCRAFT_SPECIFIC_STATE_BROADCAST_INTERVAL_MS: number;
   buildAircraftSpecificState: (params: Record<string, any>) => Record<string, any>;
   createAircraftSpecificStateProjector: (params: Record<string, any>) => Record<string, any>;
   decodeAircraftSpecificValue: (rawValue: unknown, decoder: Record<string, any>) => unknown;
 };
 const {
   createAircraftSpecificBindingResolverRegistry,
-} = require('../../aircraft/aircraft-specific-binding-resolvers.js') as {
+} = require('../../aircraft/state/aircraft-specific-binding-resolvers.js') as {
   createAircraftSpecificBindingResolverRegistry: (resolvers?: Record<string, any>[]) => Record<string, any>;
 };
 
@@ -692,6 +694,56 @@ test('stateful projector deduplicates identical values and refreshes on profile 
   projector.update(input);
   assert.equal(broadcasts.length, 2);
   assert.equal(broadcasts[1].profileRevision, 8);
+});
+
+test('projector sends browser state at most once per interval while observers see every tick', () => {
+  assert.ok(AIRCRAFT_SPECIFIC_STATE_BROADCAST_INTERVAL_MS <= 1000,
+    'browser and toolbar freshness checks reject aircraft values older than 2 s');
+  const broadcasts: Record<string, any>[] = [];
+  let observed = 0;
+  let rawValue = 1;
+  // Restamps every tick, as the SDK, LVAR and dataref resolvers do.
+  const resolverRegistry = createAircraftSpecificBindingResolverRegistry([{
+    type: 'restamped',
+    resolve: (_binding: Record<string, any>, context: Record<string, any>) => ({
+      sourceId: 'restamped',
+      status: 'connected',
+      rawValue,
+      valueUpdatedAt: new Date(context.nowEpochMs).toISOString(),
+    }),
+  }]);
+  const restampedConfig = {
+    profileKey: 'bundled/msfs/test-restamped',
+    profileRevision: 30,
+    templateId: 'test-restamped',
+    fields: [{ id: 'systems.testValue', source: { type: 'restamped' }, decode: { type: 'number' } }],
+  };
+  const projector = createAircraftSpecificStateProjector({
+    broadcast: (message: Record<string, any>) => broadcasts.push(message),
+    broadcastIntervalMs: 1000,
+    onStateBuilt: () => { observed += 1; },
+    profileLoader: {
+      getActiveProfileRevision: () => restampedConfig.profileRevision,
+      getAircraftSpecificConfig: () => restampedConfig,
+    },
+    resolverRegistry,
+  });
+
+  const startMs = Date.parse('2026-07-20T05:00:00.000Z');
+  for (let offsetMs = 0; offsetMs <= 2500; offsetMs += 100) {
+    if (offsetMs === 1300) rawValue = 2;
+    projector.update({ nowEpochMs: startMs + offsetMs });
+  }
+  assert.equal(observed, 26, 'recorders still see every 10 Hz tick');
+  assert.deepEqual(
+    broadcasts.map((message) => [Date.parse(message.updatedAt) - startMs, message.values['systems.testValue']]),
+    [[0, 1], [1000, 1], [2000, 2]],
+    'timestamp-only ticks refresh once per interval; a change waits for the next one',
+  );
+
+  // A wall clock stepped backwards must not pause updates until it catches up.
+  projector.update({ nowEpochMs: startMs - 60000 });
+  assert.equal(broadcasts.length, 4);
 });
 
 test('projector observers receive every canonical state before broadcast deduplication', () => {

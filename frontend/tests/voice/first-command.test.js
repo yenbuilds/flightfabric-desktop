@@ -92,17 +92,17 @@ function seedCatalogue(controls, commands, { enabled = true } = {}) {
 
 test('command examples quote a heading target first for the first command, altitude first for the panel', () => {
   assert.deepEqual(firstVoiceCommandExample([SPEED, ALTITUDE, HEADING]), { commandId: HEADING.id, phrase: 'Set heading 270' });
-  assert.deepEqual(firstVoiceCommandExample([SPEED, ALTITUDE]), { commandId: ALTITUDE.id, phrase: 'Set altitude 10,000' });
+  assert.deepEqual(firstVoiceCommandExample([SPEED, ALTITUDE]), { commandId: ALTITUDE.id, phrase: 'Set altitude ten thousand' });
   const ALTITUDE_HUNDRED = {
     id: 'flightGuidance.altitudeHundred.set', label: 'Selected altitude (100-foot mode)',
     input: { kind: 'number', min: 0, max: 49000, step: 100, units: 'feet' },
     speech: { patterns: ['set altitude {value} in hundreds'] },
   };
-  assert.deepEqual(firstVoiceCommandExample([ALTITUDE_HUNDRED, ALTITUDE]), { commandId: ALTITUDE.id, phrase: 'Set altitude 10,000' }, 'the plain target wins over a mode variant listed first');
-  assert.deepEqual(firstVoiceCommandExample([ALTITUDE_HUNDRED]), { commandId: ALTITUDE_HUNDRED.id, phrase: 'Set altitude 10,000 in hundreds' }, 'a mode variant is still better than nothing');
+  assert.deepEqual(firstVoiceCommandExample([ALTITUDE_HUNDRED, ALTITUDE]), { commandId: ALTITUDE.id, phrase: 'Set altitude ten thousand' }, 'the plain target wins over a mode variant listed first');
+  assert.deepEqual(firstVoiceCommandExample([ALTITUDE_HUNDRED]), { commandId: ALTITUDE_HUNDRED.id, phrase: 'Set altitude ten thousand in hundreds' }, 'a mode variant is still better than nothing');
   assert.deepEqual(firstVoiceCommandExample([SILENT, SPEED]), { commandId: SPEED.id, phrase: 'Set speed 250' });
   assert.equal(firstVoiceCommandExample([SILENT]), null, 'a catalogue without speech patterns offers nothing to say');
-  assert.deepEqual(voiceCommandExamples([SPEED, HEADING, ALTITUDE]), ['Set altitude 10,000', 'Set speed 250', 'Set heading 270']);
+  assert.deepEqual(voiceCommandExamples([SPEED, HEADING, ALTITUDE]), ['Set altitude ten thousand', 'Set speed 250', 'Set heading 270']);
 });
 
 test('first-command record normalises defensively and blocks for the right reasons', () => {
@@ -197,7 +197,7 @@ test('not now hides the card for the session, do not show again for good, and th
     storage, windowRef: createWindow('/'), settleMs: 0,
   });
   await nextTick();
-  assert.equal(firstCommand.prompt?.example, 'Set altitude 10,000');
+  assert.equal(firstCommand.prompt?.example, 'Set altitude ten thousand');
   assert.equal(firstCommand.prompt.aircraftName, '', 'no status store means no aircraft name, not a crash');
 
   firstCommand.dismiss();

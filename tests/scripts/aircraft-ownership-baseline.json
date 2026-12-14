@@ -1,30 +1,8 @@
 {
-  "backend/autotaxi/adapters.ts": {
-    "reason": "Legacy Autotaxi family definitions and profile allowlist; relocate through integrations when Autotaxi ownership is refactored.",
+  "backend/telemetry-provider/aircraft-taxi-ground.ts": {
+    "reason": "Read-only parking-brake source for pushback, kept from the removed Autotaxi factory (backend/telemetry-provider/aircraft-autotaxi.ts, 12 December 2026). The simulator brake variable does not report the cockpit lever on these aircraft, so Fenix A319/A320/A321 read the integration-owned systems.parkingBrake field and PMDG 777 variants read their SDK channel. Only this map is accepted: no commands, readiness rules or further families. Move it to the integration or profile owner when a parking-brake resolver exists there. backend/tests/autotaxi/taxi-ground.test.ts covers each source.",
     "accepted": [
-      "aircraft-source-placement:0522d4030f89a410ef663128b9b29aab7e364218010d2125b16c6e4b4a13da86",
-      "aircraft-source-placement:9c1aea1feea26ba00b8393a6be0dd7bbf81d6ae66417421be9ee4d0b5996b893",
-      "aircraft-source-placement:aeaaf13d373f7fbe52dbb453cbe8a47f349f25e65e909b745ecc81d28136219a"
-    ]
-  },
-  "backend/autotaxi/axes.ts": {
-    "reason": "Legacy Fenix throttle recipe and PMDG fixture wrapper; existing declarations only, including their bodies.",
-    "accepted": [
-      "aircraft-source-placement:0fd16073a22a494025aa4378b8307530b06232adcd4ed38d708f61a0da82fe0f",
-      "aircraft-raw-variable-placement:0fd16073a22a494025aa4378b8307530b06232adcd4ed38d708f61a0da82fe0f",
-      "aircraft-source-placement:01e775206d3e4aa54b29d6309b082b5ce88a111d50c09757eff1a27f86ff971b"
-    ]
-  },
-  "backend/autotaxi/handling.ts": {
-    "reason": "Legacy PMDG default handling fixture; no additional aircraft defaults here.",
-    "accepted": [
-      "aircraft-source-placement:a03ca5434797f3c49d82120c0841e1b143c9cb0c86151144618638f32a278cd4"
-    ]
-  },
-  "backend/telemetry-provider/aircraft-autotaxi.ts": {
-    "reason": "Legacy Autotaxi factory contains SDK and Fenix readiness/parking/throttle knowledge; pending separate behavior-preserving extraction.",
-    "accepted": [
-      "aircraft-source-placement:fa6354b3bef489055d6fcb8b2ec43a2402b1e9b6136e9e83ce1a28e01a97d165"
+      "aircraft-source-placement:31732da3d1a519314b1487dd70316a88dee6b734d414a1cf6e7898e7ad7071de"
     ]
   },
   "electron/main.js": {
@@ -51,10 +29,10 @@
     ]
   },
   "electron/preload.js": {
-    "reason": "Existing validated PMDG setup IPC facade; mappings and procedures remain outside preload. Reviewed 2026-10-25: the surrounding bridge adds only aircraft-neutral spoken-engine and per-engine voice selection with bounded ID validation, boolean background preparation and readback resource release. PMDG methods and family validation are unchanged. Actual sandboxed preload tests cover the new trusted/untrusted IPC and retained PMDG facade; keep both exact declarations frozen against additional aircraft logic. See docs/OFFLINE-NEURAL-TTS.md. Prior shortcut argument review: docs/VOICE-PTT-RELIABILITY-2026-10-09.md.",
+    "reason": "Existing validated PMDG setup IPC facade; mappings and procedures remain outside preload. Reviewed 2026-10-25: the surrounding bridge adds only aircraft-neutral spoken-engine and per-engine voice selection with bounded ID validation, boolean background preparation and readback resource release. PMDG methods and family validation are unchanged. Actual sandboxed preload tests cover the new trusted/untrusted IPC and retained PMDG facade; keep both exact declarations frozen against additional aircraft logic. See docs/OFFLINE-NEURAL-TTS.md. Prior shortcut argument review: docs/VOICE-PTT-RELIABILITY-2026-10-09.md. Reviewed 12 December 2026: with Autotaxi removed, the background-activity bridge was renamed from setAutotaxiBackgroundActive/autotaxi-background-set to setTaxiBackgroundActive/taxi-background-set for pushback and route-planning status leases. The boolean validation is unchanged, the change names no aircraft and the PMDG methods are untouched. test:electron:ipc-runtime covers the bridge.",
     "accepted": [
       "aircraft-source-placement:766dc257e621ddba3915b558b8bfec7583e9da0f54896d02dd8e84d8d9e0ec1c",
-      "aircraft-source-placement:97cdcd6846943463d03887532d92b6e7f46b806028cfbbbf1f021fda117f5b37"
+      "aircraft-source-placement:b793190c84092a3b4a579f18492955b54297587d676c61e7563de52e23f8af93"
     ]
   },
   "frontend/src/aircraft/cdu-controller.js": {
@@ -74,14 +52,6 @@
     "accepted": [
       "aircraft-source-placement:2b7c69599c3653cbbea1e32621ad7935298dbc34bda2ff1682c4df8dbdb949ce",
       "aircraft-source-placement:cfe3623c81924aade05a1bf69a8c4a2f1b7909188209a3552e909376eb4d03bd"
-    ]
-  },
-  "frontend/src/aircraft/visual-manifest.js": {
-    "reason": "Existing artwork and profile-to-visual presentation registry; no control recipes.",
-    "accepted": [
-      "aircraft-source-placement:ca39f82d08146e3254bb375d181b47f2cbd772288c0a05892d4e0b488a2a26fe",
-      "aircraft-source-placement:b8bb46c05524c1d6434e61a555c280b83436c782689b089feca9a92486f00eb0",
-      "aircraft-source-placement:5891e98a6d60e84ced70ab78609b4820094295ae95f7b593150b3b0205d450f4"
     ]
   },
   "frontend/src/voice/baro-state-queries.js": {
@@ -118,12 +88,10 @@
     ]
   },
   "frontend/src/vue/components/AircraftTabShell.vue": {
-    "reason": "Existing aircraft page layout, CDU availability and SDK setup component selection.",
+    "reason": "Existing CDU availability and SDK setup component selection. 11 December 2026: the template avionics placement and section-ribbon lists moved to their presentation owner, frontend/src/vue/aircraft-specific/template-registry.js, and their exceptions were removed.",
     "accepted": [
       "aircraft-source-placement:98c0c146be6f73231fdfe0363118308da553c2ab30a2d86a77e6d09ead614943",
-      "aircraft-source-placement:15fde644713dbd9e34b67a20db29de47068c30ffd179bdd33ad50f797d91b116",
-      "aircraft-source-placement:959731cc5b61303bd8b66f445dbce59a7056997b563cdbfbe8135d360eaff494",
-      "aircraft-source-placement:95db7c4a110f97e72a21e713352c4ec1de1be6a2be793e44bade402eb56538b1"
+      "aircraft-source-placement:959731cc5b61303bd8b66f445dbce59a7056997b563cdbfbe8135d360eaff494"
     ]
   },
   "frontend/src/vue/components/BaroControls.vue": {
@@ -142,12 +110,6 @@
       "aircraft-source-placement:f37af3e6baf7b9d7fb2be6fe7a256d63a6b528b3671504171c78e2da40617470"
     ]
   },
-  "frontend/src/vue/components/LvarInspectorTab.vue": {
-    "reason": "Existing developer-only watch placeholder examples, not aircraft write recipes.",
-    "accepted": [
-      "aircraft-raw-variable-placement:8ab16049e25dc69b577d127d354c816800e3768044817edc5461020860f50d70"
-    ]
-  },
   "frontend/src/vue/components/PmdgSdkSetup.vue": {
     "reason": "Existing desktop SDK setup UI, not aircraft control execution.",
     "accepted": [
@@ -164,15 +126,9 @@
     ]
   },
   "frontend/toolbar/presets.js": {
-    "reason": "Checked-in generated toolbar bundle of existing preset observation rules. Reviewed 2 November 2026: changes add neutral catalogue lighting IDs, panel/flood labels, default targets and a collapsed combined-lighting disclosure. No aircraft branches, raw mappings or observation rules were added; source ownership remains unchanged. Focused toolbar runtime tests cover independent readback availability, zero targets and overlapping commands. See docs/COCKPIT-LIGHTING-VALIDATION.md.",
+    "reason": "Checked-in generated toolbar bundle of existing preset observation rules. Reviewed 2 November 2026: changes add neutral catalogue lighting IDs, panel/flood labels, default targets and a collapsed combined-lighting disclosure. No aircraft branches, raw mappings or observation rules were added; source ownership remains unchanged. Focused toolbar runtime tests cover independent readback availability, zero targets and overlapping commands. Reviewed 11 December 2026: brightness sliders follow the live reading and hold a sent value until it reads back, and the flood row reads back catalogue-declared switchFields positions. The added code names no aircraft and adds no branches, raw mappings or observation rules; the flagged names remain the existing observation rules. Toolbar runtime tests cover following, holding and switch freshness. See docs/COCKPIT-LIGHTING-VALIDATION.md.",
     "accepted": [
-      "aircraft-source-placement:443a101766a2895563852e67268d62fea27683ce9c15cf8e07c8c79712dea354"
-    ]
-  },
-  "packages/telemetry-types/src/messages.ts": {
-    "reason": "Existing public Autotaxi message contract includes aircraft families; extending the wire contract needs review.",
-    "accepted": [
-      "aircraft-source-placement:74c70c5e5d1c574141f4efcb7c88ab22273413b7aff7a61f9a3686cb7d9024cc"
+      "aircraft-source-placement:e8bfb1ced9ee57b6acafb352c2fa0dd8251232aa86563a81cbe3037c328643eb"
     ]
   }
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
-const loader = require('../../aircraft/aircraft-profile-loader');
+const loader = require('../../aircraft/profiles/aircraft-profile-loader');
 
 const families = [
   { profile: 'fbw-a32nx', adapter: 'fbw-a32nx', route: 'fbwA32nx', transport: 'simconnect-sequence' },
@@ -15,7 +15,7 @@ const stdCounter = (panel: number, direction: '++' | '--') =>
 
 /** A parked, powered pair of independent altimeters; no production executor helpers. */
 function providerHarness(family, initiallyStandard = false) {
-  loader.setActiveProfile(family.profile);
+  loader.setActiveProfile(`bundled/msfs/${family.profile}`);
   const config = loader.getAircraftSpecificConfig();
   assert.equal(config.integrationId, family.adapter);
   const provider = new SimConnectTelemetryProvider();
@@ -92,7 +92,7 @@ function providerHarness(family, initiallyStandard = false) {
   return {
     provider, snapshot, calls, config,
     beforeWrite: (callback) => { beforeWrite = callback; },
-    retire: () => loader.setActiveProfile('pmdg-737'),
+    retire: () => loader.setActiveProfile('bundled/msfs/pmdg-737'),
     run: (actionId = 'baro.both.std', value?, revision = config.profileRevision) =>
       provider._executeAircraftIntegrationAction(bridge, { name: family.adapter }, 'parity-fixture', {
         profileKey: config.profileKey, profileRevision: revision, request: { actionId, value },

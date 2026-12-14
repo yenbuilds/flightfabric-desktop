@@ -2,6 +2,7 @@
 
 const fs = require('fs') as typeof import('fs');
 const path = require('path') as typeof import('path');
+const { Worker } = require('node:worker_threads') as typeof import('node:worker_threads');
 const { getBundleFromCsvPath } = require('../flight-recording/recording-bundle-layout') as {
   getBundleFromCsvPath: (_csvPath: unknown) => { bundleName: string } | null;
 };
@@ -58,6 +59,28 @@ type CoordinatorOptions = {
   getFlightRecordsFromCsvFile?: typeof getFlightRecordsFromCsvFile;
   readHistorySummary?: typeof readHistorySummary;
   writeHistorySummary?: typeof writeHistorySummary;
+  // Lifecycle seam for tests. Without it, deep scans use the scan worker
+  // unless a reader above is injected, which keeps parsing inline.
+  createScanWorker?: () => ScanWorkerLike;
+};
+type ScanResult = { flight: AnyRecord | null; landings: AnyRecord[]; takeoffs: AnyRecord[] };
+type ScanWorkerLike = {
+  postMessage: (_message: AnyRecord) => void;
+  on: (_event: 'message' | 'error' | 'exit', _listener: (_value: any) => void) => unknown;
+  terminate: () => unknown;
+};
+type SourceScanner = {
+  scan: (_source: CsvSourceIdentity) => Promise<ScanResult>;
+  close: () => void;
+};
+
+const SCAN_WORKER_PATH = path.join(__dirname, 'history-index-scan-worker.js');
+const SCAN_TIMEOUT_MS = 3 * 60 * 1000;
+const SCAN_WORKER_LIMITS = {
+  maxOldGenerationSizeMb: 384,
+  maxYoungGenerationSizeMb: 32,
+  codeRangeSizeMb: 32,
+  stackSizeMb: 8,
 };
 
 function finiteNumber(value: unknown): number | null {
@@ -101,6 +124,108 @@ function indexIdentity(source: CsvSourceIdentity): AnyRecord {
 
 function nextTurn(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
+}
+
+function stopScanWorker(worker: ScanWorkerLike): void {
+  try {
+    void Promise.resolve(worker.terminate()).catch(() => {});
+  } catch {}
+}
+
+// Parsing a recording takes up to seconds and would stall the backend thread,
+// which also runs the telemetry loop. One worker serves a whole run because
+// starting one loads the parsers (about a second). One request is in flight at
+// a time, and a scan settles only through its worker's reply or by retiring
+// that worker, so replies need no ids: a retired worker's late reply is ignored
+// and the next scan starts a fresh worker. Giving up on a scan while keeping its
+// worker would break this.
+function createWorkerScanner(spawn: () => ScanWorkerLike): SourceScanner {
+  let worker: ScanWorkerLike | null = null;
+  let pending: {
+    worker: ScanWorkerLike;
+    settle: (_error: Error | null, _result?: ScanResult) => void;
+  } | null = null;
+  let closed = false;
+
+  function settlePending(error: Error | null, result?: ScanResult): void {
+    const current = pending;
+    pending = null;
+    current?.settle(error, result);
+  }
+
+  function retire(target: ScanWorkerLike, reason: string): void {
+    if (worker === target) worker = null;
+    if (pending?.worker === target) settlePending(new Error(reason));
+    stopScanWorker(target);
+  }
+
+  function start(): ScanWorkerLike {
+    const created = spawn();
+    created.on('message', (reply: AnyRecord) => {
+      if (!pending || pending.worker !== created) return;
+      if (
+        reply?.ok === true
+        && Array.isArray(reply.landings)
+        && Array.isArray(reply.takeoffs)
+        && (reply.flight == null || (typeof reply.flight === 'object' && !Array.isArray(reply.flight)))
+      ) {
+        settlePending(null, { flight: reply.flight, landings: reply.landings, takeoffs: reply.takeoffs });
+      } else {
+        settlePending(new Error(typeof reply?.error === 'string' && reply.error
+          ? reply.error
+          : 'History scan returned an invalid result'));
+      }
+    });
+    created.on('error', (error: AnyRecord) => retire(created, error?.code === 'ERR_WORKER_OUT_OF_MEMORY'
+      ? 'History scan exceeded its memory limit'
+      : 'History scan worker failed'));
+    created.on('exit', () => retire(created, 'History scan worker exited before replying'));
+    return created;
+  }
+
+  return {
+    scan(source) {
+      return new Promise<ScanResult>((resolve, reject) => {
+        if (closed) {
+          reject(new Error('History index scan was cancelled'));
+          return;
+        }
+        let target: ScanWorkerLike;
+        try {
+          target = worker || start();
+        } catch {
+          reject(new Error('History index could not start its scan worker'));
+          return;
+        }
+        worker = target;
+        const timer = setTimeout(() => retire(target, 'History scan exceeded its time limit'), SCAN_TIMEOUT_MS);
+        pending = {
+          worker: target,
+          settle(error, result) {
+            clearTimeout(timer);
+            if (error) reject(error);
+            else resolve(result as ScanResult);
+          },
+        };
+        try {
+          target.postMessage({
+            filePath: source.filePath,
+            bypassCache: source.bypassCache === true,
+            mtimeMs: source.mtimeMs,
+          });
+        } catch {
+          retire(target, 'History index could not reach its scan worker');
+        }
+      });
+    },
+    close() {
+      closed = true;
+      const active = worker;
+      worker = null;
+      settlePending(new Error('History index scan was cancelled'));
+      if (active) stopScanWorker(active);
+    },
+  };
 }
 
 function publicStatus(state: AnyRecord): AnyRecord {
@@ -152,6 +277,15 @@ function createHistoryIndexCoordinator(options: CoordinatorOptions) {
       : getFlightRecordsFromCsvFile);
   const readSummary = options.readHistorySummary || readHistorySummary;
   const writeSummary = options.writeHistorySummary || writeHistorySummary;
+  const readersInjected = Boolean(
+    options.buildListedCsvFlightFromPath
+    || options.getFlightRecordsFromCsvFile
+    || options.getLandingsFromCsvFile,
+  );
+  const spawnScanWorker = options.createScanWorker
+    || (readersInjected
+      ? null
+      : () => new Worker(SCAN_WORKER_PATH, { resourceLimits: SCAN_WORKER_LIMITS }) as unknown as ScanWorkerLike);
 
   const state: AnyRecord = {
     phase: 'idle',
@@ -174,7 +308,23 @@ function createHistoryIndexCoordinator(options: CoordinatorOptions) {
     catalogSignature: '',
   };
   let runPromise: Promise<void> | null = null;
+  let activeScanner: SourceScanner | null = null;
   let cancelRequested = false;
+
+  function createScanner(): SourceScanner {
+    if (spawnScanWorker) return createWorkerScanner(spawnScanWorker);
+    return {
+      async scan(source) {
+        const flight = buildFlight(source.filePath);
+        const { landings, takeoffs } = await readRecords(source.filePath, {
+          bypassCache: source.bypassCache === true,
+          mtimeMs: source.mtimeMs,
+        });
+        return { flight, landings, takeoffs };
+      },
+      close() {},
+    };
+  }
 
   function markCancelled(): void {
     state.phase = 'cancelled';
@@ -183,27 +333,22 @@ function createHistoryIndexCoordinator(options: CoordinatorOptions) {
     state.error = '';
   }
 
-  async function inspectSource(source: CsvSourceIdentity): Promise<{
-    flight: AnyRecord | null;
-    landings: AnyRecord[];
-    takeoffs: AnyRecord[];
+  async function inspectSource(source: CsvSourceIdentity, scanner: SourceScanner): Promise<ScanResult & {
     usedSummary: boolean;
   }> {
     const summary = readSummary(source);
     if (summary) {
       return { ...summary, takeoffs: summary.takeoffs || [], usedSummary: true };
     }
-    const flight = buildFlight(source.filePath);
-    const { landings, takeoffs } = await readRecords(source.filePath, {
-      bypassCache: source.bypassCache === true,
-      mtimeMs: source.mtimeMs,
-    });
+    const { flight, landings, takeoffs } = await scanner.scan(source);
     writeSummary(source, { flight, landings, takeoffs });
     return { flight, landings, takeoffs, usedSummary: false };
   }
 
   async function run(sources: CsvSourceIdentity[], mode: 'incremental' | 'rebuild'): Promise<void> {
     let opened: AnyRecord | null = null;
+    const scanner = createScanner();
+    activeScanner = scanner;
     try {
       await nextTurn();
       if (cancelRequested) {
@@ -267,7 +412,7 @@ function createHistoryIndexCoordinator(options: CoordinatorOptions) {
           ) {
             throw new Error('Recording changed before it could be indexed');
           }
-          const inspected = await inspectSource(source);
+          const inspected = await inspectSource(source, scanner);
           if (cancelRequested) break;
           const normalizedFlight = inspected.flight
             ? normalizeTimelineFlightForIndex(inspected.flight)
@@ -289,6 +434,8 @@ function createHistoryIndexCoordinator(options: CoordinatorOptions) {
           if (inspected.usedSummary) state.summaryHits += 1;
           else state.deepScans += 1;
         } catch (error) {
+          // Cancelling stops the scan worker mid-file; that is not a failed recording.
+          if (cancelRequested) break;
           state.failures += 1;
           state.lastFailedFile = path.basename(source.filePath);
           try {
@@ -323,6 +470,8 @@ function createHistoryIndexCoordinator(options: CoordinatorOptions) {
         Debug?.log?.('history-index', 'index_failed', { error: state.error });
       } catch {}
     } finally {
+      scanner.close();
+      if (activeScanner === scanner) activeScanner = null;
       try { opened?.store?.close?.(); } catch {}
       runPromise = null;
     }
@@ -377,6 +526,8 @@ function createHistoryIndexCoordinator(options: CoordinatorOptions) {
 
   async function cancel(): Promise<AnyRecord> {
     cancelRequested = true;
+    // Stop an in-progress parse now rather than after the whole recording.
+    activeScanner?.close();
     const activeRun = runPromise;
     if (activeRun) await activeRun;
     else if (state.phase === 'checking' || state.phase === 'indexing') markCancelled();

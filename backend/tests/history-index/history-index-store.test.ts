@@ -224,6 +224,22 @@ test('logbook landing index preserves recording session identity', () => {
   assert.equal(landing.landingId.startsWith('rec_'), true);
 });
 
+test('indexed Logbook preserves missing, zero and measured touchdown distances', (t) => {
+  if (skipIfNoSqlite(t)) return;
+  withTempStore((store, root) => {
+    const source = { filePath: sourcePath(root, 'touchdowns.csv'), mtimeMs: 10, sizeBytes: 100 };
+    const distances = [null, undefined, ' ', 0, '0', '850.5', -12];
+    const landings = distances.map((touchdownDistanceFt, index) => landingToIndexInput({
+      id: String(index), timestampMs: 1000 + index, touchdownDistanceFt,
+    }, source));
+
+    store.replaceSourceIndex({ source, landings });
+    const { entries } = store.queryLogbookEntries();
+    const oldestFirst = entries.reverse().map((entry) => entry.touchdownDistanceFt);
+    assert.deepEqual(oldestFirst, [null, null, null, 0, 0, 850.5, -12]);
+  });
+});
+
 test('history index store replaces one source transactionally', (t) => {
   if (skipIfNoSqlite(t)) return;
 

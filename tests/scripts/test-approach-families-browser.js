@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const ROOT = path.resolve(__dirname, '../..'), OUT = path.join(ROOT, '.tmp', 'approach-families-browser');
+// A lowercase drive letter (VS Code terminals) makes Vite load Pinia twice.
+const ROOT = fs.realpathSync.native(path.resolve(__dirname, '../..')), OUT = path.join(ROOT, '.tmp', 'approach-families-browser');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const PMDG_PROFILES = ['pmdg-737', 'pmdg-737-600', 'pmdg-737-700', 'pmdg-737-900',
   'pmdg-777', 'pmdg-777-200er', 'pmdg-777-200lr', 'pmdg-777f'];
@@ -135,11 +136,11 @@ async function browser() {
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
-  const loader = require(runtime('aircraft/aircraft-profile-loader.js'));
-  const { buildAircraftControlCapabilities } = require(runtime('aircraft/aircraft-control-service.js'));
+  const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
+  const { buildAircraftControlCapabilities } = require(runtime('aircraft/control/aircraft-control-service.js'));
   const catalogues = {};
   for (const id of [...PMDG_PROFILES, 'fenix-a320']) {
-    loader.setActiveProfile(id); catalogues[id] = buildAircraftControlCapabilities(loader.getActiveProfile(), {
+    assert.ok(loader.setActiveProfile(`bundled/msfs/${id}`), `Missing MSFS profile ${id}`); catalogues[id] = buildAircraftControlCapabilities(loader.getActiveProfile(), {
       profileRevision: loader.getAircraftSpecificConfig().profileRevision,
       capabilities: { actionTypes: ['aircraft-integration'], integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator'] },
     });

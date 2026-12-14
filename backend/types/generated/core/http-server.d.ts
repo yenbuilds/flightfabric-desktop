@@ -7,7 +7,6 @@ type RequestLike = import('http').IncomingMessage & {
     headers: import('http').IncomingHttpHeaders;
     method?: string | null;
 };
-type ResponseLike = import('http').ServerResponse;
 type SimbriefLimiterLease = {
     allowed: true;
     release: () => void;
@@ -54,7 +53,7 @@ export declare function buildBootstrapPayload(req: RequestLike, wsAuthToken: str
         wsPort: number | null;
     };
 };
-export declare function startHttpServer({ wsPort, httpPort, remoteAccessEnable, wsAuthToken, aircraftControlToken, devicePairing, Debug, onFatalError, isShuttingDown, handleAdditionalRequest, }: {
+export declare function startHttpServer({ wsPort, httpPort, remoteAccessEnable, wsAuthToken, aircraftControlToken, devicePairing, Debug, onFatalError, isShuttingDown, }: {
     wsPort: number;
     httpPort: number | null | undefined;
     remoteAccessEnable: boolean;
@@ -82,7 +81,6 @@ export declare function startHttpServer({ wsPort, httpPort, remoteAccessEnable, 
     Debug: DebugLike;
     onFatalError?: (error: Error) => void;
     isShuttingDown?: () => boolean;
-    handleAdditionalRequest?: (req: RequestLike, res: ResponseLike) => boolean;
 }): {
     httpServer: import('http').Server;
     httpPort: number;

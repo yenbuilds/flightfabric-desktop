@@ -32,7 +32,7 @@ type CsvSourceIdentity = {
 const HISTORY_SUMMARY_SCHEMA_VERSION = 1;
 // Bump whenever flight-list or debrief extraction semantics change. Old
 // summaries then fall back to their authoritative CSV exactly once.
-const HISTORY_ANALYSIS_VERSION = 12;
+const HISTORY_ANALYSIS_VERSION = 14;
 const MAX_HISTORY_SUMMARY_BYTES = 8 * 1024 * 1024;
 
 function finiteNumber(value: unknown): number | null {

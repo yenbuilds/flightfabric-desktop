@@ -1,0 +1,59 @@
+schemaVersion: 1
+profiles:
+  bundled/msfs/synaptic-a220:
+    $schema: ../../aircraft-profile.schema.json
+    version: 2
+    id: synaptic-a220
+    name: Synaptic Airbus A220-300
+    simulator: msfs
+    namespace: bundled
+    createdAt: 2026-12-06T00:00:00Z
+    updatedAt: 2026-12-06T00:00:00Z
+    extends: bundled/msfs/generic
+    aircraft: {}
+    integration:
+      matching:
+        priority: 90
+        titleRegex: '\bsynaptic(?:\s+simulations)?[ _-]+(?:airbus[ _-]+)?a220(?:[ _-]?300\b|$)'
+        configPathRegex: '(^|[\\/])SimObjects[\\/]Airplanes[\\/]Synaptic_A220([\\/]|$)'
+      controls:
+        backend: simconnect
+        flaps:
+          setAction: { type: key-event, name: FLAPS_SET, verification: untested }
+          # Six detents on the vendor's 0..16383 absolute lever axis.
+          # Round each detent's fraction of full travel to the nearest integer.
+          notchMapping: { "0": 0, "1": 3277, "2": 6553, "3": 9830, "4": 13106, "5": 16383 }
+    meta:
+      developer: Synaptic Simulations
+      platforms: [msfs2020, msfs2024]
+      status: experimental
+      notes: Adds absolute flap selection to the generic MSFS controls. Cockpit operation awaits testing on the add-on.
+    provenance:
+      sources:
+        - type: official-docs
+          name: Synaptic Simulations A220 inputs
+          url: https://docs.synapticsim.com/pilots/inputs
+          authority: aircraft-vendor
+          access: public
+          supportsActiveMappings: true
+          retrievedAt: 2026-12-06
+          notes: FLAPS_SET takes a 0..16383 lever position and selects the nearest detent. FLAPS_UP and FLAPS_DOWN identify the endpoints as 0 and 5. HEADING_BUG_SET accepts a heading in degrees.
+        - type: official-docs
+          name: Synaptic Simulations A220 SimVars
+          url: https://docs.synapticsim.com/pilots/simvars
+          authority: aircraft-vendor
+          access: public
+          retrievedAt: 2026-12-06
+          notes: L:A22X Flap Lever reports the selected detent from 0 through 5 for independent cockpit testing.
+        - type: official-docs
+          name: Synaptic Simulations livery configuration
+          url: https://docs.synapticsim.com/liveries/config
+          authority: aircraft-vendor
+          access: public
+          retrievedAt: 2026-12-06
+          notes: Identifies the aircraft's Synaptic_A220 SimObject directory in MSFS 2024.
+      verification:
+        status: unverified
+        knownIssues:
+          - Physical lever response at each detent and installed aircraft title matching await a simulator check.
+          - Selected heading already uses the documented event. The reported lack of cockpit response remains unresolved.

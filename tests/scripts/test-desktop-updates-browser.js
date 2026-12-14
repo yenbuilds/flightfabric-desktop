@@ -23,6 +23,15 @@ async function browser() {
     for (let i = 0; i < 100 && !await evaluate('return Boolean(window.updateTest);'); i++) await wait(50);
     assert(await evaluate('return Boolean(window.updateTest);'), `fixture mounted: ${errors.join('\n')}`);
     assert.equal(await evaluate('return updateTest.updates.supported;'), true, 'late initial status cannot replace a newer event');
+    const openedUrl = new Promise(resolve => {
+      win.webContents.setWindowOpenHandler(({ url }) => {
+        resolve(url);
+        return { action: 'deny' };
+      });
+    });
+    await evaluate('document.querySelector("#update-whats-new-link").click();');
+    assert.equal(await openedUrl, 'https://www.flightfabric.com/?version=0.12.2', 'the banner opens the homepage for the offered version');
+    assert.deepEqual(await evaluate('return updateTest.calls;'), [], 'opening update highlights leaves the installer idle');
     const click = text => evaluate(`const button = [...document.querySelectorAll('section button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}); if (!button) throw new Error('Missing button '+${JSON.stringify(text)}+'; '+document.body.innerText); button.click(); await updateTest.nextTick();`);
     await click('Download update');
     assert.equal(await evaluate('return document.querySelector("progress").value;'), 25);
@@ -35,11 +44,20 @@ async function browser() {
     await evaluate('updateTest.settings.restartActionSaveRequired=false; await updateTest.nextTick();');
     await click('Restart and update');
     assert(!await evaluate("return updateTest.calls.includes('install');"), 'declining confirmation never installs');
-    for (const width of [1000, 360]) {
+    for (const width of [1000, 360, 320]) {
       win.setContentSize(width, 760);
       await wait(100);
       assert(await evaluate('return document.documentElement.scrollWidth <= innerWidth;'), 'controls fit viewport '+width);
       assert(await evaluate('return document.querySelector("#update-banner").getBoundingClientRect().height <= parseFloat(document.body.style.paddingTop)+1;'), 'banner offset contains actions '+width);
+      assert(await evaluate(`
+        const version = document.querySelector('#update-version');
+        return version.getBoundingClientRect().right <= version.parentElement.getBoundingClientRect().right + 1;
+      `), 'the full offered version fits beside the actions at '+width);
+      assert(await evaluate(`
+        const link = document.querySelector('#update-whats-new-link');
+        const { x, y, width, height } = link.getBoundingClientRect();
+        return link.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      `), 'update highlights link is visible and clickable at '+width);
       fs.writeFileSync(path.join(OUTPUT, 'updates-'+width+'.png'), (await win.webContents.capturePage()).toPNG());
     }
     assert.equal(await evaluate('return document.querySelector("section script");'), null, 'release notes render as text');
@@ -49,7 +67,7 @@ async function browser() {
     await evaluate('updateTest.cleanup(); updateTest.emit({phase:"current"}); await updateTest.nextTick();');
     assert.equal(await evaluate('return updateTest.updates.phase;'), 'preparing', 'retired subscriptions cannot change state');
     assert.deepEqual(errors, [], 'components render without errors');
-    console.log('Desktop update browser checks passed at 1000px and 360px (simulated trusted bridge, no installer executed).');
+    console.log('Desktop update browser checks passed at 1000px, 360px and 320px (simulated trusted bridge, no installer executed).');
     win.destroy(); app.exit(0);
   } catch (error) { console.error(error, errors); win.destroy(); app.exit(1); }
 }

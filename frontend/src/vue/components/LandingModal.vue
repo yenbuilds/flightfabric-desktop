@@ -78,9 +78,9 @@ const recordedContextSections = computed(() => {
           id="landing-modal-recorded-context"
           class="border-t border-surface-200/60 bg-surface-50/30"
         >
-          <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-gray-400 hover:bg-surface-200/30">
+          <summary class="ff-disclosure px-4 py-3 text-sm font-semibold text-gray-400 hover:bg-surface-200/30">
             <span>Recorded Context</span>
-            <span class="ml-2 text-[10px] font-normal uppercase tracking-wider text-gray-600">Additional saved-event data</span>
+            <span class="ml-2 text-[10px] font-normal uppercase tracking-wider text-gray-600">More saved event data</span>
           </summary>
           <div class="grid gap-3 border-t border-surface-200/40 px-4 py-4 sm:grid-cols-2">
             <section

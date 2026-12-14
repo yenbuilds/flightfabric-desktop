@@ -6,18 +6,17 @@
   min-width: 0;
 }
 
-.logbook-page .is-collapsed .logbook-history-header { padding: 0.3rem 0.75rem; gap: 0.35rem 0.75rem; border-bottom: 0; }
-.logbook-page .is-collapsed .logbook-history-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.75rem; }
-.logbook-page .is-collapsed .logbook-history-heading > div { margin-top: 0; }
-.logbook-page .is-collapsed .logbook-history-header button { min-height: 2.25rem; padding: 0.35rem 0.65rem; }
+/* Scored landings stay one compact row; View history opens them in a dialog
+   so the workspace below never moves. The heading wraps before the action. */
+.logbook-page .logbook-history-header { padding: 0.3rem 0.75rem; gap: 0.35rem 0.75rem; }
+.logbook-page .logbook-history-heading { display: flex; flex: 1 1 0%; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.75rem; }
+.logbook-page .logbook-history-header button { min-height: 2.25rem; padding: 0.35rem 0.65rem; }
 
 .logbook-workspace {
   display: grid;
   grid-template-columns: clamp(15rem, 24%, 18rem) minmax(0, 1fr);
   min-width: 0;
-  min-height: 34rem;
-  /* Reserve space for the scored-landing summary above the flight workspace. */
-  height: max(34rem, calc(100dvh - 13rem));
+  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--logbook-pane-border);
   border-radius: var(--ff-radius-lg, 0.75rem);
@@ -55,7 +54,8 @@
 .logbook-page .timeline-flight-route-arrow { flex-shrink: 0; margin: 0 0.3rem; }
 .logbook-page .timeline-flight-aircraft { margin-top: 0.1rem; padding-right: 2.25rem; font-size: 0.75rem; line-height: 1.5; }
 .logbook-page .timeline-flight-meta { margin-top: 0.2rem; font-size: 0.6875rem; line-height: 1.5; gap: 0 0.6rem; }
-.logbook-page .timeline-flight-date { flex-basis: 100%; }
+.logbook-page .timeline-flight-date { display: flex; flex-basis: 100%; align-items: baseline; justify-content: space-between; gap: 0.6rem; }
+.timeline-flight-simulator { flex: none; font-weight: 600; }
 .timeline-flight-more > summary { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 2.25rem; min-height: 2.25rem; border-radius: 0.35rem; color: rgb(var(--muted-foreground)); cursor: pointer; list-style: none; }
 .timeline-flight-more > summary::-webkit-details-marker { display: none; }
 .timeline-flight-more > summary:hover,
@@ -143,7 +143,6 @@
 .logbook-review-body #vue-timeline-inspector-shell-root > div { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .logbook-review-body #timeline-events { flex: 1 1 auto; min-height: 0; height: auto; padding: 0.5rem 0.75rem; overflow-y: auto; overscroll-behavior: contain; }
 .logbook-review-body .timeline-card-header { padding: 0.6rem 0.85rem; }
-.logbook-review-body .timeline-inspector-aircraft-art { display: none; }
 .logbook-review-body #timeline-flight-route,
 .logbook-review-body .timeline-card-header .max-w-\[24rem\] { display: none; }
 .logbook-review-body #vue-timeline-map-shell-root { display: flex; height: 100%; overflow-y: auto; overscroll-behavior: contain; }
@@ -177,7 +176,17 @@
 /* Events and the replay map stay side by side on every desktop width: a
    review with one of them hidden reads as if the other does not exist. The
    events column gives way first; the Events/Replay map switch is for phones. */
-@media (min-width: 1101px) {
+@media (width > 1100px) {
+  .logbook-page:not(.is-restricted) {
+    height: 100%;
+    grid-template-rows: max-content minmax(min-content, 1fr);
+  }
+  /* Long lists and replay tools scroll inside their panes. Expanded controls
+     still contribute their full height to the workspace minimum. */
+  .logbook-page .timeline-flight-list,
+  .logbook-review-body #timeline-events,
+  .logbook-review-body > #vue-timeline-map-shell-root { contain: size; }
+  .logbook-review-body #timeline-events { min-height: 8rem; }
   .logbook-review-body { grid-template-columns: clamp(15rem, 28%, 22rem) minmax(0, 1fr); }
   .logbook-page .logbook-review-toolbar { display: none; }
   .logbook-review-body > #timeline-card { grid-column: 1; border-right: 1px solid var(--logbook-pane-border); }
@@ -187,7 +196,7 @@
 }
 
 @media (max-width: 1100px) {
-  .logbook-workspace { display: block; height: auto; min-height: 0; }
+  .logbook-workspace { display: block; }
   .logbook-workspace > #vue-timeline-flights-root { border-right: 0; }
   .logbook-page .timeline-flight-list { min-height: 12rem; overflow: visible; }
   .logbook-page .timeline-filters-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -228,7 +237,7 @@
 
 @media (max-width: 760px) {
   .logbook-page { gap: 0.75rem; }
-  .logbook-page .is-collapsed .logbook-history-header button { min-height: 2.75rem; }
+  .logbook-page .logbook-history-header button { min-height: 2.75rem; }
   .logbook-page .timeline-filters-grid { grid-template-columns: minmax(0, 1fr); }
   .logbook-page .timeline-flight-route,
   .logbook-page .timeline-flight-aircraft { padding-right: 2.75rem; }
@@ -241,7 +250,6 @@
   .logbook-page .timeline-filter-control,
   .logbook-page .logbook-storage summary,
   .logbook-page .logbook-storage .timeline-storage-btn { min-height: 2.75rem; }
-  .logbook-page .timeline-mobile-aircraft-thumb { display: none; }
   .logbook-page .timeline-mobile-viewer-header { gap: 0.45rem; }
   .logbook-page .timeline-mobile-viewer-header > div:first-child { flex-basis: 100%; }
   .logbook-page .timeline-mobile-viewer-header > div:last-child { width: 100%; justify-content: space-between; }

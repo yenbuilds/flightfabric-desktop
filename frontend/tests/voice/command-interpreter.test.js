@@ -9,6 +9,7 @@ import {
 
 test('complete spoken letter names work in command names, modes and units without changing numbers', () => {
   const commands = [
+    { id: 'warnings.ecamClear.press', input: { kind: 'none' }, speech: { patterns: ['press ECAM clear'] } },
     { id: 'test.qnh', input: { kind: 'number', min: 948, max: 1084, step: 1, units: 'hpa' }, speech: { patterns: ['captain qnh {value}'] } },
     { id: 'test.ls', input: { kind: 'boolean' }, speech: { patterns: ['captain ls {value}'] } },
     { id: 'test.fpa', input: { kind: 'number', min: -10, max: 10, step: 0.1 }, speech: { patterns: ['set fpa {value}'] } },
@@ -29,6 +30,9 @@ test('complete spoken letter names work in command names, modes and units withou
     ['engage ell nav', 'test.lnav', {}],
     ['engage vee nav', 'test.vnav', {}],
     ['engage eff ell see aitch', 'test.flch', {}],
+    ['press E C A M clear', 'warnings.ecamClear.press', {}],
+    ['press E C AM clear', 'warnings.ecamClear.press', {}],
+    ['engage LN AV', 'test.lnav', {}],
   ]) {
     const result = interpretAircraftVoiceCommand(phrase, { commands });
     assert.equal(result.ok, true, `${phrase}: ${JSON.stringify(result)}`);
@@ -37,7 +41,8 @@ test('complete spoken letter names work in command names, modes and units withou
   }
   for (const phrase of ['captain cue en 1016', 'captain ell on', 'set eff pee minus three',
     'captain cue en aitch one zero one you', 'captain cue en aitch 9999',
-    'do not engage vee nav', 'engage vee nav then engage ell nav']) {
+    'do not engage vee nav', 'engage vee nav then engage ell nav', 'press E C A clear',
+    'do not press E C AM clear', 'press ECAM clear climb', 'press E came clear']) {
     assert.equal(interpretAircraftVoiceCommand(phrase, { commands }).ok, false, phrase);
   }
 });
@@ -955,7 +960,7 @@ test('interpreter fails closed when multiple commands expose the same phrase', (
 test('incomplete literal commands get bounded retry guidance without guessing', () => {
   assert.equal(
     incompleteVoiceCommandPrompt('engage autopilot', pmdg777Catalogue),
-    'Please finish with “one”, “left”, “two”, or “right”.',
+    'Finish with “one”, “left”, “two”, or “right”.',
   );
   assert.equal(incompleteVoiceCommandPrompt('engage', pmdg777Catalogue), '');
   assert.equal(incompleteVoiceCommandPrompt('engage autopilot one', pmdg777Catalogue), '');

@@ -8,7 +8,6 @@ import DevicePairingModal from './DevicePairingModal.vue';
 import OnboardingModal from './OnboardingModal.vue';
 import DesktopTabs from './DesktopTabs.vue';
 import DataSourcesModal from './DataSourcesModal.vue';
-import DebugTelemetryModal from './DebugTelemetryModal.vue';
 import LandingMetricModal from './LandingMetricModal.vue';
 import LandingModal from './LandingModal.vue';
 import MainContentShell from './MainContentShell.vue';
@@ -34,14 +33,13 @@ import { useShellStore } from '../stores/shell.js';
 import { useVoiceControlStore } from '../stores/voice-control.js';
 import { useVoiceFirstCommandStore } from '../stores/voice-first-command.js';
 import { useWhatsNewStore } from '../stores/whats-new.js';
-import { initCabinAnnouncementsRuntime } from '../../cabin-announcements/runtime.js';
 import { subscribeLandingReceived } from '../../app/runtime-signals.js';
 import { initScreenWakeRuntime } from '../../app/screen-wake.js';
 import { initWhatsNewRuntime } from '../../app/whats-new.js';
 import { initSupportRuntime } from '../../support/runtime.js';
 import { initTabsRuntime } from '../../tabs/runtime.js';
 import { initVoiceFirstCommandRuntime } from '../../voice/first-command.js';
-import { getAppSettings, getReconnect, setAppService } from '../../../app-shared.js';
+import { getReconnect } from '../../../app-shared.js';
 
 const status = useStatusStore();
 const desktopUpdates = useDesktopUpdatesStore();
@@ -64,7 +62,6 @@ let cleanupSupportRuntime = null;
 let cleanupWhatsNewRuntime = null;
 let cleanupScreenWakeRuntime = null;
 let cleanupVoiceFirstCommandRuntime = null;
-let cabinAnnouncementsRuntime = null;
 
 useBodyClass(() => status.simInMenu, 'sim-in-menu');
 useBodyClass(() => status.quickGlanceVisible, 'quick-glance-active');
@@ -72,12 +69,6 @@ useVisualViewportCssVars();
 
 onMounted(() => {
   cleanupDesktopUpdates = desktopUpdates.connect();
-  cabinAnnouncementsRuntime = initCabinAnnouncementsRuntime({
-    getAppSettings,
-    statusStore: status,
-    windowRef: window,
-  });
-  setAppService('cabinAnnouncements', cabinAnnouncementsRuntime);
 
   cleanupTabsRuntime = initTabsRuntime({
     tabsStore: tabs,
@@ -129,9 +120,6 @@ onUnmounted(() => {
   cleanupWelcomeGate?.();
   cleanupDesktopUpdates?.();
   cleanupDesktopUpdates = null;
-  setAppService('cabinAnnouncements', null);
-  cabinAnnouncementsRuntime?.cleanup?.();
-  cabinAnnouncementsRuntime = null;
 
   if (typeof cleanupTabsRuntime === 'function') {
     cleanupTabsRuntime();
@@ -201,10 +189,6 @@ onUnmounted(() => {
 
   <div id="vue-landing-modal-root">
     <LandingModal />
-  </div>
-
-  <div id="vue-debug-modal-root">
-    <DebugTelemetryModal />
   </div>
 
   <div id="vue-app-feedback-toast-root">

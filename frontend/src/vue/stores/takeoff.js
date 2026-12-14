@@ -28,7 +28,7 @@ export const useTakeoffStore = defineStore('takeoff', {
       state.pending
         ? (state.pendingSettled
           ? 'Settled back onto the runway. Waiting for the next liftoff…'
-          : 'Liftoff detected. Measuring the climb-out…')
+          : 'Liftoff detected. Measuring the climb…')
         : 'No takeoff recorded in this session yet.'
     ),
 

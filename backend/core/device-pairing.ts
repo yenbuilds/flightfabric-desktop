@@ -163,10 +163,14 @@ export function createDevicePairingManager({
     return sessionId;
   }
 
-  function hasApprovedSession(sessionId: unknown, remoteAddress: string | null | undefined): boolean {
-    purgeExpired();
-    const session = typeof sessionId === 'string' ? sessions.get(sessionId) : null;
-    return Boolean(session && session.remoteAddress === normalizeAddress(remoteAddress));
+  function remainingSessionMs(sessionId: unknown, remoteAddress: string | null | undefined): number {
+    if (typeof sessionId !== 'string') return 0;
+    const session = sessions.get(sessionId);
+    if (!session || session.remoteAddress !== normalizeAddress(remoteAddress)) return 0;
+    const remaining = session.expiresAt - now();
+    if (remaining > 0) return remaining;
+    sessions.delete(sessionId);
+    return 0;
   }
 
   return {
@@ -174,7 +178,7 @@ export function createDevicePairingManager({
     claimApprovedRequest,
     createRequest,
     getRequestStatus,
-    hasApprovedSession,
+    remainingSessionMs,
     listPendingRequests,
   };
 }

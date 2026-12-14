@@ -1,6 +1,6 @@
-const profileLoader = require('../aircraft/aircraft-profile-loader.js') as {
+const profileLoader = require('../aircraft/profiles/aircraft-profile-loader.js') as {
   getActiveProfile: () => Record<string, any> | null;
-  loadProfile: (profileId: unknown) => {
+  loadRecordedProfile: (profileId: unknown) => {
     id?: string;
     name?: string;
     _qualifiedId?: string;
@@ -85,7 +85,7 @@ function resolveLandingRateRules(profileId: unknown): {
   const lookupId = requestedProfileId || 'generic';
 
   try {
-    const profile = profileLoader.loadProfile(lookupId);
+    const profile = profileLoader.loadRecordedProfile(lookupId);
     if (!profile && !legacyOrGeneric) return null;
     return {
       grades: resolveGradesForProfile(profile),

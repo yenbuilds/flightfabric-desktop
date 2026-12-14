@@ -392,7 +392,7 @@ function normalizeAircraftDefinitionAssets(
   source = path.join(BACKEND_SRC, 'aircraft/aircraft-integrations'),
   destination = path.join(BACKEND_DIST, 'aircraft/aircraft-integrations'),
 ) {
-  const { readAircraftDefinitionFiles } = require(path.join(BACKEND_DIST, 'aircraft/aircraft-definition-catalogue.js'));
+  const { readAircraftDefinitionFiles } = require(path.join(BACKEND_DIST, 'aircraft/integration-engine/definition-files.js'));
   const { loadYamlDocument, AIRCRAFT_DEFINITION_MAX_BYTES } = require(path.join(BACKEND_DIST, 'aircraft/integration-engine/definition-yaml.js'));
   for (const file of readAircraftDefinitionFiles(source)) {
     const data = loadYamlDocument(path.join(source, file), () => true, AIRCRAFT_DEFINITION_MAX_BYTES);

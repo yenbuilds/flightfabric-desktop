@@ -112,7 +112,6 @@ docs/expertise/vendor-sdk-reference/
 tests/data/monte-carlo/
 tests/data/monte-carlo-phases/
 tests/data/monte-carlo-landings/
-tests/data/monte-carlo-flight-types/
 tests/data/monte-carlo-tdz/
 tests/data/monte-carlo-hybrid/
 

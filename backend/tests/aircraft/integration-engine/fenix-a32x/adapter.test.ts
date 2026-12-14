@@ -3,9 +3,9 @@ const test = require('node:test');
 
 const { FENIX_A32X_ADAPTER_ID, FENIX_A32X_INTEGRATION } = require('../../../../aircraft/integration-engine/index');
 const { defaultAircraftIntegrationRegistry } = require('../../../../aircraft/integration-engine');
-const profileLoader = require('../../../../aircraft/aircraft-profile-loader');
-const { buildAircraftControlCapabilities, resolveAircraftCommand } = require('../../../../aircraft/aircraft-control-service');
-const { buildAircraftSpecificState, createAircraftSpecificStateProjector } = require('../../../../aircraft/aircraft-specific-state');
+const profileLoader = require('../../../../aircraft/profiles/aircraft-profile-loader');
+const { buildAircraftControlCapabilities, resolveAircraftCommand } = require('../../../../aircraft/control/aircraft-control-service');
+const { buildAircraftSpecificState, createAircraftSpecificStateProjector } = require('../../../../aircraft/state/aircraft-specific-state');
 const { SimConnectTelemetryProvider } = require('../../../../telemetry-provider/simconnect-telemetry-provider');
 
 const PROFILE_KEYS = ['bundled/msfs/fenix-a319', 'bundled/msfs/fenix-a320', 'bundled/msfs/fenix-a321'];
@@ -204,7 +204,7 @@ test('Fenix command readback uses actual resolved FCU fields and requires newer 
 test('Fenix profile changes rebuild projection and reject the previous variant snapshot before recovery', () => {
   withFcuConfig(PROFILE_KEYS[0], originalConfig => {
     const broadcasts = [];
-    const projector = createAircraftSpecificStateProjector({ profileLoader, broadcast: message => broadcasts.push(message) });
+    const projector = createAircraftSpecificStateProjector({ profileLoader, broadcastIntervalMs: 0, broadcast: message => broadcasts.push(message) });
     const oldSnapshot = fcuSnapshot(originalConfig);
     const input = { frame: { simconnect: { connected: true }, lvars: oldSnapshot },
       simState: { simconnectConnected: true, inMenu: false }, nowEpochMs: Date.parse(OBSERVED_AT) };
@@ -228,7 +228,7 @@ test('Fenix profile changes rebuild projection and reject the previous variant s
 test('combined-session PMDG to Fenix to A32NX to PMDG changeovers replace the active read contract', () => {
   const original = profileLoader.getActiveProfileId();
   try {
-    const projector = createAircraftSpecificStateProjector({ profileLoader, broadcast() {} });
+    const projector = createAircraftSpecificStateProjector({ profileLoader, broadcastIntervalMs: 0, broadcast() {} });
     const simState = { simconnectConnected: true, inMenu: false };
     const nowEpochMs = Date.parse(OBSERVED_AT);
     let previousLvars = null;
@@ -342,7 +342,7 @@ test('Fenix wing projection clears stale or retired snapshots and recovers for t
       assert.deepEqual(state.values, {});
       assert.deepEqual(state.unavailable, ['lights.wing']);
     }
-    const projector = createAircraftSpecificStateProjector({ profileLoader, broadcast() {} });
+    const projector = createAircraftSpecificStateProjector({ profileLoader, broadcastIntervalMs: 0, broadcast() {} });
     const input = {
       frame: { simconnect: { connected: true }, lvars: wingSnapshot(config, 1) },
       simState: { simconnectConnected: true, inMenu: false }, nowEpochMs: Date.parse(OBSERVED_AT),

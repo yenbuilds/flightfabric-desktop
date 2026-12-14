@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
-const loader = require(runtime('aircraft/aircraft-profile-loader.js'));
-const { buildAircraftControlCapabilities, resolveAircraftCommand } = require(runtime('aircraft/aircraft-control-service.js'));
+const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
+const { buildAircraftControlCapabilities, executeAircraftCommand, resolveAircraftCommand, resolveAircraftControl } = require(runtime('aircraft/control/aircraft-control-service.js'));
 const cloudVoice = require('../../shared/voice-intent');
 
 const msfsCapabilities = {
@@ -22,7 +22,7 @@ const gearVoiceProfiles = new Set([
 // Explicit coverage expectations prevent a missing binding from passing merely
 // because the command disappeared from the advertised catalogue.
 const takeoffLightsProfiles = new Set([
-  'generic', 'widebody-base', 'ga-base', 'regional-jet', 'turboprop-base',
+  'generic', 'widebody-base', 'ga-base', 'regional-jet', 'turboprop-base', 'synaptic-a220',
   'fbw-a32nx', 'fbw-a380x', 'fenix-a319', 'fenix-a320', 'fenix-a321',
   'pmdg-737', 'pmdg-737-600', 'pmdg-737-700', 'pmdg-737-900',
   'pmdg-777', 'pmdg-777-200er', 'pmdg-777-200lr', 'pmdg-777f',
@@ -55,6 +55,39 @@ function spokenValue(pattern, input, value) {
   return pattern.replace('{value}', spoken);
 }
 
+test('Synaptic A220 exposes six absolute flap positions through the catalogue and voice', async () => {
+  const { interpretAircraftVoiceCommand } = await import('../../frontend/src/voice/command-interpreter.js');
+  const { flapResultText } = await import('../../frontend/src/aircraft/command-result-presentation.js');
+  const profile = loader.loadProfile('bundled/msfs/synaptic-a220');
+  const capabilities = { simulator: 'msfs', actionTypes: ['key-event'] };
+  const options = { profile, profileRevision: 1, capabilities };
+  const catalogue = buildAircraftControlCapabilities(profile, options).aircraftCommands;
+  const positions = ['up', '1', '2', '3', '4', '5'];
+  assert.deepEqual(catalogue.commands.find(command => command.id === 'surfaces.flaps.set').input.values, positions);
+
+  const writes = [];
+  const provider = {
+    aircraftControlCapabilities: capabilities,
+    async executeAircraftControlAction(action) { writes.push(action); return { ok: true }; },
+  };
+  for (const [index, spoken] of ['up', 'one', 'two', 'three', 'four', 'five'].entries()) {
+    const intent = interpretAircraftVoiceCommand(`set flaps ${spoken}`, catalogue);
+    assert.equal(intent.commandId, 'surfaces.flaps.set', spoken);
+    assert.deepEqual(intent.input, { value: positions[index] });
+    const result = await executeAircraftCommand(provider, intent, options);
+    assert.equal(result.ok, true);
+    assert.equal(writes.length, index + 1, 'one absolute write per selection');
+    assert.equal(writes[index].name, 'FLAPS_SET');
+    assert.equal(writes[index].value, Math.round(index * 16383 / 5));
+    assert.equal(flapResultText(result, intent).outcome, 'sent', 'delivery alone cannot confirm cockpit motion');
+  }
+  assert.equal(interpretAircraftVoiceCommand('set flaps ten', catalogue).ok, false);
+  assert.equal(resolveAircraftControl({ control: 'flaps', operation: 'set', value: 6 }, options).ok, false);
+  const heading = resolveAircraftCommand({ commandId: 'flightGuidance.heading.set', input: { value: 275 } }, options);
+  assert.equal(heading.action.name, 'HEADING_BUG_SET');
+  assert.equal(heading.action.value, 275);
+});
+
 // Exercise the contract between bundled profiles, backend resolution and the
 // frontend interpreter. This intentionally does not simulate cockpit readback.
 for (const entry of loader.listProfiles()) {
@@ -77,6 +110,7 @@ for (const entry of loader.listProfiles()) {
         : { simulator: 'xplane', actionTypes: [], integrationTransports: [] },
     };
     const catalogue = buildAircraftControlCapabilities(profile, options).aircraftCommands;
+    assert.ok(catalogue.configurationId, `${profileKey}: the desktop needs a configuration ID to route catalogue commands`);
     for (const command of catalogue.commands) {
       for (const pattern of command.speech?.patterns || []) {
         if (pattern.startsWith('set ') && pattern.includes('{value}')) {

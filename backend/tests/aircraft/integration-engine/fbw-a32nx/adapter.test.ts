@@ -6,8 +6,8 @@ const {
   FBW_A32NX_PROFILE_KEY,
 } = require('../../../../aircraft/integration-engine/index');
 const { defaultAircraftIntegrationRegistry } = require('../../../../aircraft/integration-engine');
-const profileLoader = require('../../../../aircraft/aircraft-profile-loader');
-const { buildAircraftSpecificState } = require('../../../../aircraft/aircraft-specific-state');
+const profileLoader = require('../../../../aircraft/profiles/aircraft-profile-loader');
+const { buildAircraftSpecificState } = require('../../../../aircraft/state/aircraft-specific-state');
 const { SimConnectTelemetryProvider } = require('../../../../telemetry-provider/simconnect-telemetry-provider');
 
 const LIGHT_FIELD_IDS = [

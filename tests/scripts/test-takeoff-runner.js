@@ -290,13 +290,11 @@ test('a standing-start takeoff is scored once the aircraft is clearly airborne',
 
     assert.equal(finals.length, 1, 'one takeoff:final payload');
     const payload = finals[0];
-    assert.equal(payload.phase, 'TAKEOFF');
     assert.equal(payload.takeoff_final, true);
     assert.equal(payload.takeoff_analysis.screenHeight.heightSource, 'radio');
     assert.equal(payload.takeoff_runway_use_grade, 'Recorded');
     assert.equal(payload.icao, 'YSCB');
-    assert.equal(payload.flight_elapsed_ms, pending.timestampMs - (payload.timestamp_ms - payload.flight_elapsed_ms), 'elapsed time is measured at liftoff');
-    assert.equal(payload.timestamp_ms, pending.timestampMs, 'the row is stamped at liftoff, not at scoring');
+    assert.equal(payload.timestamp_ms, pending.timestampMs, 'the payload is stamped at liftoff, not at scoring');
     assert.equal(payload.assist_takeoff_enabled, false);
   });
 });
@@ -468,6 +466,12 @@ test('takeoff:final payload carries every critical CSV mapping into a TAKEOFF ro
     assert.equal(row.on_ground, '0', 'a takeoff row is airborne');
     const missingKeys = mappings.filter(({ payloadKey }) => !(payloadKey in payload)).map(({ payloadKey }) => payloadKey);
     assert.deepEqual(missingKeys, [], 'payload keys missing');
+    // The payload is built for its readers. Every field needs a mapping into
+    // the TAKEOFF row, apart from the finalize reason, which the takeoff
+    // message carries to the UI.
+    const mappedKeys = new Set(mappings.map(({ payloadKey }) => payloadKey));
+    const unmappedKeys = Object.keys(payload).filter((key) => !mappedKeys.has(key) && key !== 'takeoff_finalize_reason');
+    assert.deepEqual(unmappedKeys, [], 'payload fields without a recording mapping');
     const missingColumns = mappings.filter(({ column }) => !columns.has(column)).map(({ column }) => column);
     assert.deepEqual(missingColumns, [], 'schema columns missing');
     const emptyColumns = mappings
@@ -479,11 +483,13 @@ test('takeoff:final payload carries every critical CSV mapping into a TAKEOFF ro
     assert.equal(row.ias_kts, '146.0');
     assert.ok(row.takeoff_analysis.startsWith('{'), 'analysis is persisted as JSON');
 
+    // The recording in this fixture starts 40 s before liftoff.
+    const liftoffElapsedMs = 40_000;
     const sampleRow = (ts, extra = {}) => ({
       record_type: 'SAMPLE',
       ts: String(ts),
       timestamp_ms: String(ts),
-      flight_elapsed_ms: String(ts - payload.timestamp_ms + 40_000),
+      flight_elapsed_ms: String(ts - payload.timestamp_ms + liftoffElapsedMs),
       lat_deg: String(ORIGIN.lat),
       lon_deg: String(ORIGIN.lon),
       alt_msl_ft: '1900',
@@ -505,7 +511,7 @@ test('takeoff:final payload carries every critical CSV mapping into a TAKEOFF ro
       ts: String(scoredAtMs),
       timestamp_ms: String(scoredAtMs),
       timestamp_utc: new Date(scoredAtMs).toISOString(),
-      flight_elapsed_ms: String(payload.flight_elapsed_ms + 4100),
+      flight_elapsed_ms: String(liftoffElapsedMs + 4100),
     };
     const rows = [
       sampleRow(payload.timestamp_ms - 40_000),
@@ -513,19 +519,19 @@ test('takeoff:final payload carries every critical CSV mapping into a TAKEOFF ro
       takeoffRow,
       sampleRow(payload.timestamp_ms + 20_000, { on_ground: '0', phase: 'CLIMB', alt_msl_ft: '2500', ias_kts: '160', gs_kts: '165' }),
     ];
-    historical = { rows, payload };
+    historical = { rows, payload, liftoffElapsedMs };
   });
   // Recorded results remain readable even if capture is disabled again later.
   for (const enabled of [true, false]) {
     withMockRunwayProvider({}, () => {
-      assert.equal(require(schemaFieldMapPath).getV1Columns().length, enabled ? 324 : 303);
-      const { rows, payload } = historical;
+      assert.equal(require(schemaFieldMapPath).getV1Columns().length, enabled ? 196 : 175);
+      const { rows, payload, liftoffElapsedMs } = historical;
       const generated = generateTimelineFromRows('C:/tmp/takeoff-test/telemetry.csv', rows);
       const events = generated?.timeline?.events || generated?.events || [];
       const marker = events.find((event) => event.type === 'marker' && event.markerType === 'takeoff');
       assert(marker, 'recorded takeoff markers remain readable regardless of the capture gate');
       assert.equal(marker.timestampMs, payload.timestamp_ms, 'the marker sits at the liftoff moment, not the scoring moment');
-      assert.equal(marker.elapsedMs, payload.flight_elapsed_ms, 'and its elapsed time matches the liftoff');
+      assert.equal(marker.elapsedMs, liftoffElapsedMs, 'and its elapsed time matches the liftoff');
       assert.equal(marker.context.runway_use_grade, 'Recorded');
       assert.equal(marker.context.icao, 'YSCB');
       assert.equal(marker.context.ias_kts, 146);
@@ -655,7 +661,7 @@ test('repeated source snapshots cannot fabricate a crossing and stale snapshots 
   });
 });
 
-test('late heading deviations preserve the established roll and its warning', () => {
+test('late heading deviations preserve the established roll without a heading finding', () => {
   withMockRunway(MOCK_RUNWAY, (createRunner) => {
     const { finals } = runTakeoff(createRunner, { transform(frame, time) {
       if (time.nowEpochMs >= 1_700_300_029_000) frame.simconnect.hdgTrueDeg = 40;
@@ -663,7 +669,8 @@ test('late heading deviations preserve the established roll and its warning', ()
     } });
     assert.equal(finals.length, 1, 'a heading deviation must not discard a real departure');
     assert.ok(finals[0].takeoff_roll_distance_ft > 3700, 'the original roll is retained');
-    assert.ok(finals[0].takeoff_analysis.flags.some((flag) => flag.code === 'heading_deviation'));
+    assert.ok(!finals[0].takeoff_analysis.flags.some((flag) => flag.code === 'heading_deviation'),
+      'roll heading is a measurement, not a finding');
   });
 });
 
@@ -718,6 +725,23 @@ test('CSV replay preserves missing ground state and converts recorded units', ()
   assert.equal(frame.attitudeDebug.pitchDegPrimary, 8.5);
   assert.equal(frame.flaps, 0.25);
   assert.equal(frame.flapsIndex, undefined);
+});
+
+test('CSV replay reads surface state from recordings with and without the retired surface columns', () => {
+  const { takeoffFrameFromCsv } = require('./replay-takeoff-csv');
+  // Recorded since 2026-12-13: the simulator's on-runway flag stands in for runwayLike.
+  const current = takeoffFrameFromCsv({ on_ground: '1', surface_valid: '1', surface_on_runway: '0' });
+  assert.deepEqual(
+    [current.surface.onGround, current.surface.onRunway, current.surface.runwayLike],
+    [true, false, false],
+  );
+  const noRunwayFlag = takeoffFrameFromCsv({ on_ground: '1', surface_valid: '1', surface_on_runway: '' });
+  assert.equal(noRunwayFlag.surface.runwayLike, null, 'an unknown runway flag is not turned into a verdict');
+  // Recorded earlier, paved surface with no runway flag: its own columns are used.
+  const older = takeoffFrameFromCsv({
+    on_ground: '1', surface_valid: '1', surface_on_ground: '1', surface_on_runway: '', surface_runway_like: '1',
+  });
+  assert.deepEqual([older.surface.onGround, older.surface.onRunway, older.surface.runwayLike], [true, null, true]);
 });
 
 function recordedTakeoffRows(fixture = 'rolling-runway-entry') {
@@ -1208,6 +1232,28 @@ for (const simRate of [0.5, 1, 2, 4]) test(`time measurements use simulation sec
     assert.ok(Math.abs(actual.takeoff_screen_height_elapsed_s - baseline.takeoff_screen_height_elapsed_s * simRate) <= 0.2);
     assert.equal(actual.takeoff_analysis.rollDurationBasis, 'simulator');
     assert.deepEqual(actual.takeoff_analysis.flags, []);
+  });
+});
+
+test('an X-Plane clock measures the same takeoff as the capture clock at normal speed', () => {
+  withMockRunway(MOCK_RUNWAY, (createRunner) => {
+    const baseline = runTakeoff(createRunner).finals[0];
+    // X-Plane's clock is a date plus a 32-bit time of day, which late in the
+    // Zulu day (22:13 here) resolves to 1/128 s.
+    const midnight = Date.UTC(2026, 11, 13) / 1000;
+    const actual = runTakeoff(createRunner, { transform(frame, time) {
+      frame.simTime = { absoluteSec: midnight + Math.fround(80_000 + (time.nowEpochMs - 1_700_300_000_000) / 1000) };
+      return frame;
+    } }).finals[0];
+    assert.ok(actual);
+    assert.equal(actual.takeoff_analysis.rollDurationBasis, 'simulator');
+    assert.equal(actual.takeoff_liftoff_timestamp_ms, baseline.takeoff_liftoff_timestamp_ms);
+    assert.equal(actual.takeoff_roll_distance_ft, baseline.takeoff_roll_distance_ft);
+    assert.equal(actual.takeoff_roll_duration_s, baseline.takeoff_roll_duration_s);
+    assert.ok(Math.abs(actual.takeoff_rotation_rate_deg_s - baseline.takeoff_rotation_rate_deg_s) <= 0.02);
+    assert.ok(Math.abs(actual.takeoff_screen_height_elapsed_s - baseline.takeoff_screen_height_elapsed_s) <= 0.1);
+    assert.equal(actual.takeoff_assessment, baseline.takeoff_assessment);
+    assert.deepEqual(actual.takeoff_analysis.flags, baseline.takeoff_analysis.flags);
   });
 });
 

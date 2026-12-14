@@ -17,7 +17,6 @@ type SecondaryDataSource = {
   subscriptionCount?: number;
   liveValueCount?: number;
   profileSubscriptionCount?: number;
-  debugWatch?: any;
 };
 
 type PrimaryDataSource = {
@@ -46,7 +45,12 @@ type ProviderFactoryOptions = {
   simulatorProtocol?: string | null;
 };
 
+// The simulator this backend process serves. It is fixed at startup, so a
+// saved switch is only reflected here after restart.
+type SimulatorKind = 'msfs' | 'xplane';
+
 type DataSourceInfo = {
+  simulator: SimulatorKind | null;
   primary: PrimaryDataSource;
   secondary: SecondaryDataSource[];
   sources: Array<PrimaryDataSource | SecondaryDataSource>;
@@ -54,6 +58,7 @@ type DataSourceInfo = {
 
 let activeProvider: ProviderLike | null = null;
 let activeProviderType: ProviderType | null = null;
+let activeSimulator: SimulatorKind | null = null;
 
 function shouldUseXPlaneProvider({ isXPlane, simulatorProtocol }: ProviderFactoryOptions = {}): boolean {
   if (isXPlane) return true;
@@ -63,6 +68,8 @@ function shouldUseXPlaneProvider({ isXPlane, simulatorProtocol }: ProviderFactor
 function createProvider(options: ProviderFactoryOptions = {}): ProviderLike {
   let provider: ProviderLike;
   const useXPlaneProvider = shouldUseXPlaneProvider(options);
+  // Mock data stands in for the selected simulator, like profile matching does.
+  activeSimulator = useXPlaneProvider ? 'xplane' : 'msfs';
 
   if (options.isMock) {
     const { MockProvider } = require('./mock-provider.js') as {
@@ -115,11 +122,16 @@ function getDataSourceInfo(): DataSourceInfo {
     ? provider.getSecondaryDataSources() || []
     : [];
 
-  return { primary, secondary, sources: [primary, ...secondary] };
+  return { simulator: activeSimulator, primary, secondary, sources: [primary, ...secondary] };
+}
+
+function getActiveSimulator(): SimulatorKind | null {
+  return activeSimulator;
 }
 
 const telemetryProviderApi = {
   createProvider,
+  getActiveSimulator,
   getDataSourceInfo,
 };
 

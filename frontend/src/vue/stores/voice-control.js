@@ -92,9 +92,9 @@ export const useVoiceControlStore = defineStore('voiceControl', {
       if (!state.runtime.available) return { action: 'Check voice setup', detail: 'Voice could not start. Open settings for details.' };
       if (state.inputDevicesError) return { action: 'Check voice setup', detail: 'Microphone access needs attention.' };
       if (!state.runtime.shortcutRegistered) return {
-        action: hasBinding ? 'Check voice setup' : 'Set up push-to-talk',
-        detail: hasBinding ? 'Push-to-talk needs attention.'
-          : state.runtime.controllerEnabled ? 'Choose a keyboard shortcut or controller button.' : 'Choose a push-to-talk shortcut.',
+        action: hasBinding ? 'Check voice setup' : 'Set up push to talk',
+        detail: hasBinding ? 'Push to talk needs attention.'
+          : state.runtime.controllerEnabled ? 'Choose a keyboard shortcut or controller button.' : 'Choose a push to talk shortcut.',
         optional: !hasBinding,
       };
       return null;

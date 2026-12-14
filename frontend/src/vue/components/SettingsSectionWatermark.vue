@@ -123,7 +123,7 @@ const id = `settings-art-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
       </g>
 
       <g v-else>
-        <!-- Cabin PA speaker with acoustic waves and a row of aircraft windows. -->
+        <!-- Speaker with acoustic waves and a row of aircraft windows. -->
         <rect x="166" y="60" width="63" height="91" rx="28" opacity=".28" />
         <rect x="244" y="60" width="63" height="91" rx="28" opacity=".28" />
         <rect x="322" y="60" width="63" height="91" rx="28" opacity=".28" />
@@ -152,37 +152,39 @@ const id = `settings-art-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 }
 
 .settings-section-watermark svg {
-  position: absolute;
-  top: -1.5rem;
-  right: -0.75rem;
-  width: clamp(28rem, 48%, 36rem);
-  max-width: none;
+  display: block;
+  width: 100%;
+  max-height: 100%;
   height: auto;
   opacity: .3;
   mask-image: linear-gradient(110deg, transparent 12%, #000 56%), linear-gradient(to bottom, #000 65%, transparent);
   mask-composite: intersect;
 }
 
+.settings-section-watermark:not(.settings-section-watermark--compact) :is(path, rect, circle) {
+  vector-effect: non-scaling-stroke;
+}
+
 .settings-section-watermark--compact svg {
+  position: absolute;
   top: 50%;
   right: -2rem;
   width: clamp(18rem, 90%, 26rem);
+  max-width: none;
+  max-height: none;
   transform: translateY(-50%);
 }
 
 @media (max-width: 639px) {
   .settings-section-watermark svg {
-    top: -0.5rem;
-    right: -3.5rem;
-    width: 24rem;
     opacity: .18;
-    mask-image: linear-gradient(110deg, transparent 24%, #000 85%), linear-gradient(to bottom, #000 40%, transparent 90%);
   }
 
   .settings-section-watermark--compact svg {
     top: 50%;
     right: -3rem;
     width: 22rem;
+    mask-image: linear-gradient(110deg, transparent 24%, #000 85%), linear-gradient(to bottom, #000 40%, transparent 90%);
   }
 }
 

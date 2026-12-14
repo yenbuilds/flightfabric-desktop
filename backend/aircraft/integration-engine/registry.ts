@@ -1,13 +1,14 @@
 'use strict';
 
 import { isDeepStrictEqual } from 'node:util';
-import { assertIntegrationBehavior } from '../integration-behavior.js';
+import { assertIntegrationBehavior } from './behavior-schema.js';
 import { assertIntegrationCatalogue } from '../integration-engine/catalogue-schema.js';
-import { hasValidCockpitLightingGroups } from '../integration-engine/cockpit-lighting-schema.js';
-import { hasValidGuardedDisplayEntryRecipe } from '../guarded-display-entry-contract.js';
-import { hasValidStagedControl } from '../staged-control-contract.js';
-import type { StagedControlRecipe } from '../staged-control-contract.js';
-import { hasValidEnumNumberRanges } from '../enum-number-ranges.js';
+import { assertIntegrationCommands } from './command-schema.js';
+import { hasValidCockpitLightingGroups, hasValidCockpitLightingSwitches } from '../integration-engine/cockpit-lighting-schema.js';
+import { hasValidGuardedDisplayEntryRecipe } from '../recipes/guarded-display-entry-contract.js';
+import { hasValidStagedControl } from '../recipes/staged-control-contract.js';
+import type { StagedControlRecipe } from '../recipes/staged-control-contract.js';
+import { hasValidEnumNumberRanges } from './enum-number-ranges.js';
 import type {
   AircraftIntegrationAction,
   AircraftIntegrationActionRoute,
@@ -19,7 +20,7 @@ import type {
   ResolveAircraftIntegrationRouteContext,
 } from './types.js';
 import { isSafeMobiFlightCalculatorCode } from '../../utils/mobiflight-protocol.js';
-import { COM_RADIO_INPUT, COM_RADIO_PROPERTIES, comRadioOperations } from '../com-radio-contract.js';
+import { COM_RADIO_INPUT, COM_RADIO_PROPERTIES, comRadioOperations } from '../recipes/com-radio-contract.js';
 
 const SAFE_ADAPTER_ID_RE = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const SAFE_LOGICAL_ID_RE = /^[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+$/;
@@ -33,7 +34,11 @@ const MAX_SEQUENCE_DELAY_MS = 10_000;
 const MAX_CALCULATOR_PULSE_DELAY_MS = 1_000;
 const MAX_CALCULATOR_TARGET_STEPS = 500;
 const RESERVED_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
-const READ_ROUTE_TYPES = new Set(['input-event', 'lvar', 'sdk', 'simvar']);
+const READ_ROUTE_TYPES = new Set(['input-event', 'lvar', 'sdk', 'simvar', 'xplane-dataref']);
+const SAFE_XPLANE_NAME_RE = /^[A-Za-z0-9_]+(?:\/[A-Za-z0-9_.-]+){1,8}$/;
+const XPLANE_TRANSPORTS = new Set<string>(['xplane-command', 'xplane-dataref']);
+const MAX_XPLANE_TARGET_STEPS = 500;
+const MAX_XPLANE_BATCH_STEPS = 100;
 const ACTION_ROUTE_TRANSPORTS = new Set([
   'input-event',
   'lvar',
@@ -41,6 +46,8 @@ const ACTION_ROUTE_TRANSPORTS = new Set([
   'sdk',
   'simconnect-sequence',
   'simbridge-mcdu',
+  'xplane-command',
+  'xplane-dataref',
 ]);
 const DECODER_TYPES = new Set(['boolean', 'enum', 'number', 'squawk-bco16']);
 const VERIFICATION_VALUES = new Set(['partial', 'untested', 'verified']);
@@ -120,6 +127,88 @@ function hasValidConditionalBarometerContract(action: AircraftIntegrationAction,
     && target.prerequisiteFieldIds.length === 1
     && target.prerequisiteFieldIds[0] === `baro.${target.id}.active`
   )) && route.readbacks.every(readback => 'expectedValue' in readback && readback.expectedValue === true);
+}
+
+function isXplaneName(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 160 && SAFE_XPLANE_NAME_RE.test(value);
+}
+
+function isXplaneIndex(value: unknown): boolean {
+  return value === undefined || (Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 4095);
+}
+
+function isBoundedNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_INPUT_ABS;
+}
+
+function hasOnlyKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
+  return Object.keys(record).every(key => keys.includes(key));
+}
+
+/** A preparation confirms a different, independently observed field before any movement. */
+function hasValidXplanePreparation(
+  definition: AircraftIntegrationDefinition,
+  prepare: Record<string, unknown>,
+  targetFieldId: unknown,
+): boolean {
+  const readback = prepare.readback as Record<string, unknown> | undefined;
+  if (!readback || typeof readback !== 'object' || !Object.hasOwn(readback, 'expectedValue')
+    || !isPrimitive(readback.expectedValue) || readback.fieldId === targetFieldId
+    || typeof readback.fieldId !== 'string' || !Object.hasOwn(definition.fields, readback.fieldId)
+    || !Number.isFinite(readback.timeoutMs) || Number(readback.timeoutMs) < 0 || Number(readback.timeoutMs) > 30_000
+    || (readback.freshness !== undefined && readback.freshness !== 'field')
+    || !hasOnlyKeys(readback, ['fieldId', 'expectedValue', 'timeoutMs', 'freshness'])) return false;
+  return prepare.command !== undefined
+    ? isXplaneName(prepare.command) && hasOnlyKeys(prepare, ['command', 'readback'])
+    : isXplaneName(prepare.dataref) && isXplaneIndex(prepare.index) && isBoundedNumber(prepare.value)
+      && hasOnlyKeys(prepare, ['dataref', 'index', 'value', 'readback']);
+}
+
+/** Fixed X-Plane names and bounded payloads, each with an observed or acknowledged outcome. */
+function hasValidXplaneRoute(
+  definition: AircraftIntegrationDefinition,
+  action: AircraftIntegrationAction,
+  route: Record<string, unknown>,
+): boolean {
+  const readbacks = Array.isArray(route.readbacks) ? route.readbacks : (route.readback ? [route.readback] : []);
+  if (route.transport === 'xplane-dataref') {
+    const input = route.inputValue as Record<string, unknown> | undefined;
+    const fixed = route.value !== undefined;
+    const prepare = route.prepare as Record<string, unknown> | undefined;
+    return isXplaneName(route.dataref) && isXplaneIndex(route.index) && fixed !== (input !== undefined)
+      && (prepare === undefined || (!fixed && readbacks.length === 1 && prepare !== null && typeof prepare === 'object'
+        && hasValidXplanePreparation(definition, prepare, (readbacks[0] as Record<string, unknown>)?.fieldId)))
+      && (fixed
+        ? isBoundedNumber(route.value) && action.input === undefined
+        : Boolean(action.input) && input?.source === 'input'
+          && (input.scale === undefined || Number.isFinite(input.scale))
+          && (input.offset === undefined || Number.isFinite(input.offset))
+          && (input.round === undefined || input.round === 'nearest')
+          && hasOnlyKeys(input, ['source', 'scale', 'offset', 'round']))
+      && readbacks.length > 0 && route.confirmation === undefined
+      && hasOnlyKeys(route, ['id', 'transport', 'dataref', 'index', 'value', 'inputValue', 'prepare', 'readback', 'readbacks']);
+  }
+  if (route.mode === 'step-to-target') {
+    const readback = route.readback as Record<string, unknown> | undefined;
+    const prepare = route.prepare as Record<string, unknown> | undefined;
+    return Boolean(action.input) && readback?.expectedInput === true
+      && isXplaneName(route.increaseCommand) && isXplaneName(route.decreaseCommand)
+      && route.increaseCommand !== route.decreaseCommand
+      && Number.isSafeInteger(route.maxSteps) && Number(route.maxSteps) >= 1 && Number(route.maxSteps) <= MAX_XPLANE_TARGET_STEPS
+      && (route.maxBatchSteps === undefined || (Number.isSafeInteger(route.maxBatchSteps)
+        && Number(route.maxBatchSteps) >= 1 && Number(route.maxBatchSteps) <= MAX_XPLANE_BATCH_STEPS))
+      && (route.circular === undefined || route.circular === true)
+      && (prepare === undefined || (prepare !== null && typeof prepare === 'object'
+        && hasValidXplanePreparation(definition, prepare, readback.fieldId)))
+      && route.readbacks === undefined && route.confirmation === undefined
+      && hasOnlyKeys(route, ['id', 'transport', 'mode', 'increaseCommand', 'decreaseCommand', 'maxSteps',
+        'maxBatchSteps', 'circular', 'prepare', 'readback']);
+  }
+  return isXplaneName(route.command) && (route.mode === undefined || route.mode === 'single')
+    && action.input === undefined
+    && (route.confirmation === 'transport-acknowledged' ? readbacks.length === 0 : readbacks.length > 0)
+    && (route.holdMs === undefined || (Number.isInteger(route.holdMs) && Number(route.holdMs) >= 50 && Number(route.holdMs) <= 1000))
+    && hasOnlyKeys(route, ['id', 'transport', 'command', 'mode', 'holdMs', 'confirmation', 'readback', 'readbacks']);
 }
 
 function hasValidUnavailableNumberValues(decoder: unknown): boolean {
@@ -244,6 +333,11 @@ function assertDefinition(definition: AircraftIntegrationDefinition): void {
       ) {
         throw new TypeError(`Aircraft integration "${adapterId}" has an invalid source for field "${fieldId}".`);
       }
+      const sourceRoute = source.route as unknown as Record<string, unknown>;
+      if (sourceRoute.type === 'xplane-dataref' && (!isXplaneName(sourceRoute.name) || !isXplaneIndex(sourceRoute.index)
+        || Object.keys(sourceRoute).some(key => !['type', 'name', 'index'].includes(key)))) {
+        throw new TypeError(`Aircraft integration "${adapterId}" has an invalid X-Plane source for field "${fieldId}".`);
+      }
     }
   }
   if (!definition.actions || typeof definition.actions !== 'object' || Array.isArray(definition.actions)) {
@@ -251,7 +345,9 @@ function assertDefinition(definition: AircraftIntegrationDefinition): void {
   }
   assertIntegrationBehavior(definition);
   assertIntegrationCatalogue(definition);
+  assertIntegrationCommands(definition);
   if (!hasValidCockpitLightingGroups(definition)) throw new TypeError(`Invalid cockpit lighting groups for "${adapterId}".`);
+  if (!hasValidCockpitLightingSwitches(definition)) throw new TypeError(`Invalid cockpit lighting switches for "${adapterId}".`);
   for (const [actionId, action] of Object.entries(definition.actions)) {
     if (
       !SAFE_LOGICAL_ID_RE.test(actionId)
@@ -372,6 +468,7 @@ function assertDefinition(definition: AircraftIntegrationDefinition): void {
           route.transport === 'simconnect-sequence'
           || route.transport === 'sdk'
           || (route.transport === 'mobiflight-calculator' && routeRecord.mode === 'pulse')
+          || (route.transport === 'xplane-command' && routeRecord.mode !== 'step-to-target')
         )
         || action.input !== undefined
         || route.readback !== undefined
@@ -384,7 +481,7 @@ function assertDefinition(definition: AircraftIntegrationDefinition): void {
         || routeIds.has(route.id)
         || !ACTION_ROUTE_TRANSPORTS.has(normalizeString(route.transport))
         || (routeRecord.readbacks !== undefined && route.transport !== 'simconnect-sequence' && (
-          (!supportsCalculatorReadbacks && route.transport !== 'input-event')
+          (!supportsCalculatorReadbacks && route.transport !== 'input-event' && !XPLANE_TRANSPORTS.has(route.transport))
           || !Array.isArray(routeRecord.readbacks)
           || routeReadbacks.length < 2
           || routeReadbacks.length > (routeRecord.mode === 'staged-control' ? 7 : 4)
@@ -700,6 +797,9 @@ function assertDefinition(definition: AircraftIntegrationDefinition): void {
           throw new TypeError(`Aircraft integration "${adapterId}" has an invalid SimConnect sequence route.`);
         }
       }
+      if (XPLANE_TRANSPORTS.has(route.transport) && !hasValidXplaneRoute(definition, action, routeRecord)) {
+        throw new TypeError(`Aircraft integration "${adapterId}" has an invalid X-Plane route.`);
+      }
       if (route.transport === 'simbridge-mcdu') {
         if (!['baro', 'radio'].includes(route.target) || action.id !== `approach.minimums.${route.target}`
           || !action.guard.groupId.endsWith('.approach.minimums')
@@ -745,6 +845,7 @@ function assertDefinition(definition: AircraftIntegrationDefinition): void {
         route.transport === 'mobiflight-calculator'
         || route.transport === 'lvar'
         || route.transport === 'sdk'
+        || XPLANE_TRANSPORTS.has(route.transport)
         || (route.transport === 'simconnect-sequence'
           && route.confirmation !== 'transport-acknowledged')
       )) {
@@ -866,13 +967,6 @@ function createAircraftIntegrationRegistry(
     });
   }
 
-  function supportsAction(
-    context: ResolveAircraftIntegrationActionContext,
-    supportedTransportsValue: unknown,
-  ): boolean {
-    return selectActionRoute(context, supportedTransportsValue) !== null;
-  }
-
   for (const definition of initialDefinitions) register(definition);
 
   return Object.freeze({
@@ -884,7 +978,6 @@ function createAircraftIntegrationRegistry(
     resolveForProfile,
     resolveIntegration,
     selectActionRoute,
-    supportsAction,
   });
 }
 

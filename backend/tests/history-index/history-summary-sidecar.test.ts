@@ -14,8 +14,8 @@ const {
   writeHistorySummary,
 } = require('../../history-index/history-summary-sidecar.js');
 
-test('history summary analysis contract includes recorded takeoffs', () => {
-  assert.equal(HISTORY_ANALYSIS_VERSION, 12);
+test('history summary analysis contract covers approach thrust judged on engine N1', () => {
+  assert.equal(HISTORY_ANALYSIS_VERSION, 14);
 });
 
 test('history summary sidecar round-trips portable flight, landing and takeoff metadata', () => {
@@ -33,6 +33,7 @@ test('history summary sidecar round-trips portable flight, landing and takeoff m
         filePath: csvPath,
         flightId: 'flight_123',
         aircraft: 'Test Aircraft',
+        simulator: 'xplane',
         displayRouteLabel: 'YMML → YSSY',
       },
       landings: [{ id: 'landing-1', timestampMs: 123, vsFpm: -164 }],
@@ -44,6 +45,7 @@ test('history summary sidecar round-trips portable flight, landing and takeoff m
     const restored = readHistorySummary(source);
     assert.equal(restored.flight.filePath, csvPath);
     assert.equal(restored.flight.aircraft, 'Test Aircraft');
+    assert.equal(restored.flight.simulator, 'xplane');
     assert.equal(restored.landings.length, 1);
     assert.equal(restored.landings[0].vsFpm, -164);
     assert.deepEqual(restored.takeoffs, [{ id: 'takeoff-1', timestampMs: 100, analysis: { schemaVersion: 3, provenance: { ruleVersion: 'recorded-rule' } } }]);

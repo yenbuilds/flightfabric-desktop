@@ -7,11 +7,6 @@ const path = require('path') as typeof import('path');
 const fs = require('fs') as typeof import('fs');
 const crypto = require('crypto') as typeof import('crypto');
 const {
-  getCabinAnnouncementAudioDir,
-} = require('../utils/storage-paths.js') as {
-  getCabinAnnouncementAudioDir: () => string;
-};
-const {
   isPathInside,
   resolveWithinRoot,
 } = require('../utils/path-guard') as {
@@ -231,7 +226,6 @@ export function createSimbriefRequestLimiter({
 }
 
 const HTTP_PORT_OFFSET = 1; // HTTP port is WS port + this offset
-const CABIN_ANNOUNCEMENTS_DIR = getCabinAnnouncementAudioDir();
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
 function resolveRepoAssetPath(...segments: string[]): string {
@@ -265,9 +259,6 @@ const STATIC_MIME_TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.json': 'application/json',
   '.html': 'text/html',
-  '.mp3': 'audio/mpeg',
-  '.ogg': 'audio/ogg',
-  '.wav': 'audio/wav',
 };
 const STATIC_ASSET_HEADERS = {
   'Cache-Control': 'no-store, max-age=0',
@@ -449,7 +440,7 @@ function isLoopbackSecretRequest(req: RequestLike): boolean {
   // must not inherit desktop session secrets merely because both peers use
   // loopback. Same-origin browser GETs and the Electron main-process proxy do
   // not send Origin, preserving the supported local bootstrap paths.
-  return isLoopbackRequest(req) && req.headers.origin === undefined;
+  return (req.socket as import('tls').TLSSocket)?.encrypted !== true && isLoopbackRequest(req) && req.headers.origin === undefined;
 }
 
 function resolveCorsAllowOrigin(
@@ -685,7 +676,6 @@ export function startHttpServer({
   Debug,
   onFatalError,
   isShuttingDown = () => false,
-  handleAdditionalRequest = () => false,
 }: {
   wsPort: number;
   httpPort: number | null | undefined;
@@ -700,7 +690,6 @@ export function startHttpServer({
   Debug: DebugLike;
   onFatalError?: (error: Error) => void;
   isShuttingDown?: () => boolean;
-  handleAdditionalRequest?: (req: RequestLike, res: ResponseLike) => boolean;
 }): {
   httpServer: import('http').Server;
   httpPort: number;
@@ -781,11 +770,7 @@ export function startHttpServer({
       return;
     }
 
-    if (handleAdditionalRequest(req, res)) return;
-
-    // Phone voice is not shipped in this release. Old bookmarks/cached pages
-    // must not offer activation or download a PC root certificate. The dormant
-    // service is mounted only by its isolated test fixtures, never by the app.
+    // Cached preview pages and old certificate links must fail closed.
     if (requestPathname === '/api/mobile-voice' || requestPathname.startsWith('/api/mobile-voice/')
         || requestPathname.startsWith('/mobile-voice/')) {
       res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -839,8 +824,7 @@ export function startHttpServer({
         ? devicePairing.claimApprovedRequest(requestId, req.socket?.remoteAddress || null)
         : null;
       if (sessionId) {
-        const secure = (req.socket as import('tls').TLSSocket).encrypted === true;
-        res.setHeader('Set-Cookie', `${secure ? '__Secure-ff_voice_pair' : 'ff_aircraft_pair'}=${encodeURIComponent(sessionId)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${secure ? '; Secure' : ''}`);
+        res.setHeader('Set-Cookie', `ff_aircraft_pair=${encodeURIComponent(sessionId)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`);
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store, max-age=0' });
         res.end(JSON.stringify({ ok: true, status: 'approved' }));
         return;
@@ -1117,7 +1101,7 @@ export function startHttpServer({
       return;
     }
 
-    if (requestUrl === '/' || requestUrl === '/remote' || requestUrl === '/remote.html' || requestUrl === '/overlay' || requestUrl.startsWith('/remote?') || requestUrl.startsWith('/?')) {
+    if (requestUrl === '/' || requestUrl === '/remote' || requestUrl === '/remote.html' || requestUrl.startsWith('/remote?') || requestUrl.startsWith('/?')) {
       // OpenStreetMap requires web tile requests to carry a valid Referer.
       // Origin-only cross-site referrers identify this dashboard without
       // exposing a session pairing token from the document query string.
@@ -1127,24 +1111,6 @@ export function startHttpServer({
     }
 
     const urlPath = requestUrl.split('?')[0];
-    if (urlPath.startsWith('/user-assets/cabin/')) {
-      const relativePath = urlPath.slice('/user-assets/cabin/'.length);
-      const userFilePath = resolveSafeAssetPath(CABIN_ANNOUNCEMENTS_DIR, relativePath);
-      if (!userFilePath) {
-        res.writeHead(403);
-        res.end('Forbidden');
-        return;
-      }
-
-      const ext = path.extname(relativePath).toLowerCase();
-      streamFirstExistingFile(
-        res,
-        [userFilePath],
-        STATIC_MIME_TYPES[ext] || 'application/octet-stream',
-      );
-      return;
-    }
-
     if (urlPath.match(/^\/shared\/.*\.js$/)) {
       const sharedRoot = resolveRepoAssetPath('shared');
       const relativePath = urlPath.slice('/shared/'.length);
@@ -1162,7 +1128,7 @@ export function startHttpServer({
       return;
     }
 
-    if (urlPath.match(/^\/(tailwind\.css|style\.css|audio\/.*|vendor\/.*|.*\.js|.*\.css|.*\.png|.*\.svg|.*\.ico|.*\.html)$/)) {
+    if (urlPath.match(/^\/(tailwind\.css|style\.css|vendor\/.*|.*\.js|.*\.css|.*\.png|.*\.svg|.*\.ico|.*\.html)$/)) {
       const relativePath = urlPath.replace(/^\//, '');
       const candidatePaths = resolveFrontendAssetCandidates(relativePath);
       if (candidatePaths.length === 0) {

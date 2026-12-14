@@ -6,6 +6,7 @@
 import { findNearestTimelineTrackPoint, selectTimelineMapEventMarkers } from './map-controller.js';
 import { getTimelineEventMarkerVisual } from './event-map-presentation.js';
 import { getEventAttitudeDeg, normalizeTimelineTrackPoints } from './track-points.js';
+import { toFiniteNumber as finiteOrNull } from '../utils/number.js';
 import { createFlightScene, WEBGL_CONTEXT_LOST_STATUS } from '../maps/three-d/scene.js';
 import { loadThree as defaultLoadThree } from '../maps/three-d/load-three.js';
 import { createSceneProjection, FEET_TO_METERS } from '../maps/three-d/projection.js';
@@ -19,7 +20,7 @@ import {
   computeTrackFloorFt,
   derivePointMetrics,
 } from '../maps/three-d/track-geometry.js';
-import { normalizeMap3dOptions } from '../maps/three-d/view-mode.js';
+import { normalizeMap3dOptions, terrainAllowedAtVerticalScale, TERRAIN_RELIEF_ENABLED } from '../maps/three-d/view-mode.js';
 import {
   daylightLighting,
   formatZuluTime,
@@ -29,12 +30,6 @@ import {
 
 const ACTIVATION_RETRY_INTERVAL_MS = 500;
 const GROUND_REFRESH_MIN_INTERVAL_MS = 2500;
-
-function finiteOrNull(value) {
-  if (value == null || value === '') return null;
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : null;
-}
 
 function areSortedFiniteTimestamps(timestamps) {
   let previous = Number.NEGATIVE_INFINITY;
@@ -76,6 +71,7 @@ export function createTimelineMap3dController({
   updateProfileCursor = () => {},
   getTimelineScrubberStartMs = () => null,
   allowOnlineTiles = () => true,
+  terrainRelief = TERRAIN_RELIEF_ENABLED,
   getOptions = () => ({}),
   loadThree = defaultLoadThree,
   createScene = createFlightScene,
@@ -126,7 +122,9 @@ export function createTimelineMap3dController({
   }
 
   function terrainActive() {
-    return currentOptions().showTerrain === true && allowOnlineTiles() === true;
+    if (terrainRelief !== true) return false;
+    const options = currentOptions();
+    return options.showTerrain === true && terrainAllowedAtVerticalScale(options.verticalScale) && allowOnlineTiles() === true;
   }
 
   function getTerrainProvider() {
@@ -332,12 +330,12 @@ export function createTimelineMap3dController({
       return;
     }
     const { pos, attitude, timestampMs } = lastCursor;
-    const altFt = Number.isFinite(attitude?.altFt) ? attitude.altFt : projection.floorFt;
-    const position = projection.toScene(pos.lat, pos.lon, altFt);
+    const altFt = pos.mapAltFt;
+    const position = projection.toScene(pos.lat, pos.lon, altFt ?? projection.floorFt);
     updateLighting(pos, timestampMs);
     const terrainFt = terrainElevationAt(position);
-    const aboveTerrainFt = terrainFt === null ? null : altFt - terrainFt;
-    const labelParts = [`${formatFeet(altFt)} ft`];
+    const aboveTerrainFt = terrainFt === null || altFt === null ? null : altFt - terrainFt;
+    const labelParts = altFt === null ? [] : [`${formatFeet(altFt)} ft`];
     if (aboveTerrainFt !== null) labelParts.push(`${formatFeet(Math.max(0, aboveTerrainFt))} AGL`);
     scene.setAircraft({
       x: position.x,
@@ -371,7 +369,7 @@ export function createTimelineMap3dController({
     if (needsRebuild) {
       renderedKey = key;
       renderedOptionsKey = nextOptionsKey;
-      const segments = trackPoints.length > 0 ? [trackPoints] : [];
+      const segments = [trackPoints.map(point => ({ ...point, altFt: point.mapAltFt }))];
       const { segments: derivedSegments } = derivePointMetrics(segments);
       // With terrain the ground plane is sea level and the tiles rise to meet
       // the track; without it the lowest recorded altitude is the ground.
@@ -396,7 +394,9 @@ export function createTimelineMap3dController({
         const badge = getBadge(event);
         if (!badge) continue;
         const nearest = nearestTrackPoint(Number(event?.timestampMs));
-        const altFt = finiteOrNull(nearest?.altFt)
+        const altFt = nearest?.mapAltFt
+          ?? finiteOrNull(event?.alt_plane_ft)
+          ?? finiteOrNull(event?.alt_indicated_ft)
           ?? finiteOrNull(event?.alt_msl_ft)
           ?? finiteOrNull(event?.alt_ft)
           ?? floorFt;
@@ -609,28 +609,17 @@ export function createTimelineMap3dController({
   }
 
   function setCursorPosition(pos, attitude = {}, shouldPan = true) {
-    const headingDeg = Number(attitude?.headingDeg);
-    const pitchDeg = Number(attitude?.pitchDeg);
-    const rollDeg = Number(attitude?.rollDeg);
-    const iasKts = Number(attitude?.iasKts);
-    const altFt = Number(attitude?.altFt);
-    updateOrientationWidget(
-      Number.isFinite(headingDeg) ? headingDeg : null,
-      Number.isFinite(pitchDeg) ? pitchDeg : null,
-      Number.isFinite(rollDeg) ? rollDeg : null,
-      Number.isFinite(iasKts) ? iasKts : null,
-      Number.isFinite(altFt) ? altFt : null,
-    );
+    const headingDeg = finiteOrNull(attitude?.headingDeg);
+    const pitchDeg = finiteOrNull(attitude?.pitchDeg);
+    const rollDeg = finiteOrNull(attitude?.rollDeg);
+    const iasKts = finiteOrNull(attitude?.iasKts);
+    const altFt = finiteOrNull(attitude?.altFt);
+    updateOrientationWidget(headingDeg, pitchDeg, rollDeg, iasKts, altFt);
     if (!pos) return;
     lastCursor = {
-      pos: { lat: pos.lat, lon: pos.lon },
+      pos: { lat: pos.lat, lon: pos.lon, mapAltFt: finiteOrNull(pos.mapAltFt) ?? altFt },
       timestampMs: finiteOrNull(pos.timestampMs),
-      attitude: {
-        headingDeg: Number.isFinite(headingDeg) ? headingDeg : null,
-        pitchDeg: Number.isFinite(pitchDeg) ? pitchDeg : null,
-        rollDeg: Number.isFinite(rollDeg) ? rollDeg : null,
-        altFt: Number.isFinite(altFt) ? altFt : null,
-      },
+      attitude: { headingDeg, pitchDeg, rollDeg, iasKts, altFt },
     };
     if (!scene || !active) return;
     const position = renderCursorToScene();
@@ -646,18 +635,13 @@ export function createTimelineMap3dController({
     const eventPos = getEventPosition(event);
     const pos = nearest || eventPos;
     const attitude = getEventAttitude(event);
-    const headingDeg = Number(nearest?.hdgTrueDeg ?? attitude.headingDeg);
-    const pitchDeg = Number(nearest?.pitchDeg ?? attitude.pitchDeg);
-    const rollDeg = Number(nearest?.rollDeg ?? attitude.rollDeg);
-    const iasKts = Number(nearest?.iasKts ?? event?.ias_kts);
-    const altFt = Number(nearest?.altFt ?? event?.alt_msl_ft ?? event?.alt_ft);
     resumeFollow();
-    setCursorPosition(pos, {
-      headingDeg: Number.isFinite(headingDeg) ? headingDeg : null,
-      pitchDeg: Number.isFinite(pitchDeg) ? pitchDeg : null,
-      rollDeg: Number.isFinite(rollDeg) ? rollDeg : null,
-      iasKts: Number.isFinite(iasKts) ? iasKts : null,
-      altFt: Number.isFinite(altFt) ? altFt : null,
+    setCursorPosition(pos && { ...pos, mapAltFt: nearest?.mapAltFt ?? finiteOrNull(event?.alt_plane_ft) }, {
+      headingDeg: nearest?.hdgTrueDeg ?? attitude.headingDeg,
+      pitchDeg: nearest?.pitchDeg ?? attitude.pitchDeg,
+      rollDeg: nearest?.rollDeg ?? attitude.rollDeg,
+      iasKts: nearest?.iasKts ?? event?.ias_kts,
+      altFt: nearest?.altFt ?? event?.alt_indicated_ft ?? event?.alt_msl_ft ?? event?.alt_ft,
     }, true);
 
     const eventTs = Number(event?.timestampMs);

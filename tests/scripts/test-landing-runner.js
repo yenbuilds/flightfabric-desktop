@@ -351,7 +351,7 @@ test('brief WOW dropout without lift or meaningful second impact stays clean', (
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.bounce_count, 0, 'Uncorroborated WOW dropout must not be labeled a bounce');
   assert.strictEqual(finalPayload.bounce_grade, 'Clean', 'Uncorroborated WOW dropout must remain clean');
@@ -440,7 +440,7 @@ test('conventional V/S and sustained shallow hop agree across final live outputs
   }
 
   const finalBroadcast = broadcasts.find((evt) => evt && evt.type === 'landing' && evt.final === true);
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalBroadcast, 'Expected final WebSocket landing broadcast');
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalBroadcast.vs, -243.3, 'Final WebSocket headline should use conventional recent-airborne V/S');
@@ -453,8 +453,8 @@ test('conventional V/S and sustained shallow hop agree across final live outputs
   assert.strictEqual(finalPayload.bounce_grade, 'Single Bounce', 'Shallow hop should no longer be reported as clean');
   assert.strictEqual(finalPayload.bounce_count, finalBroadcast.touchdownDistance.bounceCount, 'Final outputs must agree on bounce count');
   assert.strictEqual(finalPayload.bounce_grade, finalBroadcast.touchdownDistance.bounceGrade, 'Final outputs must agree on bounce grade');
-  assert.strictEqual(finalPayload.td_sim_trusted, true, 'Final payload should retain simulator trust');
-  assert.strictEqual(finalPayload.td_sim_fresh, true, 'Final payload should retain simulator freshness');
+  assert.strictEqual(finalPayload.touchdown_capture_source, 'msfs_last_touchdown', 'Final payload should retain the trusted simulator capture');
+  assert.strictEqual(finalPayload.td_sim_reject_reason, null, 'Final payload should record no simulator rejection');
   assert.strictEqual(finalPayload.td_sim_landing_vs_fpm, -349.2, 'Final payload should retain simulator rate diagnostic');
   assert.strictEqual(finalPayload.final_touchdown_vs_fpm, -15, 'Soft recontact rate should be retained');
 });
@@ -490,7 +490,7 @@ test('brief weak-signal WOW chatter remains clean', () => {
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.bounce_count, 0, 'Brief weak-signal WOW chatter must remain suppressed');
   assert.strictEqual(finalPayload.bounce_grade, 'Clean', 'Brief weak-signal WOW chatter must remain clean');
@@ -533,7 +533,7 @@ test('sustained radio-height jitter without corroborating motion remains clean',
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.bounce_count, 0, 'Sustained RA jitter alone must remain suppressed');
   assert.strictEqual(finalPayload.bounce_grade, 'Clean', 'Sustained RA jitter alone must remain clean');
@@ -584,7 +584,7 @@ test('cockpit barometer jump cannot corroborate a physical bounce', () => {
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.bounce_count, 0, 'Indicated-altitude correction must not create a bounce');
   assert.strictEqual(finalPayload.bounce_grade, 'Clean', 'Barometer jump must leave bounce scoring clean');
@@ -609,7 +609,7 @@ test('zero touchdown VS threshold cannot make stationary WOW chatter a bounce', 
       off();
     }
 
-    const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+    const finalPayload = finalPayloads[0];
     assert(finalPayload, 'Expected landing:final event');
     assert.strictEqual(finalPayload.bounce_count, 0, 'Stationary 0 fpm sample must not corroborate a bounce');
     assert.strictEqual(finalPayload.bounce_grade, 'Clean', 'Stationary WOW chatter must remain clean');
@@ -635,7 +635,7 @@ test('minor 1.10 G ground-load oscillation cannot confirm a bounce by itself', (
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.bounce_count, 0, 'Minor load oscillation alone must not corroborate a bounce');
   assert.strictEqual(finalPayload.bounce_grade, 'Clean', 'Minor ground-load oscillation must remain clean');
@@ -688,7 +688,7 @@ test('upslope runway motion with flat radio height cannot masquerade as a bounce
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.bounce_count, 0, 'Runway slope must not be counted as physical lift');
   assert.strictEqual(finalPayload.bounce_grade, 'Clean', 'Upslope WOW chatter must remain clean');
@@ -716,7 +716,7 @@ test('delayed post-impact G peak can confirm a sparse short bounce once', () => 
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.bounce_count, 1, 'Delayed G peak must confirm exactly one bounce');
   assert.strictEqual(finalPayload.final_touchdown_gforce, 1.4, 'Delayed peak must attach to the bounce impact');
@@ -758,7 +758,7 @@ test('a later real bounce cannot lend its impact peak to an earlier WOW dropout'
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.bounce_count, 1, 'Only the physically corroborated segment should count');
   assert.strictEqual(finalPayload.final_touchdown_gforce, 1.35, 'The real bounce should retain its own impact peak');
@@ -819,7 +819,7 @@ test('confirmed bounce distance includes only the observed airborne segment', ()
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.bounce_count, 1, 'Corroborated lift must remain a physical bounce');
   assert.strictEqual(finalPayload.bounce_grade, 'Single Bounce', 'Corroborated bounce must retain its label');
@@ -862,7 +862,7 @@ test('ordinary consecutive physical bounces are all retained', () => {
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.bounce_count, 2, 'Both physical bounces must be recorded');
   assert.strictEqual(finalPayload.bounce_grade, 'Multiple Bounces', 'Two bounces must retain the existing grade');
@@ -886,7 +886,7 @@ test('meaningful second impact confirms a bounce when the sampled apex is missed
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.bounce_count, 1, 'A material second impact must survive sparse altitude sampling');
   assert.strictEqual(finalPayload.final_touchdown_vs_fpm, -350, 'Expected recent airborne impact VS to be retained');
@@ -991,7 +991,7 @@ test('non-descending conventional VS preserves touchdown but leaves rate and gra
   }
 
   const finalBroadcast = broadcasts.find((event) => event?.type === 'landing' && event.final === true);
-  const finalPayload = finalPayloads.find((event) => event?.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalBroadcast, 'Expected final landing broadcast');
   assert(finalPayload, 'Expected final landing payload');
   assert.strictEqual(finalBroadcast.vs, null, 'UI broadcast must not invent a touchdown rate');
@@ -1036,7 +1036,7 @@ test('stale airborne sink rate is not reused after the touchdown pre-sample wind
     off();
   }
 
-  const finalPayload = finalPayloads.find((event) => event?.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected the touchdown to be preserved');
   assert.strictEqual(finalPayload.vs_fpm, null);
   assert.strictEqual(finalPayload.grade, null);
@@ -1109,7 +1109,7 @@ test('bounce G-force peak follows the latest impact without replacing the first-
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.gforce, 2.0, 'Overall landing G-force should retain the highest impact');
   assert.strictEqual(finalPayload.first_touchdown_gforce, 2.0, 'First-touchdown peak should remain independent');
@@ -1117,7 +1117,7 @@ test('bounce G-force peak follows the latest impact without replacing the first-
   assert.strictEqual(finalPayload.bounce_worst_gforce, 2.0, 'Worst bounce-sequence G-force should retain the maximum');
 });
 
-test('runway occupancy records normal low-speed vacate timing', () => {
+test('a landing is finalized when the aircraft vacates the runway at low speed', () => {
   const runner = createLandingRunner();
   const out = [];
   const finalPayloads = [];
@@ -1158,6 +1158,7 @@ test('runway occupancy records normal low-speed vacate timing', () => {
       gs: 12,
       display: { iasKts: 40, vsFpm: 0, raFt: 0 },
     }), broadcast, { nowEpochMs: t0 + 5100, nowIso: new Date(t0 + 5100).toISOString() }, ctx);
+    assert.strictEqual(finalPayloads.length, 1, 'Expected the landing to be finalized when the aircraft left the runway');
     runner.update(makeFrame({
       wow: true,
       surface: taxiwaySurface,
@@ -1169,15 +1170,13 @@ test('runway occupancy records normal low-speed vacate timing', () => {
   }
 
   const finalEvent = out.find((evt) => evt && evt.type === 'landing' && evt.final === true);
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalEvent, 'Expected final landing broadcast event');
   assert(finalPayload, 'Expected landing:final event');
-  assert.strictEqual(finalEvent.runwayOccupancyS, 5, `Expected broadcast runway occupancy 5s, got ${finalEvent.runwayOccupancyS}`);
-  assert.strictEqual(finalPayload.runway_occupancy_s, 5, `Expected canonical runway occupancy 5s, got ${finalPayload.runway_occupancy_s}`);
-  assert.strictEqual(buildRow(finalPayload).runway_occupancy_s, '5.0', 'Expected CSV row to persist runway occupancy seconds');
+  assert.strictEqual(finalEvent.runwayExcursion, false, 'Expected a low-speed runway exit not to be treated as excursion');
 });
 
-test('runway occupancy waits for paved runway exit after the rollout scoring window', () => {
+test('a landing stays open for a paved runway exit after the rollout scoring window', () => {
   const runner = createLandingRunner();
   const out = [];
   const finalPayloads = [];
@@ -1222,6 +1221,7 @@ test('runway occupancy waits for paved runway exit after the rollout scoring win
       gs: 40,
       display: { iasKts: 45, vsFpm: 0, raFt: 0 },
     }), broadcast, { nowEpochMs: t0 + 25_000, nowIso: new Date(t0 + 25_000).toISOString() }, ctx);
+    assert.strictEqual(finalPayloads.length, 0, 'Expected the landing to stay open while the aircraft is still on the runway');
     runner.update(makeFrame({
       wow: true,
       surface: taxiwaySurface,
@@ -1233,14 +1233,11 @@ test('runway occupancy waits for paved runway exit after the rollout scoring win
   }
 
   const finalEvent = out.find((evt) => evt && evt.type === 'landing' && evt.final === true);
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalEvent, 'Expected final landing broadcast event');
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalEvent.runwayExcursion, false, 'Expected paved runway exit not to be treated as excursion');
   assert.strictEqual(finalPayload.runway_excursion, false, 'Expected canonical paved runway exit not to be excursion');
-  assert.strictEqual(finalEvent.runwayOccupancyS, 29.4, `Expected broadcast runway occupancy 29.4s, got ${finalEvent.runwayOccupancyS}`);
-  assert.strictEqual(finalPayload.runway_occupancy_s, 29.4, `Expected canonical runway occupancy 29.4s, got ${finalPayload.runway_occupancy_s}`);
-  assert.strictEqual(buildRow(finalPayload).runway_occupancy_s, '29.4', 'Expected CSV row to persist delayed runway occupancy seconds');
 });
 
 test('high-speed paved runway exit is not auto-classified as runway excursion', () => {
@@ -1293,7 +1290,7 @@ test('high-speed paved runway exit is not auto-classified as runway excursion', 
   }
 
   const finalEvent = out.find((evt) => evt && evt.type === 'landing' && evt.final === true);
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalEvent, 'Expected final landing broadcast event');
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalEvent.runwayExcursion, false, 'Expected paved runway exit not to be auto-classified as excursion');
@@ -1338,10 +1335,9 @@ test('stale MSFS last-touchdown snapshot is persisted as diagnostic but not trus
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.touchdown_capture_source, 'frame', 'stale MSFS touchdown should not replace frame snapshot');
-  assert.strictEqual(finalPayload.td_sim_trusted, false, 'stale MSFS touchdown should be untrusted');
   assert.strictEqual(finalPayload.td_sim_reject_reason, 'stale', 'expected stale reject reason');
   assert.strictEqual(finalPayload.lat_deg, 0, 'canonical latitude should stay on current frame');
   assert.strictEqual(finalPayload.hdg_true_deg, 0, 'canonical heading should stay on current frame');
@@ -1390,10 +1386,9 @@ test('MSFS normal-velocity changes remain diagnostic-only', () => {
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.touchdown_capture_source, 'frame', 'diagnostic rate changes must not select simulator geometry');
-  assert.strictEqual(finalPayload.td_sim_fresh, false, 'diagnostic rate changes must not make a snapshot fresh');
   assert.strictEqual(finalPayload.td_sim_reject_reason, 'stale', 'unchanged geometry should remain stale');
   assert.strictEqual(finalPayload.vs_fpm, -243.3, 'headline must remain conventional V/S');
   assert.strictEqual(finalPayload.grade, 'GOOD', 'headline grade must remain profile-derived');
@@ -1448,10 +1443,9 @@ test('fresh nearby MSFS touchdown snapshot provides canonical geometry but diagn
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.touchdown_capture_source, 'msfs_last_touchdown', 'fresh MSFS touchdown should be trusted');
-  assert.strictEqual(finalPayload.td_sim_trusted, true, 'fresh MSFS touchdown should be trusted');
   assert.strictEqual(finalPayload.td_sim_reject_reason, null, 'trusted MSFS touchdown should not have reject reason');
   assert.strictEqual(finalPayload.lat_deg, 0.0001, 'canonical latitude should use MSFS touchdown latitude');
   assert.strictEqual(finalPayload.hdg_true_deg, 5, 'canonical true heading should use MSFS touchdown heading');
@@ -1518,12 +1512,18 @@ test('bounce touchdown VS prefers recent airborne sample when WOW frame is dampe
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   const missingCriticalKeys = getCriticalLandingCsvMappings()
     .map((mapping) => mapping.payloadKey)
     .filter((key) => !Object.prototype.hasOwnProperty.call(finalPayload, key));
   assert.deepStrictEqual(missingCriticalKeys, [], `landing:final payload missing critical CSV keys: ${missingCriticalKeys.join(', ')}`);
+  // The payload is built for its readers. A field without a recording mapping
+  // is computed on every landing and read by nothing: give a new field a
+  // mapping in landing-csv-contract.ts, or leave it out of the payload.
+  const mappedKeys = new Set(getCriticalLandingCsvMappings().map((mapping) => mapping.payloadKey));
+  const unmappedKeys = Object.keys(finalPayload).filter((key) => !mappedKeys.has(key));
+  assert.deepStrictEqual(unmappedKeys, [], `landing:final payload fields without a recording mapping: ${unmappedKeys.join(', ')}`);
   assert.strictEqual(finalPayload.final_touchdown_vs_fpm, -900, `Expected final bounce VS -900 fpm, got ${finalPayload.final_touchdown_vs_fpm}`);
   assert.strictEqual(
     Object.prototype.hasOwnProperty.call(finalPayload, 'ultimate_stability_checklist_ok_pct'),
@@ -1573,11 +1573,10 @@ test('landing:final preserves touchdown surface validity even when class is pres
     off();
   }
 
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected landing:final event');
   assert.strictEqual(finalPayload.surface_valid, false, 'Expected surface_valid false to survive landing:final payload');
-  assert.strictEqual(finalPayload.surface_raw, 4, 'Expected surface_raw to survive landing:final payload');
-  assert.strictEqual(finalPayload.surface_runway_like, true, 'Expected existing surface_runway_like to survive unchanged');
+  assert.strictEqual(finalPayload.surface_class, 'PAVED', 'Expected the surface class to be recorded beside the invalid flag');
   assert.strictEqual(finalPayload.surface_on_runway, false, 'Expected explicit surface_on_runway false to survive landing:final payload');
 });
 
@@ -1686,7 +1685,7 @@ test('landing final payload includes separate rollout-control analysis', () => {
     assert.strictEqual(finalEvent.rolloutAnalysis.maxHeadingDeviationDeg, 15);
     assert(finalEvent.rolloutAnalysis.flags.some((flag) => flag.code === 'rapid_bank_change'));
 
-    const finalPayload = finalPayloads.find((payload) => payload?.landing_final === true);
+    const finalPayload = finalPayloads[0];
     assert(finalPayload?.rollout_analysis, 'Expected canonical landing:final payload to persist rollout analysis');
     assert.strictEqual(finalPayload.rollout_analysis.assessment, 'caution');
     assert.notStrictEqual(buildRow(finalPayload).rollout_analysis, '', 'Expected rollout analysis JSON in the landing CSV row');
@@ -1779,7 +1778,7 @@ test('runway lookup is deferred until rollout finalization and preserves referen
     assert.strictEqual(idLookups, 0, 'Position hit must not trigger a second runway-id lookup');
 
     const finalBroadcast = broadcasts.find((payload) => payload?.type === 'landing' && payload.final === true);
-    const finalPayload = finalPayloads.find((payload) => payload?.landing_final === true);
+    const finalPayload = finalPayloads[0];
     assert(finalBroadcast, 'Expected final landing broadcast');
     assert(finalPayload, 'Expected canonical landing:final payload');
     assert.strictEqual(finalBroadcast.icao, 'TEST');
@@ -1849,7 +1848,7 @@ test('runway miss preserves nearby airport elevation for retrospective scoring',
     assert.deepStrictEqual(nearbyAirportLookupRadii, [5], 'Airport reference fallback should retain its 5 NM radius');
     assert.strictEqual(idLookups, 0, 'Missing live runway hints must not trigger an id lookup');
 
-    const finalPayload = finalPayloads.find((payload) => payload?.landing_final === true);
+    const finalPayload = finalPayloads[0];
     assert(finalBroadcast, 'Expected final landing broadcast');
     assert(finalPayload, 'Expected canonical landing:final payload');
     assert.strictEqual(finalBroadcast.icao, 'TEST');
@@ -1925,7 +1924,7 @@ test('deferred geometry miss emits a complete fail-safe final landing', () => {
     assert.strictEqual(idLookups, 0, 'Missing runway hints must not trigger a retry by id');
 
     const finalBroadcast = broadcasts.find((payload) => payload?.type === 'landing' && payload.final === true);
-    const finalPayload = finalPayloads.find((payload) => payload?.landing_final === true);
+    const finalPayload = finalPayloads[0];
     assert(finalBroadcast, 'Expected fail-safe final landing broadcast');
     assert(finalPayload, 'Expected fail-safe canonical landing:final payload');
     assert.strictEqual(finalBroadcast.icao, null);
@@ -2201,7 +2200,7 @@ test('runway excursion stays separate from the touchdown-rate grade', () => {
   }
 
   const finalEvent = out.find((evt) => evt && evt.type === 'landing' && evt.final === true);
-  const finalPayload = finalPayloads.find((evt) => evt && evt.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalEvent, 'Expected final landing event');
   assert(finalPayload, 'Expected canonical landing:final payload');
   assert.strictEqual(finalEvent.runwayExcursion, true, 'Expected high-speed runway departure to be flagged');
@@ -2210,7 +2209,6 @@ test('runway excursion stays separate from the touchdown-rate grade', () => {
   assert.strictEqual(finalEvent.color, 'orange', 'WebSocket color should remain the rate-grade color');
   assert.strictEqual(finalPayload.runway_excursion, true, 'Canonical payload should preserve runway excursion');
   assert.strictEqual(finalPayload.grade, 'HARD', 'Canonical CSV grade should remain the touchdown-rate grade');
-  assert.strictEqual(finalPayload._ui_color, 'orange', 'Canonical payload color should remain the rate-grade color');
 });
 
 test('profile switch after touchdown cannot change final identity, grade, or immediate bounce assessment', () => {
@@ -2261,7 +2259,7 @@ test('profile switch after touchdown cannot change final identity, grade, or imm
     off();
   }
 
-  const finalPayload = finalPayloads.find((payload) => payload?.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected canonical landing:final payload');
   assert.strictEqual(finalPayload.grade, 'GOOD', 'Final grade must remain the A380 touchdown grade');
   assert.strictEqual(finalPayload.aircraft_profile_id, 'fbw-a380x', 'Final profile must remain the touchdown profile');
@@ -2321,7 +2319,7 @@ test('pending bounce confirmation cannot borrow a newly selected aircraft profil
     off();
   }
 
-  const finalPayload = finalPayloads.find((payload) => payload?.landing_final === true);
+  const finalPayload = finalPayloads[0];
   assert(finalPayload, 'Expected canonical landing:final payload');
   assert.strictEqual(finalPayload.aircraft_profile_id, 'generic');
   assert.strictEqual(finalPayload.grade, 'PERFECT');
@@ -2391,7 +2389,7 @@ test('rollout taxi threshold is frozen at touchdown and reset for the next attem
       off();
     }
 
-    const finalPayload = finalPayloads.find((payload) => payload?.landing_final === true);
+    const finalPayload = finalPayloads[0];
     assert(finalPayload, 'Expected canonical landing:final payload');
     assert.strictEqual(finalPayload.aircraft_profile_id, 'generic', 'Runner reset must discard the prior attempt profile');
     assert.strictEqual(finalPayload.aircraft, 'Second aircraft', 'Runner reset must discard the prior aircraft title');
@@ -2429,7 +2427,7 @@ test('runway overrun is dangerous, persisted, and never marked TDZ-achieved', ()
       off();
     }
 
-    const finalPayload = finalPayloads.find((payload) => payload?.landing_final === true);
+    const finalPayload = finalPayloads[0];
     assert(finalPayload, 'Expected canonical landing:final payload');
     assert.strictEqual(finalBroadcast.touchdownDistance.score, 0, 'Overrun must receive no distance score');
     assert.strictEqual(finalBroadcast.touchdownDistance.grade, 'Dangerous', 'Overrun must be dangerous');
@@ -2522,9 +2520,9 @@ test('simulator touchdown snapshots remain spatially trusted across the antimeri
       off();
     }
 
-    const finalPayload = finalPayloads.find((payload) => payload?.landing_final === true);
+    const finalPayload = finalPayloads[0];
     assert(finalPayload, 'Expected canonical landing:final payload');
-    assert.strictEqual(finalPayload.td_sim_trusted, true, 'Dateline-adjacent simulator touchdown must remain spatially trusted');
+    assert.strictEqual(finalPayload.td_sim_reject_reason, null, 'Dateline-adjacent simulator touchdown must remain spatially trusted');
     assert.strictEqual(finalPayload.touchdown_capture_source, 'msfs_last_touchdown', 'Trusted snapshot should be selected');
     assert.strictEqual(finalPayload.lat_deg, 0, 'Trusted snapshot latitude should be persisted');
     assert.strictEqual(finalPayload.lon_deg, 179.999, 'Trusted snapshot longitude should be persisted');

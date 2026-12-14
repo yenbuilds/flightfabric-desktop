@@ -27,8 +27,8 @@ function testContractSourceLoading() {
   try {
     for (const file of [
       'definition-yaml.ts', 'integration-yaml.ts', 'field-definition-schema.ts', 'action-definition-schema.ts',
-      'registry.ts', 'catalogue-schema.ts', 'cockpit-lighting-schema.ts', '../com-radio-contract.ts',
-      '../integration-behavior.ts', '../guarded-display-entry-contract.ts', '../staged-control-contract.ts', '../enum-number-ranges.ts',
+      'registry.ts', 'catalogue-schema.ts', 'cockpit-lighting-schema.ts', 'command-schema.ts', '../recipes/com-radio-contract.ts',
+      'behavior-schema.ts', '../recipes/guarded-display-entry-contract.ts', '../recipes/staged-control-contract.ts', 'enum-number-ranges.ts',
       '../../utils/mobiflight-protocol.ts', '../aircraft-integrations/pmdg-737.yaml',
     ]) {
       const destination = path.join(integrationRoot, file);

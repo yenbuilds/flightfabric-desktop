@@ -31,6 +31,14 @@ and does not write scores back to recordings or the Logbook. CSV samples cannot
 recreate unrecorded provider freshness signals, and offline airport geometry
 does not establish the simulator runway's accuracy.
 
+## X-Plane scenery replay
+
+`xplane-moorabbin.csv` contains selected samples from the 21 May 2026 YMMB
+departure on runway 17R. The fixture keeps the simulator source, timestamps,
+positions, headings, speeds, radio height and weight-on-wheels state.
+The X-Plane scenery tests replay it in separate processes with an empty cache
+and a populated cache and compare the departure results.
+
 ## Reference expectations and degraded telemetry (2026-09-24)
 
 The existing runner suite now contains a small reference matrix. Its expected

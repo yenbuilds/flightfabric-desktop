@@ -8,6 +8,9 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
+// The real provider used by the handler fixtures is SimConnect.
+process.env.SIMCONNECT_PROTOCOL = 'KittyHawk';
+
 const ROOT = path.resolve(ORIGINAL_SOURCE_DIR, '..', '..', '..');
 const BACKEND_RUNTIME_ROOT = path.join(ROOT, 'dist', 'backend');
 
@@ -40,8 +43,8 @@ function clearHandlerModules() {
     resolveBackendPath('landing', 'flight-logbook.js'),
     resolveBackendPath('landing', 'landing.js'),
     resolveBackendPath('utils', 'csv.js'),
-    resolveBackendPath('aircraft', 'aircraft-profile-loader.js'),
-    resolveBackendPath('aircraft', 'aircraft-control-service.js'),
+    resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'),
+    resolveBackendPath('aircraft', 'control', 'aircraft-control-service.js'),
   ].forEach(clearModule);
 }
 
@@ -214,8 +217,7 @@ test('toolbar taxi guidance only reaches its read provider and returns a narrow 
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
     const calls = [];
-    const provider = { requestAutotaxi: () => assert.fail('must never borrow the control session'),
-      requestTaxiGuidance: async (message, _client, connected) => {
+    const provider = { requestTaxiGuidance: async (message, _client, connected) => {
         assert.equal(connected(), true); calls.push(message.operation);
         return { currentProfileKey: 'test', currentProfileRevision: 1, canGuide: true,
           canStart: true, active: true, commanded: { throttle: 1 }, secret: '/private/path', sceneKey: 3,
@@ -237,11 +239,10 @@ test('toolbar taxi guidance only reaches its read provider and returns a narrow 
   });
 });
 
-test('taxi reads use per-viewer sessions without touching the provider Autotaxi release path', async () => {
+test('taxi reads use per-viewer sessions and never enter pushback controls', async () => {
   await withTempAppData(async () => {
     const { SimConnectTelemetryProvider } = require(resolveBackendPath('telemetry-provider', 'simconnect-telemetry-provider.js'));
     const provider = Object.create(SimConnectTelemetryProvider.prototype);
-    provider._autotaxi = { request: () => assert.fail('read must never stop or release Autotaxi') };
     const first = {}, second = {};
     await provider.requestTaxiGuidance({ operation: 'status' }, first, () => true);
     await provider.requestTaxiGuidance({ operation: 'status' }, second, () => true);
@@ -256,27 +257,23 @@ test('taxi reads use per-viewer sessions without touching the provider Autotaxi 
   });
 });
 
-test('autotaxi messages enforce aircraft-control scope and preserve correlated errors', async () => {
+test('taxi guidance replies keep provider errors correlated with their request', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
     const calls = [];
-    const provider = { async requestAutotaxi(message, client) {
+    const provider = { async requestTaxiGuidance(message, client) {
       calls.push({ message, client });
-      if (message.operation === 'start') throw new Error('No holding point found.');
-      return { type: 'autotaxiState', status: 'idle' };
+      if (message.operation === 'preview') throw new Error('No holding point found.');
+      return { canGuide: true };
     } };
-    const denied = buildWs();
-    await handleClientMessage(denied, { type: 'autotaxi', operation: 'start', requestId: 'denied' }, buildContext(provider));
-    assert.equal(calls.length, 0);
-    assert.equal(denied.messages[0].type, 'autotaxiState');
-    assert.equal(denied.messages[0].ok, false);
-    const allowed = buildWs({ aircraftControl: true });
-    await handleClientMessage(allowed, { type: 'autotaxi', operation: 'status', requestId: 'status' }, buildContext(provider));
-    assert.equal(calls[0].client, allowed);
-    assert.equal(allowed.messages[0].ok, true);
-    await handleClientMessage(allowed, { type: 'autotaxi', operation: 'start', requestId: 'start' }, buildContext(provider));
-    assert.equal(allowed.messages.at(-1).requestId, 'start');
-    assert.equal(allowed.messages.at(-1).error, 'No holding point found.');
+    const desktop = buildWs({ aircraftControl: true });
+    await handleClientMessage(desktop, { type: 'requestTaxiGuidance', operation: 'status', requestId: 'status' }, buildContext(provider));
+    assert.equal(calls[0].client, desktop);
+    assert.equal(desktop.messages[0].ok, true);
+    await handleClientMessage(desktop, { type: 'requestTaxiGuidance', operation: 'preview', requestId: 'preview' }, buildContext(provider));
+    assert.equal(desktop.messages.at(-1).requestId, 'preview');
+    assert.equal(desktop.messages.at(-1).ok, false);
+    assert.equal(desktop.messages.at(-1).error, 'No holding point found.');
   });
 });
 
@@ -311,12 +308,14 @@ test('a stop bypasses the control queue and cancels an earlier queued pushback s
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
     let finish!: () => void, now = 1000;
     const calls = [];
-    const provider = {
-      async requestAutotaxi() { await new Promise<void>(resolve => { finish = resolve; }); return {}; },
-      async requestPushback(message) { calls.push(message.operation); return { active: false }; },
-    };
+    // Another client's pushback start holds the control queue while the simulator answers.
+    const provider = { async requestPushback(message) {
+      calls.push(message.requestId);
+      if (message.requestId === 'blocker') await new Promise<void>(resolve => { finish = resolve; });
+      return { active: false };
+    } };
     const context = buildContext(provider, { timeNow: () => now });
-    const blocker = handleClientMessage(buildWs({ privileged: true }), { type: 'autotaxi', operation: 'preview' }, context);
+    const blocker = handleClientMessage(buildWs({ privileged: true }), { type: 'pushback', operation: 'start', requestId: 'blocker' }, context);
     await Promise.resolve();
     const client = { ...buildWs({ aircraftControl: true }), readyState: 1 };
     const start = handleClientMessage(client, { type: 'pushback', operation: 'start', requestId: 'start' }, context);
@@ -325,75 +324,43 @@ test('a stop bypasses the control queue and cancels an earlier queued pushback s
     if (interruption === 'revoked') client.__ffAircraftControlClient = false;
     if (interruption === 'expired') now += 3001;
     finish(); await Promise.all([blocker, start]);
-    assert.deepEqual(calls, interruption === 'stop' ? ['stop'] : [], interruption);
+    assert.deepEqual(calls, interruption === 'stop' ? ['blocker', 'stop'] : ['blocker'], interruption);
     assert.equal(client.messages.find(m => m.requestId === 'start').ok, false);
   });
 });
 
-test('queued autotaxi starts reject closed, revoked and expired request owners', async () => {
-  for (const interruption of ['closed', 'revoked', 'expired']) await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    let finish!: () => void;
-    let now = 1000;
-    const calls = [];
-    const provider = { async requestAutotaxi(message) {
-      calls.push(message.requestId);
-      if (message.requestId === 'blocker') await new Promise<void>(resolve => { finish = resolve; });
-      return { type: 'autotaxiState', status: 'idle' };
-    } };
-    const context = buildContext(provider, { timeNow: () => now });
-    const blocker = handleClientMessage(buildWs({ privileged: true }), { type: 'autotaxi', operation: 'preview', requestId: 'blocker' }, context);
-    await Promise.resolve();
-    const client = { ...buildWs({ aircraftControl: true }), readyState: 1 };
-    const start = handleClientMessage(client, { type: 'autotaxi', operation: 'start', requestId: 'start' }, context);
-    if (interruption === 'closed') client.readyState = 3;
-    if (interruption === 'revoked') client.__ffAircraftControlClient = false;
-    if (interruption === 'expired') now += 3001;
-    finish();
-    await Promise.all([blocker, start]);
-    assert.deepEqual(calls, ['blocker'], interruption);
-    assert.equal(client.messages.at(-1).ok, false);
-    assert.equal(client.messages.at(-1).requestId, 'start');
-  });
-});
-
-test('autotaxi carries socket liveness through a fixture provider and asynchronous airport loading', async () => {
+test('taxi guidance carries socket liveness through a fixture provider and asynchronous airport loading', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const { createTaxiSession } = require(resolveBackendPath('autotaxi', 'session.js'));
+    const { createTaxiGuidanceSession } = require(resolveBackendPath('autotaxi', 'session.js'));
     let finish!: (value: any) => void;
-    const inputs = [];
-    const session = createTaxiSession({ now: () => 1000,
+    const session = createTaxiGuidanceSession({ now: () => 1000,
       capture: () => ({ x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0, headingDeg: 0, speedKts: 0,
-        timeMs: 1000, ready: true, profileKey: 'test', profileRevision: 1, generation: 1 }),
-      airport: () => new Promise(resolve => { finish = resolve; }),
-      write: async input => { inputs.push(input); } });
-    // Exercise owner liveness independently of simulator readiness, which is
+        timeMs: 1000, guidanceReady: true, profileKey: 'test', profileRevision: 1, generation: 1 }),
+      airport: () => new Promise(resolve => { finish = resolve; }) });
+    // Exercise viewer liveness independently of simulator readiness, which is
     // exercised through the real provider below.
-    const provider = { requestAutotaxi: (message, client, ownerConnected) => session.request(message, client, ownerConnected) };
+    const provider = { requestTaxiGuidance: (message, client, connected) => session.request(message, client, connected) };
     const client = { ...buildWs({ aircraftControl: true }), readyState: 1 };
-    try {
-      const start = handleClientMessage(client, { type: 'autotaxi', operation: 'start', requestId: 'loading',
-        icao: 'TEST', runway: '09', profileKey: 'test', profileRevision: 1 }, buildContext(provider));
-      await Promise.resolve();
-      assert.equal(session.state().status, 'planning');
-      client.readyState = 3;
-      finish({ origin: { lat: 0, lon: 0 }, threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27',
-        graph: { complete: true,
-          points: [[0, 0, 0, 1], [1, 0, 100, 1], [2, 0, 200, 2], [3, 0, 260, 1], [4, 1000, 260, 1]]
-            .map(([id, x, z, type]) => ({ id, x, z, type, orientation: 0 })),
-          paths: [[0, 1], [1, 2], [2, 3], [3, 4]].map(([start, end], id) => ({ id, start, end, type: id === 3 ? 2 : 1, runway: id === 3 ? '09' : null, widthM: 45 })),
-        } });
-      await start;
-      assert.equal(session.state().status, 'idle');
-      assert.deepEqual(inputs, []);
-      assert.equal(client.messages.at(-1).ok, false);
-      assert.match(client.messages.at(-1).error, /connection lost/i);
-    } finally { await session.dispose(); }
+    const preview = handleClientMessage(client, { type: 'requestTaxiGuidance', operation: 'preview', requestId: 'loading',
+      icao: 'TEST', runway: '09', profileKey: 'test', profileRevision: 1 }, buildContext(provider));
+    await Promise.resolve();
+    assert.equal(session.state().canGuide, false, 'the route is being planned');
+    client.readyState = 3;
+    finish({ origin: { lat: 0, lon: 0 }, threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27',
+      graph: { complete: true,
+        points: [[0, 0, 0, 1], [1, 0, 100, 1], [2, 0, 200, 2], [3, 0, 260, 1], [4, 1000, 260, 1]]
+          .map(([id, x, z, type]) => ({ id, x, z, type, orientation: 0 })),
+        paths: [[0, 1], [1, 2], [2, 3], [3, 4]].map(([start, end], id) => ({ id, start, end, type: id === 3 ? 2 : 1, runway: id === 3 ? '09' : null, widthM: 45 })),
+      } });
+    await preview;
+    assert.equal(session.state().sceneKey, null, 'a closed viewer publishes no route');
+    assert.equal(client.messages.at(-1).ok, false);
+    assert.match(client.messages.at(-1).error, /connection lost/i);
   });
 });
 
-test('enabled autotaxi handler preserves correlated real-provider readiness denials without control writes', async () => {
+test('taxi guidance preserves correlated real-provider readiness denials without loading taxiways', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
     const { SimConnectTelemetryProvider } = require(resolveBackendPath('telemetry-provider', 'simconnect-telemetry-provider.js'));
@@ -401,35 +368,28 @@ test('enabled autotaxi handler preserves correlated real-provider readiness deni
     Object.assign(provider, {
       _rustSimvarBridge: { getSnapshot: () => ({ status: 'disconnected', values: {}, valueUpdatedAt: {} }) },
       _msfsFacilitiesGeometryProvider: { loadTaxiAirport: () => assert.fail('readiness precedes taxi facilities') },
-      _lvarBridge: { sendEvent: () => assert.fail('unready aircraft must not receive control writes') },
+      _lvarBridge: { sendEvent: () => assert.fail('taxi guidance never writes to the aircraft') },
     });
-    try {
-      for (const operation of ['start', 'preview']) {
-        const client = buildWs({ aircraftControl: true });
-        const requestId = `unready-${operation}`;
-        await handleClientMessage(client, { type: 'autotaxi', operation, requestId, icao: 'TEST', runway: '09',
-          profileKey: 'bundled/msfs/pmdg-737', profileRevision: 1, LIVE_AUTOTAXI_ENABLED: true }, buildContext(provider));
-        assert.equal(client.messages.length, 1);
-        assert.equal(client.messages[0].type, 'autotaxiState');
-        assert.equal(client.messages[0].requestId, requestId);
-        assert.equal(client.messages[0].ok, false);
-        assert.match(client.messages[0].error, /engine configuration|disconnected/i);
-      }
-      assert.ok(provider._autotaxi, 'the enabled provider creates a guarded session');
-      const client = buildWs({ aircraftControl: true });
-      await handleClientMessage(client, { type: 'autotaxi', operation: 'status', requestId: 'readiness-status' }, buildContext(provider));
-      assert.equal(client.messages[0].requestId, 'readiness-status');
-      assert.equal(client.messages[0].ok, true);
-      assert.equal(client.messages[0].canStart, false);
-      assert.equal(client.messages[0].active, false);
-    } finally { await provider._autotaxi?.dispose(); }
+    const client = buildWs({ aircraftControl: true });
+    await handleClientMessage(client, { type: 'requestTaxiGuidance', operation: 'preview', requestId: 'unready-preview',
+      icao: 'TEST', runway: '09', profileKey: 'bundled/msfs/generic', profileRevision: 1 }, buildContext(provider));
+    assert.equal(client.messages.length, 1);
+    assert.equal(client.messages[0].type, 'toolbarTaxiState');
+    assert.equal(client.messages[0].requestId, 'unready-preview');
+    assert.equal(client.messages[0].ok, false);
+    assert.match(client.messages[0].error, /Simulator disconnected/);
+    await handleClientMessage(client, { type: 'requestTaxiGuidance', operation: 'status', requestId: 'readiness-status' }, buildContext(provider));
+    assert.equal(client.messages[1].requestId, 'readiness-status');
+    assert.equal(client.messages[1].ok, true);
+    assert.equal(client.messages[1].canGuide, false);
+    assert.match(client.messages[1].guidanceUnavailableReason, /Simulator disconnected/);
   });
 });
 
 test('executeAircraftControl WebSocket message returns normalized success envelope', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const profileLoader = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
 
     const calls = [];
@@ -468,7 +428,7 @@ test('executeAircraftControl WebSocket message returns normalized success envelo
 test('executeAircraftControl WebSocket message blocks broad generic cockpit writes for a matched profile without opt-in', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const profileLoader = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     const profile = profileLoader.setActiveProfile('bundled/msfs/asobo-787');
     assert.equal(profile?.integration?.controls?.genericFallback, false);
 
@@ -507,7 +467,7 @@ test('executeAircraftControl WebSocket message blocks broad generic cockpit writ
 test('executeAircraftControl WebSocket message reports invalid payload without provider call', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const profileLoader = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
 
     let called = false;
@@ -545,7 +505,7 @@ test('executeAircraftControl WebSocket message reports invalid payload without p
 test('executeAircraftControl WebSocket message resolves an aircraft-specific action ID through the guarded profile path', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const profileLoader = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveAircraftSpecificControlProfile(profileLoader);
 
     const calls = [];
@@ -592,7 +552,7 @@ test('executeAircraftControl WebSocket message resolves an aircraft-specific act
 test('executeAircraftControl WebSocket message rejects stale profile tokens before provider call', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const profileLoader = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
 
     let called = false;
@@ -630,7 +590,7 @@ test('executeAircraftControl WebSocket message rejects stale profile tokens befo
 test('executeAircraftControl WebSocket message rejects disconnected simulator state before provider call', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const profileLoader = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
 
     let called = false;
@@ -669,6 +629,24 @@ test('executeAircraftControl WebSocket message rejects disconnected simulator st
   });
 });
 
+test('saved route target replies echo the snapshot request ID, including on read failure', async () => {
+  await withTempAppData(async () => {
+    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const ws = buildWs();
+    const target = { icao: 'YMMB', name: 'Moorabbin', lat: -37.9757, lon: 145.0983 };
+    const context = buildContext(null, { getDestinationTarget: () => target,
+      getOriginTarget: () => { throw new Error('read failed'); } });
+    await handleClientMessage(ws, { type: 'requestDestinationTarget', requestId: 'saved-destination' }, context);
+    await handleClientMessage(ws, { type: 'requestOriginTarget', requestId: 'saved-origin' }, context);
+    await handleClientMessage(ws, { type: 'requestDestinationTarget' }, context);
+    assert.deepEqual(ws.messages, [
+      { type: 'destinationTarget', requestId: 'saved-destination', target },
+      { type: 'originTarget', requestId: 'saved-origin', target: null, error: 'Internal error' },
+      { type: 'destinationTarget', target },
+    ]);
+  });
+});
+
 test('requestState replays reconnect snapshot messages', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
@@ -690,10 +668,11 @@ test('requestState replays reconnect snapshot messages', async () => {
 
     assert.deepEqual(
       ws.messages.map((message) => message.type),
-      ['simState', 'phase', 'flightRecording', 'appSettings'],
+      ['simState', 'phase', 'flightRecording', 'flightPlan', 'appSettings'],
     );
     assert.equal(ws.messages[2].status, 'recording');
     assert.equal(ws.messages[2].fileName, 'active-flight.csv');
+    assert.deepEqual(ws.messages[3], { type: 'flightPlan', cleared: true, username: '' });
   });
 });
 
@@ -714,6 +693,7 @@ test('requestState replays latest live telemetry snapshot without duplicate life
           { type: 'aircraftProfile', profile: { id: 'bundled/msfs/inibuilds-tristar', name: 'iniBuilds L-1011 TriStar' } },
           { type: 'phase', value: PHASES.CRUISE },
           { type: 'flightRecording', status: 'recording', fileName: 'stale.csv' },
+          { type: 'flightPlan', origin: 'YSSY', destination: 'YMMB', arrivalRunway: '13R' },
           { type: 'altitude', msl: 17000, ra: 5200 },
         ],
         getPhase() {
@@ -725,12 +705,96 @@ test('requestState replays latest live telemetry snapshot without duplicate life
 
     assert.deepEqual(
       ws.messages.map((message) => message.type),
-      ['simState', 'aircraftProfile', 'altitude', 'phase', 'flightRecording', 'appSettings'],
+      ['simState', 'aircraftProfile', 'altitude', 'phase', 'flightRecording', 'flightPlan', 'appSettings'],
     );
     assert.equal(ws.messages[1].profile.name, 'iniBuilds L-1011 TriStar');
     assert.equal(ws.messages[2].msl, 17000);
     assert.equal(ws.messages[3].value, PHASES.APPROACH);
     assert.equal(ws.messages[4].fileName, 'active-flight.csv');
+    assert.equal(ws.messages[5].cleared, true);
+  });
+});
+
+test('a panel reconnecting after dispatch was cleared receives the current plan state', async () => {
+  await withTempAppData(async () => {
+    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const desktop = buildWs({ privileged: true });
+    const panel = buildWs();
+    let origin = null;
+    let destination = null;
+    const broadcasts = [];
+    const context = buildContext(null, {
+      getOriginTarget: () => origin,
+      getDestinationTarget: () => destination,
+      setOriginTarget: target => (origin = target),
+      setDestinationTarget: target => (destination = target),
+      clearOriginTarget: () => { origin = null; },
+      clearDestinationTarget: () => { destination = null; },
+      broadcast: message => broadcasts.push(message),
+      getPhase: () => null,
+      flightCsvWriter: buildFlightCsvWriter('', { isRecording: () => false }),
+    });
+    const plan = { type: 'flightPlan', username: 'fixture-pilot', origin: 'YSSY', destination: 'YMMB', arrivalRunway: '13R' };
+    await handleClientMessage(desktop, plan, context);
+    const originResult = { type: 'setOriginTarget', fromFlightPlan: true, target: { icao: 'YSSY', lat: -33.9461, lon: 151.1772 } };
+    const destinationResult = { type: 'setDestinationTarget', fromFlightPlan: true, target: { icao: 'YMMB', lat: -37.9757, lon: 145.0983 } };
+    await handleClientMessage(desktop, originResult, context);
+    await handleClientMessage(desktop, destinationResult, context);
+    assert.deepEqual([origin, destination], [originResult.target, destinationResult.target]);
+    await handleClientMessage(panel, { type: 'requestState' }, context);
+    assert.equal(panel.messages.find(message => message.type === 'flightPlan')?.arrivalRunway, '13R');
+
+    const cleared = { type: 'flightPlan', cleared: true, username: '' };
+    await handleClientMessage(desktop, cleared, context);
+    assert.deepEqual(broadcasts.slice(-3), [
+      { type: 'originTarget', target: null },
+      { type: 'destinationTarget', target: null },
+      cleared,
+    ]);
+    const otherDesktop = buildWs({ privileged: true });
+    const afterClear = broadcasts.length;
+    await handleClientMessage(otherDesktop, originResult, context);
+    await handleClientMessage(otherDesktop, destinationResult, context);
+    assert.equal(broadcasts.length, afterClear, 'late plan lookups cannot republish a cleared airport');
+    const reconnectedPanel = buildWs();
+    await handleClientMessage(reconnectedPanel, { type: 'requestState' }, context);
+    assert.deepEqual(reconnectedPanel.messages.filter(message => message.type === 'flightPlan'), [cleared]);
+    await handleClientMessage(reconnectedPanel, { type: 'requestOriginTarget' }, context);
+    await handleClientMessage(reconnectedPanel, { type: 'requestDestinationTarget' }, context);
+    assert.deepEqual(reconnectedPanel.messages.slice(-2), [
+      { type: 'originTarget', target: null },
+      { type: 'destinationTarget', target: null },
+    ]);
+  });
+});
+
+test('dispatch replay preserves explicit map target changes for a newly opened panel', async () => {
+  await withTempAppData(async () => {
+    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { sanitizeTarget } = require(resolveBackendPath('core', 'destination-target-store.js'));
+    const desktop = buildWs({ privileged: true });
+    const broadcasts = [];
+    const context = buildContext(null, {
+      getPhase: () => null,
+      flightCsvWriter: buildFlightCsvWriter('', { isRecording: () => false }),
+      broadcast: message => broadcasts.push(message),
+      setOriginTarget: sanitizeTarget,
+      clearDestinationTarget() {},
+    });
+    const plan = { type: 'flightPlan', username: 'fixture-pilot', origin: 'YSSY', destination: 'YMMB', generatedAt: 1795212000 };
+    await handleClientMessage(desktop, { ...plan, mapTargetOverrides: ['origin'] }, context);
+    assert.equal(broadcasts.at(-1).mapTargetOverrides, undefined, 'only applied map changes establish an override');
+    await handleClientMessage(desktop, { type: 'setOriginTarget', target: { icao: 'YMML', lat: -37.6733, lon: 144.8433 } }, context);
+    await handleClientMessage(desktop, { type: 'clearDestinationTarget' }, context);
+    await handleClientMessage(desktop, plan, context);
+    assert.deepEqual(broadcasts.at(-1).mapTargetOverrides, ['origin', 'destination']);
+    const panel = buildWs();
+    await handleClientMessage(panel, { type: 'requestState' }, context);
+    assert.deepEqual(panel.messages.find(message => message.type === 'flightPlan').mapTargetOverrides, ['origin', 'destination']);
+    await handleClientMessage(desktop, { ...plan, destination: 'YMAV' }, context);
+    assert.deepEqual(broadcasts.at(-1).mapTargetOverrides, ['origin']);
+    await handleClientMessage(desktop, { ...plan, generatedAt: plan.generatedAt + 86400 }, context);
+    assert.equal(broadcasts.at(-1).mapTargetOverrides, undefined);
   });
 });
 
@@ -1030,8 +1094,8 @@ test('requestAppSettings redacts local paths from unprivileged websocket snapsho
 
     assert.equal(ws.messages.length, 1);
     assert.equal(ws.messages[0].type, 'appSettings');
-    assert.equal(ws.messages[0].settingsFile, 'Stored locally in your FlightFabric settings directory');
-    assert.match(ws.messages[0].storage.settingsFile, /Stored locally/i);
+    assert.equal(ws.messages[0].settingsFile, "Stored on this PC in FlightFabric's settings folder");
+    assert.match(ws.messages[0].storage.settingsFile, /Stored on this PC/);
     assert.doesNotMatch(ws.messages[0].storage.flightLogsDir, /AppData|Users|FlightLogs/);
   });
 });
@@ -1056,9 +1120,9 @@ test('requestAppSettings exposes resolved storage paths to privileged websocket 
     assert.equal(ws.messages[0].storage.settingsFile, storagePaths.getSettingsFilePath());
     assert.equal('aircraftProfilesDir' in ws.messages[0].storage, false);
     assert.match(ws.messages[0].storage.bundledAircraftProfilesDir, /backend[\\/]aircraft[\\/]aircraft-integrations$/);
-    assert.equal(ws.messages[0].storage.cabinAnnouncementAudioDir, storagePaths.getCabinAnnouncementAudioDir());
+    assert.equal('cabinAnnouncementAudioDir' in ws.messages[0].storage, false);
     assert.equal('themesDir' in ws.messages[0].storage, false);
-    assert.equal(ws.messages[0].storage.logbookFile, storagePaths.getLogbookFilePath());
+    assert.equal('logbookFile' in ws.messages[0].storage, false);
     assert.equal(ws.messages[0].storage.destinationTargetFile, storagePaths.getDestinationTargetFilePath());
     assert.equal(ws.messages[0].storage.originTargetFile, storagePaths.getOriginTargetFilePath());
     assert.equal(ws.messages[0].storage.flightLogsDir, flightLogsDir.resolveFlightLogsDir());
@@ -1068,7 +1132,7 @@ test('requestAppSettings exposes resolved storage paths to privileged websocket 
 test('executeAircraftCommand WebSocket message uses the same guarded provider path', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const profileLoader = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
 
     const calls = [];
@@ -1111,7 +1175,7 @@ test('executeAircraftCommand WebSocket message uses the same guarded provider pa
 test('executeAircraftCommand WebSocket message rechecks live simulator state between preset writes', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const profileLoader = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     profileLoader.setActiveProfile('bundled/msfs/generic');
 
     let currentSimState = buildStableSimState();
@@ -1158,7 +1222,7 @@ test('executeAircraftCommand WebSocket message rechecks live simulator state bet
 test('aircraft control WebSocket messages serialize a preset against concurrent direct writes', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const profileLoader = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     profileLoader.setActiveProfile('bundled/msfs/generic');
 
     let markFirstStarted = () => {};
@@ -1230,32 +1294,31 @@ test('aircraft control WebSocket messages serialize a preset against concurrent 
   });
 });
 
-test('requestAppSettings exposes effective cabin environment overrides to the frontend', async () => {
+test('simulator settings save and clear independent manual profiles without changing stable rollback', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const ws = buildWs();
-
-    await handleClientMessage(
-      ws,
-      { type: 'requestAppSettings' },
-      buildContext(null, {
-        getCabinAnnouncementsConfig() {
-          return {
-            enabled: true,
-            style: 'environment-pack',
-            startupGraceMs: 2_500,
-          };
-        },
-      })
-    );
-
-    assert.equal(ws.messages.length, 1);
-    assert.equal(ws.messages[0].type, 'appSettings');
-    assert.deepEqual(ws.messages[0].settings.cabinAnnouncements, {
-      enabled: true,
-      style: 'environment-pack',
-      startupGraceMs: 2_500,
-    });
+    const settings = require(resolveBackendPath('core', 'user-settings.js'));
+    const override = 'bundled/xplane/zibo-737-800';
+    const msfs = 'bundled/msfs/fbw-a32nx';
+    settings.updateUserSettings({ simulator: { protocol: 'KittyHawk' }, aircraft: { profile: msfs } });
+    const save = buildWs({ privileged: true });
+    await handleClientMessage(save, { type: 'saveAppSettings', settings: {
+      simulator: { protocol: 'XPLANE_WEB' }, aircraft: { profile: override },
+    } }, buildContext(null));
+    assert.equal(save.messages[0].settings.aircraft.profile, override);
+    for (const [protocol, expected] of [['KittyHawk', msfs], ['XPLANE_WEB', override]]) {
+      const ws = buildWs({ privileged: true });
+      await handleClientMessage(ws, { type: 'saveAppSettings', settings: { simulator: { protocol } } }, buildContext(null));
+      assert.equal(ws.messages[0].ok, true);
+      assert.equal(ws.messages[0].settings.aircraft.profile, expected);
+      const persisted = JSON.parse(fs.readFileSync(settings.SETTINGS_FILE, 'utf8'));
+      assert.equal(persisted.aircraft.profile, msfs, 'stable still reads the MSFS selection');
+      assert.equal(persisted.aircraft.xplaneProfile, override);
+    }
+    const clear = buildWs({ privileged: true });
+    await handleClientMessage(clear, { type: 'saveAppSettings', settings: { aircraft: { profile: 'auto' } } }, buildContext(null));
+    assert.equal(clear.messages[0].settings.aircraft.profile, 'auto');
+    assert.equal(settings.loadUserSettings().aircraft.profile, msfs, 'clearing X-Plane preserves MSFS');
   });
 });
 
@@ -1359,7 +1422,7 @@ test('onboarding completion persists with the recording choice and survives stal
     assert.equal(loadUserSettings().recording.autoStart, false);
     assert.equal(loadUserSettings().network.onlineMapTiles, false, 'unrelated preferences survive the setup patch');
     await handleClientMessage(ws, {
-      type: 'saveAppSettings', settings: { onboarding: { completed: false }, cabinAnnouncements: { enabled: true } },
+      type: 'saveAppSettings', settings: { onboarding: { completed: false }, recording: { autoStart: false } },
     }, buildContext(null));
     assert.equal(loadUserSettings().onboarding.completed, true, 'stale forms cannot make setup reappear');
     await handleClientMessage(ws, { type: 'requestAppSettings' }, buildContext(null));
@@ -1449,11 +1512,11 @@ test('saveAppSettings ignores retired poll-rate changes', async () => {
   });
 });
 
-test('saveAppSettings applies cabin announcement changes live without requiring restart', async () => {
+test('saveAppSettings ignores retired cabin announcement changes', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { loadUserSettings } = require(resolveBackendPath('core', 'user-settings.js'));
     const ws = buildWs({ privileged: true });
-    const appliedSettings = [];
 
     await handleClientMessage(
       ws,
@@ -1467,56 +1530,16 @@ test('saveAppSettings applies cabin announcement changes live without requiring 
           },
         },
       },
-      buildContext(null, {
-        reconfigureCabinAnnouncements(settings) {
-          appliedSettings.push(settings);
-        },
-      })
+      buildContext(null)
     );
 
-    assert.equal(appliedSettings.length, 1);
-    assert.deepEqual(appliedSettings[0].cabinAnnouncements, {
-      enabled: true,
-      style: 'concise',
-      startupGraceMs: 7_500,
-    });
     assert.equal(ws.messages.length, 1);
     assert.equal(ws.messages[0].type, 'appSettingsSaved');
     assert.equal(ws.messages[0].ok, true);
+    assert.equal(Object.hasOwn(ws.messages[0].settings, 'cabinAnnouncements'), false);
+    assert.equal(Object.hasOwn(loadUserSettings(), 'cabinAnnouncements'), false, 'a retired section is not written to new settings');
     assert.equal(ws.messages[0].restartRequired, false);
     assert.deepEqual(ws.messages[0].restartReasons, []);
-  });
-});
-
-test('saveAppSettings requests restart when live cabin announcement reconfiguration fails', async () => {
-  await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const ws = buildWs({ privileged: true });
-
-    await handleClientMessage(
-      ws,
-      {
-        type: 'saveAppSettings',
-        settings: {
-          cabinAnnouncements: {
-            enabled: true,
-            style: 'standard',
-            startupGraceMs: 5_000,
-          },
-        },
-      },
-      buildContext(null, {
-        reconfigureCabinAnnouncements() {
-          throw new Error('fixture reconfiguration failure');
-        },
-      })
-    );
-
-    assert.equal(ws.messages.length, 1);
-    assert.equal(ws.messages[0].type, 'appSettingsSaved');
-    assert.equal(ws.messages[0].ok, true, 'settings were persisted before live apply failed');
-    assert.equal(ws.messages[0].restartRequired, true);
-    assert.deepEqual(ws.messages[0].restartReasons, ['Cabin announcements']);
   });
 });
 
@@ -1988,7 +2011,7 @@ test('deleteFlightCsv refuses to delete the active recording path', async () => 
 test('deleteFlightCsv confirms deletion without rebuilding the full timeline list', async () => {
   await withTempAppData(async () => {
     const flightLogsDirPath = resolveBackendPath('utils', 'flight-logs-dir.js');
-    const logsDir = path.join(process.env.USERPROFILE, 'Documents', 'Flight Fabric', 'Flight Logs');
+    const logsDir = require(flightLogsDirPath).resolveFlightLogsDir({ createIfMissing: false });
     (require.cache as any)[flightLogsDirPath] = {
       id: flightLogsDirPath,
       filename: flightLogsDirPath,
@@ -2163,14 +2186,14 @@ test('privileged websocket actions are denied without the session token', async 
     assert.equal(ws.messages[0].requestId, 'auth-1');
     assert.equal(ws.messages[0].ok, false);
     assert.equal(ws.messages[0].code, 'auth_required');
-    assert.match(ws.messages[0].error, /trusted-LAN aircraft control permission/);
+    assert.match(ws.messages[0].error, /desktop app or a paired phone or tablet/);
   });
 });
 
 test('trusted-LAN aircraft-control scope permits controls but not other privileged actions', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const profileLoader = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
 
     let called = false;
@@ -2242,7 +2265,6 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
   const protectedTypes = [
     'saveAppSettings',
     'fuelUnit',
-    'showBranding',
     'flightPlan',
     // Desktop voice status relay: only the privileged desktop session runs
     // voice control, so only it may publish the status in-sim views show.
@@ -2265,14 +2287,13 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
     'requestHistoryIndexStatus',
     'checkHistoryIndex',
     'rebuildHistoryIndex',
-    'lvarDebugWatch',
     'requestDevicePairingRequests',
     'approveDevicePairingRequest',
     'futureCommandNotYetClassified',
   ];
   assert.deepEqual(
     [...AIRCRAFT_CONTROL_MESSAGE_TYPES],
-    ['pushback', 'autotaxi', 'sendCduKey', 'executeAircraftCommand', 'executeAircraftControl'],
+    ['pushback', 'sendCduKey', 'executeAircraftCommand', 'executeAircraftControl'],
   );
   assert.deepEqual(
     [...PRIVILEGED_CLIENT_MESSAGE_TYPES],
@@ -2302,7 +2323,7 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
 
 test('privileged profile inspection lists and exports real profiles without changing the active aircraft', async () => {
   await withTempAppData(async () => {
-    const profileLoader = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
     const active = profileLoader.setActiveProfile('bundled/msfs/fbw-a32nx');
     assert.ok(active);
@@ -2343,7 +2364,7 @@ test('privileged profile inspection lists and exports real profiles without chan
 
 test('unpaired and aircraft-control clients cannot read private data or mutate relayed state', async () => {
   await withTempAppData(async () => {
-    const profileLoader: any = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader: any = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     const originalListProfiles = profileLoader.listProfiles;
     const originalExportProfile = profileLoader.exportProfile;
     let profileReadCalls = 0;
@@ -2384,7 +2405,6 @@ test('unpaired and aircraft-control clients cannot read private data or mutate r
           { type: 'listProfiles' },
           { type: 'exportProfile', id: 'local/msfs/private' },
           { type: 'fuelUnit', unit: 'kg' },
-          { type: 'showBranding', show: false },
           { type: 'flightPlan', username: 'private-user', origin: 'YSSY', destination: 'YMML' },
           { type: 'stopRecording' },
         ]) {
@@ -2397,7 +2417,7 @@ test('unpaired and aircraft-control clients cannot read private data or mutate r
         assert.equal(ws.messages.some((message) => message.type === 'profileList'), false);
         assert.equal(ws.messages.some((message) => message.type === 'profileExported'), false);
         assert.equal(
-          ws.messages.some((message) => ['fuelUnit', 'showBranding', 'flightPlan', 'recordingState'].includes(message.type)),
+          ws.messages.some((message) => ['fuelUnit', 'flightPlan', 'recordingState'].includes(message.type)),
           false,
         );
       }
@@ -2410,7 +2430,7 @@ test('unpaired and aircraft-control clients cannot read private data or mutate r
   });
 });
 
-test('simbridge special client-message handlers remain behind the shared authorization gate', () => {
+test('simbridge dispatches client messages only after the shared authorization gate', () => {
   const source = fs.readFileSync(path.join(ROOT, 'backend', 'core', 'simbridge-core.ts'), 'utf8');
   const dispatchStart = source.indexOf('onClientMessage: async (ws, msg) => {');
   const authorizationGate = source.indexOf(
@@ -2420,19 +2440,13 @@ test('simbridge special client-message handlers remain behind the shared authori
 
   assert.ok(dispatchStart >= 0);
   assert.ok(authorizationGate > dispatchStart);
-  for (const specialType of ['lvarDebugWatch']) {
-    const specialHandler = source.indexOf(`if (msg.type === '${specialType}')`, dispatchStart);
-    assert.ok(
-      specialHandler > authorizationGate,
-      `${specialType} must dispatch only after the shared authorization gate`,
-    );
-  }
+  assert.ok(source.indexOf('await handleClientMessageImpl(ws, msg, context);', dispatchStart) > authorizationGate);
 });
 
 test('requestLogbook flushes active CSV and bypasses cached active file data', async () => {
   await withTempAppData(async () => {
     const flightLogsDirPath = resolveBackendPath('utils', 'flight-logs-dir.js');
-    const logsDir = path.join(process.env.USERPROFILE, 'Documents', 'Flight Fabric', 'Flight Logs');
+    const logsDir = require(flightLogsDirPath).resolveFlightLogsDir({ createIfMissing: false });
     (require.cache as any)[flightLogsDirPath] = {
       id: flightLogsDirPath,
       filename: flightLogsDirPath,
@@ -2547,7 +2561,7 @@ export {};
 test('toolbar preset capability rejects ordinary controls and preserves guarded preset execution', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const profileLoader = require(resolveBackendPath('aircraft', 'aircraft-profile-loader.js'));
+    const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
     const calls = [];
     const provider = { aircraftControlCapabilities: { actionTypes: ['key-event'] },

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { captureConditionalWriteState, executeConditionalWrites } from '../../aircraft/conditional-write-execution.js';
+import { captureConditionalWriteState, executeConditionalWrites } from '../../aircraft/recipes/conditional-write-execution.js';
 import type { SimConnectSequenceActionRoute } from '../../aircraft/integration-engine/types.js';
 const { defaultAircraftIntegrationRegistry, createAircraftIntegrationRegistry } = require('../../aircraft/integration-engine');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
-const loader = require('../../aircraft/aircraft-profile-loader');
+const loader = require('../../aircraft/profiles/aircraft-profile-loader');
 const profileKey = 'bundled/msfs/fbw-a380x';
 const routeFor = (target = 'both') => defaultAircraftIntegrationRegistry.resolveForProfile(profileKey)
   .actions[`baro.${target}.std`].routes[0];
@@ -206,7 +206,7 @@ test('conditional STD contracts reject missing, ambiguous or unrelated operation
 });
 
 test('real A380 loader and provider use decoded fresh panel fields and share one STD lock', async () => {
-  loader.setActiveProfile('fbw-a380x');
+  loader.setActiveProfile('bundled/msfs/fbw-a380x');
   const config = loader.getLvarConfig().aircraftSpecific;
   const provider = new SimConnectTelemetryProvider(); provider._connected = true; provider._simRunning = true;
   provider._getActiveAircraftIntegrationConfig = () => config;

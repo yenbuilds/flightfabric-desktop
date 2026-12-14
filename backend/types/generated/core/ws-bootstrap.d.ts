@@ -2,7 +2,6 @@ export declare const SUBSCRIBABLE_MESSAGE_TYPES: ReadonlyArray<string>;
 type DebugLike = {
     log: (scope: string, message: string, extra?: Record<string, unknown>) => void;
 };
-type LoggerFn = (...args: unknown[]) => void;
 type WsSocketLike = {
     on: (eventName: string, handler: (...args: any[]) => void | Promise<void>) => void;
     send?: (payload: string, ...args: any[]) => void;
@@ -27,17 +26,16 @@ export declare function parseSubscriptionParameter(urlValue: string | null | und
 /** Whether a subscribed socket should receive this serialized message. */
 export declare function isSubscribedMessage(subscribedTypes: ReadonlySet<string> | null | undefined, payload: string): boolean;
 export declare function isPrivateOrLoopbackRemoteAddress(remoteAddress: string | null | undefined): boolean;
-export declare function createWsServer({ wsPort, remoteAccessEnable, remoteAircraftControlEnable, wsAuthToken, aircraftControlToken, devicePairing, Debug, tlog, onClientConnected, onClientMessage, onFatalError, }: {
+export declare function createWsServer({ wsPort, remoteAccessEnable, remoteAircraftControlEnable, wsAuthToken, aircraftControlToken, devicePairing, Debug, onClientConnected, onClientMessage, onFatalError, }: {
     wsPort: number;
     remoteAccessEnable?: boolean;
     remoteAircraftControlEnable?: boolean;
     wsAuthToken?: string;
     aircraftControlToken?: string;
     devicePairing?: {
-        hasApprovedSession: (sessionId: unknown, remoteAddress: string | null | undefined) => boolean;
+        remainingSessionMs: (sessionId: unknown, remoteAddress: string | null | undefined) => number;
     } | null;
     Debug: DebugLike;
-    tlog: LoggerFn;
     onClientConnected: ClientConnectedHandler;
     onClientMessage: ClientMessageHandler;
     onFatalError?: (error: Error) => void;

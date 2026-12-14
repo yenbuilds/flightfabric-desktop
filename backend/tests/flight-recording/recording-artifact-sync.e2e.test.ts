@@ -54,8 +54,6 @@ function readCsvRows(filePath: string): AnyRecord[] {
   const headers = parseCsvLine(lines[0]);
   const compactRepeatColumns = new Set([
     'schema_version',
-    'user_id',
-    'session_id',
     'recording_session_id',
     'flight_id',
     'flight_start_iso',
@@ -331,10 +329,8 @@ test('CSV and both JSONLs remain one clocked, parseable artifact bundle end to e
     let previousElapsedMs = Number.NEGATIVE_INFINITY;
     csvRows.forEach((row, index) => {
       assert.equal(row.flight_id, flightId);
-      if (row.record_type !== 'RECORDING_MANIFEST') {
-        assert.equal(row.session_id, applicationSessionId,
-          'the pre-existing backend-run session contract must remain intact');
-      }
+      assert.equal('session_id' in row, false,
+        'the retired backend-run session column must not return from a frame that still carries one');
       assert.equal(row.recording_session_id, recordingSessionId,
         'the additive recording-session column must carry the bundle UUID');
       assert.equal(row.flight_start_iso, recordingStartIso);

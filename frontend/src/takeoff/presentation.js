@@ -372,8 +372,8 @@ export function buildTakeoffDebriefConfidence(msg) {
   if (msg?.runwayUse?.verified === false) lower(2, 'Runway geometry unverified or conflicting');
   if (msg?.lateral && msg.lateral.verified !== true) lower(1, 'Runway alignment unverified');
   if (msg?.roll?.startSource === 'runway_aligned') lower(1, 'Rolling start; roll measured from runway alignment');
-  if (msg?.screenHeight?.reached !== true) lower(1, 'Climb-out incomplete: screen height not observed');
-  if (msg?.finalizeReason === 'telemetry_gap') lower(2, 'Telemetry gap during climb-out');
+  if (msg?.screenHeight?.reached !== true) lower(1, 'Climb not fully recorded: screen height not seen');
+  if (msg?.finalizeReason === 'telemetry_gap') lower(2, 'Telemetry gap during the climb');
   if (Array.isArray(msg?.flags) && msg.flags.some((flag) => flag?.code === 'ground_contact_uncertain')) lower(1, 'Brief ground contact not confirmed');
   if (String(msg?.finalizeReason || '').startsWith('timeout')) lower(1, 'Capture ended after a timeout');
 
@@ -453,7 +453,7 @@ export function buildTakeoffPresentation(msg, { previousNonce = 0, capturedAtMs 
     hopTone: hopCount === 0 && !contactUncertain ? 'text-gray-100' : 'text-amber-400',
     hopDetailText: hopCount === 0
       ? (contactUncertain ? 'Brief ground contact not confirmed'
-        : incompleteCapture ? 'No confirmed contacts; climb-out capture incomplete' : 'No confirmed ground contacts during capture')
+        : incompleteCapture ? 'No confirmed contacts; climb not fully recorded' : 'No confirmed ground contacts during capture')
       : hopCount === 1
         ? 'Settled back once'
         : `Settled back ${hopCount} times`,
@@ -489,7 +489,7 @@ export function buildTakeoffPreview(card, { available = false, pending = false, 
       status: pending
         ? (settled
           ? 'Settled back onto the runway. Waiting for the next liftoff…'
-          : 'Liftoff detected. Measuring the climb-out…')
+          : 'Liftoff detected. Measuring the climb…')
         : 'Waiting for liftoff in this session.',
       grade: '--',
       gradeColor: DEFAULT_GRADE_COLOR,

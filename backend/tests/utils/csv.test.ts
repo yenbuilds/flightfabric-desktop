@@ -2,7 +2,7 @@
 
 'use strict';
 
-const { splitCsvLines, parseCsvLine } = require('../../utils/csv');
+const { splitCsvLines, parseCsvLine, iterateCsvLines } = require('../../utils/csv');
 
 let passed = 0;
 let failed = 0;
@@ -72,6 +72,15 @@ test('splitCsvLines handles basic rows and empty input', () => {
   assertDeepEqual(splitCsvLines('a,b\n\nc,d'), ['a,b', 'c,d'], 'default empty-line filtering');
   assertDeepEqual(splitCsvLines('a,b\n   \nc,d', { trimAndDropEmpty: true }), ['a,b', 'c,d'], 'drop whitespace-only lines');
   assertDeepEqual(splitCsvLines(''), [], 'empty content');
+});
+
+test('verified recording bytes decode one UTF-8 logical row at a time', () => {
+  const buffer = Buffer.from('record_type,aircraft\r\n   \r\nLANDING,"Montréal\n""Arrivée"""\rTAKEOFF,École');
+  const rows = iterateCsvLines(buffer, { trimAndDropEmpty: true });
+  assertDeepEqual(rows.next().value, 'record_type,aircraft', 'header');
+  assertDeepEqual(parseCsvLine(rows.next().value), ['LANDING', 'Montréal\n"Arrivée"'], 'quoted UTF-8 field');
+  assertDeepEqual(rows.next().value, 'TAKEOFF,École', 'unterminated final row');
+  assert(rows.next().done, 'iterator completed');
 });
 
 test('splitCsvLines handles CRLF row endings outside quoted fields', () => {

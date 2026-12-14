@@ -1,6 +1,6 @@
 import { presetObservation, presetSourceUnavailableReason } from './preset-observation.js';
 import { freshAircraftValue } from './fresh-aircraft-value.js';
-import { presetGroups, presetNumberValue, brightnessLabel } from './preset-presentation.js';
+import { presetGroups, presetNumberValue, brightnessLabel, brightnessPosition, switchPosition } from './preset-presentation.js';
 
 // Coherent uses the app's catalogue and presentation rules without loading Vue
 // or its per-tick stores. Keep controls mounted across telemetry updates.
@@ -13,6 +13,9 @@ export function createPresetPanel({ document, send, setTimeout, clearTimeout, no
   let context = '', catalogue = {}, snapshot = null, connection = {}, rows = [], pending = null;
   let tick = null, sequence = 0, signature = '', enabled = false;
   const drafts = Object.create(null), feedback = Object.create(null);
+  // A brightness slider follows the live reading until the pilot moves it. A
+  // sent value stays shown while it applies and briefly after, until the reading catches up.
+  const edited = Object.create(null), settle = Object.create(null);
   function node(tag, className, text) {
     const result = document.createElement(tag);
     result.className = className || '';
@@ -27,13 +30,35 @@ export function createPresetPanel({ document, send, setTimeout, clearTimeout, no
   function reset() {
     snapshot = null; pending = null;
     element.open = false;
-    Object.keys(drafts).forEach(key => delete drafts[key]);
-    Object.keys(feedback).forEach(key => delete feedback[key]);
+    [drafts, feedback, edited, settle].forEach(map => Object.keys(map).forEach(key => delete map[key]));
   }
   function loseConnection() {
     snapshot = null;
-    if (pending) feedback[pending.id] = { text: 'Connection lost. Outcome unknown; check the cockpit before applying again.', tone: 'warn' };
+    if (pending) {
+      feedback[pending.id] = { text: 'Connection lost. Outcome unknown; check the cockpit before applying again.', tone: 'warn' };
+      delete settle[pending.id];
+    }
     pending = null;
+  }
+  // Applying a preset ends unapplied edits of every preset sharing its dimmers.
+  function release(command) {
+    const fields = command.brightnessFields || [];
+    rows.forEach(({ command: other }) => {
+      if (other.id !== command.id && !(other.brightnessFields || []).some(field => fields.includes(field))) return;
+      delete edited[other.id]; delete settle[other.id];
+    });
+  }
+  function followReading(command, range, input) {
+    if (edited[command.id]) return;
+    const live = brightnessPosition(brightnessValues(command));
+    let held = settle[command.id];
+    // The hold ends once a finished preset reads back, or after its grace period.
+    if (held && !(pending && pending.id === command.id) && (live === held.value || held.until <= now())) {
+      delete settle[command.id]; held = null;
+    }
+    const next = held && live !== held.value ? held.value : live;
+    if (next === null || String(next) === String(drafts[command.id])) return;
+    drafts[command.id] = String(next); range.value = drafts[command.id]; input.value = drafts[command.id];
   }
   function statusReason(command) {
     if (!connection.connected) return 'Waiting for FlightFabric.';
@@ -63,10 +88,11 @@ export function createPresetPanel({ document, send, setTimeout, clearTimeout, no
   function apply(command) {
     if (!enabled || statusReason(command)) return false;
     const requestId = 'toolbar-preset-' + now() + '-' + (++sequence);
+    const input = command.input.kind === 'number' ? { value: presetNumberValue(command, drafts[command.id]) } : {};
+    if (command.brightnessFields) { release(command); settle[command.id] = { value: input.value, until: 0 }; }
     pending = { id: command.id, requestId, context, at: now() };
     delete feedback[command.id];
     refresh();
-    const input = command.input.kind === 'number' ? { value: presetNumberValue(command, drafts[command.id]) } : {};
     if (!send({ type: 'executeAircraftCommand', commandId: command.id, input,
       profileKey: catalogue.profileKey, profileRevision: catalogue.profileRevision, requestId })) {
       loseConnection(); refresh(); return false;
@@ -97,14 +123,18 @@ export function createPresetPanel({ document, send, setTimeout, clearTimeout, no
         range.min = command.input.min; range.max = command.input.max; range.step = command.input.step;
         range.value = drafts[command.id] || '0';
         range.setAttribute('aria-label', lightingLabel(command) + ' target percentage');
-        range.addEventListener('input', () => { drafts[command.id] = range.value; input.value = range.value; refresh(); });
+        range.addEventListener('input', () => { drafts[command.id] = range.value; input.value = range.value; edited[command.id] = true; refresh(); });
         item.appendChild(range);
       }
       input = node('input', 'preset-value'); input.type = 'number'; input.inputMode = 'decimal';
       input.min = command.input.min; input.max = command.input.max; input.step = command.input.step;
       input.value = drafts[command.id] || ''; input.placeholder = command.id === 'flightGuidance.course.setBoth' ? '270' : command.id === 'radios.nav.setBothActive' ? '110.30' : String(command.input.min);
       input.setAttribute('aria-label', (brightness ? lightingLabel(command) : command.label) + ' value');
-      input.addEventListener('input', () => { drafts[command.id] = input.value; if (range) range.value = input.value; refresh(); });
+      input.addEventListener('input', () => {
+        drafts[command.id] = input.value;
+        if (range) { range.value = input.value; edited[command.id] = true; }
+        refresh();
+      });
       actions.appendChild(input);
       const units = { degrees: 'deg', megahertz: 'MHz', percent: '%', feet: 'ft', knots: 'kt' };
       if (units[command.input.units]) actions.appendChild(node('span', 'muted', units[command.input.units]));
@@ -153,9 +183,11 @@ export function createPresetPanel({ document, send, setTimeout, clearTimeout, no
   }
   function refresh() {
     if (pending && now() - pending.at > 120000) {
-      feedback[pending.id] = { text: 'No result received. Check the cockpit before applying again.', tone: 'warn' }; pending = null;
+      feedback[pending.id] = { text: 'No result received. Check the cockpit before applying again.', tone: 'warn' };
+      delete settle[pending.id]; pending = null;
     }
     rows.forEach(({ command, button, input, range, target, reason, result, observed }) => {
+      if (range) followReading(command, range, input);
       const why = statusReason(command), busy = pending && pending.id === command.id;
       button.disabled = !enabled || Boolean(why);
       button.textContent = busy ? (command.id === 'configuration.apu.start' ? 'Requesting...' : 'Applying...')
@@ -170,7 +202,10 @@ export function createPresetPanel({ document, send, setTimeout, clearTimeout, no
       let observation = '';
       if (range) {
         const values = brightnessValues(command);
-        observation = 'Observed: ' + (!values ? 'Unavailable' : values.every(value => value === values[0]) ? values[0] + '%' : 'Mixed');
+        observation = 'Observed: ' + (!values ? 'Unavailable' : values.every(value => value === values[0]) ? values[0] + '%' : 'Mixed')
+          // Switches the preset also sets, such as the dome light, read back beside the dimmers.
+          + (command.switchFields || []).map(field => ' · ' + field.label + ' '
+            + switchPosition(snapshot ? freshAircraftValue(snapshot, field.fieldId, now()) : null)).join('');
       } else if (command.id === 'configuration.apu.start') {
         const value = presetObservation(command, snapshot, now()); observation = value ? value.label : 'APU status unknown';
       }
@@ -208,7 +243,9 @@ export function createPresetPanel({ document, send, setTimeout, clearTimeout, no
       const text = message.ok ? message.code === 'sent_unconfirmed' ? 'Request sent. Check the cockpit; the setting is not confirmed.' : 'Preset applied.'
         : partial ? 'Preset stopped after some changes' + (message.failedStepLabel ? ' at ' + message.failedStepLabel : '') + '. Check the cockpit before trying again.'
           : 'Preset could not be applied' + (message.failedStepLabel ? ' at ' + message.failedStepLabel : '') + '. Check aircraft readiness and try again.';
-      feedback[pending.id] = { text, tone: message.ok && message.code !== 'sent_unconfirmed' ? 'good' : 'warn' }; pending = null;
+      feedback[pending.id] = { text, tone: message.ok && message.code !== 'sent_unconfirmed' ? 'good' : 'warn' };
+      if (settle[pending.id]) settle[pending.id] = { value: settle[pending.id].value, until: now() + 2000 };
+      pending = null;
       if (enabled) refresh();
     }
   }

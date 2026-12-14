@@ -7,12 +7,12 @@
 
 const config = require('../core/config') as ConfigModule;
 const { gradeLandingForProfile, buildLandingRateScoringContext } = require('./landing') as LandingModule;
-const { makeFlapsObj } = require('../aircraft/flaps') as FlapsModule;
+const { makeFlapsObj } = require('../aircraft/state/flaps') as FlapsModule;
 const { computeCrosswind } = require('../utils/aviation-frames') as HelpersModule;
+import { inferSurfaceCondition } from '../utils/weather-telemetry';
 const Debug = require('../core/debug') as DebugModule;
 const { msToFpm, metersToFeet } = require('../utils/units') as UnitsModule;
 const timeSource = require('../core/time-source') as TimeSourceModule;
-const { getUserId, getSessionId } = require('../utils/user-identity') as UserIdentityModule;
 const eventBus = require('../core/event-bus') as EventBusModule;
 const { getEffectivePhaseThresholds } = require('../lifecycle/phase') as {
   getEffectivePhaseThresholds: () => {
@@ -87,9 +87,6 @@ type ConfigModule = {
     touchdownMinVsFpm?: number;
     touchdownMinAirborneRaFt?: number;
   };
-  telemetry: {
-    schemaVersion: number;
-  };
 };
 type LandingModule = {
   buildLandingRateScoringContext: (profileId: unknown) => AnyRecord;
@@ -110,10 +107,6 @@ type UnitsModule = {
 };
 type TimeSourceModule = {
   now: () => number;
-};
-type UserIdentityModule = {
-  getUserId: () => string | null;
-  getSessionId: () => string | null;
 };
 type EventBusModule = {
   emit: (eventName: string, payload: AnyRecord) => void;
@@ -293,13 +286,15 @@ function resolveMsfsTouchdownSnapshot(input: {
 
 import { RunwayExcursionFilter } from './runway-geometry-confidence';
 /**
- * Build a canonical landing event payload for event bus emission.
+ * Build the landing:final event payload.
  * 
- * This is the SINGLE SOURCE OF TRUTH for landing event field mapping.
- * Downstream consumers (CSV + analytics/event subscribers) consume this payload.
+ * Every field is written to the LANDING row of the recording
+ * (landing-csv-contract.ts lists them); approach scoring and the flight
+ * summary in simbridge-core read some of them as well.
+ * tests/scripts/test-landing-runner.js fails on a field outside that list.
  * 
  * @param {Object} input - Landing payload input
- * @returns {Object} Canonical landing event payload (snake_case field names)
+ * @returns {Object} Landing event payload (snake_case field names)
  */
 const { buildAssistCsvFields, cloneAssistSnapshot } = require('../utils/assist-snapshot') as {
   buildAssistCsvFields: (assists: AnyRecord | null) => AnyRecord;
@@ -314,14 +309,8 @@ function buildLandingPayload(input: AnyRecord): AnyRecord {
     touchdownDistanceData = {},
     runwayData = null,
     runwayReferenceData = runwayData,
-    nowEpochMs,
-    nowIso,
-    timeCtx = {},
     phase,
     excursionDetected,
-    userId,
-    sessionId,
-    schemaVersion = 3,
   } = input;
 
   const ts = touchdownSummary || {};
@@ -341,29 +330,14 @@ function buildLandingPayload(input: AnyRecord): AnyRecord {
     );
   const assists = cloneAssistSnapshot(ts.assists ?? input.assists);
 
-  // Calculate flight elapsed time
-  const flightElapsedMs = (timeCtx.flightStartEpochMs && nowEpochMs)
-    ? Math.max(0, nowEpochMs - timeCtx.flightStartEpochMs)
-    : null;
-
   return {
-    // Identity (schema v2)
-    schema_version: schemaVersion,
-    user_id: userId ?? null,
-    session_id: sessionId ?? null,
-
-    // Timestamps
-    timestamp_utc: nowIso ?? null,
-    timestamp_ms: nowEpochMs ?? null,
-    flight_start: timeCtx.flightStartIso ?? null,
-    flight_elapsed_ms: flightElapsedMs,
+    // No schema version or clock here: the recording stamps its own on the row.
 
     // Aircraft & location
     aircraft: ts.aircraft || ctx.aircraftName || 'Unknown Aircraft',
     sim_version: ctx.simVersion ?? null,
     aircraft_profile_id: ts.aircraft_profile_id ?? ctx.aircraftProfileId ?? null,
     data_source: ctx.dataSource ?? null,
-    assists,
     ...buildAssistCsvFields(assists),
     icao: tdd.runway_icao || rwy.icao || rwyReference.icao || ctx.icao || null,
     runway: tdd.runway_id || rwy.runway || rwy.runwayId || ctx.runway || null,
@@ -382,20 +356,15 @@ function buildLandingPayload(input: AnyRecord): AnyRecord {
     lon_deg: ts.lon_deg ?? null,
     hdg_true_deg: ts.hdg_true_deg ?? null,
     hdg_mag_deg: ts.hdg_mag_deg ?? null,
-    magvar_deg: ts.magvar_deg ?? null,
     alt_msl_ft: ts.alt_msl_ft ?? null,
     alt_indicated_ft: ts.alt_indicated_ft ?? ts.alt_msl_ft ?? null,
     alt_calibrated_ft: ts.alt_calibrated_ft ?? null,
     alt_plane_ft: ts.alt_plane_ft ?? null,
-    ra_ft: ts.ra_ft ?? null,
     aircraft_agl_ft: ts.aircraft_agl_ft ?? null,
     aircraft_above_obstacles_ft: ts.aircraft_above_obstacles_ft ?? null,
     plane_agl_ft: ts.plane_agl_ft ?? null,
     plane_agl_minus_cg_ft: ts.plane_agl_minus_cg_ft ?? null,
     pressure_alt_ft: ts.pressure_alt_ft ?? null,
-    kohlsman_setting_mb: ts.kohlsman_setting_mb ?? null,
-    kohlsman_tuned_mb: ts.kohlsman_tuned_mb ?? null,
-    kohlsman_std: ts.kohlsman_std ?? null,
 
     // Weather at touchdown
     wind_speed_kts: ts.wind_speed_kts ?? null,
@@ -406,32 +375,19 @@ function buildLandingPayload(input: AnyRecord): AnyRecord {
     pitch_deg: ts.pitch_deg ?? null,
     bank_deg: ts.bank_deg ?? null,
     touchdown_capture_source: ts.touchdown_capture_source ?? null,
-    td_sim_source: ts.td_sim_source ?? null,
-    td_sim_trusted: ts.td_sim_trusted ?? null,
-    td_sim_fresh: ts.td_sim_fresh ?? null,
     td_sim_reject_reason: ts.td_sim_reject_reason ?? null,
-    td_sim_position_delta_ft: ts.td_sim_position_delta_ft ?? null,
-    td_sim_lat_deg: ts.td_sim_lat_deg ?? null,
-    td_sim_lon_deg: ts.td_sim_lon_deg ?? null,
-    td_sim_hdg_true_deg: ts.td_sim_hdg_true_deg ?? null,
-    td_sim_hdg_mag_deg: ts.td_sim_hdg_mag_deg ?? null,
-    td_sim_pitch_deg: ts.td_sim_pitch_deg ?? null,
-    td_sim_bank_deg: ts.td_sim_bank_deg ?? null,
-    td_sim_normal_velocity_fps: ts.td_sim_normal_velocity_fps ?? null,
-    td_sim_normal_velocity_fpm: ts.td_sim_normal_velocity_fpm ?? null,
     td_sim_landing_vs_fpm: ts.td_sim_landing_vs_fpm ?? null,
 
     // Configuration at touchdown
     flaps_notch: ts.flaps_notch ?? null,
     spoiler_state: ts.spoiler_state ?? null,
 
-    // Phase & stability
+    // Phase at touchdown
     phase: phase ?? null,
-    stability: ts.stability ?? null,
-    stability_score: null, // Not captured at touchdown time
 
-    // The current-approach scorer in simbridge-core enriches these fields
-    // before recording landing:final. Preserve the provisional payload shape.
+    // The current-approach scorer in simbridge-core fills these before the
+    // LANDING row is written. Every per-metric percentage travels in the
+    // packed breakdown.
     ultimate_stability_score: null,
     ultimate_stability_verdict: null,
     ultimate_stability_samples: null,
@@ -439,39 +395,14 @@ function buildLandingPayload(input: AnyRecord): AnyRecord {
     ultimate_stability_gate_failures: null,
     ultimate_stability_breakdown: '',
     ultimate_stability_context: null,
-    ultimate_stability_gear_ok_pct: null,
-    ultimate_stability_flaps_ok_pct: null,
-    ultimate_stability_spoilers_ok_pct: null,
-    ultimate_stability_config_ok_pct: null,
-    ultimate_stability_speed_ok_pct: null,
-    ultimate_stability_speed_trend_ok_pct: null,
-    ultimate_stability_vs_ok_pct: null,
-    ultimate_stability_glidepath_ok_pct: null,
-    ultimate_stability_glidepath_below_ok_pct: null,
-    ultimate_stability_glidepath_above_ok_pct: null,
-    ultimate_stability_thrust_ok_pct: null,
-    ultimate_stability_thrust_not_idle_ok_pct: null,
-    ultimate_stability_thrust_stable_ok_pct: null,
-    ultimate_stability_pitch_ok_pct: null,
-    ultimate_stability_bank_ok_pct: null,
-    ultimate_stability_lateral_offset_ok_pct: null,
 
-    // Surface data (snake_case - canonical names)
-    surface_raw: ts.surface_raw ?? null,
+    // Surface at touchdown
     surface_name: ts.surface_name ?? null,
     surface_class: ts.surface_class ?? null,
-    surface_runway_like: ts.surface_runway_like ?? null,
     surface_on_runway: ts.surface_on_runway ?? null,
-    surface_on_ground: ts.surface_on_ground ?? true,
     surface_valid: ts.surface_valid ?? (ts.surface_class != null),
     runway_excursion: !!excursionDetected,
-    runway_occupancy_s: ts.runway_occupancy_s ?? null,
     rollout_analysis: ts.rolloutAnalysis ?? ts.rollout_analysis ?? null,
-    landing_final: true,
-    fdm_surface_condition: ts.fdm_surface_condition ?? null,
-    fdm_precip_state: ts.fdm_precip_state ?? null,
-    fdm_precip_rate_mm: ts.fdm_precip_rate_mm ?? null,
-    fdm_oat_c: ts.fdm_oat_c ?? null,
 
     // Touchdown distance (runway overrun analysis)
     touchdown_distance_ft: tdd.touchdown_distance_ft ?? null,
@@ -533,9 +464,6 @@ function buildLandingPayload(input: AnyRecord): AnyRecord {
     final_touchdown_lon: ts.finalTouchdown?.lon ?? null,
     final_touchdown_vs_fpm: ts.finalTouchdown?.vs_fpm ?? null,
     final_touchdown_gforce: ts.finalTouchdown?.gforce ?? null,
-
-    // Color for UI (not stored in database, but useful for WS broadcast)
-    _ui_color: finalGrade.color ?? null,
   };
 }
 
@@ -606,11 +534,7 @@ function getTouchdownSurfaceSnapshot(surface: AnyRecord | null | undefined): Any
 function getFdmSurfaceSnapshot(frame: AnyRecord): AnyRecord {
   const fdm = frame.fdm || {};
   return {
-    fdm_surface_condition: fdm.surfaceCondition != null ? fdm.surfaceCondition : null,
-    fdm_xplane_runway_friction: fdm.xplaneRunwayFriction != null ? fdm.xplaneRunwayFriction : null,
-    fdm_precip_state: fdm.precipState != null ? fdm.precipState : null,
-    fdm_precip_rate_mm: fdm.precipRateMm != null ? fdm.precipRateMm : null,
-    fdm_oat_c: fdm.oatC != null ? fdm.oatC : null,
+    runwayCondition: frame.runwayCondition ?? inferSurfaceCondition(fdm),
   };
 }
 
@@ -650,19 +574,7 @@ function captureTouchdownSnapshot(input: {
     pitch_deg: useMsfs && td.pitchDeg != null ? td.pitchDeg : attitude.pitch_deg,
     bank_deg: useMsfs && td.bankDeg != null ? td.bankDeg : attitude.bank_deg,
     touchdown_capture_source: useMsfs ? 'msfs_last_touchdown' : 'frame',
-    td_sim_source: td.source ?? null,
-    td_sim_trusted: msfsTouchdown.trusted,
-    td_sim_fresh: msfsTouchdown.fresh,
     td_sim_reject_reason: msfsTouchdown.rejectReason,
-    td_sim_position_delta_ft: msfsTouchdown.positionDeltaFt,
-    td_sim_lat_deg: td.latDeg ?? null,
-    td_sim_lon_deg: td.lonDeg ?? null,
-    td_sim_hdg_true_deg: td.headingTrueDeg ?? null,
-    td_sim_hdg_mag_deg: td.headingMagDeg ?? null,
-    td_sim_pitch_deg: td.pitchDeg ?? null,
-    td_sim_bank_deg: td.bankDeg ?? null,
-    td_sim_normal_velocity_fps: td.normalVelocityFps ?? null,
-    td_sim_normal_velocity_fpm: td.normalVelocityFpm ?? null,
     td_sim_landing_vs_fpm: td.landingVsFpm ?? null,
     alt_indicated_ft: altitudeFdm.altIndicatedFt ?? frame.alt_msl ?? null,
     alt_calibrated_ft: altitudeFdm.altCalibratedFt ?? null,
@@ -672,9 +584,6 @@ function captureTouchdownSnapshot(input: {
     plane_agl_ft: altitudeFdm.planeAglFt ?? null,
     plane_agl_minus_cg_ft: altitudeFdm.planeAglMinusCgFt ?? null,
     pressure_alt_ft: altitudeFdm.pressureAltFt ?? null,
-    kohlsman_setting_mb: altitudeFdm.kohlsmanSettingMb ?? null,
-    kohlsman_tuned_mb: altitudeFdm.kohlsmanTunedMb ?? null,
-    kohlsman_std: typeof altitudeFdm.kohlsmanStd === 'boolean' ? altitudeFdm.kohlsmanStd : null,
     wind_speed_kts: typeof frame.windSpeed === 'number' ? frame.windSpeed : null,
     wind_dir_deg: typeof frame.windDir === 'number' ? frame.windDir : null,
     ...getTouchdownConfiguration(frame),
@@ -734,13 +643,7 @@ function buildRunwayTouchdownDistanceData(input: {
       lat: touchdownSummary.lat_deg,
       lon: touchdownSummary.lon_deg,
     },
-    surfaceInputs: {
-      surfaceCondition: touchdownSummary.fdm_surface_condition,
-      xplaneRunwayFriction: touchdownSummary.fdm_xplane_runway_friction,
-      precipState: touchdownSummary.fdm_precip_state,
-      precipRateMm: touchdownSummary.fdm_precip_rate_mm,
-      oatC: touchdownSummary.fdm_oat_c,
-    },
+    runwayCondition: touchdownSummary.runwayCondition,
     bounceScoring,
   });
 
@@ -1003,7 +906,6 @@ function buildFinalLandingBroadcast(input: {
     stability: touchdownSummary.stability,
     breakdown: touchdownSummary.breakdown,
     runwayExcursion: excursionDetected,
-    runwayOccupancyS: touchdownSummary.runway_occupancy_s ?? null,
     rolloutAnalysis: touchdownSummary.rolloutAnalysis ?? null,
     shortLanding: shortLandingDetected,
     final: true,
@@ -1650,16 +1552,11 @@ function createLandingRunner(): LandingRunner {
         grade,
         landing_rate_context: landingRateContext,
         gforce,
-        runway_occupancy_s: null,
         stability: stableStr,
         breakdown,
         // Capture frame data at touchdown for final event payload and CSV recording
         ...touchdownSnapshot,
-        // Surface contamination inputs captured at touchdown (used downstream by
-        // landing-distance scoring to derive a wet/dry/ice/snow band adjustment).
-        // SimConnect's surfaceCondition SimVar is currently never populated; the
-        // inference relies on precipitation + OAT, with a fail-safe to 'wet'
-        // when nothing is known. See landing-distance.inferSurfaceCondition.
+        // Keep the runway condition observed at first contact for the debrief.
         ...getFdmSurfaceSnapshot(frame),
         // Aircraft identity retained for landing-event diagnostics.
         aircraft: landingAttemptAircraft,
@@ -1743,7 +1640,6 @@ function createLandingRunner(): LandingRunner {
       // Keep monitoring; it must not freeze the landing before a later event.
       if (wow && onRunwayNow === true && !excursionDetected && runwayVacateEpochMs !== null) {
         runwayVacateEpochMs = null;
-        touchdownSummary.runway_occupancy_s = null;
       }
       if (
         lastRunwayLike === true
@@ -1752,13 +1648,10 @@ function createLandingRunner(): LandingRunner {
         && !excursionDetected
         && runwayVacateEpochMs === null
       ) {
+        // Leaving the runway ends the rollout: the landing is finalized below.
         runwayVacateEpochMs = now;
-        touchdownSummary.runway_occupancy_s = touchdownEpochMs === null
-          ? null
-          : Math.max(0, (runwayVacateEpochMs - touchdownEpochMs) / 1000);
         Debug.log('landing', 'Runway vacated during rollout', {
           gs_kts: gsKtsNow,
-          runway_occupancy_s: touchdownSummary.runway_occupancy_s,
           onRunway: surface?.onRunway,
           runwayLike: surface?.runwayLike,
           surfaceClass: surface?.class,
@@ -1849,7 +1742,8 @@ function createLandingRunner(): LandingRunner {
 
         // =================================================================
         // FINAL TOUCHDOWN: Emit via event bus
-        // Subscribers (CSV?) receive the same canonical payload.
+        // simbridge-core scores the approach, writes the LANDING row and
+        // publishes the flight summary from this payload.
         // =================================================================
 
         const finalPayload = buildLandingPayload({
@@ -1859,15 +1753,9 @@ function createLandingRunner(): LandingRunner {
           touchdownDistanceData,
           runwayData,
           runwayReferenceData,
-          nowEpochMs: now,
-          nowIso: new Date(now).toISOString(),
-          timeCtx,
           // Use phase captured AT TOUCHDOWN TIME, not current frame phase (which has transitioned to TAXI/PARKED)
           phase: touchdownSummary.phaseAtTouchdown || phase,
           excursionDetected,
-          userId: getUserId(),
-          sessionId: getSessionId(),
-          schemaVersion: config.telemetry.schemaVersion,
         });
         eventBus.emit('landing:final', finalPayload);
         console.log(`[landing-runner] Emitted landing:final — vs=${finalPayload.vs_fpm} fpm, grade=${finalPayload.grade}, icao=${finalPayload.icao}, runway=${finalPayload.runway}, tdz_ft=${finalPayload.touchdown_distance_ft}, tdz_grade=${finalPayload.touchdown_distance_grade}, excursion=${finalPayload.runway_excursion}, geometry=${finalPayload.runway_geometry_source || 'none'}`);

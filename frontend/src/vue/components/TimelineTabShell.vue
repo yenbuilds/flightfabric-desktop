@@ -8,8 +8,8 @@ import {
   subscribeWsMessage,
 } from '../../app/runtime-signals.js';
 import { initTimelinePage } from '../../timeline/bootstrap.js';
+import { formatSimulatorDateTime } from '../../timeline/events.js';
 import { formatRecordedDateTime } from '../../timeline/recording-time.js';
-import AircraftArtwork from './AircraftArtwork.vue';
 import LogbookPanel from './LogbookPanel.vue';
 import TimelineAnalysisRescoreModal from './TimelineAnalysisRescoreModal.vue';
 import TimelineDetailPanel from './TimelineDetailPanel.vue';
@@ -68,18 +68,14 @@ const timelineViewerAircraft = computed(() => {
   const label = String(timeline.loadedTimelineAircraftLabel || '').trim();
   return /^(?:unknown|n\/?a|--?)$/i.test(label) ? '' : label;
 });
-function formatFlightDateTime(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(value || '').trim());
-  return match ? `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}` : '';
-}
 const timelineViewerRecordingStartTime = computed(() => (
   timeline.timelineLoading ? '' : formatRecordedDateTime(timeline.loadedTimelineRecordingStartTime)
 ));
 const timelineViewerLocalDateTime = computed(() => (
-  timeline.timelineLoading ? '' : formatFlightDateTime(timeline.loadedTimelineSimDateTimeLocal)
+  timeline.timelineLoading ? '' : formatSimulatorDateTime(timeline.loadedTimelineSimDateTimeLocal, { hasYear: timeline.loadedTimelineSimDateHasYear })
 ));
 const timelineViewerUtcDateTime = computed(() => (
-  timeline.timelineLoading ? '' : formatFlightDateTime(timeline.loadedTimelineSimDateTimeUtc)
+  timeline.timelineLoading ? '' : formatSimulatorDateTime(timeline.loadedTimelineSimDateTimeUtc, { hasYear: timeline.loadedTimelineSimDateHasYear })
 ));
 const timelineViewerDocumentLockActive = computed(() => (
   tabs.activeTabId === 'timeline' && isReviewModal.value
@@ -109,7 +105,7 @@ function closeTimelineMobileViewer() {
 function handleTimelineViewerKeydown(event) {
   if (event.defaultPrevented || tabs.activeTabId !== 'timeline') return;
   if (landing.landingModalOpen || landing.stabilityMetricModal.open) return;
-  if (timeline.analysisRescoreModalOpen) return;
+  if (timeline.analysisRescoreModalOpen || timeline.flightDetailsModalOpen) return;
   if (isReviewModal.value) containDialogFocus(event, viewer.value);
   if (event?.key !== 'Escape') return;
   if (timeline.detailVisible) {
@@ -142,8 +138,13 @@ watch(
     viewerReturnFocus = document.activeElement;
     await nextTick();
     if (!timelineViewerDocumentLockActive.value) return;
-    const initialFocus = timeline.detailVisible ? document.getElementById('timeline-detail-close') : viewerClose.value;
-    initialFocus?.focus?.({ preventScroll: true });
+    // A dialog already open above the review, such as Scored landings, keeps
+    // focus. The review's own Tab containment applies once that dialog closes.
+    const focusedDialog = document.activeElement?.closest?.('[role="dialog"][aria-modal="true"]');
+    if (!focusedDialog || focusedDialog === viewer.value) {
+      const initialFocus = timeline.detailVisible ? document.getElementById('timeline-detail-close') : viewerClose.value;
+      initialFocus?.focus?.({ preventScroll: true });
+    }
     notifyTimelineViewerResize();
   },
 );
@@ -213,12 +214,6 @@ onUnmounted(() => {
         class="timeline-mobile-viewer-header"
       >
         <div class="flex min-w-0 items-center gap-2.5">
-          <AircraftArtwork
-            v-if="!timeline.timelineLoading && timeline.loadedTimelineFlightLabel"
-            class="timeline-mobile-aircraft-thumb"
-            :profile-id="timeline.loadedTimelineAircraftProfileId"
-            :aircraft-name="timelineViewerAircraft"
-          />
           <div class="min-w-0">
             <div class="logbook-flight-identity">
               <div id="timeline-mobile-viewer-title" class="min-w-0 text-base font-semibold text-fg">{{ hasReview ? timelineViewerTitle : 'Select a flight' }}</div>
@@ -311,9 +306,9 @@ onUnmounted(() => {
               </span>
               <span
                 v-if="timelineViewerRecordingStartTime"
-                title="Real-world recording start in this device's local timezone"
+                title="Real-world time recording started, in this device's time zone"
               >
-                <span class="text-muted-fg">Recording start (real-world local)</span>
+                <span class="text-muted-fg">PC start</span>
                 <time
                   id="timeline-mobile-viewer-recording-time"
                   class="block mt-1 text-fg"

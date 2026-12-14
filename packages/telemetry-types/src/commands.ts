@@ -32,14 +32,3 @@ export interface TaxiGuidanceCommand extends BaseCommand {
   scene?: boolean;
   pushback?: boolean;
 }
-
-export interface AutotaxiCommand extends BaseCommand {
-  type: 'autotaxi';
-  operation: 'start' | 'preview' | 'status' | 'stop' | 'release';
-  requestId?: string;
-  /** Required for start; a currently loaded bundled PMDG 737 profile. */
-  profileKey?: string;
-  profileRevision?: number;
-  icao?: string;
-  runway?: string;
-}

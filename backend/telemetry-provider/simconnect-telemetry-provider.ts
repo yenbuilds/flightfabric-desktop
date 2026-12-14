@@ -1,12 +1,11 @@
 import { encodeSquawkBco16 } from '../utils/transponder-code.js';
 import { StallWarningFilter } from './stall-warning-filter';
-import { resolveMinimumsExecution } from '../aircraft/minimums-execution.js';
-import { getAircraftReadbackFailureHint, resolveProfileKeyEventPolicy } from '../aircraft/aircraft-control-policy.js';
+import { resolveMinimumsExecution } from '../aircraft/recipes/guarded-display-entry.js';
+import { getAircraftReadbackFailureHint, resolveProfileKeyEventPolicy } from '../aircraft/control/integration-behavior.js';
 import { createProviderCdu } from './cdu/provider.js';
-import { createAutotaxi } from './aircraft-autotaxi.js';
+import { createTaxiGuidance } from './aircraft-taxi-ground.js';
 import { createAircraftPushback } from './aircraft-pushback.js';
 import { computeMenuState } from './simconnect-menu-state.js';
-const { LIVE_AUTOTAXI_ENABLED } = require('../../shared/app-settings-shared.js') as { LIVE_AUTOTAXI_ENABLED: boolean };
 // telemetry-provider/simconnect-telemetry-provider.js
 // SimConnect-only telemetry provider (generic, vendor-agnostic)
 //
@@ -46,7 +45,7 @@ const { LIVE_AUTOTAXI_ENABLED } = require('../../shared/app-settings-shared.js')
 // ═══════════════════════════════════════════════════════════════════════════
 const Debug = require('../core/debug');
 const eventBus = require('../core/event-bus');
-const profileLoader = require('../aircraft/aircraft-profile-loader');
+const profileLoader = require('../aircraft/profiles/aircraft-profile-loader');
 const {
   defaultAircraftIntegrationRegistry,
   normalizeAircraftIntegrationActionInput,
@@ -57,7 +56,7 @@ const {
     value: unknown,
   ) => Readonly<{ ok: true; value?: number } | { ok: false; error: string }>;
 };
-const { decodeAircraftSpecificValue } = require('../aircraft/aircraft-specific-state.js') as {
+const { decodeAircraftSpecificValue } = require('../aircraft/state/aircraft-specific-state.js') as {
   decodeAircraftSpecificValue: (
     rawValue: unknown,
     decoder: AnyRecord | null | undefined,
@@ -96,12 +95,13 @@ const sdkRegistry = require('./sdk-registry.js') as {
     };
   } | null;
 };
-const { makeSpoilersObj } = require('../aircraft/spoilers');
+const { makeSpoilersObj } = require('../aircraft/state/spoilers');
 const { decodeLights } = require('../telemetry-provider/simulator-state');
+import { inferSurfaceCondition } from '../utils/weather-telemetry';
 const { encodeFrequencyBcd16Mhz } = require('../utils/radio-frequency');
 const { NAV_RADIO_FIELDS, captureNavRadios } = require('./nav-radio-state');
 const { COM_RADIO_DEFINITIONS, COM_RADIO_FIELDS, captureComRadio, executeComRadioTransaction } = require('./com-radio-control');
-const { resolveBarometerExecution } = require('../aircraft/barometer-execution');
+const { resolveBarometerExecution } = require('../aircraft/recipes/barometer-execution');
 const {
   captureLightMaskSample,
   captureGenericLightReadback,
@@ -127,7 +127,7 @@ const {
 } = require('./simconnect-frame-builder.js') as {
   buildSimConnectAssists: (data: AnyRecord, boolOrNull: (value: unknown) => boolean | null) => AnyRecord;
   buildSimConnectFdmData: (data: AnyRecord, boolOrNull: (value: unknown) => boolean | null) => AnyRecord;
-  buildSimConnectSimTime: (data: AnyRecord, secToHms: (seconds: unknown) => string | null) => AnyRecord;
+  buildSimConnectSimTime: (data: AnyRecord) => AnyRecord;
   buildSimConnectTouchdownData: (data: AnyRecord) => AnyRecord;
   buildSimConnectWarnings: (data: AnyRecord, boolOrNull: (value: unknown) => boolean | null) => AnyRecord;
 };
@@ -305,10 +305,6 @@ const SIMCONNECT_VARS: SimConnectVarDefinition[] = [
   { name: 'spoilers', simvar: 'SPOILERS HANDLE POSITION', unit: 'percent' },
   // SDK: "SPOILERS ARMED - True if spoilers are armed. Bool."
   { name: 'spoilersArmed', simvar: 'SPOILERS ARMED', unit: 'bool' },
-  // Actual spoiler panel positions (includes roll spoiler deflection during turns)
-  // Used to filter out roll spoiler activity: if L/R differ significantly, it's roll not speedbrake
-  { name: 'spoilersLeft', simvar: 'SPOILERS LEFT POSITION', unit: 'percent' },
-  { name: 'spoilersRight', simvar: 'SPOILERS RIGHT POSITION', unit: 'percent' },
   { name: 'gearHandle', simvar: 'GEAR HANDLE POSITION', unit: 'bool' },
   { name: 'gearNose', simvar: 'GEAR CENTER POSITION', unit: 'percent' },
   { name: 'gearLeft', simvar: 'GEAR LEFT POSITION', unit: 'percent' },
@@ -348,28 +344,17 @@ const SIMCONNECT_VARS: SimConnectVarDefinition[] = [
   // Derived from full_flaps_stall_speed in [REFERENCE SPEEDS] of flightmodel.cfg
   // Vref = 1.3 × VS0 determines ICAO approach category (A-E)
   { name: 'designSpeedVs0Kts', simvar: 'DESIGN SPEED VS0', unit: 'knots' },
-  // SDK: "DESIGN SPEED VS1 - Stall speed with flaps fully retracted. Native unit: kias"
-  // Derived from flaps_up_stall_speed in [REFERENCE SPEEDS] of flightmodel.cfg
-  { name: 'designSpeedVs1Kts', simvar: 'DESIGN SPEED VS1', unit: 'knots' },
   
-  // Aerodynamics (essential for FDM)
-  // SDK: "INCIDENCE ALPHA - Angle of attack. Native unit: Radians"
-  // We request degrees for convenience; SimConnect converts automatically
-  { name: 'aoa', simvar: 'INCIDENCE ALPHA', unit: 'degrees' },
-  // SDK: "INCIDENCE BETA - Sideslip angle. Native unit: Radians"
-  { name: 'sideslip', simvar: 'INCIDENCE BETA', unit: 'degrees' },
-  
-  // Body-axis acceleration for braking and energy-management analysis
-  // SDK: "ACCELERATION BODY X - Acceleration relative to aircraft X axis. Unit: Feet per second squared"
-  // SDK: "ACCELERATION BODY Z - Acceleration relative to aircraft Z axis. Unit: Feet per second squared"
-  { name: 'accelLateral', simvar: 'ACCELERATION BODY X', unit: 'feet per second squared' },
-  { name: 'accelLongitudinal', simvar: 'ACCELERATION BODY Z', unit: 'feet per second squared' },
+  // Angle of attack, sideslip, true airspeed, total air temperature, density
+  // altitude, visibility, N2, the clean stall speed, spoiler panel positions
+  // and the sunrise, sunset, day-of-week, day-of-year and time-zone readings
+  // are intentionally not read: nothing in the app used them (retired
+  // 2026-12-13).
   
   // Angular Rates (for PIO detection, stability analysis, turbulence severity)
   // SDK docs say "feet per second" for individual vars but STRUCT BODY ROTATION VELOCITY
   // correctly says "radians per second". Request radians for correct interpretation.
-  // X = pitch rate, Y = roll rate, Z = yaw rate
-  { name: 'rotVelBodyX', simvar: 'ROTATION VELOCITY BODY X', unit: 'radians per second' },
+  // Y = roll rate, Z = yaw rate. X (pitch rate) is not read: nothing used it.
   { name: 'rotVelBodyY', simvar: 'ROTATION VELOCITY BODY Y', unit: 'radians per second' },
   { name: 'rotVelBodyZ', simvar: 'ROTATION VELOCITY BODY Z', unit: 'radians per second' },
   
@@ -382,8 +367,6 @@ const SIMCONNECT_VARS: SimConnectVarDefinition[] = [
   { name: 'yokeX', simvar: 'YOKE X POSITION', unit: 'position' },
   { name: 'yokeY', simvar: 'YOKE Y POSITION', unit: 'position' },
   
-  // SDK: "AIRSPEED TRUE - True airspeed. Unit: Knots"
-  { name: 'tas', simvar: 'AIRSPEED TRUE', unit: 'knots' },
   // SDK: "AIRSPEED MACH - Mach number"
   { name: 'mach', simvar: 'AIRSPEED MACH', unit: 'mach' },
 
@@ -393,31 +376,24 @@ const SIMCONNECT_VARS: SimConnectVarDefinition[] = [
   { name: 'nav2ActiveMhz', simvar: 'NAV ACTIVE FREQUENCY:2', unit: 'MHz' },
   { name: 'nav2StandbyMhz', simvar: 'NAV STANDBY FREQUENCY:2', unit: 'MHz' },
 
-  // Compact environment display and cabin-altitude warning source. Keep this
-  // before the optional/restored probe block so reduced SimVar caps do not trim it.
-  { name: 'cabinAltFt', simvar: 'PRESSURIZATION CABIN ALTITUDE', unit: 'feet' },
-
   // SDK: installed receiver, independent of reception/power. Keep optional
   // availability probes after priority telemetry and isolate their definitions.
   { name: 'nav1Available', simvar: 'NAV AVAILABLE:1', unit: 'bool', isolated: true },
   { name: 'nav2Available', simvar: 'NAV AVAILABLE:2', unit: 'bool', isolated: true },
 
   // Additional altitude/barometer channels. These deliberately follow all
-  // core FDM essentials and the compact cabin display set so expanding this
-  // diagnostic set cannot increase their latency under reduced SimVar caps.
+  // core FDM essentials so expanding this diagnostic set cannot increase
+  // their latency under reduced SimVar caps.
   // Diagnostic/optional channels are isolated at the SimConnect definition
   // level. Some simulator builds reject individual documented SimVars
   // asynchronously; isolation prevents one rejection from blanking adjacent
-  // core telemetry such as Mach, NAV radios, and cabin altitude.
+  // core telemetry such as Mach and NAV radios.
   { name: 'altCalibrated', simvar: 'INDICATED ALTITUDE CALIBRATED', unit: 'feet', isolated: true },
   { name: 'altPlane', simvar: 'PLANE ALTITUDE', unit: 'feet', isolated: true },
   { name: 'aircraftAgl', simvar: 'AIRCRAFT AGL', unit: 'feet', isolated: true },
   { name: 'aircraftAboveObstacles', simvar: 'AIRCRAFT ALTITUDE ABOVE OBSTACLES', unit: 'feet', isolated: true },
   { name: 'planeAgl', simvar: 'PLANE ALT ABOVE GROUND', unit: 'feet', isolated: true },
   { name: 'planeAglMinusCg', simvar: 'PLANE ALT ABOVE GROUND MINUS CG', unit: 'feet', isolated: true },
-  { name: 'kohlsmanSettingMb', simvar: 'KOHLSMAN SETTING MB:1', unit: 'millibars', isolated: true },
-  { name: 'kohlsmanTunedMb', simvar: 'KOHLSMAN SETTING MB EX1:1', unit: 'millibars', isolated: true },
-  { name: 'kohlsmanStd', simvar: 'KOHLSMAN SETTING STD:1', unit: 'bool', isolated: true },
 
   // MSFS last-touchdown snapshot. These are optional enrichment fields; keep
   // them after core FDM essentials so they do not displace AOA/Mach priority.
@@ -478,20 +454,13 @@ const SIMCONNECT_VARS: SimConnectVarDefinition[] = [
   // Sim time
   { name: 'absoluteTimeSec', simvar: 'ABSOLUTE TIME', unit: 'seconds' },
   { name: 'zuluTimeSec', simvar: 'ZULU TIME', unit: 'seconds' },
-  { name: 'zuluDayOfWeek', simvar: 'ZULU DAY OF WEEK', unit: 'number' },
   { name: 'zuluDayOfMonth', simvar: 'ZULU DAY OF MONTH', unit: 'number' },
   { name: 'zuluMonthOfYear', simvar: 'ZULU MONTH OF YEAR', unit: 'number' },
-  { name: 'zuluDayOfYear', simvar: 'ZULU DAY OF YEAR', unit: 'number' },
   { name: 'zuluYear', simvar: 'ZULU YEAR', unit: 'number' },
-  { name: 'zuluSunriseTimeSec', simvar: 'ZULU SUNRISE TIME', unit: 'seconds' },
-  { name: 'zuluSunsetTimeSec', simvar: 'ZULU SUNSET TIME', unit: 'seconds' },
   { name: 'localTimeSec', simvar: 'LOCAL TIME', unit: 'seconds' },
-  { name: 'localDayOfWeek', simvar: 'LOCAL DAY OF WEEK', unit: 'number' },
   { name: 'localDayOfMonth', simvar: 'LOCAL DAY OF MONTH', unit: 'number' },
   { name: 'localMonthOfYear', simvar: 'LOCAL MONTH OF YEAR', unit: 'number' },
-  { name: 'localDayOfYear', simvar: 'LOCAL DAY OF YEAR', unit: 'number' },
   { name: 'localYear', simvar: 'LOCAL YEAR', unit: 'number' },
-  { name: 'timeZoneOffsetSec', simvar: 'TIME ZONE OFFSET', unit: 'seconds' },
   { name: 'timeOfDay', simvar: 'TIME OF DAY', unit: 'enum' },
   
   // ═══════════════════════════════════════════════════════════════════════════
@@ -539,10 +508,6 @@ const SIMCONNECT_VARS: SimConnectVarDefinition[] = [
   // Additional engines
   { name: 'eng3N1', simvar: 'TURB ENG N1:3', unit: 'percent' },
   { name: 'eng4N1', simvar: 'TURB ENG N1:4', unit: 'percent' },
-  { name: 'eng1N2', simvar: 'TURB ENG N2:1', unit: 'percent' },
-  { name: 'eng2N2', simvar: 'TURB ENG N2:2', unit: 'percent' },
-  { name: 'eng3N2', simvar: 'TURB ENG N2:3', unit: 'percent' },
-  { name: 'eng4N2', simvar: 'TURB ENG N2:4', unit: 'percent' },
   { name: 'thr3', simvar: 'GENERAL ENG THROTTLE LEVER POSITION:3', unit: 'percent' },
   { name: 'thr4', simvar: 'GENERAL ENG THROTTLE LEVER POSITION:4', unit: 'percent' },
   
@@ -550,20 +515,9 @@ const SIMCONNECT_VARS: SimConnectVarDefinition[] = [
   // CG PERCENT removed: display-only, not used in scoring/detection.
   { name: 'rudderPedal', simvar: 'RUDDER PEDAL POSITION', unit: 'position' },
   
-  // Environment (expanded)
-  { name: 'tat', simvar: 'TOTAL AIR TEMPERATURE', unit: 'celsius' },
-  { name: 'pressureMb', simvar: 'AMBIENT PRESSURE', unit: 'millibars' },
-  
-  // Pressurization (native SimConnect - works on all aircraft)
-  // SDK: https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Aircraft_SimVars/Aircraft_System_Variables.htm
-  // NOTE: cabinAltFt is kept earlier with the core display probes; these extra
-  // pressurization values may be trimmed by reduced SimVar caps.
-  { name: 'cabinAltRateFps', simvar: 'PRESSURIZATION CABIN ALTITUDE RATE', unit: 'feet per second' },
-  // Use the SDK unit token, not its prose description. MSFS 2024 rejected
-  // "pounds per square foot" and silenced the whole numeric batch. Keep this
-  // optional pressure reading isolated so an unsupported build cannot also
-  // suppress cabin rate, engine and navigation readings in that batch.
-  { name: 'cabinDeltaPPsf', simvar: 'PRESSURIZATION PRESSURE DIFFERENTIAL', unit: 'psf', isolated: true },
+  // Cabin pressurization SimVars are intentionally not read. MSFS runs a
+  // default pressurization model that study-level aircraft (PMDG, Fenix, FBW)
+  // do not drive, so the values were misleading; retired 2026-12-13.
 
   // ILS deviations are included in the Rust SimVar set. Frame normalization
   // maps the native values to dots.
@@ -573,17 +527,14 @@ const SIMCONNECT_VARS: SimConnectVarDefinition[] = [
   { name: 'navHasLocalizer', simvar: 'NAV HAS LOCALIZER:1', unit: 'bool' },
   { name: 'navSignal', simvar: 'NAV SIGNAL:1', unit: 'number' },
   
-  // Weather (for live weather detection heuristic)
-  // SDK: "AMBIENT VISIBILITY - Ambient visibility (only measures ambient particle visibility - related to ambient density). Unit: Meters"
-  { name: 'visibilityM', simvar: 'AMBIENT VISIBILITY', unit: 'meters' },
-  // SDK: "SEA LEVEL PRESSURE - Barometric pressure at sea level. Unit: Millibars"
-  { name: 'seaLevelPressureMb', simvar: 'SEA LEVEL PRESSURE', unit: 'millibars' },
-  // Shared weather observations for display, recording and post-flight insights.
-  // Values remain nullable because MSFS weather SimVars can be source-specific.
+  // Weather
+  // Rain feeds the wet or dry runway estimate at touchdown. Values remain
+  // nullable because MSFS weather SimVars can be source-specific.
+  // The altimeter setting, ambient and sea-level pressure and the in-cloud
+  // flag are intentionally not read: nothing in the app used them (retired
+  // 2026-12-13).
   { name: 'precipRateMm', simvar: 'AMBIENT PRECIP RATE', unit: 'millimeters of water' },
   { name: 'precipState', simvar: 'AMBIENT PRECIP STATE', unit: 'mask' },
-  { name: 'inCloud', simvar: 'AMBIENT IN CLOUD', unit: 'bool' },
-  { name: 'densityAlt', simvar: 'DENSITY ALTITUDE', unit: 'feet' },
   
   // Autopilot
   { name: 'apMaster', simvar: 'AUTOPILOT MASTER', unit: 'bool' },
@@ -621,15 +572,13 @@ const SIMCONNECT_VARS: SimConnectVarDefinition[] = [
   // These are display-only vars and non-core probes. They will return null but
   // should not break scoring/detection.
   //
-  // Restored for Rust SimVars cap testing: lateral acceleration, N2, cabin
-  // altitude rate/differential pressure, and ILS needles.
+  // The ILS needles are in the base list.
   //
   // Engine gauges (12 vars): eng1-4 EGT, eng1-4 FF, eng1-4 Rev
   // Turboprop (6 vars): eng1-2 ITT, prop1-2 RPM, prop1-2 Beta
   // Piston (4 vars): eng1-2 MP, eng1-2 RPM
   // Control surfaces (3 vars): aileron/elevator/rudder position
   // Trim (3 vars): aileron/elevator/rudder trim
-  // Cabin (2 vars): target, dump switch
   // Weather display extras beyond the shared weather observations
   // Slew (1 var): slewAllowed  (removed; slewActive covers active use; pressureAlt added for sparkline baro-spike fix)
   // Misc (2 vars): barberPoleMach, machMaxOperate
@@ -776,7 +725,6 @@ class SimConnectTelemetryProvider {
     // Optional LVAR sidecar bridge (disabled by default via config)
     this._lvarBridge = null;
     this._lvarConfig = { enabled: false, profileId: 'generic', subscriptions: [] };
-    this._debugLvarSubscriptions = [];
     this._lvarAircraftListener = null;
     this._lastDataSourceSignature = null;
     this._aircraftIntegrationActionLastAttemptAt = new Map();
@@ -880,12 +828,11 @@ class SimConnectTelemetryProvider {
       this._pushback ??= createAircraftPushback(this, profileLoader, Date.now);
       return this._pushback.preview(message, client, connected);
     }
-    // Never borrow the Autotaxi owner/session, including its release-gate cleanup.
     // Weak keys retire each viewer's geometry when its socket is collected.
     this._taxiGuidanceSessions ??= new WeakMap();
     let session = this._taxiGuidanceSessions.get(client);
     if (!session) {
-      session = createAutotaxi(this, profileLoader, Date.now, { readOnly: true });
+      session = createTaxiGuidance(this, profileLoader, Date.now);
       this._taxiGuidanceSessions.set(client, session);
     }
     return session.request(message, client, connected);
@@ -896,34 +843,12 @@ class SimConnectTelemetryProvider {
     return this._pushback.request(message, client, connected);
   }
 
-  async requestAutotaxi(message, client, ownerConnected: () => boolean) {
-    if (message.operation === 'start' && this._pushback?.isActive()) throw new Error('Stop pushback before starting Autotaxi.');
-    if (LIVE_AUTOTAXI_ENABLED !== true) {
-      const reason = 'Autotaxi is unavailable in this release pending live aircraft validation.';
-      const operation = message?.operation;
-      // Do not construct a session or acquire facilities while release-gated.
-      // If a session already exists, every request first stops it; explicitly
-      // requested Release still uses the normal ownership-safe axis cleanup.
-      const state = this._autotaxi
-        ? await this._autotaxi.request({ operation: operation === 'release' ? 'release' : 'stop' }, client, ownerConnected)
-        : { type: 'autotaxiState', status: 'idle', active: false, reason };
-      if (!['status', 'stop', 'release'].includes(operation)) throw new Error(reason);
-      return { ...state, canStart: false, unavailableReason: reason };
-    }
-    this._autotaxi ??= createAutotaxi(this, profileLoader, Date.now);
-    return this._autotaxi.request(message, client, ownerConnected);
-  }
-
   async requestCdu(message, canWrite) {
     this._cdu ??= createProviderCdu(this, profileLoader);
-    return this._cdu.request(message, () => canWrite() && !this._autotaxi?.isActive()
-      && this._data?.userInput !== false);
+    return this._cdu.request(message, () => canWrite() && this._data?.userInput !== false);
   }
 
   async executeAircraftControlAction(action, options = {}) {
-    if (this._autotaxi?.isActive()) {
-      return { ok: false, code: 'autotaxi_active', error: 'Release autotaxi controls before sending another aircraft command.' };
-    }
     if (!action || typeof action !== 'object') {
       return {
         ok: false,
@@ -1394,8 +1319,8 @@ class SimConnectTelemetryProvider {
     const status = snapshot?.status || 'unknown';
     if (status === 'connected' || status === 'running') {
       if (!this._connected) {
-        this._autotaxiConnectionEpoch = (this._autotaxiConnectionEpoch || 0) + 1;
-        this._autotaxiConnectionStartedAtMs = Date.now();
+        this._simConnectionEpoch = (this._simConnectionEpoch || 0) + 1;
+        this._simConnectionStartedAtMs = Date.now();
         // A new simulator session means every rotary encoder is fresh again.
         this._primedCalculatorEncoders = new Set();
         console.log('[SimConnectTelemetry] Rust SimConnect session connected');
@@ -1486,12 +1411,10 @@ class SimConnectTelemetryProvider {
   _handleRustLifecycle(message) {
     const event = typeof message?.event === 'string' ? message.event : '';
     if (event !== 'quit') return;
+    // The backend outlives MSFS: the sidecar reconnects when the sim returns,
+    // and the debrief and flight history stay available meanwhile.
     this._connected = false;
     Debug.log('simconnect-telemetry', 'rust_quit', { timestamp: new Date().toISOString() });
-
-    if (config.simconnect.exitOnClose) {
-      process.emit('SIGTERM');
-    }
   }
 
   _handleRustException(message) {
@@ -4073,79 +3996,13 @@ class SimConnectTelemetryProvider {
     this._applyLvarSubscriptions(reason);
   }
 
-  _normalizeDebugLvarSubscriptions(rawSubscriptions = []) {
-    if (!Array.isArray(rawSubscriptions)) return [];
-
-    const MAX_DEBUG_LVAR_SUBSCRIPTIONS = 48;
-    const normalized = [];
-    const seenExpressions = new Set();
-    const seenKeys = new Set();
-
-    const normalizeExpression = (value) => {
-      if (typeof value !== 'string') return null;
-      const trimmed = value.trim();
-      if (!trimmed) return null;
-
-      if (trimmed.startsWith('(')) {
-        const singleDatum = trimmed.match(/^\(\s*([LA]:[^,\)]+)\s*(?:,\s*[^\)]+)?\)$/i);
-        if (!singleDatum) return null;
-        return `(${singleDatum[1].trim()})`;
-      }
-
-      if (/^[LA]:/i.test(trimmed)) {
-        return `(${trimmed})`;
-      }
-
-      return `(L:${trimmed})`;
-    };
-
-    const buildKey = (expression, index) => {
-      const base = String(expression || '')
-        .replace(/[()]/g, '')
-        .replace(/^[LA]:/i, '')
-        .replace(/[^a-zA-Z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '')
-        .toLowerCase()
-        .slice(0, 40) || `watch_${index + 1}`;
-
-      let candidate = `debug_${base}`;
-      let suffix = 2;
-      while (seenKeys.has(candidate)) {
-        candidate = `debug_${base}_${suffix++}`;
-      }
-      seenKeys.add(candidate);
-      return candidate;
-    };
-
-    for (const item of rawSubscriptions.slice(0, MAX_DEBUG_LVAR_SUBSCRIPTIONS)) {
-      const rawExpression = typeof item === 'string'
-        ? item
-        : (item && typeof item === 'object' ? item.expression : null);
-      const expression = normalizeExpression(rawExpression);
-      if (!expression || seenExpressions.has(expression)) continue;
-      seenExpressions.add(expression);
-
-      normalized.push({
-        key: buildKey(expression, normalized.length),
-        expression,
-        sourcePath: 'debug.watch',
-      });
-    }
-
-    return normalized;
-  }
-
   _applyLvarSubscriptions(reason = 'unknown') {
     const profileSubscriptions = Array.isArray(this._lvarConfig?.subscriptions)
       ? this._lvarConfig.subscriptions
       : [];
-    const debugSubscriptions = Array.isArray(this._debugLvarSubscriptions)
-      ? this._debugLvarSubscriptions
-      : [];
     const mergedSubscriptions = [
       ...profileSubscriptions,
       ...STANDARD_LIGHT_FALLBACK_SUBSCRIPTIONS,
-      ...debugSubscriptions,
     ];
 
     if (this._lvarBridge) {
@@ -4154,7 +4011,7 @@ class SimConnectTelemetryProvider {
 
     console.log(
       `[LVAR] profile=${this._lvarConfig.profileId || 'generic'} ` +
-      `profileSubscriptions=${profileSubscriptions.length} debugSubscriptions=${debugSubscriptions.length} ` +
+      `profileSubscriptions=${profileSubscriptions.length} ` +
       `standardFallbackSubscriptions=${STANDARD_LIGHT_FALLBACK_SUBSCRIPTIONS.length} ` +
       `total=${mergedSubscriptions.length} reason=${reason}`
     );
@@ -4164,16 +4021,8 @@ class SimConnectTelemetryProvider {
       profileId: this._lvarConfig.profileId,
       profileCount: profileSubscriptions.length,
       standardFallbackCount: STANDARD_LIGHT_FALLBACK_SUBSCRIPTIONS.length,
-      debugCount: debugSubscriptions.length,
       count: mergedSubscriptions.length,
     });
-  }
-
-  setDebugLvarSubscriptions(rawSubscriptions = []) {
-    this._debugLvarSubscriptions = this._normalizeDebugLvarSubscriptions(rawSubscriptions);
-    this._applyLvarSubscriptions('debug-watch-changed');
-    this._broadcastDataSourcesIfLvarStatusChanged();
-    return [...this._debugLvarSubscriptions];
   }
 
   _buildLvarSecondarySource() {
@@ -4200,12 +4049,7 @@ class SimConnectTelemetryProvider {
     const profileSubscriptions = Array.isArray(this._lvarConfig?.subscriptions)
       ? this._lvarConfig.subscriptions
       : [];
-    const debugSubscriptions = Array.isArray(this._debugLvarSubscriptions)
-      ? this._debugLvarSubscriptions
-      : [];
     const profileCount = profileSubscriptions.length;
-    const debugCount = debugSubscriptions.length;
-    const count = profileCount + debugCount;
 
     const userStatus = (() => {
       if (!this._connected) return 'Disconnected';
@@ -4222,8 +4066,8 @@ class SimConnectTelemetryProvider {
 
     const detail = (() => {
       const librarySuffix = bridgeSnapshot?.librarySpec ? ` · DLL: ${bridgeSnapshot.librarySpec}` : '';
-      if (userStatus === 'Running') return `Profile: ${profileCount}${debugCount ? ` · Debug: ${debugCount}` : ''} · ${liveValueCount} live${librarySuffix}`;
-      if (userStatus === 'Awaiting values') return `Profile: ${profileCount}${debugCount ? ` · Debug: ${debugCount}` : ''} · awaiting values${librarySuffix}`;
+      if (userStatus === 'Running') return `Profile: ${profileCount} · ${liveValueCount} live${librarySuffix}`;
+      if (userStatus === 'Awaiting values') return `Profile: ${profileCount} · awaiting values${librarySuffix}`;
       if (!this._connected) return 'SimConnect disconnected';
       if (bridgeSnapshot?.error) return String(bridgeSnapshot.error).slice(0, 120);
       if (bridgeSnapshot?.librarySpec) return `DLL: ${bridgeSnapshot.librarySpec}`;
@@ -4270,7 +4114,6 @@ class SimConnectTelemetryProvider {
       ? bridgeSnapshot.values
       : {};
     preview.push(...buildPreviewItems(profileSubscriptions, 8));
-    const debugWatchItems = buildPreviewItems(debugSubscriptions, 48);
 
     const description = detail
       ? `${userStatus} · ${detail}`
@@ -4284,13 +4127,9 @@ class SimConnectTelemetryProvider {
       error: bridgeSnapshot?.error || null,
       librarySpec: bridgeSnapshot?.librarySpec || null,
       description,
-      categories: count > 0 ? ['lvars'] : [],
+      categories: profileCount > 0 ? ['lvars'] : [],
       preview,
       profileSubscriptionCount: profileCount,
-      debugWatch: {
-        count: debugCount,
-        items: debugWatchItems,
-      },
     };
   }
 
@@ -4323,7 +4162,7 @@ class SimConnectTelemetryProvider {
       if (!this._connected) return 'SimConnect disconnected';
       if (status === 'disabled') return 'Disabled';
       if (status === 'connecting')  return 'Connecting…';
-      if (status === 'ready' || status === 'subscribed') return 'Subscribed — waiting for data';
+      if (status === 'ready' || status === 'subscribed') return 'Subscribed, waiting for data';
       if (status === 'running') return connected ? `Live (${liveLabel})` : noDataHint;
       if (status === 'error') return `Error: ${snap?.error || 'unknown'}`;
       return status;
@@ -4519,6 +4358,7 @@ class SimConnectTelemetryProvider {
       .some((value) => typeof value === 'number' && Number.isFinite(value));
     
     // Build frame with source and display units
+    const fdm = buildSimConnectFdmData(d, boolOrNull);
     const frame = {
       // Source units (frame contract: m/s, meters, knots)
       // IAS is provided in knots per frame contract
@@ -4545,6 +4385,7 @@ class SimConnectTelemetryProvider {
       
       // Surface (pass onAnyRunway for accurate runway detection)
       surface: this._decodeSurfaceType(d.surfaceType, wow, d.onAnyRunway),
+      runwayCondition: inferSurfaceCondition(fdm),
       
       // Gear
       gearHandle,
@@ -4597,9 +4438,7 @@ class SimConnectTelemetryProvider {
       
       // Design speeds (for ICAO category inference when profile doesn't specify)
       // VS0: Stall speed in landing configuration; native unit is KIAS.
-      // VS1: Stall speed in clean configuration - native unit is kias
       designSpeedVs0Kts: d.designSpeedVs0Kts ?? null,
-      designSpeedVs1Kts: d.designSpeedVs1Kts ?? null,
       
       // Parking brake is a Bool SimVar; frame.brake stays numeric for shared gear/brake helpers.
       brake: coerceSimConnectBool(d.parkingBrake) === true ? 1 : 0,
@@ -4652,10 +4491,10 @@ class SimConnectTelemetryProvider {
       },
       
       // FDM (Flight Data Monitoring) - populated with SimConnect data where available
-      fdm: buildSimConnectFdmData(d, boolOrNull),
+      fdm,
 
       // Simulator virtual world time (cockpit clock, not real wall time)
-      simTime: buildSimConnectSimTime(d, this._secToHms.bind(this)),
+      simTime: buildSimConnectSimTime(d),
 
       // SIMULATOR-ASSISTANCE STATE
       assists: buildSimConnectAssists(d, boolOrNull),
@@ -4775,7 +4614,6 @@ class SimConnectTelemetryProvider {
     if (overspeed && !this._overspeedActive && dataLooksValid) {
       const overspeedType = classifyOverspeedType(barberPoleKts, flapsPercent);
       const typeLabel = overspeedType === 'vfe' ? 'FLAP OVERSPEED (VFE)' : 'OVERSPEED (VMO/MMO)';
-      console.log(`\n⚠️  ${typeLabel} WARNING ACTIVE\n`);
       Debug.log('warnings', `${typeLabel} triggered at IAS=${iasKts?.toFixed(0) ?? '?'}kts, barberPole=${barberPoleKts?.toFixed(0) ?? '?'}kts, flaps=${flapsPercent?.toFixed(0) ?? '?'}%`);
       eventBus.emit('sim:overspeed', {
         timestamp: new Date().toISOString(),
@@ -4806,7 +4644,6 @@ class SimConnectTelemetryProvider {
     const stall = this._stallWarningFilter.update(d.stallWarning, dataLooksValid, d.wow, Date.now());
     // A quarter-second SimVar pulse is not a confirmed stall warning.
     if (stall && !this._stallActive && dataLooksValid) {
-      console.log('\n⚠️  STALL WARNING ACTIVE\n');
       Debug.log('warnings', `Stall warning triggered at IAS=${iasKts?.toFixed(0) ?? '?'}kts`);
       eventBus.emit('sim:stall', {
         timestamp: new Date().toISOString(),
@@ -4823,63 +4660,7 @@ class SimConnectTelemetryProvider {
     }
     // Track state only when data is valid to prevent menu-state false positives.
     this._stallActive = stall;
-    
-    // ═══════════════════════════════════════════════════════════════════════
-    // CABIN ALTITUDE WARNING DETECTION
-    // Monitors cabin pressure altitude for hypoxia risk.
-    // Thresholds based on FAR 91.211 (oxygen requirements):
-    //   - 10,000 ft: Crew needs supplemental O2 after 30 min
-    //   - 14,000 ft: All occupants need O2; rapid onset of hypoxia symptoms
-    // ═══════════════════════════════════════════════════════════════════════
-    const cabinAltFt = d.cabinAltFt ?? null;
-    const CABIN_ALT_WARNING_FT  = config.violationThresholds.cabinAltitudeWarningFt;
-    const CABIN_ALT_CRITICAL_FT = config.violationThresholds.cabinAltitudeCriticalFt;
-    
-    // Only check while airborne
-    if (!wow && cabinAltFt != null) {
-      const cabinWarning = cabinAltFt >= CABIN_ALT_WARNING_FT;
-      const cabinCritical = cabinAltFt >= CABIN_ALT_CRITICAL_FT;
-      const severity = cabinCritical ? 'critical' : (cabinWarning ? 'warning' : null);
-      
-      // Cabin warning state change
-      if (cabinWarning && !this._cabinAltWarningActive) {
-        console.log(`\n⚠️  CABIN ALTITUDE WARNING: ${Math.round(cabinAltFt)} ft${cabinCritical ? ' (CRITICAL)' : ''}\n`);
-        Debug.log('warnings', `Cabin altitude warning at ${Math.round(cabinAltFt)} ft`);
-        eventBus.emit('sim:cabinAltitude', {
-          timestamp: new Date().toISOString(),
-          cabinAltFt: Math.round(cabinAltFt),
-          severity,
-          active: true,
-        });
-      } else if (!cabinWarning && this._cabinAltWarningActive) {
-        Debug.log('warnings', 'Cabin altitude warning cleared');
-        eventBus.emit('sim:cabinAltitude', {
-          timestamp: new Date().toISOString(),
-          cabinAltFt: Math.round(cabinAltFt),
-          severity: null,
-          active: false,
-        });
-      } else if (cabinWarning && this._cabinAltWarningActive) {
-        // Update severity if it changed (warning → critical or vice versa)
-        const prevSeverity = this._cabinAltSeverity;
-        if (severity !== prevSeverity) {
-          Debug.log('warnings', `Cabin altitude severity changed: ${prevSeverity} → ${severity}`);
-          eventBus.emit('sim:cabinAltitude', {
-            timestamp: new Date().toISOString(),
-            cabinAltFt: Math.round(cabinAltFt),
-            severity,
-            active: true,
-          });
-        }
-      }
-      this._cabinAltWarningActive = cabinWarning;
-      this._cabinAltSeverity = severity;
-    } else if (wow && this._cabinAltWarningActive) {
-      // Clear warning when landing
-      this._cabinAltWarningActive = false;
-      this._cabinAltSeverity = null;
-    }
-    
+
     // ═══════════════════════════════════════════════════════════════════════
     // FUEL EXHAUSTION DETECTION
     // Triggers on either:
@@ -4949,7 +4730,6 @@ class SimConnectTelemetryProvider {
     } else if ((isTrueExhaustion || isUnusableFuelFlameout) && !this._fuelExhausted) {
       // Fuel exhaustion detected
       const reason = isTrueExhaustion ? 'empty' : 'unusable';
-      console.log(`\n⛽ FUEL EXHAUSTED (${reason})\n`);
       Debug.log('fuel', `Fuel exhausted (${reason}) - ${fuelGal?.toFixed(1) ?? '?'} gal remaining, engines running: ${anyEngineRunning}`);
       eventBus.emit('sim:fuelExhausted', {
         timestamp: new Date().toISOString(),
@@ -5097,19 +4877,6 @@ class SimConnectTelemetryProvider {
     };
   }
 
-  /**
-   * Convert seconds-since-midnight to HH:MM:SS format
-   * @param {number|null} sec - Seconds since midnight (0-86399)
-   * @returns {string|null} - Formatted time string "HH:MM:SS" or null if invalid
-   */
-  _secToHms(sec) {
-    if (sec == null || !Number.isFinite(sec) || sec < 0) return null;
-    const hours = Math.floor(sec / 3600) % 24;
-    const minutes = Math.floor((sec % 3600) / 60);
-    const seconds = Math.floor(sec % 60);
-    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-  }
-
   async stop() {
     if (this._providerStopPromise) {
       await this._providerStopPromise;
@@ -5132,7 +4899,6 @@ class SimConnectTelemetryProvider {
 
   async _stopOnce() {
     if (this._pushback) await this._pushback.dispose();
-    await this._autotaxi?.dispose();
     if (this._lvarAircraftListener) {
       eventBus.off('simconnect:aircraftChanged', this._lvarAircraftListener);
       this._lvarAircraftListener = null;

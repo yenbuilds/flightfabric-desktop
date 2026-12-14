@@ -63,7 +63,6 @@ test('shared settings module exposes canonical normalization API', () => {
     aircraft: { profile: '  test-profile  ' },
     advanced: { debugMode: true },
     performance: { pollRateMs: '999999' },
-    cabinAnnouncements: { style: ' cinematic!! ' },
   }, {
     defaults: sharedSettings.APP_SETTINGS_DEFAULTS,
   });
@@ -85,8 +84,6 @@ test('shared settings module exposes canonical normalization API', () => {
     }), 'advanced'),
     false,
   );
-  assert.equal(normalized.cabinAnnouncements.enabled, false);
-  assert.equal(normalized.cabinAnnouncements.style, 'cinematic');
 
   assert.equal(
     sharedSettings.normalizeAppSettings({ simulator: { protocol: 'XPLANE_WEB' } }).simulator.protocol,
@@ -133,10 +130,9 @@ test('backend path containment uses shared guard helpers instead of string prefi
 test('runtime destructive filesystem operations use explicit safe-fs guards', () => {
   const safeFsSource = readRepoFile('backend/utils/safe-fs.js');
   const timelineGeneratorSource = readRepoFile('backend/events/timeline-generator.js');
-  const profileLoaderSource = readRepoFile('backend/aircraft/aircraft-profile-loader.js');
+  const profileLoaderSource = readRepoFile('backend/aircraft/profiles/aircraft-profile-loader.js');
   const destinationTargetSource = readRepoFile('backend/core/destination-target-store.js');
   const userSettingsSource = readRepoFile('backend/core/user-settings.js');
-  const userIdentitySource = readRepoFile('backend/utils/user-identity.js');
   const logbookSource = readRepoFile('backend/landing/flight-logbook.js');
   const recordingPathGuardSource = readRepoFile('backend/flight-recording/recording-path-guard.js');
   const flightCsvWriterSource = readRepoFile('backend/flight-recording/flight-csv-writer.js');
@@ -162,8 +158,7 @@ test('runtime destructive filesystem operations use explicit safe-fs guards', ()
   assert(!profileLoaderSource.includes("operation: 'deleteUserProfile'"), 'release-owned profiles should expose no user deletion path');
   assert(destinationTargetSource.includes("operation: 'clearRouteTarget'"), 'route target clears should use guarded named deletes');
   assert(userSettingsSource.includes("operation: 'saveUserSettings'"), 'settings writes should use guarded app-data writes');
-  assert(userIdentitySource.includes("operation: 'writeUserId'"), 'user id writes should use guarded app-data writes');
-  assert(logbookSource.includes("operation: 'writeLogbook'"), 'logbook writes should use guarded app-data writes');
+  assert(!logbookSource.includes('safeReplaceTextFileSync'), 'the logbook is read from recordings and should expose no write path');
   assert(recordingPathGuardSource.includes('recording files must be direct children'), 'recording path guard should refuse nested recording write paths');
   assert(recordingPathGuardSource.includes('createSafeRecordingWriteStream'), 'recording path guard should centralize recording stream creation');
   assert(flightCsvWriterSource.includes('startWorkerFlightCsvRecording'), 'worker CSV start should validate the target path before spawning the writer');
@@ -432,44 +427,6 @@ test('release-facing setup HTML and build logs stay ASCII-safe', () => {
   assert(!electronMainSource.includes('FlightFabric —'), 'Electron tooltips should use ASCII-safe punctuation');
 });
 
-test('OBS widgets load telemetry-ui before inline widget scripts run', () => {
-  const widgetEntrypoints = [
-    'frontend/widgets-compact/widget.html',
-    'frontend/widgets-compact/widget-autopilot.html',
-    'frontend/widgets-compact/widget-bottom.html',
-    'frontend/widgets-compact/widget-environment.html',
-    'frontend/widgets-compact/widget-history.html',
-    'frontend/widgets-compact/widget-top.html',
-  ];
-
-  const offenders = widgetEntrypoints.filter((relativePath) => {
-    const source = readRepoFile(relativePath);
-    return /type=["']module["']\s+src=["']\.\.\/telemetry-ui\.js["']/.test(source)
-      || !source.includes('<script src="../telemetry-ui.js"></script>');
-  });
-
-  assert.deepStrictEqual(
-    offenders,
-    [],
-    'widget pages must load telemetry-ui.js as a classic blocking script before inline scripts use window.TelemetryUI',
-  );
-});
-
-test('streaming widgets display live aircraft titles instead of profile names', () => {
-  for (const relativePath of ['frontend/widgets-compact/widget.html', 'frontend/widgets-compact/widget-top.html']) {
-    const source = readRepoFile(relativePath);
-    assert(
-      source.includes('profile.aircraftTitle || msg.displayName || profile.name ||'),
-      `${relativePath} should prefer the simulator aircraft title before falling back to matched profile name`,
-    );
-    assert(
-      !source.includes('profile.name || msg.displayName')
-        && !source.includes('(msg.profile || {}).name || msg.displayName'),
-      `${relativePath} should not render the matched profile name ahead of the live aircraft title`,
-    );
-  }
-});
-
 test('aircraft control runtime is store-first', () => {
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
   const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
@@ -489,12 +446,12 @@ test('aircraft control runtime is store-first', () => {
   assert(!controlControllerSource.includes('setActionBusy'), 'aircraft control controller should not depend on legacy busy-button helpers');
   assert(!controlControllerSource.includes('clearActionBusy'), 'aircraft control controller should not depend on legacy busy-button helpers');
   assert(controlControllerSource.includes('function clearProfileToken()'), 'aircraft control controller should expose token-only invalidation');
-  assert(messageHandlersSource.includes("aircraftControl.clearProfileToken?.('Simulator disconnected. Waiting for profile refresh.');"), 'sim disconnect should invalidate aircraft write tokens');
-  assert(appRuntimeSource.includes("aircraftControl.clearProfileToken('Backend connection lost. Waiting for profile refresh.');"), 'backend socket close should invalidate aircraft write tokens');
+  assert(messageHandlersSource.includes("aircraftControl.clearProfileToken?.('Simulator disconnected.');"), 'sim disconnect should invalidate aircraft write tokens');
+  assert(appRuntimeSource.includes("aircraftControl.clearProfileToken('Connection to FlightFabric lost.');"), 'backend socket close should invalidate aircraft write tokens');
 });
 
 test('aircraft control writes stay routed through the Rust sidecar bridge', () => {
-  const controlServiceSource = readRepoFile('backend/aircraft/aircraft-control-service.ts');
+  const controlServiceSource = readRepoFile('backend/aircraft/control/aircraft-control-service.ts');
   const simconnectProviderSource = readRepoFile('backend/telemetry-provider/simconnect-telemetry-provider.ts');
   const configSource = readRepoFile('backend/core/config.ts');
   const sidecarBridgeSource = readRepoFile('backend/telemetry-provider/lvar-sidecar-bridge.ts');
@@ -611,13 +568,10 @@ test('frontend settings page consumes the shared settings module', () => {
   assert(editorStoreSource.includes("from '../../app/shared-globals.js';"), 'settings editor store should read shared globals through the shared-runtime helper');
   assert(runtimeSource.includes('registerBeforeChangeGuard'), 'settings runtime should use the tabs store leave-guard API');
   assert(runtimeSource.includes("() => tabsStore.activeTabId"), 'settings runtime should watch the tabs store for activation');
-  assert(editorStoreSource.includes('sanitizeCabinAnnouncementStyle('));
-  assert(editorStoreSource.includes('sanitizeClampedInt('));
+  assert(editorStoreSource.includes('normalizeAppSettings('), 'settings editor store should normalize through the shared settings module');
   assert(!editorStoreSource.includes('window.FlightFabricAppSettings'), 'settings editor store should not read app settings globals directly');
   assert(!editorStoreSource.includes('window.FlightPhases'), 'settings editor store should not read phase globals directly');
   assert(!settingsPanelsSource.includes('window.FlightPhases'), 'settings panels should not read phase globals directly');
-  assert(!runtimeSource.includes('function sanitizeStyle('));
-  assert(!editorStoreSource.includes('function sanitizeStyle('));
 });
 
 test('tab navigation flows through the Vue tabs store', () => {
@@ -642,7 +596,7 @@ test('tab navigation flows through the Vue tabs store', () => {
   assert(tabsRuntimeSource.includes('LAST_ACTIVE_TAB_STORAGE_KEY'), 'tabs runtime should persist the last selected tab');
   assert(tabsRuntimeSource.includes('readStorageValue(') && tabsRuntimeSource.includes('writeStorageValue('), 'tab persistence should use guarded browser storage helpers');
   assert(tabsRuntimeSource.includes('VALID_TAB_IDS.has(tabId)'), 'every valid tab should remain active across a page refresh');
-  assert(tabsRuntimeSource.includes('resolvedTabsStore.requestTabChange(tabId, { direction })'));
+  assert(tabsRuntimeSource.includes('resolvedTabsStore.requestNavigationTabChange('), 'swipes use the guarded navigation action');
   assert(appShellSource.includes('initTabsRuntime({'), 'AppShell should own tab runtime lifecycle');
   assert(appShellSource.includes('tabsStore: tabs'), 'AppShell should inject the tabs store into the tabs runtime');
   assert(!tabsRuntimeSource.includes('runtime-bridge.js'), 'tabs runtime should receive its store from AppShell instead of using the runtime bridge');
@@ -667,9 +621,8 @@ test('fixed navigation is resolved centrally with no retired workspace entry poi
   const config = readRepoFile('frontend/src/vue/tab-config.js');
   assert(config.includes('export function resolveTabs()') && config.includes('export function resolveNavigation()'), 'route and navigation definitions remain centralized');
   assert(store.includes('resolveTabs()') && store.includes('resolveNavigation()'), 'store uses the shared definitions');
-  assert(desktop.includes('tabs.desktopPrimaryTabs') && mobile.includes('tabs.mobileNavigationPrimaryTabs'), 'both navigation surfaces use store data');
+  assert(desktop.includes('tabs.desktopNavigationPrimaryTabs') && mobile.includes('tabs.mobileNavigationPrimaryTabs'), 'both navigation surfaces use store data');
   assert(runtime.includes('resolvedTabsStore.mobileNavigationPrimaryTabs.map((tab) => tab.id)'), 'swipes follow the visible bottom bar');
-  assert(runtime.includes('export function desktopShortcutTabIds(tabsStore)') && desktop.includes('aria-keyshortcuts'), 'shortcut labels and handlers use the fixed routes');
   for (const source of [desktop, mobile, shell, store, runtime,
     readRepoFile('frontend/src/vue/components/SettingsTabShell.vue'),
     readRepoFile('frontend/src/vue/components/SettingsFormPanels.vue')]) {
@@ -696,7 +649,7 @@ test('support asks use one untagged destination, one rule module and one prompt 
   assert.deepEqual(kofiOutsideHelper, [], 'provider destinations must not appear in app components');
   assert(linksSource.includes("export const SUPPORT_URL = 'https://www.flightfabric.com/support/'"), 'content.js owns the stable support URL');
   assert(policySource.includes("const SUPPORT_URL = 'https://www.flightfabric.com/support/'") && !policySource.includes('KOFI_SOURCE_TAG'), 'the Electron policy only allows the fixed support entry point');
-  for (const source of [linksSource, promptSource, readRepoFile('frontend/src/vue/components/SupportSection.vue'), readRepoFile('frontend/src/vue/components/SupportLink.vue')]) {
+  for (const source of [linksSource, promptSource, readRepoFile('frontend/src/vue/components/SupportLink.vue')]) {
     assert(!source.includes('?src=') && !source.includes('SUPPORT_SOURCES') && !source.includes('kofiLink'), 'support links must not add source tags');
     assert(source.includes('SUPPORT_URL'), 'support links must use the shared destination');
   }
@@ -705,9 +658,11 @@ test('support asks use one untagged destination, one rule module and one prompt 
     const aircraftPages = JSON.parse(readRepoFile('site/flightfabric/aircraft/pages.json')).pages;
     const directHeaderPages = new Set([
       'site/flightfabric/index.html',
+      'site/flightfabric/install/index.html',
       'site/flightfabric/msfs-2024-voice-control/index.html',
       'site/flightfabric/msfs-2024-toolbar-panel/index.html',
       'site/flightfabric/aircraft/index.html',
+      'site/flightfabric/download/windows/index.html',
       ...Object.keys(aircraftPages).map(slug => `site/flightfabric/aircraft/${slug}/index.html`),
     ]);
     for (const file of listRepoFiles(path.join(ROOT_DIR, 'site/flightfabric'), file => file.endsWith('.html'))) {
@@ -723,6 +678,11 @@ test('support asks use one untagged destination, one rule module and one prompt 
         // The official inline tip panel also needs a provider URL; its
         // fallback retains the stable redirect.
         html = html.replace('src="https://ko-fi.com/yenbuilds/?hidefeed=true&amp;widget=true&amp;embed=true&amp;preview=true"', '');
+      }
+      if (websitePath === 'site/flightfabric/download/windows/index.html') {
+        // Its Donate button skips the /support/ interstitial (d4a9b2b8);
+        // release-tooling checks that one button's placement and destination.
+        html = html.replace(`class="button button--secondary" href="${destination}"`, 'class="button button--secondary"');
       }
       assert(!html.includes('https://ko-fi.com/'), `${file} must use /support/ except for the configured header links and homepage tip-panel embed`);
     }
@@ -749,7 +709,7 @@ test('support asks use one untagged destination, one rule module and one prompt 
   assert(firstCommandRuntimeSource.includes('isRemoteViewPath(') && firstCommandRuntimeSource.includes("status === 'sent'") && !firstCommandRuntimeSource.includes('setInterval'), 'the first-command runtime never asks on the phone, retires on a sent command, and never polls');
   assert(voiceFirstCommandSource.includes("useVoicePushToTalk(voice)") && readRepoFile('frontend/src/vue/components/VoiceControlPanel.vue').includes("useVoicePushToTalk(voice)"), 'the card and the voice panel share one hold-to-talk composable');
   assert(!voiceFirstCommandSource.includes('audio never leaves it'), 'the shared first-command card must not promise local-only audio for cloud configurations');
-  assert(aboutSource.includes('<SupportSection />'), 'About mounts the shared Support section');
+  assert(aboutSource.includes('<SupportSection />'), 'About exposes the support prompt preferences');
   assert(buildSource.includes("require(path.join(ROOT, 'scripts', 'whats-new-highlights.js'))") && buildSource.includes("'whats-new.json'"), 'the build derives the what\'s-new asset from the release notes parser');
   assert(readRepoFile('scripts/validate-release-versions.js').includes("require('./whats-new-highlights.js')"), 'the release validator reuses the same parser');
 });
@@ -861,7 +821,6 @@ test('Vue shell chrome shares body-sync composables for document.body side effec
   const bodyClassComposableSource = readRepoFile('frontend/src/vue/composables/useBodyClass.js');
   const bodyStyleComposableSource = readRepoFile('frontend/src/vue/composables/useBodyStyle.js');
   const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
-  const debugModalSource = readRepoFile('frontend/src/vue/components/DebugTelemetryModal.vue');
   const systemBannersSource = readRepoFile('frontend/src/vue/components/SystemBanners.vue');
 
   assert(bodyClassComposableSource.includes("document.body.classList.toggle(className, enabled === true);"), 'body-class composable should own body class mutation');
@@ -871,13 +830,6 @@ test('Vue shell chrome shares body-sync composables for document.body side effec
   assert(appShellSource.includes("useBodyClass(() => status.simInMenu, 'sim-in-menu');"), 'AppShell should bind sim-menu body state through the composable');
   assert(appShellSource.includes("useBodyClass(() => status.quickGlanceVisible, 'quick-glance-active');"), 'AppShell should bind quick-glance body state through the composable');
   assert(!appShellSource.includes('document.body.classList.toggle('), 'AppShell should not mutate body classes directly');
-
-  assert(debugModalSource.includes("from '../composables/useBodyClass.js';"), 'DebugTelemetryModal should reuse the body-class composable');
-  assert(debugModalSource.includes("useBodyClass(() => debug.modalOpen, 'debug-modal-open');"), 'DebugTelemetryModal should bind body state through the composable');
-  assert(!debugModalSource.includes('document.body.classList.toggle('), 'DebugTelemetryModal should not mutate body classes directly');
-
-  const indexCssSource = readRepoFile('frontend/index.css');
-  assert(indexCssSource.includes('body.debug-modal-open {'), 'active app CSS should prevent page scrolling while the debug modal is open');
 
   assert(systemBannersSource.includes("from '../composables/useBodyStyle.js';"), 'SystemBanners should reuse the body-style composable');
   assert(systemBannersSource.includes("() => status.systemBannerOffsetPx"), 'SystemBanners should bind the computed banner body offset through the composable');
@@ -907,7 +859,6 @@ test('app shell services are registered explicitly and tab runtimes watch the ta
   assert(sharedSource.includes('export function setAppServices('));
   assert(sharedSource.includes('export function getAuthorizationScope()'));
   assert(sharedSource.includes('export function getCoordValidator()'));
-  assert(sharedSource.includes('export function getCabinAnnouncements()'));
   assert(sharedSource.includes('export function getReconnect()'));
   assert(!sharedSource.includes('windowRef._wsSend'));
   assert(!/windowRef\.__flightFabricApp\s*=(?!=)/.test(sharedSource));
@@ -968,13 +919,6 @@ test('app shell services are registered explicitly and tab runtimes watch the ta
   assert(!landingPanelSource.includes('mockLandingRuntime'), 'LandingPanel should not retain mock landing runtime state');
   assert(!appBootstrapSource.includes('initMockLandingRuntime'), 'dashboard bootstrap should not own mock landing runtime initialization');
   assert(!mockLandingSource.includes("import { getHandleMessage } from '../../app-shared.js';"));
-  assert(appShellSource.includes('initCabinAnnouncementsRuntime({'), 'AppShell should own cabin announcement runtime initialization');
-  assert(appShellSource.includes('statusStore: status'), 'AppShell should inject the status store into cabin announcements runtime');
-  assert(appShellSource.includes("setAppService('cabinAnnouncements', cabinAnnouncementsRuntime);"), 'AppShell should register the cabin announcements app service');
-  assert(appShellSource.includes("setAppService('cabinAnnouncements', null);"), 'AppShell should clear the cabin announcements app service on unmount');
-  assert(appShellSource.includes('cabinAnnouncementsRuntime?.cleanup?.();'), 'AppShell should clean up the cabin announcements runtime');
-  assert(!appBootstrapSource.includes('initCabinAnnouncementsRuntime'), 'dashboard bootstrap should not own cabin announcements runtime initialization');
-  assert(!appBootstrapSource.includes("setAppService('cabinAnnouncements'"), 'dashboard bootstrap should not register cabin announcements services');
   assert(!appRuntimeSource.includes('__flightFabricVue'));
   assert(!appPreferencesSource.includes('__flightFabricVue'));
   assert(!profilesRuntimeSource.includes('__flightFabricVue'));
@@ -1010,12 +954,10 @@ test('sim menu and quick-glance visibility are Vue state driven', () => {
   const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
   const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
-  const debugModalSource = readRepoFile('frontend/src/vue/components/DebugTelemetryModal.vue');
   const indexCssSource = normalizeTextForMirrorCompare(readRepoFile('frontend/index.css'));
 
   assert(statusStoreSource.includes('quickGlanceVisible'), 'status store should own quick-glance visibility');
   assert(appShellSource.includes('status.quickGlanceVisible'), 'AppShell should render quick-glance visibility from the status store');
-  assert(debugModalSource.includes('status.simInMenu'), 'DebugTelemetryModal should render its sim menu badge from the status store');
   assert(appShellSource.includes("useBodyClass(() => status.simInMenu, 'sim-in-menu');"), 'AppShell should mirror sim menu state onto the body for CSS compatibility');
   assert(appShellSource.includes("useBodyClass(() => status.quickGlanceVisible, 'quick-glance-active');"), 'AppShell should mirror quick-glance state onto the body for CSS compatibility');
   assert(indexCssSource.includes('.menu-overlay {\n  display: none;'), 'active app CSS should hide sim-menu overlays by default');
@@ -1023,7 +965,6 @@ test('sim menu and quick-glance visibility are Vue state driven', () => {
   assert(!messageHandlersSource.includes("classList.toggle('sim-in-menu'"), 'message handlers should not mutate sim menu body state');
   assert(!messageHandlersSource.includes("classList.toggle('quick-glance-active'"), 'message handlers should not mutate quick-glance body state');
   assert(!messageHandlersSource.includes("classList.toggle('show', showQuickGlance"), 'message handlers should not toggle quick-glance visibility directly');
-  assert(!messageHandlersSource.includes('debug-menu-indicator'), 'message handlers should not toggle the debug menu indicator directly');
   assert(!appRuntimeSource.includes("document.body.classList.contains('sim-in-menu'"), 'app runtime should read sim menu state from the Vue store');
   assert(!appRuntimeSource.includes("document.body.classList.remove('quick-glance-active'"), 'app runtime should not manually reset quick-glance body state');
   assert(!displayDefaultsSource.includes("'phase-badge'"), 'generic text reset should not mutate Vue-owned phase badge');
@@ -1032,23 +973,12 @@ test('sim menu and quick-glance visibility are Vue state driven', () => {
   assert(!displayDefaultsSource.includes("'menu-state-bottom'"), 'generic text reset should not mutate Vue-owned footer sim badge');
 });
 
-test('VRE sampling diagnostics are Vue state driven in the debug modal', () => {
-  const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
-  const debugModalSource = readRepoFile('frontend/src/vue/components/DebugTelemetryModal.vue');
-  const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
+test('status messages route through the status store', () => {
   const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
 
-  assert(statusStoreSource.includes('vreSampling: getDefaultVreSampling()'), 'status store should own VRE sampling state');
-  assert(statusStoreSource.includes('updateVreSampling(message)'), 'status store should expose a VRE sampling update action');
-  assert(debugModalSource.includes('status.vreSamplingSummaryLabel'), 'debug modal should render VRE sampling from the status store');
-  assert(!appHeaderSource.includes('sampling-indicator'), 'sampling diagnostics should stay out of the flight header');
   assert(appRuntimeSource.includes("requireRuntimeStore(runtimeStores, 'status')"), 'app runtime should require the status store before initializing message handling');
   assert(messageHandlersSource.includes('statusStore?.ingestMessage?.(message)'), 'message handler should route status messages through the store ingestion boundary');
-  assert(!messageHandlersSource.includes('formatSamplingBand'), 'message handler should not format VRE sampling display text');
-  assert(!messageHandlersSource.includes("setText('sampling-rate'"), 'message handler should not mutate sampling detail text directly');
-  assert(!messageHandlersSource.includes('samplingStyleClasses'), 'message handler should not own VRE sampling tone classes');
-  assert(!messageHandlersSource.includes("getElementById('sampling-indicator'"), 'message handler should not manipulate the sampling indicator node directly');
 });
 
 test('assists indicator is Vue state driven', () => {
@@ -1135,41 +1065,21 @@ test('header flight time and aircraft profile are Vue state driven', () => {
   assert(!displayDefaultsSource.includes("'profile-badge'"), 'generic text reset should not mutate Vue-owned profile badge');
 });
 
-test('cabin PA playback state stays out of header controls', () => {
+test('manual recording header actions go through the status store', () => {
   const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
   const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
   const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
-  const cabinAnnouncementsSource = readRepoFile('frontend/src/cabin-announcements/runtime.js');
   const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
 
-  assert(statusStoreSource.includes('cabinAnnouncements: getDefaultCabinAnnouncements()'), 'status store should own cabin announcement UI state');
-  assert(statusStoreSource.includes('setCabinAnnouncementsState(partialState = {})'), 'status store should expose a cabin announcement state setter');
   assert(statusStoreSource.includes('bindHeaderActions({ onStartRecordingManual = null, onEndFlightManual = null } = {})'), 'status store should expose header action binding for manual recording controls');
   assert(statusStoreSource.includes('requestStartRecordingManual()'), 'status store should expose a manual start-recording request action');
   assert(statusStoreSource.includes('requestEndFlightManual()'), 'status store should expose a manual end-flight request action');
-  assert(!appHeaderSource.includes('pa-indicator'), 'AppHeader should not render a PA indicator');
-  assert(!appHeaderSource.includes('status.paPlaying'), 'AppHeader should not render PA playback state');
-  assert(!statusStoreSource.includes('paPlaying'), 'status store should not expose a PA indicator getter');
-  assert(!statusStoreSource.includes('setCabinPaPlaying'), 'status store should not expose a PA indicator action');
-  assert(!appHeaderSource.includes('cabin-ann-mute-btn'), 'AppHeader should not render a PA on/off button');
-  assert(!appHeaderSource.includes('handleCabinMuteClick'), 'AppHeader should not expose a PA mute button click handler');
-  assert(!appHeaderSource.includes('toggleCabinAnnouncementsMuted'), 'AppHeader should not expose cabin PA mute controls');
   assert(appHeaderSource.includes('status.requestStartRecordingManual();'), 'AppHeader should delegate manual start-recording requests through the status store');
   assert(appHeaderSource.includes('status.requestEndFlightManual();'), 'AppHeader should delegate manual end-flight requests through the status store');
   assert(!appHeaderSource.includes('window.endFlightManual'), 'AppHeader should not depend on a global manual end-flight handler');
   assert(appRuntimeSource.includes('statusStore?.bindHeaderActions?.({'), 'app runtime should bind header actions into the status store');
   assert(!appRuntimeSource.includes('window.endFlightManual ='), 'app runtime should not expose a global manual end-flight handler');
-  assert(appShellSource.includes('statusStore: status'), 'AppShell should inject the status store into the cabin announcement runtime');
-  assert(cabinAnnouncementsSource.includes('_statusStore?.setCabinAnnouncementsState'), 'cabin announcement runtime should publish playback state through the injected status store');
-  assert(!cabinAnnouncementsSource.includes('pa-indicator'), 'cabin announcement runtime should not inject PA indicator styles');
-  assert(!cabinAnnouncementsSource.includes('_setPaIndicator'), 'cabin announcement runtime should not maintain a PA indicator helper');
-  assert(!cabinAnnouncementsSource.includes('runtime-bridge.js'), 'cabin announcement runtime should not reach through the Vue runtime bridge after component ownership');
-  assert(!cabinAnnouncementsSource.includes('getVueStore'), 'cabin announcement runtime should receive Vue state explicitly from AppShell');
-  assert(!cabinAnnouncementsSource.includes("getElementById('pa-indicator'"), 'cabin announcement runtime should not mutate the PA indicator DOM directly');
-  assert(!cabinAnnouncementsSource.includes("getElementById('cabin-ann-mute-btn'"), 'cabin announcement runtime should not mutate the PA mute button DOM directly');
-  assert(!statusStoreSource.includes('paMuteButton'), 'status store should not expose header PA mute button getters');
-  assert(!messageHandlersSource.includes("cabin-ann-mute-btn"), 'message handlers should not show the PA mute button directly');
 });
 
 test('footer connection info is Vue state driven', () => {
@@ -1248,37 +1158,6 @@ test('app feedback toast is Vue state driven', () => {
   assert(!feedbackRuntimeSource.includes('button.innerHTML'), 'feedback helper should not mutate button HTML directly');
 });
 
-test('debug modal chrome is Vue state driven', () => {
-  const debugModalSource = readRepoFile('frontend/src/vue/components/DebugTelemetryModal.vue');
-  const debugStoreSource = readRepoFile('frontend/src/vue/stores/debug.js');
-  const debugRuntimeSource = readRepoFile('frontend/src/debug/runtime.js');
-  const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
-  const runtimeSignalsSource = readRepoFile('frontend/src/app/runtime-signals.js');
-  const vueMainSource = readRepoFile('frontend/src/vue/main.js');
-
-  assert(debugStoreSource.includes("defineStore('debug'"), 'debug store should own debug modal chrome state');
-  assert(debugStoreSource.includes('toggleModal()'), 'debug store should expose modal toggling');
-  assert(debugStoreSource.includes('setConnectionStatus(connected)'), 'debug store should expose connection status updates');
-  assert(debugModalSource.includes('debug.modalClass'), 'DebugTelemetryModal should render visibility classes from the debug store');
-  assert(debugModalSource.includes('debug.statusDotClass'), 'DebugTelemetryModal should render status dot classes from the debug store');
-  assert(debugModalSource.includes('debug.statusText'), 'DebugTelemetryModal should render status text from the debug store');
-  assert(debugModalSource.includes('initDebugRuntime({'), 'DebugTelemetryModal should own debug runtime lifecycle');
-  assert(debugModalSource.includes('subscribeDebugFrameSignal: subscribeDebugFrame'), 'DebugTelemetryModal should own debug-frame signal wiring');
-  assert(debugRuntimeSource.includes('debugStore.toggleModal()'), 'debug runtime should toggle the modal through the debug store');
-  assert(debugRuntimeSource.includes('debugStore.setConnectionStatus(isActuallyConnected);'), 'debug runtime should publish connection state through the debug store');
-  assert(messageHandlersSource.includes('emitDebugFrame(message);'), 'app message handlers should emit debug-frame runtime signals');
-  assert(runtimeSignalsSource.includes("debugFrame: new Set()"), 'runtime signals should expose a dedicated debug-frame signal');
-  assert(runtimeSignalsSource.includes("export const subscribeDebugFrame ="), 'runtime signals should expose debug-frame subscriptions');
-  assert(vueMainSource.includes('useDebugStore'), 'Vue bootstrap should register the debug store');
-  assert(!debugRuntimeSource.includes('runtime-signals.js'), 'debug runtime should not import runtime signals directly');
-  assert(!debugRuntimeSource.includes('_debugFrameHandler'), 'debug runtime should not expose a global debug frame handler');
-  assert(!debugRuntimeSource.includes("debugModal.classList.toggle('hidden'"), 'debug runtime should not toggle modal visibility directly');
-  assert(!debugRuntimeSource.includes("debugModal.classList.add('hidden'"), 'debug runtime should not close the modal by direct class mutation');
-  assert(!debugRuntimeSource.includes('debug-status-dot'), 'debug runtime should not mutate status dot DOM directly');
-  assert(!debugRuntimeSource.includes('debug-status-text'), 'debug runtime should not mutate status text DOM directly');
-  assert(!debugRuntimeSource.includes('debug-modal-open'), 'debug runtime should not own debug body class syncing');
-});
-
 test('flight telemetry panel values are Vue state driven', () => {
   const displayDefaultsSource = readRepoFile('frontend/src/telemetry/display.js');
   const telemetryDisplaySource = readRepoFile('frontend/src/telemetry/display.js');
@@ -1303,7 +1182,6 @@ test('flight telemetry panel values are Vue state driven', () => {
     'spoilers-value',
     'gear-state',
     'eng1-value',
-    'cabin-alt-value',
     'oat-value',
   ];
 
@@ -1331,19 +1209,15 @@ test('flight telemetry panel values are Vue state driven', () => {
   assert(!appRuntimeSource.includes("classList.remove('on'"), 'app runtime should not reset light indicators directly');
   assert(flightStoreSource.includes('warnings: getDefaultWarnings()'), 'flight store should own live telemetry warning state');
   assert(flightStoreSource.includes('updateSpeedWarning('), 'flight store should expose speed warning updates');
-  assert(flightStoreSource.includes('updateCabinAltitudeWarning('), 'flight store should expose cabin warning updates');
   assert(vuePanelSource.includes('flight.speedWarningVisible'), 'FlightTelemetryPanel should render speed warning visibility from the store');
   assert(vuePanelSource.includes('flight.fuelExhaustedWarningVisible'), 'FlightTelemetryPanel should render fuel warning visibility from the store');
-  assert(vuePanelSource.includes('flight.cabinAltitudeBannerVisible'), 'FlightTelemetryPanel should render cabin warning visibility from the store');
   assert(telemetryWarningsSource.includes('flightStore?.updateSpeedWarning'), 'warning shim should delegate speed warnings to the flight store');
   assert(telemetryWarningsSource.includes('flightStore?.showFuelExhaustedWarning'), 'warning shim should delegate fuel warnings to the flight store');
-  assert(telemetryWarningsSource.includes('flightStore?.updateCabinAltitudeWarning'), 'warning shim should delegate cabin warnings to the flight store');
   assert(!telemetryWarningsSource.includes('querySelector'), 'warning shim should not query telemetry warning DOM');
   assert(!telemetryWarningsSource.includes('getElementById'), 'warning shim should not query telemetry warning DOM by id');
   assert(!telemetryWarningsSource.includes('createElement'), 'warning shim should not create telemetry warning DOM');
   assert(!telemetryWarningsSource.includes('classList'), 'warning shim should not toggle telemetry warning classes directly');
   assert(!appRuntimeSource.includes('fuel-exhausted-banner'), 'app runtime should not reset fuel warning DOM directly');
-  assert(!appRuntimeSource.includes('cabin-altitude-banner'), 'app runtime should not reset cabin warning DOM directly');
   assert(!appRuntimeSource.includes("data-card=\"ias\""), 'app runtime should not query the old IAS warning overlay');
 });
 
@@ -1358,7 +1232,6 @@ test('Vue components centralize repeated display primitives', () => {
   assert(flightTelemetrySource.includes('lightItems'), 'flight telemetry light indicators should use shared metadata');
   assert(flightTelemetrySource.includes('telemetryValueLargeClass'), 'flight telemetry large value classes should be centralized');
   assert(flightTelemetrySource.includes('warningBannerBaseClass'), 'flight telemetry warning banner classes should be centralized');
-  assert(readRepoFile('frontend/src/vue/components/DebugTelemetryModal.vue').includes('samplingDetails'), 'debug sampling details should be data-driven');
   assert(appHeaderSource.includes('AppTooltip'), 'header hover/click hints should use the shared Floating UI tooltip component');
   assert(!appHeaderSource.includes('popoverPanelClass'), 'header should not keep the retired CSS-hover popover class helper');
   assert(liveMapHeaderSource.includes('routeFields'), 'live map route controls should be data-driven');
@@ -1459,13 +1332,11 @@ test('SimBrief frontend surfaces use runtime-bound connection helpers instead of
   assert(simbriefStoreSource.includes('getHttpBase = null,'), 'SimBrief store should accept a live HTTP-base resolver');
   assert(simbriefStoreSource.includes('function resolveBackendHttpBase()'), 'SimBrief store should resolve the backend HTTP base at use time');
   assert(appRuntimeSource.includes('getHttpBase: () => connection.getBackendHttpBase()'), 'app runtime should bind the live backend HTTP base into SimBrief');
-  assert(appRuntimeSource.includes('simbriefStore?.relayPlan?.();'), 'app runtime should rebroadcast SimBrief plans after authorization');
   assert(!simbriefStoreSource.includes('window._getBackendHttpBase'));
   assert(!connectionSource.includes('windowRef._getWsUrl'));
   assert(!connectionSource.includes('windowRef._getBackendHttpBase'));
   assert(!connectionSource.includes('windowRef._wsSend'));
   assert(appRuntimeSource.includes('simbriefStore?.restore?.();'), 'app runtime should restore SimBrief state during app startup');
-  assert(appRuntimeSource.includes('simbriefStore?.relayPlan?.();'), 'app runtime should replay the active SimBrief plan on authorized reconnect');
 });
 
 test('SimBrief proxy rate limiter keeps its username cache bounded', () => {
@@ -1554,7 +1425,7 @@ test('page runtimes receive runtime signals through entry and bootstrap wiring',
   assert(!timelineRuntimeSource.includes("windowRef.addEventListener('landing-received'"), 'timeline runtime should not listen for DOM landing events directly');
 });
 
-test('landing and cabin runtime bridges use shared services instead of direct globals', () => {
+test('landing runtime bridges use shared services instead of direct globals', () => {
   const sharedSource = readRepoFile('frontend/app-shared.js');
   const appBootstrapSource = readRepoFile('frontend/src/app/bootstrap.js');
   const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
@@ -1565,13 +1436,11 @@ test('landing and cabin runtime bridges use shared services instead of direct gl
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
   const settingsControllerSource = readRepoFile('frontend/src/app/settings-controller.js');
   const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
-  const cabinAnnouncementsSource = readRepoFile('frontend/src/cabin-announcements/runtime.js');
   const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
   const mockLandingSource = readRepoFile('frontend/src/landing/mock-runtime.js');
   const landingPanelSource = readRepoFile('frontend/src/vue/components/LandingPanel.vue');
   const approachProfileSource = readRepoFile('frontend/src/landing/approach-profile-renderer.js');
 
-  assert(sharedSource.includes("getCabinAnnouncements()"));
   assert(runtimeSignalsSource.includes('emitLandingReceived'), 'runtime signals should expose landing-received emissions');
   assert(appRuntimeSource.includes("requireRuntimeStore(runtimeStores, 'landing')"), 'app runtime should resolve the landing store from the injected store bundle');
   assert(appRuntimeSource.includes('landingStore,'), 'app runtime should inject the landing store into the landing controller');
@@ -1591,21 +1460,6 @@ test('landing and cabin runtime bridges use shared services instead of direct gl
   assert(timelineStoreSource.includes('onFlightLandingLoadError = null'));
   assert(timelineStoreSource.includes('return this._onOpenSelectedLanding(this.selectedLandingEvent) !== false;'));
   assert(!timelineStoreSource.includes('__showTimelineLanding'));
-  assert(appRuntimeSource.includes('getCabinAnnouncements, setAppServices'), 'app runtime should own cabin-announcement shared-service lookup');
-  assert(settingsControllerSource.includes('getCabinAnnouncements = () => null'), 'settings controller should accept injected cabin-announcement access');
-  assert(messageHandlersSource.includes('getCabinAnnouncements = () => null'), 'message handler should accept injected cabin-announcement access');
-  assert(cabinAnnouncementsSource.includes('export const cabinAnnouncementsApi'));
-  assert(cabinAnnouncementsSource.includes('export function initCabinAnnouncementsRuntime'));
-  assert(!cabinAnnouncementsSource.includes('app-shared.js'));
-  assert(appShellSource.includes("setAppService('cabinAnnouncements', cabinAnnouncementsRuntime);"));
-  assert(appShellSource.includes("setAppService('cabinAnnouncements', null);"));
-  assert(!appBootstrapSource.includes("setAppService('cabinAnnouncements'"));
-  assert(!appBootstrapSource.includes('initCabinAnnouncementsRuntime'));
-  assert(!cabinAnnouncementsSource.includes('runtime-bridge.js'), 'cabin announcement runtime should receive Vue state from AppShell instead of the bridge');
-  assert(cabinAnnouncementsSource.includes("from '../app/shared-globals.js';"), 'cabin announcement runtime should use the shared globals bridge for phases');
-  assert(!appHeaderSource.includes('toggleCabinAnnouncementsMuted'), 'AppHeader should not expose PA mute clicks');
-  assert(!cabinAnnouncementsSource.includes('window.CabinAnnouncements ='));
-  assert(!cabinAnnouncementsSource.includes('globalThis.FlightPhases'), 'cabin announcement runtime should not read phase globals directly');
   assert(mockLandingSource.includes('export function initMockLandingRuntime'));
   assert(!mockLandingSource.includes('app-shared.js'));
   assert(!landingPanelSource.includes('initMockLandingRuntime'), 'LandingPanel should not ship mock landing runtime initialization');
@@ -1792,7 +1646,8 @@ test('remote access defaults to local-only and LAN aircraft control is narrowly 
   assert(systemHostSource.includes('const remoteControlPairingUrl = computed'), 'phone URL construction should retain the current session token URL');
   assert(systemHostSource.includes('remoteControlPairingUrl.value || remoteViewerUrl.value'), 'phone setup should choose one best URL without redistributing received tokens');
   assert(systemHostSource.includes("if (remoteAccessEnabled.value !== true) return ''"), 'phone URLs should fail closed unless the active backend confirms trusted-LAN access');
-  assert(phoneSetupSource.includes(':value="host.remotePhoneEntryUrl"')
+  assert(phoneSetupSource.includes('const phoneEntryUrl = computed(() => host.remotePhoneEntryUrl)')
+    && phoneSetupSource.includes('id="phone-setup-qr" :value="phoneEntryUrl"')
     && phoneSetupSource.includes("profiles.authorizationScope === 'full-control'")
     && systemTabSource.includes('computed(() => systemHost.remoteViewerUrl)'), 'phone setup shares the token-free entry page while remote System shares viewer access only');
   assert.equal((phoneSetupSource.match(/<RemoteBrowserQr/g) || []).length, 1, 'PC setup should render only one phone QR choice');
@@ -1810,7 +1665,6 @@ test('remote access UI warns users to stay on trusted private networks', () => {
 
   assert(phoneSetupSource.includes('Use FlightFabric on phones and tablets'), 'settings should make the phone and tablet access path explicit');
   assert(phoneSetupSource.includes('Same trusted private network.'), 'setup should clearly restrict use to a trusted private network');
-  assert(phoneSetupSource.includes('Paired devices can’t access your settings or recordings.'), 'setup should explain the limited permission');
   assert(phoneSetupSource.includes('Save and restart to apply your choices'), 'setup should explain the required restart');
   assert(httpServerSource.includes('Trusted LAN only.'), 'mobile setup page should warn that LAN access is trusted-network only');
   assert(httpServerSource.includes('public/shared networks'), 'mobile setup page should warn against public/shared networks');
@@ -1898,12 +1752,9 @@ test('frontend runtime does not fetch remote executable scripts', () => {
 test('frontend dynamic UI text is not interpolated into executable HTML hotspots', () => {
   const feedbackSource = readRepoFile('frontend/src/ui/feedback.js');
   const warningsSource = readRepoFile('frontend/src/telemetry/warnings.js');
-  const widgetSource = readRepoFile('frontend/widgets-compact/widget.html');
 
   assert(!/\$\{label\}/.test(feedbackSource), 'busy button labels should be assigned with textContent');
   assert(!/banner\.innerHTML\s*=/.test(warningsSource), 'warning banners should use text nodes for dynamic text');
-  assert(widgetSource.includes('aria-label="${escapeHtml(key)}"'), 'LVAR widget accessibility labels should escape profile-provided keys');
-  assert(widgetSource.includes('${escapeHtml(value)}'), 'LVAR widget values should escape profile-provided values');
 });
 
 test('helper scripts avoid shell-string OpenSky credential commands', () => {
@@ -1924,8 +1775,6 @@ test('data sources shell is owned by the Vue bootstrap', () => {
   const vueMain = readRepoFile('frontend/src/vue/main.js');
   const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
   const footerSource = readRepoFile('frontend/src/vue/components/AppFooter.vue');
-  const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
-  const lvarInspectorSource = readRepoFile('frontend/src/data-sources/lvar-inspector-controller.js');
   assert(html.includes('vue-app-root'));
   assert(appShellSource.includes('vue-footer-root'));
   assert(footerSource.includes('vue-datasources-button-root'));
@@ -1933,10 +1782,6 @@ test('data sources shell is owned by the Vue bootstrap', () => {
   assert(footerSource.includes('DataSourcesButton'));
   assert(appShellSource.includes('DataSourcesModal'));
   assert(vueMain.includes('AppShell'));
-  assert(appRuntimeSource.includes("requireRuntimeStore(runtimeStores, 'lvarInspector')"), 'app runtime should resolve the LVAR inspector store from the injected store bundle');
-  assert(appRuntimeSource.includes('lvarInspectorStore,'), 'app runtime should inject the LVAR inspector store into the controller');
-  assert(!lvarInspectorSource.includes('runtime-bridge.js'), 'LVAR inspector controller should receive its store from app runtime');
-  assert(!lvarInspectorSource.includes('getVueStore'), 'LVAR inspector controller should not pull its store from the Vue bridge');
 });
 
 test('release-owned profile store keeps catalogs and file administration removed', () => {

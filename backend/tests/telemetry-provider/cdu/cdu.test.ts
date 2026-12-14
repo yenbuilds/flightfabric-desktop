@@ -257,7 +257,7 @@ test('an observed disconnect invalidates CDU keys before the cleanup timer runs'
 for (const boundary of ['connection', 'aircraft', 'reader', 'writer', 'reader-process', 'writer-process'] as const) {
   test(`CDU ${boundary} generation changes invalidate pending and queued keys with the same profile`, async t => {
     const provider: Record<string, any> = { _connected: true, _simRunning: true, _systemState: { sim: 1 },
-      _rustSimvarBridge: { _proc: {} }, _lvarBridge: { _proc: {} }, _autotaxiConnectionEpoch: 1, _rustControlReadbackNotBeforeMs: 1000 };
+      _rustSimvarBridge: { _proc: {} }, _lvarBridge: { _proc: {} }, _simConnectionEpoch: 1, _rustControlReadbackNotBeforeMs: 1000 };
     const config = { profileKey: 'bundled/msfs/pmdg-737', profileRevision: 1, integrationId: 'pmdg-737' };
     let resume!: () => void, entered!: () => void;
     const waiting = new Promise<void>(resolve => { resume = resolve; });
@@ -282,7 +282,7 @@ for (const boundary of ['connection', 'aircraft', 'reader', 'writer', 'reader-pr
       await pressing;
       // No request or cleanup timer sees a disconnected context. The simulator
       // or one of its transports changes while the key awaits its next write.
-      if (boundary === 'connection') provider._autotaxiConnectionEpoch++;
+      if (boundary === 'connection') provider._simConnectionEpoch++;
       else if (boundary === 'aircraft') provider._rustControlReadbackNotBeforeMs++;
       else if (boundary === 'reader') provider._rustSimvarBridge = {};
       else if (boundary === 'writer') provider._lvarBridge = {};
@@ -311,7 +311,7 @@ test('a PMDG key does not release through a restarted writer process', async t =
     return { ok: true };
   } };
   const provider = { _connected: true, _simRunning: true, _systemState: { sim: 1 },
-    _lvarBridge: writer, _rustSimvarBridge: {}, _autotaxiConnectionEpoch: 1,
+    _lvarBridge: writer, _rustSimvarBridge: {}, _simConnectionEpoch: 1,
     _rustControlReadbackNotBeforeMs: 1000, _bridgeMayBeLive: () => true };
   const config = { profileKey: 'bundled/msfs/pmdg-737', profileRevision: 1, integrationId: 'pmdg-737' };
   t.mock.method(require('../../../telemetry-provider/cdu/pmdg-737.js'), 'createPmdgCdu', options => createAdapter({ ...options,

@@ -1,13 +1,29 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
+const COMPILED_TAILWIND = resolve(__dirname, '../frontend-dist/tailwind.css');
 
-function keepTailwindBeforeBundledCss() {
+// index.html links /tailwind.css with vite-ignore: the frontend build compiles it
+// into frontend-dist after Vite runs. This plugin serves that output to the dev
+// server and keeps the link ahead of the bundled styles in the build.
+function compiledTailwindStylesheet() {
   return {
-    name: 'flight-fabric-tailwind-cascade-order',
+    name: 'flight-fabric-compiled-tailwind',
+    configureServer(server) {
+      server.middlewares.use('/tailwind.css', (_req, res) => {
+        if (!existsSync(COMPILED_TAILWIND)) {
+          res.statusCode = 404;
+          res.end('Run npm run frontend:build once to compile tailwind.css.');
+          return;
+        }
+        res.setHeader('Content-Type', 'text/css');
+        res.end(readFileSync(COMPILED_TAILWIND));
+      });
+    },
     transformIndexHtml: {
       order: 'post',
       handler(html) {
@@ -60,12 +76,12 @@ function keepTailwindBeforeBundledCss() {
  *
  * External libraries:
  * - Leaflet: bundled from the frontend npm dependency.
- * - Tailwind CSS: compiled separately via the tailwindcss CLI step in build-electron.js.
- *   The pre-compiled tailwind.css is treated as a static passthrough asset here.
+ * - Tailwind CSS: compiled separately by the tailwindcss CLI step in frontend/build.js
+ *   into frontend-dist/tailwind.css. Vite never bundles it; see compiledTailwindStylesheet.
  */
 export default defineConfig({
   root: __dirname,
-  plugins: [vue(), keepTailwindBeforeBundledCss()],
+  plugins: [vue(), compiledTailwindStylesheet()],
 
   // The build wrapper copies static assets explicitly; Vite has no public directory.
   publicDir: false,
@@ -96,12 +112,6 @@ export default defineConfig({
       // non-module <script src> references remain as static file references.
       input: {
         main:               resolve(__dirname, 'index.html'),
-        'widgets-compact/widget': resolve(__dirname, 'widgets-compact/widget.html'),
-        'widgets-compact/widget-autopilot': resolve(__dirname, 'widgets-compact/widget-autopilot.html'),
-        'widgets-compact/widget-bottom': resolve(__dirname, 'widgets-compact/widget-bottom.html'),
-        'widgets-compact/widget-environment': resolve(__dirname, 'widgets-compact/widget-environment.html'),
-        'widgets-compact/widget-history': resolve(__dirname, 'widgets-compact/widget-history.html'),
-        'widgets-compact/widget-top': resolve(__dirname, 'widgets-compact/widget-top.html'),
       },
 
       output: {

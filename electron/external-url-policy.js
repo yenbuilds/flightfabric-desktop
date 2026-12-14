@@ -1,5 +1,7 @@
 'use strict';
 
+const { VERSION: RELEASE_VERSION } = require('./update-manifest');
+
 const MAX_EXTERNAL_URL_LENGTH = 2048;
 const RELEASE_HOSTNAME = 'github.com';
 const RELEASE_PATH_PREFIXES = [
@@ -39,6 +41,10 @@ function resolveAllowedExternalUrl(rawUrl) {
       && !parsed.search && !parsed.hash) return parsed.href;
     if (parsed.protocol !== 'https:') return null;
     if (parsed.username || parsed.password || parsed.port) return null;
+    const version = parsed.searchParams.get('version');
+    if (RELEASE_VERSION.test(version) && parsed.href === `https://www.flightfabric.com/?version=${version}`) {
+      return parsed.href;
+    }
     if (parsed.search || parsed.hash) return null;
 
     if (FIXED_EXTERNAL_URLS.has(parsed.href)) return parsed.href;

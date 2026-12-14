@@ -25,7 +25,9 @@ function createStore() {
   return store;
 }
 
-function createHarness({ visible = true, loaderFail = false, loadThree = null, tiles = true, options = {} } = {}) {
+// Terrain relief is currently off in the app; these checks keep its dormant
+// path covered. Pass `terrainRelief: null` for the shipped default.
+function createHarness({ visible = true, loaderFail = false, loadThree = null, tiles = true, options = {}, terrainRelief = true } = {}) {
   const visibility = { visible };
   const windowRef = createFakeWindow();
   const store = createStore();
@@ -43,6 +45,7 @@ function createHarness({ visible = true, loaderFail = false, loadThree = null, t
     isValidCoord: (lat, lon) => Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180,
     getRouteTargets: () => routeTargets,
     allowOnlineTiles: () => tiles,
+    ...(terrainRelief === null ? {} : { terrainRelief }),
     isVisible: () => visibility.visible,
     getOptions: () => ({ cameraMode: 'chase', colorMode: 'altitude', verticalScale: 2, showCurtain: true, ...options }),
     loadThree: loadThree || loader.loadThree,
@@ -323,6 +326,57 @@ test('with terrain off the lowest recorded altitude becomes the ground plane', a
   assert.equal(scene.state.aircraft.label, '3,000 ft');
 });
 
+test('the shipped live map draws flat ground at the default x2 while terrain relief is off', async () => {
+  const harness = createHarness({ terrainRelief: null });
+  fly(harness, 5);
+  harness.controller.setActive(true);
+  await flushPromises();
+  const scene = harness.getScene();
+  harness.windowRef.runTimers();
+  assert.equal(harness.store.hud.verticalScale, 2);
+  assert.equal(harness.store.hud.terrainActive, false);
+  assert.equal(harness.store.hud.groundPlaneFt, 1000, 'the lowest recorded altitude is the flat ground');
+  assert.equal(scene.state.terrain, null, 'no elevation tiles are requested');
+});
+
+test('a live session joined in cruise keeps the flat ground at the reported ground elevation', async () => {
+  const harness = createHarness({ terrainRelief: null });
+  // Joined at FL350 inbound to Melbourne, descending at 2,000 fpm over ground
+  // falling from 420 ft to 370 ft.
+  for (let index = 0; index < 6; index += 1) {
+    const altFt = 35_000 - index * 1000;
+    harness.controller.handleAltitudeMessage({ plane: altFt, aircraftAgl: altFt - 420 + index * 10 });
+    harness.controller.handlePositionMessage({ lat: -36.9 - index * 0.04, lon: 145.2, hdg: 200 });
+    harness.advance(30_000);
+  }
+  harness.controller.setActive(true);
+  await flushPromises();
+  const scene = harness.getScene();
+  harness.windowRef.runTimers();
+  assert.equal(harness.store.hud.groundPlaneFt, 350, 'the ground stays under the aircraft, not at its lowest altitude');
+  assert.equal(scene.state.aircraft.floorFt, 350);
+
+  // Without a reported height above ground the lowest altitude remains the ground.
+  const noAgl = createHarness({ terrainRelief: null });
+  fly(noAgl, 3);
+  noAgl.controller.setActive(true);
+  await flushPromises();
+  noAgl.windowRef.runTimers();
+  assert.equal(noAgl.store.hud.groundPlaneFt, 1000);
+});
+
+test('terrain stays flat above x2 even when Terrain is on', async () => {
+  const harness = createHarness({ options: { showTerrain: true, verticalScale: 5 } });
+  fly(harness, 5);
+  harness.controller.setActive(true);
+  await flushPromises();
+  const scene = harness.getScene();
+  harness.windowRef.runTimers();
+  assert.equal(harness.store.hud.terrainActive, false);
+  assert.equal(harness.store.hud.groundPlaneFt, 1000, 'the flat ground follows the lowest recorded altitude');
+  assert.equal(scene.state.terrain, null, 'no elevation displacement is requested');
+});
+
 test('panning hands the camera to the user and Center resumes the follow', async () => {
   const harness = createHarness();
   fly(harness, 3);
@@ -345,7 +399,8 @@ test('panning hands the camera to the user and Center resumes the follow', async
 });
 
 test('option changes rebuild the track with the new colour mode and vertical scale', async () => {
-  const options = { colorMode: 'altitude', verticalScale: 1 };
+  // Flat ground at both scales keeps one floor, so heights compare directly.
+  const options = { colorMode: 'altitude', verticalScale: 1, showTerrain: false };
   const harness = createHarness({ options });
   fly(harness, 4);
   harness.controller.setActive(true);

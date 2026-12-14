@@ -262,6 +262,8 @@ async function runPackagedLifecycleScenario(action, { environment = {}, verifyRe
       FLIGHT_FABRIC_SKIP_WINDOWS_KNOWN_DOCUMENTS: '1',
       SIMBRIDGE_WS_PORT: String(wsPort),
       HTTP_PORT: String(httpPort),
+      // These lifecycle scenarios require a live SimConnect sidecar.
+      SIMCONNECT_PROTOCOL: 'KittyHawk',
       FF_ELECTRON_LIFECYCLE_SMOKE_NONCE: nonce,
       FF_ELECTRON_LIFECYCLE_SMOKE_STATUS: statusPath,
       FF_ELECTRON_LIFECYCLE_SMOKE_ACTION: action,

@@ -33,7 +33,6 @@ const lightFields = [
   <StandardAircraftMonitoringPanel
     template-id="microsoft-atr-72-600"
     title="Microsoft / S&amp;H Software ATR 72-600"
-    subtitle="Expert Series passenger-variant monitoring page for MSFS 2020 and MSFS 2024."
     guidance-label="Flight Guidance Control Panel"
     guidance-prefix="fgcp"
     :mode-indicators="modes"

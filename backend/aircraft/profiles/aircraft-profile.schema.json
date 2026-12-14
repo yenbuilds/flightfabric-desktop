@@ -279,6 +279,12 @@
         },
         "label": {
           "type": "string"
+        },
+        "handleRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Position of this detent in X-Plane's flap_handle_request_ratio."
         }
       },
       "patternProperties": {
@@ -984,6 +990,10 @@
     "telemetrySection": {
       "type": "object",
       "properties": {
+        "parkingBrakeSource": {
+          "description": "X-Plane parking brake handle observation for aircraft with a hydraulic trapping valve.",
+          "enum": ["valve"]
+        },
         "preferred": {
           "type": "string"
         },
@@ -1218,6 +1228,16 @@
     "controlsSection": {
       "type": "object",
       "properties": {
+        "xplaneIdentity": {
+          "type": "object",
+          "description": "Additional live aircraft identity required for cockpit writes when one X-Plane aircraft file serves multiple variants.",
+          "required": ["icao", "acfPathPattern"],
+          "properties": {
+            "icao": { "type": "string", "pattern": "^[A-Z0-9]{2,4}$" },
+            "acfPathPattern": { "type": "string", "minLength": 1, "maxLength": 256, "format": "regex" }
+          },
+          "additionalProperties": false
+        },
         "backend": {
           "type": "string",
           "enum": [
@@ -1241,6 +1261,44 @@
         },
         "aircraftSpecific": {
           "$ref": "#/definitions/aircraftSpecificControlsSection"
+        },
+        "lights": {
+          "type": "object",
+          "description": "Profile-declared exterior light actions for simulators without a built-in generic light fallback (X-Plane). Requests supply an explicit on/off value.",
+          "patternProperties": {
+            "^_": {},
+            "^(nav|beacon|strobe|landing|taxi|logo|wing|runwayTurnoff|wheelWell)$": {
+              "type": "object",
+              "properties": {
+                "onAction": {
+                  "$ref": "#/definitions/controlAction"
+                },
+                "offAction": {
+                  "$ref": "#/definitions/controlAction"
+                }
+              },
+              "patternProperties": {
+                "^_": {}
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "parkingBrake": {
+          "type": "object",
+          "properties": {
+            "setOnAction": {
+              "$ref": "#/definitions/controlAction"
+            },
+            "setOffAction": {
+              "$ref": "#/definitions/controlAction"
+            }
+          },
+          "patternProperties": {
+            "^_": {}
+          },
+          "additionalProperties": false
         },
         "flaps": {
           "type": "object",

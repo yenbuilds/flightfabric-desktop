@@ -261,16 +261,16 @@ function getStabilityPassPct(ultimateStability) {
 // results keep their original strict-check interpretation.
 function approachVerdictExplanation(ultimateStability, verdict) {
   const gate = `${getStabilityGateAltitudeFt(ultimateStability).toLocaleString()} ft`;
-  if (verdict === 'no_verdict') return `There was not enough usable data for an approach verdict after the ${gate} gate.`;
+  if (verdict === 'no_verdict') return `Not enough usable data after the ${gate} gate to rate the approach.`;
   if (ultimateStability?.scoringContext?.assessment?.version === 4) {
-    if (verdict === 'unstable') return `A red violation, configuration failure or substantial loss of approach quality was recorded after the ${gate} gate. A high average score cannot hide a red violation.`;
-    if (verdict === 'marginal') return `An amber caution or a quality check below its target was recorded after the ${gate} gate; no unstable condition was recorded.`;
-    return `Approach quality met its recorded targets after the ${gate} gate, with no cautions or violations.`;
+    if (verdict === 'unstable') return `A red violation, config problem or low score after the ${gate} gate; a high average doesn't offset a violation.`;
+    if (verdict === 'marginal') return `An amber caution or a check below target after the ${gate} gate.`;
+    return `Everything stayed on target after the ${gate} gate.`;
   }
   const passPct = getStabilityPassPct(ultimateStability);
-  if (verdict === 'unstable') return `A hard or substantial deviation was recorded after the ${gate} gate.`;
-  if (verdict === 'marginal') return `Only soft/proxy checks missed the strict ${passPct}% threshold after the ${gate} gate.`;
-  return `Every applicable strict check met its recorded ${passPct}% threshold after the ${gate} gate.`;
+  if (verdict === 'unstable') return `A required check failed or there was a big deviation after the ${gate} gate.`;
+  if (verdict === 'marginal') return `Only advisory checks fell below ${passPct}% after the ${gate} gate.`;
+  return `Every check that applied stayed at ${passPct}% or above after the ${gate} gate.`;
 }
 
 function inferBounceGradeFromCount(count) {
@@ -521,7 +521,7 @@ export function buildLandingPresentation(data = {}, options = {}) {
     && episode.reasons.length === 1 && episode.reasons[0] === VIOLATION_RULE.HIGH_SINK_RATE);
   const approachFindingsText = recoveredCautions
     ? `${episodes.length} ${sinkOnly
-      ? (episodes.length === 1 ? 'sink-rate exceedance' : 'sink-rate exceedances')
+      ? (episodes.length === 1 ? 'sink rate caution' : 'sink rate cautions')
       : (episodes.length === 1 ? 'caution' : 'cautions')} · Recovered`
     : null;
   const approachText = recoveredCautions ? `${stabilityScore}%` : approachVerdict;
@@ -531,15 +531,15 @@ export function buildLandingPresentation(data = {}, options = {}) {
     if (approachFindingsText) approachDetailParts.push(approachFindingsText);
     else if (cautions) approachDetailParts.push(`${cautions} ${cautions === 1 ? 'caution' : 'cautions'}`);
     if (violations) approachDetailParts.push(`${violations} ${violations === 1 ? 'violation' : 'violations'}`);
-    if (stabilityVerdict === 'no_verdict') approachDetailParts.push('Insufficient approach data');
+    if (stabilityVerdict === 'no_verdict') approachDetailParts.push('Not enough approach data');
     else if (!episodes.length && gateFailures.length) approachDetailParts.push('Approach quality below target');
   } else if (gateFailures.length > 0) {
     if (stabilityVerdict === 'marginal') {
-      approachDetailParts.push(`${gateFailures.length} strict ${gateFailures.length === 1 ? 'check' : 'checks'} below ${stabilityPassPct}%`);
+      approachDetailParts.push(`${gateFailures.length} ${gateFailures.length === 1 ? 'check' : 'checks'} below ${stabilityPassPct}%`);
     } else if (stabilityVerdict === 'unstable') {
-      approachDetailParts.push(`${gateFailures.length} substantial/required ${gateFailures.length === 1 ? 'finding' : 'findings'}`);
+      approachDetailParts.push(`${gateFailures.length} serious ${gateFailures.length === 1 ? 'finding' : 'findings'}`);
     } else if (stabilityVerdict === 'no_verdict') {
-      approachDetailParts.push('Insufficient stability data');
+      approachDetailParts.push('Not enough approach data');
     }
   }
   if (approachScoreText && !recoveredCautions) approachDetailParts.push(approachScoreText);

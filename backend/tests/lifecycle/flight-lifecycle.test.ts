@@ -181,6 +181,26 @@ test('manual auto-start suppression remains active through a connected simulator
   assertEqual(second.suppression.contextResetSinceMs, null, 'Connected pause should not start a context-reset timer');
 });
 
+test('parked playback and unknown simulator mode do not re-arm a manual stop', () => {
+  const parked = {
+    simconnectConnected: true, simRunning: true, inFlightContext: false,
+    aircraftTitle: 'B737-800', phase: 'PARKED', wow: true,
+    iasKnots: 0, gsKnots: 0, anyEngineRunning: false,
+  };
+  for (const mode of [{ paused: false, inReplay: true }, { paused: null, inReplay: null }]) {
+    const first = updateManualAutoStartSuppression({
+      ...parked, ...mode, nowEpochMs: 10000,
+      suppression: { active: true, sinceMs: 1000, aircraftTitle: parked.aircraftTitle },
+    });
+    const later = updateManualAutoStartSuppression({
+      ...parked, ...mode, nowEpochMs: 50000, suppression: first.suppression,
+    });
+    assertEqual(later.suppressed, true, 'Manual stop should survive both reset dwell periods');
+    assertEqual(later.suppression.contextResetSinceMs, null, 'Menu dwell requires live simulator state');
+    assertEqual(later.suppression.parkedResetSinceMs, null, 'Parked dwell requires live simulator state');
+  }
+});
+
 test('manual auto-start suppression clears after parked engines-off dwell', () => {
   const first = updateManualAutoStartSuppression({
     suppression: {
@@ -222,6 +242,28 @@ test('manual auto-start suppression clears after parked engines-off dwell', () =
   assertEqual(second.suppressed, false, 'Parked engines-off dwell should re-arm auto-start');
   assertEqual(second.cleared, true, 'Parked engines-off dwell should clear suppression');
   assertEqual(second.clearReason, 'parked_engines_off', 'Clear reason should identify parked reset');
+});
+
+test('manual recording stop uses the simulator engine state before an engine percentage', () => {
+  const parked = {
+    simconnectConnected: true, inFlightContext: true, phase: 'PARKED', wow: true,
+    iasKnots: 0, gsKnots: 0, aircraftTitle: 'parked aircraft',
+  };
+  for (const [anyEngineRunning, maxEnginePct, shouldRearm] of [
+    [true, 0, false],      // An operating engine can have no turbine fan speed.
+    [null, null, false],   // No engine readings have arrived.
+    [null, 0, true],       // Legacy providers that only report a percentage.
+    [false, 12, true],     // Fuel has been cut and the fan is coasting.
+  ] as const) {
+    const frame = { ...parked, anyEngineRunning, maxEnginePct };
+    const first = updateManualAutoStartSuppression({
+      ...frame, nowEpochMs: 1000, suppression: { active: true, sinceMs: 0, aircraftTitle: parked.aircraftTitle },
+    });
+    const later = updateManualAutoStartSuppression({
+      ...frame, nowEpochMs: 31000, suppression: first.suppression,
+    });
+    assertEqual(later.cleared, shouldRearm, `running=${anyEngineRunning}, percent=${maxEnginePct}`);
+  }
 });
 
 test('manual auto-start suppression clears after aircraft context reset dwell', () => {

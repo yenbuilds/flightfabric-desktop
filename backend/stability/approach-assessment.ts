@@ -211,7 +211,7 @@ export function assessApproach(input: {
     const trend = (key: string) => before?.valid && history.every(sample => sample.valid)
         && finite(point[key]) && finite(before[key]) ? Math.abs(point[key] - before[key]) : null;
     const speedTrend = energy ? trend('iasKts') : null;
-    const thrustTrend = energy ? trend('thrustPct') : null;
+    const thrustTrend = energy && criteria.thrustAssessed !== false ? trend('thrustPct') : null;
     const target = finite(point.gsKts) && point.gsKts >= 30 ? -point.gsKts * targetFactor : null;
     // Published steep approaches receive the same relative tolerance.
     const sinkLimit = criteria.glidepathAngleDeg > 3 && target !== null
@@ -310,6 +310,9 @@ export function assessApproach(input: {
       assessment.metrics[key] = { ...assessment.metrics[key], diagnosticScore: assessment.metrics[key].score,
         score: null, notScoredReason: 'valid_glideslope' };
     }
+  }
+  if (criteria.thrustAssessed === false) {
+    assessment.metrics.thrust_ok = { ...assessment.metrics.thrust_ok, notScoredReason: 'engine_type_not_jet' };
   }
   let weightedTotal = 0, totalWeight = 0;
   for (const [key, weight] of Object.entries(RULES.groupWeights)) {

@@ -55,9 +55,14 @@ test('new episodes explain breach time, recovery, height and signal source', () 
   const row = buildTimelineEventRowState(event, 0, 0);
   assert.match(row.subtitle, /998 ft AAL/); assert.match(row.subtitle, /6\.1s outside limits/);
   assert.match(row.subtitle, /High sink rate \+ Steep path rate/);
-  const details = buildTimelineEventDetailState(event).metricSections[0].rows;
+  const [section] = buildTimelineEventDetailState(event).metricSections;
+  const details = section.rows;
   assert.ok(details.some(r => r.label === 'Episode including recovery' && r.value === '19.0s'));
   assert.ok(details.some(r => r.label === 'Time outside alert limits' && r.value === '6.1s'));
+  // The path-rate proxy caveat follows the finding; a sink-only episode needs no note.
+  assert.match(section.noteText, /estimated from descent rate and ground speed, not your position/);
+  const sinkOnly = { ...event, context: { ...event.context, reasons: [VIOLATION_RULE.HIGH_SINK_RATE] } };
+  assert.equal(buildTimelineEventDetailState(sinkOnly).metricSections[0].noteText, '');
   const gap = buildTimelineEventRowState({ ...event, type: 'violation_end', context: { ...event.context, end_reason: 'data_gap' } }, 0, 0);
   assert.match(gap.title, /telemetry gap/); assert.doesNotMatch(gap.title, /recovered/);
 });
@@ -68,10 +73,10 @@ test('v4 score explanations disclose grouped deductions and graded bands without
     assessment: { version: 4, rules: { lowHeightFt: 500, lowHeightWeight: 1.5, flareHeightFt: 50, pathCautionMarginFpm: 200 },
       groups: { vertical: { score: 89, pointsLost: 2.75 } } } };
   const summary = getStabilityContextSummary(context);
-  assert.match(summary.detail, /elapsed time/); assert.match(summary.detail, /Vertical profile −2\.8/);
+  assert.equal(summary.detail, 'Points lost: Vertical profile −2.8.');
   const presentation = getStabilityMetricPresentation('glidepath_ok', context);
   assert.match(presentation.criteriaText, /caution beyond 400 fpm/);
-  assert.match(presentation.descriptionText, /×1\.5 below 500 ft/);
+  assert.match(presentation.descriptionText, /time below 500 ft counts 1\.5 times as much/);
   const legacy = getStabilityMetricPresentation('glidepath_ok', { ...context, assessment: null });
   assert.match(legacy.criteriaText, /within 200 fpm/); assert.doesNotMatch(legacy.criteriaText, /caution beyond/);
 });
@@ -88,7 +93,7 @@ test('v4 landing summaries, Timeline details and debrief use caution counts rath
     const detail = buildLandingDetailSections(event).find(section => section.key === 'retrospective-stability');
     assert.ok(detail.rows.some(row => row.label === 'Approach Findings'));
     assert.ok(detail.rows.some(row => row.key === 'glideslope_ok' && row.value === '100%'));
-    assert.match(detail.noteText, severity === 'warning' ? /high average score cannot hide a red violation/ : /amber caution/);
+    assert.match(detail.noteText, severity === 'warning' ? /high average doesn't offset a violation/ : /amber caution/);
     assert.doesNotMatch(detail.noteText, /strict|soft\/proxy/);
     const reasons = buildDebriefReasons(event, { ultimateStability: result }).map(reason => reason.text).join(' ');
     assert.match(reasons, severity === 'warning' ? /Unstable approach/ : /Marginal approach - caution/);
@@ -101,7 +106,7 @@ test('v4 debrief confidence uses time coverage, not telemetry frame count', () =
   const data = { touchdownDistance: { distanceFt: 800 }, lateralOffsetFt: 5 };
   assert.deepEqual(buildDebriefConfidence(data, { ...result, samples: 20 }), buildDebriefConfidence(data, { ...result, samples: 600 }));
   const legacy = buildLandingPresentation({ ultimateStability: { ...result, scoringContext: null } });
-  assert.match(legacy.approachExplanation, /soft\/proxy/);
+  assert.match(legacy.approachExplanation, /advisory checks/);
 });
 
 function recoveredSinkResult() {
@@ -120,7 +125,7 @@ test('recovered sink cautions lead with score and measured findings across share
   const event = { type: 'landing', final: true, vs: -169, grade: 'GOOD', ultimateStability: result,
     touchdownDistance: { distanceFt: 2065, runwayLengthFt: 11289, grade: 'Good', score: 100, tdzAchieved: true } };
   const presentation = buildLandingPresentation(event);
-  const findings = '2 sink-rate exceedances · Recovered';
+  const findings = '2 sink rate cautions · Recovered';
   assert.equal(presentation.approachText, '98%');
   assert.equal(presentation.approachDetailText, findings);
   assert.equal(presentation.approachVerdict, 'MARGINAL', 'retain the recorded assessment for detailed review');
@@ -141,7 +146,7 @@ test('recovered sink cautions lead with score and measured findings across share
   assert.ok(!reasons.some(reason => /Marginal|1,000 ft target/.test(reason.text)));
   const row = buildTimelineEventRowState(event, 0, 0);
   assert.match(JSON.stringify(row), /APP 98%/);
-  assert.match(JSON.stringify(row), /sink-rate exceedances/);
+  assert.match(JSON.stringify(row), /sink rate cautions/);
   const sections = buildLandingDetailSections(event);
   assert.ok(sections.some(section => section.rows.some(row => row.key === 'approach-findings' && row.value === findings)));
   assert.ok(sections.some(section => section.rows.some(row => row.key === 'gate-stable' && row.value === 'MARGINAL')));

@@ -1,8 +1,7 @@
-import { createApp, h, nextTick, ref } from 'vue';
+import { createApp, h, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import TimelineInspectorShell from '../../frontend/src/vue/components/TimelineInspectorShell.vue';
 import TimelineSummaryBar from '../../frontend/src/vue/components/TimelineSummaryBar.vue';
-import AircraftArtwork from '../../frontend/src/vue/components/AircraftArtwork.vue';
 import { useTimelineStore } from '../../frontend/src/vue/stores/timeline.js';
 import { buildTimelineEventRows } from '../../frontend/src/timeline/events.js';
 import { buildTimelineSummaryState } from '../../frontend/src/timeline/model.js';
@@ -29,34 +28,8 @@ timeline.inspectorRouteText = 'YMML → YBSU'; timeline.inspectorRouteVisible = 
 timeline.setInspectorState({ flightIdText: timeline.inspectorFlightIdText, routeText: timeline.inspectorRouteText, routeVisible: true,
   rows: buildTimelineEventRows(events, { startMs: 0, rowOptions: { formatTimeOffset: ms => `${Math.round(ms / 1000)}s` } }), emptyVisible: false });
 timeline.setSummary(buildTimelineSummaryState({ events, distanceNm: 874, durationMs: 7956000 }, events));
-const knownProfile = ref('pmdg-737');
-const thumbnailClicks = ref(0);
-const artwork = (id, label, props) => h('section', { 'data-artwork-case': id, style: 'flex:1;min-width:0;padding:12px' }, [
-  h('div', { style: 'font-size:11px;text-align:center' }, label),
-  h(AircraftArtwork, { ...props, variant: 'hero', loading: 'eager', style: 'width:100%;height:100px' }),
-]);
 createApp({ render: () => h('main', { style: 'max-width:680px;margin:auto' }, [
   h('div', { class: 'rounded-lg overflow-hidden bg-surface-50' }, [h(TimelineInspectorShell), h(TimelineSummaryBar)]),
-  h('div', { class: 'rounded-lg bg-surface-50', style: 'display:flex;margin-top:12px' }, [
-    artwork('unknown', 'Unidentified', {}),
-    artwork('missing', 'Boeing 747-400', { aircraftName: 'Boeing 747-400' }),
-    artwork('known', 'Available picture', { profileId: knownProfile.value }),
-  ]),
-  h('div', { class: 'landing-aircraft-hero', 'data-placeholder-hero': '', style: 'margin-top:12px' }, [
-    h('div', { class: 'landing-aircraft-hero__copy' }, [
-      h('div', { class: 'telemetry-label' }, 'Landing summary'),
-      h('div', { class: 'landing-aircraft-hero__name' }, 'iniBuilds Airbus A350-900'),
-    ]),
-    h(AircraftArtwork, { class: 'landing-aircraft-hero__art', variant: 'hero', profileId: 'inibuilds-a350-900' }),
-    h('div', { class: 'landing-aircraft-hero__airport' }, [
-      h('div', { style: 'font-size:10px' }, 'Airport / Runway'), h('div', {}, 'YSSY / 34L'),
-    ]),
-  ]),
-  h('button', { 'data-thumbnail-button': '', style: 'display:flex;align-items:center;gap:12px;padding:12px', onClick: () => { thumbnailClicks.value++; } }, [
-    h(AircraftArtwork, { class: 'logbook-aircraft-thumb logbook-aircraft-thumb--desktop', aircraftName: 'Boeing 747-400' }),
-    h('span', {}, `Flight thumbnail (${thumbnailClicks.value} clicks)`),
-  ]),
 ]) }).use(pinia).mount('#app');
-window.timelinePresentationTest = { timeline, thumbnailClicks, settle: nextTick,
-  async changeAircraft(id) { knownProfile.value = id; await nextTick(); } };
+window.timelinePresentationTest = { timeline, settle: nextTick };
 await nextTick(); window.approachTestReady = true;

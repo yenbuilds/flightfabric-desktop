@@ -115,7 +115,7 @@ export function createTimelinePageController({
     const startMs = normalizedTimeline.events[0]?.timestampMs ?? Date.now();
     displayedTimelineRows = buildTimelineEventRows(displayEvents, {
       startMs,
-      rowOptions: getRowOptions(),
+      rowOptions: { ...getRowOptions(), simDateHasYear: normalizedTimeline.simDateHasYear !== false },
     });
 
     syncInspectorState({

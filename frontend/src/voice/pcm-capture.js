@@ -312,7 +312,7 @@ export class PcmCapture {
       // Keep cleanup bounded, but never finalize recognition from an
       // unacknowledged flush: the worklet may still own the last audio samples.
       resources.flushTimer = this.globalRef.setTimeout(() => {
-        const error = new Error('Audio capture did not finish. Please try again.');
+        const error = new Error('Audio capture did not finish. Try again.');
         error.code = 'AUDIO_FLUSH_TIMEOUT';
         finish(error);
       }, this.flushTimeoutMs);

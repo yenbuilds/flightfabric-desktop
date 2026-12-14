@@ -144,7 +144,7 @@ async function enableVoice() {
               with the simulator in front and FlightFabric listens the same way.
             </template>
             <template v-else>
-              Check your controller button in Settings › Voice control, or keep using the on-screen button.
+              Check your controller button in Settings › Voice control, or keep using the Hold to talk button.
             </template>
           </template>
           <template v-else-if="voice.runtime.shortcut">
@@ -152,10 +152,10 @@ async function enableVoice() {
             with the simulator in front and FlightFabric listens the same way.
           </template>
           <template v-else-if="voice.runtime.controllerEnabled">
-            Set a keyboard shortcut or controller button in Settings › Voice control to talk while MSFS is in front.
+            Set a keyboard shortcut or controller button in Settings › Voice control to talk while your simulator is in front.
           </template>
           <template v-else>
-            Set a push-to-talk shortcut under Settings › Voice control to talk while MSFS is in front.
+            Set a push to talk shortcut under Settings › Voice control to talk while your simulator is in front.
           </template>
         </div>
       </div>

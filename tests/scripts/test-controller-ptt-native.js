@@ -91,7 +91,7 @@ async function main() {
     });
     assert.equal(hook.getInfo().registered, false);
     assert.equal(failures.length, 1);
-    assert.equal(failures[0].message, 'Push-to-talk helper output closed.');
+    assert.equal(failures[0].message, 'Push to talk helper output closed.');
     assert.equal(failures[0].reason, 'output-pipe-failure');
     assert.equal(hook.getInfo().failureReason, 'output-pipe-failure');
     console.log('PASS real native helper output-pipe failure stops the owned child and revokes registration once');

@@ -734,7 +734,7 @@ test('a failed replacement preserves the active binding and never publishes cand
   const replacement = hook.setBinding({ accelerator: 'Control+F2' });
   children[1].emit('error', new Error('Private process path and OS details'));
   await assert.rejects(replacement, error => error.reason === 'startup-failure'
-    && error.message === 'Push-to-talk helper could not start.');
+    && error.message === 'Push to talk helper could not start.');
   assert.equal(hook.getInfo().accelerator, 'Control+F1');
   assert.equal(hook.getInfo().helperState, 'ready');
   assert.equal(hook.getInfo().failureReason, '');

@@ -30,8 +30,10 @@ delete process.env.ONEDRIVE;
 delete process.env.OneDriveConsumer;
 delete process.env.OneDriveCommercial;
 
+const { DOCUMENTS_APP_DIR_NAME } = require(resolveBackendRuntimeFile('utils', 'storage-paths.js'));
+const logsRoot = path.join(tempHome, 'Documents', DOCUMENTS_APP_DIR_NAME);
 const flightLogbook = require(resolveBackendRuntimeFile('landing', 'flight-logbook.js'));
-const profileLoader = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-loader.js'));
+const profileLoader = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js'));
 
 // Independent calculation fixture for the expected trend math.
 function linearSlope(values) {
@@ -104,84 +106,7 @@ function createCanonicalCsvPath(logsDir, bundleName) {
   return path.join(bundleDir, 'telemetry.csv');
 }
 
-console.log('\n=== flight-logbook entry extraction ===\n');
-
-test('addEntry preserves zero timestamp and zero scores', () => {
-  flightLogbook.clearAll();
-  const entry = flightLogbook.addEntry({
-    timestamp_ms: 0,
-    vs_fpm: -500,
-    grade: 'FIRM',
-    touchdown_distance_score: 0,
-    ultimate_stability_score: 0,
-    ultimate_stability_gate_failures: ['vs_unstable_after_gate', 'glidepath_proxy_unstable_after_gate'],
-    ultimate_stability_context: {
-      schemaVersion: 1,
-      profile: { id: 'generic', name: 'Generic Aircraft', reliability: 'generic' },
-      criteria: { speedMinusKts: 50, speedPlusKts: 100 },
-    },
-  });
-
-  assertEqual(entry.timestampMs, 0, 'timestampMs');
-  assertEqual(entry.timestamp, '1970-01-01T00:00:00.000Z', 'timestamp');
-  assertEqual(entry.touchdownDistanceScore, 0, 'touchdownDistanceScore');
-  assertEqual(entry.stabilityScore, 0, 'stabilityScore');
-  assertEqual(entry.stabilityVerdict, 'unstable', 'stabilityVerdict');
-  assertEqual(entry.stabilityGateFailures[0], 'vs_unstable_after_gate', 'first stabilityGateFailure');
-  assertEqual(entry.stabilityGateFailures[1], 'glidepath_proxy_unstable_after_gate', 'second stabilityGateFailure');
-  assertEqual(entry.stabilityContext.profile.id, 'generic', 'stabilityContext profile');
-  assertEqual(entry.stabilityContext.criteria.speedPlusKts, 100, 'stabilityContext criteria');
-  flightLogbook.clearAll();
-});
-
-test('addEntry preserves nested live stability verdicts', () => {
-  flightLogbook.clearAll();
-  const entry = flightLogbook.addEntry({
-    timestamp_ms: 2,
-    vs_fpm: -180,
-    grade: 'GOOD',
-    ultimate_stability_score: 96,
-    ultimateStability: {
-      verdict: 'marginal',
-      scoringContext: { policy: { id: 'transport-v2', version: 2 } },
-    },
-    ultimate_stability_gate_stable: false,
-    ultimate_stability_gate_failures: ['thrust_unstable_after_gate'],
-  });
-
-  assertEqual(entry.stabilityVerdict, 'marginal', 'nested stability verdict');
-  assertEqual(entry.stabilityContext.policy.id, 'transport-v2', 'nested stability context');
-  flightLogbook.clearAll();
-});
-
-test('addEntry keeps unavailable live stability as no verdict', () => {
-  flightLogbook.clearAll();
-  const entry = flightLogbook.addEntry({
-    timestamp_ms: 3,
-    vs_fpm: -180,
-    grade: 'GOOD',
-  });
-
-  assertNull(entry.stabilityScore, 'stabilityScore');
-  assertEqual(entry.stabilityVerdict, 'no_verdict', 'stabilityVerdict');
-  assertNull(entry.stabilityBreakdown, 'stabilityBreakdown');
-  flightLogbook.clearAll();
-});
-
-test('addEntry preserves numeric runway identifiers as display text', () => {
-  flightLogbook.clearAll();
-  const entry = flightLogbook.addEntry({
-    timestamp_ms: 1,
-    vs_fpm: -390,
-    grade: 'FIRM',
-    icao: 'YPAD',
-    runway: 23,
-  });
-
-  assertEqual(entry.icao, 'YPAD', 'icao');
-  assertEqual(entry.runway, '23', 'runway');
-  flightLogbook.clearAll();
-});
+console.log('\n=== flight-logbook statistics ===\n');
 
 test('computeStatsFromEntries matches logbook panel aggregate values', () => {
   const stats = flightLogbook.computeStatsFromEntries([
@@ -288,144 +213,23 @@ test('logbook PERFECT outcomes require explicit stable, target, and clean eviden
   assertEqual(stats.outcomeGrades.SMOOTH, 2, 'capped SMOOTH aggregate');
 });
 
-test('legacy logbook JSON without version is migrated to v1 on next write', () => {
-  const logbookFile = flightLogbook.LOGBOOK_FILE;
-  fs.mkdirSync(path.dirname(logbookFile), { recursive: true });
-  fs.writeFileSync(
-    logbookFile,
-    JSON.stringify({
-      entries: [
-        {
-          id: 'legacy-landing',
-          timestamp: '2026-01-01T00:00:00.000Z',
-          timestampMs: 1,
-          vsFpm: -450,
-          grade: 'FIRM',
-          aircraft: 'Legacy A320',
-        },
-      ],
-    }, null, 2),
-    'utf8',
-  );
-
-  const entriesBeforeWrite = flightLogbook.getEntries();
-  assertEqual(entriesBeforeWrite.length, 1, 'legacy entry count before write');
-  assertEqual(entriesBeforeWrite[0].id, 'legacy-landing', 'legacy entry id before write');
-
-  flightLogbook.addEntry({
-    timestamp_ms: 2,
-    vs_fpm: -320,
-    grade: 'GOOD',
-    aircraft: 'New A320',
-  });
-
-  const persisted = JSON.parse(fs.readFileSync(logbookFile, 'utf8'));
-  assertEqual(persisted.version, 1, 'migrated logbook version');
-  assertEqual(persisted.entries.length, 2, 'migrated logbook entry count');
-  assertEqual(
-    persisted.entries.some((entry) => entry.id === 'legacy-landing'),
-    true,
-    'migration preserves legacy logbook entry'
-  );
-
-  flightLogbook.clearAll();
-});
-
-test('addEntry refuses to overwrite a corrupt logbook', () => {
-  const logbookFile = flightLogbook.LOGBOOK_FILE;
-  const corruptContent = '{"version":1,"entries":[';
-  fs.mkdirSync(path.dirname(logbookFile), { recursive: true });
-  fs.writeFileSync(logbookFile, corruptContent, 'utf8');
-
-  let threw = false;
-  try {
-    flightLogbook.addEntry({
-      timestamp_ms: 2,
-      vs_fpm: -320,
-      grade: 'GOOD',
-    });
-  } catch {
-    threw = true;
-  }
-
-  assertEqual(threw, true, 'corrupt logbook write must fail closed');
-  assertEqual(fs.readFileSync(logbookFile, 'utf8'), corruptContent, 'corrupt logbook remains untouched');
-  fs.rmSync(logbookFile, { force: true });
-});
-
-test('addEntry grades camelCase live payloads through their recorded aircraft profile', () => {
-  flightLogbook.clearAll();
-  const entry = flightLogbook.addEntry({
-    timestamp_ms: 2,
-    vs_fpm: -243.3,
-    grade: 'PERFECT',
-    aircraftProfileId: 'fbw-a32nx',
-    td_sim_trusted: true,
-    td_sim_fresh: true,
-    td_sim_landing_vs_fpm: -349.2,
-  });
-
-  assertEqual(entry.vsFpm, -243.3, 'conventional V/S');
-  assertEqual(entry.grade, 'GOOD', 'recorded A32NX rate grade');
-  assertEqual(entry.aircraftProfileId, 'fbw-a32nx', 'normalized profile id');
-
-  const retiredProfileEntry = flightLogbook.addEntry({
-    timestamp_ms: 3,
-    vs_fpm: -650,
-    grade: 'VERY HARD',
-    aircraftProfileId: 'pmdg-737',
-    td_sim_landing_vs_fpm: -900,
-  });
-  assertEqual(retiredProfileEntry.vsFpm, -650, 'retired-profile conventional V/S');
-  assertEqual(retiredProfileEntry.grade, 'VERY HARD', 'retired-profile saved grade');
-  flightLogbook.clearAll();
-});
-
-test('addEntry retains a non-descending touchdown without exposing a rate grade', () => {
-  flightLogbook.clearAll();
-  const entry = flightLogbook.addEntry({
-    timestamp_ms: 4,
-    vs_fpm: 150,
-    grade: 'PERFECT',
-    aircraft: 'A320',
-  });
-
-  assertEqual(entry.vsFpm, null, 'non-descending rate');
-  assertEqual(entry.grade, null, 'non-descending grade');
-  assertEqual(flightLogbook.getEntries().length, 1, 'touchdown remains in the logbook');
-  flightLogbook.clearAll();
-});
-
-test('logbook compatible writes do not downgrade future versions', () => {
-  const logbookFile = flightLogbook.LOGBOOK_FILE;
-  fs.mkdirSync(path.dirname(logbookFile), { recursive: true });
-  fs.writeFileSync(
-    logbookFile,
-    JSON.stringify({
-      version: 99,
-      entries: [],
-    }, null, 2),
-    'utf8',
-  );
-
-  flightLogbook.addEntry({
-    timestamp_ms: 3,
-    vs_fpm: -300,
-    grade: 'GOOD',
-  });
-
-  const persisted = JSON.parse(fs.readFileSync(logbookFile, 'utf8'));
-  assertEqual(persisted.version, 99, 'future logbook version is preserved');
-  assertEqual(persisted.entries.length, 1, 'future-version logbook entry count');
-
-  flightLogbook.clearAll();
-});
+function observeCsvReads(onRead) {
+  const open = fs.promises.open;
+  fs.promises.open = async function (file, ...args) {
+    const handle = await open.call(this, file, ...args);
+    if (path.basename(file) === 'telemetry.csv') {
+      const read = handle.read.bind(handle);
+      handle.read = (...readArgs) => onRead(() => read(...readArgs));
+    }
+    return handle;
+  };
+  return () => { fs.promises.open = open; };
+}
 
 async function runAsyncTests() {
   console.log('\n=== CSV logbook ingestion ===\n');
 
   await testAsync('getLandingsFromCsvFile rejects malformed CSV rows', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
@@ -443,17 +247,15 @@ async function runAsyncTests() {
   });
 
   await testAsync('getLandingsFromCsvFile propagates unexpected read failures', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
 
     const csvPath = createCanonicalCsvPath(logsDir, 'read-failure');
     fs.writeFileSync(csvPath, 'ts,record_type,vs_fpm\n1,LANDING,-320', 'utf8');
-    const originalReadFile = fs.promises.readFile;
-    fs.promises.readFile = async function failedRead() {
+    const restore = observeCsvReads(async () => {
       throw new Error('simulated read failure');
-    };
+    });
 
     let rejected = false;
     try {
@@ -461,13 +263,32 @@ async function runAsyncTests() {
     } catch {
       rejected = true;
     } finally {
-      fs.promises.readFile = originalReadFile;
+      restore();
     }
     assertEqual(rejected, true, 'unexpected read failure must reach the caller');
   });
 
+  await testAsync('a growing recording uses its checked size and refreshes on the next read', async () => {
+    const csvPath = createCanonicalCsvPath(path.join(logsRoot, 'Flight Logs'), 'recording-in-progress');
+    const stamp = new Date(Date.UTC(2026, 0, 1));
+    fs.writeFileSync(csvPath, 'ts,record_type,vs_fpm\n1700000000000,LANDING,-320\n');
+    fs.utimesSync(csvPath, stamp, stamp);
+    const restore = observeCsvReads((read) => {
+      fs.appendFileSync(csvPath, '1700000900000,LANDING,-240\n');
+      fs.utimesSync(csvPath, stamp, stamp);
+      return read();
+    });
+    try {
+      const snapshot = await flightLogbook.getFlightRecordsFromCsvFile(csvPath);
+      assertEqual(snapshot.landings.length, 1, 'only rows in the checked snapshot');
+    } finally {
+      restore();
+    }
+    const refreshed = await flightLogbook.getFlightRecordsFromCsvFile(csvPath);
+    assertEqual(refreshed.landings.length, 2, 'new bytes invalidate the cached snapshot');
+  });
+
   await testAsync('getLandingsFromCSVs keeps healthy history when one CSV is malformed', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
@@ -486,7 +307,6 @@ async function runAsyncTests() {
   });
 
   await testAsync('getLandingsFromCSVs keeps blank stability columns as no verdict', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
@@ -511,7 +331,6 @@ async function runAsyncTests() {
   });
 
   await testAsync('CSV history retains a non-descending touchdown with unavailable rate and grade', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
@@ -527,15 +346,14 @@ async function runAsyncTests() {
     assertNull(landings[0].grade, 'touchdown grade');
   });
 
-  await testAsync('getLandingsFromCSVs reads canonical bundles and preserves ts=0', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
+  await testAsync('getLandingsFromCSVs reads canonical bundles and preserves ts=0 and zero scores', async () => {
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
 
     const csvPath = createCanonicalCsvPath(logsDir, 'UPPER');
-    const headers = ['ts', 'record_type', 'vs_fpm', 'aircraft'];
-    const rows = [[0, 'LANDING', -420, 'A320']];
+    const headers = ['ts', 'record_type', 'vs_fpm', 'aircraft', 'touchdown_distance_score', 'ultimate_stability_score'];
+    const rows = [[0, 'LANDING', -420, 'A320', 0, 0]];
     fs.writeFileSync(csvPath, [headers.join(','), ...rows.map((row) => row.join(','))].join('\n'), 'utf8');
 
     const landings = await flightLogbook.getLandingsFromCSVs({ bypassCachePaths: [csvPath] });
@@ -543,10 +361,11 @@ async function runAsyncTests() {
     assertEqual(landings[0].timestampMs, 0, 'timestampMs');
     assertEqual(landings[0].timestamp, '1970-01-01T00:00:00.000Z', 'timestamp');
     assertEqual(landings[0].aircraft, 'A320', 'aircraft');
+    assertEqual(landings[0].touchdownDistanceScore, 0, 'touchdownDistanceScore');
+    assertEqual(landings[0].stabilityScore, 0, 'stabilityScore');
   });
 
   await testAsync('getLandingsFromCSVs separates a legacy excursion sentinel from the rate grade', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
@@ -563,7 +382,6 @@ async function runAsyncTests() {
   });
 
   await testAsync('CSV history preserves conventional V/S and recomputes resolvable recorded-profile grades', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
@@ -760,7 +578,6 @@ async function runAsyncTests() {
   });
 
   await testAsync('getLandingsFromCSVs preserves stability gate failure reasons', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
@@ -777,7 +594,6 @@ async function runAsyncTests() {
   });
 
   await testAsync('getLandingsFromCSVs removes retired spoiler penalties from saved flights', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
@@ -839,7 +655,6 @@ async function runAsyncTests() {
   });
 
   await testAsync('getLandingsFromCSVs normalizes legacy v2 MSFS touchdown attitude signs', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
@@ -885,7 +700,6 @@ async function runAsyncTests() {
   });
 
   await testAsync('getLandingsFromCSVs hydrates compact aircraft metadata from sample rows', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
@@ -905,7 +719,6 @@ async function runAsyncTests() {
   });
 
   await testAsync('getLandingsFromCSVs preserves numeric runway identifiers as display text', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
@@ -922,7 +735,6 @@ async function runAsyncTests() {
   });
 
   await testAsync('getLandingsFromCSVs limits concurrent CSV reads', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
@@ -936,36 +748,53 @@ async function runAsyncTests() {
       fs.writeFileSync(csvPath, [headers.join(','), ...rows.map((row) => row.join(','))].join('\n'), 'utf8');
     }
 
-    const originalReadFile = fs.promises.readFile;
     let activeReads = 0;
     let maxActiveReads = 0;
-    fs.promises.readFile = async function patchedReadFile(...args) {
+    const restore = observeCsvReads(async (read) => {
       activeReads += 1;
       maxActiveReads = Math.max(maxActiveReads, activeReads);
       await new Promise((resolve) => setTimeout(resolve, 10));
       try {
-        return await originalReadFile.apply(this, args);
+        return await read();
       } finally {
         activeReads -= 1;
       }
-    };
+    });
 
     try {
       const landings = await flightLogbook.getLandingsFromCSVs({ bypassCachePaths: csvPaths });
       assertEqual(landings.length, 8, 'landing count');
-      if (maxActiveReads > 3) {
-        throw new Error(`expected no more than 3 concurrent reads, saw ${maxActiveReads}`);
-      }
+      if (maxActiveReads < 1 || maxActiveReads > 3) throw new Error(`Unexpected number of concurrent reads: ${maxActiveReads}`);
     } finally {
-      fs.promises.readFile = originalReadFile;
+      restore();
     }
   });
 
-  await testAsync('getLandingsFromCSVs caps retained file cache entries', async () => {
-    const logsRoot = path.join(tempHome, 'Documents', 'Flight Fabric');
+  await testAsync('oversized logbook projections are returned in full and skipped by the cache', async () => {
+    const logsDir = path.join(logsRoot, 'Flight Logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+    const csvPath = createCanonicalCsvPath(logsDir, 'projection-cache-limit');
+    // Capacity fixture using ordinary landing rows; the count exercises cache admission.
+    const rows = Array.from({ length: 180 }, (_, i) => [1700000000000 + 600000 * i, 'LANDING', -240, 'Training aircraft'].join(','));
+    fs.writeFileSync(csvPath, ['ts,record_type,vs_fpm,aircraft', ...rows].join('\n'));
+    const first = await flightLogbook.getFlightRecordsFromCsvFile(csvPath);
+    assertEqual(first.landings.length, rows.length, 'full landing projection');
+    let reads = 0;
+    const restore = observeCsvReads((read) => { reads++; return read(); });
+    try {
+      const reopened = await flightLogbook.getFlightRecordsFromCsvFile(csvPath);
+      assertEqual(reads, 1, 'the large projection is read again');
+      assertEqual(reopened.landings.length, rows.length, 'all landings after reopening');
+    } finally {
+      restore();
+    }
+  });
+
+  await testAsync('individual history reads and full logbook scans retain the newest 200 recordings', async () => {
     const logsDir = path.join(logsRoot, 'Flight Logs');
     fs.rmSync(logsRoot, { recursive: true, force: true });
     fs.mkdirSync(logsDir, { recursive: true });
+    await flightLogbook.getLandingsFromCSVs(); // Prune files removed with the previous fixture.
 
     const headers = ['ts', 'record_type', 'vs_fpm', 'aircraft'];
     const csvPaths = [];
@@ -979,22 +808,27 @@ async function runAsyncTests() {
       fs.utimesSync(csvPath, fileTime, fileTime);
     }
 
-    const initialLandings = await flightLogbook.getLandingsFromCSVs({ bypassCachePaths: csvPaths });
-    assertEqual(initialLandings.length, 205, 'initial landing count');
+    for (const csvPath of csvPaths) await flightLogbook.getFlightRecordsFromCsvFile(csvPath);
 
-    const originalReadFile = fs.promises.readFile;
     let readCount = 0;
-    fs.promises.readFile = async function patchedReadFile(...args) {
+    const restore = observeCsvReads((read) => {
       readCount += 1;
-      return await originalReadFile.apply(this, args);
-    };
+      return read();
+    });
 
     try {
+      for (const csvPath of csvPaths.slice().reverse()) await flightLogbook.getFlightRecordsFromCsvFile(csvPath);
+      assertEqual(readCount, 5, 'individual reads only reopen the five oldest recordings');
+      readCount = 0;
+      const initialLandings = await flightLogbook.getLandingsFromCSVs({ bypassCachePaths: csvPaths });
+      assertEqual(initialLandings.length, 205, 'initial landing count');
+      assertEqual(readCount, 205, 'explicit refresh reads every file');
+      readCount = 0;
       const cachedLandings = await flightLogbook.getLandingsFromCSVs();
       assertEqual(cachedLandings.length, 205, 'cached landing count');
       assertEqual(readCount, 5, 'overflow cache miss count');
     } finally {
-      fs.promises.readFile = originalReadFile;
+      restore();
     }
   });
 }

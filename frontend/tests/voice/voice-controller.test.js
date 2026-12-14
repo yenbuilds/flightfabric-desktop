@@ -4,11 +4,12 @@ import { EventEmitter } from 'node:events';
 import { createVoiceReadback } from '../../../electron/voice-readback.js';
 import { createVoiceSpeechEngine } from '../../../electron/voice-speech-engine.js';
 import { createVoiceControlController } from '../../src/voice/voice-controller.js';
-import { createMobileVoiceHost } from '../../src/voice/mobile-voice-host.js';
 import { createPinia, setActivePinia } from 'pinia';
 import { useAircraftControlsStore } from '../../src/vue/stores/aircraft-controls.js';
 import { useVoiceControlStore } from '../../src/vue/stores/voice-control.js';
 import { createAircraftControlController } from '../../src/aircraft/control-controller.js';
+import { createAppMessageHandler } from '../../src/app/message-handlers.js';
+import { createMessageFrameBatcher, FRAME_COALESCED_MESSAGE_TYPES, IMMEDIATE_MESSAGE_TYPES } from '../../src/app/runtime.js';
 import { createAutopilotPanel } from '../../src/aircraft/autopilot-panel.js';
 import { initialVoiceTestState } from '../../src/voice/voice-setup-test.js';
 import {
@@ -193,234 +194,20 @@ function createHarness(options = {}) {
   };
 }
 
-async function mobileHostHarness(t, options = {}) {
-  const h = createHarness(options), sockets = [];
-  let publish = () => {};
-  const originalState = h.voiceStore.setState.bind(h.voiceStore);
-  h.voiceStore.setState = (...args) => { originalState(...args); publish(); };
-  const globalRef = {
-    fetch: async () => ({ json: async () => ({ enabled: true }) }),
-    electronAPI: { getBackendBootstrap: async () => ({ body: { wsAuthToken: 'fixture-token' } }) },
-    WebSocket: class {
-      constructor() { sockets.push(this); this.readyState = 1; this.bufferedAmount = 0; this.sent = []; }
-      send(message) { this.sent.push(JSON.parse(message)); }
-      message(message) { this.onmessage?.({ data: message instanceof ArrayBuffer ? message : JSON.stringify(message) }); }
-      close() { this.readyState = 3; this.onclose?.(); }
-    },
-  };
-  await h.controller.initialize();
-  const bridge = createMobileVoiceHost({ controller: h.controller, voiceStore: h.voiceStore,
-    getHttpBase: () => 'http://127.0.0.1:8100', globalRef,
-    watchRef: (_source, callback) => { publish = callback; return () => { publish = () => {}; }; },
-  });
-  t.after(async () => { bridge.dispose(); await h.controller.dispose(); });
-  await bridge.connect();
-  const socket = sockets[0];
-  const id = 'a'.repeat(32);
-  const tick = () => new Promise(resolve => setImmediate(resolve));
-  async function start(remoteId = id) {
-    socket.message({ kind: 'start', id: remoteId }); await tick();
-    socket.message({ kind: 'capturing', id: remoteId }); await tick();
-  }
-  return { ...h, bridge, socket, id, start, tick };
-}
-
-test('phone audio uses the PC interpreter and session-bound command sender without acquiring a PC microphone', async t => {
-  const h = await mobileHostHarness(t); await h.start();
-  assert.equal(h.voiceStore.status, 'listening'); assert.equal(h.captures.length, 0);
-  const frame = new ArrayBuffer(44 + 2048 * 4), view = new DataView(frame);
-  new Uint8Array(frame).set(new TextEncoder().encode(h.id));
-  view.setUint32(36, 16000, true); view.setUint32(40, 2048, true);
-  h.socket.message(frame);
-  assert.equal(h.audio.length, 1); assert.equal(h.audio[0].sampleRate, 16000);
-  h.socket.message({ kind: 'finish', id: h.id }); await h.tick();
-  const sessionId = h.voiceStore.activeSessionId;
-  await h.emitRecognition({ type: 'final', sessionId, text: 'set heading two seven zero' });
-  assert.equal(h.sentCommands.length, 1);
-  assert.deepEqual(h.sentCommands[0].input, { value: 270 });
-  assert.equal(h.sentCommands[0].options.mobileVoiceSessionId, h.id);
-  h.completeLastCommand({ ok: true });
-  assert.equal(h.socket.sent.at(-1).done, true);
-  assert.equal(h.socket.sent.at(-1).status, 'sent');
-});
-
-test('phone and desktop recordings arbitrate at the existing controller owner', async t => {
-  const h = await mobileHostHarness(t);
-  await h.controller.begin(); const desktopId = h.voiceStore.activeSessionId;
-  await h.start();
-  assert.equal(h.socket.sent.at(-1).kind, 'error'); assert.match(h.socket.sent.at(-1).message, /busy/);
-  assert.equal(h.voiceStore.activeSessionId, desktopId);
-  await h.controller.cancel(); await h.start('b'.repeat(32));
-  assert.equal(await h.controller.begin(), false, 'desktop cannot replace a phone recording');
-});
-
-test('phone cloud-mode refusal explains Offline recovery without starting recognition or changing desktop state', async t => {
+test('a stale remote push to talk request cannot start desktop recognition or capture', async t => {
   let starts = 0;
-  const h = await mobileHostHarness(t, {
-    runtimeInfo: { available: true, enabled: true, mode: 'cloud' },
-    startRecognition: async () => { starts++; return { sessionId: 'session_phone_recovery' }; },
-  });
-  const desktopStatus = h.voiceStore.statusText;
-  await h.start();
-  assert.equal(h.socket.sent.at(-1).kind, 'error');
-  assert.match(h.socket.sent.at(-1).message, /Offline.*Voice settings.*PC/i);
-  assert.equal(starts, 0, 'unsupported phone capture must not start cloud recognition');
+  const h = createHarness({ startRecognition: async () => {
+    starts++;
+    return { sessionId: 'session_12345678' };
+  } });
+  t.after(() => h.controller.dispose());
+  await h.controller.initialize();
+  assert.equal(await h.controller.begin('remote', '', { id: 'a'.repeat(32), createCapture: () => assert.fail() }), false);
+  assert.equal(starts, 0);
   assert.equal(h.captures.length, 0);
-  assert.equal(h.sentCommands.length, 0);
-  assert.equal(h.voiceStore.runtime.mode, 'cloud');
-  assert.equal(h.voiceStore.statusText, desktopStatus, 'phone refusal must not overwrite desktop readiness');
-
-  h.emitRuntime({ available: true, enabled: true, mode: 'offline' });
-  const nextId = 'b'.repeat(32);
-  await h.start(nextId);
-  assert.equal(h.voiceStore.status, 'listening');
-  h.socket.message({ kind: 'finish', id: nextId }); await h.tick();
-  await h.emitRecognition({ type: 'final', sessionId: h.voiceStore.activeSessionId, text: 'set heading two seven zero' });
-  assert.equal(starts, 1);
-  assert.equal(h.sentCommands.length, 1);
-  assert.deepEqual(h.sentCommands[0].input, { value: 270 });
-  assert.equal(h.sentCommands[0].options.mobileVoiceSessionId, nextId);
-  h.completeLastCommand({ ok: true });
-  assert.equal(h.socket.sent.at(-1).status, 'sent');
 });
 
-test('phone cancellation and late final cannot dispatch or cancel a newer desktop recording', async t => {
-  const h = await mobileHostHarness(t); await h.start();
-  const retired = h.voiceStore.activeSessionId;
-  h.socket.message({ kind: 'cancel', id: h.id }); await h.tick();
-  assert.equal(await h.controller.begin(), true);
-  const desktopId = h.voiceStore.activeSessionId;
-  await h.emitRecognition({ type: 'final', sessionId: retired, text: 'set heading two seven zero' });
-  h.socket.message({ kind: 'cancel', id: h.id });
-  h.socket.message({ kind: 'finish', id: h.id });
-  assert.equal(h.voiceStore.activeSessionId, desktopId); assert.equal(h.sentCommands.length, 0);
-});
-
-for (const stage of ['fetch', 'json', 'bootstrap']) {
-  for (const action of ['dispose', 'settings-change', 'timeout']) {
-    test(`phone host retires deferred ${stage} on ${action} without opening a stale connection`, async t => {
-      if (action === 'timeout') t.mock.timers.enable({ apis: ['setTimeout'] });
-      let resolveLate, first = true, changed;
-      const late = new Promise(resolve => { resolveLate = resolve; });
-      const sockets = [];
-      const status = { enabled: true };
-      const bootstrap = { body: { wsAuthToken: 'fixture-token' } };
-      const globalRef = {
-        fetch: async () => {
-          const pause = first; first = false;
-          if (pause && stage === 'fetch') return late;
-          return { json: () => pause && stage === 'json' ? late : Promise.resolve(status) };
-        },
-        electronAPI: { getBackendBootstrap: (() => {
-          let initial = true;
-          return () => { const pause = initial; initial = false; return pause && stage === 'bootstrap' ? late : Promise.resolve(bootstrap); };
-        })() },
-        addEventListener: (_name, callback) => { changed = callback; },
-        removeEventListener() {},
-        WebSocket: class {
-          constructor() { sockets.push(this); this.readyState = 1; }
-          close() { this.readyState = 3; this.onclose?.(); }
-        },
-      };
-      const host = createMobileVoiceHost({ controller: {}, voiceStore: {}, globalRef,
-        getHttpBase: () => 'http://127.0.0.1:8100', watchRef: () => () => {} });
-      t.after(() => host.dispose());
-      const connecting = host.connect();
-      await new Promise(resolve => setImmediate(resolve));
-      if (action === 'dispose') host.dispose();
-      else if (action === 'timeout') t.mock.timers.tick(10001);
-      else changed();
-      await connecting;
-      if (action === 'timeout') t.mock.timers.tick(3001);
-      await new Promise(resolve => setImmediate(resolve));
-      assert.equal(sockets.length, action === 'dispose' ? 0 : 1, 'retirement settles before the old response');
-      resolveLate(stage === 'fetch' ? { json: async () => status } : stage === 'json' ? status : bootstrap);
-      await new Promise(resolve => setImmediate(resolve));
-      assert.equal(sockets.length, action === 'dispose' ? 0 : 1, 'late reply never opens another socket');
-      if (sockets.length) assert.equal(sockets[0].readyState, 1, 'late cleanup preserves the replacement');
-    });
-  }
-}
-
-test('phone host waits for restored access, then connects without reopening Settings', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let ready = false, reads = 0;
-  const sockets = [];
-  const host = createMobileVoiceHost({ controller: {}, voiceStore: {}, watchRef: () => () => {},
-    getHttpBase: () => 'http://127.0.0.1:8100', globalRef: {
-      fetch: async () => { reads++; return { json: async () => ({ enabled: ready, preparing: !ready }) }; },
-      electronAPI: { getBackendBootstrap: async () => ({ body: { wsAuthToken: 'fixture-restored-access' } }) },
-      WebSocket: class { constructor() { this.readyState = 1; sockets.push(this); } close() { this.readyState = 3; this.onclose?.(); } },
-    } });
-  t.after(() => host.dispose());
-  await host.connect(); assert.equal(sockets.length, 0);
-  ready = true; t.mock.timers.tick(3001);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(sockets.length, 1); assert.equal(reads, 2);
-  host.dispose(); t.mock.timers.tick(10000);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(reads, 2, 'disposed startup retries never reopen a socket');
-});
-
-for (const failure of ['bootstrap-unavailable', 'metadata-http-error', 'metadata-malformed']) {
-  test(`phone host retries ${failure} after backend recovery without a Settings action`, async t => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    let recovering = true, reads = 0, base = 'http://127.0.0.1:8100';
-    const sockets = [];
-    const host = createMobileVoiceHost({ controller: {}, voiceStore: {}, watchRef: () => () => {},
-      getHttpBase: () => base, globalRef: {
-        fetch: async () => {
-          reads++;
-          return {
-            ok: !(recovering && failure === 'metadata-http-error'),
-            json: async () => recovering && failure === 'metadata-http-error' ? { enabled: false }
-              : recovering && failure === 'metadata-malformed' ? {} : { enabled: true },
-          };
-        },
-        // Match Electron's resolved failure shape, rather than a rejected IPC promise.
-        electronAPI: { getBackendBootstrap: async () => recovering
-          ? { ok: false, status: 0, port: 8100, body: { ok: false, error: 'Fixture backend is restarting' } }
-          : { ok: true, body: { wsAuthToken: 'fixture-recovered-access' } } },
-        WebSocket: class {
-          constructor(url) { this.url = url; this.readyState = 1; sockets.push(this); }
-          close() { this.readyState = 3; this.onclose?.(); }
-        },
-      } });
-    t.after(() => host.dispose());
-    await host.connect();
-    assert.equal(sockets.length, 0, 'failed startup cannot open an unauthenticated socket');
-    recovering = false; base = 'http://127.0.0.1:8102';
-    t.mock.timers.tick(3001);
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(sockets.length, 1, 'backend recovery must reconnect without opening Settings');
-    assert.equal(new URL(sockets[0].url).port, '8102', 'retry uses the current backend address');
-    assert.equal(reads, 2);
-    host.dispose(); t.mock.timers.tick(10000);
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(reads, 2, 'disposal prevents further retries');
-  });
-}
-
-test('phone host stops recovery retries when microphone access is explicitly disabled', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let enabled = true, reads = 0;
-  const host = createMobileVoiceHost({ controller: {}, voiceStore: {}, watchRef: () => () => {},
-    getHttpBase: () => 'http://127.0.0.1:8100', globalRef: {
-      fetch: async () => { reads++; return { ok: true, json: async () => ({ enabled }) }; },
-      electronAPI: { getBackendBootstrap: async () => ({ ok: false, body: { ok: false } }) },
-      WebSocket: class { constructor() { assert.fail('disabled access must not open a socket'); } },
-    } });
-  t.after(() => host.dispose());
-  await host.connect();
-  enabled = false; t.mock.timers.tick(3001);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(reads, 2);
-  t.mock.timers.tick(30000);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(reads, 2, 'a confirmed opt-out ends the retry loop');
-});
-
-test('native push-to-talk practice intercepts real events without recognition or dispatch, then ordinary PTT recovers', async () => {
+test('native push to talk practice intercepts real events without recognition or dispatch, then ordinary PTT recovers', async () => {
   const h = createHarness();
   await h.controller.initialize();
   assert.equal(h.voiceStore.actions.startButtonTest('global'), true);
@@ -737,7 +524,7 @@ test('push-to-talk updates preserve speech selection, available engines and fall
     assert.equal(store.runtime.shortcut, 'Control+Alt+V');
     assert.deepEqual(store.runtime.readback, expected);
     assert.equal(store.runtime.readbackError, readback.lastError);
-    h.emitPtt({ type: 'error', error: 'Global push-to-talk stopped.' });
+    h.emitPtt({ type: 'error', error: 'Global push to talk stopped.' });
     assert.deepEqual(store.runtime.readback, expected, 'helper failure owns no speech preferences');
     assert.equal(store.runtime.readbackError, readback.lastError);
   }
@@ -893,10 +680,10 @@ test('a release after an unsolicited final cannot authorize that final', async t
   await h.voiceStore.actions.finish();
   releaseCleanup(); await final;
   assert.deepEqual(h.sentCommands, [], 'release must precede recognition completion');
-  assert.match(h.voiceStore.statusText, /before push-to-talk was released/);
+  assert.match(h.voiceStore.statusText, /before push to talk was released/);
 });
 
-test('an old flush failure cannot cancel the next push-to-talk attempt', async t => {
+test('an old flush failure cannot cancel the next push to talk attempt', async t => {
   const h = createHarness(); t.after(() => h.controller.dispose());
   await h.controller.initialize(); await h.controller.begin();
   let failFlush;
@@ -924,7 +711,7 @@ test('old cancellation cleanup cannot hide the next active microphone', async t 
   assert.equal(h.voiceStore.activeSessionId, 'session_next_2');
 });
 
-test('a global button tap cannot release an on-screen push-to-talk hold', async t => {
+test('a global button tap cannot release an on-screen push to talk hold', async t => {
   const h = createHarness(); t.after(() => h.controller.dispose());
   await h.controller.initialize(); await h.voiceStore.actions.begin();
   h.emitPtt({ type: 'down', pttAttemptId: GLOBAL_ATTEMPT });
@@ -937,7 +724,7 @@ test('a global button tap cannot release an on-screen push-to-talk hold', async 
   assert.equal(h.captureStops.length, 1, 'the owning on-screen release still completes its utterance');
 });
 
-test('stale on-screen release and blur cannot retire a global push-to-talk hold', async t => {
+test('stale on-screen release and blur cannot retire a global push to talk hold', async t => {
   const h = createHarness(); t.after(() => h.controller.dispose());
   await h.controller.initialize(); h.emitPtt({ type: 'down', pttAttemptId: GLOBAL_ATTEMPT });
   await new Promise(resolve => setImmediate(resolve));
@@ -1086,12 +873,12 @@ test('global abnormal terminals release ownership before browser cleanup and pre
     h.captures[0].cancel = () => new Promise(resolve => { releaseCleanup = resolve; });
     const terminal = type === 'device-cancel'
       ? h.emitPtt({ type: 'cancel', pttAttemptId: GLOBAL_ATTEMPT, reason: 'device-removed' })
-      : type === 'helper-error' ? h.emitPtt({ type: 'error', error: 'Push-to-talk helper stopped.' })
+      : type === 'helper-error' ? h.emitPtt({ type: 'error', error: 'Push to talk helper stopped.' })
         : h.emitRecognition({ type, sessionId: 'session_12345678', text: 'heading two seven zero',
           message: 'Recognition capture ended.', code: 'CAPTURE_TIMEOUT' });
     assert.deepEqual(h.retirements, [GLOBAL_ATTEMPT], type);
     assert.equal(h.voiceStore.activeSessionId, '');
-    if (type === 'final') assert.match(h.voiceStore.statusText, /before push-to-talk was released/);
+    if (type === 'final') assert.match(h.voiceStore.statusText, /before push to talk was released/);
     if (type === 'error') assert.equal(h.voiceStore.statusText, 'Recognition capture ended.');
     assert.equal(await h.controller.begin('global', NEXT_GLOBAL_ATTEMPT), true, type);
     h.emitPtt({ type: 'up', pttAttemptId: GLOBAL_ATTEMPT });
@@ -1124,7 +911,7 @@ test('quick global release retires pending speech startup and ignores its late r
     assert.equal(h.voiceStore.status, 'ready');
     assert.equal(await h.controller.begin('global', NEXT_GLOBAL_ATTEMPT), true);
     if (outcome === 'reply') resolveStart({ sessionId: 'session_12345678' });
-    else rejectStart(new Error('Push-to-talk attempt has already ended.'));
+    else rejectStart(new Error('Push to talk attempt has already ended.'));
     assert.equal(await first, false);
     assert.equal(h.captures.length, 1);
     assert.equal(h.voiceStore.activeSessionId, 'session_next_2');
@@ -2041,7 +1828,7 @@ test('recognition terminal events close pending microphone discovery and release
   for (const [label, event, runtimeInfo] of [
     // Expiry is an error; retain defensive coverage of every terminal event.
     ['offline unsolicited final', { type: 'final', text: '', reason: 'requested' }],
-    ['offline capture timeout', { type: 'error', code: 'CAPTURE_TIMEOUT', message: 'Voice recording timed out. Please try again.' }],
+    ['offline capture timeout', { type: 'error', code: 'CAPTURE_TIMEOUT', message: 'Voice recording timed out. Try again.' }],
     ['cloud capture timeout', { type: 'error', code: 'CAPTURE_TIMEOUT', message: 'Capture expired.' }, cloudRuntime],
     ['session cancellation', { type: 'cancelled' }, cloudRuntime],
   ]) {
@@ -2130,7 +1917,7 @@ test('provider changes retire pending microphone discovery and permit a new capt
   h.emitRuntime({ ...cloudRuntime, cloud: { ...cloudRuntime.cloud, providerId: 'gemini', modelId: 'gemini-3.8-flash', revision: 1 } });
   try {
     assert.deepEqual(h.cancellations, ['session_12345678'], 'provider changes release the discovery session');
-    assert.equal(await h.controller.begin(), true, 'an abandoned permission request must not block push-to-talk');
+    assert.equal(await h.controller.begin(), true, 'an abandoned permission request must not block push to talk');
   } finally {
     grantAccess({ getTracks: () => [{ stop() { trackStops++; } }] });
     await discovery;
@@ -2207,7 +1994,7 @@ test('late discovery replies and terminal events cannot retire a newer microphon
   assert.equal(await h.controller.begin(), true);
 });
 
-test('one push-to-talk session dispatches one exact shared aircraft command', async () => {
+test('one push to talk session dispatches one exact shared aircraft command', async () => {
   const harness = createHarness();
   await harness.controller.initialize();
   assert.equal(harness.voiceStore.status, 'ready');
@@ -2229,7 +2016,7 @@ test('one push-to-talk session dispatches one exact shared aircraft command', as
   assert.equal(harness.sentCommands.length, 1);
 });
 
-test('failed global shortcut registration keeps on-screen push-to-talk ready with truthful status', async () => {
+test('failed global shortcut registration keeps on-screen push to talk ready with truthful status', async () => {
   const harness = createHarness({
     runtimeInfo: {
       available: true,
@@ -2249,23 +2036,23 @@ test('failed global shortcut registration keeps on-screen push-to-talk ready wit
   assert.equal(harness.voiceStore.runtime.shortcutRegistered, false);
   assert.equal(harness.voiceStore.runtime.shortcutError, 'Shortcut is already in use');
   assert.equal(harness.voiceStore.status, 'ready', 'speech availability should keep the on-screen PTT usable');
-  assert.match(harness.voiceStore.statusText, /global push-to-talk unavailable/i);
+  assert.match(harness.voiceStore.statusText, /global push to talk unavailable/i);
   assert.match(harness.voiceStore.statusText, /shortcut is already in use/i);
-  assert.match(harness.voiceStore.statusText, /on-screen button/i);
+  assert.match(harness.voiceStore.statusText, /Hold to talk button/);
   assert.doesNotMatch(harness.voiceStore.statusText, /Hold Control\+Alt\+Space/i);
   assert.equal(await harness.controller.begin(), true, 'the on-screen PTT should still start recognition');
   await harness.controller.cancel('user');
-  harness.emitPtt({ type: 'error', error: 'Push-to-talk helper stopped' });
+  harness.emitPtt({ type: 'error', error: 'Push to talk helper stopped' });
   assert.equal(harness.voiceStore.runtime.shortcutRegistered, false);
-  assert.equal(harness.voiceStore.runtime.shortcutError, 'Push-to-talk helper stopped');
+  assert.equal(harness.voiceStore.runtime.shortcutError, 'Push to talk helper stopped');
   assert.equal(harness.voiceStore.status, 'ready', 'a stopped shortcut helper must not disable on-screen PTT');
-  assert.match(harness.voiceStore.statusText, /on-screen button/i);
+  assert.match(harness.voiceStore.statusText, /Hold to talk button/);
 });
 
 const failedHelperRuntime = {
   available: true, enabled: true, engine: { state: 'ready', modelId: 'zipformer' }, modelBundled: true,
   pushToTalk: { accelerator: 'Control+Alt+Space', registered: false, helperState: 'failed',
-    retryable: true, failureReason: 'watchdog-timeout', error: 'Push-to-talk stopped responding.', controllerEnabled: true },
+    retryable: true, failureReason: 'watchdog-timeout', error: 'Push to talk stopped responding.', controllerEnabled: true },
 };
 const recoveredHelperRuntime = { ...failedHelperRuntime,
   pushToTalk: { ...failedHelperRuntime.pushToTalk, registered: true, helperState: 'ready', retryable: false, failureReason: '', error: '' } };
@@ -2337,12 +2124,12 @@ test('helper retry failure remains bounded and a later retry succeeds without re
   } });
   t.after(() => h.controller.dispose());
   await h.controller.initialize();
-  h.emitPtt({ type: 'error', error: 'Push-to-talk stopped responding.' });
+  h.emitPtt({ type: 'error', error: 'Push to talk stopped responding.' });
   await h.controller.setShortcut('Control+Alt+Space');
   assert.equal(h.voiceStore.runtime.engineState, 'failed');
   assert.equal(h.voiceStore.runtime.modelBundled, false);
   assert.equal(await h.controller.retryPushToTalk(), false);
-  assert.equal(h.voiceStore.runtime.shortcutError, 'Push-to-talk could not restart. Try again.');
+  assert.equal(h.voiceStore.runtime.shortcutError, 'Push to talk could not restart. Try again.');
   assert.equal(h.voiceStore.runtime.pttRetryable, true);
   assert.equal(await h.controller.retryPushToTalk(), true);
   assert.equal(h.voiceStore.runtime.available, false);
@@ -2395,7 +2182,7 @@ test('a retired retry cannot clear a newer retry or restore its shortcut', async
   assert.equal(h.captures.length, 0);
 });
 
-test('unassigned global shortcut asks for setup while on-screen push-to-talk stays ready', async () => {
+test('unassigned global shortcut asks for setup while on-screen push to talk stays ready', async () => {
   const harness = createHarness({
     runtimeInfo: {
       available: true,
@@ -2410,8 +2197,8 @@ test('unassigned global shortcut asks for setup while on-screen push-to-talk sta
 
   assert.equal(harness.voiceStore.runtime.shortcut, '');
   assert.equal(harness.voiceStore.status, 'ready');
-  assert.match(harness.voiceStore.statusText, /choose a push-to-talk shortcut in voice settings/i);
-  assert.match(harness.voiceStore.statusText, /on-screen button/i);
+  assert.match(harness.voiceStore.statusText, /choose a push to talk shortcut in voice settings/i);
+  assert.match(harness.voiceStore.statusText, /Hold to talk button/);
   assert.doesNotMatch(harness.voiceStore.statusText, /unavailable/i);
   assert.equal(await harness.controller.begin(), true, 'the on-screen PTT should work without a global shortcut');
   await harness.controller.cancel('user');
@@ -2430,7 +2217,7 @@ test('controller-enabled setup offers both input choices without requiring a key
 test('development mode transcribes without a simulator, aircraft, or command catalogue', async () => {
   const harness = createHarness({
     development: true,
-    availability: { enabled: false, reason: 'Simulator telemetry link unavailable.' },
+    availability: { enabled: false, reason: 'Simulator not connected.' },
     catalogue: { commands: {} },
   });
 
@@ -2456,7 +2243,7 @@ test('development mode transcribes without a simulator, aircraft, or command cat
 test('development transcription can preview a known command but never dispatches it', async () => {
   const harness = createHarness({
     development: true,
-    availability: { enabled: false, reason: 'Simulator telemetry link unavailable.' },
+    availability: { enabled: false, reason: 'Simulator not connected.' },
   });
 
   await harness.controller.initialize();
@@ -2485,7 +2272,7 @@ test('development transcription recovers a bounded altitude digit homophone', as
   };
   const harness = createHarness({
     development: true,
-    availability: { enabled: false, reason: 'Simulator telemetry link unavailable.' },
+    availability: { enabled: false, reason: 'Simulator not connected.' },
     catalogue: {
       configurationId: 'generic', profileKey: 'test/generic', profileRevision: 1,
       commands: { [altitude.id]: altitude },
@@ -2508,13 +2295,13 @@ test('development transcription recovers a bounded altitude digit homophone', as
 test('packaged-mode aircraft gates remain enforced without a simulator', async () => {
   const harness = createHarness({
     development: false,
-    availability: { enabled: false, reason: 'Simulator telemetry link unavailable.' },
+    availability: { enabled: false, reason: 'Simulator not connected.' },
     catalogue: { commands: {} },
   });
 
   await harness.controller.initialize();
   assert.equal(harness.voiceStore.status, 'blocked');
-  assert.match(harness.voiceStore.statusText, /simulator telemetry/i);
+  assert.match(harness.voiceStore.statusText, /Simulator not connected/);
   assert.equal(await harness.controller.begin(), false);
   assert.equal(harness.captures.length, 0);
   assert.equal(harness.sentCommands.length, 0);
@@ -2534,7 +2321,7 @@ test('development builds still execute normally when an aircraft command is avai
   assert.equal(harness.voiceStore.status, 'sending');
 });
 
-test('a new push-to-talk clears the prior transcript and rejects late prior-session text', async () => {
+test('a new push to talk clears the prior transcript and rejects late prior-session text', async () => {
   const harness = createHarness();
   await harness.controller.initialize();
   await harness.controller.begin();
@@ -2676,6 +2463,24 @@ test('voice feedback waits for and preserves the correlated backend success resu
   assert.equal(harness.readbackCancellations.length, cancellationsBeforeNextPtt + 1);
   assert.equal(harness.voiceStore.status, 'listening');
   await harness.controller.cancel('user');
+});
+
+test('a heading write with interrupted observation is spoken as unconfirmed', async () => {
+  for (const result of [
+    { code: 'observation_interrupted' },
+    { code: 'provider_disconnected', transportAcknowledged: true, confirmed: null },
+  ]) {
+    const harness = createHarness();
+    await harness.controller.initialize();
+    await harness.controller.begin();
+    await harness.controller.finish();
+    await harness.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: 'heading two seven zero' });
+    harness.completeLastCommand({ ok: false, executionStarted: true, ...result });
+    assert.equal(harness.voiceStore.status, 'error');
+    assert.match(harness.voiceStore.statusText, /not confirmed/i);
+    assert.deepEqual(harness.spokenReadbacks, ['Command not confirmed. Check the cockpit.']);
+    assert.equal(harness.sentCommands.length, 1);
+  }
 });
 
 test('unconfirmed backend results keep voice feedback honest for commands and presets', async () => {
@@ -3396,9 +3201,9 @@ test('voice feedback reports a correlated backend failure and remains retryable'
   assert.match(harness.voiceStore.statusText, /readback did not confirm/i);
   assert.deepEqual(harness.spokenReadbacks, ['Command failed. Verify aircraft state.']);
   const heldFailure = harness.voiceStore.statusText;
-  harness.emitPtt({ type: 'error', error: 'Push-to-talk helper stopped' });
+  harness.emitPtt({ type: 'error', error: 'Push to talk helper stopped' });
   assert.equal(harness.voiceStore.runtime.shortcutRegistered, false);
-  assert.equal(harness.voiceStore.runtime.shortcutError, 'Push-to-talk helper stopped');
+  assert.equal(harness.voiceStore.runtime.shortcutError, 'Push to talk helper stopped');
   assert.equal(harness.voiceStore.status, 'failed', 'a shortcut-helper failure must not hide correlated command feedback');
   assert.equal(harness.voiceStore.statusText, heldFailure);
   harness.controller.refreshReadyState();
@@ -3564,7 +3369,7 @@ test('routine same-profile replay preserves the active utterance and pending res
 
   harness.controller.handleAircraftContextChange({ preserveResult: true });
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(harness.cancellations, [], 'a cached profile replay must not cancel active push-to-talk');
+  assert.deepEqual(harness.cancellations, [], 'a cached profile replay must not cancel active push to talk');
   assert.equal(harness.voiceStore.status, 'listening');
 
   await harness.controller.finish();
@@ -3575,7 +3380,7 @@ test('routine same-profile replay preserves the active utterance and pending res
 
   harness.aircraftControlsStore.availability = {
     enabled: false,
-    reason: 'Waiting for current aircraft profile.',
+    reason: 'Loading aircraft.',
   };
   harness.controller.handleSimulatorStateChange({ blocked: false });
   assert.equal(harness.voiceStore.status, 'sending', 'reconnect must not hide an in-flight command while its profile reloads');
@@ -3632,6 +3437,58 @@ test('an aircraft revision change cancels capture and prevents stale voice dispa
   assert.equal(harness.sentCommands.length, 0);
 });
 
+test('backgrounded stock 737 voice cancels pre-replay speech and delivers a confirmed heading before disconnect', async t => {
+  const controls = useAircraftControlsStore(createPinia());
+  const sent = [];
+  const aircraft = createAircraftControlController({
+    aircraftControlsStore: controls, WebSocketRef: { OPEN: 1 }, getWs: () => ({ readyState: 1 }),
+    getWsSend: () => message => sent.push(message), getSimconnectConnected: () => true, getAuthorizationScope: () => 'full-control',
+  });
+  const profileKey = 'bundled/xplane/laminar-737-800';
+  aircraft.setActiveProfileToken({ _profileKey: profileKey, profileRevision: 1 });
+  aircraft.applyControlCapabilities({ aircraftCommands: { profileKey, profileRevision: 1, configurationId: 'generic', commands: [{
+    id: 'flightGuidance.heading.set', label: 'Selected heading', input: { kind: 'number', units: 'degrees', min: 0, max: 359, step: 1 },
+    speech: { patterns: ['set heading {value}'] },
+  }] } });
+  aircraft.updateAvailability();
+  const h = createHarness({ aircraftControlsStore: controls, aircraftControl: aircraft });
+  t.after(async () => { await h.controller.dispose(); aircraft.clearPendingRequests(); });
+  const batcher = createMessageFrameBatcher({
+    windowRef: {}, coalescedMessageTypes: FRAME_COALESCED_MESSAGE_TYPES, immediateMessageTypes: IMMEDIATE_MESSAGE_TYPES,
+    handleMessage: createAppMessageHandler({
+      alertRef() {}, LIVE_TELEMETRY_MESSAGE_TYPES: new Set(), aircraftControl: aircraft, voiceController: h.controller,
+      getWasSimconnectConnected: () => true, setWasSimconnectConnected() {}, setSimconnectTelemetryConnected() {},
+      getHasSeenFlightTelemetry: () => true, setFlightState() {},
+    }),
+  });
+  await h.controller.initialize();
+  assert.equal(await h.controller.begin(), true);
+  const oldSession = h.voiceStore.activeSessionId;
+  await h.controller.finish();
+  // The user enters and leaves replay while the recognizer is finishing.
+  // A backgrounded renderer has received both packets before its next paint.
+  batcher.enqueue({ type: 'simState', simconnectConnected: true, inMenu: true, inReplay: true });
+  assert.equal(controls.availability.enabled, false);
+  batcher.enqueue({ type: 'simState', simconnectConnected: true, inMenu: false });
+  await h.emitRecognition({ type: 'final', sessionId: oldSession, text: 'set heading two seven zero' });
+  assert.equal(sent.length, 0, 'the pre-replay heading must never be sent after returning to live flight');
+  assert.deepEqual(h.cancellations, [oldSession]);
+  assert.equal(await h.controller.begin(), true);
+  const freshSession = h.voiceStore.activeSessionId;
+  await h.controller.finish();
+  await h.emitRecognition({ type: 'final', sessionId: freshSession, text: 'set heading one eight zero' });
+  assert.deepEqual(sent.map(message => message.input.value), [180]);
+  // The backend confirmed the new heading before its socket closed.
+  // Finish the old connection's pending requests as the desktop does on close.
+  batcher.enqueue({ type: 'aircraftCommandResult', commandId: sent[0].commandId, requestId: sent[0].requestId,
+    ok: true, code: 'executed', confirmed: true, confirmedValue: 180 });
+  aircraft.clearProfileToken();
+  aircraft.clearPendingRequests('Connection lost before control request completed.');
+  h.controller.handleAircraftContextChange();
+  batcher.flush();
+  assert.deepEqual(h.spokenReadbacks, ['Heading one eight zero set.']);
+});
+
 test('a blocked simulator state cancels executable voice capture and return to flight restores it', async () => {
   const harness = createHarness();
   await harness.controller.initialize();
@@ -3686,7 +3543,7 @@ test('a blocked simulator state cancels executable voice capture and return to f
 
   harness.aircraftControlsStore.availability = {
     enabled: false,
-    reason: 'Waiting for current aircraft profile.',
+    reason: 'Loading aircraft.',
   };
   harness.controller.handleSimulatorStateChange({ blocked: false });
   assert.equal(harness.voiceStore.status, 'failed', 'the first reconnect state must not hide the held warning while profile data reloads');
@@ -3733,7 +3590,7 @@ test('a command-catalogue race rejects safely without disabling retry', async ()
   await harness.controller.cancel('user');
 });
 
-test('a quick push-to-talk release during the press cue does not open a microphone session', async () => {
+test('a quick push to talk release during the press cue does not open a microphone session', async () => {
   let resolvePressCue;
   const pressCue = new Promise((resolve) => { resolvePressCue = resolve; });
   let recognitionStarts = 0;
@@ -3802,7 +3659,7 @@ test('retiring a stalled press cue settles the attempt and allows recovery witho
     if (terminal === 'release') await h.controller.finish();
     if (terminal === 'cancel') await h.controller.cancel('user');
     if (terminal === 'disable') await h.voiceStore.actions.setRecognitionEnabled(false);
-    if (terminal === 'helper-failure') h.emitPtt({ type: 'error', error: 'Push-to-talk helper stopped.' });
+    if (terminal === 'helper-failure') h.emitPtt({ type: 'error', error: 'Push to talk helper stopped.' });
     if (terminal === 'dispose') await h.controller.dispose();
     assert.equal(await beginning, false, terminal);
     assert.deepEqual(h.retirements, [GLOBAL_ATTEMPT], terminal);
@@ -3886,7 +3743,7 @@ test('normal final recognition does not cancel or await the release cue', async 
   await h.controller.dispose();
 });
 
-test('a quick push-to-talk release is retained while recognition startup is pending', async () => {
+test('a quick push to talk release is retained while recognition startup is pending', async () => {
   let resolvePressCue;
   const pressCue = new Promise((resolve) => { resolvePressCue = resolve; });
   let resolveRecognition;
@@ -3917,7 +3774,7 @@ test('a quick push-to-talk release is retained while recognition startup is pend
   assert.equal(harness.voiceStore.status, 'ready');
 });
 
-test('a recognizer final cannot dispatch before push-to-talk release', async () => {
+test('a recognizer final cannot dispatch before push to talk release', async () => {
   const harness = createHarness();
   await harness.controller.initialize();
   await harness.controller.begin();
@@ -3928,7 +3785,7 @@ test('a recognizer final cannot dispatch before push-to-talk release', async () 
 
   assert.equal(harness.sentCommands.length, 0);
   assert.equal(harness.voiceStore.status, 'error');
-  assert.match(harness.voiceStore.statusText, /before push-to-talk was released/i);
+  assert.match(harness.voiceStore.statusText, /before push to talk was released/i);
   assert.equal(harness.captureCancellations.length, 1);
   assert.equal(await harness.controller.begin(), true, 'the rejected attempt should remain retryable');
   await harness.controller.cancel('user');
@@ -4172,7 +4029,7 @@ for (const mode of ['offline', 'cloud']) {
     assert.deepEqual(finishes, [], 'incomplete audio cannot finalize locally or start a cloud upload');
     assert.deepEqual(h.cancellations, ['session_12345678']);
     assert.equal(h.voiceStore.status, 'error');
-    assert.equal(h.voiceStore.statusText, 'Audio capture did not finish. Please try again.');
+    assert.equal(h.voiceStore.statusText, 'Audio capture did not finish. Try again.');
     assert.equal(timers.size, 0);
     assert.deepEqual(h.sentCommands, []);
 
@@ -4423,7 +4280,7 @@ test('voice disable settles with browser context closure pending and prevents la
 });
 
 for (const event of [
-  { type: 'error', code: 'CAPTURE_TIMEOUT', message: 'Voice capture exceeded ten seconds. Please try a shorter request.' },
+  { type: 'error', code: 'CAPTURE_TIMEOUT', message: 'Voice capture exceeded ten seconds. Try a shorter request.' },
   { type: 'cancelled', reason: 'user' },
 ]) {
   test(`recognition ${event.type} settles and permits retry while browser context closure is pending`, async t => {
@@ -4445,7 +4302,7 @@ for (const event of [
     assert.equal(harness.voiceStore.activeSessionId, '');
     assert.equal(harness.voiceStore.status, event.type === 'error' ? 'error' : 'ready');
     if (event.type === 'error') assert.equal(harness.voiceStore.statusText, event.message);
-    else assert.match(harness.voiceStore.statusText, /hold|push-to-talk/i);
+    else assert.match(harness.voiceStore.statusText, /hold|push to talk/i);
     assert.deepEqual(harness.sentCommands, []);
     assert.deepEqual(harness.audio, []);
 

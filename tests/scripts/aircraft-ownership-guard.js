@@ -7,21 +7,16 @@ const ts = require('typescript');
 
 // Explicit signals, not a semantic proof. Extend these with a regression when a
 // new aircraft family or source convention is introduced.
-const AIRCRAFT = /pmdg|fenix|flybywire|fbw|inibuilds|ifly|tfdi|a32nx|a32x|a380|a350|tristar|headwind[-_]?a3\d|workingtitle|justflight|asobo[-_]?787|md[-_]?11/i;
+const AIRCRAFT = /pmdg|fenix|flybywire|fbw|inibuilds|ifly|tfdi|a32nx|a32x|a380|a350|tristar|headwind[-_]?a3\d|workingtitle|justflight|asobo[-_]?787|md[-_]?11|toliss|zibo/i;
 const RAW_VARIABLE = /(?:\b[LSH]:[A-Za-z_]|\b[ASEI]_(?:FCU|FC|OVHD|PED|MIP|ECAM)_)/;
 const CONCRETE_IMPORT = /(?:^|[/\\])aircraft-integrations[/\\][^/\\]+[/\\]/;
 const ROOTS = ['backend', 'frontend', 'electron', 'shared', 'packages'];
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'target', 'generated', '.git', 'vendor']);
 const SOURCE = /\.(?:[cm]?js|[cm]?ts|tsx|jsx|vue)$/i;
-// Existing neutral entry points own dispatch/catalogue assembly. This exact
-// list does not permit a new aircraft-specific sibling or raw LVAR recipes.
-const DISPATCH_OWNERS = new Set([
-  'backend/aircraft/aircraft-command-catalogue.ts',
-  'backend/aircraft/aircraft-control-policy.ts',
-  'backend/aircraft/aircraft-timeline-projections.ts',
-  'backend/aircraft/barometer-execution.ts',
-  'backend/aircraft/minimums-execution.ts',
-]);
+// Neutral dispatch modules (command catalogue, control policy, timeline,
+// barometer and minimums) had an exception here until their aircraft tables
+// became YAML data on 12 December 2026. They now follow the same rules as any
+// other module.
 
 function isTest(file) {
   return /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)(?:\/|$)/.test(file)
@@ -30,8 +25,11 @@ function isTest(file) {
 }
 
 function mappingOwner(file) {
+  // profiles/ owns profile data (JSON templates, schema and reference data).
+  // Its loading code moved there on 12 December 2026 and follows the ordinary
+  // rules, so only the data files keep the mapping-owner exception.
   return file.startsWith('backend/aircraft/aircraft-integrations/')
-    || file.startsWith('backend/aircraft/profiles/');
+    || (file.startsWith('backend/aircraft/profiles/') && !SOURCE.test(file));
 }
 
 function transportOwner(file) {
@@ -96,7 +94,6 @@ function declarationFingerprint(statement, source) {
 function inspectSource(file, text) {
   if (isTest(file) || file.endsWith('.d.ts')) return [];
   const mapping = mappingOwner(file), transport = transportOwner(file), presentation = presentationOwner(file);
-  const dispatch = DISPATCH_OWNERS.has(file);
   const hits = [];
   if (AIRCRAFT.test(file) && !mapping && !transport && !presentation) {
     hits.push({ rule: 'aircraft-file-placement', file, line: 1, code: file, fingerprint: 'path' });
@@ -112,9 +109,9 @@ function inspectSource(file, text) {
       if (ts.isIdentifier(node) || ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)
         || ts.isRegularExpressionLiteral(node)) {
         const value = node.text;
-        if (!mapping && !transport && !presentation && !dispatch && AIRCRAFT.test(value)) rules.add('aircraft-source-placement');
+        if (!mapping && !transport && !presentation && AIRCRAFT.test(value)) rules.add('aircraft-source-placement');
         if (!mapping && !transport && RAW_VARIABLE.test(value)) rules.add('aircraft-raw-variable-placement');
-        if (!mapping && !dispatch && CONCRETE_IMPORT.test(value)) rules.add('aircraft-concrete-dependency');
+        if (!mapping && CONCRETE_IMPORT.test(value)) rules.add('aircraft-concrete-dependency');
       }
       ts.forEachChild(node, visit);
     }

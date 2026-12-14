@@ -59,7 +59,7 @@ const ENERGY_SCORING_FLOOR_FT = 50;
 // their meaning does not change with the configured polling rate.
 const RATE_WINDOW_MS = 1000;
 const THRUST_IDLE_MIN_PCT = 15;
-const THRUST_STABLE_MAX_PCT_PER_SEC = 10;
+const THRUST_STABLE_MAX_PCT_PER_SEC = 5;
 // Spoiler movement tolerance: 1 % absorbs SimConnect float-point frame noise
 // (observed drift is sub-0.1 %) while remaining far below any real handle
 // movement (armed detents, partial flight-spoiler, or full deployment all
@@ -235,6 +235,9 @@ type StabilityScoringContext = {
 
 type StabilityScoringCriteria = {
   assessmentVersion?: number;
+  // Set by the stability policy. False when the aircraft profile does not say
+  // jet: the approach then gets no thrust score. Unset counts as assessed.
+  thrustAssessed?: boolean;
   gateRaFt: number;
   speedMinusKts: number;
   speedPlusKts: number;
@@ -659,6 +662,7 @@ function getStabilityCriteria(overrides: Partial<StabilityScoringCriteria> | nul
   return {
     gateRaFt: Math.max(100, finiteOrDefault(source.gateRaFt, 1000)),
     ...(source.assessmentVersion === 4 ? { assessmentVersion: 4 } : {}),
+    ...(typeof source.thrustAssessed === 'boolean' ? { thrustAssessed: source.thrustAssessed } : {}),
     speedMinusKts: Math.max(0, finiteOrDefault(source.speedMinusKts, SPEED_MINUS_KTS)),
     speedPlusKts: Math.max(0, finiteOrDefault(source.speedPlusKts, SPEED_PLUS_KTS)),
     vsMinFpm: finiteOrDefault(source.vsMinFpm, VS_MIN_FPM),
@@ -847,7 +851,7 @@ class SimpleStabilityScorer {
         score: evaluated.score, verdict: evaluated.verdict, breakdown, samples: this.samples.length,
         gateStable: evaluated.failures.length === 0, gateFailures: evaluated.failures,
         criteria, assessment: evaluated.assessment,
-        coverage: { scoredMetrics: scoredGroups, totalMetrics: 6, metrics: metricCoverage },
+        coverage: { scoredMetrics: scoredGroups, totalMetrics: criteria.thrustAssessed === false ? 5 : 6, metrics: metricCoverage },
         reference: { altitudeSource, gateHeightFt: evaluated.assessment.window.observedGateHeightFt,
           gateIasKts: evaluated.assessment.observedGateIasKts },
       };
@@ -993,9 +997,8 @@ class SimpleStabilityScorer {
     // the column neutral until a reliable throttle-lever idle-detent source exists.
     const thrustNotIdleOkPct = 100;
 
-    // Compatibility name: this is a throttle/engine-percent movement proxy,
-    // not a turbofan spool-rate requirement. Live collection prefers explicit
-    // throttle lever percent before falling back to N1-like engine levels.
+    // Compatibility name: the signal is the average N1 of the running engines,
+    // judged as a game rule, not a turbofan spool-rate requirement.
     // Keep missing readings in the time window: dtMs is the interval since the
     // preceding frame, not the preceding frame with a valid throttle value.
     const thrustStableResult = percentageOfWindowedRates(
@@ -1310,10 +1313,11 @@ function normalizeFrame(input: Record<string, any> | null | undefined): Canonica
   const raFt   = firstDefined(display.raFt,   input.raFt,   input.ra,  input.radio_altitude_ft);
   const iasKts = firstDefined(display.iasKts, input.iasKts, input.ias, input.ias_kts);
   const vsFpm  = firstDefined(display.vsFpm,  input.vsFpm,  input.vs,  input.vs_fpm);
-  // Legacy pilot-adjustable barometric indication. New recordings also carry
-  // calibrated altitude; source selection happens once over the complete
-  // approach buffer rather than point-by-point.
-  const altMslFt = firstDefined(display.altMslFt, input.altMslFt, input.alt_msl_ft, input.altMsl, input.altitude?.msl);
+  // Both live providers expose the pilot-adjustable altitude in fdm.
+  // Older recordings carry the same indication in the MSL column.
+  const altMslFt = firstDefined(
+    display.altMslFt, input.altMslFt, fdm.altIndicatedFt, input.alt_msl_ft, input.altMsl, input.altitude?.msl,
+  );
   const altCalibratedFt = firstDefined(display.altCalibratedFt, input.altCalibratedFt, input.alt_calibrated_ft, input.altitude?.calibrated, fdm.altCalibratedFt);
   const altPlaneFt = firstDefined(display.altPlaneFt, input.altPlaneFt, input.alt_plane_ft, input.altitude?.plane, fdm.altPlaneFt);
   const pressureAltFt = firstDefined(display.pressureAltFt, input.pressureAltFt, input.pressure_alt_ft, input.altitude?.pressure, fdm.pressureAltFt);

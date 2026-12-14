@@ -206,7 +206,6 @@ button { cursor: pointer; }
 .pill-muted { color: var(--fg-muted); background: var(--bg-sunken); border-color: var(--panel-border); }
 .pill-good { color: var(--good); background: var(--good-soft); }
 .pill-warn { color: var(--warn); background: var(--warn-soft); }
-.pill-danger { color: var(--danger); background: var(--danger-soft); }
 .pill-accent { color: var(--accent); background: var(--accent-soft); }
 
 .icon-button {
@@ -237,8 +236,6 @@ button { cursor: pointer; }
   border-bottom: 1px solid var(--panel-border);
   flex: 0 0 auto;
 }
-
-.notice.notice-danger { background: var(--danger-soft); color: var(--danger); }
 .notice.notice-accent { background: var(--accent-soft); color: var(--accent); }
 
 .notice.plan-setup-note {

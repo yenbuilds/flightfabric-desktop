@@ -7,7 +7,7 @@ import { useSimbriefStore } from '../../stores/simbrief.js';
 import PushbackControls from './PushbackControls.vue';
 import TaxiPushbackMap from './TaxiPushbackMap.vue';
 import { pushbackCaption } from '../../../aircraft/pushback-map.js';
-import { TAXI_COPY } from '../../../aircraft/taxi-presentation.js';
+import { TAXI_COPY, runwayEntryCaution } from '../../../aircraft/taxi-presentation.js';
 import { splitRoute } from '../../../aircraft/taxi-progress.js';
 import { aircraftSprite, createChaseCamera, projectTaxiScene, readTaxiView, smoothRoute, writeTaxiView } from '../../../aircraft/autotaxi-chase-view.js';
 
@@ -16,7 +16,7 @@ const simbrief = useSimbriefStore();
 const pushbackActive = ref(false);
 const departure = ref({ data: null, fresh: false });
 const departureView = ref(true);
-const showPushback = computed(() => !controlling.value && departureView.value && departure.value.data?.pushbackPreview);
+const showPushback = computed(() => departureView.value && departure.value.data?.pushbackPreview);
 function receiveDeparture(snapshot) {
   const previous = departure.value.data?.pushbackPreview.phase;
   departure.value = snapshot;
@@ -26,7 +26,7 @@ function pushbackActivity(active) {
   pushbackActive.value = active;
   if (active) {
     routeError.value = '';
-    preview.value = null; hiddenSceneKey.value = state.value.sceneKey ?? null;
+    preview.value = null;
     departureView.value = true; open.value = true;
   }
 }
@@ -40,7 +40,7 @@ const mode = ref('runway');
 const stand = ref('');
 const stands = ref([]);
 const selectedStandType = computed(() => stands.value.find(option => option.label.toUpperCase() === stand.value.trim().toUpperCase())?.typeLabel);
-const state = ref({ status: 'idle', active: false, canStart: false, canGuide: false, reason: 'Waiting for taxi guidance.' });
+const state = ref({ canGuide: false });
 const statusClock = ref(performance.now());
 const lastStatusAt = ref(null);
 // A live socket does not guarantee live replies. Expire display/readiness
@@ -49,31 +49,19 @@ const statusFresh = computed(() => lastStatusAt.value !== null && statusClock.va
 const guidanceUnavailable = computed(() => statusFresh.value ? state.value.guidanceUnavailableReason : 'Waiting for live taxi status.');
 const error = ref('');
 // A direct taxi route can fail while the departure pushback route is valid.
-// Keep that planning result with the taxi view, without hiding control faults.
+// Keep that planning result with the taxi view.
 const routeError = ref('');
-const visibleError = computed(() => error.value || state.value.error
-  || (!showPushback.value && !pushbackActive.value ? routeError.value : ''));
+const visibleError = computed(() => error.value || (!showPushback.value && !pushbackActive.value ? routeError.value : ''));
 const pending = ref('');
 const preview = ref(null);
-const hiddenSceneKey = ref(null);
 const scene = ref(null);
 const headingUp = ref(true);
-// Collapsed by default; an active session always shows its controls and map.
+// Collapsed by default; an active pushback always shows its controls and map.
 const open = ref(false);
-const automationOpen = ref(false);
-// After a stop the session sets the parking brake and hands the axes back; it
-// then only holds the map and reason until Release or a new plan clears it.
-const controlling = computed(() => state.value.active && !state.value.handedOver);
-const automationBusy = computed(() => controlling.value || state.value.status === 'planning' || ['start', 'preview'].includes(pending.value));
-const isBusy = computed(() => pushbackActive.value || automationBusy.value);
-const unavailable = computed(() => !controls.availability.enabled ? controls.availability.reason
-  : !statusFresh.value ? 'Waiting for live taxi status.' : state.value.unavailableReason);
-const support = computed(() => state.value.support || null);
-const setupInstructions = computed(() => support.value?.setupInstructions || []);
+const isBusy = computed(() => pushbackActive.value || pending.value === 'preview');
 const destination = computed(() => (mode.value === 'stand' ? stand.value : runway.value).trim());
 const hasDestination = computed(() => !isBusy.value && !pending.value && icao.value.trim() && destination.value);
 const canPlan = computed(() => hasDestination.value && statusFresh.value && state.value.canGuide);
-const canStart = computed(() => hasDestination.value && statusFresh.value && state.value.canStart && controls.availability.enabled);
 // Use the planned departure without replacing a runway the pilot entered.
 watch(() => [simbrief.plan?.origin || '', simbrief.plan?.departureRunway || ''], (next, previous = ['', '']) => {
   if (isBusy.value || mode.value !== 'runway') return;
@@ -87,9 +75,6 @@ watch([icao, runway, stand, mode], () => {
   routeError.value = '';
   preview.value = null;
   departure.value = { data: null, fresh: false }; departureView.value = true;
-  // After handover the backend still reports its completed route. Editing a
-  // destination must hide that route on every subsequent status reply too.
-  if (!controlling.value) hiddenSceneKey.value = state.value.sceneKey ?? null;
 });
 // Invalidate immediately when the airport changes, including during debounce.
 let standsTimer;
@@ -108,10 +93,10 @@ watch(icao, loadStands, { flush: 'sync' });
 // known the world rotates around it heading-up, like a driving visualiser;
 // otherwise the route is fitted north-up.
 const VIEW = { w: 360, h: 300, ax: 180, ay: 212, pxPerM: 0.9 };
-const manualRoute = computed(() => !controlling.value && hiddenSceneKey.value !== null && hiddenSceneKey.value === state.value.sceneKey
-  ? null : state.value.route || preview.value);
-const route = computed(() => manualRoute.value || (!controlling.value ? departure.value.data?.route : null));
-const departureRoute = computed(() => !manualRoute.value && Boolean(departure.value.data?.route));
+const route = computed(() => preview.value || departure.value.data?.route || null);
+const departureRoute = computed(() => !preview.value && Boolean(departure.value.data?.route));
+// Shown in the pushback view too: the onward hold is known before the push.
+const entryCaution = computed(() => runwayEntryCaution(showPushback.value ? departure.value.data?.route : route.value));
 const futureTaxiRoute = computed(() => departureRoute.value && departure.value.data?.pushbackPreview.phase !== 'complete');
 const diagramScene = computed(() => departureRoute.value ? departure.value.data.scene : scene.value);
 watch(() => Boolean(route.value), shown => { if (!shown || !editingDestination()) destinationOpen.value = !shown; });
@@ -168,7 +153,7 @@ watch([aircraft, () => viewMode.value === '3d' && open.value], ([next, on]) => {
   tween = { from: shown.value, to, start: performance.now() };
   frameId = requestAnimationFrame(animate);
 });
-// The 3D ribbon rounds the route's corners for display; the controller still follows the straight legs.
+// The 3D ribbon rounds the route's corners for display; progress still follows the straight legs.
 const smoothPoints = computed(() => (route.value ? smoothRoute(route.value.points) : null));
 const chase = computed(() => {
   if (!(viewMode.value === '3d' && route.value && shown.value)) return null;
@@ -191,12 +176,11 @@ const holdBar = computed(() => {
 const px = n => (view.value ? n / view.value.scale : n);
 const remainingM = computed(() => {
   if (!aircraft.value || offRoute.value) return null;
-  if (controlling.value && Number.isFinite(state.value.remainingM)) return state.value.remainingM;
   return progress.value?.ahead.reduce((sum, p, i, points) => sum + (i ? Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z) : 0), progress.value.distanceM);
 });
 const atDestination = computed(() => {
   const end = route.value?.points.at(-1), a = aircraft.value;
-  return !controlling.value && end && a && Math.hypot(end.x - a.x, end.z - a.z) <= 5;
+  return end && a && Math.hypot(end.x - a.x, end.z - a.z) <= 5;
 });
 
 // A late response from a previously mounted panel must not match a new request.
@@ -211,41 +195,42 @@ let cleanup;
 let closeCleanup;
 let openCleanup;
 function syncDesktopActivity(active) {
-  try { Promise.resolve(globalThis.electronAPI?.setAutotaxiBackgroundActive?.(active)).catch(() => {}); } catch {}
+  try { Promise.resolve(globalThis.electronAPI?.setTaxiBackgroundActive?.(active)).catch(() => {}); } catch {}
 }
-const needsHeartbeat = computed(() => pushbackActive.value || controlling.value || ['start', 'preview'].includes(pending.value));
+// Pushback and route planning each hold a status lease that a throttled
+// background window would let expire while MSFS has focus.
+const needsHeartbeat = computed(() => pushbackActive.value || pending.value === 'preview');
 watch(needsHeartbeat, active => syncDesktopActivity(active && connectionOpen), { flush: 'sync' });
 watch([() => controls.aircraftCommandCatalogue.profileKey, () => controls.aircraftCommandCatalogue.profileRevision], () => {
   contextRevision += 1;
-  lastStatusAt.value = null; hiddenSceneKey.value = null;
-  state.value = { status: 'idle', active: false, canStart: false, canGuide: false, reason: 'Checking taxi guidance.' };
+  lastStatusAt.value = null;
+  state.value = { canGuide: false };
   preview.value = null; scene.value = null; error.value = ''; routeError.value = ''; pending.value = ''; pendingId = null;
   clearStands();
   send('status'); loadStands();
 }, { flush: 'sync' });
+const requestPrefix = () => `taxi-${requestScope}-${contextRevision}-`;
 function send(operation) {
-  if (operation === 'preview' || operation === 'start') routeError.value = '';
-  if (operation === 'preview' || operation === 'start') departureView.value = false;
+  if (operation === 'preview') { routeError.value = ''; departureView.value = false; }
   if (!connectionOpen && ['status', 'parkings'].includes(operation)) return;
-  const requestId = `autotaxi-${requestScope}-${contextRevision}-${++sequence}`;
+  const requestId = `${requestPrefix()}${++sequence}`;
   const catalogue = controls.aircraftCommandCatalogue;
   if (operation === 'parkings') standsRequest = { requestId, icao: airportCode() };
-  if (!['status', 'parkings'].includes(operation)) { pending.value = operation; pendingId = requestId; error.value = ''; }
-  if (['preview', 'start'].includes(operation)) preview.value = null;
+  if (operation === 'preview') { pending.value = operation; pendingId = requestId; error.value = ''; preview.value = null; }
   const wantScene = operation === 'status' && state.value.sceneKey != null && scene.value?.key !== state.value.sceneKey;
-  const sent = sendWs({ type: 'autotaxi', operation, requestId, icao: icao.value, runway: mode.value === 'runway' ? runway.value : '',
+  const sent = sendWs({ type: 'requestTaxiGuidance', operation, requestId, icao: icao.value, runway: mode.value === 'runway' ? runway.value : '',
     parking: mode.value === 'stand' ? stand.value : '',
     profileKey: catalogue.profileKey, profileRevision: catalogue.profileRevision, ...(wantScene ? { scene: true } : {}) });
-  if (sent === false && operation !== 'status' && operation !== 'parkings') { pending.value = ''; pendingId = null; error.value = 'Connection unavailable.'; }
+  if (sent === false && operation === 'preview') { pending.value = ''; pendingId = null; error.value = 'Connection unavailable.'; }
   if (sent === false && operation === 'parkings') standsRequest = null;
 }
 onMounted(() => {
   cleanup = subscribeWsMessage(message => {
-    if (message?.type !== 'autotaxiState' || !connectionOpen) return;
-    // A shared panel can outlive a profile switch. Responses from the previous
-    // catalogue must not restore its route, readiness or pending controls.
-    if (message.requestId != null
-      && !message.requestId.startsWith?.(`autotaxi-${requestScope}-${contextRevision}-`)) return;
+    if (message?.type !== 'toolbarTaxiState' || !connectionOpen) return;
+    // Only this panel's own requests: the pushback preview shares the reply
+    // type, and a panel can outlive a profile switch. Replies from the previous
+    // catalogue must not restore its route or readiness.
+    if (typeof message.requestId !== 'string' || !message.requestId.startsWith(requestPrefix())) return;
     const catalogue = controls.aircraftCommandCatalogue;
     if (message.currentProfileKey != null && (message.currentProfileKey !== catalogue.profileKey
       || message.currentProfileRevision !== catalogue.profileRevision)) return;
@@ -256,48 +241,40 @@ onMounted(() => {
       return;
     }
     const matchesPending = pendingId != null && message.requestId === pendingId;
-    const replyOperation = matchesPending ? pending.value : null;
-    // A completed/cancelled preview cannot restore a route after a later edit.
+    // A completed preview cannot restore a route after a later edit.
     if (message.preview && !matchesPending) return;
     if (matchesPending) { pending.value = ''; pendingId = null; }
-    // A failed stand lookup (unknown ICAO while typing) is not a session error.
+    // Only a failed route request is shown. A failed stand lookup (unknown ICAO
+    // while typing) or status poll lets the status expire instead.
     if (message.ok === false) {
-      if (matchesPending && replyOperation === 'preview') routeError.value = message.error || 'Taxi route unavailable.';
-      else if (message.requestId == null || matchesPending || pendingId == null && !message.requestId?.startsWith?.('autotaxi-')) error.value = message.error || 'Taxi assistant request failed.';
+      if (matchesPending) routeError.value = message.error || 'Taxi route unavailable.';
+      return;
     }
-    else {
-      statusClock.value = performance.now(); lastStatusAt.value = statusClock.value;
-      // Geometry may change within the same profile (another Generic aircraft,
-      // a livery/configuration change or a simulator reconnect). A locally held
-      // preview is only valid while the backend retains its original scene.
-      if (message.sceneKey == null || message.sceneKey !== state.value.sceneKey) preview.value = null;
-      const becameControlling = message.active && !message.handedOver && !controlling.value;
-      state.value = message;
-      if (message.active && !message.handedOver) open.value = true;
-      if (becameControlling) automationOpen.value = true;
-      if (message.preview) { preview.value = message.preview; hiddenSceneKey.value = null; }
-      if (message.scene) scene.value = message.scene;
-      else if (message.sceneKey !== scene.value?.key) scene.value = null;
-    }
+    statusClock.value = performance.now(); lastStatusAt.value = statusClock.value;
+    // Geometry may change within the same profile (another Generic aircraft,
+    // a livery/configuration change or a simulator reconnect). A locally held
+    // preview is only valid while the backend retains its original scene.
+    if (message.sceneKey == null || message.sceneKey !== state.value.sceneKey) preview.value = null;
+    state.value = message;
+    if (message.preview) preview.value = message.preview;
+    if (message.scene) scene.value = message.scene;
+    else if (message.sceneKey !== scene.value?.key) scene.value = null;
   });
   closeCleanup = subscribeWsClose(() => {
-    const wasControlling = controlling.value || pending.value === 'start';
     connectionOpen = false; contextRevision += 1;
-    lastStatusAt.value = null; hiddenSceneKey.value = null;
+    lastStatusAt.value = null;
     syncDesktopActivity(false);
     clearStands();
     preview.value = null; scene.value = null;
-    state.value = { ...state.value, canStart: false, canGuide: false, route: null, sceneKey: null, aircraft: null };
+    state.value = { ...state.value, canGuide: false, sceneKey: null, aircraft: null };
     pending.value = ''; pendingId = null;
-    error.value = wasControlling
-      ? 'Connection lost. Autotaxi will stop when its control heartbeat expires; take control in the cockpit.'
-      : 'Connection lost. Reconnect and show the route again to resume taxi guidance.';
+    error.value = 'Connection lost. Reconnect and show the route again to resume taxi guidance.';
   });
   openCleanup = subscribeWsOpen(() => {
     connectionOpen = true; contextRevision += 1;
-    lastStatusAt.value = null; hiddenSceneKey.value = null;
+    lastStatusAt.value = null;
     preview.value = null; scene.value = null; pending.value = ''; pendingId = null; error.value = ''; routeError.value = '';
-    state.value = { ...state.value, canStart: false, canGuide: false, route: null, sceneKey: null, aircraft: null };
+    state.value = { ...state.value, canGuide: false, sceneKey: null, aircraft: null };
     syncDesktopActivity(needsHeartbeat.value);
     send('status'); loadStands();
   });
@@ -305,11 +282,10 @@ onMounted(() => {
   // 4 Hz while a diagram is showing so the aircraft marker moves smoothly; 1 Hz otherwise.
   timer = setInterval(() => {
     statusClock.value = performance.now();
-    if (route.value || state.value.active || ++ticks % 4 === 0) send('status');
+    if (route.value || ++ticks % 4 === 0) send('status');
   }, 250);
 });
 onBeforeUnmount(() => {
-  if (controlling.value || ['start', 'preview'].includes(pending.value)) send('stop');
   syncDesktopActivity(false);
   clearInterval(timer); clearStands(); cleanup?.(); closeCleanup?.(); openCleanup?.();
   if (frameId) cancelAnimationFrame(frameId);
@@ -322,16 +298,16 @@ onBeforeUnmount(() => {
       <span class="flex flex-wrap items-center gap-2">
         <h3 class="font-semibold text-fg">{{ TAXI_COPY.title }}</h3>
         <span class="text-xs text-muted-fg">Experimental · MSFS 2024</span>
-        <span v-if="state.active || pushbackActive" class="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning">{{ pushbackActive ? 'Pushback' : state.status }}</span>
+        <span v-if="pushbackActive" class="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning">Pushback</span>
       </span>
-      <span class="autotaxi__chevron shrink-0 text-muted-fg" aria-hidden="true">▾</span>
+      <svg class="autotaxi__chevron h-4 w-4 shrink-0 text-muted-fg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </summary>
     <div class="space-y-3 border-t border-surface-200 p-4">
     <p class="text-sm text-muted-fg" data-taxi-intro>{{ mode === 'stand' ? TAXI_COPY.arrivalIntro : departure.data?.pushbackPreview.phase === 'complete' ? TAXI_COPY.complete : TAXI_COPY.departureIntro }}</p>
     <div class="taxi-assistant__workspace" :class="{ 'taxi-assistant__workspace--route': route }">
     <div class="space-y-3">
     <details ref="destinationForm" class="rounded-lg border border-border p-3" data-taxi-destination :open="destinationOpen" @toggle="destinationOpen = $event.target.open">
-      <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold text-fg">{{ icao.trim() && destination ? `${icao.trim().toUpperCase()} · ${mode === 'stand' ? destination : 'Runway ' + destination.toUpperCase()}` : 'Destination' }}</summary>
+      <summary class="ff-disclosure min-h-11 py-3 text-sm font-semibold text-fg">{{ icao.trim() && destination ? `${icao.trim().toUpperCase()} · ${mode === 'stand' ? destination : 'Runway ' + destination.toUpperCase()}` : 'Destination' }}</summary>
     <div class="space-y-3 pt-2">
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <label class="block text-sm text-fg">Airport ICAO
@@ -357,15 +333,11 @@ onBeforeUnmount(() => {
     </div>
     </details>
     <PushbackControls v-if="mode === 'runway'" :icao="icao" :runway="runway" :disabled="isBusy && !pushbackActive"
-      :allow-preview="!controlling && pending !== 'start'" :primary="Boolean(showPushback)"
+      :primary="Boolean(showPushback)"
       @active="pushbackActivity" @preview="receiveDeparture" @complete="send('preview')" />
     <div class="flex flex-wrap gap-2">
-      <button type="button" data-taxi-show-route class="min-h-[48px] disabled:opacity-50" :class="showPushback ? 'ff-button-secondary' : 'ff-button-primary'" :disabled="!canPlan" @click="send('preview')">{{ pending === 'preview' ? 'Finding route…' : manualRoute || (departure.data?.pushbackPreview.phase === 'complete') ? TAXI_COPY.refreshRoute : TAXI_COPY.showRoute }}</button>
-      <button v-if="preview && !state.active" type="button" class="ff-button-secondary min-h-[48px]" @click="preview = null; departureView = true">{{ departure.data ? 'Back to pushback' : TAXI_COPY.hideRoute }}</button>
-      <div v-if="state.active || automationBusy" class="flex flex-wrap gap-2">
-        <button type="button" data-taxi-stop class="ff-button-secondary min-h-[48px] disabled:opacity-50" :disabled="!controlling && !pending" @click="send('stop')">{{ pending === 'preview' ? 'Cancel' : 'Stop' }}</button>
-        <button type="button" data-taxi-release class="ff-button-secondary min-h-[48px] disabled:opacity-50" :disabled="pending === 'release'" @click="send('release')">{{ state.handedOver ? 'Clear' : 'Release controls' }}</button>
-      </div>
+      <button type="button" data-taxi-show-route class="min-h-[48px] disabled:opacity-50" :class="showPushback ? 'ff-button-secondary' : 'ff-button-primary'" :disabled="!canPlan" @click="send('preview')">{{ pending === 'preview' ? 'Finding route…' : preview || (departure.data?.pushbackPreview.phase === 'complete') ? TAXI_COPY.refreshRoute : TAXI_COPY.showRoute }}</button>
+      <button v-if="preview" type="button" class="ff-button-secondary min-h-[48px]" @click="preview = null; departureView = true">{{ departure.data ? 'Back to pushback' : TAXI_COPY.hideRoute }}</button>
     </div>
     <p v-if="guidanceUnavailable && !isBusy" class="text-sm text-muted-fg">{{ guidanceUnavailable }}</p>
     </div>
@@ -475,8 +447,7 @@ onBeforeUnmount(() => {
           <g font-family="system-ui, sans-serif" fill="#e8eef5">
             <text v-if="aircraft" x="14" :y="VIEW.h - 16" font-size="26" font-weight="700">{{ aircraft.speedKts.toFixed(1) }}<tspan font-size="12" font-weight="500" fill="#8a97a6"> kt</tspan></text>
             <text v-if="Number.isFinite(remainingM)" :x="VIEW.w - 14" :y="VIEW.h - 16" font-size="16" font-weight="600" text-anchor="end">{{ Math.round(remainingM) }} m<tspan font-size="11" font-weight="500" fill="#8a97a6"> · {{ route.kind === 'stand' ? route.label : 'RWY ' + route.runway }}</tspan></text>
-            <text v-if="state.active && state.commanded" x="14" y="24" font-size="11" fill="#8a97a6">thr {{ Math.round(state.commanded.throttle * 100) }}% · brk {{ Math.round(state.commanded.brake * 100) }}% · {{ state.commanded.steering < -0.02 ? '◀' : state.commanded.steering > 0.02 ? '▶' : '▲' }} {{ Math.round(Math.abs(state.commanded.steering) * 100) }}%</text>
-            <text v-else-if="state.status" x="14" y="24" font-size="11" fill="#8a97a6">{{ controlling ? state.status : 'Manual taxi · route guidance' }}</text>
+            <text x="14" y="24" font-size="11" fill="#8a97a6">Manual taxi · route guidance</text>
           </g>
           <g class="compass" :class="{ 'compass--live': chase }" :role="chase ? null : 'button'" :tabindex="chase ? null : 0" :aria-label="chase ? 'Compass' : headingUp ? 'Switch to north up' : 'Switch to heading up'" @click="toggleHeadingUp" @keydown.enter="toggleHeadingUp">
             <circle :cx="VIEW.w - 24" cy="24" r="16" fill="#0b0f14" stroke="#2c3642" />
@@ -487,54 +458,22 @@ onBeforeUnmount(() => {
           </g>
         </svg>
       </div>
-      <figcaption>{{ showPushback ? pushbackCaption(departure.data, departure.fresh) : departureRoute ? `Taxi route after pushback to runway ${route.runway}. You control the aircraft.` : preview && !state.active ? `Follow the ribbon to ${preview.kind === 'stand' ? preview.label : 'the holding point before runway ' + preview.runway}. You control the aircraft.` : state.reason }}</figcaption>
+      <figcaption>{{ showPushback ? pushbackCaption(departure.data, departure.fresh) : departureRoute ? `Taxi route after pushback to runway ${route.runway}. You control the aircraft.` : `Follow the ribbon to ${preview.kind === 'stand' ? preview.label : 'the holding point before runway ' + preview.runway}. You control the aircraft.` }}</figcaption>
       <p v-if="!showPushback && !aircraft" class="text-warning">Live position unavailable. The route is shown for reference until fresh ground data returns.</p>
       <p v-else-if="!showPushback && !futureTaxiRoute && offRoute" class="text-warning">You are away from the planned route. Check your position or choose Refresh route to find a new route.</p>
       <p v-else-if="!showPushback && !futureTaxiRoute && atDestination" class="font-semibold text-fg">{{ route.kind === 'stand' ? 'Stand reached. Check your parking position.' : 'Holding point reached. Stop before the runway and follow your clearance.' }}</p>
-      <p v-if="(preview?.runwayTravelM ?? state.runwayTravelM) > 1" class="text-warning">Includes {{ Math.round(preview?.runwayTravelM ?? state.runwayTravelM) }} m along an intervening runway.</p>
-      <p v-if="(preview?.joinM ?? state.joinM) >= 1" class="text-warning">The first {{ Math.round(preview?.joinM ?? state.joinM) }} m cross open ground to reach the centreline. Check the map for obstacles.</p>
-      <p v-if="state.active && state.probing">Creeping to check which way the steering axis responds.</p>
-      <p v-if="state.active && state.steeringReversed" class="text-warning">The steering axis responded reversed; steering commands are mirrored to match.</p>
+      <p v-if="entryCaution" class="text-warning">{{ entryCaution }}</p>
+      <p v-if="preview?.runwayTravelM > 1" class="text-warning">Includes {{ Math.round(preview.runwayTravelM) }} m along an intervening runway.</p>
+      <p v-if="preview?.joinM >= 1" class="text-warning">The first {{ Math.round(preview.joinM) }} m cross open ground to reach the centreline. Check the map for obstacles.</p>
     </figure>
     </div>
     <details class="text-xs text-muted-fg">
-      <summary class="min-h-11 cursor-pointer py-3">How it works</summary>
+      <summary class="ff-disclosure min-h-11 py-3">How it works</summary>
       <p v-if="mode === 'runway'" data-taxi-departure-help>{{ TAXI_COPY.departureHelp }} {{ TAXI_COPY.startHelp }}</p>
       <p data-taxi-guidance-help>{{ TAXI_COPY.guidanceHelp }}</p>
       <p>Check clearance and traffic; follow ATC at runway crossings.</p>
     </details>
-    <div role="status" aria-live="polite" class="text-sm text-fg">
-      <p v-if="!route && state.active">{{ state.reason }}</p>
-      <p v-if="route && aircraft && Number.isFinite(state.remainingM)">{{ Math.round(state.remainingM) }} m to stop · {{ state.status }}</p>
-      <p v-if="state.active && aircraft && Number.isFinite(state.observedSpeedKts)">Observed speed: {{ state.observedSpeedKts.toFixed(1) }} kt</p>
-      <p v-if="state.active && state.commanded">Commanded: thrust {{ Math.round(state.commanded.throttle * 100) }}% · brakes {{ Math.round(state.commanded.brake * 100) }}% · steering {{ state.commanded.steering < 0 ? 'left' : 'right' }} {{ Math.round(Math.abs(state.commanded.steering) * 100) }}%</p>
-      <p v-if="state.runwayTravelM > 1" class="text-warning">This route includes {{ Math.round(state.runwayTravelM) }} m along a runway.</p>
-    </div>
     <p v-if="visibleError" role="alert" class="text-sm text-danger">{{ visibleError }}</p>
-    <details class="rounded-lg border border-border px-3 text-sm" data-taxi-automation :open="automationOpen" @toggle="automationOpen = $event.target.open">
-      <summary class="min-h-11 cursor-pointer py-3 font-semibold text-fg">Autotaxi <span class="font-normal text-muted-fg">· Optional, experimental</span></summary>
-      <div class="space-y-3 pb-3">
-        <p class="text-muted-fg">Let FlightFabric steer, control thrust and brake along a freshly checked route. Stay ready to take over.</p>
-        <button type="button" data-taxi-start class="ff-button-secondary min-h-[48px] disabled:opacity-50" :disabled="!canStart" @click="send('start')">{{ pending === 'start' ? 'Starting Autotaxi…' : 'Start Autotaxi' }}</button>
-        <p v-if="unavailable && !isBusy" class="text-muted-fg">{{ unavailable }}</p>
-        <div v-if="support" class="text-muted-fg" data-autotaxi-support>
-          <p class="font-semibold text-fg">{{ support.aircraftLabel }}</p>
-          <p>{{ support.qualificationStatus === 'candidate' ? 'Automatic control is experimental for this aircraft. Live acceptance is still pending.' : support.reason || 'Autotaxi is not available for this aircraft.' }}</p>
-        </div>
-        <details class="text-muted-fg" data-autotaxi-setup>
-          <summary class="min-h-11 cursor-pointer py-3 font-semibold text-fg">Autotaxi setup &amp; requirements</summary>
-          <div class="space-y-2 pb-3">
-            <p>Start near a taxiway, facing the taxi direction, with the required engines running, parking brake released and automatic thrust control off. These requirements apply only to Autotaxi.</p>
-            <ul v-if="setupInstructions.length" class="list-disc space-y-1 pl-5" aria-label="Aircraft taxi setup">
-              <li v-for="instruction in setupInstructions" :key="instruction">{{ instruction }}</li>
-            </ul>
-            <p>Keep hardware throttle, brake and steering axes from overriding the taxi commands.</p>
-            <p>The desktop app can stay behind MSFS or be minimized. Keep this Aircraft page open. Closing the page or losing its connection stops Autotaxi; reconnecting does not resume taxiing.</p>
-            <p>Stop brings the aircraft to rest, sets the parking brake and hands steering and brakes back to you. Release controls ends the session with thrust at idle.</p>
-          </div>
-        </details>
-      </div>
-    </details>
     </div>
   </details>
 </template>

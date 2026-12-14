@@ -3,8 +3,8 @@
 // tug event encoding and taxi guidance; only scenery, telemetry and tug physics
 // are simulated. It never creates a simulator connection.
 module.exports = function createPushbackE2E(runtime, catalogue) {
-  const { createTaxiSession } = require(runtime('autotaxi/session.js'));
-  const groundModule = require(runtime('telemetry-provider/aircraft-autotaxi.js'));
+  const { createTaxiGuidanceSession } = require(runtime('autotaxi/session.js'));
+  const groundModule = require(runtime('telemetry-provider/aircraft-taxi-ground.js'));
   const { createAircraftPushback } = require(runtime('telemetry-provider/aircraft-pushback.js'));
   const metresToDegrees = 180 / (6371000 * Math.PI);
   const points = [[-200,-60],[200,-60],[-1000,-60],[1000,-60],[-1000,-340],[1000,-340],[-1200,-400],[1200,-400]]
@@ -18,7 +18,7 @@ module.exports = function createPushbackE2E(runtime, catalogue) {
   let targetHeading=0,yawRate=0;
   const writes = [], requests = [];
   const capture = () => ({ ...pose, lat: pose.z * metresToDegrees, lon: pose.x * metresToDegrees,
-    timeMs: Date.now(), guidanceReady: true, ready: false, reason: 'Manual guidance only.',
+    timeMs: Date.now(), guidanceReady: true,
     profileKey: catalogue.profileKey, profileRevision: catalogue.profileRevision, generation });
   const ground = { capture, airport, dimensions: () => ({ wheelbaseM: 15, lengthM: 40 }), parked: () => parked,
     tug: () => ({state:tugState,forwardSpeedFps:speedFps}) };
@@ -33,14 +33,13 @@ module.exports = function createPushbackE2E(runtime, catalogue) {
     pose.speedKts = Math.abs(speedFps) * 0.592484;
     return { ok: true };
   } } };
-  const original = groundModule.createAutotaxi;
+  const original = groundModule.createTaxiGround;
   let pushback;
   try {
-    groundModule.createAutotaxi = () => ({ groundContext: ground });
+    groundModule.createTaxiGround = () => ground;
     pushback = createAircraftPushback(provider, {});
-  } finally { groundModule.createAutotaxi = original; }
-  const taxi = createTaxiSession({ now: Date.now, capture, airport, handling: () => null,
-    parked: () => parked, write: async () => { throw new Error('Manual guidance must not write controls.'); } });
+  } finally { groundModule.createTaxiGround = original; }
+  const taxi = createTaxiGuidanceSession({ now: Date.now, capture, airport });
   // Accelerated tug: each real 50 ms advances 300 ms of simulated motion.
   // Heading has a finite response; disable coasts to a stop. The earlier
   // instantaneous-heading model concealed the PMDG's turn-tracking failure.
@@ -62,14 +61,14 @@ module.exports = function createPushbackE2E(runtime, catalogue) {
     if (message.fixture === 'observer') return pushback.preview({ operation: 'preview', icao: 'TEST', runway: '09',
       profileKey: catalogue.profileKey, profileRevision: catalogue.profileRevision }, observer, () => true);
     requests.push(message);
-    const type = message.type === 'pushback' ? 'pushbackState' : message.type === 'autotaxi' ? 'autotaxiState' : 'toolbarTaxiState';
+    const type = message.type === 'pushback' ? 'pushbackState' : 'toolbarTaxiState';
     try {
       let result;
       if (message.type === 'pushback') result = await pushback.request(message, owner, () => true);
       else if (message.type === 'requestTaxiGuidance' && message.pushback) {
         result = await pushback.preview(message, owner, () => true);
         if (result.pushbackPreview?.valid) shownId = result.pushbackPreview.id;
-      } else if (message.type === 'autotaxi' && ['status', 'preview', 'parkings', 'stop'].includes(message.operation)) {
+      } else if (message.type === 'requestTaxiGuidance') {
         result = await taxi.request(message, owner, () => true);
       } else throw new Error('Unexpected control request in manual departure journey.');
       return { ...result, ...context(), type, requestId: message.requestId, ok: true };
@@ -85,6 +84,6 @@ module.exports = function createPushbackE2E(runtime, catalogue) {
         res.end(JSON.stringify(result));
       } catch (error) { res.statusCode = 500; res.end(JSON.stringify({ error: error.message })); }
     },
-    async dispose() { clearInterval(plant); await pushback.dispose(); await taxi.dispose(); },
+    async dispose() { clearInterval(plant); await pushback.dispose(); },
   };
 };

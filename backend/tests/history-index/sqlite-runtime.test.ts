@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const { getAppDataRoot } = require('../../utils/storage-paths.js');
 
 const {
   HISTORY_INDEX_BUSY_TIMEOUT_MS,
@@ -25,9 +26,7 @@ test('history index database path resolves under app data', () => {
       XDG_CONFIG_HOME: path.join(tmpRoot, '.config'),
     };
     const resolved = resolveHistoryIndexDatabasePath({ env });
-    assert.equal(path.basename(resolved), HISTORY_INDEX_DB_FILE_NAME);
-    // The storage folder deliberately keeps the two-word name (see storage-paths.ts).
-    assert.ok(resolved.includes('Flight Fabric'));
+    assert.equal(resolved, path.join(getAppDataRoot(env), HISTORY_INDEX_DB_FILE_NAME));
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

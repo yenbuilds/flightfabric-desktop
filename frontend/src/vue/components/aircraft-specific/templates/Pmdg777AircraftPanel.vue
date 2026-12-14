@@ -82,7 +82,7 @@ const mobileSections = Object.freeze([
   Object.freeze({ id: 'hydraulics-ice', label: 'Hyd / Ice', title: 'Hydraulics & Ice Protection', detail: 'Hydraulic pumps, heat and anti-ice selectors.' }),
   Object.freeze({ id: 'fuel-engines', label: 'Fuel', title: 'Fuel & Engines', detail: 'Fuel pumps, crossfeed and engine selectors.' }),
   Object.freeze({ id: 'air', label: 'Air', title: 'Air & Pressurization', detail: 'Packs, bleed air, trim air and outflow selectors.' }),
-  Object.freeze({ id: 'gear-high-lift', label: 'Gear', title: 'Gear, Brakes & High-Lift', detail: 'Gear, autobrake, flaps, speedbrake and parking brake.' }),
+  Object.freeze({ id: 'gear-high-lift', label: 'Gear', title: 'Gear, Brakes & Flaps', detail: 'Gear, autobrake, flaps, speedbrake and parking brake.' }),
   Object.freeze({ id: 'displays', label: 'Displays', title: 'EFIS, Displays & Transponder', detail: 'Display, EFIS and transponder selectors.' }),
   Object.freeze({ id: 'utilities', label: 'Utilities', title: 'Utilities & Comfort', detail: 'Chronometers, interior lighting and crew comfort.' }),
   Object.freeze({ id: 'outcomes', label: 'Status', title: 'System Status', detail: 'Indications and warnings.' }),
@@ -239,7 +239,6 @@ const controlSections = [
   {
     navId: 'electrical',
     title: 'Electrical, APU & General',
-    description: 'Persistent overhead switch positions; external-power requests confirm the PMDG ON annunciator.',
     open: true,
     controls: [
       booleanControl('BATTERY', 'systems.electrical.batteryOn', 'systems.electrical.battery'),
@@ -274,7 +273,7 @@ const controlSections = [
   {
     navId: 'hydraulics-ice',
     title: 'Hydraulics & Ice Protection',
-    description: 'Only unguarded pump, heat, and anti-ice selector positions are available.',
+    description: 'Guarded switches aren’t included.',
     controls: [
       booleanControl('HYD ENG PUMP L', 'systems.hydraulics.enginePumpLeftOn', 'systems.hydraulics.enginePumpLeft'),
       booleanControl('HYD ENG PUMP R', 'systems.hydraulics.enginePumpRightOn', 'systems.hydraulics.enginePumpRight'),
@@ -310,7 +309,7 @@ const controlSections = [
   {
     navId: 'fuel-engines',
     title: 'Fuel & Engines',
-    description: 'These are normal cockpit selectors, but fuel-control and start-switch commands can stop or start engines. Use only with the aircraft in the intended configuration.',
+    description: 'Fuel control and start switches can start or stop the engines.',
     warning: true,
     controls: [
       booleanControl('XFEED FWD', 'systems.fuel.crossfeedForwardOn', 'systems.fuel.crossfeedForward'),
@@ -345,7 +344,7 @@ const controlSections = [
   {
     navId: 'air',
     title: 'Air & Pressurization',
-    description: 'Cockpit switch positions only; the page does not infer resulting valve, temperature, or pressure behavior.',
+    description: 'Shows switch positions, not valve, temperature or pressure state.',
     controls: [
       detentControl('PACK L', 'systems.packLeft', 'systems.air.packLeft', [['off', 'OFF'], ['auto', 'AUTO']]),
       detentControl('PACK R', 'systems.packRight', 'systems.air.packRight', [['off', 'OFF'], ['auto', 'AUTO']]),
@@ -373,8 +372,8 @@ const controlSections = [
   },
   {
     navId: 'gear-high-lift',
-    title: 'Gear, Brakes & High-Lift Controls',
-    description: 'Fixed lever/detent targets only. Arbitrary speedbrake and flight-control axes remain unavailable.',
+    title: 'Gear, Brake & Flap Controls',
+    description: 'Detent positions only.',
     warning: true,
     controls: [
       detentControl('GEAR LEVER', 'controls.gearDown', 'controls.gear', [
@@ -397,7 +396,6 @@ const controlSections = [
   {
     navId: 'displays',
     title: 'EFIS, Displays & Transponder',
-    description: 'Persistent selector positions with exact crew-side readback.',
     controls: [
       detentControl('BANK LIMIT', 'flightGuidance.bankLimitMode', 'mcp.bankLimit', [
         ['auto', 'AUTO'], ['five', '5', '5'], ['ten', '10', '10'], ['fifteen', '15', '15'],
@@ -468,7 +466,7 @@ const controlSections = [
   {
     navId: 'utilities',
     title: 'Chronometers',
-    description: 'Stable selector detents only; momentary reset/clock buttons are excluded.',
+    description: 'Reset and clock buttons aren’t included.',
     controls: [
       detentControl('CAPT TIME/DATE', 'chronometer.captain.timeDateMode', 'chronometer.captain.timeDate', [
         ['utc', 'UTC'], ['manual', 'MAN'],
@@ -492,7 +490,6 @@ const controlSections = [
   },
   {
     title: 'Interior Lighting',
-    description: 'Direct switch and 0?100 position controls; no repeated wheel-event macros.',
     controls: [
       booleanControl('STORM', 'lights.storm', 'lighting.storm'),
       booleanControl('MASTER BRIGHT', 'lighting.masterBrightOn', 'lighting.masterBright'),
@@ -506,7 +503,7 @@ const controlSections = [
   },
   {
     title: 'Crew Comfort',
-    description: 'Direct position controls; temperature values are selector positions, not degrees.',
+    description: 'Temperatures are knob positions, not degrees.',
     controls: [
       detentControl('FOOT HEAT L', 'comfort.leftFootHeatMode', 'comfort.leftFootHeat', [
         ['off', 'OFF'], ['low', 'LOW'], ['high', 'HIGH'],
@@ -934,7 +931,7 @@ function indicatorClass(id, tone = 'positive') {
         <button v-for="mode in afdsModes" :key="mode.id" type="button" class="rounded border px-2.5 py-1.5 text-[10px] font-semibold tracking-wide disabled:cursor-not-allowed disabled:opacity-60" :class="mode.control === 'press' ? actionButtonClass(false) : indicatorClass(mode.id)" :data-aircraft-action="afdsActionId(mode) || undefined" :disabled="afdsDisabled(mode)" @click="requestAfdsAction(mode)">{{ mode.label }} <span v-if="mode.control !== 'press'" class="opacity-70">{{ valueText(mode.id) }}</span></button>
       </div>
 
-      <p class="mt-2 text-[10px] leading-relaxed text-gray-500">The official 777 SDK does not expose 737-style NAV frequency or course-selector controls, so those remain intentionally unavailable.</p>
+      <p class="mt-2 text-[10px] leading-relaxed text-gray-500">NAV frequency and course controls aren’t available for the 777.</p>
     </div>
 
     <slot name="avionics" />
@@ -978,12 +975,13 @@ function indicatorClass(id, tone = 'positive') {
       :tabindex="section.navId ? -1 : undefined"
       :open="section.open || undefined"
     >
-      <summary class="cursor-pointer select-none px-3 py-2.5 text-xs font-semibold text-gray-200">
+      <summary class="ff-disclosure select-none px-3 py-2.5 text-xs font-semibold text-gray-200">
         {{ section.title }}
         <span class="ml-1 text-[9px] font-normal text-gray-500">({{ section.controls.length }} controls)</span>
       </summary>
       <div class="border-t border-surface-200 p-3">
         <p
+          v-if="section.description"
           class="mb-3 text-[10px] leading-relaxed"
           :class="section.warning ? 'text-amber-300/80' : 'text-gray-500'"
         >
@@ -1025,7 +1023,7 @@ function indicatorClass(id, tone = 'positive') {
       :key="section.title"
       class="rounded-lg border border-surface-200 bg-surface-50/40"
     >
-      <summary class="cursor-pointer select-none px-3 py-2.5 text-xs font-semibold text-gray-200">
+      <summary class="ff-disclosure select-none px-3 py-2.5 text-xs font-semibold text-gray-200">
         {{ section.title }}
         <span class="ml-1 text-[9px] font-normal text-gray-500">({{ section.controls.length }} direct setters)</span>
       </summary>
@@ -1079,7 +1077,7 @@ function indicatorClass(id, tone = 'positive') {
     </div>
 
     <p class="text-[10px] leading-relaxed text-amber-300/80">
-      Installed-SDK mappings are structurally audited but broad live validation is still pending. Test low-risk controls while parked before relying on them operationally.
+      Many of these controls haven’t been tested in the simulator yet. Try them while parked first.
     </p>
   </div>
 </template>

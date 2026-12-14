@@ -138,6 +138,23 @@ test('a fast climb, a pause and a low spike keep the trail and altitude referenc
   assert.equal(buffer.getMinAltFt(), 1000, 'the retired spike does not lower the ground reference');
 });
 
+test('the lowest reported ground elevation is kept and implausible ground is ignored', () => {
+  const clock = createClock();
+  const buffer = createLiveTrackBuffer({ now: clock.now });
+  assert.equal(buffer.getMinGroundFt(), null);
+  buffer.append({ lat: -37.6, lon: 144.8, altFt: 3000 });
+  assert.equal(buffer.getMinGroundFt(), null, 'a sample without height above ground adds no ground');
+  clock.advance(30_000);
+  buffer.append({ lat: -37.62, lon: 144.82, altFt: 2500, aglFt: 2080 });
+  assert.equal(buffer.getMinGroundFt(), 420);
+  clock.advance(30_000);
+  // Deliberately invalid: a height above ground that puts the ground 40,000 ft below sea level.
+  buffer.append({ lat: -37.64, lon: 144.84, altFt: 2000, aglFt: 42_000 });
+  assert.equal(buffer.getMinGroundFt(), 420);
+  buffer.reset();
+  assert.equal(buffer.getMinGroundFt(), null);
+});
+
 test('long flights thin the oldest vertices and keep segment ends and recent detail', () => {
   const clock = createClock();
   const buffer = createLiveTrackBuffer({ now: clock.now, maxPoints: 200 });

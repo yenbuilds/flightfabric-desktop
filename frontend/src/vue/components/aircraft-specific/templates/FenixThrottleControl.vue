@@ -116,13 +116,13 @@ const statusText = computed(() => {
   if (props.pending) return 'Command sent. Confirming both Fenix throttle levers…';
   if (props.sourceStatus !== 'connected') return 'Waiting for live Fenix throttle data.';
   if (!props.controlEnabled) return 'Aircraft control is unavailable in this browser session.';
-  if (!bothReadbacksAvailable.value) return 'Both live throttle-lever readbacks are required.';
-  if (!FENIX_THROTTLE_DETENTS.some(actionSupported)) return 'Compatible throttle write transport unavailable.';
+  if (!bothReadbacksAvailable.value) return 'Waiting for both throttle levers.';
+  if (!FENIX_THROTTLE_DETENTS.some(actionSupported)) return 'Not supported for this aircraft.';
   if (leversSplit.value) return 'Levers are split. Tap a gate to align both together.';
   return 'Tap a gate to move both levers together.';
 });
 
-const footnote = 'Each tap sends one fixed detent command and verifies the left and right levers independently. Reverse thrust and positions between gates are intentionally unavailable.';
+const footnote = 'Reverse thrust and positions between gates aren’t available.';
 </script>
 
 <template>

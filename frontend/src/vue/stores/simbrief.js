@@ -9,7 +9,13 @@ import {
 } from '../../app/browser-environment.js';
 
 const STORAGE_KEY_PLAN = 'ff_flightPlan';
+const STORAGE_KEY_CLEAR = 'ff_simbriefClear';
 const STORAGE_KEY_USERNAME = 'ff_simbriefUsername';
+const CLEARED_PLAN = { type: 'flightPlan', cleared: true, username: '' };
+
+function sameDispatch(first, second) {
+  return first && first.fetchedAt === second.fetchedAt && first.username === second.username;
+}
 
 function fmtEte(sec) {
   if (!sec || !Number.isFinite(sec)) return '--';
@@ -276,6 +282,7 @@ export const useSimbriefStore = defineStore('simbrief', () => {
   const statusIsError = ref(false);
   const error = ref('');
   const fetchInProgress = ref(false);
+  const routeClearCount = ref(0);
   const copyLabel = ref('Copy');
   const relayActionBound = ref(false);
   const copyRouteActionBound = ref(false);
@@ -284,6 +291,10 @@ export const useSimbriefStore = defineStore('simbrief', () => {
   let copyRouteAction = null;
   let getBackendHttpBaseAction = null;
   let fetchSimbriefAction = null;
+  let backendInstanceId = null;
+  let fullControl = null;
+  let pendingRelay = null;
+  let activeFetch = null;
 
   const statusTone = computed(() => (statusIsError.value ? 'danger' : 'muted'));
   const fetchedAtLabel = computed(() => fmtFetchedAt(plan.value?.fetchedAt));
@@ -300,16 +311,30 @@ export const useSimbriefStore = defineStore('simbrief', () => {
     statusIsError.value = isError === true;
   }
 
-  function savePlan(nextPlan) {
-    writeStorageJson(STORAGE_KEY_PLAN, nextPlan);
+  function cacheActivePlan() {
+    if (backendInstanceId && plan.value) {
+      writeStorageJson(STORAGE_KEY_PLAN, {
+        backendInstanceId,
+        plan: plan.value,
+        awaitingRelay: fullControl === true && !!sameDispatch(pendingRelay, plan.value),
+      });
+    }
   }
 
-  function loadSavedPlan() {
-    return readStorageJson(STORAGE_KEY_PLAN);
+  // A desktop Clear waits for the backend echo. A phone Clear is device-local.
+  // Only remember the choice and its owning run, never the discarded route.
+  function rememberClear() {
+    if (backendInstanceId) writeStorageJson(STORAGE_KEY_CLEAR, { backendInstanceId, fullControl });
   }
 
-  function clearSavedPlan() {
-    removeStorageValue(STORAGE_KEY_PLAN);
+  function resetBriefing() {
+    activeFetch?.abort();
+    activeFetch = null;
+    fetchInProgress.value = false;
+    plan.value = null;
+    error.value = '';
+    copyLabel.value = 'Copy';
+    setStatus('');
   }
 
   function normalizeBackendHttpBase(value) {
@@ -332,19 +357,26 @@ export const useSimbriefStore = defineStore('simbrief', () => {
     return nextBase;
   }
 
-  function relayPlan(nextPlan = plan.value) {
-    if (!nextPlan || typeof relayPlanAction !== 'function') return false;
+  function sendPendingRelay() {
+    if (!pendingRelay || typeof relayPlanAction !== 'function') return false;
     try {
-      return relayPlanAction({ type: 'flightPlan', ...nextPlan }) !== false;
+      return relayPlanAction({ ...pendingRelay, type: 'flightPlan' }) !== false;
     } catch {
       return false;
     }
   }
 
-  async function fetchOfpJson(sanitizedUsername) {
+  function relayPlan(nextPlan = plan.value) {
+    if (!nextPlan) return false;
+    pendingRelay = fullControl === false ? null : nextPlan;
+    cacheActivePlan();
+    return sendPendingRelay();
+  }
+
+  async function fetchOfpJson(sanitizedUsername, signal) {
     const httpBase = resolveBackendHttpBase();
     try {
-      const response = await fetch(`${httpBase}/api/simbrief?username=${encodeURIComponent(sanitizedUsername)}`);
+      const response = await fetch(`${httpBase}/api/simbrief?username=${encodeURIComponent(sanitizedUsername)}`, { signal });
       const body = await response.json();
       return {
         ok: response.ok && body?.ok !== false,
@@ -352,6 +384,7 @@ export const useSimbriefStore = defineStore('simbrief', () => {
         body,
       };
     } catch (fetchError) {
+      if (signal.aborted) throw fetchError;
       if (typeof fetchSimbriefAction !== 'function') {
         throw new Error(`Could not reach FlightFabric backend at ${httpBase || 'the configured HTTP server'}: ${fetchError.message}`);
       }
@@ -371,11 +404,63 @@ export const useSimbriefStore = defineStore('simbrief', () => {
     const savedUsername = readStorageValue(STORAGE_KEY_USERNAME, { fallback: '' });
     if (savedUsername) username.value = savedUsername;
 
-    const savedPlan = loadSavedPlan();
-    if (savedPlan) {
-      plan.value = savedPlan;
-      setStatus(fmtFetchedAt(savedPlan.fetchedAt), false);
+    // Older versions persisted a plan without recording which run owned it.
+    const saved = readStorageJson(STORAGE_KEY_PLAN);
+    if (!saved?.backendInstanceId) removeStorageValue(STORAGE_KEY_PLAN);
+  }
+
+  function connectSession(instanceId, canPublish) {
+    fullControl = canPublish;
+    if (instanceId && instanceId !== backendInstanceId) {
+      if (backendInstanceId) {
+        pendingRelay = null;
+        resetBriefing();
+        routeClearCount.value = 0;
+      }
+      backendInstanceId = instanceId;
+      const cleared = readStorageJson(STORAGE_KEY_CLEAR);
+      if (cleared?.backendInstanceId === instanceId && cleared.fullControl === fullControl && !pendingRelay && !plan.value) {
+        routeClearCount.value++;
+        if (fullControl) pendingRelay = CLEARED_PLAN;
+      } else if (cleared) {
+        removeStorageValue(STORAGE_KEY_CLEAR);
+      }
+      const saved = readStorageJson(STORAGE_KEY_PLAN);
+      if (saved?.backendInstanceId !== instanceId) removeStorageValue(STORAGE_KEY_PLAN);
+      else if (!plan.value && !pendingRelay && !routeClearCount.value && saved.plan) {
+        plan.value = saved.plan;
+        if (saved.awaitingRelay === true) pendingRelay = saved.plan;
+        setStatus(fmtFetchedAt(saved.plan.fetchedAt));
+      }
     }
+    if (!pendingRelay) return;
+    if (pendingRelay.cleared) rememberClear();
+    else cacheActivePlan();
+    if (fullControl) sendPendingRelay();
+    else pendingRelay = null;
+  }
+
+  function receiveSharedPlan(message) {
+    // requestState can arrive before the echo of a fetch or Clear made offline.
+    if (pendingRelay) {
+      const acknowledged = pendingRelay.cleared ? message.cleared : sameDispatch(pendingRelay, message);
+      if (!acknowledged) return false;
+      pendingRelay = null;
+      if (!message.cleared) cacheActivePlan();
+    }
+    if (message.cleared) {
+      if (plan.value) resetBriefing();
+      removeStorageValue(STORAGE_KEY_PLAN);
+      removeStorageValue(STORAGE_KEY_CLEAR);
+    } else if (message.username && !sameDispatch(plan.value, message)) {
+      plan.value = message;
+      routeClearCount.value = 0;
+      error.value = '';
+      copyLabel.value = 'Copy';
+      setStatus(fmtFetchedAt(message.fetchedAt));
+      cacheActivePlan();
+    }
+    return true;
   }
 
   async function fetchOfp() {
@@ -383,18 +468,21 @@ export const useSimbriefStore = defineStore('simbrief', () => {
 
     const sanitizedUsername = username.value.trim().replace(/[^A-Za-z0-9_-]/g, '');
     if (!sanitizedUsername) {
-      setStatus('Please enter your SimBrief username or pilot ID.', true);
+      setStatus('Enter your SimBrief username or pilot ID.', true);
       return;
     }
 
     writeStorageValue(STORAGE_KEY_USERNAME, sanitizedUsername);
 
+    const request = new AbortController();
+    activeFetch = request;
     fetchInProgress.value = true;
     setStatus('Contacting SimBrief...', false);
     error.value = '';
 
     try {
-      const { ok, status: responseStatus, body } = await fetchOfpJson(sanitizedUsername);
+      const { ok, status: responseStatus, body } = await fetchOfpJson(sanitizedUsername, request.signal);
+      if (activeFetch !== request) return;
 
       if (!ok || !body.ok) {
         error.value = body.error || `HTTP ${responseStatus}`;
@@ -410,39 +498,41 @@ export const useSimbriefStore = defineStore('simbrief', () => {
       }
 
       plan.value = nextPlan;
-      savePlan(nextPlan);
+      routeClearCount.value = 0;
+      removeStorageValue(STORAGE_KEY_CLEAR);
+      copyLabel.value = 'Copy';
       relayPlan(nextPlan);
       setStatus('OFP loaded successfully.', false);
     } catch (err) {
+      if (activeFetch !== request) return;
       error.value = `Network error: ${err.message}`;
       setStatus('', false);
     } finally {
-      fetchInProgress.value = false;
+      if (activeFetch === request) {
+        activeFetch = null;
+        fetchInProgress.value = false;
+      }
     }
   }
 
   function clearOfp() {
-    clearSavedPlan();
-    plan.value = null;
-    error.value = '';
+    routeClearCount.value++;
+    resetBriefing();
+    removeStorageValue(STORAGE_KEY_PLAN);
+    rememberClear();
     setStatus('Flight plan cleared.', false);
-    try {
-      return typeof relayPlanAction === 'function'
-        ? relayPlanAction({ type: 'flightPlan', cleared: true, username: '' }) !== false
-        : false;
-    } catch {
-      return false;
-    }
+    return relayPlan(CLEARED_PLAN);
   }
 
   async function copyRoute() {
+    const copiedPlan = plan.value;
     const route = plan.value?.route || '';
     if (!route || typeof copyRouteAction !== 'function') return false;
     try {
       const copied = await copyRouteAction(route);
-      if (copied === false) return false;
+      if (copied === false || copiedPlan !== plan.value) return false;
       copyLabel.value = 'Copied!';
-      globalThis.setTimeout(() => { copyLabel.value = 'Copy'; }, 2000);
+      globalThis.setTimeout(() => { if (copiedPlan === plan.value) copyLabel.value = 'Copy'; }, 2000);
       return true;
     } catch {
       return false;
@@ -473,6 +563,7 @@ export const useSimbriefStore = defineStore('simbrief', () => {
     backendHttpBase,
     bindRuntime,
     clearOfp,
+    connectSession,
     copyLabel,
     copyRouteActionBound,
     copyRoute,
@@ -489,7 +580,9 @@ export const useSimbriefStore = defineStore('simbrief', () => {
     plan,
     relayActionBound,
     relayPlan,
+    receiveSharedPlan,
     restore,
+    routeClearCount,
     status,
     statusTone,
     username,

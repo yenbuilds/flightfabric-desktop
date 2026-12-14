@@ -1,4 +1,13 @@
-import { type TaxiHandling } from './handling.js';
+/** The two aircraft-size settings route planning consumes. */
+export type TaxiRoutePlanning = Readonly<{
+    /** Minimum authored scenery-link width; scenery is not a clearance survey. */
+    minPathWidthM: number;
+    /** Distance from reference point to the hold line, including nose clearance. */
+    holdShortOffsetM: number;
+}>;
+export declare const DEFAULT_TAXI_ROUTE_PLANNING: TaxiRoutePlanning;
+/** Validate and copy so caller mutation cannot change a plan already in use. */
+export declare function validateTaxiRoutePlanning(value: TaxiRoutePlanning): TaxiRoutePlanning;
 /** Taxiway graph routing in metres east/north of the airport reference. */
 export type Point = {
     x: number;
@@ -53,6 +62,12 @@ export type TaxiRoute = {
     runwayTravelM: number;
     joinM: number;
     holdShort: Point;
+    /** Where the hold's taxiway joins the runway, metres from the runway's start in 10 m steps; 0 for a stand. */
+    entryM: number;
+    /** The hold is at the start of the runway; always true for a stand. */
+    departureEnd: boolean;
+    /** The scenery has a hold at the start of the runway at all; always true for a stand. */
+    startFound: boolean;
     stand?: TaxiStand;
 };
 export declare const distance: (a: Point, b: Point) => number;
@@ -68,15 +83,14 @@ export declare function localPosition(lat: number, lon: number, origin: {
     lat: number;
     lon: number;
 }): Point;
+export declare const START_BAND_M = 60;
 /** Human label for a stand, e.g. "Gate D 12", "Parking 3A", "Dock 7". */
 export declare function parkingLabel(p: TaxiParking): string;
 /** Stand names and scenery types for a picker, in natural order. */
 export declare function listParkingOptions(graph: TaxiGraph): TaxiParkingOption[];
-/** Name-only list retained for clients without stand-type display. */
-export declare function listParkings(graph: TaxiGraph): string[];
 /** Resolve "D12", "Gate D 12" or "12" to one stand, or explain what is close. */
 export declare function findParking(graph: TaxiGraph, query: unknown): TaxiParking;
 /** Hold short of a runway: real scenery hold-short nodes only. Runway thresholds alone cannot authorize a route. */
-export declare function planTaxiRoute(graph: TaxiGraph, start: Point, heading: number, runway: string, reciprocal: string, threshold: Point, handling?: TaxiHandling): TaxiRoute;
+export declare function planTaxiRoute(graph: TaxiGraph, start: Point, heading: number, runway: string, reciprocal: string, threshold: Point, planning?: TaxiRoutePlanning): TaxiRoute;
 /** Taxi to a named stand, typically after landing: along the landing runway to an exit, then the taxiway network, then the stand's own lead-in link. */
-export declare function planTaxiToStand(graph: TaxiGraph, start: Point, heading: number, query: unknown, handling?: TaxiHandling): TaxiRoute;
+export declare function planTaxiToStand(graph: TaxiGraph, start: Point, heading: number, query: unknown, planning?: TaxiRoutePlanning): TaxiRoute;

@@ -54,11 +54,39 @@ writer.writeEvent = function (eventType, ...args) {
   if (eventType === 'LANDING') order.push('csv');
   return originalWriteEvent.call(this, eventType, ...args);
 };
+// In the scoring failure case, also exercise the user's normal Stop command
+// immediately after touchdown is logged. The flight summary is independent of the score.
+let stopRecording: () => Promise<void>;
+let stopRequest: Promise<void> | null = null;
+let recordingStopped = false;
+if (mode === 'failure') {
+  const bootstrap = require(runtime('core/ws-bootstrap.js'));
+  const createServer = bootstrap.createWsServer;
+  bootstrap.createWsServer = options => {
+    stopRecording = async () => {
+      const replies = [];
+      const client = { __ffPrivilegedClient: true, send: value => replies.push(JSON.parse(value)) };
+      await options.onClientMessage(client, { type: 'endFlightManual' });
+      assert.ok(replies.some(reply => reply.success === true), 'Stop must complete independently of the summary');
+    };
+    return createServer(options);
+  };
+  eventBus.on('telemetry:flightRecording', message => {
+    if (message.status === 'stopped' && message.endReason === 'user_manual') recordingStopped = true;
+  });
+}
 const {runSimbridgeCore} = require(runtime('core/simbridge-core.js'));
 const {parseCsvLine, splitCsvLines} = require(runtime('utils/csv.js'));
 const shutdown = new AbortController();
 const publicMessages = [];
 const finals = [];
+let summaryAfterStop = false;
+const naturalLandingSummary = new Promise<Record<string, any>>((resolve) => {
+  eventBus.once('telemetry:flightSummary', summary => {
+    summaryAfterStop = recordingStopped;
+    resolve(summary);
+  });
+});
 const streams = {};
 for (const name of ['ias', 'vs', 'altitude', 'surface', 'phase', 'rates', 'iast',
   'gear', 'flaps', 'spoilers', 'autopilot', 'attitude', 'position', 'xwind']) {
@@ -79,7 +107,10 @@ eventBus.on('telemetry:ultimateStabilityScore', payload => {
 eventBus.on('landing:final', payload => {
   // Core's later synchronous listener enriches this same payload before writing
   // CSV; capture after all handlers have run, not the provisional nulls.
-  queueMicrotask(() => finals.push(clean(payload)));
+  queueMicrotask(() => {
+    finals.push(clean(payload));
+    if (mode === 'failure') stopRequest = stopRecording();
+  });
 });
 const speedKts = 138;
 const speedFtS = speedKts * 1.687809857;
@@ -151,6 +182,10 @@ let naturalOrder: string[] = [];
         clock.advance(200);
         if (elapsedMs > 172000) {
           naturalOrder = [...order];
+          // Let the live recording publish its actual flushed summary before
+          // the subsequent artificial landings supersede it or shutdown begins.
+          await naturalLandingSummary;
+          if (stopRequest) await stopRequest;
           if (mode === 'normal') {
             for (const fixture of sparseCases) {
               eventBus.emit('landing:final', {...fixture.payload});
@@ -188,6 +223,10 @@ let naturalOrder: string[] = [];
     assert.deepEqual(score.gateFailures, []);
     assert(score.breakdown && typeof score.breakdown.bank_ok === 'number');
     assert.equal(score.scoringContext.profile.id, 'fbw-a32nx');
+    // Live thrust is read from engine N1 (steady 55%), for a profile that says jet.
+    assert.equal(score.scoringContext.criteria.thrustAssessed, true);
+    assert.equal(score.scoringContext.criteria.thrustStableMaxPctPerSec, 5);
+    assert.equal(score.breakdown.thrust_ok, 100);
     assert(score.approachProfile.length > 0);
     assert.equal(score.runwayReferenceElevFt, 425);
     assert.equal(score.thresholdElevFt, score.runwayReferenceElevFt);
@@ -210,16 +249,12 @@ let naturalOrder: string[] = [];
   if (mode === 'normal') {
     assert.equal(Number(landingRows[0].ultimate_stability_score), scores[0].score);
     assert.equal(Number(landingRows[0].ultimate_stability_samples), scores[0].samples);
-    for (const column of headers.filter(name => /^ultimate_stability_.*_pct$/.test(name))) {
-      const metric = column.slice('ultimate_stability_'.length, -'_pct'.length);
-      assert(Object.hasOwn(scores[0].breakdown, metric), 'Missing scored metric: ' + metric);
-      const value = scores[0].breakdown[metric];
-      if (value === null) assert.equal(landingRows[0][column], '', column);
-      else {
-        assert.notEqual(landingRows[0][column], '', column);
-        assert.equal(Number(landingRows[0][column]), value, column);
-      }
-    }
+    // Every per-metric percentage is recorded once, in the packed breakdown cell.
+    assert.deepEqual(headers.filter(name => /^ultimate_stability_.*_pct$/.test(name)), [],
+      'Retired flat stability columns must not return');
+    const recordedBreakdown = JSON.parse(landingRows[0].ultimate_stability_breakdown);
+    assert(Object.keys(scores[0].breakdown).length > 0, 'The live score must carry per-metric percentages');
+    assert.deepEqual(recordedBreakdown, scores[0].breakdown);
     for (const [index, fixture] of sparseCases.entries()) {
       assert.equal(landingRows[index + 1].vs_fpm, fixture.expectedVs, 'Preserve authoritative touchdown VS, including absence');
     }
@@ -238,6 +273,12 @@ let naturalOrder: string[] = [];
   }
   const sampleRows = rows.filter(row => row.record_type === 'SAMPLE');
   assert(sampleRows.length > 100, 'Must exercise the real VRE recording path');
+  const summary = await naturalLandingSummary;
+  if (mode === 'failure') assert.equal(summaryAfterStop, true, 'Stop racing the flush must use the certified recording');
+  assert.equal(summary.arrival_icao, finals[0].icao);
+  assert.equal(summary.aircraft, finals[0].aircraft || null);
+  assert.equal(summary.max_alt_ft, Math.round(Math.max(...sampleRows.map(row => Number(row.alt_msl_ft)))));
+  assert.equal(summary.departure_time_ms, Number(sampleRows[0].ts));
   for (const name of ['ias', 'vs', 'altitude', 'surface']) assert(streams[name].length > 100);
   const output = {headers, rows: clean(rows), streams, publicMessages, finalPayload: finals[0], naturalOrder};
   if (snapshotPath) fs.writeFileSync(snapshotPath, JSON.stringify(output) + '\n');

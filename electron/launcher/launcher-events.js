@@ -13,6 +13,7 @@ const launcherActions = Object.freeze({
   resetSettings: () => window.resetSettings(),
   closeRemoteModal: () => window.closeRemoteModal(),
   copyRemoteUrl: () => window.copyRemoteUrl(),
+  clearLog: () => window.clearElectronLog(),
 });
 
 document.addEventListener('click', (event) => {

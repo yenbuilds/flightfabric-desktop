@@ -1,12 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
-const loader = require(runtime('aircraft/aircraft-profile-loader.js'));
-const { buildAircraftControlCapabilities, resolveAircraftCommand, executeAircraftCommand } = require(runtime('aircraft/aircraft-control-service.js'));
-const { aircraftParityBindings } = require(runtime('aircraft/aircraft-command-catalogue.js'));
+const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
+const { buildAircraftControlCapabilities, resolveAircraftCommand, executeAircraftCommand } = require(runtime('aircraft/control/aircraft-control-service.js'));
 const { defaultAircraftIntegrationRegistry: registry } = require(runtime('aircraft/integration-engine/index.js'));
+// The reviewed cross-aircraft parity bindings, frozen when they moved from
+// aircraftParityBindings in TypeScript to each aircraft's YAML on 12 December 2026.
+const parityCommandIds = require('../fixtures/aircraft-command-parity-baseline.json');
 const capabilities = { simulator: 'msfs', actionTypes: ['aircraft-integration', 'key-event', 'lvar', 'simvar'],
   integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator', 'simbridge-mcdu', 'input-event'] };
+const xplaneCapabilities = { simulator: 'xplane', actionTypes: ['command', 'dataref', 'aircraft-integration'],
+  integrationTransports: ['xplane-command', 'xplane-dataref'] };
 const hotwords = new Set(require('node:fs').readFileSync(require('node:path').join(__dirname, '../../electron/resources/voice/hotwords.txt'), 'utf8')
   .split(/\r?\n/).map(line => line.split(':')[0].trim()));
 const optionsFor = id => ({ profile: loader.loadProfile(`bundled/msfs/${id}`), capabilities, profileRevision: 7 });
@@ -16,8 +20,8 @@ test('every intended parity binding is advertised, guarded and voiced on every e
   for (const entry of loader.listProfiles()) {
     const profile = loader.loadProfile(`bundled/${entry.simulator}/${entry.id}`);
     const adapterId = profile.integration?.aircraftSpecific?.adapter;
-    const bindings = aircraftParityBindings(adapterId);
-    const options = { profile, capabilities: entry.simulator === 'msfs' ? capabilities : { simulator: 'xplane', actionTypes: [] } };
+    const bindings = (parityCommandIds[adapterId] || []).map(commandId => ({ commandId }));
+    const options = { profile, capabilities: entry.simulator === 'msfs' ? capabilities : xplaneCapabilities };
     const catalogue = buildAircraftControlCapabilities(profile, options).aircraftCommands;
     for (const command of catalogue.commands) assert.ok(command.speech?.patterns?.length, `${entry.id}: ${command.id} needs voice`);
     if (!bindings.length) continue;
@@ -43,11 +47,11 @@ test('every intended parity binding is advertised, guarded and voiced on every e
           assert.ok(action.routes.every(route => route.readback || route.readbacks));
         }
         assert.equal(resolveAircraftCommand(request, { ...options,
-          capabilities: { ...capabilities, integrationTransports: [] } }).ok, false, 'no write transport, no command');
+          capabilities: { ...options.capabilities, integrationTransports: [] } }).ok, false, 'no write transport, no command');
       }
     }
   }
-  assert.equal(expanded, 20, 'all reviewed variants, including the iniBuilds A380 RR Basic, retain their new command coverage');
+  assert.equal(expanded, 21, 'all reviewed variants, including the iniBuilds A380 RR Basic and X-Plane ToLiss A320, retain their new command coverage');
 });
 
 const routes = [

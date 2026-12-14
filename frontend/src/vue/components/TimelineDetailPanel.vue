@@ -13,7 +13,7 @@ let returnFocus = null;
 
 function handleKeydown(event) {
   if (event.defaultPrevented) return;
-  if (landing.landingModalOpen || landing.stabilityMetricModal.open || timeline.analysisRescoreModalOpen) return;
+  if (landing.landingModalOpen || landing.stabilityMetricModal.open || timeline.analysisRescoreModalOpen || timeline.flightDetailsModalOpen) return;
   if (event.key === 'Escape') {
     event.preventDefault();
     timeline.clearDetail();

@@ -78,7 +78,6 @@ export function eventNames(): string[] {
 //   telemetry:gear      - { data: object }
 //   telemetry:flaps     - { value: object }
 //   telemetry:spoilers  - { value: object }
-//   telemetry:throttle  - { value: object }
 //   telemetry:engines   - { data: object }
 //   telemetry:lights    - { data: object }
 //   telemetry:attitude  - { pitchDeg, bankDeg, valid }
@@ -96,6 +95,8 @@ export function eventNames(): string[] {
 //   simconnect:aircraftChanged - {
 //     title, previousTitle,                  // legacy aliases
 //     aircraftConfigPath, previousAircraftConfigPath,
+//     configPathIsAuthoritative,             // optional flag for providers with a definitive aircraft file
+//     metadataOnly,                          // the same loaded aircraft on the same connection
 //     displayName, previousDisplayName,
 //     xplane, previousXplane,                // { acfPath, acfFileName, id } when sourced from X-Plane
 //   }
@@ -123,7 +124,6 @@ export function eventNames(): string[] {
 //   sim:overspeed       - { active, ias, overspeedType, ... }
 //   sim:stall           - { active, ias, ... }
 //   sim:fuelExhausted   - fuel exhausted warning payload
-//   sim:cabinAltitude   - cabin altitude warning payload
 //
 // Profiles, storage, and violations:
 //   profile:fallback    - profile fallback selected

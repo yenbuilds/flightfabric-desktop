@@ -1,0 +1,4082 @@
+# FlightFabric aircraft definition.
+# Schema version 1.
+#
+# ToLiss A320neo V1.3.3 on X-Plane 12.4.4 through the X-Plane Web API.
+# Sources, in order of authority:
+# - ToLiss A320neo Simulation Manual V1.3.2, sections 2.7.1 to 2.7.3: the
+#   FCU, flight director, autopilot, alert and parking brake command names.
+# - The running simulator's Web API registry: every command and dataref name
+#   below exists in GET /api/v2/commands and /api/v2/datarefs for V1.3.3.
+# - Parked readback checks on 9 December 2026, recorded with their limits in
+#   docs/TOLISS-PROFILE-VALIDATION.md. "verified" means an independent cockpit
+#   output or the aircraft's own switch state followed the command; "partial"
+#   means only the written switch value was observed; "untested" was not run.
+# - FCU knobs: speed and heading presses counted exactly in bursts of 20 and
+#   30; V/S was checked one press at a time. The altitude knob counted only
+#   about one press per frame, so altitude is a write of
+#   sim/cockpit2/autopilot/altitude_dial_ft: the next knob press continued
+#   from the written value, and 1000-ft mode snapped 39300 to 39000.
+# - Cockpit lighting: the overhead and main panel integral levels and the
+#   pedestal flood level moved their light outputs (IntegratedLightLevel*_Raw,
+#   FloodLightLevels[3]); the panel flood output did not move while parked in
+#   daylight and DUBrightness[0..7] only held the written level ("partial").
+# - Gear: the smartcopilot.cfg shipped with the aircraft names
+#   AirbusFBW/GearLever as the gear lever state and relays X-Plane's own
+#   sim/flight_controls/landing_gear_up and landing_gear_down commands; manual
+#   section 2.7 says native X-Plane commands work with this aircraft. The lever
+#   read 0 with the gear up in flight on 11 December 2026. DOWN as 1 and the
+#   lever following either command still need a cockpit check ("untested").
+# - Glareshield and dome ("untested"): the Lights section of that
+#   smartcopilot.cfg lists AirbusFBW/SupplLightLevelRehostats[0] and [1] and
+#   OHPLightSwitches[0..15]. Community HubHop presets for the ToLiss A319 name
+#   [0] glareshield integral, [1] FCU display brightness (0 to 1 each) and
+#   OHPLightSwitches[8] the dome switch (0 off, 1 dim, 2 bright); their other
+#   eleven light switch indices match the verified ones below. The cockpit
+#   objects drive the FCU legends from the plugin output ckpt/brt/fcu. The
+#   rheostats have not yet been looked up in the running simulator's registry.
+# Not mapped: transponder (digits did not follow), cross bleed and pack flow
+# (no confirmed effect), batteries and APU generator (not cycled), Mach, FPA,
+# expedite, thrust levers, autothrust, LOC and APPR (need airborne checks).
+
+schemaVersion: 1
+integration:
+  id: toliss-a320-family
+  aircraft:
+    vendor: ToLiss
+    family: A320neo
+  trustedProfileKeys:
+    - bundled/xplane/toliss-a320-family
+  presentation:
+    templateId: toliss-a320-family
+    cockpitLightingGroups:
+      - actionId: lighting.overheadIntegral.set
+        label: Overhead integral lighting
+        fields:
+          - lighting.overheadIntegralPercent
+      - actionId: lighting.glareshieldIntegral.set
+        label: Glareshield integral lighting
+        fields:
+          - lighting.glareshieldIntegralPercent
+      - actionId: lighting.fcuDisplay.set
+        label: FCU display brightness
+        fields:
+          - lighting.fcuDisplayPercent
+      - actionId: lighting.mainPanelIntegral.set
+        label: Main panel integral lighting
+        fields:
+          - lighting.mainPanelIntegralPercent
+      - actionId: lighting.panelFlood.set
+        label: Main panel flood light
+        fields:
+          - lighting.panelFloodPercent
+        ambient: true
+      - actionId: lighting.pedestalFlood.set
+        label: Pedestal flood light
+        fields:
+          - lighting.pedestalFloodPercent
+        ambient: true
+      - actionId: lighting.displayUnit1.set
+        label: Display unit 1
+        fields:
+          - lighting.displayUnit1Percent
+        displays: true
+      - actionId: lighting.displayUnit2.set
+        label: Display unit 2
+        fields:
+          - lighting.displayUnit2Percent
+        displays: true
+      - actionId: lighting.displayUnit3.set
+        label: Display unit 3
+        fields:
+          - lighting.displayUnit3Percent
+        displays: true
+      - actionId: lighting.displayUnit4.set
+        label: Display unit 4
+        fields:
+          - lighting.displayUnit4Percent
+        displays: true
+      - actionId: lighting.displayUnit5.set
+        label: Display unit 5
+        fields:
+          - lighting.displayUnit5Percent
+        displays: true
+      - actionId: lighting.displayUnit6.set
+        label: Display unit 6
+        fields:
+          - lighting.displayUnit6Percent
+        displays: true
+      - actionId: lighting.displayUnit7.set
+        label: Display unit 7
+        fields:
+          - lighting.displayUnit7Percent
+        displays: true
+      - actionId: lighting.displayUnit8.set
+        label: Display unit 8
+        fields:
+          - lighting.displayUnit8Percent
+        displays: true
+    # The dome switch follows the flood and all-cockpit presets: OFF below 25%,
+    # DIM from 25% and BRIGHT from 75%.
+    cockpitLightingSwitches:
+      - label: Dome light
+        fieldId: lighting.dome
+        positions:
+          - value: off
+            actionId: lighting.dome.off
+            from: 0
+          - value: dim
+            actionId: lighting.dome.dim
+            from: 25
+          - value: bright
+            actionId: lighting.dome.bright
+            from: 75
+  # Actions are the integration's readback-confirmed routes.
+  commands:
+    defaults: none
+    bindings:
+    # The executor waits after the master confirms: some APU controllers ignore START while the
+    # master's own inrush is still under way.
+      configuration.apu.start:
+        description: APU master ON, allow 3 seconds to settle, then request START. Requires aircraft electrical power.
+        steps:
+          - { label: APU master ON, action: systems.apuMaster.on, settleMs: 3000 }
+          - { label: APU START, action: systems.apuStart.start }
+        observations:
+          - { fieldId: systems.apuAvailable, expectedValue: true, label: APU available, inhibitsRequest: true }
+          - { fieldId: systems.apuStart, expectedValue: true, label: APU starting, inhibitsRequest: true }
+      flightGuidance.speed.set:
+        action: flightGuidance.speed.set
+        input: { kind: number, min: 100, max: 399, step: 1, units: knots }
+      flightGuidance.heading.set: flightGuidance.heading.set
+      flightGuidance.altitude.set:
+        action: flightGuidance.altitude.set
+        input: { kind: number, min: 100, max: 49000, step: 100, units: feet }
+      flightGuidance.verticalSpeed.set:
+        action: flightGuidance.verticalSpeed.set
+        input: { kind: number, min: -6000, max: 6000, step: 100, units: feet-per-minute }
+      flightGuidance.autopilot1.set:
+        choices: { 'false': flightGuidance.ap1.off, 'true': flightGuidance.ap1.on }
+      flightGuidance.autopilot2.set:
+        choices: { 'false': flightGuidance.ap2.off, 'true': flightGuidance.ap2.on }
+      flightGuidance.flightDirectorCaptain.set:
+        choices: { 'false': flightGuidance.fd1.off, 'true': flightGuidance.fd1.on }
+      flightGuidance.flightDirectorFirstOfficer.set:
+        choices: { 'false': flightGuidance.fd2.off, 'true': flightGuidance.fd2.on }
+      flightGuidance.speedMode.set:
+        choices: { selected: flightGuidance.speedManaged.off, managed: flightGuidance.speedManaged.on }
+      flightGuidance.headingMode.set:
+        choices: { selected: flightGuidance.headingManaged.off, managed: flightGuidance.headingManaged.on }
+      flightGuidance.altitudeMode.set:
+        choices: { selected: flightGuidance.altitudeManaged.off, managed: flightGuidance.altitudeManaged.on }
+      flightGuidance.headingReference.set:
+        choices: { hdg: flightGuidance.headingReference.hdg, trk: flightGuidance.headingReference.trk }
+      flightGuidance.autopilot.disconnect: flightGuidance.autopilot.disconnect
+      flightGuidance.verticalSelector.pull: flightGuidance.verticalSelector.pull
+      flightGuidance.verticalSelector.push: flightGuidance.verticalSelector.push
+      warnings.masterWarning.press: warnings.masterWarning.press
+      warnings.masterCaution.press: warnings.masterCaution.press
+      warnings.ecamClear.press: warnings.ecamClear.press
+      surfaces.parkingBrake.set:
+        choices: { 'false': systems.parkingBrake.released, 'true': systems.parkingBrake.set }
+      lights.beacon.set:
+        choices: { 'false': lights.beacon.off, 'true': lights.beacon.on }
+      lights.nav.set:
+        choices: { 'false': lights.navLogo.off, 'true': lights.navLogo.on }
+      lights.strobeMode.set:
+        choices: { off: lights.strobe.off, auto: lights.strobe.auto, on: lights.strobe.on }
+      lights.noseMode.set:
+        choices: { off: lights.nose.off, taxi: lights.nose.taxi, takeoff: lights.nose.takeoff }
+      configuration.lights.takeoff:
+        description: Landing L/R ON · runway turnoff ON · nose T.O. · strobe ON · nav and logo ON
+        steps:
+          - { label: Landing light left ON, action: lights.landingLeft.on }
+          - { label: Landing light right ON, action: lights.landingRight.on }
+          - { label: Runway turnoff lights ON, action: lights.runwayTurnoff.on }
+          - { label: Nose light T.O., action: lights.nose.takeoff }
+          - { label: Strobe lights ON, action: lights.strobe.on }
+          - { label: Nav and logo lights ON, action: lights.navLogo.on }
+      configuration.lights.afterTakeoff:
+        description: Landing L/R RETRACT · runway turnoff OFF · nose OFF
+        steps:
+          - { label: Landing light left RETRACT, action: lights.landingLeft.retract }
+          - { label: Landing light right RETRACT, action: lights.landingRight.retract }
+          - { label: Runway turnoff lights OFF, action: lights.runwayTurnoff.off }
+          - { label: Nose light OFF, action: lights.nose.off }
+      configuration.lights.landing: { sameAs: configuration.lights.takeoff }
+      configuration.lights.afterLanding:
+        description: Strobe AUTO · landing L/R RETRACT · nose TAXI · runway turnoff ON
+        steps:
+          - { label: Strobe lights AUTO, action: lights.strobe.auto }
+          - { label: Landing light left RETRACT, action: lights.landingLeft.retract }
+          - { label: Landing light right RETRACT, action: lights.landingRight.retract }
+          - { label: Nose light TAXI, action: lights.nose.taxi }
+          - { label: Runway turnoff lights ON, action: lights.runwayTurnoff.on }
+      navigation.captain.range:
+        choices:
+          '10': navigation.captain.range.nm10
+          '20': navigation.captain.range.nm20
+          '40': navigation.captain.range.nm40
+          '80': navigation.captain.range.nm80
+          '160': navigation.captain.range.nm160
+          '320': navigation.captain.range.nm320
+      navigation.captain.ls:
+        choices: { 'true': navigation.captain.ls.on, 'false': navigation.captain.ls.off }
+      navigation.captain.mode:
+        input: { kind: enum, values: [ ils, vor, nav, arc, plan ] }
+        choices:
+          ils: navigation.captain.mode.ils
+          vor: navigation.captain.mode.vor
+          nav: navigation.captain.mode.nav
+          arc: navigation.captain.mode.arc
+          plan: navigation.captain.mode.plan
+      navigation.firstOfficer.range:
+        choices:
+          '10': navigation.firstOfficer.range.nm10
+          '20': navigation.firstOfficer.range.nm20
+          '40': navigation.firstOfficer.range.nm40
+          '80': navigation.firstOfficer.range.nm80
+          '160': navigation.firstOfficer.range.nm160
+          '320': navigation.firstOfficer.range.nm320
+      navigation.firstOfficer.ls:
+        choices: { 'true': navigation.firstOfficer.ls.on, 'false': navigation.firstOfficer.ls.off }
+      navigation.firstOfficer.mode:
+        input: { kind: enum, values: [ ils, vor, nav, arc, plan ] }
+        choices:
+          ils: navigation.firstOfficer.mode.ils
+          vor: navigation.firstOfficer.mode.vor
+          nav: navigation.firstOfficer.mode.nav
+          arc: navigation.firstOfficer.mode.arc
+          plan: navigation.firstOfficer.mode.plan
+      surfaces.gear.set:
+        choices: { up: controls.gear.up, down: controls.gear.down }
+      surfaces.flaps.set:
+        input: { kind: enum, values: [ up, '1', '2', '3', full ] }
+        choices:
+          '1': controls.flaps.one
+          '2': controls.flaps.two
+          '3': controls.flaps.three
+          up: controls.flaps.up
+          full: controls.flaps.full
+    # Each autobrake pushbutton toggles its own mode; OFF releases whichever is armed, and each step
+    # is a no-op when its fresh readback is already off. The steps share one 300 ms group cooldown,
+    # so each settles past it.
+      surfaces.autobrake.set:
+        description: Press the selected autobrake button; OFF releases each armed mode.
+        input: { kind: enum, values: [ off, disarm, low, medium, max ] }
+        choices:
+          off:
+            - { label: Autobrake LOW released, action: controls.autobrake.lowDisarm, settleMs: 400 }
+            - { label: Autobrake MEDIUM released, action: controls.autobrake.mediumDisarm, settleMs: 400 }
+            - { label: Autobrake MAX released, action: controls.autobrake.maxDisarm, settleMs: 400 }
+          disarm:
+            - { label: Autobrake LOW released, action: controls.autobrake.lowDisarm, settleMs: 400 }
+            - { label: Autobrake MEDIUM released, action: controls.autobrake.mediumDisarm, settleMs: 400 }
+            - { label: Autobrake MAX released, action: controls.autobrake.maxDisarm, settleMs: 400 }
+          low:
+            - { label: Autobrake LOW, action: controls.autobrake.low }
+          medium:
+            - { label: Autobrake MEDIUM, action: controls.autobrake.medium }
+          max:
+            - { label: Autobrake MAX, action: controls.autobrake.max }
+      surfaces.spoilersArmed.set:
+        choices: { 'false': controls.speedbrake.retracted, 'true': controls.speedbrake.armed }
+      baro.captain.qnhHpa: baro.captain.qnhHpa
+      baro.captain.qnhInHg: baro.captain.qnhInHg
+      baro.captain.std: baro.captain.std
+      baro.firstOfficer.qnhHpa: baro.firstOfficer.qnhHpa
+      baro.firstOfficer.qnhInHg: baro.firstOfficer.qnhInHg
+      baro.firstOfficer.std: baro.firstOfficer.std
+      baro.both.std:
+        description: Select standard pressure on both altimeters.
+        steps:
+          - { label: Captain standard pressure, action: baro.captain.std }
+          - { label: First officer standard pressure, action: baro.firstOfficer.std }
+      baro.both.qnhHpa:
+        description: Set both altimeters.
+        steps:
+          - { label: Captain altimeter, action: baro.captain.qnhHpa }
+          - { label: First officer altimeter, action: baro.firstOfficer.qnhHpa }
+      baro.both.qnhInHg:
+        description: Set both altimeters.
+        steps:
+          - { label: Captain altimeter, action: baro.captain.qnhInHg }
+          - { label: First officer altimeter, action: baro.firstOfficer.qnhInHg }
+      lights.landing.set:
+        description: Left and right landing lights; the nose light selector is separate.
+        choices:
+          'true':
+            - { label: Landing light left ON, action: lights.landingLeft.on }
+            - { label: Landing light right ON, action: lights.landingRight.on }
+          'false':
+            - { label: Landing light left OFF, action: lights.landingLeft.off }
+            - { label: Landing light right OFF, action: lights.landingRight.off }
+      lights.landingLeft.set:
+        choices:
+          'true':
+            - { label: Landing light left ON, action: lights.landingLeft.on }
+          'false':
+            - { label: Landing light left OFF, action: lights.landingLeft.off }
+      lights.landingRight.set:
+        choices:
+          'true':
+            - { label: Landing light right ON, action: lights.landingRight.on }
+          'false':
+            - { label: Landing light right OFF, action: lights.landingRight.off }
+      lights.taxi.set:
+        description: 'Uses the shared nose light selector: TAXI or OFF.'
+        choices:
+          'true':
+            - { label: Nose light TAXI, action: lights.nose.taxi }
+          'false':
+            - { label: Nose light OFF, action: lights.nose.off }
+      lights.runwayTurnoff.set:
+        choices:
+          'true':
+            - { label: Runway turnoff lights ON, action: lights.runwayTurnoff.on }
+          'false':
+            - { label: Runway turnoff lights OFF, action: lights.runwayTurnoff.off }
+      cabin.seatBelts.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: cabin.seatBelts.off, on: cabin.seatBelts.on }
+      cabin.noSmoking.set:
+        choices: { off: cabin.noSmoking.off, auto: cabin.noSmoking.auto, on: cabin.noSmoking.on }
+      cabin.emergencyExit.set:
+        choices: { off: cabin.emergencyExit.off, arm: cabin.emergencyExit.arm, on: cabin.emergencyExit.on }
+      lights.wing.set:
+        choices: { 'false': lights.wing.off, 'true': lights.wing.on }
+      systems.apuMaster.set:
+        choices: { 'false': systems.apuMaster.off, 'true': systems.apuMaster.on }
+      systems.apuBleed.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.apuBleed.off, on: systems.apuBleed.on }
+      systems.wingAntiIce.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.wingAntiIce.off, on: systems.wingAntiIce.on }
+      systems.probeHeat.set:
+        choices: { auto: systems.probeHeat.auto, on: systems.probeHeat.on }
+      systems.ramAir.set:
+        choices: { 'false': systems.ramAir.off, 'true': systems.ramAir.on }
+      systems.brakeFan.set:
+        choices: { 'false': systems.brakeFan.off, 'true': systems.brakeFan.on }
+      systems.engineAntiIce1.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.engineAntiIce1.off, on: systems.engineAntiIce1.on }
+      systems.engineBleed1.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.engineBleed1.off, on: systems.engineBleed1.on }
+      systems.pack1.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.pack1.off, on: systems.pack1.on }
+      systems.engineAntiIce2.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.engineAntiIce2.off, on: systems.engineAntiIce2.on }
+      systems.engineBleed2.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.engineBleed2.off, on: systems.engineBleed2.on }
+      systems.pack2.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.pack2.off, on: systems.pack2.on }
+      visibility.captain.wiper:
+        input: { kind: enum, values: [ off, slow, fast ] }
+        choices: { off: visibility.wiperCaptain.off, slow: visibility.wiperCaptain.slow, fast: visibility.wiperCaptain.fast }
+      visibility.firstOfficer.wiper:
+        input: { kind: enum, values: [ off, slow, fast ] }
+        choices:
+          off: visibility.wiperFirstOfficer.off
+          slow: visibility.wiperFirstOfficer.slow
+          fast: visibility.wiperFirstOfficer.fast
+  fields:
+    baro.captain.hpa:
+      id: baro.captain.hpa
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot
+          decode:
+            type: number
+            precision: 0
+            scale: 33.8639
+    baro.captain.inHg:
+      id: baro.captain.inHg
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot
+          decode:
+            type: number
+            precision: 2
+    baro.captain.std:
+      id: baro.captain.std
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/BaroStdCapt
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    baro.firstOfficer.hpa:
+      id: baro.firstOfficer.hpa
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot
+          decode:
+            type: number
+            precision: 0
+            scale: 33.8639
+    baro.firstOfficer.inHg:
+      id: baro.firstOfficer.inHg
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot
+          decode:
+            type: number
+            precision: 2
+    baro.firstOfficer.std:
+      id: baro.firstOfficer.std
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/BaroStdFO
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    cabin.emergencyExit:
+      id: cabin.emergencyExit
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 10
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": arm
+              "2": on
+    cabin.noSmoking:
+      id: cabin.noSmoking
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 12
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": auto
+              "2": on
+    cabin.seatBelts:
+      id: cabin.seatBelts
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 11
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": on
+    controls.autobrake.low:
+      id: controls.autobrake.low
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/AutoBrkLo
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    controls.autobrake.max:
+      id: controls.autobrake.max
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/AutoBrkMax
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    controls.autobrake.medium:
+      id: controls.autobrake.medium
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/AutoBrkMed
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    controls.flaps:
+      id: controls.flaps
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/FlapLeverRatio
+          decode:
+            type: enum
+            values:
+              "0": up
+              "1": full
+              "0.25": "1"
+              "0.5": "2"
+              "0.75": "3"
+    controls.gearHandleDown:
+      id: controls.gearHandleDown
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/GearLever
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    controls.parkingBrake:
+      id: controls.parkingBrake
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/ParkBrake
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    controls.speedbrake:
+      id: controls.speedbrake
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/controls/speedbrake_ratio
+          decode:
+            type: enum
+            values:
+              "0": retracted
+              "1": full
+              "-0.5": armed
+              "0.5": half
+    fcu.altitudeFt:
+      id: fcu.altitudeFt
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/altitude_dial_ft
+          decode:
+            type: number
+            precision: 0
+    fcu.altitudeIncrementThousand:
+      id: fcu.altitudeIncrementThousand
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/ALT100_1000
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    fcu.altitudeManaged:
+      id: fcu.altitudeManaged
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/ALTmanaged
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    fcu.headingDashed:
+      id: fcu.headingDashed
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/HDGdashed
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    fcu.headingDeg:
+      id: fcu.headingDeg
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/heading_dial_deg_mag_pilot
+          decode:
+            type: number
+            precision: 0
+    fcu.headingManaged:
+      id: fcu.headingManaged
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/HDGmanaged
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    fcu.speedDashed:
+      id: fcu.speedDashed
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/SPDdashed
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    fcu.speedIsMach:
+      id: fcu.speedIsMach
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/airspeed_is_mach
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    fcu.speedKts:
+      id: fcu.speedKts
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/airspeed_dial_kts_mach
+          decode:
+            type: number
+            precision: 0
+    fcu.speedManaged:
+      id: fcu.speedManaged
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/SPDmanaged
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    fcu.trackMode:
+      id: fcu.trackMode
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/HDGTRKmode
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    fcu.verticalSpeedDashed:
+      id: fcu.verticalSpeedDashed
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/VSdashed
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    fcu.verticalSpeedFpm:
+      id: fcu.verticalSpeedFpm
+      sources:
+        - route:
+            type: xplane-dataref
+            name: sim/cockpit2/autopilot/vvi_dial_fpm
+          decode:
+            type: number
+            precision: 0
+    flightGuidance.ap1:
+      id: flightGuidance.ap1
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/AP1Engage
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.ap2:
+      id: flightGuidance.ap2
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/AP2Engage
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.fd1:
+      id: flightGuidance.fd1
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/FD1Engage
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    flightGuidance.fd2:
+      id: flightGuidance.fd2
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/FD2Engage
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lighting.displayUnit1Percent:
+      id: lighting.displayUnit1Percent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/DUBrightness
+            index: 0
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.displayUnit2Percent:
+      id: lighting.displayUnit2Percent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/DUBrightness
+            index: 1
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.displayUnit3Percent:
+      id: lighting.displayUnit3Percent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/DUBrightness
+            index: 2
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.displayUnit4Percent:
+      id: lighting.displayUnit4Percent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/DUBrightness
+            index: 3
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.displayUnit5Percent:
+      id: lighting.displayUnit5Percent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/DUBrightness
+            index: 4
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.displayUnit6Percent:
+      id: lighting.displayUnit6Percent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/DUBrightness
+            index: 5
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.displayUnit7Percent:
+      id: lighting.displayUnit7Percent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/DUBrightness
+            index: 6
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.displayUnit8Percent:
+      id: lighting.displayUnit8Percent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/DUBrightness
+            index: 7
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.dome:
+      id: lighting.dome
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 8
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": dim
+              "2": bright
+    lighting.fcuDisplayPercent:
+      id: lighting.fcuDisplayPercent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/SupplLightLevelRehostats
+            index: 1
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.glareshieldIntegralPercent:
+      id: lighting.glareshieldIntegralPercent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/SupplLightLevelRehostats
+            index: 0
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.mainPanelIntegralPercent:
+      id: lighting.mainPanelIntegralPercent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/PanelBrightnessLevel
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.overheadIntegralPercent:
+      id: lighting.overheadIntegralPercent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPBrightnessLevel
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.panelFloodPercent:
+      id: lighting.panelFloodPercent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/PanelFloodBrightnessLevel
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lighting.pedestalFloodPercent:
+      id: lighting.pedestalFloodPercent
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/PedestalFloodBrightnessLevel
+          decode:
+            type: number
+            precision: 0
+            scale: 100
+    lights.beacon:
+      id: lights.beacon
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 0
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lights.landingLeft:
+      id: lights.landingLeft
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 4
+          decode:
+            type: enum
+            values:
+              "0": retract
+              "1": off
+              "2": on
+    lights.landingRight:
+      id: lights.landingRight
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 5
+          decode:
+            type: enum
+            values:
+              "0": retract
+              "1": off
+              "2": on
+    lights.navLogo:
+      id: lights.navLogo
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 2
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": system1
+              "2": system2
+    lights.navLogoOn:
+      id: lights.navLogoOn
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 2
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+              - 2
+            falseValues:
+              - 0
+    lights.nose:
+      id: lights.nose
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 3
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": taxi
+              "2": takeoff
+    lights.runwayTurnoff:
+      id: lights.runwayTurnoff
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 6
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    lights.strobe:
+      id: lights.strobe
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 7
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": auto
+              "2": on
+    lights.wing:
+      id: lights.wing
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/OHPLightSwitches
+            index: 1
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    navigation.captain.ls:
+      id: navigation.captain.ls
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/ILSonCapt
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    navigation.captain.mode:
+      id: navigation.captain.mode
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/NDmodeCapt
+          decode:
+            type: enum
+            values:
+              "0": ils
+              "1": vor
+              "2": nav
+              "3": arc
+              "4": plan
+    navigation.captain.range:
+      id: navigation.captain.range
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/NDrangeCapt
+          decode:
+            type: enum
+            values:
+              "0": "10"
+              "1": "20"
+              "2": "40"
+              "3": "80"
+              "4": "160"
+              "5": "320"
+    navigation.firstOfficer.ls:
+      id: navigation.firstOfficer.ls
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/ILSonFO
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    navigation.firstOfficer.mode:
+      id: navigation.firstOfficer.mode
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/NDmodeFO
+          decode:
+            type: enum
+            values:
+              "0": ils
+              "1": vor
+              "2": nav
+              "3": arc
+              "4": plan
+    navigation.firstOfficer.range:
+      id: navigation.firstOfficer.range
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/NDrangeFO
+          decode:
+            type: enum
+            values:
+              "0": "10"
+              "1": "20"
+              "2": "40"
+              "3": "80"
+              "4": "160"
+              "5": "320"
+    systems.apuAvailable:
+      id: systems.apuAvailable
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/APUAvail
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.apuBleed:
+      id: systems.apuBleed
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/APUBleedSwitch
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.apuMaster:
+      id: systems.apuMaster
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/APUMaster
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.apuN:
+      id: systems.apuN
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/APUN
+          decode:
+            type: number
+            precision: 0
+    systems.apuStart:
+      id: systems.apuStart
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/APUStarter
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.brakeFan:
+      id: systems.brakeFan
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/BrakeFan
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": on
+    systems.engineAntiIce1:
+      id: systems.engineAntiIce1
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/ENG1AISwitch
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.engineAntiIce2:
+      id: systems.engineAntiIce2
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/ENG2AISwitch
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.engineBleed1:
+      id: systems.engineBleed1
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/ENG1BleedSwitch
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": on
+    systems.engineBleed2:
+      id: systems.engineBleed2
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/ENG2BleedSwitch
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": on
+    systems.pack1:
+      id: systems.pack1
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/Pack1Switch
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.pack2:
+      id: systems.pack2
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/Pack2Switch
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    systems.probeHeat:
+      id: systems.probeHeat
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/ProbeHeatSwitch
+          decode:
+            type: enum
+            values:
+              "0": auto
+              "1": on
+    systems.ramAir:
+      id: systems.ramAir
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/RamAirSwitch
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": on
+    systems.wingAntiIce:
+      id: systems.wingAntiIce
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/WAISwitch
+          decode:
+            type: boolean
+            trueValues:
+              - 1
+            falseValues:
+              - 0
+    visibility.wiperCaptain:
+      id: visibility.wiperCaptain
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/LeftWiperSwitch
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": slow
+              "2": fast
+    visibility.wiperFirstOfficer:
+      id: visibility.wiperFirstOfficer
+      sources:
+        - route:
+            type: xplane-dataref
+            name: AirbusFBW/RightWiperSwitch
+          decode:
+            type: enum
+            values:
+              "0": off
+              "1": slow
+              "2": fast
+  actions:
+    baro.captain.qnh:
+      id: baro.captain.qnh
+      guard:
+        cooldownMs: 300
+        groupId: captain.baro
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/capt_baro_push
+          readback:
+            fieldId: baro.captain.std
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    baro.captain.qnhHpa:
+      id: baro.captain.qnhHpa
+      guard:
+        cooldownMs: 300
+        groupId: captain.baro
+        retry: never
+      input:
+        type: number
+        min: 948
+        max: 1084
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot
+          inputValue:
+            source: input
+            scale: 0.0295299830714
+          prepare:
+            command: toliss_airbus/capt_baro_push
+            readback:
+              fieldId: baro.captain.std
+              expectedValue: false
+              timeoutMs: 1500
+              freshness: field
+          readback:
+            fieldId: baro.captain.hpa
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    baro.captain.qnhInHg:
+      id: baro.captain.qnhInHg
+      guard:
+        cooldownMs: 300
+        groupId: captain.baro
+        retry: never
+      input:
+        type: number
+        min: 27.99
+        max: 32.01
+        step: 0.01
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot
+          inputValue:
+            source: input
+          prepare:
+            command: toliss_airbus/capt_baro_push
+            readback:
+              fieldId: baro.captain.std
+              expectedValue: false
+              timeoutMs: 1500
+              freshness: field
+          readback:
+            fieldId: baro.captain.inHg
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    baro.captain.std:
+      id: baro.captain.std
+      guard:
+        cooldownMs: 300
+        groupId: captain.baro
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/capt_baro_pull
+          readback:
+            fieldId: baro.captain.std
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    baro.firstOfficer.qnh:
+      id: baro.firstOfficer.qnh
+      guard:
+        cooldownMs: 300
+        groupId: firstOfficer.baro
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/copilot_baro_push
+          readback:
+            fieldId: baro.firstOfficer.std
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    baro.firstOfficer.qnhHpa:
+      id: baro.firstOfficer.qnhHpa
+      guard:
+        cooldownMs: 300
+        groupId: firstOfficer.baro
+        retry: never
+      input:
+        type: number
+        min: 948
+        max: 1084
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot
+          inputValue:
+            source: input
+            scale: 0.0295299830714
+          prepare:
+            command: toliss_airbus/copilot_baro_push
+            readback:
+              fieldId: baro.firstOfficer.std
+              expectedValue: false
+              timeoutMs: 1500
+              freshness: field
+          readback:
+            fieldId: baro.firstOfficer.hpa
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    baro.firstOfficer.qnhInHg:
+      id: baro.firstOfficer.qnhInHg
+      guard:
+        cooldownMs: 300
+        groupId: firstOfficer.baro
+        retry: never
+      input:
+        type: number
+        min: 27.99
+        max: 32.01
+        step: 0.01
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot
+          inputValue:
+            source: input
+          prepare:
+            command: toliss_airbus/copilot_baro_push
+            readback:
+              fieldId: baro.firstOfficer.std
+              expectedValue: false
+              timeoutMs: 1500
+              freshness: field
+          readback:
+            fieldId: baro.firstOfficer.inHg
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    baro.firstOfficer.std:
+      id: baro.firstOfficer.std
+      guard:
+        cooldownMs: 300
+        groupId: firstOfficer.baro
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/copilot_baro_pull
+          readback:
+            fieldId: baro.firstOfficer.std
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    cabin.emergencyExit.arm:
+      id: cabin.emergencyExit.arm
+      guard:
+        cooldownMs: 300
+        groupId: cabin.emergencyExit
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 10
+          value: 1
+          readback:
+            fieldId: cabin.emergencyExit
+            expectedValue: arm
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    cabin.emergencyExit.off:
+      id: cabin.emergencyExit.off
+      guard:
+        cooldownMs: 300
+        groupId: cabin.emergencyExit
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 10
+          value: 0
+          readback:
+            fieldId: cabin.emergencyExit
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    cabin.emergencyExit.on:
+      id: cabin.emergencyExit.on
+      guard:
+        cooldownMs: 300
+        groupId: cabin.emergencyExit
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 10
+          value: 2
+          readback:
+            fieldId: cabin.emergencyExit
+            expectedValue: on
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    cabin.noSmoking.auto:
+      id: cabin.noSmoking.auto
+      guard:
+        cooldownMs: 300
+        groupId: cabin.noSmoking
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 12
+          value: 1
+          readback:
+            fieldId: cabin.noSmoking
+            expectedValue: auto
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    cabin.noSmoking.off:
+      id: cabin.noSmoking.off
+      guard:
+        cooldownMs: 300
+        groupId: cabin.noSmoking
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 12
+          value: 0
+          readback:
+            fieldId: cabin.noSmoking
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    cabin.noSmoking.on:
+      id: cabin.noSmoking.on
+      guard:
+        cooldownMs: 300
+        groupId: cabin.noSmoking
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 12
+          value: 2
+          readback:
+            fieldId: cabin.noSmoking
+            expectedValue: on
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    cabin.seatBelts.off:
+      id: cabin.seatBelts.off
+      guard:
+        cooldownMs: 300
+        groupId: cabin.seatBelts
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/lightcommands/FSBSignOff
+          readback:
+            fieldId: cabin.seatBelts
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    cabin.seatBelts.on:
+      id: cabin.seatBelts.on
+      guard:
+        cooldownMs: 300
+        groupId: cabin.seatBelts
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/lightcommands/FSBSignOn
+          readback:
+            fieldId: cabin.seatBelts
+            expectedValue: on
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.autobrake.low:
+      id: controls.autobrake.low
+      guard:
+        cooldownMs: 300
+        groupId: controls.autobrake
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: AirbusFBW/AbrkLo
+          readback:
+            fieldId: controls.autobrake.low
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.autobrake.lowDisarm:
+      id: controls.autobrake.lowDisarm
+      guard:
+        cooldownMs: 300
+        groupId: controls.autobrake
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: AirbusFBW/AbrkLo
+          readback:
+            fieldId: controls.autobrake.low
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.autobrake.max:
+      id: controls.autobrake.max
+      guard:
+        cooldownMs: 300
+        groupId: controls.autobrake
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: AirbusFBW/AbrkMax
+          readback:
+            fieldId: controls.autobrake.max
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.autobrake.maxDisarm:
+      id: controls.autobrake.maxDisarm
+      guard:
+        cooldownMs: 300
+        groupId: controls.autobrake
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: AirbusFBW/AbrkMax
+          readback:
+            fieldId: controls.autobrake.max
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.autobrake.medium:
+      id: controls.autobrake.medium
+      guard:
+        cooldownMs: 300
+        groupId: controls.autobrake
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: AirbusFBW/AbrkMed
+          readback:
+            fieldId: controls.autobrake.medium
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.autobrake.mediumDisarm:
+      id: controls.autobrake.mediumDisarm
+      guard:
+        cooldownMs: 300
+        groupId: controls.autobrake
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: AirbusFBW/AbrkMed
+          readback:
+            fieldId: controls.autobrake.medium
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.flaps.full:
+      id: controls.flaps.full
+      guard:
+        cooldownMs: 300
+        groupId: controls.flaps
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/FlapLeverRatio
+          value: 1
+          readback:
+            fieldId: controls.flaps
+            expectedValue: full
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.flaps.one:
+      id: controls.flaps.one
+      guard:
+        cooldownMs: 300
+        groupId: controls.flaps
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/FlapLeverRatio
+          value: 0.25
+          readback:
+            fieldId: controls.flaps
+            expectedValue: "1"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.flaps.three:
+      id: controls.flaps.three
+      guard:
+        cooldownMs: 300
+        groupId: controls.flaps
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/FlapLeverRatio
+          value: 0.75
+          readback:
+            fieldId: controls.flaps
+            expectedValue: "3"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.flaps.two:
+      id: controls.flaps.two
+      guard:
+        cooldownMs: 300
+        groupId: controls.flaps
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/FlapLeverRatio
+          value: 0.5
+          readback:
+            fieldId: controls.flaps
+            expectedValue: "2"
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.flaps.up:
+      id: controls.flaps.up
+      guard:
+        cooldownMs: 300
+        groupId: controls.flaps
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/FlapLeverRatio
+          value: 0
+          readback:
+            fieldId: controls.flaps
+            expectedValue: up
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    controls.gear.down:
+      id: controls.gear.down
+      guard:
+        cooldownMs: 750
+        groupId: controls.gear
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/flight_controls/landing_gear_down
+          readback:
+            fieldId: controls.gearHandleDown
+            expectedValue: true
+            timeoutMs: 3000
+            freshness: field
+      verification: untested
+    controls.gear.up:
+      id: controls.gear.up
+      guard:
+        cooldownMs: 750
+        groupId: controls.gear
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/flight_controls/landing_gear_up
+          readback:
+            fieldId: controls.gearHandleDown
+            expectedValue: false
+            timeoutMs: 3000
+            freshness: field
+      verification: untested
+    controls.speedbrake.armed:
+      id: controls.speedbrake.armed
+      guard:
+        cooldownMs: 300
+        groupId: controls.speedbrake
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/controls/speedbrake_ratio
+          value: -0.5
+          readback:
+            fieldId: controls.speedbrake
+            expectedValue: armed
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    controls.speedbrake.retracted:
+      id: controls.speedbrake.retracted
+      guard:
+        cooldownMs: 300
+        groupId: controls.speedbrake
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/controls/speedbrake_ratio
+          value: 0
+          readback:
+            fieldId: controls.speedbrake
+            expectedValue: retracted
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    flightGuidance.altitude.set:
+      id: flightGuidance.altitude.set
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.altitude
+        retry: never
+      input:
+        type: number
+        min: 100
+        max: 49000
+        step: 100
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/autopilot/altitude_dial_ft
+          inputValue:
+            source: input
+          prepare:
+            dataref: AirbusFBW/ALT100_1000
+            value: 0
+            readback:
+              fieldId: fcu.altitudeIncrementThousand
+              expectedValue: false
+              timeoutMs: 1500
+              freshness: field
+          readback:
+            fieldId: fcu.altitudeFt
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.altitudeManaged.off:
+      id: flightGuidance.altitudeManaged.off
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.altitudeMode
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: AirbusFBW/PullAltitude
+          confirmation: transport-acknowledged
+      verification: partial
+    flightGuidance.altitudeManaged.on:
+      id: flightGuidance.altitudeManaged.on
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.altitudeMode
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: AirbusFBW/PushAltitude
+          confirmation: transport-acknowledged
+      verification: partial
+    flightGuidance.ap1.off:
+      id: flightGuidance.ap1.off
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.ap1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/ap1_push
+          readback:
+            fieldId: flightGuidance.ap1
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    flightGuidance.ap1.on:
+      id: flightGuidance.ap1.on
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.ap1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/ap1_push
+          readback:
+            fieldId: flightGuidance.ap1
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    flightGuidance.ap2.off:
+      id: flightGuidance.ap2.off
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.ap2
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/ap2_push
+          readback:
+            fieldId: flightGuidance.ap2
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    flightGuidance.ap2.on:
+      id: flightGuidance.ap2.on
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.ap2
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/ap2_push
+          readback:
+            fieldId: flightGuidance.ap2
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    flightGuidance.autopilot.disconnect:
+      id: flightGuidance.autopilot.disconnect
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.ap1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/ap_disc_left_stick
+          confirmation: transport-acknowledged
+      verification: partial
+    flightGuidance.fd1.off:
+      id: flightGuidance.fd1.off
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.fd1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/fd1_push
+          readback:
+            fieldId: flightGuidance.fd1
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.fd1.on:
+      id: flightGuidance.fd1.on
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.fd1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/fd1_push
+          readback:
+            fieldId: flightGuidance.fd1
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.fd2.off:
+      id: flightGuidance.fd2.off
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.fd2
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/fd2_push
+          readback:
+            fieldId: flightGuidance.fd2
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.fd2.on:
+      id: flightGuidance.fd2.on
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.fd2
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/fd2_push
+          readback:
+            fieldId: flightGuidance.fd2
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.heading.set:
+      id: flightGuidance.heading.set
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.heading
+        retry: never
+        requires:
+          - fieldId: fcu.trackMode
+            expectedValue: false
+            freshness: field
+            failureHint: The FCU is in TRK-FPA.
+      input:
+        type: number
+        min: 0
+        max: 359
+        step: 1
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: sim/autopilot/heading_up
+          decreaseCommand: sim/autopilot/heading_down
+          maxSteps: 180
+          maxBatchSteps: 30
+          circular: true
+          prepare:
+            command: sim/autopilot/heading_up
+            readback:
+              fieldId: fcu.headingDashed
+              expectedValue: false
+              timeoutMs: 1500
+              freshness: field
+          readback:
+            fieldId: fcu.headingDeg
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.headingManaged.off:
+      id: flightGuidance.headingManaged.off
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.headingMode
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: AirbusFBW/PullHDGSel
+          confirmation: transport-acknowledged
+      verification: partial
+    flightGuidance.headingManaged.on:
+      id: flightGuidance.headingManaged.on
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.headingMode
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: AirbusFBW/PushHDGSel
+          readback:
+            fieldId: fcu.headingManaged
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.headingReference.hdg:
+      id: flightGuidance.headingReference.hdg
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.headingReference
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/hdgtrk_button_push
+          readback:
+            fieldId: fcu.trackMode
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.headingReference.trk:
+      id: flightGuidance.headingReference.trk
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.headingReference
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/hdgtrk_button_push
+          readback:
+            fieldId: fcu.trackMode
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.speed.set:
+      id: flightGuidance.speed.set
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.speed
+        retry: never
+        requires:
+          - fieldId: fcu.speedIsMach
+            expectedValue: false
+            freshness: field
+            failureHint: The FCU speed window shows Mach.
+      input:
+        type: number
+        min: 100
+        max: 399
+        step: 1
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: sim/autopilot/airspeed_up
+          decreaseCommand: sim/autopilot/airspeed_down
+          maxSteps: 299
+          maxBatchSteps: 50
+          readback:
+            fieldId: fcu.speedKts
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    flightGuidance.speedManaged.off:
+      id: flightGuidance.speedManaged.off
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.speedMode
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/spd_pull
+          confirmation: transport-acknowledged
+      verification: partial
+    flightGuidance.speedManaged.on:
+      id: flightGuidance.speedManaged.on
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.speedMode
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/spd_push
+          confirmation: transport-acknowledged
+      verification: partial
+    flightGuidance.verticalSelector.pull:
+      id: flightGuidance.verticalSelector.pull
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.verticalSelector
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: AirbusFBW/PullVSSel
+          confirmation: transport-acknowledged
+      verification: partial
+    flightGuidance.verticalSelector.push:
+      id: flightGuidance.verticalSelector.push
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.verticalSelector
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/vs_push
+          confirmation: transport-acknowledged
+      verification: partial
+    flightGuidance.verticalSpeed.set:
+      id: flightGuidance.verticalSpeed.set
+      guard:
+        cooldownMs: 300
+        groupId: flightGuidance.verticalSpeed
+        retry: never
+        requires:
+          - fieldId: fcu.trackMode
+            expectedValue: false
+            freshness: field
+            failureHint: The FCU is in TRK-FPA.
+      input:
+        type: number
+        min: -6000
+        max: 6000
+        step: 100
+      routes:
+        - id: xplane-knob
+          transport: xplane-command
+          mode: step-to-target
+          increaseCommand: sim/autopilot/vertical_speed_up
+          decreaseCommand: sim/autopilot/vertical_speed_down
+          maxSteps: 120
+          maxBatchSteps: 30
+          readback:
+            fieldId: fcu.verticalSpeedFpm
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lighting.displayUnit1.set:
+      id: lighting.displayUnit1.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.displayUnit1
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/DUBrightness
+          index: 0
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.displayUnit1Percent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    lighting.displayUnit2.set:
+      id: lighting.displayUnit2.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.displayUnit2
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/DUBrightness
+          index: 1
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.displayUnit2Percent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    lighting.displayUnit3.set:
+      id: lighting.displayUnit3.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.displayUnit3
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/DUBrightness
+          index: 2
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.displayUnit3Percent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    lighting.displayUnit4.set:
+      id: lighting.displayUnit4.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.displayUnit4
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/DUBrightness
+          index: 3
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.displayUnit4Percent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    lighting.displayUnit5.set:
+      id: lighting.displayUnit5.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.displayUnit5
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/DUBrightness
+          index: 4
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.displayUnit5Percent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    lighting.displayUnit6.set:
+      id: lighting.displayUnit6.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.displayUnit6
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/DUBrightness
+          index: 5
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.displayUnit6Percent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    lighting.displayUnit7.set:
+      id: lighting.displayUnit7.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.displayUnit7
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/DUBrightness
+          index: 6
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.displayUnit7Percent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    lighting.displayUnit8.set:
+      id: lighting.displayUnit8.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.displayUnit8
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/DUBrightness
+          index: 7
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.displayUnit8Percent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    lighting.dome.bright:
+      id: lighting.dome.bright
+      guard:
+        cooldownMs: 300
+        groupId: lighting.dome
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 8
+          value: 2
+          readback:
+            fieldId: lighting.dome
+            expectedValue: bright
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    lighting.dome.dim:
+      id: lighting.dome.dim
+      guard:
+        cooldownMs: 300
+        groupId: lighting.dome
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 8
+          value: 1
+          readback:
+            fieldId: lighting.dome
+            expectedValue: dim
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    lighting.dome.off:
+      id: lighting.dome.off
+      guard:
+        cooldownMs: 300
+        groupId: lighting.dome
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 8
+          value: 0
+          readback:
+            fieldId: lighting.dome
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    lighting.fcuDisplay.set:
+      id: lighting.fcuDisplay.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.fcuDisplay
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/SupplLightLevelRehostats
+          index: 1
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.fcuDisplayPercent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    lighting.glareshieldIntegral.set:
+      id: lighting.glareshieldIntegral.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.glareshieldIntegral
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/SupplLightLevelRehostats
+          index: 0
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.glareshieldIntegralPercent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    lighting.mainPanelIntegral.set:
+      id: lighting.mainPanelIntegral.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.mainPanelIntegral
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/PanelBrightnessLevel
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.mainPanelIntegralPercent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lighting.overheadIntegral.set:
+      id: lighting.overheadIntegral.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.overheadIntegral
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPBrightnessLevel
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.overheadIntegralPercent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lighting.panelFlood.set:
+      id: lighting.panelFlood.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.panelFlood
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/PanelFloodBrightnessLevel
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.panelFloodPercent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    lighting.pedestalFlood.set:
+      id: lighting.pedestalFlood.set
+      guard:
+        cooldownMs: 300
+        groupId: lighting.pedestalFlood
+        retry: never
+      input:
+        type: number
+        min: 0
+        max: 100
+        step: 1
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/PedestalFloodBrightnessLevel
+          inputValue:
+            source: input
+            scale: 0.01
+          readback:
+            fieldId: lighting.pedestalFloodPercent
+            expectedInput: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.beacon.off:
+      id: lights.beacon.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.beacon
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/lightcommands/BeaconOff
+          readback:
+            fieldId: lights.beacon
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.beacon.on:
+      id: lights.beacon.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.beacon
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/lightcommands/BeaconOn
+          readback:
+            fieldId: lights.beacon
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingLeft.off:
+      id: lights.landingLeft.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingLeft
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 4
+          value: 1
+          readback:
+            fieldId: lights.landingLeft
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingLeft.on:
+      id: lights.landingLeft.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingLeft
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 4
+          value: 2
+          readback:
+            fieldId: lights.landingLeft
+            expectedValue: on
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingLeft.retract:
+      id: lights.landingLeft.retract
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingLeft
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 4
+          value: 0
+          readback:
+            fieldId: lights.landingLeft
+            expectedValue: retract
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingRight.off:
+      id: lights.landingRight.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingRight
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 5
+          value: 1
+          readback:
+            fieldId: lights.landingRight
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingRight.on:
+      id: lights.landingRight.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingRight
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 5
+          value: 2
+          readback:
+            fieldId: lights.landingRight
+            expectedValue: on
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.landingRight.retract:
+      id: lights.landingRight.retract
+      guard:
+        cooldownMs: 300
+        groupId: lights.landingRight
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 5
+          value: 0
+          readback:
+            fieldId: lights.landingRight
+            expectedValue: retract
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.navLogo.off:
+      id: lights.navLogo.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.navLogo
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 2
+          value: 0
+          readback:
+            fieldId: lights.navLogoOn
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.navLogo.on:
+      id: lights.navLogo.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.navLogo
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 2
+          value: 1
+          readback:
+            fieldId: lights.navLogoOn
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.nose.off:
+      id: lights.nose.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.nose
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 3
+          value: 0
+          readback:
+            fieldId: lights.nose
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.nose.takeoff:
+      id: lights.nose.takeoff
+      guard:
+        cooldownMs: 300
+        groupId: lights.nose
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 3
+          value: 2
+          readback:
+            fieldId: lights.nose
+            expectedValue: takeoff
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.nose.taxi:
+      id: lights.nose.taxi
+      guard:
+        cooldownMs: 300
+        groupId: lights.nose
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 3
+          value: 1
+          readback:
+            fieldId: lights.nose
+            expectedValue: taxi
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.runwayTurnoff.off:
+      id: lights.runwayTurnoff.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.runwayTurnoff
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/lightcommands/TurnoffLightOff
+          readback:
+            fieldId: lights.runwayTurnoff
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.runwayTurnoff.on:
+      id: lights.runwayTurnoff.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.runwayTurnoff
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/lightcommands/TurnoffLightOn
+          readback:
+            fieldId: lights.runwayTurnoff
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.strobe.auto:
+      id: lights.strobe.auto
+      guard:
+        cooldownMs: 300
+        groupId: lights.strobe
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 7
+          value: 1
+          readback:
+            fieldId: lights.strobe
+            expectedValue: auto
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.strobe.off:
+      id: lights.strobe.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.strobe
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 7
+          value: 0
+          readback:
+            fieldId: lights.strobe
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.strobe.on:
+      id: lights.strobe.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.strobe
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/OHPLightSwitches
+          index: 7
+          value: 2
+          readback:
+            fieldId: lights.strobe
+            expectedValue: on
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.wing.off:
+      id: lights.wing.off
+      guard:
+        cooldownMs: 300
+        groupId: lights.wing
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/lightcommands/WingLightOff
+          readback:
+            fieldId: lights.wing
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    lights.wing.on:
+      id: lights.wing.on
+      guard:
+        cooldownMs: 300
+        groupId: lights.wing
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/lightcommands/WingLightOn
+          readback:
+            fieldId: lights.wing
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    navigation.captain.ls.off:
+      id: navigation.captain.ls.off
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.ls
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/ILSonCapt
+          value: 0
+          readback:
+            fieldId: navigation.captain.ls
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.captain.ls.on:
+      id: navigation.captain.ls.on
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.ls
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/ILSonCapt
+          value: 1
+          readback:
+            fieldId: navigation.captain.ls
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.captain.mode.arc:
+      id: navigation.captain.mode.arc
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDmodeCapt
+          value: 3
+          readback:
+            fieldId: navigation.captain.mode
+            expectedValue: arc
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.captain.mode.ils:
+      id: navigation.captain.mode.ils
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDmodeCapt
+          value: 0
+          readback:
+            fieldId: navigation.captain.mode
+            expectedValue: ils
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.captain.mode.nav:
+      id: navigation.captain.mode.nav
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDmodeCapt
+          value: 2
+          readback:
+            fieldId: navigation.captain.mode
+            expectedValue: nav
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.captain.mode.plan:
+      id: navigation.captain.mode.plan
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDmodeCapt
+          value: 4
+          readback:
+            fieldId: navigation.captain.mode
+            expectedValue: plan
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.captain.mode.vor:
+      id: navigation.captain.mode.vor
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDmodeCapt
+          value: 1
+          readback:
+            fieldId: navigation.captain.mode
+            expectedValue: vor
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.captain.range.nm10:
+      id: navigation.captain.range.nm10
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDrangeCapt
+          value: 0
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "10"
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.captain.range.nm160:
+      id: navigation.captain.range.nm160
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDrangeCapt
+          value: 4
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "160"
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.captain.range.nm20:
+      id: navigation.captain.range.nm20
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDrangeCapt
+          value: 1
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "20"
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.captain.range.nm320:
+      id: navigation.captain.range.nm320
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDrangeCapt
+          value: 5
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "320"
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.captain.range.nm40:
+      id: navigation.captain.range.nm40
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDrangeCapt
+          value: 2
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "40"
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.captain.range.nm80:
+      id: navigation.captain.range.nm80
+      guard:
+        cooldownMs: 300
+        groupId: navigation.captain.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDrangeCapt
+          value: 3
+          readback:
+            fieldId: navigation.captain.range
+            expectedValue: "80"
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.firstOfficer.ls.off:
+      id: navigation.firstOfficer.ls.off
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.ls
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/ILSonFO
+          value: 0
+          readback:
+            fieldId: navigation.firstOfficer.ls
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.firstOfficer.ls.on:
+      id: navigation.firstOfficer.ls.on
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.ls
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/ILSonFO
+          value: 1
+          readback:
+            fieldId: navigation.firstOfficer.ls
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    navigation.firstOfficer.mode.arc:
+      id: navigation.firstOfficer.mode.arc
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDmodeFO
+          value: 3
+          readback:
+            fieldId: navigation.firstOfficer.mode
+            expectedValue: arc
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    navigation.firstOfficer.mode.ils:
+      id: navigation.firstOfficer.mode.ils
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDmodeFO
+          value: 0
+          readback:
+            fieldId: navigation.firstOfficer.mode
+            expectedValue: ils
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    navigation.firstOfficer.mode.nav:
+      id: navigation.firstOfficer.mode.nav
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDmodeFO
+          value: 2
+          readback:
+            fieldId: navigation.firstOfficer.mode
+            expectedValue: nav
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    navigation.firstOfficer.mode.plan:
+      id: navigation.firstOfficer.mode.plan
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDmodeFO
+          value: 4
+          readback:
+            fieldId: navigation.firstOfficer.mode
+            expectedValue: plan
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    navigation.firstOfficer.mode.vor:
+      id: navigation.firstOfficer.mode.vor
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.mode
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDmodeFO
+          value: 1
+          readback:
+            fieldId: navigation.firstOfficer.mode
+            expectedValue: vor
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    navigation.firstOfficer.range.nm10:
+      id: navigation.firstOfficer.range.nm10
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDrangeFO
+          value: 0
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "10"
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    navigation.firstOfficer.range.nm160:
+      id: navigation.firstOfficer.range.nm160
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDrangeFO
+          value: 4
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "160"
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    navigation.firstOfficer.range.nm20:
+      id: navigation.firstOfficer.range.nm20
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDrangeFO
+          value: 1
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "20"
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    navigation.firstOfficer.range.nm320:
+      id: navigation.firstOfficer.range.nm320
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDrangeFO
+          value: 5
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "320"
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    navigation.firstOfficer.range.nm40:
+      id: navigation.firstOfficer.range.nm40
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDrangeFO
+          value: 2
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "40"
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    navigation.firstOfficer.range.nm80:
+      id: navigation.firstOfficer.range.nm80
+      guard:
+        cooldownMs: 300
+        groupId: navigation.firstOfficer.range
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/NDrangeFO
+          value: 3
+          readback:
+            fieldId: navigation.firstOfficer.range
+            expectedValue: "80"
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    systems.apuBleed.off:
+      id: systems.apuBleed.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.apuBleed
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/apucommands/BleedOff
+          readback:
+            fieldId: systems.apuBleed
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.apuBleed.on:
+      id: systems.apuBleed.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.apuBleed
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/apucommands/BleedOn
+          readback:
+            fieldId: systems.apuBleed
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.apuMaster.off:
+      id: systems.apuMaster.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.apuMaster
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/apucommands/MasterOff
+          readback:
+            fieldId: systems.apuMaster
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.apuMaster.on:
+      id: systems.apuMaster.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.apuMaster
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/apucommands/MasterOn
+          readback:
+            fieldId: systems.apuMaster
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.apuStart.start:
+      id: systems.apuStart.start
+      guard:
+        cooldownMs: 300
+        groupId: systems.apuStart
+        retry: never
+        skipWhen:
+          - fieldId: systems.apuAvailable
+            expectedValue: true
+        requires:
+          - fieldId: systems.apuMaster
+            expectedValue: true
+            freshness: field
+            failureHint: Switch the APU master ON first.
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/apucommands/StarterOn
+          readback:
+            fieldId: systems.apuStart
+            expectedValue: true
+            timeoutMs: 2500
+            freshness: field
+      verification: untested
+    systems.brakeFan.off:
+      id: systems.brakeFan.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.brakeFan
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/BrakeFan
+          value: 0
+          readback:
+            fieldId: systems.brakeFan
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    systems.brakeFan.on:
+      id: systems.brakeFan.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.brakeFan
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/BrakeFan
+          value: 1
+          readback:
+            fieldId: systems.brakeFan
+            expectedValue: on
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    systems.engineAntiIce1.off:
+      id: systems.engineAntiIce1.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineAntiIce1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/antiicecommands/ENG1Off
+          readback:
+            fieldId: systems.engineAntiIce1
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.engineAntiIce1.on:
+      id: systems.engineAntiIce1.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineAntiIce1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/antiicecommands/ENG1On
+          readback:
+            fieldId: systems.engineAntiIce1
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.engineAntiIce2.off:
+      id: systems.engineAntiIce2.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineAntiIce2
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/antiicecommands/ENG2Off
+          readback:
+            fieldId: systems.engineAntiIce2
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.engineAntiIce2.on:
+      id: systems.engineAntiIce2.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineAntiIce2
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/antiicecommands/ENG2On
+          readback:
+            fieldId: systems.engineAntiIce2
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.engineBleed1.off:
+      id: systems.engineBleed1.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineBleed1
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/ENG1BleedSwitch
+          value: 0
+          readback:
+            fieldId: systems.engineBleed1
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    systems.engineBleed1.on:
+      id: systems.engineBleed1.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineBleed1
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/ENG1BleedSwitch
+          value: 1
+          readback:
+            fieldId: systems.engineBleed1
+            expectedValue: on
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    systems.engineBleed2.off:
+      id: systems.engineBleed2.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineBleed2
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/ENG2BleedSwitch
+          value: 0
+          readback:
+            fieldId: systems.engineBleed2
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    systems.engineBleed2.on:
+      id: systems.engineBleed2.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.engineBleed2
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/ENG2BleedSwitch
+          value: 1
+          readback:
+            fieldId: systems.engineBleed2
+            expectedValue: on
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    systems.pack1.off:
+      id: systems.pack1.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.pack1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/aircondcommands/Pack1Off
+          readback:
+            fieldId: systems.pack1
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.pack1.on:
+      id: systems.pack1.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.pack1
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/aircondcommands/Pack1On
+          readback:
+            fieldId: systems.pack1
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.pack2.off:
+      id: systems.pack2.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.pack2
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/aircondcommands/Pack2Off
+          readback:
+            fieldId: systems.pack2
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.pack2.on:
+      id: systems.pack2.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.pack2
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/aircondcommands/Pack2On
+          readback:
+            fieldId: systems.pack2
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.parkingBrake.released:
+      id: systems.parkingBrake.released
+      guard:
+        cooldownMs: 300
+        groupId: controls.parkingBrake
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/park_brake_toggle
+          readback:
+            fieldId: controls.parkingBrake
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    systems.parkingBrake.set:
+      id: systems.parkingBrake.set
+      guard:
+        cooldownMs: 300
+        groupId: controls.parkingBrake
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/park_brake_toggle
+          readback:
+            fieldId: controls.parkingBrake
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    systems.probeHeat.auto:
+      id: systems.probeHeat.auto
+      guard:
+        cooldownMs: 300
+        groupId: systems.probeHeat
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/ProbeHeatSwitch
+          value: 0
+          readback:
+            fieldId: systems.probeHeat
+            expectedValue: auto
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.probeHeat.on:
+      id: systems.probeHeat.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.probeHeat
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/ProbeHeatSwitch
+          value: 1
+          readback:
+            fieldId: systems.probeHeat
+            expectedValue: on
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.ramAir.off:
+      id: systems.ramAir.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.ramAir
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/RamAirSwitch
+          value: 0
+          readback:
+            fieldId: systems.ramAir
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.ramAir.on:
+      id: systems.ramAir.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.ramAir
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/RamAirSwitch
+          value: 1
+          readback:
+            fieldId: systems.ramAir
+            expectedValue: on
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.wingAntiIce.off:
+      id: systems.wingAntiIce.off
+      guard:
+        cooldownMs: 300
+        groupId: systems.wingAntiIce
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/antiicecommands/WingOff
+          readback:
+            fieldId: systems.wingAntiIce
+            expectedValue: false
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    systems.wingAntiIce.on:
+      id: systems.wingAntiIce.on
+      guard:
+        cooldownMs: 300
+        groupId: systems.wingAntiIce
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: toliss_airbus/antiicecommands/WingOn
+          readback:
+            fieldId: systems.wingAntiIce
+            expectedValue: true
+            timeoutMs: 1500
+            freshness: field
+      verification: verified
+    visibility.wiperCaptain.fast:
+      id: visibility.wiperCaptain.fast
+      guard:
+        cooldownMs: 300
+        groupId: visibility.wiperCaptain
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/LeftWiperSwitch
+          value: 2
+          readback:
+            fieldId: visibility.wiperCaptain
+            expectedValue: fast
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    visibility.wiperCaptain.off:
+      id: visibility.wiperCaptain.off
+      guard:
+        cooldownMs: 300
+        groupId: visibility.wiperCaptain
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/LeftWiperSwitch
+          value: 0
+          readback:
+            fieldId: visibility.wiperCaptain
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    visibility.wiperCaptain.slow:
+      id: visibility.wiperCaptain.slow
+      guard:
+        cooldownMs: 300
+        groupId: visibility.wiperCaptain
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/LeftWiperSwitch
+          value: 1
+          readback:
+            fieldId: visibility.wiperCaptain
+            expectedValue: slow
+            timeoutMs: 1500
+            freshness: field
+      verification: partial
+    visibility.wiperFirstOfficer.fast:
+      id: visibility.wiperFirstOfficer.fast
+      guard:
+        cooldownMs: 300
+        groupId: visibility.wiperFirstOfficer
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/RightWiperSwitch
+          value: 2
+          readback:
+            fieldId: visibility.wiperFirstOfficer
+            expectedValue: fast
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    visibility.wiperFirstOfficer.off:
+      id: visibility.wiperFirstOfficer.off
+      guard:
+        cooldownMs: 300
+        groupId: visibility.wiperFirstOfficer
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/RightWiperSwitch
+          value: 0
+          readback:
+            fieldId: visibility.wiperFirstOfficer
+            expectedValue: off
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    visibility.wiperFirstOfficer.slow:
+      id: visibility.wiperFirstOfficer.slow
+      guard:
+        cooldownMs: 300
+        groupId: visibility.wiperFirstOfficer
+        retry: never
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: AirbusFBW/RightWiperSwitch
+          value: 1
+          readback:
+            fieldId: visibility.wiperFirstOfficer
+            expectedValue: slow
+            timeoutMs: 1500
+            freshness: field
+      verification: untested
+    warnings.ecamClear.press:
+      id: warnings.ecamClear.press
+      guard:
+        cooldownMs: 300
+        groupId: warnings.ecamClear
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/annunciator/clear_master_accept
+          confirmation: transport-acknowledged
+      verification: untested
+    warnings.masterCaution.press:
+      id: warnings.masterCaution.press
+      guard:
+        cooldownMs: 300
+        groupId: warnings.masterCaution
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/annunciator/clear_master_caution
+          confirmation: transport-acknowledged
+      verification: untested
+    warnings.masterWarning.press:
+      id: warnings.masterWarning.press
+      guard:
+        cooldownMs: 300
+        groupId: warnings.masterWarning
+        retry: never
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/annunciator/clear_master_warning
+          confirmation: transport-acknowledged
+      verification: untested
+  catalogue:
+    order: 18
+    legacyExports: {}

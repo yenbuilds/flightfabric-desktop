@@ -2,14 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 const { LvarSidecarBridge } = require('../../telemetry-provider/lvar-sidecar-bridge');
-const { resolveAircraftCommand, buildAircraftControlCapabilities } = require('../../aircraft/aircraft-control-service');
+const { resolveAircraftCommand, buildAircraftControlCapabilities } = require('../../aircraft/control/aircraft-control-service');
 const { encodeSquawkBco16, decodeSquawkBco16 } = require('../../utils/transponder-code');
-const { buildAircraftSpecificState } = require('../../aircraft/aircraft-specific-state');
-const loader = require('../../aircraft/aircraft-profile-loader');
+const { buildAircraftSpecificState } = require('../../aircraft/state/aircraft-specific-state');
+const loader = require('../../aircraft/profiles/aircraft-profile-loader');
 const PROFILE_KEY = 'bundled/msfs/fbw-a32nx';
 
 function harness(initial = {}) {
-  loader.setActiveProfile('fbw-a32nx');
+  loader.setActiveProfile('bundled/msfs/fbw-a32nx');
   const config = loader.getAircraftSpecificConfig();
   const provider = new SimConnectTelemetryProvider();
   // Resolve bridge ownership before dating the synthetic telemetry.
@@ -98,7 +98,7 @@ test('post-dispatch profile loss, rejection or an old field cannot confirm IDENT
 });
 
 test('new canonical commands are A32NX-only, validate digits and keep minimums transport explicit', () => {
-  loader.setActiveProfile('fbw-a32nx'); const profile = loader.getActiveProfile();
+  loader.setActiveProfile('bundled/msfs/fbw-a32nx'); const profile = loader.getActiveProfile();
   const capabilities = { actionTypes: ['aircraft-integration'], integrationTransports: ['simconnect-sequence', 'lvar', 'simbridge-mcdu'] };
   for (const [commandId, value, actionId] of [
     ['surveillance.squawk.set', 42, 'surveillance.squawk.set'],

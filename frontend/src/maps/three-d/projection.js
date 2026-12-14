@@ -127,14 +127,6 @@ function mercatorTileSize(zoom) {
   return (2 * Math.PI * EARTH_RADIUS_M) / tileCount(zoom);
 }
 
-export function lonLatToTile(lon, lat, zoom) {
-  const n = tileCount(zoom);
-  const x = ((Number(lon) + 180) / 360) * n;
-  const latRad = clampMercatorLat(lat) * DEG_TO_RAD;
-  const y = ((1 - (Math.log(Math.tan(latRad) + (1 / Math.cos(latRad))) / Math.PI)) / 2) * n;
-  return { x, y };
-}
-
 export function wrapTileX(x, zoom) {
   const n = tileCount(zoom);
   return ((Math.floor(x) % n) + n) % n;

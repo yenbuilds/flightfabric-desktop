@@ -13,11 +13,10 @@ import { createTelemetryWarnings } from '../telemetry/warnings.js';
 import { createAppFeedback } from '../ui/feedback.js';
 import { bindSectionMotion } from '../ui/motion.js';
 import { createAppMessageHandler } from './message-handlers.js';
-import { createLvarInspectorController } from '../data-sources/lvar-inspector-controller.js';
 import { createConnection } from '../ws/connection.js';
 import { createVoiceControlController } from '../voice/voice-controller.js';
 import { createVoiceStatusRelay } from '../voice/voice-status-relay.js';
-import { getCabinAnnouncements, setAppServices } from '../../app-shared.js';
+import { setAppServices } from '../../app-shared.js';
 import {
   emitTelemetryReset,
   emitWsClose,
@@ -38,10 +37,7 @@ export const FRAME_COALESCED_MESSAGE_TYPES = new Set([
   'phase',
   'rates',
   'runwayContext',
-  'simState',
   'surface',
-  'throttle',
-  'vreSampling',
 ]);
 
 // The live map needs every position sample even when Chromium suspends
@@ -49,6 +45,12 @@ export const FRAME_COALESCED_MESSAGE_TYPES = new Set([
 // bypass the render-frame queue; all display-oriented telemetry remains
 // coalesced above.
 export const IMMEDIATE_MESSAGE_TYPES = new Set(['authorizationScope', 'position']);
+
+// These messages change which commands are valid or settle a pending request.
+// Deliver them on receipt, in order with messages from the same socket.
+const CONTROL_STATE_AND_RESULTS = new Set([
+  'simState', 'aircraftChanged', 'aircraftProfile', 'aircraftCommandResult', 'aircraftControlResult',
+]);
 
 const MESSAGE_FLUSH_FALLBACK_MS = 100;
 const MESSAGE_BATCH_LIMIT = 256;
@@ -249,9 +251,7 @@ export function createMessageFrameBatcher({
         coalescedIndexes = new Map();
       }
       queuedMessages.push(message);
-      // A packet-count bound also covers throttled timers. Drain in order;
-      // request/acknowledgement payloads must never be coalesced or discarded.
-      if (queuedMessages.length >= MESSAGE_BATCH_LIMIT) flush();
+      if (CONTROL_STATE_AND_RESULTS.has(messageType) || queuedMessages.length >= MESSAGE_BATCH_LIMIT) flush();
       else scheduleFlush();
     },
     flush,
@@ -264,8 +264,6 @@ export function createMessageFrameBatcher({
 export async function initAppRuntime({
   stores = null,
 } = {}) {
-  console.log('[INIT] Script starting...');
-  
   // === Configuration ===
   const WS_PORT = 8099;
   const HTTP_PORT = 8100;
@@ -284,7 +282,6 @@ export async function initAppRuntime({
   const aircraftControlsStore = requireRuntimeStore(runtimeStores, 'aircraftControls');
   const aircraftSpecificStore = requireRuntimeStore(runtimeStores, 'aircraftSpecific');
   const voiceStore = requireRuntimeStore(runtimeStores, 'voiceControl');
-  const lvarInspectorStore = requireRuntimeStore(runtimeStores, 'lvarInspector');
   const logbookStore = requireRuntimeStore(runtimeStores, 'logbook');
   const supportStore = requireRuntimeStore(runtimeStores, 'support');
   const simbriefStore = requireRuntimeStore(runtimeStores, 'simbrief');
@@ -304,7 +301,6 @@ export async function initAppRuntime({
       return true;
     },
   };
-  let lvarInspector = null;
   let handleMessage = () => {};
   
   // Current flight state (for AP display fallbacks)
@@ -318,7 +314,6 @@ export async function initAppRuntime({
   const $ = (id) => document.getElementById(id);
   const appSettingsController = createAppSettingsController({
     $,
-    getCabinAnnouncements,
   });
   const { showToast: showAppToast } = createAppFeedback({ windowRef: window, feedbackStore });
   const telemetryWarnings = createTelemetryWarnings({
@@ -427,12 +422,11 @@ export async function initAppRuntime({
       // Request current state from backend
       send({ type: 'requestState' });
       appPreferences.syncToBackend();
-      lvarInspector?.resync();
       emitWsOpen();
     },
     onClose: () => {
       setFlightState('disconnected');
-      aircraftControl.clearProfileToken('Backend connection lost. Waiting for profile refresh.');
+      aircraftControl.clearProfileToken('Connection to FlightFabric lost.');
       aircraftControl.clearPendingRequests('Connection lost before control request completed.');
       aircraftControl.updateAvailability();
       voiceController.handleAircraftContextChange();
@@ -448,10 +442,10 @@ export async function initAppRuntime({
     },
     onMessage: (msg) => {
       lastMessageAt = Date.now();
-      // Socket open precedes authorization. Replay a saved desktop plan only
-      // once the current connection has received its full-control grant.
-      if (msg?.type === 'authorizationScope' && connection.getAuthorizationScope() === 'full-control') {
-        simbriefStore?.relayPlan?.();
+      if (msg?.type === 'authorizationScope') {
+        simbriefStore.connectSession(msg.backendInstanceId, connection.getAuthorizationScope() === 'full-control');
+      } else if (msg?.type === 'flightPlan' && connection.getAuthorizationScope() === 'full-control') {
+        if (!simbriefStore.receiveSharedPlan(msg)) return;
       }
       voiceStatusRelay?.handleServerMessage(msg);
       messageBatcher.enqueue(msg);
@@ -589,18 +583,15 @@ export async function initAppRuntime({
     landingController.resetSession();
     takeoffStore?.resetTakeoffCard?.();
 
-    // Clear data sources footer
-    lvarInspector?.clearDataSourcesStatus();
-
     if (reason === 'aircraftChanged') {
       setFlightState('waiting', {
-        copy: 'Aircraft changed. Waiting for the new aircraft to start publishing live telemetry.',
+        copy: 'Aircraft changed. Waiting for live data.',
       });
     } else if (reason === 'simconnectDisconnected') {
       simconnectTelemetryConnected = false;
       setFlightState('disconnected', {
         title: 'Simulator disconnected',
-        copy: 'The app is connected, but the simulator telemetry link is offline right now.',
+        copy: 'FlightFabric is running, but the simulator isn’t connected.',
       });
     } else if (reason === 'wsDisconnected') {
       simconnectTelemetryConnected = false;
@@ -673,14 +664,6 @@ export async function initAppRuntime({
     onEndFlightManual: endFlightManual,
   });
 
-  lvarInspector = createLvarInspectorController({
-    $,
-    documentRef: document,
-    localStorageRef: localStorage,
-    lvarInspectorStore,
-    sendWs: (payload) => connection.send(payload),
-  });
-
   handleMessage = createAppMessageHandler({
     windowRef: window,
     alertRef: alert,
@@ -707,7 +690,6 @@ export async function initAppRuntime({
     landingController,
     takeoffStore,
     telemetryWarnings,
-    lvarInspector,
     appSettingsController,
     updateEngines,
     flightStore,
@@ -717,7 +699,6 @@ export async function initAppRuntime({
     timelineStore,
     supportStore,
     desktopIntegration,
-    getCabinAnnouncements,
   });
   
   setAppServices({
@@ -726,7 +707,6 @@ export async function initAppRuntime({
     reconnect: connection.reconnect,
   });
 
-  lvarInspector.bind();
   bindSectionMotion({ tabsStore });
 
   // === Initialize ===

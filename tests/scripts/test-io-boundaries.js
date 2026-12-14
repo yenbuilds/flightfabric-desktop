@@ -25,21 +25,15 @@ const EXPECTED_FS_BOUNDARIES = [
   // reads a fixed 32 KiB filename manifest, rejects missing/unlisted/non-file
   // definitions and caches only validated release-owned data. No profile writes.
   // Loader retains bounded aircraft.cfg identity reads; registry reads its schema.
-  ['backend/aircraft/aircraft-profile-loader.ts', 'release-owned-content', 'existsSync=1,readFileSync=1,statSync=1'],
-  ['backend/aircraft/aircraft-profile-registry.ts', 'release-owned-content', 'readFileSync=2'],
-  ['backend/aircraft/aircraft-definition-catalogue.ts', 'release-owned-content', 'existsSync=1,lstatSync=1,readdirSync=1'],
+  ['backend/aircraft/profiles/aircraft-profile-loader.ts', 'release-owned-content', 'existsSync=1,readFileSync=1,statSync=1'],
+  ['backend/aircraft/profiles/aircraft-profile-registry.ts', 'release-owned-content', 'readFileSync=2'],
+  ['backend/aircraft/integration-engine/definition-files.ts', 'release-owned-content', 'existsSync=1,lstatSync=1,readdirSync=1'],
   // Read-only installed aircraft sources: bounded handles, total bytes, package
   // enumeration and graph traversal; realpath containment and VFS ambiguity
   // are covered by aircraft-config.test.ts. No simulator package writes.
   ['backend/autotaxi/aircraft-config.ts', 'bounded-installed-aircraft-config', 'closeSync=1,existsSync=10,fstatSync=1,opendirSync=1,openSync=1,readSync=1,realpathSync=9'],
-  ['backend/aircraft/control-evidence.ts', 'guarded-diagnostics', 'promises.appendFile=1,promises.mkdir=1,promises.rename=1,promises.stat=1'],
-  ['backend/core/destination-target-store.ts', 'guarded-settings', 'existsSync=1,readFileSync=1'],
+  ['backend/aircraft/control/control-evidence.ts', 'guarded-diagnostics', 'promises.appendFile=1,promises.mkdir=1,promises.rename=1,promises.stat=1'],
   ['backend/core/http-server.ts', 'validated-static-assets', 'close=2,createReadStream=1,existsSync=2,fstat=1,lstatSync=2,open=1,readFile=1,realpathSync=2'],
-  // Retained historical implementation only: a fixed identity.json beneath the
-  // caller-owned directory, with exclusive creation. This is not approval to
-  // restore the old CA design. test-phone-voice-disabled.js proves shipped
-  // composition never imports it, reads old keys or creates a TLS listener.
-  ['backend/core/mobile-voice-identity.ts', 'disabled-phone-identity', 'mkdirSync=1,readFileSync=1,writeFileSync=1'],
   ['backend/core/user-settings.ts', 'guarded-settings', 'existsSync=2,readFileSync=1'],
   ['backend/events/timeline-csv-helpers.ts', 'recording-storage', 'promises.lstat=1'],
   ['backend/events/timeline-generator.ts', 'recording-storage', 'closeSync=5,existsSync=4,fstatSync=1,lstatSync=3,openSync=1,readFileSync=2,readSync=2'],
@@ -54,7 +48,8 @@ const EXPECTED_FS_BOUNDARIES = [
   ['backend/flight-recording/flat-flight-log-migration.ts', 'recording-storage', 'closeSync=2,copyFileSync=1,existsSync=11,fstatSync=1,lstatSync=5,mkdirSync=1,openSync=2,readFileSync=2,readSync=2,readdirSync=2,renameSync=1,rmdirSync=1,statSync=1,unlinkSync=2'],
   ['backend/flight-recording/flight-csv-writer.ts', 'recording-storage', 'closeSync=2,createWriteStream=1,existsSync=3,fdatasync=1,fdatasyncSync=1,fstatSync=2,lstatSync=3,openSync=2,rmdirSync=1,statSync=3,unlinkSync=2,writeSync=1'],
   ['backend/flight-recording/flight-analysis-rescore-sidecar.ts', 'recording-storage', 'closeSync=1,fstatSync=2,lstatSync=5,openSync=1,readSync=1'],
-  ['backend/flight-recording/read-flight-summary.ts', 'recording-storage', 'readFileSync=1,statSync=1'],
+  // The landing worker pins the active writer's flushed prefix with the bounded record reader.
+  ['backend/flight-recording/read-flight-summary.ts', 'recording-storage', 'promises.lstat=1,readFileSync=1,statSync=1'],
   ['backend/flight-recording/recording-bundle-layout.ts', 'recording-storage', 'existsSync=2,lstatSync=2,readdirSync=1'],
   ['backend/flight-recording/recording-bundle-lease.ts', 'recording-storage', 'closeSync=3,fdatasyncSync=1,fstatSync=2,futimesSync=1,linkSync=1,lstatSync=2,mkdirSync=1,openSync=2,readSync=1,readdirSync=1,unlinkSync=2,writeSync=1'],
   ['backend/flight-recording/recording-bundle-lifecycle.ts', 'recording-storage', 'existsSync=5,linkSync=2,lstatSync=3,readdirSync=2,rmdirSync=1,unlinkSync=5'],
@@ -65,8 +60,11 @@ const EXPECTED_FS_BOUNDARIES = [
   ['backend/history-index/history-index-coordinator.ts', 'recording-storage', 'lstatSync=1'],
   ['backend/history-index/history-summary-sidecar.ts', 'recording-storage', 'closeSync=1,fstatSync=1,lstatSync=3,openSync=1,readFileSync=1,readSync=1'],
   ['backend/history-index/sqlite-runtime.ts', 'recording-storage', 'existsSync=6,renameSync=2'],
-  ['backend/landing/flight-logbook.ts', 'recording-storage', 'existsSync=1,lstatSync=3,promises.open=1,promises.readFile=1,readFileSync=1'],
+  ['backend/landing/flight-logbook.ts', 'recording-storage', 'existsSync=1,lstatSync=3,promises.open=1'],
   ['backend/landing/ourairports-data.ts', 'release-owned-content', 'existsSync=1,readFileSync=1'],
+  // Read the installed scenery and pack order. Lists and cache reads have byte limits,
+  // apt.dat uses bounded lines, and only safeReplaceTextFileSync writes the app's index.
+  ['backend/landing/xplane-apt-dat-geometry-provider.ts', 'installed-xplane-scenery', 'closeSync=2,createReadStream=1,fstatSync=2,openSync=2,opendirSync=1,readSync=2,statSync=1'],
   // Takeoff log: reads its own app-data JSON (fixed basename under the app data
   // root); writes go through safeReplaceTextFileSync like the landing logbook.
   ['backend/takeoff/takeoff-logbook.ts', 'recording-storage', 'readFileSync=1,statSync=2'],
@@ -77,10 +75,9 @@ const EXPECTED_FS_BOUNDARIES = [
   ['backend/telemetry-provider/sidecar-process-ownership.ts', 'release-owned-runtime', 'existsSync=1,readFileSync=3,readdirSync=1,unlinkSync=1,writeFileSync=1'],
   ['backend/utils/bounded-utf8-record-reader.ts', 'recording-storage', 'promises.open=1'],
   ['backend/utils/flight-logs-dir.ts', 'recording-storage', 'existsSync=1,lstatSync=1'],
-  ['backend/utils/safe-fs.ts', 'safety-primitive', 'closeSync=2,existsSync=6,fsyncSync=1,lstatSync=4,openSync=1,realpathSync=1,renameSync=1,unlinkSync=1,writeFileSync=1'],
+  ['backend/utils/safe-fs.ts', 'safety-primitive', 'closeSync=2,existsSync=6,fsyncSync=1,lstatSync=4,openSync=1,realpathSync=1,renameSync=1,unlinkSync=1,writeFileSync=2'],
   // Includes the unchanged nearest-existing-directory read used by recording capacity checks.
   ['backend/utils/storage-paths.ts', 'guarded-settings', 'existsSync=1,mkdirSync=1,readdirSync=1,statSync=3'],
-  ['backend/utils/user-identity.ts', 'guarded-settings', 'existsSync=1,readFileSync=1'],
   // Updater availability reads a fixed uninstall filename beside this executable;
   // installer authorization still requires the signed feed and verified bytes.
   // Its automatic-check preference reads the existing settings-store path only,
@@ -405,7 +402,7 @@ function main() {
   );
 
   const loaderSource = fs.readFileSync(
-    path.join(BACKEND_ROOT, 'aircraft', 'aircraft-profile-loader.ts'),
+    path.join(BACKEND_ROOT, 'aircraft', 'profiles', 'aircraft-profile-loader.ts'),
     'utf8',
   );
   for (const retiredOperation of ['importProfile', 'copyProfileToLocal', 'deleteUserProfile']) {

@@ -39,7 +39,7 @@ const airportGeometry = require('../../landing/airport-geometry-service') as {
     aircraftTrueHeadingDeg?: number | null,
     context?: Record<string, any>,
   ) => Record<string, any> | null;
-  getActiveAirportGeometryProvider: (context?: Record<string, any>) => Record<string, any>;
+  getActiveAirportGeometryProvider: (context?: Record<string, any>) => Record<string, any> | null;
   getAirport: (icao: string, context?: Record<string, any>) => Record<string, any> | null;
   getAirportGeometryProviderChain: (context?: Record<string, any>) => Array<Record<string, any>>;
   getDatabaseStats: (context?: Record<string, any>) => Record<string, any>;
@@ -48,12 +48,31 @@ const airportGeometry = require('../../landing/airport-geometry-service') as {
   resetAirportGeometryProviders: () => void;
 };
 
-test('X-Plane/default provider remains the OurAirports adapter', () => {
-  const provider = airportGeometry.getActiveAirportGeometryProvider({ simulator: 'xplane' });
-
-  assertEqual(provider.id, 'ourairports', 'X-Plane should remain on the existing provider until an X-Plane airport source exists');
-  assertEqual(provider.simulator, 'generic', 'OurAirports provider is simulator-neutral');
-  assertEqual(provider.isAvailable(), true, 'OurAirports provider should be considered available when loaded');
+test('X-Plane uses its scenery or reports unavailable for both live flight and replay', () => {
+  const context = { dataSource: 'xplane' };
+  let ready = false;
+  airportGeometry.registerAirportGeometryProvider({
+    id: 'xplane-airports', simulator: 'xplane',
+    isAvailable: () => ready,
+    getDatabaseStats: () => ({ airportCount: 0, runwayCount: 0, statusMessage: 'Loading scenery' }),
+    getRunway: () => ({ icao: 'YSCB', runway: '17', headingTrueDeg: 170 }),
+    findRunwayByPosition: () => null,
+  });
+  try {
+    assertEqual(airportGeometry.getActiveAirportGeometryProvider(context), null);
+    assertEqual(airportGeometry.getDatabaseStats(context).statusMessage, 'Loading scenery');
+    assertEqual(airportGeometry.getRunway('YSCB', '17', context), null);
+    ready = true;
+    for (const offline of [false, true]) {
+      const runway = airportGeometry.getRunway('YSCB', '17', { ...context, offline });
+      assertEqual(runway?.source, 'xplane-airports');
+      assertEqual(runway?.runway_geometry_provider_chain, 'xplane-airports:hit');
+      assertEqual(airportGeometry.findRunwayByPosition(-35.31, 149.19, 2, 170, { ...context, offline }), null);
+    }
+    assertEqual(airportGeometry.getActiveAirportGeometryProvider()?.id, 'ourairports');
+  } finally {
+    airportGeometry.resetAirportGeometryProviders();
+  }
 });
 
 test('MSFS context can prefer a registered Facilities provider', () => {
@@ -73,9 +92,11 @@ test('MSFS context can prefer a registered Facilities provider', () => {
 
     const provider = airportGeometry.getActiveAirportGeometryProvider({ simulator: 'msfs' });
     const chain = airportGeometry.getAirportGeometryProviderChain({ simulator: 'msfs' });
+    const picker = airportGeometry.getActiveAirportGeometryProvider({ simulator: 'msfs', localOnly: true });
     const runway = airportGeometry.getRunway('YSCB', '35', { simulator: 'msfs' });
 
     assertEqual(provider.id, 'msfs-facilities', 'MSFS should prefer Facilities when it is registered and available');
+    assertEqual(picker?.id, 'ourairports', 'the route picker searches the complete local airport database');
     assertEqual(chain.map((entry) => entry.id).join(','), 'msfs-facilities,ourairports', 'OurAirports should remain the MSFS fallback');
     assertEqual(runway?.source, 'msfs-facilities', 'runway result should preserve preferred provider source');
     assertEqual(runway?.heading_true_deg, 359.7, 'runway result should backfill legacy heading field from Facilities shape');

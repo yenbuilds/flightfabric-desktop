@@ -183,6 +183,8 @@ type TimelineListResult =
   | { success: false; error: string };
 type TimelineListOptions = {
   aircraftFilter?: unknown;
+  // Answer from a completed index without checking the Flight Logs folder.
+  indexOnly?: unknown;
   limit?: unknown;
   offset?: unknown;
   routeFilter?: unknown;
@@ -1162,6 +1164,15 @@ function createFlightCsvStore(options: StoreOptions = {}) {
       return { success: false, error: ACTIVE_CSV_NOT_READY };
     }
 
+    if (options.indexOnly === true && indexedStorageSnapshot && isCompletedHistoryIndexStatus(currentStatus)) {
+      // Search, sort and paging follow a list or logbook request that already
+      // checked the folder. Checking every bundle again is synchronous I/O on
+      // the telemetry thread that grows with the history (about 19 s for
+      // 10,000 flights), so the completed index answers these alone.
+      const indexed = readTimelinePageFromIndex(options, currentStatus, indexedStorageSnapshot);
+      if (indexed?.success) return indexed;
+    }
+
     const activeCsvReady = await flushActiveCsvBeforeDirectoryRead(flightCsvWriter, Debug, recordingBundleGuard);
     if (!activeCsvReady.ready) {
       // A completed SQLite generation is an internally consistent snapshot and
@@ -1332,6 +1343,7 @@ function createFlightCsvStore(options: StoreOptions = {}) {
     }
     const catalog = catalogResult.snapshot;
     const historyIndexStatus = historyIndexCoordinator.start(catalog.csvFiles);
+    indexedStorageSnapshot = catalog.storage;
     // Only this path has checked the current catalog. Stale snapshots served
     // during blocked flushes or ongoing indexing cannot authorize retirement.
     const indexed = readLogbookFromIndex(entryLimit, historyIndexStatus, true);

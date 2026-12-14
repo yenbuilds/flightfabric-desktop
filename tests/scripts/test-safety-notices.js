@@ -117,9 +117,6 @@ test('installation and legal surfaces include alpha, intended-use, and non-relia
     'electron/installer-notice.txt',
     'frontend/src/vue/components/SettingsAboutLegal.vue',
   ];
-  if (fs.existsSync(path.join(ROOT, 'site'))) {
-    prominentSurfaces.push('site/flightfabric/index.html');
-  }
 
   for (const relativePath of prominentSurfaces) {
     const content = read(relativePath);
@@ -127,6 +124,12 @@ test('installation and legal surfaces include alpha, intended-use, and non-relia
     assert.match(content, /not certified,[\s\S]{0,80}approved,[\s\S]{0,80}(?:or )?intended for\s+real-world\s+aviation/i, `${relativePath} omits intended-use boundary`);
     assert.match(content, /Do not rely/i, `${relativePath} omits non-reliance warning`);
   }
+});
+
+test('website footer keeps the short alpha and warranty notice', () => {
+  if (!fs.existsSync(path.join(ROOT, 'site'))) return;
+  const homepage = read('site/flightfabric/index.html');
+  assert.ok(homepage.includes('FlightFabric is alpha software for consumer flight simulators. Provided without warranty.'));
 });
 
 console.log('\nSafety notice checks complete.');

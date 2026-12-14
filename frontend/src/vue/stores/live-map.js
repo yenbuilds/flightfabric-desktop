@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
+import { normalizeRouteAirportInput } from '../../live-map/route-targets.js';
 import {
   readStorageJson,
   writeStorageJson,
@@ -9,10 +10,6 @@ import {
   normalizeMap3dOptions,
   normalizeMapViewMode,
 } from '../../maps/three-d/view-mode.js';
-
-function sanitizeIcao(value) {
-  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-}
 
 const DEFAULT_MAP_EMPTY_MESSAGE = 'No live GPS position yet';
 const MAP_3D_OPTIONS_STORAGE_KEY = 'ff.liveMap.map3d.v1';
@@ -150,11 +147,11 @@ export const useLiveMapStore = defineStore('liveMap', () => {
   }
 
   function setTargetInput(value) {
-    targetInput.value = sanitizeIcao(value);
+    targetInput.value = normalizeRouteAirportInput(value);
   }
 
   function setOriginInput(value) {
-    originInput.value = sanitizeIcao(value);
+    originInput.value = normalizeRouteAirportInput(value);
   }
 
   function setTargetStatus(text, tone = 'neutral') {

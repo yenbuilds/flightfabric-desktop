@@ -1,19 +1,21 @@
-// Full letter names only: never expand a clipped acronym (AP is not APU),
-// and never rewrite single words such as "you" or "eight" in numeric slots.
+// Require every letter so a clipped acronym or a single word in a number stays intact.
 const LETTER_NAMES = Object.freeze({
-  a: 'a|ay|aye', c: 'c|see', d: 'd|dee',
+  a: 'a|ay|aye', c: 'c|see', d: 'd|dee', e: 'e|ee',
   f: 'f|ef|eff', g: 'g|gee', h: 'h|aitch|haitch',
   l: 'l|el|ell', m: 'm|em', n: 'n|en', o: 'o|oh',
   p: 'p|pee|pea', q: 'q|cue|queue', r: 'r|ar|are',
   s: 's|ess', t: 't|tee', u: 'u|you|ewe', v: 'v|vee', k: 'k|kay',
 });
 const ACRONYM_PATTERNS = Object.freeze([
-  'apu', 'qnh', 'vhf', 'fpa', 'hdg', 'trk', 'rto', 'flch', 'pfds', 'pfd',
+  'apu', 'qnh', 'vhf', 'fpa', 'hdg', 'trk', 'rto', 'flch', 'pfds', 'pfd', 'ecam',
   'lnav', 'vnav', 'std', 'hpa', 'com', 'nav', 'loc', 'ls', 'vs', 'nd', 'app', 'ap',
-].map(acronym => ({
-  acronym,
-  pattern: new RegExp(`\\b${[...acronym].map(letter => `(?:${LETTER_NAMES[letter]})`).join('(?:\\. *| +)')}\\b\\.?`, 'g'),
-})));
+].map(acronym => {
+  const letters = [...acronym];
+  const spokenNames = letters.map(letter => `(?:${LETTER_NAMES[letter]})`).join('(?:\\. *| +)');
+  // The recognizer can return complete letter groups, for example E C AM.
+  const literalSpelling = letters.join('[. ]*');
+  return { acronym, pattern: new RegExp(`\\b(?:${spokenNames}|${literalSpelling})\\b\\.?`, 'g') };
+}));
 
 /** Accept already-normalized recognizer text, preserving every spoken letter. */
 export function normalizeAviationAcronyms(text) {

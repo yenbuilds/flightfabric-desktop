@@ -18,13 +18,13 @@ test('packaged startup contract covers every cross-root backend dependency', () 
   assert.deepEqual(REQUIRED_PACKAGED_BACKEND_STARTUP_FILES, [
     'core/simbridge.js',
     'autotaxi/session.js',
-    'autotaxi/controller.js',
+    'autotaxi/pushback-session.js',
     'autotaxi/route.js',
     'telemetry-provider/cdu/provider.js',
     'utils/storage-paths.js',
     'utils/safe-fs.js',
     'utils/flight-logs-dir.js',
-    'aircraft/aircraft-profile-identity.js',
+    'aircraft/profiles/aircraft-profile-identity.js',
   ]);
 });
 
@@ -44,9 +44,9 @@ test('packaged startup succeeds without the retired autotaxi recorder', () => {
   ));
 });
 
-test('every release edition excludes stale autotaxi recorder artifacts while retaining flight-control modules', () => {
+test('every release edition excludes stale autotaxi recorder artifacts while retaining taxi and pushback modules', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-autotaxi-package-'));
-  const controlModules = ['session.js', 'controller.js', 'route.js'];
+  const controlModules = ['session.js', 'pushback-session.js', 'route.js'];
   try {
     fs.mkdirSync(path.join(root, 'autotaxi'));
     for (const name of [...controlModules, 'recorder.js']) {
@@ -76,7 +76,7 @@ test('packaged startup preflight fails clearly before launch', () => {
       path.join('virtual', 'resources', 'backend'),
       {
         existsSync: (candidatePath) => !candidatePath.endsWith(
-          path.join('aircraft', 'aircraft-profile-identity.js'),
+          path.join('aircraft', 'profiles', 'aircraft-profile-identity.js'),
         ),
         label: 'Virgin installer backend',
       },
@@ -84,7 +84,7 @@ test('packaged startup preflight fails clearly before launch', () => {
     {
       message: (
         'Virgin installer backend is missing required startup files: '
-        + 'aircraft/aircraft-profile-identity.js'
+        + 'aircraft/profiles/aircraft-profile-identity.js'
       ),
     },
   );

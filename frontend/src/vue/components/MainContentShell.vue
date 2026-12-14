@@ -4,7 +4,6 @@ import FlightWorkspaceBar from './FlightWorkspaceBar.vue';
 import FlightTabShell from './FlightTabShell.vue';
 import LandingPanel from './LandingPanel.vue';
 import LiveMapTabShell from './LiveMapTabShell.vue';
-import LvarInspectorTab from './LvarInspectorTab.vue';
 import SettingsTabShell from './SettingsTabShell.vue';
 import SecondScreenGuide from './SecondScreenGuide.vue';
 import DevicePairingRequest from './DevicePairingRequest.vue';
@@ -58,12 +57,6 @@ const tabs = useTabsStore();
     <div id="tab-livemap" class="tab-section" :class="tabs.tabSectionClass('livemap')">
       <div id="vue-live-map-tab-root">
         <LiveMapTabShell />
-      </div>
-    </div>
-
-    <div id="tab-lvars" class="tab-section" :class="tabs.tabSectionClass('lvars')">
-      <div id="vue-lvars-root">
-        <LvarInspectorTab />
       </div>
     </div>
 

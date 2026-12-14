@@ -428,5 +428,115 @@
       ],
       "displays": true
     }
+  ],
+  "toliss-a320-family": [
+    {
+      "actionId": "lighting.overheadIntegral.set",
+      "label": "Overhead integral lighting",
+      "fields": [
+        "lighting.overheadIntegralPercent"
+      ]
+    },
+    {
+      "actionId": "lighting.glareshieldIntegral.set",
+      "label": "Glareshield integral lighting",
+      "fields": [
+        "lighting.glareshieldIntegralPercent"
+      ]
+    },
+    {
+      "actionId": "lighting.fcuDisplay.set",
+      "label": "FCU display brightness",
+      "fields": [
+        "lighting.fcuDisplayPercent"
+      ]
+    },
+    {
+      "actionId": "lighting.mainPanelIntegral.set",
+      "label": "Main panel integral lighting",
+      "fields": [
+        "lighting.mainPanelIntegralPercent"
+      ]
+    },
+    {
+      "actionId": "lighting.panelFlood.set",
+      "label": "Main panel flood light",
+      "fields": [
+        "lighting.panelFloodPercent"
+      ],
+      "ambient": true
+    },
+    {
+      "actionId": "lighting.pedestalFlood.set",
+      "label": "Pedestal flood light",
+      "fields": [
+        "lighting.pedestalFloodPercent"
+      ],
+      "ambient": true
+    },
+    {
+      "actionId": "lighting.displayUnit1.set",
+      "label": "Display unit 1",
+      "fields": [
+        "lighting.displayUnit1Percent"
+      ],
+      "displays": true
+    },
+    {
+      "actionId": "lighting.displayUnit2.set",
+      "label": "Display unit 2",
+      "fields": [
+        "lighting.displayUnit2Percent"
+      ],
+      "displays": true
+    },
+    {
+      "actionId": "lighting.displayUnit3.set",
+      "label": "Display unit 3",
+      "fields": [
+        "lighting.displayUnit3Percent"
+      ],
+      "displays": true
+    },
+    {
+      "actionId": "lighting.displayUnit4.set",
+      "label": "Display unit 4",
+      "fields": [
+        "lighting.displayUnit4Percent"
+      ],
+      "displays": true
+    },
+    {
+      "actionId": "lighting.displayUnit5.set",
+      "label": "Display unit 5",
+      "fields": [
+        "lighting.displayUnit5Percent"
+      ],
+      "displays": true
+    },
+    {
+      "actionId": "lighting.displayUnit6.set",
+      "label": "Display unit 6",
+      "fields": [
+        "lighting.displayUnit6Percent"
+      ],
+      "displays": true
+    },
+    {
+      "actionId": "lighting.displayUnit7.set",
+      "label": "Display unit 7",
+      "fields": [
+        "lighting.displayUnit7Percent"
+      ],
+      "displays": true
+    },
+    {
+      "actionId": "lighting.displayUnit8.set",
+      "label": "Display unit 8",
+      "fields": [
+        "lighting.displayUnit8Percent"
+      ],
+      "displays": true
+    }
   ]
 }

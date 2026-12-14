@@ -23,13 +23,30 @@ module.exports = async function checkSettingsNavigation({ win, evaluate, capture
       document.getElementById('vue-main-root').scrollTop=0;
     `);
     await capture(`settings-navigation-${width}-general`);
+    const artworkFits = await evaluate(`
+      const layer = document.querySelector('#settings-general [data-settings-watermark]');
+      const artwork = layer.querySelector('svg').getBoundingClientRect();
+      const bounds = layer.getBoundingClientRect();
+      return artwork.width > 0 && artwork.height > 0
+        && artwork.top >= bounds.top - 1 && artwork.bottom <= bounds.bottom + 1
+        && artwork.left >= bounds.left - 1 && artwork.right <= bounds.right + 1;
+    `);
+    assert(artworkFits, `${width}px: the complete General settings illustration fits inside its background`);
     assert(await evaluate(`return document.querySelectorAll('#setting-recording-auto-start').length===1 &&
       [...document.querySelectorAll('#tab-settings input[id^="setting-"],#tab-settings select[id^="setting-"]')].every(el=>el.form?.id==='settings-form') &&
       !document.querySelector('form form');`), 'all preferences share one form without nesting the voice forms');
     assert(await evaluate("return getComputedStyle(document.getElementById('voice-settings-configuration')).display==='none';"), 'voice starts with a compact overview');
     assert(await evaluate("return ['setting-ws-port','setting-http-port'].every(id=>document.getElementById(id).getClientRects().length>0);"), 'network port fields are available without a second expansion');
     const sectionIds = await evaluate("return [...document.querySelectorAll('.settings-section-links a')].map(a=>a.hash.slice(1));");
-    assert.deepEqual(sectionIds, ['settings-general','settings-voice-control','settings-phone-tablet-access','settings-cabin-audio','settings-advanced','vue-settings-about-root']);
+    assert.deepEqual(sectionIds, ['settings-general','settings-voice-control','settings-phone-tablet-access','settings-advanced','vue-settings-about-root']);
+    assert.equal(await evaluate("return Boolean(document.getElementById('settings-cabin-audio'));"), false, 'retired cabin audio has no settings section');
+    assert(await evaluate("return [...document.querySelectorAll('.settings-preference-group')].every(group=>group.querySelector('.settings-panel-grid')?.children.length>0);"), 'a withdrawn section leaves no empty group behind');
+    assert(await evaluate(`const option = document.querySelector('#setting-simconnect-protocol option[value="XPLANE_WEB"]');
+      return option && !option.matches(':disabled') && !option.closest('select').matches(':disabled');`), 'X-Plane 12 is selectable in General');
+    await evaluate(`const simulator = document.getElementById('setting-simconnect-protocol');
+      simulator.value = 'XPLANE_WEB';
+      simulator.dispatchEvent(new Event('change', { bubbles: true }));
+      await workbenchTest.nextTick();`);
     await evaluate("document.getElementById('setting-recording-auto-start').click(); await workbenchTest.nextTick();");
     for (const id of sectionIds) {
       await evaluate(`
@@ -70,20 +87,18 @@ module.exports = async function checkSettingsNavigation({ win, evaluate, capture
     assert(await evaluate("return document.getElementById('toolbar-panel-start-help').getClientRects().length>0;"), 'toolbar setup instructions are available without opening another disclosure');
     assert.equal(await evaluate('return document.activeElement.id;'), 'settings-toolbar-panel', 'existing toolbar shortcut still focuses installation');
     assert.deepEqual(await evaluate('return workbenchTest.toolbarFixture.writes;'), [], 'navigation never installs or removes a package');
-    await evaluate(`const delay=document.getElementById('setting-cabin-announcements-startup-grace-ms');delay.value='1.001';delay.dispatchEvent(new Event('input',{bubbles:true}));await workbenchTest.nextTick();`);
-    assert.equal(await evaluate('return workbenchTest.settingsEditor.serializeSettings().cabinAnnouncements.startupGraceMs;'), 1001, 'converting seconds preserves existing millisecond precision');
     await evaluate(`
       document.getElementById('setting-remote-access').click();
-      const delay=document.getElementById('setting-cabin-announcements-startup-grace-ms');delay.value='12.5';delay.dispatchEvent(new Event('input',{bubbles:true}));
       const port=document.getElementById('setting-ws-port');port.value='9001';port.dispatchEvent(new Event('input',{bubbles:true}));
       await workbenchTest.nextTick(); document.getElementById('settings-save-btn').click(); await workbenchTest.nextTick();
     `);
     const saves=await evaluate("return settingsSaves.filter(message=>message.type==='saveAppSettings');");
     assert.equal(saves.length, 1, 'one save submits edits across every preference section');
+    assert.equal(saves[0].settings.simulator.protocol, 'XPLANE_WEB');
     assert.equal(saves[0].settings.recording.autoStart, false);
     assert.equal(saves[0].settings.network.remoteAccess, true);
     assert.equal(saves[0].settings.network.wsPort, 9001);
-    assert.equal(saves[0].settings.cabinAnnouncements.startupGraceMs, 12500, 'seconds are stored as milliseconds without changing the backend contract');
+    assert.equal(saves[0].settings.cabinAnnouncements, undefined, 'saving preferences never sends the retired cabin section');
     await evaluate(`
       const {emitAppSettingsSaved}=await import('/frontend/src/app/runtime-signals.js');
       const saved=settingsSaves.find(message=>message.type==='saveAppSettings');
@@ -100,14 +115,15 @@ module.exports = async function checkSettingsNavigation({ win, evaluate, capture
       emitAppSettingsSaved({ok:true,requestId:saved.requestId,settings:saved.settings});await workbenchTest.nextTick();
     `);
     assert(await evaluate("return !workbenchTest.settingsForm.pendingVisible && !workbenchTest.settingsForm.saveBusy && workbenchTest.settingsForm.statusMessage.includes('saved');"), 'retry and acknowledgement settle the shared form and clear the Save bar');
-    await evaluate(`const target=document.getElementById('settings-cabin-audio'),main=document.querySelector('#vue-main-root'),nav=document.querySelector('.settings-section-nav');main.scrollTop+=target.getBoundingClientRect().top-main.getBoundingClientRect().top-nav.getBoundingClientRect().height;`);
+    assert.equal(await evaluate("return document.getElementById('setting-simconnect-protocol').value;"), 'XPLANE_WEB', 'the saved simulator stays selected after acknowledgement');
+    await evaluate(`const target=document.getElementById('settings-phone-tablet-access'),main=document.querySelector('#vue-main-root'),nav=document.querySelector('.settings-section-nav');main.scrollTop+=target.getBoundingClientRect().top-main.getBoundingClientRect().top-nav.getBoundingClientRect().height;`);
     await capture(`settings-navigation-${width}-manual-scroll`);
-    assert.equal(await evaluate("return document.querySelector('.settings-section-links [aria-current]').hash;"), '#settings-cabin-audio', 'ordinary scrolling updates the section marker');
+    assert.equal(await evaluate("return document.querySelector('.settings-section-links [aria-current]').hash;"), '#settings-phone-tablet-access', 'ordinary scrolling updates the section marker');
     await evaluate("await workbenchTest.authorize('read-only');");
     assert(await evaluate(`return [...document.querySelectorAll('#tab-settings input[id^="setting-"],#tab-settings select[id^="setting-"]')].every(el=>el.matches(':disabled') && !el.getClientRects().length)
       && !document.querySelector('.settings-section-nav') && !!document.getElementById('settings-voice-control');`), 'revocation hides and disables all app preferences while keeping local voice available');
     await evaluate("await workbenchTest.authorize('full-control');");
-    assert(await evaluate("return originalSettingsInput===document.getElementById('setting-recording-auto-start') && !originalSettingsInput.disabled && document.querySelectorAll('.settings-section-links a').length===6;"), 'reconnect restores navigation and the same controls');
+    assert(await evaluate(`return originalSettingsInput===document.getElementById('setting-recording-auto-start') && !originalSettingsInput.disabled && document.querySelectorAll('.settings-section-links a').length===${sectionIds.length};`), 'reconnect restores navigation and the same controls');
   }
   console.log('Settings navigation passed: 1440/1280/900/320px, sticky jumps, active sections, mounted drafts, voice/toolbar entry points, cross-section save, seconds conversion, errors and authorization recovery.');
 };

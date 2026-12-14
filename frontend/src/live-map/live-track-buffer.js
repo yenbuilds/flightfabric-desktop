@@ -18,6 +18,11 @@ const MAX_PLAUSIBLE_SPEED_KTS = 1200;
 const ALTITUDE_JUMP_TOLERANCE_FT = 2500;
 const MAX_PLAUSIBLE_CLIMB_FPM = 30_000;
 const MAX_CONTINUITY_GAP_MS = 5 * 60 * 1000;
+// Ground elevation (altitude minus height above ground) outside the range of
+// real airports and terrain, from the Dead Sea shore to the highest
+// airfields, comes from an inconsistent sample and is ignored.
+const MIN_GROUND_FT = -1500;
+const MAX_GROUND_FT = 15000;
 
 function finiteOrNull(value) {
   if (value == null || value === '') return null;
@@ -37,6 +42,7 @@ export function createLiveTrackBuffer({
   let lastReceived = null;
   let totalPoints = 0;
   let minAltFt = null;
+  let minGroundFt = null;
   let version = 0;
 
   function currentSegment() {
@@ -54,12 +60,16 @@ export function createLiveTrackBuffer({
     return !Number.isFinite(movedNm) || movedNm < minSpacingNm;
   }
 
+  function noteLowest(point) {
+    if (point.altFt !== null && (minAltFt === null || point.altFt < minAltFt)) minAltFt = point.altFt;
+    if (point.groundFt !== null && (minGroundFt === null || point.groundFt < minGroundFt)) minGroundFt = point.groundFt;
+  }
+
   function recomputeMinAlt() {
     minAltFt = null;
+    minGroundFt = null;
     for (const segment of segments) {
-      for (const point of segment) {
-        if (point.altFt !== null && (minAltFt === null || point.altFt < minAltFt)) minAltFt = point.altFt;
-      }
+      for (const point of segment) noteLowest(point);
     }
   }
 
@@ -108,10 +118,14 @@ export function createLiveTrackBuffer({
     if (lat === null || lon === null) return { appended: false, newSegment: false };
 
     const receivedAtMs = finiteOrNull(sample.receivedAtMs) ?? now();
+    const altFt = finiteOrNull(sample.altFt);
+    const aglFt = finiteOrNull(sample.aglFt);
+    const groundFt = altFt !== null && aglFt !== null ? altFt - aglFt : null;
     const point = {
       lat,
       lon,
-      altFt: finiteOrNull(sample.altFt),
+      altFt,
+      groundFt: groundFt !== null && groundFt >= MIN_GROUND_FT && groundFt <= MAX_GROUND_FT ? groundFt : null,
       gsKts: finiteOrNull(sample.gsKts),
       vsFpm: finiteOrNull(sample.vsFpm),
       iasKts: finiteOrNull(sample.iasKts),
@@ -160,7 +174,7 @@ export function createLiveTrackBuffer({
         segment[segment.length - 1] = point;
         lastAccepted = point;
         version += 1;
-        if (point.altFt !== null && (minAltFt === null || point.altFt < minAltFt)) minAltFt = point.altFt;
+        noteLowest(point);
         return { appended: false, newSegment };
       }
     }
@@ -169,7 +183,7 @@ export function createLiveTrackBuffer({
     totalPoints += 1;
     lastAccepted = point;
     version += 1;
-    if (point.altFt !== null && (minAltFt === null || point.altFt < minAltFt)) minAltFt = point.altFt;
+    noteLowest(point);
     if (totalPoints > pointLimit) thin();
     return { appended: true, newSegment };
   }
@@ -180,6 +194,7 @@ export function createLiveTrackBuffer({
     lastReceived = null;
     totalPoints = 0;
     minAltFt = null;
+    minGroundFt = null;
     version += 1;
   }
 
@@ -189,6 +204,9 @@ export function createLiveTrackBuffer({
     getSegments: () => segments,
     getLatest: () => lastAccepted,
     getMinAltFt: () => minAltFt,
+    // Lowest ground elevation under the trail, from samples that carried a
+    // height above ground; null when the simulator reports none.
+    getMinGroundFt: () => minGroundFt,
     getVersion: () => version,
     size: () => totalPoints,
   };

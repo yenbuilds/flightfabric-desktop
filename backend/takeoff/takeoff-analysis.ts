@@ -129,7 +129,7 @@ const LIGHT_AIRCRAFT_SCREEN_HEIGHT_FT = 50;
 // result while reading history.
 const TAKEOFF_ASSESSMENT_CONTRACT = Object.freeze({
   id: 'takeoff-assessment',
-  version: 1,
+  version: 2,
 });
 
 export type RunwayUseScore = {
@@ -567,19 +567,16 @@ export function analyzeTakeoffRoll(
   const rates = [priorRotationMaxRateDegS, rotationRateDegS].filter((value): value is number => value != null);
   const maxRotationRateDegS = rates.length ? Math.max(...rates) : null;
 
-  // Lateral offset and heading control during the roll
+  // Lateral offset and heading during the roll. Heading is a measurement only.
   const geometryScorable = isRunwayGeometryScorable(geometrySource)
     && runway.widthFt != null && runway.widthFt > 0;
   let peakLateralSignedFt: number | null = null;
   let peakHeadingDeviationSignedDeg: number | null = null;
-  let previousHeading: { timestampMs: number; deviation: number } | null = null;
-  let confirmedHeadingDeviationDeg = 0;
   let previousEdge: { timestampMs: number; offsetFt: number } | null = null;
   let confirmedOutsideEdge = false;
   let surfaceGeometryConflict = false;
   for (const sample of roll) {
     if (sample.gsKts == null || sample.gsKts < MIN_ROLL_TRACKING_GS_KTS) {
-      previousHeading = null;
       previousEdge = null;
       continue;
     }
@@ -616,17 +613,7 @@ export function analyzeTakeoffRoll(
         deviation != null
         && (peakHeadingDeviationSignedDeg == null || Math.abs(deviation) > Math.abs(peakHeadingDeviationSignedDeg))
       ) peakHeadingDeviationSignedDeg = deviation;
-      // Preserve the measured peak, but an isolated spike cannot establish a
-      // roll-control finding. Two nearby observations must agree on the side.
-      if (deviation != null && previousHeading
-        && sample.timestampMs > previousHeading.timestampMs
-        && sample.timestampMs - previousHeading.timestampMs <= 1000
-        && Math.sign(deviation) === Math.sign(previousHeading.deviation)) {
-        confirmedHeadingDeviationDeg = Math.max(confirmedHeadingDeviationDeg,
-          Math.min(Math.abs(deviation), Math.abs(previousHeading.deviation)));
-      }
-      previousHeading = deviation == null ? null : { timestampMs: sample.timestampMs, deviation };
-    } else previousHeading = null;
+    }
   }
   const liftoffLateralSignedFt = liftoffProjection.crossTrackFt == null
     ? null
@@ -662,7 +649,7 @@ export function analyzeTakeoffRoll(
     addFlag(flags, 'liftoff_position_uncertain', 'Liftoff position uncertain at the runway end', 'caution');
   }
   if (!screen) {
-    addFlag(flags, 'climb_incomplete', 'Climb-out measurement incomplete; screen height not observed', 'caution');
+    addFlag(flags, 'climb_incomplete', 'Climb not fully recorded: screen height not seen', 'caution');
   }
   if (hopCount > 0) {
     addFlag(flags, 'settled_after_liftoff', hopCount === 1
@@ -670,13 +657,9 @@ export function analyzeTakeoffRoll(
       : `Settled back onto the runway ${hopCount} times after lifting off`, 'caution');
   }
   if (context.groundContactUncertain === true) {
-    addFlag(flags, 'ground_contact_uncertain', 'Brief ground-contact indication; contact not confirmed', 'caution');
+    addFlag(flags, 'ground_contact_uncertain', 'Brief ground contact, not confirmed', 'caution');
   }
   const maxHeadingDeviationDeg = peakHeadingDeviationSignedDeg == null ? null : Math.abs(peakHeadingDeviationSignedDeg);
-  if (geometryScorable && !surfaceGeometryConflict) {
-    if (confirmedHeadingDeviationDeg >= 20) addFlag(flags, 'heading_deviation', 'Major runway-heading deviation during the roll', 'warning');
-    else if (confirmedHeadingDeviationDeg >= 10) addFlag(flags, 'heading_deviation', 'Runway-heading deviation during the roll', 'caution');
-  }
   if (groundOutsideEdge) {
     addFlag(flags, 'lateral_offset', 'Ground contact outside the runway reference edge', 'warning');
   }

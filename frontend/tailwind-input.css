@@ -104,4 +104,46 @@
   .ff-input {
     @apply w-full rounded-xl border border-border bg-panel px-3 py-2.5 text-sm text-gray-100 placeholder:text-gray-500 focus:border-primary/45 focus:outline-none focus:ring-2 focus:ring-primary/15;
   }
+
+  /* Disclosure summary: the shared down chevron after the content, turned up
+     while open. Replaces the browser triangle; matches the drop-down buttons. */
+  .ff-disclosure {
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .ff-disclosure::-webkit-details-marker {
+    display: none;
+  }
+
+  .ff-disclosure::after {
+    content: '';
+    display: inline-block;
+    flex-shrink: 0;
+    width: 1.1em;
+    height: 1.1em;
+    margin-inline-start: 0.4em;
+    vertical-align: -0.2em;
+    background-color: rgb(var(--muted-foreground));
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: transform 140ms ease;
+  }
+
+  details[open] > .ff-disclosure::after {
+    transform: rotate(180deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ff-disclosure::after {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .ff-disclosure::after {
+      forced-color-adjust: none;
+      background-color: CanvasText;
+    }
+  }
 }

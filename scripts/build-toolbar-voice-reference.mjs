@@ -25,7 +25,7 @@ const DEFINITIONS_DIR = path.join(ROOT, 'backend', 'aircraft', 'aircraft-integra
 const OUTPUT = path.join(ROOT, 'frontend', 'toolbar', 'voice-reference.json');
 
 function bundledProfileKeys() {
-  const { listBundledProfileSources } = loadTypeScriptCommonJs(path.join(ROOT, 'backend', 'aircraft', 'aircraft-profile-sources.ts'));
+  const { listBundledProfileSources } = loadTypeScriptCommonJs(path.join(ROOT, 'backend', 'aircraft', 'profiles', 'aircraft-profile-sources.ts'));
   return listBundledProfileSources(DEFINITIONS_DIR)
     .filter(({ simulator }) => simulator === 'msfs')
     .map(({ profileKey }) => profileKey)

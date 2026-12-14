@@ -10,7 +10,7 @@ const { AutomationJsonlRecorder } = require('../../flight-recording/automation-j
 const { FlightCSVWriter } = require('../../flight-recording/flight-csv-writer.js');
 const { parseCsvLine, splitCsvLines } = require('../../utils/csv.js');
 const timeSource = require('../../core/time-source.js') as typeof import('../../core/time-source');
-const { createAircraftSpecificStateProjector } = require('../../aircraft/aircraft-specific-state.js');
+const { createAircraftSpecificStateProjector } = require('../../aircraft/state/aircraft-specific-state.js');
 
 type AnyRecord = Record<string, any>;
 

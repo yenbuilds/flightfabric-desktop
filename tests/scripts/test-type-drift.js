@@ -64,7 +64,8 @@ function escapeRegExp(value) {
 
 function findFunctionStart(src, functionName, options = {}) {
   const exportPrefix = options.allowExport === false ? '' : '(?:export\\s+)?';
-  const pattern = new RegExp(`${exportPrefix}function\\s+${escapeRegExp(functionName)}\\s*\\(`);
+  // Only the declaration start is needed. TypeScript may put type parameters before the argument list.
+  const pattern = new RegExp(`${exportPrefix}function\\s+${escapeRegExp(functionName)}\\s*(?=[(<])`);
   const match = pattern.exec(src);
   assert(match, `${functionName} not found in source`);
   return match.index;
@@ -229,7 +230,7 @@ test('LandingEvent documents vs_fpm (not the bare "vs" field)', () => {
 // ---------------------------------------------------------------------------
 
 test('FlapState.source union exactly matches runtime source strings in flaps.js', () => {
-  const src = stripComments(read('backend/aircraft/flaps.js'));
+  const src = stripComments(read('backend/aircraft/state/flaps.js'));
 
   const runtimeSources = new Set();
   const re = /source:\s*['"]([^'"]+)['"]/g;
@@ -568,16 +569,6 @@ test('FlightViolationPayload.event union exactly matches event literals in fligh
 // Logbook / update / airport-search contracts
 // ---------------------------------------------------------------------------
 
-test('LogbookEntry documents all fields produced by extractEntry()', () => {
-  const src = stripComments(read('backend/landing/flight-logbook.js'));
-  const fnIdx = findFunctionStart(src, 'extractEntry');
-  const afterFn = src.slice(fnIdx);
-  const runtimeFields = extractObjectFields(afterFn, 'return {');
-  const documented = getTypedefProperties('LogbookEntry');
-  const missing = [...runtimeFields].filter(f => !documented.has(f));
-  assert(missing.length === 0, `extractEntry fields not in LogbookEntry typedef: ${missing.join(', ')}`);
-});
-
 test('LogbookEntry documents all fields produced by parseLandingsFromContent()', () => {
   const src = stripComments(read('backend/landing/flight-logbook.js'));
   const fnIdx = findFunctionStart(src, 'parseLandingsFromContent');
@@ -663,18 +654,6 @@ test('AirportSearchStats fields exactly match airport-search getStats() return o
   assert(extra.length === 0, `AirportSearchStats typedef fields not in airport-search getStats return: ${extra.join(', ')}`);
 });
 
-test('FlightTimeEstimate fields exactly match airport-search estimateFlightTime() return object (bidirectional)', () => {
-  const src = stripComments(read('backend/landing/airport-search.js'));
-  const fnIdx = findFunctionStart(src, 'estimateFlightTime');
-  const afterFn = src.slice(fnIdx);
-  const runtimeFields = extractObjectFields(afterFn, 'return {');
-  const documented = getTypedefProperties('FlightTimeEstimate');
-  const missing = [...runtimeFields].filter(f => !documented.has(f));
-  const extra   = [...documented].filter(f => !runtimeFields.has(f));
-  assert(missing.length === 0, `estimateFlightTime fields not in FlightTimeEstimate typedef: ${missing.join(', ')}`);
-  assert(extra.length === 0, `FlightTimeEstimate typedef fields not in estimateFlightTime return: ${extra.join(', ')}`);
-});
-
 // ---------------------------------------------------------------------------
 // App settings / relay / remaining broadcaster contracts
 // ---------------------------------------------------------------------------
@@ -707,7 +686,6 @@ test('AppSettings section fields exactly match buildAppSettingsMessage() nested 
     ['AppSettingsAircraft', 'aircraft: {'],
     ['AppSettingsSimulator', 'simulator: {'],
     ['AppSettingsNetwork', 'network: {'],
-    ['AppSettingsCabinAnnouncements', 'cabinAnnouncements: {'],
   ];
 
   for (const [typedefName, anchor] of sectionExpectations) {
@@ -738,7 +716,6 @@ test('Backend DEFAULT_SETTINGS covers every normalized app-settings field', () =
     simulator: 'simulator: {',
     network: 'network: {',
     recording: 'recording: {',
-    cabinAnnouncements: 'cabinAnnouncements: {',
     debrief: 'debrief: {',
   };
 
@@ -772,11 +749,6 @@ test('Settings editor mappings and modal-owned state cover every normalized app-
     ['network.updateChecks', 'updateChecks'],
     ['network.onlineMapTiles', 'onlineMapTiles'],
     ['recording.autoStart', 'recordingAutoStart'],
-    ['cabinAnnouncements.enabled', 'cabinAnnouncementsEnabled'],
-    ['cabinAnnouncements.style', 'cabinAnnouncementsStyle'],
-    ['cabinAnnouncements.startupGraceMs', 'cabinAnnouncementsStartupGraceMs', {
-      applyNeedle: 'this.cabinAnnouncementsStartupGraceMs = String(next.cabinAnnouncements.startupGraceMs)',
-    }],
     ['debrief.stabilityCriteria', 'stabilityCriteria', {
       applyNeedle: 'this.stabilityCriteria = { ...next.debrief.stabilityCriteria }',
       serializeNeedle: 'stabilityCriteria: this.stabilityCriteria',
@@ -900,19 +872,6 @@ test('DataSourcePreviewItem fields exactly match LVAR buildPreviewItems() output
   assert(extra.length === 0, `DataSourcePreviewItem typedef fields not in buildPreviewItems output: ${extra.join(', ')}`);
 });
 
-test('DataSourceDebugWatch fields exactly match LVAR debugWatch object (bidirectional)', () => {
-  const src = stripComments(read('backend/telemetry-provider/simconnect-telemetry-provider.js'));
-  const fnIdx = src.indexOf('_buildLvarSecondarySource() {');
-  assert(fnIdx !== -1, '_buildLvarSecondarySource not found in simconnect-telemetry-provider.js');
-  const afterFn = src.slice(fnIdx);
-  const runtimeFields = extractObjectFields(afterFn, 'debugWatch: {');
-  const documented = getTypedefProperties('DataSourceDebugWatch');
-  const missing = [...runtimeFields].filter(f => !documented.has(f));
-  const extra   = [...documented].filter(f => !runtimeFields.has(f));
-  assert(missing.length === 0, `debugWatch fields not in DataSourceDebugWatch typedef: ${missing.join(', ')}`);
-  assert(extra.length === 0, `DataSourceDebugWatch typedef fields not in debugWatch object: ${extra.join(', ')}`);
-});
-
 test('SecondaryDataSource documents all runtime fields from source descriptors', () => {
   const src = stripComments(read('backend/telemetry-provider/simconnect-telemetry-provider.js'));
   const lvarIdx = src.indexOf('_buildLvarSecondarySource() {');
@@ -965,33 +924,25 @@ test('TargetLocation fields exactly match sanitizeTarget() return object (bidire
   assert(extra.length === 0, `TargetLocation typedef fields not in sanitizeTarget return: ${extra.join(', ')}`);
 });
 
-test('DestinationTargetMessage documents all DESTINATION_TARGET payload fields', () => {
-  const simbridgeSrc = stripComments(read('backend/core/simbridge-core.js'));
-  const clientSrc = stripComments(read('backend/core/client-message-handler.js'));
-  const simbridgeFields = getUnionObjectFieldsForContainingText(simbridgeSrc, 'ws.send(JSON.stringify({', 'MSG.DESTINATION_TARGET') || new Set();
-  const clientFields = getUnionObjectFieldsForContainingText(clientSrc, 'ws.send(JSON.stringify({', 'MSG.DESTINATION_TARGET') || new Set();
-  const broadcastFields = getUnionObjectFieldsForContainingText(clientSrc, 'broadcast({', 'MSG.DESTINATION_TARGET') || new Set();
-  const runtimeFields = new Set([...simbridgeFields, ...clientFields, ...broadcastFields]);
-  const documented = getTypedefProperties('DestinationTargetMessage');
-  const missing = [...runtimeFields].filter(f => !documented.has(f));
-  const extra   = [...documented].filter(f => !runtimeFields.has(f));
-  assert(missing.length === 0, `DESTINATION_TARGET payload fields not in DestinationTargetMessage typedef: ${missing.join(', ')}`);
-  assert(extra.length === 0, `DestinationTargetMessage typedef fields not produced by DESTINATION_TARGET payloads: ${extra.join(', ')}`);
-});
-
-test('OriginTargetMessage documents all ORIGIN_TARGET payload fields', () => {
-  const simbridgeSrc = stripComments(read('backend/core/simbridge-core.js'));
-  const clientSrc = stripComments(read('backend/core/client-message-handler.js'));
-  const simbridgeFields = getUnionObjectFieldsForContainingText(simbridgeSrc, 'ws.send(JSON.stringify({', 'MSG.ORIGIN_TARGET') || new Set();
-  const clientFields = getUnionObjectFieldsForContainingText(clientSrc, 'ws.send(JSON.stringify({', 'MSG.ORIGIN_TARGET') || new Set();
-  const broadcastFields = getUnionObjectFieldsForContainingText(clientSrc, 'broadcast({', 'MSG.ORIGIN_TARGET') || new Set();
-  const runtimeFields = new Set([...simbridgeFields, ...clientFields, ...broadcastFields]);
-  const documented = getTypedefProperties('OriginTargetMessage');
-  const missing = [...runtimeFields].filter(f => !documented.has(f));
-  const extra   = [...documented].filter(f => !runtimeFields.has(f));
-  assert(missing.length === 0, `ORIGIN_TARGET payload fields not in OriginTargetMessage typedef: ${missing.join(', ')}`);
-  assert(extra.length === 0, `OriginTargetMessage typedef fields not produced by ORIGIN_TARGET payloads: ${extra.join(', ')}`);
-});
+for (const [messageType, typedef] of [
+  ['MSG.DESTINATION_TARGET', 'DestinationTargetMessage'],
+  ['MSG.ORIGIN_TARGET', 'OriginTargetMessage'],
+]) {
+  test(`${typedef} documents the connection snapshot, requested snapshot and target broadcasts`, () => {
+    const clientSrc = stripComments(read('backend/core/client-message-handler.js'));
+    const send = 'ws.send(JSON.stringify({';
+    const initial = getUnionObjectFieldsForContainingText(SIMBRIDGE_CORE_SRC, send, `type: ${messageType},`);
+    const replies = getUnionObjectFieldsForContainingText(clientSrc, send, 'type: targetType,');
+    const broadcasts = getUnionObjectFieldsForContainingText(clientSrc, 'broadcast({', 'type: targetType,');
+    assert(initial && replies && broadcasts, `Missing a route target producer for ${typedef}`);
+    const runtimeFields = new Set([...initial, ...replies, ...broadcasts]);
+    const documented = getTypedefProperties(typedef);
+    const missing = [...runtimeFields].filter(field => !documented.has(field));
+    const extra = [...documented].filter(field => !runtimeFields.has(field));
+    assert(missing.length === 0, `${typedef} is missing runtime fields: ${missing.join(', ')}`);
+    assert(extra.length === 0, `${typedef} documents fields absent from the payloads: ${extra.join(', ')}`);
+  });
+}
 
 test('AirportLookupResultMessage documents all requestAirportLookup payload fields', () => {
   const documented = getTypedefProperties('AirportLookupResultMessage');
@@ -1010,16 +961,6 @@ test('FuelUnitMessage fields exactly match fuel-unit relay payload (bidirectiona
   const extra   = [...documented].filter(f => !runtimeFields.has(f));
   assert(missing.length === 0, `fuelUnit relay fields not in FuelUnitMessage typedef: ${missing.join(', ')}`);
   assert(extra.length === 0, `FuelUnitMessage typedef fields not in fuelUnit relay payload: ${extra.join(', ')}`);
-});
-
-test('ShowBrandingMessage fields exactly match branding relay payload (bidirectional)', () => {
-  const src = stripComments(read('backend/core/client-message-handler.js'));
-  const runtimeFields = extractObjectFields(src, 'const brandingMsg = {', ['type']);
-  const documented = getTypedefProperties('ShowBrandingMessage');
-  const missing = [...runtimeFields].filter(f => !documented.has(f));
-  const extra   = [...documented].filter(f => !runtimeFields.has(f));
-  assert(missing.length === 0, `showBranding relay fields not in ShowBrandingMessage typedef: ${missing.join(', ')}`);
-  assert(extra.length === 0, `ShowBrandingMessage typedef fields not in showBranding relay payload: ${extra.join(', ')}`);
 });
 
 test('FuelMessage fields exactly match sendFuel broadcast object (bidirectional)', () => {

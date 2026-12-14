@@ -1,8 +1,9 @@
 import type { AnySchema } from 'ajv';
-import { guardedDisplayEntrySchema } from '../guarded-display-entry-contract.js';
-import { stagedControlSchema } from '../staged-control-contract.js';
+import { guardedDisplayEntrySchema } from '../recipes/guarded-display-entry-contract.js';
+import { stagedControlSchema } from '../recipes/staged-control-contract.js';
 import { MOBIFLIGHT_MAX_CALCULATOR_CODE_LENGTH } from '../../utils/mobiflight-protocol.js';
 import { adapterIdSchema, logicalIdSchema, strictObject } from './definition-yaml.js';
+import { XPLANE_INDEX_SCHEMA, XPLANE_NAME_SCHEMA } from './field-definition-schema.js';
 
 // Structural validation for the existing execution contract. Cross-field and
 // aircraft-specific rules remain in defineAircraftIntegration; this schema
@@ -138,6 +139,15 @@ const inputEventBase = { id: routeId, transport: { const: 'input-event' }, preco
 const freshReadback = { oneOf: readback.oneOf.map(shape => ({
   ...shape, required: [...shape.required, 'freshness'],
 })) };
+const xplaneCommand = { id: routeId, transport: { const: 'xplane-command' }, command: XPLANE_NAME_SCHEMA, mode: { const: 'single' },
+  holdMs: { type: 'integer', minimum: 50, maximum: 1000 } };
+const xplaneCommandRequired = ['id', 'transport', 'command'];
+// One fixed switch setting, confirmed before the route's own write or presses.
+const xplanePrepare = { oneOf: [
+  strictObject({ command: XPLANE_NAME_SCHEMA, readback: reference('fixedReadback') }),
+  strictObject({ dataref: XPLANE_NAME_SCHEMA, index: XPLANE_INDEX_SCHEMA, value: boundedNumber, readback: reference('fixedReadback') },
+    ['dataref', 'value', 'readback']),
+] };
 
 const routeSchemas = [
   ...observedRoutes(single, ['id', 'transport', 'code']),
@@ -174,6 +184,17 @@ const routeSchemas = [
   strictObject({ ...inputEventBase, events: arrayOf(strictObject({ inputEvent, value: number }), 2, 4),
     readbacks: arrayOf(freshReadback, 2, 4) }, ['id', 'transport', 'events', 'readbacks']),
   strictObject({ id: routeId, transport: { const: 'simbridge-mcdu' }, target: { enum: ['baro', 'radio'] }, displayEntry: guardedDisplayEntrySchema }),
+  ...observedRoutes(xplaneCommand, xplaneCommandRequired),
+  acknowledgedRoute(xplaneCommand, xplaneCommandRequired),
+  strictObject({
+    id: routeId, transport: { const: 'xplane-command' }, mode: { const: 'step-to-target' },
+    increaseCommand: XPLANE_NAME_SCHEMA, decreaseCommand: XPLANE_NAME_SCHEMA,
+    maxSteps: { type: 'integer', minimum: 1, maximum: 500 }, maxBatchSteps: { type: 'integer', minimum: 1, maximum: 100 },
+    circular: { const: true }, prepare: xplanePrepare, readback: targetReadback,
+  }, ['id', 'transport', 'mode', 'increaseCommand', 'decreaseCommand', 'maxSteps', 'readback']),
+  ...[{ value: boundedNumber }, { inputValue, prepare: xplanePrepare }].flatMap(payload => observedRoutes(
+    { id: routeId, transport: { const: 'xplane-dataref' }, dataref: XPLANE_NAME_SCHEMA, index: XPLANE_INDEX_SCHEMA, ...payload },
+    ['id', 'transport', 'dataref', ...Object.keys(payload).filter(key => key !== 'prepare')])),
 ];
 export const actionDefinitionSchema: AnySchema = {
   $id: actionSchemaId,

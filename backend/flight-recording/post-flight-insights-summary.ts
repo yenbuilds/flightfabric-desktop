@@ -35,16 +35,11 @@ type InsightInputRow = {
   gs_kts?: unknown;
   bank_deg?: unknown;
   g_force?: unknown;
-  g_force_lateral?: unknown;
-  g_force_longitudinal?: unknown;
   fuel_total_gal?: unknown;
   fuel_total_weight_lbs?: unknown;
   fuel_weight_per_gal?: unknown;
   ap_master?: unknown;
   ap_reliable?: unknown;
-  in_cloud?: unknown;
-  precip_rate_mm?: unknown;
-  precip_state?: unknown;
   wind_speed_kts?: unknown;
   gear_down_locked?: unknown;
   flaps_notch?: unknown;
@@ -62,13 +57,8 @@ type InsightSample = {
   gsKts: number | null;
   bankDeg: number | null;
   gForce: number | null;
-  gForceLateral: number | null;
-  gForceLongitudinal: number | null;
   apMaster: boolean | null;
   apReliable: boolean | null;
-  inCloud: boolean | null;
-  precipRateMm: number | null;
-  precipState: number | null;
   windSpeedKts: number | null;
   gearDownLocked: boolean | null;
   flapsNotch: string | null;
@@ -102,8 +92,6 @@ type PostFlightInsights = {
     coverage_percent: number;
   } | null;
   weather: {
-    in_cloud_time_ms: number | null;
-    precipitation_time_ms: number | null;
     max_wind_kts: number | null;
     coverage_percent: number;
   } | null;
@@ -117,7 +105,6 @@ type PostFlightInsights = {
     peak_g: number | null;
     minimum_g: number | null;
     max_bank_deg: number | null;
-    rough_air_time_ms: number | null;
   } | null;
   approach: {
     duration_ms: number;
@@ -133,13 +120,9 @@ const MAX_PLAUSIBLE_GROUND_SPEED_KTS = 750;
 const MAX_PLAUSIBLE_WIND_KTS = 250;
 const MIN_PLAUSIBLE_G = -2;
 const MAX_PLAUSIBLE_G = 5;
-const MAX_PLAUSIBLE_AXIS_G = 3;
 const MAX_PLAUSIBLE_BANK_DEG = 90;
 const MIN_SUMMARY_COVERAGE = 0.9;
 const MIN_ROUTE_DISTANCE_NM = 0.1;
-const ROUGH_VERTICAL_G_DEVIATION = 0.15;
-const ROUGH_LATERAL_G = 0.1;
-const ROUGH_LONGITUDINAL_G = 0.12;
 // Historical CSVs do not persist the configured touchdown cooldown, so keep a
 // fixed, conservative landing-sequence boundary instead of letting a current
 // setting reinterpret old flights. Six seconds matches the detector default:
@@ -196,13 +179,8 @@ function normalizeSample(row: InsightInputRow): InsightSample | null {
     gsKts: toFiniteNumber(row.gs_kts),
     bankDeg: toFiniteNumber(row.bank_deg),
     gForce: toFiniteNumber(row.g_force),
-    gForceLateral: toFiniteNumber(row.g_force_lateral),
-    gForceLongitudinal: toFiniteNumber(row.g_force_longitudinal),
     apMaster: toBoolean(row.ap_master),
     apReliable: toBoolean(row.ap_reliable),
-    inCloud: toBoolean(row.in_cloud),
-    precipRateMm: toFiniteNumber(row.precip_rate_mm),
-    precipState: toFiniteNumber(row.precip_state),
     windSpeedKts: toFiniteNumber(row.wind_speed_kts),
     gearDownLocked: toBoolean(row.gear_down_locked),
     flapsNotch: toFlapNotch(row.flaps_notch),
@@ -241,26 +219,6 @@ function isTaxi(sample: InsightSample): boolean {
   if (isAirborne(sample)) return false;
   if (sample.phase && ['TAXI', 'TAXI-IN', 'TAXI_OUT', 'TAXI-OUT'].includes(sample.phase)) return true;
   return sample.onGround === true && sample.gsKts !== null && sample.gsKts >= 1 && sample.gsKts <= 50;
-}
-
-function isRoughAir(sample: InsightSample): boolean {
-  const verticalRough = sample.gForce !== null
-    && sample.gForce >= MIN_PLAUSIBLE_G
-    && sample.gForce <= MAX_PLAUSIBLE_G
-    && Math.abs(sample.gForce - 1) >= ROUGH_VERTICAL_G_DEVIATION;
-  const lateralRough = sample.gForceLateral !== null
-    && Math.abs(sample.gForceLateral) <= MAX_PLAUSIBLE_AXIS_G
-    && Math.abs(sample.gForceLateral) >= ROUGH_LATERAL_G;
-  const longitudinalRough = sample.gForceLongitudinal !== null
-    && Math.abs(sample.gForceLongitudinal) <= MAX_PLAUSIBLE_AXIS_G
-    && Math.abs(sample.gForceLongitudinal) >= ROUGH_LONGITUDINAL_G;
-  return verticalRough || lateralRough || longitudinalRough;
-}
-
-function hasPlausibleRoughAirTelemetry(sample: InsightSample): boolean {
-  return (sample.gForce !== null && sample.gForce >= MIN_PLAUSIBLE_G && sample.gForce <= MAX_PLAUSIBLE_G)
-    || (sample.gForceLateral !== null && Math.abs(sample.gForceLateral) <= MAX_PLAUSIBLE_AXIS_G)
-    || (sample.gForceLongitudinal !== null && Math.abs(sample.gForceLongitudinal) <= MAX_PLAUSIBLE_AXIS_G);
 }
 
 function findFinalTouchdownIndex(
@@ -487,12 +445,6 @@ function computePostFlightInsights(
   let handFlownTimeMs = 0;
   let handFlownBelow1000FtMs = 0;
   let automationAvailableTimeMs = 0;
-  let inCloudTimeMs = 0;
-  let inCloudAvailableTimeMs = 0;
-  let precipitationTimeMs = 0;
-  let precipitationAvailableTimeMs = 0;
-  let roughAirTimeMs = 0;
-  let roughAirAvailable = false;
   let windAvailableTimeMs = 0;
   let maxWindKts: number | null = null;
   let peakG: number | null = null;
@@ -551,22 +503,8 @@ function computePostFlightInsights(
       }
     }
 
-    if (previous.inCloud !== null) {
-      inCloudAvailableTimeMs += intervalMs;
-      if (previous.inCloud) inCloudTimeMs += intervalMs;
-    }
-    if (previous.precipRateMm !== null || previous.precipState !== null) {
-      precipitationAvailableTimeMs += intervalMs;
-      if ((previous.precipRateMm ?? 0) > 0.01 || (previous.precipState ?? 0) > 0) {
-        precipitationTimeMs += intervalMs;
-      }
-    }
     if (previous.windSpeedKts !== null && previous.windSpeedKts >= 0 && previous.windSpeedKts <= MAX_PLAUSIBLE_WIND_KTS) {
       windAvailableTimeMs += intervalMs;
-    }
-    if (hasPlausibleRoughAirTelemetry(previous)) {
-      roughAirAvailable = true;
-      if (isRoughAir(previous)) roughAirTimeMs += intervalMs;
     }
   }
 
@@ -591,30 +529,18 @@ function computePostFlightInsights(
         coverage_percent: round(automationCoverage * 100),
       }
     : null;
-  const inCloudCoverage = airborneTimeMs > 0 ? inCloudAvailableTimeMs / airborneTimeMs : 0;
-  const precipitationCoverage = airborneTimeMs > 0 ? precipitationAvailableTimeMs / airborneTimeMs : 0;
   const windCoverage = airborneTimeMs > 0 ? windAvailableTimeMs / airborneTimeMs : 0;
-  const weatherCoverageValues: number[] = [];
-  const inCloudSummary = inCloudCoverage >= MIN_SUMMARY_COVERAGE ? inCloudTimeMs : null;
-  const precipitationSummary = precipitationCoverage >= MIN_SUMMARY_COVERAGE ? precipitationTimeMs : null;
-  const maxWindSummary = maxWindKts !== null && windCoverage >= MIN_SUMMARY_COVERAGE ? round(maxWindKts) : null;
-  if (inCloudSummary !== null) weatherCoverageValues.push(inCloudCoverage);
-  if (precipitationSummary !== null) weatherCoverageValues.push(precipitationCoverage);
-  if (maxWindSummary !== null) weatherCoverageValues.push(windCoverage);
-  const weather = weatherCoverageValues.length > 0
+  const weather = maxWindKts !== null && windCoverage >= MIN_SUMMARY_COVERAGE
     ? {
-        in_cloud_time_ms: inCloudSummary,
-        precipitation_time_ms: precipitationSummary,
-        max_wind_kts: maxWindSummary,
-        coverage_percent: round(Math.min(...weatherCoverageValues) * 100),
+        max_wind_kts: round(maxWindKts),
+        coverage_percent: round(windCoverage * 100),
       }
     : null;
-  const comfort = peakG !== null || maxBankDeg !== null || roughAirAvailable
+  const comfort = peakG !== null || maxBankDeg !== null
     ? {
         peak_g: peakG !== null ? round(peakG, 2) : null,
         minimum_g: minimumG !== null ? round(minimumG, 2) : null,
         max_bank_deg: maxBankDeg !== null ? round(maxBankDeg, 1) : null,
-        rough_air_time_ms: roughAirAvailable ? roughAirTimeMs : null,
       }
     : null;
 

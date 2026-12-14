@@ -140,7 +140,7 @@ onBeforeUnmount(() => { clearInterval(timer); controller.dispose(); unsubscribe.
               <h3 class="font-semibold text-fg">Connection setup</h3>
               <p>{{ state.setup || 'Waiting for aircraft connection details.' }}</p>
               <h3 class="font-semibold text-fg">Keyboard</h3>
-              <p v-if="touchOnly">Close help to use on-screen keys. Taps queue in order. Keyboard on requires a physical keyboard. The phone's own keyboard is not used here.</p>
+              <p v-if="touchOnly">Close help to use the keys on screen. Taps queue in order. Keyboard on requires a physical keyboard. The phone's own keyboard is not used here.</p>
               <p v-else>Keyboard on accepts letters, numbers, punctuation and arrows from a physical keyboard. Backspace clears one character; Escape closes the panel. Keys queue in order.</p>
               <p>Check entries on the aircraft display.</p>
             </div>

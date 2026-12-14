@@ -1,0 +1,66 @@
+{
+  "after": "systems.grossWeightLbs",
+  "integrations": [
+    "asobo-787",
+    "fbw-a380x",
+    "ifly-737-max-8",
+    "inibuilds-a310",
+    "inibuilds-a330",
+    "inibuilds-tristar",
+    "microsoft-737-max-8",
+    "microsoft-atr-72-600",
+    "microsoft-inibuilds-a32x",
+    "tfdi-md-11",
+    "workingtitle-747-8"
+  ],
+  "fields": {
+    "systems.cabinAltitudeFt": {
+      "id": "systems.cabinAltitudeFt",
+      "sources": [
+        {
+          "route": {
+            "type": "simvar",
+            "name": "PRESSURIZATION CABIN ALTITUDE",
+            "unit": "Feet"
+          },
+          "decode": {
+            "type": "number",
+            "precision": 0
+          }
+        }
+      ]
+    },
+    "systems.cabinVerticalSpeedFpm": {
+      "id": "systems.cabinVerticalSpeedFpm",
+      "sources": [
+        {
+          "route": {
+            "type": "simvar",
+            "name": "PRESSURIZATION CABIN ALTITUDE RATE",
+            "unit": "Feet per minute"
+          },
+          "decode": {
+            "type": "number",
+            "precision": 0
+          }
+        }
+      ]
+    },
+    "systems.cabinDeltaPressurePsi": {
+      "id": "systems.cabinDeltaPressurePsi",
+      "sources": [
+        {
+          "route": {
+            "type": "simvar",
+            "name": "PRESSURIZATION PRESSURE DIFFERENTIAL",
+            "unit": "PSI"
+          },
+          "decode": {
+            "type": "number",
+            "precision": 2
+          }
+        }
+      ]
+    }
+  }
+}

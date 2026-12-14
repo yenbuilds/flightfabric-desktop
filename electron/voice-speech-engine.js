@@ -186,7 +186,7 @@ function createVoiceSpeechEngine({
         clearActive(sessionId);
         worker?.postMessage({ type: 'cancel', sessionId });
         emit({ type: 'error', sessionId, code: 'CAPTURE_TIMEOUT', fatal: false,
-          message: 'Voice recording timed out. Please try again.' });
+          message: 'Voice recording timed out. Try again.' });
       }, SESSION_TIMEOUT_MS + 1000),
       finalizationTimer: null,
     };

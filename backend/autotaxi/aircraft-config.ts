@@ -382,7 +382,7 @@ export function resolveTaxiAircraftConfig(aircraftCfgPath: string, options: Taxi
       const props = /(?:^|#)\s*properties\s*:\s*([^#]+)/i.exec(raw)?.[1] ?? raw;
       const tokens = props.split(',');
       const values = tokens.map(value => value.trim() ? Number(value.trim()) : NaN);
-      if (!Number.isInteger(values[0]) || values[0] < 0) fail('Aircraft contact-point type is invalid.');
+      if (!Number.isInteger(values[0]) || values[0] < 0) fail('Aircraft contact point type is invalid.');
       if (values[0] !== 1) continue;
       if (values.length < 8 || !values.slice(0, 8).every(Number.isFinite)) fail('Aircraft wheel geometry contains invalid numbers.');
       wheels.push({ longitudinal: values[1], lateral: values[2], brake: values[5], steering: values[7] });
@@ -390,7 +390,7 @@ export function resolveTaxiAircraftConfig(aircraftCfgPath: string, options: Taxi
     }
     const steerable = wheels.filter(wheel => wheel.steering !== 0);
     if (steerable.length !== 1 || steerable[0].steering <= 0 || steerable[0].steering >= 90) {
-      fail('Autotaxi needs one steerable nose wheel; tailwheels and free-castering wheels are not supported.');
+      fail('Pushback needs one steerable nose wheel; tailwheels and free castering wheels are not supported.');
     }
     const nose = steerable[0];
     const mains = wheels.filter(wheel => wheel !== nose && wheel.steering === 0 && [1, 2, 3].includes(wheel.brake));
@@ -403,7 +403,7 @@ export function resolveTaxiAircraftConfig(aircraftCfgPath: string, options: Taxi
     left.sort((a, b) => a.longitudinal - b.longitudinal || Math.abs(a.lateral) - Math.abs(b.lateral));
     right.sort((a, b) => a.longitudinal - b.longitudinal || Math.abs(a.lateral) - Math.abs(b.lateral));
     if (left.length !== right.length || left.some((wheel, index) => Math.abs(wheel.longitudinal - right[index].longitudinal) >= 0.5
-      || Math.abs(wheel.lateral + right[index].lateral) >= 0.5)) fail('Aircraft main-wheel geometry is not a symmetric pair.');
+      || Math.abs(wheel.lateral + right[index].lateral) >= 0.5)) fail('Aircraft main wheel geometry is not a symmetric pair.');
     const average = (list: typeof wheels, field: 'longitudinal' | 'lateral') => list.reduce((sum, wheel) => sum + wheel[field], 0) / list.length;
     const wheelbaseM = (nose.longitudinal - average(mains, 'longitudinal')) * 0.3048;
     const wheelTrackM = (Math.max(...right.map(wheel => wheel.lateral)) - Math.min(...left.map(wheel => wheel.lateral))) * 0.3048;
@@ -411,10 +411,10 @@ export function resolveTaxiAircraftConfig(aircraftCfgPath: string, options: Taxi
     const fullSteeringSpeed = geometry.get('contact_points/max_speed_full_steering');
     const fullSteeringSpeedKts = fullSteeringSpeed === undefined ? undefined : Number(fullSteeringSpeed) * 0.3048 / (1852 / 3600);
     if (fullSteeringSpeedKts !== undefined && (!Number.isFinite(fullSteeringSpeedKts) || fullSteeringSpeedKts <= 0 || fullSteeringSpeedKts > 200)) {
-      fail('Aircraft full-steering speed is outside the supported ground-control range.');
+      fail('Aircraft full steering speed is outside the supported taxi control range.');
     }
     if (![wheelbaseM, wheelTrackM, lengthM].every(Number.isFinite) || wheelbaseM < 1 || wheelbaseM > 60
-      || wheelTrackM < 0.5 || wheelTrackM > 40 || lengthM < wheelbaseM || lengthM > 100) fail('Aircraft dimensions are missing or outside the supported ground-control range.');
+      || wheelTrackM < 0.5 || wheelTrackM > 40 || lengthM < wheelbaseM || lengthM > 100) fail('Aircraft dimensions are missing or outside the supported taxi control range.');
     const sourceFiles = [...files.keys()].sort();
     const digest = crypto.createHash('sha256');
     for (const file of sourceFiles) digest.update(normalized(file)).update('\0').update(files.get(file)!).update('\0');

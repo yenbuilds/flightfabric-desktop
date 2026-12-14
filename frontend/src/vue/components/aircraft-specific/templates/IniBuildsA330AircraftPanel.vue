@@ -270,8 +270,8 @@ function actionDisabledReason(control, actionId) {
   if (groupPending(control.groupId)) return 'Command in progress.';
   const globalReason = globalControlReason();
   if (globalReason) return globalReason;
-  if (!actionReadbackAvailable(control)) return 'Live aircraft readback unavailable.';
-  if (!actionSupported(actionId)) return 'Compatible SimConnect control unavailable.';
+  if (!actionReadbackAvailable(control)) return 'Waiting for aircraft data.';
+  if (!actionSupported(actionId)) return 'Not supported for this aircraft.';
   return 'Control temporarily unavailable.';
 }
 
@@ -284,12 +284,12 @@ function controlStatus(control) {
   if (groupPending(control.groupId)) return 'Command in progress.';
   const globalReason = globalControlReason();
   if (globalReason) return globalReason;
-  if (!actionReadbackAvailable(control)) return 'Live aircraft readback unavailable.';
+  if (!actionReadbackAvailable(control)) return 'Waiting for aircraft data.';
   const actionIds = control.offActionId
     ? [control.offActionId, control.onActionId]
     : [control.decreaseActionId, control.increaseActionId];
   if (actionIds.some((actionId) => !actionSupported(actionId))) {
-    return 'Compatible SimConnect control unavailable.';
+    return 'Not supported for this aircraft.';
   }
   return 'Ready.';
 }
@@ -317,8 +317,8 @@ function numericDisabledReason(control) {
   if (groupPending(control.groupId)) return 'Command in progress.';
   const globalReason = globalControlReason();
   if (globalReason) return globalReason;
-  if (numberValue(control.fieldId) === null) return 'Live target readback unavailable.';
-  if (!actionSupported(control.actionId)) return 'Compatible SimConnect target control unavailable.';
+  if (numberValue(control.fieldId) === null) return 'Waiting for aircraft data.';
+  if (!actionSupported(control.actionId)) return 'Not supported for this aircraft.';
   return 'Target control temporarily unavailable.';
 }
 
@@ -407,7 +407,7 @@ function pairedGearClass(leftId, rightId) {
 const pageStatus = computed(() => {
   const globalReason = globalControlReason();
   if (globalReason) return globalReason;
-  return 'Readback only.';
+  return '';
 });
 </script>
 
@@ -421,19 +421,17 @@ const pageStatus = computed(() => {
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <h3 class="text-base font-semibold text-gray-100">iniBuilds Airbus A330 Family</h3>
-        <p class="mt-0.5 text-xs leading-relaxed text-gray-500">
-          MSFS 2024 A330-200, A330-300 and A330-300P2F readback.
-        </p>
+        <p class="mt-0.5 text-xs leading-relaxed text-gray-500">A330-200, A330-300 and A330-300P2F for MSFS 2024.</p>
       </div>
       <div class="flex flex-wrap justify-end gap-1.5">
         <span class="rounded border border-surface-300 px-2 py-1 text-[9px] uppercase tracking-widest text-gray-400">{{ sourceStatus }}</span>
-        <span class="rounded border border-surface-300 px-2 py-1 text-[9px] uppercase tracking-widest text-gray-400">Readback only</span>
+        <span class="rounded border border-surface-300 px-2 py-1 text-[9px] uppercase tracking-widest text-gray-400">Read only</span>
         <span class="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[9px] uppercase tracking-widest text-amber-300">Experimental</span>
       </div>
     </header>
 
     <p class="rounded-md border border-surface-200 bg-surface-50 px-3 py-2 text-[10px] leading-relaxed text-gray-400" aria-live="polite">
-      {{ pageStatus }} A330 control writes are unavailable until iniBuilds publishes a verified external control contract and it is confirmed in-simulator.
+      {{ pageStatus }} Controls aren’t available for the A330 yet.
     </p>
 
     <section data-a330-section="fcu-targets">
@@ -674,7 +672,7 @@ const pageStatus = computed(() => {
     </section>
 
     <section data-a330-section="systems">
-      <div class="dashboard-section-kicker">Engines, Fuel &amp; Pressurization</div>
+      <div class="dashboard-section-kicker">Engines &amp; Fuel</div>
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div class="rounded-lg border border-surface-200 bg-surface-50 p-3">
           <div class="flex items-center justify-between text-[9px] uppercase tracking-widest text-gray-500"><span>ENG 1 N1</span><span>{{ booleanText('systems.engine1Running') }}</span></div>
@@ -693,11 +691,8 @@ const pageStatus = computed(() => {
           <div class="mt-1 font-mono text-lg font-semibold text-gray-100">{{ tonnesText('systems.grossWeightLbs') }} <span class="text-xs text-gray-500">t</span></div>
         </div>
       </div>
-      <div class="mt-2 grid grid-cols-2 gap-2 text-[10px] text-gray-300 sm:grid-cols-5">
+      <div class="mt-2 grid grid-cols-2 gap-2 text-[10px] text-gray-300">
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">FUEL WT <span class="float-right font-semibold">{{ tonnesText('systems.fuelTotalWeightLbs') }} t</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB ALT <span class="float-right font-semibold">{{ integerText('systems.cabinAltitudeFt') }} ft</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB V/S <span class="float-right font-semibold">{{ integerText('systems.cabinVerticalSpeedFpm') }} fpm</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">DELTA P <span class="float-right font-semibold">{{ decimalText('systems.cabinDeltaPressurePsi', 2) }} psi</span></div>
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">OAT / MACH <span class="float-right font-semibold">{{ decimalText('systems.outsideAirTemperatureC') }}&deg; / {{ decimalText('systems.mach', 3) }}</span></div>
       </div>
     </section>

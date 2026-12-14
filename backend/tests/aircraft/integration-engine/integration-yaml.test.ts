@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { AIRCRAFT_DEFINITION_MAX_BYTES, loadAircraftIntegrationDefinition } from '../../../aircraft/integration-engine/integration-yaml.js';
-import { clearBundledProfileSourceCache, listBundledProfileSources, readBundledProfile } from '../../../aircraft/aircraft-profile-sources.js';
+import { clearBundledProfileSourceCache, listBundledProfileSources, readBundledProfile } from '../../../aircraft/profiles/aircraft-profile-sources.js';
 import { loadYamlDocument, readBundledDefinitionBytes } from '../../../aircraft/integration-engine/definition-yaml.js';
 
 const { defaultAircraftIntegrationRegistry, createAircraftIntegrationRegistry } = require('../../../aircraft/integration-engine/index');
@@ -38,7 +38,12 @@ function rejects(contents: string, reason: RegExp) {
 test('all migrated integrations retain the independent pre-conversion catalogue fingerprints', () => {
   const baseline = JSON.parse(readFileSync(join(process.cwd(), 'tests/fixtures/aircraft-yaml-catalogue-baseline.json'), 'utf8'));
   const { projectPreExecutionCatalogue } = require(join(process.cwd(), 'tests/helpers/pre-execution-catalogue-projection.js'));
-  const definitions = defaultAircraftIntegrationRegistry.list();
+  // Integrations written directly in YAML after the conversion have no
+  // pre-conversion catalogue to match.
+  const addedAfterConversion = ['toliss-a320-family', 'zibo-737-800', 'laminar-737-800', 'laminar-a330-300'];
+  const definitions = defaultAircraftIntegrationRegistry.list()
+    .filter(definition => !addedAfterConversion.includes(definition.id));
+  for (const id of addedAfterConversion) assert.equal(baseline.integrations[id], undefined, id);
   assert.equal(definitions.length, 18);
   for (const definition of definitions) {
     const expected = baseline.integrations[definition.id];
@@ -396,7 +401,7 @@ test('a definition changing size during open is rejected before allocation and i
 });
 
 test('numeric decoder precision stays within the production decoder support', () => {
-  const { decodeAircraftSpecificValue } = require('../../../aircraft/aircraft-specific-state');
+  const { decodeAircraftSpecificValue } = require('../../../aircraft/state/aircraft-specific-state');
   const document = pmdg();
   document.integration.fields['mcp.speed'].sources[0].decode = { type: 'number', precision: 6 };
   withFile(JSON.stringify(document), filePath => {

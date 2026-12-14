@@ -45,15 +45,23 @@ function formatConfidenceBadge(confidence) {
   return createBadge(humanizeAutomationToken(value));
 }
 
-function formatSimulatorDateTime(value) {
+const MONTH_ABBREVIATIONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// A simulator clock as written (no time-zone conversion). Without a year it
+// reads "13 Dec 19:24": X-Plane has no year, so its recorded year is a guess.
+export function formatSimulatorDateTime(value, { hasYear = true } = {}) {
   const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(value || '').trim());
-  return match ? `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}` : '';
+  if (!match) return '';
+  if (hasYear) return `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}`;
+  const month = MONTH_ABBREVIATIONS[Number(match[2]) - 1];
+  return month ? `${Number(match[3])} ${month} ${match[4]}:${match[5]}` : '';
 }
 
 export function buildTimelineEventRowState(event, index, startMs, {
   typeLabels = {},
   markerLabels = {},
   formatTimeOffset = (ms) => String(ms),
+  simDateHasYear = true,
 } = {}) {
   const type = resolveEventType(event);
   const timeOffsetText = formatTimeOffset(event.timestampMs - startMs);
@@ -181,9 +189,11 @@ export function buildTimelineEventRowState(event, index, startMs, {
     const presentation = buildLandingPresentation(event);
     const verdict = presentation.verdict;
 
+    // The badges state every grade and verdict. The line under them lists only
+    // the measurements, so nothing is said twice.
     const parts = [];
     if (event.ias_kts != null) parts.push(`${Math.round(event.ias_kts)} kts`);
-    if (event.vs_fpm != null) parts.push(`TD rate ${Math.round(event.vs_fpm)} fpm`);
+    if (event.vs_fpm != null) parts.push(`${Math.round(event.vs_fpm)} fpm`);
 
     if (presentation.touchdownGrade !== '--') {
       const touchdownTone = presentation.touchdownSeverity >= 3 ? 'negative'
@@ -192,7 +202,6 @@ export function buildTimelineEventRowState(event, index, startMs, {
     }
 
     if (presentation.approachText) {
-      parts.push(`Approach ${presentation.approachText}`);
       badges.push(createBadge(
         `APP ${presentation.approachText}`,
         verdict.stability.verdict === 'unstable'
@@ -206,7 +215,6 @@ export function buildTimelineEventRowState(event, index, startMs, {
     else if (presentation.approachScoreText) parts.push(presentation.approachScoreText);
 
     if (presentation.bounceKnown) {
-      parts.push(`Bounce ${presentation.bounceText}`);
       badges.push(createBadge(
         `BNC ${presentation.bounceText}`,
         presentation.bounceCount > 0 && verdict.bounce.severity >= 3 ? 'negative'
@@ -217,11 +225,7 @@ export function buildTimelineEventRowState(event, index, startMs, {
     if (event.touchdownDistance) {
       const tdz = event.touchdownDistance;
       const tdzDistanceFt = Number(tdz.distanceFt);
-      if (Number.isFinite(tdzDistanceFt)) {
-        parts.push(`${Math.round(tdzDistanceFt)}ft TDZ${tdz.grade ? ` (${tdz.grade})` : ''}`);
-      } else if (tdz.grade) {
-        parts.push(`TDZ ${tdz.grade}`);
-      }
+      if (Number.isFinite(tdzDistanceFt)) parts.push(`${Math.round(tdzDistanceFt)}ft TDZ`);
 
       if (tdz.grade) {
         const tdzSeverity = gradeSeverity(tdz.grade);
@@ -243,13 +247,11 @@ export function buildTimelineEventRowState(event, index, startMs, {
     }
 
     if (verdict.flags.runwayExcursion) {
-      parts.push('Runway excursion');
       badges.push(createBadge('RUNWAY EXCURSION', 'negative'));
     }
 
     if (event.rolloutAnalysis) {
       const rolloutAssessment = String(event.rolloutAnalysis.assessment || 'normal').toUpperCase();
-      parts.push(`Rollout ${rolloutAssessment}`);
       badges.push(createBadge(
         `ROLLOUT ${rolloutAssessment}`,
         rolloutAssessment === 'CRITICAL' || rolloutAssessment === 'WARNING'
@@ -260,7 +262,7 @@ export function buildTimelineEventRowState(event, index, startMs, {
       ));
     }
 
-    subtitle = parts.join(' - ');
+    subtitle = parts.join(' · ');
   } else {
     title = typeLabels[event.type] || event.type;
   }
@@ -273,8 +275,8 @@ export function buildTimelineEventRowState(event, index, startMs, {
     title: String(title || '--'),
     subtitle: String(subtitle || ''),
     timeOffsetText,
-    localDateTimeText: formatSimulatorDateTime(event.simDateTimeLocal ?? event.sim_datetime_local),
-    utcDateTimeText: formatSimulatorDateTime(event.simDateTimeUtc ?? event.sim_datetime_utc),
+    localDateTimeText: formatSimulatorDateTime(event.simDateTimeLocal ?? event.sim_datetime_local, { hasYear: simDateHasYear }),
+    utcDateTimeText: formatSimulatorDateTime(event.simDateTimeUtc ?? event.sim_datetime_utc, { hasYear: simDateHasYear }),
     showEndpointDateTime: false,
     badges,
     countText: count > 1 ? `x${count}` : '',

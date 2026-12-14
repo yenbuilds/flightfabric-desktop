@@ -62,8 +62,17 @@ test('declared catalogue order and compatibility exports preserve the pre-cleanu
   const fixture = JSON.parse(require('node:fs').readFileSync(require('node:path').join(
     process.cwd(), 'tests/fixtures/aircraft-catalogue-exports-baseline.json'), 'utf8'));
   const exported = require('../../../aircraft/integration-engine/index');
-  assert.deepEqual(defaultAircraftIntegrationRegistry.list().map(definition => definition.id), fixture.integrationOrder);
-  assert.deepEqual(Object.keys(exported), fixture.exportOrder);
+  const integrationOrder = defaultAircraftIntegrationRegistry.list().map(definition => definition.id);
+  assert.deepEqual(integrationOrder.slice(0, fixture.integrationOrder.length), fixture.integrationOrder);
+  for (const id of integrationOrder.slice(fixture.integrationOrder.length)) {
+    assert.deepEqual(defaultAircraftIntegrationRegistry.getById(id).catalogue.legacyExports, {},
+      `${id}: integrations added after the cleanup append in order without compatibility exports`);
+  }
+  // Engine exports added after the capture: the command set built from
+  // shared-commands.yaml and each integration's bindings (12 December 2026).
+  const addedAfterCapture = ['defaultAircraftCommandSet'];
+  assert.deepEqual(Object.keys(exported).filter(name => !addedAfterCapture.includes(name)), fixture.exportOrder);
+  for (const name of addedAfterCapture) assert.ok(Object.hasOwn(exported, name), name);
   for (const [id, catalogue] of Object.entries(fixture.catalogues) as [string, any][]) {
     const definition = defaultAircraftIntegrationRegistry.getById(id);
     assert.deepEqual(definition.catalogue, catalogue, id);
@@ -177,7 +186,7 @@ test('Microsoft / iniBuilds A320neo V2 and A321LR share an exact-profile adapter
     INIBUILDS_A320NEO_V2_PROFILE_KEY,
     INIBUILDS_A321LR_PROFILE_KEY,
   ]);
-  assert.equal(Object.keys(a320Integration.fields).length, 55);
+  assert.equal(Object.keys(a320Integration.fields).length, 52);
   assert.equal(Object.keys(a320Integration.actions).length, 42);
   assert.deepEqual(a320Integration.fields['fcu.altitudeFt'].sources[0], {
     route: { type: 'simvar', name: 'AUTOPILOT ALTITUDE LOCK VAR', unit: 'Feet' },
@@ -301,7 +310,7 @@ test('Microsoft / iniBuilds A310-300 adapter is exact-profile trusted and monito
   assert.equal(integration.aircraft.family, 'Airbus A310-300');
   assert.equal(integration.presentation.templateId, 'inibuilds-a310');
   assert.deepEqual(integration.trustedProfileKeys, [INIBUILDS_A310_PROFILE_KEY]);
-  assert.equal(Object.keys(integration.fields).length, 42);
+  assert.equal(Object.keys(integration.fields).length, 39);
   assert.equal(Object.keys(integration.actions).length, 0);
   assert.deepEqual(integration.fields['fcp.altitudeFt'].sources[0], {
     route: { type: 'simvar', name: 'AUTOPILOT ALTITUDE LOCK VAR', unit: 'Feet' },
@@ -332,7 +341,7 @@ test('Microsoft 737 MAX 8 adapter is exact-profile trusted with compact controls
   assert.equal(integration.id, MICROSOFT_737_MAX_8_INTEGRATION.id);
   assert.equal(integration.presentation.templateId, 'microsoft-737-max-8');
   assert.deepEqual(integration.trustedProfileKeys, [MICROSOFT_737_MAX_8_PROFILE_KEY]);
-  assert.equal(Object.keys(integration.fields).length, 46);
+  assert.equal(Object.keys(integration.fields).length, 43);
   assert.equal(Object.keys(integration.actions).length, 46);
   assert.deepEqual(integration.fields['mcp.altitudeFt'].sources[0], {
     route: { type: 'lvar', name: 'A:AUTOPILOT ALTITUDE LOCK VAR:3', unit: 'Feet' },
@@ -467,7 +476,7 @@ test('Microsoft / Asobo Boeing 747-8 adapter is exact-profile trusted, four-engi
   assert.equal(integration.aircraft.family, 'Boeing 747-8i / 747-8F');
   assert.equal(integration.presentation.templateId, 'workingtitle-747-8');
   assert.deepEqual(integration.trustedProfileKeys, [MICROSOFT_747_8_PROFILE_KEY]);
-  assert.equal(Object.keys(integration.fields).length, 48);
+  assert.equal(Object.keys(integration.fields).length, 45);
   assert.equal(Object.keys(integration.actions).length, 0);
   assert.deepEqual(integration.fields['systems.engine4N1'].sources[0], {
     route: { type: 'simvar', name: 'TURB ENG N1:4', unit: 'Percent' },
@@ -503,7 +512,7 @@ test('Microsoft / Asobo Boeing 787-10 adapter rejects inherited and untrusted lo
   assert.equal(integration.aircraft.family, 'Boeing 787-10 Dreamliner');
   assert.equal(integration.presentation.templateId, 'asobo-787');
   assert.deepEqual(integration.trustedProfileKeys, [MICROSOFT_787_10_PROFILE_KEY]);
-  assert.equal(Object.keys(integration.fields).length, 44);
+  assert.equal(Object.keys(integration.fields).length, 41);
   assert.equal(Object.keys(integration.actions).length, 0);
   assert.deepEqual(integration.fields['mcp.altitudeFt'].sources[0], {
     route: { type: 'simvar', name: 'AUTOPILOT ALTITUDE LOCK VAR', unit: 'Feet' },
@@ -534,7 +543,7 @@ test('Microsoft ATR 72-600 adapter exposes only documented read candidates', () 
   assert.equal(integration.id, MICROSOFT_ATR_72_600_INTEGRATION.id);
   assert.equal(integration.presentation.templateId, 'microsoft-atr-72-600');
   assert.deepEqual(integration.trustedProfileKeys, [MICROSOFT_ATR_72_600_PROFILE_KEY]);
-  assert.equal(Object.keys(integration.fields).length, 34);
+  assert.equal(Object.keys(integration.fields).length, 31);
   assert.equal(Object.keys(integration.actions).length, 0);
   assert.deepEqual(integration.fields['fgcp.altitudeFt'].sources[0], {
     route: { type: 'simvar', name: 'AUTOPILOT ALTITUDE LOCK VAR', unit: 'Feet' },
@@ -563,7 +572,7 @@ test('TFDi Design MD-11 adapter is exact-profile trusted with guarded documented
   assert.equal(integration.aircraft.family, 'McDonnell Douglas MD-11');
   assert.equal(integration.presentation.templateId, 'tfdi-md-11');
   assert.deepEqual(integration.trustedProfileKeys, [TFDI_MD_11_PROFILE_KEY]);
-  assert.equal(Object.keys(integration.fields).length, 63);
+  assert.equal(Object.keys(integration.fields).length, 60);
   assert.equal(Object.keys(integration.actions).length, 34);
   assert.deepEqual(integration.fields['afs.apState'].sources[0], {
     route: { type: 'lvar', name: 'L:MD11_AP_STATE', unit: 'Number' },
@@ -615,7 +624,7 @@ test('iFly 737 MAX 8 adapter exposes only its exact monitoring-only contract', (
   assert.equal(integration.id, IFLY_737_MAX_8_INTEGRATION.id);
   assert.equal(integration.presentation.templateId, 'ifly-737-max-8');
   assert.deepEqual(integration.trustedProfileKeys, [IFLY_737_MAX_8_PROFILE_KEY]);
-  assert.equal(Object.keys(integration.fields).length, 41);
+  assert.equal(Object.keys(integration.fields).length, 38);
   assert.equal(Object.keys(integration.actions).length, 0);
   assert.deepEqual(integration.fields['mcp.altitudeFt'].sources[0], {
     route: { type: 'simvar', name: 'AUTOPILOT ALTITUDE LOCK VAR', unit: 'Feet' },
@@ -653,7 +662,7 @@ test('iniBuilds A330 adapter is exact-profile trusted and monitoring-only', () =
   assert.equal(integration.id, INIBUILDS_A330_INTEGRATION.id);
   assert.equal(integration.presentation.templateId, 'inibuilds-a330');
   assert.deepEqual(integration.trustedProfileKeys, [INIBUILDS_A330_PROFILE_KEY]);
-  assert.equal(Object.keys(integration.fields).length, 45);
+  assert.equal(Object.keys(integration.fields).length, 42);
   assert.deepEqual(integration.actions, {});
   assert.deepEqual(integration.fields['flightGuidance.altitudeFt'].sources[0], {
     route: { type: 'simvar', name: 'AUTOPILOT ALTITUDE LOCK VAR', unit: 'Feet' },
@@ -754,7 +763,7 @@ test('FlyByWire A380X adapter exposes only its compact guarded read/write contra
   assert.equal(integration.id, FBW_A380X_INTEGRATION.id);
   assert.equal(integration.presentation.templateId, 'fbw-a380x');
   assert.deepEqual(integration.trustedProfileKeys, [FBW_A380X_PROFILE_KEY]);
-  assert.equal(Object.keys(integration.fields).length, 78);
+  assert.equal(Object.keys(integration.fields).length, 75);
   assert.equal(Object.keys(integration.actions).length, 57);
   assert.deepEqual(integration.fields['flightGuidance.altitudeFt'].sources[0], {
     route: { type: 'lvar', name: 'L:A32NX_FCU_AFS_DISPLAY_ALT_VALUE', unit: 'Number' },
@@ -914,7 +923,7 @@ test('iniBuilds TriStar adapter exposes its bounded read/write contract only for
   assert.equal(integration.id, INIBUILDS_TRISTAR_INTEGRATION.id);
   assert.equal(integration.presentation.templateId, 'inibuilds-tristar');
   assert.deepEqual(integration.trustedProfileKeys, [INIBUILDS_TRISTAR_PROFILE_KEY]);
-  assert.equal(Object.keys(integration.fields).length, 41);
+  assert.equal(Object.keys(integration.fields).length, 38);
   assert.equal(Object.keys(integration.actions).length, 26);
   assert.deepEqual(integration.fields['systems.engine3N1'].sources[0], {
     route: { type: 'simvar', name: 'TURB ENG N1:3', unit: 'Percent' },
@@ -1718,8 +1727,7 @@ test('route selection exposes only opaque identity and provider re-resolution st
     profileKey: 'bundled/msfs/route-test',
     actionId: 'test.set',
   };
-  assert.equal(registry.supportsAction(context, ['sdk']), true);
-  assert.equal(registry.supportsAction(context, ['mobiflight-calculator']), false);
+  assert.equal(registry.selectActionRoute(context, ['mobiflight-calculator']), null);
 
   const selected = registry.selectActionRoute(context, ['sdk']);
   assert.deepEqual(selected, {
@@ -1788,6 +1796,99 @@ test('registry clones and deeply freezes integration data', () => {
   assert.equal(resolved.actions['test.set'].routes[0].command, 'set');
   assert.equal(Object.isFrozen(resolved.aircraft), true);
   assert.equal(Object.isFrozen(resolved.actions['test.set'].routes), true);
+});
+
+test('command bindings are checked against their integration and the shared vocabulary', () => {
+  const { createAircraftCommandSet } = require('../../../aircraft/integration-engine/command-schema.js') as
+    typeof import('../../../aircraft/integration-engine/command-schema.js');
+  const shared: any = {
+    schemaVersion: 1,
+    commands: {
+      'test.light.set': { label: 'Test light', input: { kind: 'boolean' } },
+      'test.level.set': { label: 'Test level', input: { kind: 'number', min: 0, max: 10, step: 1, units: 'percent' } },
+      'test.preset.run': { label: 'Test preset', kind: 'preset', input: { kind: 'none' } },
+      'test.other.run': { label: 'Other preset', kind: 'preset', input: { kind: 'none' } },
+    },
+    genericBindings: {
+      'test.light.set': { choices: { true: { control: 'testLight', operation: 'on' }, false: { control: 'testLight', operation: 'off' } } },
+    },
+  };
+  const definition: any = {
+    id: 'test-aircraft',
+    aircraft: { vendor: 'Test', family: 'One' },
+    trustedProfileKeys: ['bundled/msfs/test-aircraft'],
+    presentation: { templateId: 'test-aircraft' },
+    commands: {
+      defaults: 'none',
+      bindings: {
+        'test.light.set': { choices: { true: 'test.set', false: { action: 'test.set', value: 0 } } },
+        'test.level.set': 'test.set',
+        'test.preset.run': {
+          description: 'Set the test value.',
+          steps: [{ label: 'Test value', action: 'test.set', settleMs: 400 }],
+          observations: [{ fieldId: 'test.value', expectedValue: true, label: 'Test value set' }],
+        },
+        'test.other.run': { sameAs: 'test.preset.run' },
+      },
+    },
+    fields: {
+      'test.value': {
+        id: 'test.value',
+        sources: [{ route: { type: 'lvar', name: 'L:test', unit: 'Number' }, decode: { type: 'number', precision: 0 } }],
+      },
+    },
+    actions: {
+      'test.set': {
+        id: 'test.set',
+        guard: { groupId: 'test.set', cooldownMs: 1, retry: 'never' },
+        verification: 'untested',
+        routes: [{ id: 'test.set.sdk', transport: 'sdk', adapter: 'test-sdk', command: 'set', value: 1,
+          readback: { fieldId: 'test.value', expectedValue: 1, timeoutMs: 100 } }],
+      },
+    },
+  };
+  const build = (integration: any, vocabulary: any) =>
+    createAircraftCommandSet(vocabulary, createAircraftIntegrationRegistry([integration]).list());
+
+  const bindings: any[] = build(definition, shared).forIntegration('test-aircraft')!.bindings as any;
+  assert.deepEqual(bindings.map(binding => [binding.commandId, binding.kind]),
+    [['test.light.set', 'choice'], ['test.level.set', 'input'], ['test.preset.run', 'sequence'], ['test.other.run', 'sequence']]);
+  assert.deepEqual(bindings[3].steps, bindings[2].steps);
+  assert.deepEqual(bindings[2].steps[0].request,
+    { control: 'aircraft-specific', operation: 'execute', actionId: 'test.set', target: 'test.set' });
+
+  const rejected: [string, (integration: any, vocabulary: any) => void, RegExp][] = [
+    ['unknown action', i => { i.commands.bindings['test.level.set'] = 'test.missing'; }, /unknown action "test\.missing"/],
+    ['unknown observation field', i => { i.commands.bindings['test.preset.run'].observations[0].fieldId = 'test.missing'; },
+      /unknown observation field/],
+    ['sameAs outside the list', i => { i.commands.bindings['test.other.run'].sameAs = 'test.missing.run'; }, /sameAs must name another binding/],
+    ['sameAs chain', i => { i.commands.bindings['test.preset.run'] = { sameAs: 'test.other.run' }; }, /another sameAs binding/],
+    ['settle too long', i => { i.commands.bindings['test.preset.run'].steps[0].settleMs = 10_001; }, /Invalid commands/],
+    ['settle of zero', i => { i.commands.bindings['test.preset.run'].steps[0].settleMs = 0; }, /Invalid commands/],
+    ['unknown key', i => { i.commands.bindings['test.preset.run'].delayMs = 1; }, /Invalid commands/],
+    ['unknown command', i => { i.commands.bindings['test.missing.run'] = 'test.set'; }, /is not in shared-commands\.yaml/],
+    ['generic without a generic binding', i => { i.commands.bindings['test.preset.run'] = 'generic'; }, /has no generic binding/],
+    ['choice outside the input', i => { i.commands.bindings['test.light.set'].choices = { on: 'test.set' }; },
+      /choices on are not values of its boolean input/],
+    ['changed input kind', i => { i.commands.bindings['test.level.set'] = { action: 'test.set', input: { kind: 'boolean' } }; },
+      /input must stay number/],
+    ['own value on an input request', i => { i.commands.bindings['test.level.set'] = { action: 'test.set', value: 3 }; },
+      /cannot set its own value/],
+    ['sameAs across inputs', i => { i.commands.bindings['test.level.set'] = { sameAs: 'test.preset.run' }; }, /same input/],
+    ['mixed choices', i => { i.commands.bindings['test.light.set'].choices.false = [{ label: 'Off', action: 'test.set' }]; },
+      /all be requests or all be step lists/],
+    ['description on a request', i => { i.commands.bindings['test.other.run'] = { action: 'test.set', description: 'Set.' }; },
+      /Invalid commands/],
+    ['description on request choices', i => { i.commands.bindings['test.light.set'].description = 'Set.'; },
+      /description applies only to step bindings/],
+    ['aircraft action in a generic binding', (_i, v) => { v.genericBindings['test.level.set'] = 'test.set'; }, /generic requests only/],
+  ];
+  for (const [label, change, pattern] of rejected) {
+    const integration = structuredClone(definition);
+    const vocabulary = structuredClone(shared);
+    change(integration, vocabulary);
+    assert.throws(() => build(integration, vocabulary), pattern, label);
+  }
 });
 
 test('registry rejects malformed future adapter sources, guards, and readbacks', () => {

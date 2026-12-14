@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const ROOT = path.resolve(__dirname, '../..'), OUT = path.join(ROOT, '.tmp', 'atc-families-browser');
+// A lowercase drive letter (VS Code terminals) makes Vite load Pinia twice.
+const ROOT = fs.realpathSync.native(path.resolve(__dirname, '../..')), OUT = path.join(ROOT, '.tmp', 'atc-families-browser');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function browser() {
@@ -93,6 +94,7 @@ async function browser() {
           assert.equal(await evaluate(`return document.querySelector('${presetButton}').disabled;`), true, 'the preset stays disabled while its command is pending');
           await evaluate('familiesTest.controls.resetPendingCommands(); await familiesTest.publish();');
         }
+        await evaluate(`document.querySelector('[data-aircraft-view="controls"]').click(); await familiesTest.tick();`);
         const cards = await evaluate(`return [...document.querySelectorAll('[data-aircraft-avionics-section]')].map(el => ({ id: el.id, title: document.getElementById(el.getAttribute('aria-labelledby'))?.textContent.trim(), controls: el.querySelectorAll('.aircraft-avionics-grid > [id^="aircraft-page-"]').length }));`);
         assert.equal(cards.length, 1, `${profile} groups its shared cards in one Radios & approach section`);
         assert.ok(cards[0].controls > 0, `${profile} has shared controls in the group`);
@@ -119,11 +121,11 @@ async function browser() {
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
-  const loader = require(runtime('aircraft/aircraft-profile-loader.js'));
-  const { buildAircraftControlCapabilities } = require(runtime('aircraft/aircraft-control-service.js'));
+  const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
+  const { buildAircraftControlCapabilities } = require(runtime('aircraft/control/aircraft-control-service.js'));
   const catalogues = {};
   for (const id of ['fbw-a32nx', 'pmdg-737', 'pmdg-777', 'fenix-a320', 'inibuilds-a350-900']) {
-    loader.setActiveProfile(id); catalogues[id] = buildAircraftControlCapabilities(loader.getActiveProfile(), {
+    assert.ok(loader.setActiveProfile(`bundled/msfs/${id}`), `Missing MSFS profile ${id}`); catalogues[id] = buildAircraftControlCapabilities(loader.getActiveProfile(), {
       profileRevision: loader.getAircraftSpecificConfig().profileRevision,
       capabilities: { actionTypes: ['aircraft-integration'], integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator', 'simbridge-mcdu'] },
     });

@@ -3,7 +3,6 @@ type ShutdownSequenceOptions = {
     finalizationTask?: (() => Promise<unknown> | unknown) | null;
     provider?: unknown;
     historyIndexHandle?: unknown;
-    cabinAnnouncementsHandle?: unknown;
     updateCheckerHandle?: unknown;
     stopHandle: StopHandle;
     closeServersTask?: (() => Promise<unknown> | unknown) | null;
@@ -28,7 +27,7 @@ export declare function finalizeRecordingForShutdown({ flightActive, endActiveFl
  * finalization. In particular, provider.stop() owns the telemetry sidecars and
  * must not be skipped because an unrelated component hangs earlier in cleanup.
  */
-export declare function runSimbridgeShutdownSequence({ finalizationTask, provider, historyIndexHandle, cabinAnnouncementsHandle, updateCheckerHandle, stopHandle, closeServersTask, }: ShutdownSequenceOptions): Promise<void>;
+export declare function runSimbridgeShutdownSequence({ finalizationTask, provider, historyIndexHandle, updateCheckerHandle, stopHandle, closeServersTask, }: ShutdownSequenceOptions): Promise<void>;
 /** Update installation requires a positive cleanup result, including deadlines. */
 export declare function runShutdownTask(task: () => unknown, timeoutMs: number, label: string, strict?: boolean): Promise<unknown>;
 export {};

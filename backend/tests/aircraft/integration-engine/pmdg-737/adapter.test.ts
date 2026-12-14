@@ -11,8 +11,8 @@ const {
 } = require('../../../../aircraft/integration-engine/index');
 const { defaultAircraftIntegrationRegistry } = require('../../../../aircraft/integration-engine');
 const pmdg737Connector = require('../../../../telemetry-provider/sdk-connectors/pmdg-737-ng3-clientdata.json');
-const profileLoader = require('../../../../aircraft/aircraft-profile-loader');
-const { buildAircraftSpecificState } = require('../../../../aircraft/aircraft-specific-state');
+const profileLoader = require('../../../../aircraft/profiles/aircraft-profile-loader');
+const { buildAircraftSpecificState } = require('../../../../aircraft/state/aircraft-specific-state');
 
 const MCP_FIELD_IDS = [
   'mcp.altitudeFt',

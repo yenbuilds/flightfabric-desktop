@@ -223,10 +223,10 @@ test('new analysis records the assessment rules independently of the JSON schema
   assert(original);
   const recorded = JSON.parse(JSON.stringify(original));
   assert.equal(recorded.schemaVersion, 3);
-  assert.deepEqual(recorded.assessmentContract, { id: 'takeoff-assessment', version: 1 });
+  assert.deepEqual(recorded.assessmentContract, { id: 'takeoff-assessment', version: 2 });
   original.assessmentContract.version = 999;
   const next = analyzeTakeoffRoll(samples, liftoff, null, { runwayData: runway() });
-  assert.equal(next?.assessmentContract.version, 1, 'one consumer cannot change the rules recorded by later analyses');
+  assert.equal(next?.assessmentContract.version, 2, 'one consumer cannot change the rules recorded by later analyses');
 });
 
 test('a late heading excursion retains the high-speed roll but excludes the taxi turn', () => {
@@ -404,44 +404,15 @@ test('only corroborated ground positions can establish a lateral runway-edge fin
   }
 });
 
-test('heading findings need distinct nearby ground observations on the same side', () => {
-  for (const condition of ['confirmed', 'spike', 'opposite', 'missing', 'gap', 'duplicate']) {
-    const { samples, liftoff } = buildRoll();
-    samples.at(-1)!.headingTrueDeg = 25;
-    samples.at(-2)!.headingTrueDeg = condition === 'spike' ? 0 : condition === 'opposite' ? 335 : condition === 'missing' ? null : 25;
-    if (condition === 'gap') samples.at(-1)!.timestampMs += 1200;
-    if (condition === 'duplicate') samples.at(-1)!.timestampMs = samples.at(-2)!.timestampMs;
-    const result = analyzeTakeoffRoll(samples, { ...liftoff, timestampMs: liftoff.timestampMs + 1500 }, null, { runwayData: runway() });
-    assert.equal(result.heading.maxDeviationDeg, 25);
-    assert.equal(result.flags.some((flag: Record<string, any>) => flag.code === 'heading_deviation'), condition === 'confirmed', condition);
-  }
-});
-
-test('heading cautions use the weaker corroborating observation at the exact 10/20 degree boundaries', () => {
-  for (const [first, second, severity] of [
-    [9.9, 25, null], [10, 25, 'caution'], [19.9, 25, 'caution'], [20, 25, 'warning'],
-    [350, 335, 'caution'], [340, 335, 'warning'], [359, 1, null],
-  ] as const) {
-    const { samples, liftoff } = buildRoll();
-    samples.at(-2)!.headingTrueDeg = first;
-    samples.at(-1)!.headingTrueDeg = second;
-    const result = analyzeTakeoffRoll(samples, liftoff, null, { runwayData: runway() })!;
-    assert.equal(result.flags.find((flag: Record<string, any>) => flag.code === 'heading_deviation')?.severity ?? null,
-      severity, `${first}/${second} degrees`);
-  }
-});
-
-test('heading evidence respects speed, observation gap and geometry confidence boundaries', () => {
-  for (const [speed, gapMs, geometry, expected] of [
-    [30, 1000, {}, true], [29.9, 1000, {}, false], [30, 1001, {}, false],
-    [30, 500, { widthFt: null }, false], [30, 500, { source: 'ourairports' }, false],
-  ] as const) {
-    const { samples, liftoff } = buildRoll();
-    for (const sample of samples.slice(-2)) Object.assign(sample, { gsKts: speed, headingTrueDeg: 25 });
-    samples.at(-2)!.timestampMs = samples.at(-1)!.timestampMs - gapMs;
-    const result = analyzeTakeoffRoll(samples, liftoff, null, { runwayData: runway(geometry) })!;
-    assert.equal(result.flags.some((flag: Record<string, any>) => flag.code === 'heading_deviation'), expected);
-  }
+test('roll heading is recorded as a measurement, never as a finding', () => {
+  // Deliberately large and sustained: two nearby ground samples 25 degrees off
+  // the runway heading met the warning trigger removed on 14 December 2026.
+  const { samples, liftoff } = buildRoll();
+  for (const sample of samples.slice(-2)) sample.headingTrueDeg = 25;
+  const result = analyzeTakeoffRoll(samples, { ...liftoff, timestampMs: liftoff.timestampMs + 1500 }, null, { runwayData: runway() })!;
+  assert.equal(result.heading.maxDeviationDeg, 25);
+  assert.deepEqual(result.flags.map((flag: Record<string, any>) => flag.code), ['climb_incomplete']);
+  assert.equal(result.assessment, 'caution', 'only the incomplete climb-out remains a finding');
 });
 
 test('a corroborated runway-edge departure remains a finding after returning before liftoff', () => {

@@ -194,7 +194,7 @@ function actionDisabledReason(control, actionId) {
   if (groupPending(control.groupId)) return 'Command in progress.';
   const globalReason = globalControlReason();
   if (globalReason) return globalReason;
-  if (!actionReadbackAvailable(control)) return 'Live aircraft readback unavailable.';
+  if (!actionReadbackAvailable(control)) return 'Waiting for aircraft data.';
   if (!actionSupported(actionId)) return 'Compatible aircraft control unavailable.';
   return 'Control temporarily unavailable.';
 }
@@ -212,7 +212,7 @@ function controlStatus(control) {
   if (groupPending(control.groupId)) return 'Command in progress.';
   const globalReason = globalControlReason();
   if (globalReason) return globalReason;
-  if (!actionReadbackAvailable(control)) return 'Live aircraft readback unavailable.';
+  if (!actionReadbackAvailable(control)) return 'Waiting for aircraft data.';
   if (actionIdsFor(control).some((actionId) => !actionSupported(actionId))) {
     return 'Compatible aircraft control unavailable.';
   }
@@ -242,7 +242,7 @@ function numericDisabledReason(control) {
   if (groupPending(control.groupId)) return 'Command in progress.';
   const globalReason = globalControlReason();
   if (globalReason) return globalReason;
-  if (numberValue(control.fieldId) === null) return 'Live target readback unavailable.';
+  if (numberValue(control.fieldId) === null) return 'Waiting for aircraft data.';
   if (!actionSupported(control.actionId)) return 'Compatible target control unavailable.';
   return 'Target control temporarily unavailable.';
 }
@@ -342,7 +342,6 @@ const pageStatus = computed(() => {
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <h3 class="text-base font-semibold text-gray-100">Microsoft / Asobo Studio Boeing 737 MAX 8</h3>
-        <p class="mt-0.5 text-xs leading-relaxed text-gray-500">Compact MCP, standard guidance, exterior-light and flight-configuration controls with live readback.</p>
       </div>
       <div class="flex flex-wrap justify-end gap-1.5">
         <span class="rounded border border-surface-300 px-2 py-1 text-[9px] uppercase tracking-widest text-gray-400">{{ sourceStatus }}</span>
@@ -352,7 +351,7 @@ const pageStatus = computed(() => {
     </header>
 
     <p class="rounded-md border border-surface-200 bg-surface-50 px-3 py-2 text-[10px] leading-relaxed text-gray-400" aria-live="polite">
-      {{ pageStatus }} AP MASTER and mode commands are generic simulator controls; they do not represent Boeing CMD A/B channel selection. A/T active, runway-turnoff, speedbrake and deep systems remain read-only.
+      {{ pageStatus }} AP MASTER and mode commands are generic simulator controls; they do not represent Boeing CMD A/B channel selection. A/T active, runway turnoff, speedbrake and deeper systems are read only.
     </p>
 
     <section data-microsoft-737-max-8-section="mcp">
@@ -442,7 +441,7 @@ const pageStatus = computed(() => {
 
     <section data-microsoft-737-max-8-section="exterior-lights">
       <div class="dashboard-section-kicker">Exterior Lights</div>
-      <p class="mb-2 text-[10px] leading-relaxed text-gray-500">OFF and ON send fixed commands. Lamp output is readback, not cockpit-selector confirmation.</p>
+      <p class="mb-2 text-[10px] leading-relaxed text-gray-500">Status shows whether each light is on, not the switch position.</p>
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <div
           v-for="control in lightControls"
@@ -547,8 +546,8 @@ const pageStatus = computed(() => {
     </section>
 
     <section data-microsoft-737-max-8-section="systems">
-      <div class="dashboard-section-kicker">Two-Engine &amp; System Snapshot</div>
-      <p class="mb-2 text-[10px] leading-relaxed text-gray-500">Engine, fuel and pressurization data are concise read-only telemetry; no deep-system writes are exposed.</p>
+      <div class="dashboard-section-kicker">Engines &amp; Systems</div>
+      <p class="mb-2 text-[10px] leading-relaxed text-gray-500">Read only.</p>
       <div class="grid grid-cols-2 gap-2">
         <div v-for="engine in [1, 2]" :key="engine" class="rounded-lg border border-surface-200 bg-surface-50 p-3" :data-microsoft-737-max-8-engine="engine">
           <div class="flex items-center justify-between text-[9px] uppercase tracking-widest text-gray-500">
@@ -558,13 +557,10 @@ const pageStatus = computed(() => {
           <div class="mt-1 font-mono text-lg font-semibold text-gray-100">{{ decimalText(`systems.engine${engine}N1`) }}%</div>
         </div>
       </div>
-      <div class="mt-2 grid grid-cols-2 gap-2 text-[10px] text-gray-300 sm:grid-cols-4">
+      <div class="mt-2 grid grid-cols-2 gap-2 text-[10px] text-gray-300 sm:grid-cols-5">
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">FUEL <span class="float-right font-semibold">{{ decimalText('systems.fuelTotalPct') }}%</span></div>
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">FUEL WT <span class="float-right font-semibold">{{ tonnesText('systems.fuelTotalWeightLbs') }} t</span></div>
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">GROSS WT <span class="float-right font-semibold">{{ tonnesText('systems.grossWeightLbs') }} t</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB ALT <span class="float-right font-semibold">{{ integerText('systems.cabinAltitudeFt') }} ft</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB V/S <span class="float-right font-semibold">{{ integerText('systems.cabinVerticalSpeedFpm') }} fpm</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">DELTA P <span class="float-right font-semibold">{{ decimalText('systems.cabinDeltaPressurePsi', 2) }} psi</span></div>
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">OAT <span class="float-right font-semibold">{{ decimalText('systems.outsideAirTemperatureC') }}&deg;C</span></div>
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">MACH <span class="float-right font-semibold">{{ decimalText('systems.mach', 3) }}</span></div>
       </div>

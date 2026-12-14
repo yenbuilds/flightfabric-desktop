@@ -3,15 +3,15 @@
 // about the wording of a command.
 
 function sampleSpeechValue(command = {}) {
+  if (command.input?.kind === 'boolean') return 'on';
+  if (command.input?.kind === 'enum') return String(command.input.values?.[0] || '');
   if (command.input?.units === 'squawk') return '0042';
   const commandId = String(command.id || '').toLowerCase();
-  if (commandId.includes('heading')) return '270';
-  if (commandId.includes('altitude')) return '10,000';
-  if (commandId.includes('verticalspeed')) return '1,000';
+  if (commandId.includes('heading') || commandId.includes('course')) return '270';
+  if (commandId.includes('altitude')) return 'ten thousand';
+  if (commandId.includes('verticalspeed')) return 'one thousand';
   if (commandId.includes('speed')) return '250';
   if (commandId.includes('mach')) return '0.78';
-  if (command.input?.kind === 'boolean') return 'on';
-  if (command.input?.kind === 'enum') return String(command.input.values?.[0] || 'on');
   if (command.input?.kind === 'number') return String(command.input.min ?? 1);
   return '';
 }

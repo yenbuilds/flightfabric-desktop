@@ -133,6 +133,257 @@ integration:
           - lighting.displayFirstOfficerInboardPercent
           - lighting.displayFirstOfficerMapPercent
           - lighting.displayLowerPercent
+  commands:
+    defaults: none
+    bindings:
+      lights.strobe.set:
+        choices: { 'false': lights.strobe.off, 'true': lights.position.strobeSteady }
+      configuration.apu.start:
+        description: Request APU selector START. Requires aircraft electrical power.
+        steps:
+          - { label: APU START, action: systems.apu.start }
+        observations:
+          - { fieldId: systems.apuFault, expectedValue: true, label: APU fault }
+          - { fieldId: systems.apuMode, expectedValue: start, label: APU starting, inhibitsRequest: true }
+      flightGuidance.heading.set: mcp.heading.set
+      flightGuidance.course.setBoth: mcp.courseBoth.set
+      flightGuidance.altitude.set:
+        action: mcp.altitude.set
+        input: { kind: number, min: 0, max: 50000, step: 100, units: feet }
+      flightGuidance.speed.set:
+        action: mcp.ias.set
+        input: { kind: number, min: 100, max: 399, step: 1, units: knots }
+      flightGuidance.mach.set: mcp.mach.set
+      flightGuidance.verticalSpeed.set:
+        action: mcp.verticalSpeed.set
+        input: { kind: number, min: -7900, max: 6000, step: 100, units: feet-per-minute }
+      flightGuidance.autopilot1.engage: afds.cmdA.engage
+      flightGuidance.headingSelect.engage: afds.headingSelect.engage
+      flightGuidance.altitudeHold.engage: afds.altitudeHold.engage
+      flightGuidance.verticalSpeed.engage: afds.verticalSpeed.engage
+      flightGuidance.flightLevelChange.engage: afds.levelChange.engage
+      flightGuidance.localizer.engage: afds.vorLoc.engage
+      flightGuidance.approach.engage: afds.approach.engage
+      surfaces.gear.set:
+        choices: { up: gear.handle.up, down: gear.handle.down }
+      surfaces.flaps.set:
+        choices:
+          '1': flightControls.flaps.detent1
+          '2': flightControls.flaps.detent2
+          '5': flightControls.flaps.detent5
+          '10': flightControls.flaps.detent10
+          '15': flightControls.flaps.detent15
+          '25': flightControls.flaps.detent25
+          '30': flightControls.flaps.detent30
+          '40': flightControls.flaps.detent40
+          up: flightControls.flaps.up
+      surfaces.parkingBrake.set:
+        choices: { 'false': gear.parkingBrake.released, 'true': gear.parkingBrake.set }
+      surfaces.spoilersArmed.set:
+        choices: { 'false': flightControls.speedbrake.disarm, 'true': flightControls.speedbrake.arm }
+      radios.nav.setBothActive: radios.navBoth.setActive
+      lights.taxi.set:
+        choices: { 'false': lights.taxi.off, 'true': lights.taxi.on }
+    # Boeing 737 exterior light phases over the four landing lights, runway turnoffs, taxi light and
+    # POSITION switch.
+      configuration.lights.takeoff:
+        description: Landing L/R ON · Runway turnoffs ON · Taxi ON · Position STROBE + STEADY
+        steps:
+          - { label: Retractable landing light left ON, action: lights.landingRetractableLeft.on }
+          - { label: Retractable landing light right ON, action: lights.landingRetractableRight.on }
+          - { label: Fixed landing light left ON, action: lights.landingLeft.on }
+          - { label: Fixed landing light right ON, action: lights.landingRight.on }
+          - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
+          - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
+          - { label: Taxi light ON, action: lights.taxi.on }
+          - { label: Position lights STROBE + STEADY, action: lights.position.strobeSteady }
+      configuration.lights.afterTakeoff:
+        description: Retractables RETRACT · Fixed landing OFF · Runway turnoffs OFF · Taxi OFF
+        steps:
+          - { label: Retractable landing light left RETRACT, action: lights.landingRetractableLeft.retract }
+          - { label: Retractable landing light right RETRACT, action: lights.landingRetractableRight.retract }
+          - { label: Fixed landing light left OFF, action: lights.landingLeft.off }
+          - { label: Fixed landing light right OFF, action: lights.landingRight.off }
+          - { label: Runway turnoff light left OFF, action: lights.turnoffLeft.off }
+          - { label: Runway turnoff light right OFF, action: lights.turnoffRight.off }
+          - { label: Taxi light OFF, action: lights.taxi.off }
+      configuration.lights.landing: { sameAs: configuration.lights.takeoff }
+      configuration.lights.afterLanding:
+        description: Position STEADY · Retractables RETRACT · Fixed landing OFF · Taxi ON · Runway turnoffs ON
+        steps:
+          - { label: Position lights STEADY, action: lights.position.steady }
+          - { label: Retractable landing light left RETRACT, action: lights.landingRetractableLeft.retract }
+          - { label: Retractable landing light right RETRACT, action: lights.landingRetractableRight.retract }
+          - { label: Fixed landing light left OFF, action: lights.landingLeft.off }
+          - { label: Fixed landing light right OFF, action: lights.landingRight.off }
+          - { label: Taxi light ON, action: lights.taxi.on }
+          - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
+          - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
+      surveillance.squawk.set: surveillance.squawk.set
+      surveillance.ident.activate: surveillance.ident.activate
+      navigation.captain.range:
+        input: { kind: enum, values: [ '5', '10', '20', '40', '80', '160', '320', '640' ] }
+        choices:
+          '5': efis.captain.range.nm5
+          '10': efis.captain.range.nm10
+          '20': efis.captain.range.nm20
+          '40': efis.captain.range.nm40
+          '80': efis.captain.range.nm80
+          '160': efis.captain.range.nm160
+          '320': efis.captain.range.nm320
+          '640': efis.captain.range.nm640
+      approach.captain.minimumsMode:
+        choices: { baro: efis.captain.minimums.baro, radio: efis.captain.minimums.radio }
+      navigation.firstOfficer.range:
+        input: { kind: enum, values: [ '5', '10', '20', '40', '80', '160', '320', '640' ] }
+        choices:
+          '5': efis.firstOfficer.range.nm5
+          '10': efis.firstOfficer.range.nm10
+          '20': efis.firstOfficer.range.nm20
+          '40': efis.firstOfficer.range.nm40
+          '80': efis.firstOfficer.range.nm80
+          '160': efis.firstOfficer.range.nm160
+          '320': efis.firstOfficer.range.nm320
+          '640': efis.firstOfficer.range.nm640
+      approach.firstOfficer.minimumsMode:
+        choices: { baro: efis.firstOfficer.minimums.baro, radio: efis.firstOfficer.minimums.radio }
+      surfaces.autobrake.set:
+        input: { kind: enum, values: [ rto, off, '1', '2', '3', max ] }
+        choices:
+          '1': gear.autobrake.level1
+          '2': gear.autobrake.level2
+          '3': gear.autobrake.level3
+          rto: gear.autobrake.rto
+          off: gear.autobrake.off
+          max: gear.autobrake.max
+      surfaces.spoilers.set:
+        input: { kind: enum, values: [ retracted, half, full ] }
+        choices:
+          retracted: flightControls.speedbrake.retracted
+          half: flightControls.speedbrake.half
+          full: flightControls.speedbrake.full
+      lights.landingLeft.set:
+        choices:
+          'true':
+            - { label: Retractable landing light left ON, action: lights.landingRetractableLeft.on }
+            - { label: Fixed landing light left ON, action: lights.landingLeft.on }
+          'false':
+            - { label: Retractable landing light left RETRACT, action: lights.landingRetractableLeft.retract }
+            - { label: Fixed landing light left OFF, action: lights.landingLeft.off }
+      lights.landingRight.set:
+        choices:
+          'true':
+            - { label: Retractable landing light right ON, action: lights.landingRetractableRight.on }
+            - { label: Fixed landing light right ON, action: lights.landingRight.on }
+          'false':
+            - { label: Retractable landing light right RETRACT, action: lights.landingRetractableRight.retract }
+            - { label: Fixed landing light right OFF, action: lights.landingRight.off }
+      lights.landing.set:
+        description: All four landing lights. OFF retracts both retractable lights and switches off both fixed lights.
+        choices:
+          'true':
+            - { label: Retractable landing light left ON, action: lights.landingRetractableLeft.on }
+            - { label: Fixed landing light left ON, action: lights.landingLeft.on }
+            - { label: Retractable landing light right ON, action: lights.landingRetractableRight.on }
+            - { label: Fixed landing light right ON, action: lights.landingRight.on }
+          'false':
+            - { label: Retractable landing light left RETRACT, action: lights.landingRetractableLeft.retract }
+            - { label: Fixed landing light left OFF, action: lights.landingLeft.off }
+            - { label: Retractable landing light right RETRACT, action: lights.landingRetractableRight.retract }
+            - { label: Fixed landing light right OFF, action: lights.landingRight.off }
+      lights.runwayTurnoff.set:
+        choices:
+          'true':
+            - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
+            - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
+          'false':
+            - { label: Runway turnoff light left OFF, action: lights.turnoffLeft.off }
+            - { label: Runway turnoff light right OFF, action: lights.turnoffRight.off }
+      lights.turnoffLeft.set:
+        choices:
+          'true':
+            - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
+          'false':
+            - { label: Runway turnoff light left OFF, action: lights.turnoffLeft.off }
+      lights.turnoffRight.set:
+        choices:
+          'true':
+            - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
+          'false':
+            - { label: Runway turnoff light right OFF, action: lights.turnoffRight.off }
+      cabin.seatBelts.set:
+        choices: { off: cabin.seatBelts.off, auto: cabin.seatBelts.auto, on: cabin.seatBelts.on }
+      cabin.noSmoking.set:
+        choices: { off: cabin.noSmoking.off, auto: cabin.noSmoking.auto, on: cabin.noSmoking.on }
+      cabin.emergencyExit.set:
+        choices: { off: lights.emergency.off, arm: lights.emergency.armed, on: lights.emergency.on }
+      lights.wing.set:
+        choices: { 'false': lights.wing.off, 'true': lights.wing.on }
+      lights.logo.set:
+        choices: { 'false': lights.logo.off, 'true': lights.logo.on }
+      lights.beacon.set:
+        choices: { 'false': lights.beacon.off, 'true': lights.beacon.on }
+      lights.wheelWell.set:
+        choices: { 'false': lights.wheelWell.off, 'true': lights.wheelWell.on }
+      lights.positionMode.set:
+        choices: { off: lights.position.off, steady: lights.position.steady, strobe: lights.position.strobeSteady }
+      flightGuidance.lnav.engage: afds.lnav.engage
+      flightGuidance.vnav.engage: afds.vnav.engage
+      flightGuidance.autopilot2.engage: afds.cmdB.engage
+      flightGuidance.speed.engage: afds.speed.engage
+      flightGuidance.n1.engage: afds.n1.engage
+      flightGuidance.autothrottleArm.set:
+        choices: { 'false': afds.autothrottleArm.off, 'true': afds.autothrottleArm.on }
+      flightGuidance.flightDirectorCaptain.set:
+        choices: { 'false': afds.flightDirectorCaptain.off, 'true': afds.flightDirectorCaptain.on }
+      flightGuidance.course.captain: mcp.courseCaptain.set
+      flightGuidance.flightDirectorFirstOfficer.set:
+        choices: { 'false': afds.flightDirectorFirstOfficer.off, 'true': afds.flightDirectorFirstOfficer.on }
+      flightGuidance.course.firstOfficer: mcp.courseFirstOfficer.set
+      surfaces.yawDamper.set:
+        choices: { 'false': flightControls.yawDamper.off, 'true': flightControls.yawDamper.on }
+      systems.apuMaster.set:
+        choices: { 'false': systems.apu.off, 'true': systems.apu.on }
+      systems.apuBleed.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.air.apuBleed.off, on: systems.air.apuBleed.on }
+      systems.wingAntiIce.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.ice.wing.off, on: systems.ice.wing.on }
+      systems.externalPower.set:
+        choices: { 'false': systems.electrical.groundPower.disconnect, 'true': systems.electrical.groundPower.connect }
+      systems.pack1.set:
+        input: { kind: enum, values: [ off, auto, high ] }
+        choices: { off: systems.air.packLeft.off, auto: systems.air.packLeft.auto, high: systems.air.packLeft.high }
+      systems.engineBleed1.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.air.engineBleedLeft.off, on: systems.air.engineBleedLeft.on }
+      systems.engineAntiIce1.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.ice.engineLeft.off, on: systems.ice.engineLeft.on }
+      visibility.captain.wiper:
+        input: { kind: enum, values: [ off, intermittent, low, high ] }
+        choices:
+          off: visibility.wiperLeft.off
+          intermittent: visibility.wiperLeft.intermittent
+          low: visibility.wiperLeft.low
+          high: visibility.wiperLeft.high
+      systems.pack2.set:
+        input: { kind: enum, values: [ off, auto, high ] }
+        choices: { off: systems.air.packRight.off, auto: systems.air.packRight.auto, high: systems.air.packRight.high }
+      systems.engineBleed2.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.air.engineBleedRight.off, on: systems.air.engineBleedRight.on }
+      systems.engineAntiIce2.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.ice.engineRight.off, on: systems.ice.engineRight.on }
+      visibility.firstOfficer.wiper:
+        input: { kind: enum, values: [ off, intermittent, low, high ] }
+        choices:
+          off: visibility.wiperRight.off
+          intermittent: visibility.wiperRight.intermittent
+          low: visibility.wiperRight.low
+          high: visibility.wiperRight.high
   fields:
     # Observed state: sources and decoders retain their original order.
 

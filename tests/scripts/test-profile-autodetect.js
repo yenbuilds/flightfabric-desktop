@@ -5,6 +5,7 @@
 // Run: node tests/scripts/test-profile-autodetect.js
 
 // Set up environment
+process.env.SIMCONNECT_PROTOCOL = 'KittyHawk';
 process.env.DEBUG_ENABLE = '0';
 
 const fs = require('fs');
@@ -39,7 +40,7 @@ process.on('exit', () => {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 });
 
-const profileLoader = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-loader.js'));
+const profileLoader = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js'));
 const eventBus = require(resolveBackendRuntimeFile('core', 'event-bus.js'));
 
 let passed = 0;

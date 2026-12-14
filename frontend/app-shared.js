@@ -87,11 +87,6 @@ export function getCoordValidator() {
   return typeof isValidCoord === 'function' ? isValidCoord : null;
 }
 
-export function getCabinAnnouncements() {
-  const api = resolveService('cabinAnnouncements');
-  return api && typeof api === 'object' ? api : null;
-}
-
 export function getReconnect() {
   const reconnect = resolveService('reconnect');
   return typeof reconnect === 'function' ? reconnect : null;

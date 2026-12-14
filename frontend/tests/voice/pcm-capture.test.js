@@ -362,7 +362,7 @@ test('PCM flush timeout rejects completion, closes tracks and permits retry with
   await h.capture.start();
   const staleMessageHandler = h.nodes[0].port.onmessage;
   const stop = assert.rejects(h.capture.stop(), {
-    code: 'AUDIO_FLUSH_TIMEOUT', message: 'Audio capture did not finish. Please try again.',
+    code: 'AUDIO_FLUSH_TIMEOUT', message: 'Audio capture did not finish. Try again.',
   });
   assert.deepEqual(h.nodes[0].messages, [{ type: 'flush' }]);
   assert.equal(h.counters.tracksStopped, 0, 'normal release permits the final buffered audio to flush');

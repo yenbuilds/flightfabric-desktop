@@ -6,7 +6,7 @@ const path = require('path');
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const { listBundledProfileSources } = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-sources.js'));
+const { listBundledProfileSources } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-sources.js'));
 const DEFINITIONS_DIR = path.join(ROOT, 'backend', 'aircraft', 'aircraft-integrations');
 const SDK_CONNECTOR_DIRS = [
   path.join(ROOT, 'backend', 'telemetry-provider', 'sdk-connectors'),
@@ -449,7 +449,7 @@ function validateTrustedAdapterEvidence(failures) {
   let loader;
   let integrationRegistry;
   try {
-    loader = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-loader.js'));
+    loader = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     ({ defaultAircraftIntegrationRegistry: integrationRegistry } = require(
       resolveBackendRuntimeFile('aircraft', 'integration-engine', 'index.js'),
     ));

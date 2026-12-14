@@ -4,6 +4,9 @@
  * Run: node tests/scripts/test-flaps.js
  */
 
+// The legacy cases use MSFS profiles. X-Plane cases select their qualified profiles below.
+process.env.SIMCONNECT_PROTOCOL = 'KittyHawk';
+
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -36,8 +39,8 @@ process.on('exit', () => {
 });
 
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-const profileLoader = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-loader.js'));
-const flaps = require(resolveBackendRuntimeFile('aircraft', 'flaps.js'));
+const profileLoader = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+const flaps = require(resolveBackendRuntimeFile('aircraft', 'state', 'flaps.js'));
 
 let passed = 0;
 let failed = 0;
@@ -68,7 +71,7 @@ function assertDeepEqual(actual, expected, msg = '') {
 
 function setProfile(id) {
   profileLoader.clearCache();
-  profileLoader.setActiveProfile(id);
+  assertEqual(Boolean(profileLoader.setActiveProfile(id)), true, `Fixture aircraft ${id} must load.`);
 }
 
 function profilesWithFlapNotches(filter = {}) {

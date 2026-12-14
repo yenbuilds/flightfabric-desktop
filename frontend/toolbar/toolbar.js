@@ -71,7 +71,7 @@
     sending: { dot: 'listening', title: 'Sending command' },
     transcribed: { dot: 'good', title: 'Heard' },
     sent: { dot: 'good', title: 'Command sent' },
-    ready: { dot: 'good', title: 'Ready for push-to-talk' },
+    ready: { dot: 'good', title: 'Ready for push to talk' },
     failed: { dot: 'danger', title: 'Command failed' },
     error: { dot: 'danger', title: 'Voice error' },
     unmatched: { dot: 'warn', title: 'Not understood' },
@@ -978,7 +978,7 @@
     var notice = $('notice');
     var messages = [];
     if (state.packageVersion && state.appVersion && state.packageVersion !== state.appVersion) {
-      messages.push({ tone: '', text: 'Toolbar update needed. Installed package ' + state.packageVersion + '; FlightFabric ' + state.appVersion + '. A version mismatch may cause toolbar compatibility problems. Close MSFS, then open FlightFabric desktop > Settings > MSFS toolbar panel and choose Update or Reinstall. Restart MSFS afterward.' });
+      messages.push({ tone: '', text: 'Toolbar update needed. Installed package ' + state.packageVersion + '; FlightFabric ' + state.appVersion + '. A version mismatch can break the toolbar. Close MSFS, then open FlightFabric desktop > Settings > MSFS toolbar panel and choose Update or Reinstall. Restart MSFS afterward.' });
     }
     if (state.updateAvailable && typeof state.updateAvailable.latestVersion === 'string') {
       messages.push({ tone: 'notice-accent', text: 'FlightFabric ' + state.updateAvailable.latestVersion + ' is available.' });
@@ -1279,9 +1279,9 @@
       node.appendChild(el('div', 'kv-sub', 'Runway position at height crossing unavailable'));
     }
     if (screen.reached !== true && !flags.some(function (flag) { return flag && flag.code === 'climb_incomplete' && flag.label; })) {
-      node.appendChild(el('div', 'kv-sub', 'Climb-out incomplete: screen height not observed'));
+      node.appendChild(el('div', 'kv-sub', 'Climb not fully recorded: screen height not seen'));
     }
-    if (takeoff.finalizeReason === 'telemetry_gap') node.appendChild(el('div', 'kv-sub', 'Telemetry gap during climb-out'));
+    if (takeoff.finalizeReason === 'telemetry_gap') node.appendChild(el('div', 'kv-sub', 'Telemetry gap during the climb'));
     if (roll.startSource === 'runway_aligned') node.appendChild(el('div', 'kv-sub', 'Rolling start; measured from runway alignment'));
     var notes = [];
     if (hasSettleBacks) {
@@ -1515,7 +1515,7 @@
   function voiceStatusCard() {
     var voice = state.voice;
 
-    var statusCard = card('Voice control', voice && voice.shortcut ? 'push-to-talk ' + voice.shortcut : '');
+    var statusCard = card('Voice control', voice && voice.shortcut ? 'push to talk ' + voice.shortcut : '');
     var row = el('div', 'voice-status');
     var tone = VOICE_TONES[voice && voice.status ? voice.status : 'unknown'] || VOICE_TONES.unknown;
     row.appendChild(el('div', 'voice-dot ' + tone.dot));
@@ -1532,7 +1532,7 @@
       if (detail) text.appendChild(el('div', 'voice-status-detail', detail));
       if (voice.joystick) text.appendChild(el('div', 'voice-status-detail faint', 'Joystick: ' + voice.joystick));
       if (!voice.shortcut) text.appendChild(el('div', 'voice-status-detail faint',
-        'Set a push-to-talk shortcut in the FlightFabric desktop app: Settings > Voice control.'));
+        'Set a push to talk shortcut in the FlightFabric desktop app: Settings > Voice control.'));
     }
     row.appendChild(text);
     statusCard.appendChild(row);
@@ -1558,7 +1558,7 @@
     if (!commands.length) {
       panel.appendChild(emptyState(
         aircraftTitle() ? 'No voice commands for this aircraft' : 'Waiting for an aircraft',
-        aircraftTitle() ? 'This FlightFabric profile has no voice-enabled commands yet.' : 'Voice commands are listed once FlightFabric detects your aircraft.',
+        aircraftTitle() ? 'This FlightFabric profile has no voice commands yet.' : 'Voice commands are listed once FlightFabric detects your aircraft.',
       ));
     } else {
       var reference = card('Commands', commands.length + ' voice-enabled');

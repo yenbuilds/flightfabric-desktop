@@ -13,6 +13,12 @@ export function getFlightAircraftLabel(flight) {
   return String(flight.aircraft || '').trim();
 }
 
+export function getFlightSimulatorLabel(flight) {
+  if (flight?.simulator === 'msfs') return 'MSFS';
+  if (flight?.simulator === 'xplane') return 'X-Plane';
+  return '';
+}
+
 export function getFlightBundleSizeBytes(flight) {
   if (!flight || typeof flight !== 'object') return null;
   for (const value of [flight.recordingBundleSizeBytes, flight.sizeBytes]) {

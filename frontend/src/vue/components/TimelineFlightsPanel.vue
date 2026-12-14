@@ -10,6 +10,7 @@ import {
   getFlightAircraftLabel,
   getFlightBundleSizeBytes,
   getFlightRouteLabel,
+  getFlightSimulatorLabel,
 } from '../../timeline/flight-list.js';
 import { flightRouteSegments } from '../../timeline/country-flags.js';
 import {
@@ -147,6 +148,15 @@ function flightDateTimeLabel(flight) {
   const pad = (part) => String(part).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+
+function flightReplayLabel(flight) {
+  return [
+    `Replay ${getFlightRouteLabel(flight) || 'flight'}`,
+    getFlightAircraftLabel(flight) || 'unknown aircraft',
+    flightDateTimeLabel(flight),
+    getFlightSimulatorLabel(flight),
+  ].filter(Boolean).join(', ');
+}
 </script>
 
 <template>
@@ -266,7 +276,7 @@ function flightDateTimeLabel(flight) {
           <div class="h-3 w-3 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
           <div class="min-w-0">
             <div class="font-medium text-gray-200">Loading timeline</div>
-            <div class="truncate text-gray-500">Please wait while {{ timeline.timelineLoadingFlightLabel }} opens.</div>
+            <div class="truncate text-gray-500">Opening {{ timeline.timelineLoadingFlightLabel }}…</div>
           </div>
         </div>
       </div>
@@ -294,7 +304,7 @@ function flightDateTimeLabel(flight) {
           <button
             type="button"
             class="timeline-flight-open"
-            :aria-label="`Replay ${getFlightRouteLabel(flight) || 'flight'}, ${getFlightAircraftLabel(flight) || 'unknown aircraft'}, ${flightDateTimeLabel(flight)}`"
+            :aria-label="flightReplayLabel(flight)"
             :aria-current="isFlightSelected(flight) ? 'true' : undefined"
             @click="openFlight(flight)"
           >
@@ -316,7 +326,10 @@ function flightDateTimeLabel(flight) {
               </div>
               <div class="timeline-flight-aircraft" :title="getFlightAircraftLabel(flight) || 'Aircraft unavailable'">{{ getFlightAircraftLabel(flight) || 'Aircraft unavailable' }}</div>
               <div class="timeline-flight-meta">
-                <span class="timeline-flight-date">{{ flightTimestampKind(flight) }} {{ flightDateTimeLabel(flight) }}</span>
+                <div class="timeline-flight-date">
+                  <span>{{ flightTimestampKind(flight) }} {{ flightDateTimeLabel(flight) }}</span>
+                  <span v-if="getFlightSimulatorLabel(flight)" class="timeline-flight-simulator">{{ getFlightSimulatorLabel(flight) }}</span>
+                </div>
                 <span v-if="flight.durationFormatted || flight.durationMs">{{ flight.durationFormatted || formatDuration(flight.durationMs) }}</span>
                 <span v-if="getFiniteDistanceNm(flight.distanceNm) !== null">{{ formatDistanceNm(flight.distanceNm) }}</span>
               </div>

@@ -346,7 +346,7 @@ test('Realtime assistant text never reaches the voice result or substitutes for 
       assert.equal(event.text, '');
     } else {
       assert.equal(event.code, 'CLOUD_INVALID');
-      assert.match(event.message, /invalid or incomplete proposal/);
+      assert.match(event.message, /invalid or incomplete reply/);
     }
     assert.equal(JSON.stringify(h.events).includes('Synthetic untrusted'), false);
     assert.equal(socket.terminated, true);

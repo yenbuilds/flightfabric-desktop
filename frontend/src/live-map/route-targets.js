@@ -1,3 +1,9 @@
+export const MAX_ROUTE_AIRPORT_CODE_LENGTH = 7;
+
+export function normalizeRouteAirportInput(value) {
+  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, MAX_ROUTE_AIRPORT_CODE_LENGTH);
+}
+
 export function createRouteTargetsController({
   liveMapStore,
   isValidCoord,
@@ -15,12 +21,19 @@ export function createRouteTargetsController({
   let originAirport = null;
   let targetInitialDistanceNm = null;
   let plannedRunways = null;
+  const manualPlanOverrides = new Set();
   const ignoredSyncIcao = { destination: null, origin: null };
   const lookupRequests = { destination: null, origin: null };
   const lookupTimeouts = { destination: null, origin: null };
+  const rejectedManualIcao = { destination: null, origin: null };
+
+  function createRequestId(kind) {
+    return `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
 
   function clearLookup(kind) {
     lookupRequests[kind] = null;
+    rejectedManualIcao[kind] = null;
     if (lookupTimeouts[kind]) {
       clearTimeout(lookupTimeouts[kind]);
       lookupTimeouts[kind] = null;
@@ -49,6 +62,18 @@ export function createRouteTargetsController({
     liveMapStore.setOriginStatus(text, isError ? 'error' : 'neutral');
   }
 
+  function showSettledAirport(kind, statusText, updateInput = true) {
+    if (kind === 'origin') {
+      if (updateInput) liveMapStore.setOriginInput(originAirport?.icao || '');
+      updateOriginStatus(statusText || (originAirport
+        ? `From set: ${originAirport.icao} (${originAirport.name})` : 'No origin airport set'));
+    } else {
+      if (updateInput) liveMapStore.setTargetInput(targetAirport?.icao || '');
+      updateTargetStatus(statusText || (targetAirport
+        ? `Target set: ${targetAirport.icao} (${targetAirport.name})` : 'No target airport set'));
+    }
+  }
+
   function clearDestinationState({
     clearInput = false,
     statusText = 'No target airport set',
@@ -60,6 +85,7 @@ export function createRouteTargetsController({
     targetInitialDistanceNm = null;
     clearLookup('destination');
     if (syncServer) {
+      manualPlanOverrides.add('destination');
       ignoredSyncIcao.destination = String(previousIcao || '').toUpperCase() || null;
     }
     if (clearInput) {
@@ -82,6 +108,7 @@ export function createRouteTargetsController({
     originAirport = null;
     clearLookup('origin');
     if (syncServer) {
+      manualPlanOverrides.add('origin');
       ignoredSyncIcao.origin = String(previousIcao || '').toUpperCase() || null;
     }
     if (clearInput) {
@@ -113,8 +140,7 @@ export function createRouteTargetsController({
       ? initialDistanceNm
       : (lastPosition ? getDistanceNm(lastPosition.lat, lastPosition.lon, lat, lon) : null);
 
-    liveMapStore.setTargetInput(icao);
-    updateTargetStatus(statusText || `Target set: ${icao} (${name})`);
+    showSettledAirport('destination', statusText);
     redrawDestinationState();
   }
 
@@ -140,8 +166,7 @@ export function createRouteTargetsController({
 
     ignoredSyncIcao.origin = null;
     originAirport = { icao, name, lat, lon };
-    liveMapStore.setOriginInput(icao);
-    updateOriginStatus(statusText || `From set: ${icao} (${name})`);
+    showSettledAirport('origin', statusText);
     redrawOriginState();
   }
 
@@ -152,6 +177,24 @@ export function createRouteTargetsController({
       isError: false,
       syncServer,
     });
+  }
+
+  function rememberManualSelection(kind, icao) {
+    if (icao === plannedRunways?.[kind]) manualPlanOverrides.delete(kind);
+    else manualPlanOverrides.add(kind);
+  }
+
+  function failAirportLookup(kind, lookup, statusText, { sent = true } = {}) {
+    if (lookup.fromPlan && sent) {
+      const clearState = kind === 'origin' ? clearOriginState : clearDestinationState;
+      clearState({ statusText, isError: true });
+    } else {
+      clearLookup(kind);
+      // Keep the last accepted marker and the rejected entry available for editing.
+      if (!lookup.fromPlan) rejectedManualIcao[kind] = lookup.icao;
+      const updateStatus = kind === 'origin' ? updateOriginStatus : updateTargetStatus;
+      updateStatus(statusText, true);
+    }
   }
 
   function updateTargetOverlay() {
@@ -229,7 +272,8 @@ export function createRouteTargetsController({
     });
   }
 
-  function requestAirportLookup(kind) {
+  function requestAirportLookup(kind, fromPlan = false, syncTargets = canSyncTargets()) {
+    clearLookup(kind);
     const isOrigin = kind === 'origin';
     const icao = String(isOrigin ? liveMapStore.originInput : liveMapStore.targetInput).trim().toUpperCase();
     if (!icao) {
@@ -242,20 +286,16 @@ export function createRouteTargetsController({
     }
 
     ignoredSyncIcao[kind] = null;
-    const requestId = `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    lookupRequests[kind] = requestId;
+    const requestId = createRequestId(kind);
+    const lookup = { requestId, icao, fromPlan, syncTargets };
+    lookupRequests[kind] = lookup;
 
     if (!sendWsMessage({
       type: 'requestAirportLookup',
       icao,
       requestId,
     })) {
-      if (isOrigin) {
-        updateOriginStatus('WebSocket not connected', true);
-      } else {
-        updateTargetStatus('WebSocket not connected', true);
-      }
-      lookupRequests[kind] = null;
+      failAirportLookup(kind, lookup, 'WebSocket not connected', { sent: false });
       return false;
     }
 
@@ -264,55 +304,86 @@ export function createRouteTargetsController({
     } else {
       updateTargetStatus(`Looking up ${icao}...`);
     }
-    if (lookupTimeouts[kind]) {
-      clearTimeout(lookupTimeouts[kind]);
-      lookupTimeouts[kind] = null;
-    }
-
     lookupTimeouts[kind] = setTimeout(() => {
-      if (!lookupRequests[kind]) return;
-      clearLookup(kind);
-
-      if (isOrigin) {
-        clearOriginState({
-          clearInput: false,
-          statusText: 'Lookup timed out. Restart backend to enable airport lookup.',
-          isError: true,
-          syncServer: false,
-        });
-        return;
-      }
-
-      clearDestinationState({
-        clearInput: false,
-        statusText: 'Lookup timed out. Restart backend to enable airport lookup.',
-        isError: true,
-        syncServer: false,
-      });
+      if (lookupRequests[kind] !== lookup) return;
+      failAirportLookup(kind, lookup, 'Airport lookup timed out. Restart FlightFabric to try again.');
     }, 6000);
 
     return true;
   }
 
-  function requestSharedDestinationTarget() {
-    return sendWsMessage({ type: 'requestDestinationTarget' });
+  function requestSharedTarget(kind, type) {
+    // A saved target can fill an idle leg. An airport lookup on that leg
+    // owns its eventual selection, including while scenery is loading.
+    if (lookupRequests[kind]?.icao) return false;
+    const requestId = createRequestId(kind);
+    lookupRequests[kind] = { requestId, snapshot: true };
+    if (sendWsMessage({ type, requestId })) return true;
+    clearLookup(kind);
+    return false;
   }
 
-  function requestSharedOriginTarget() {
-    return sendWsMessage({ type: 'requestOriginTarget' });
+  function acceptSharedTarget(kind, requestId, icao) {
+    const pending = lookupRequests[kind];
+    if (requestId && (!pending?.snapshot || requestId !== pending.requestId)) return false;
+    if (icao && ignoredSyncIcao[kind] === icao) {
+      if (pending?.snapshot) clearLookup(kind);
+      return false;
+    }
+    const current = kind === 'origin' ? originAirport : targetAirport;
+    // Another panel may echo the existing route while a manual diversion is pending.
+    if (pending?.fromPlan === false && icao && icao !== pending.icao
+      && (icao === current?.icao || icao === plannedRunways?.[kind])) return false;
+    clearLookup(kind);
+    return true;
+  }
+
+  function restoreSettledAirport(kind) {
+    const lookupIcao = lookupRequests[kind]?.icao || rejectedManualIcao[kind];
+    if (!lookupIcao) return false;
+    clearLookup(kind);
+    // Only restore the input if it still belongs to this request. The marker
+    // and distance baseline already represent the last settled selection.
+    const input = kind === 'origin' ? liveMapStore.originInput : liveMapStore.targetInput;
+    showSettledAirport(kind, undefined, String(input).trim().toUpperCase() === lookupIcao);
+    return true;
+  }
+
+  function applyPlannedAirport(kind, icao, legChanged) {
+    const pending = lookupRequests[kind];
+    if (pending?.fromPlan === false && !legChanged) return false;
+    if (!icao || manualPlanOverrides.has(kind)) return restoreSettledAirport(kind);
+    if (icao === ignoredSyncIcao[kind] || icao === pending?.icao) return false;
+    const isOrigin = kind === 'origin';
+    const current = isOrigin ? originAirport : targetAirport;
+    if (current?.icao === icao) return restoreSettledAirport(kind);
+    if (isOrigin) liveMapStore.setOriginInput(icao);
+    else liveMapStore.setTargetInput(icao);
+    requestAirportLookup(kind, true);
+    return true;
   }
 
   function handleFlightPlanMessage(message = {}, { replaceTargets = false } = {}) {
+    const generatedAt = Number.isFinite(message.generatedAt) ? message.generatedAt : null;
+    const newDispatch = generatedAt !== null && plannedRunways?.generatedAt != null
+      && generatedAt !== plannedRunways.generatedAt;
     if (replaceTargets) {
       // A fresh device-local import owns both targets, including pending lookups
       // and any earlier manual clear. Never publish those changes to the PC.
       clearOriginSelection(false);
       clearTargetSelection(false);
+    }
+    if (replaceTargets || newDispatch) {
+      manualPlanOverrides.clear();
       ignoredSyncIcao.origin = null;
       ignoredSyncIcao.destination = null;
     }
     if (message.cleared) {
       plannedRunways = null;
+      manualPlanOverrides.clear();
+      for (const kind of ['origin', 'destination']) {
+        if (lookupRequests[kind]?.fromPlan) restoreSettledAirport(kind);
+      }
       updateDestinationProgress();
       return true;
     }
@@ -323,9 +394,14 @@ export function createRouteTargetsController({
       const ident = typeof value === 'string' ? value.trim().toUpperCase() : '';
       return /^[A-Z0-9-]{1,12}$/.test(ident) && !['0', 'NONE', 'N/A', '--'].includes(ident) ? ident : null;
     };
+    const airports = {
+      origin: normalizeRouteAirportInput(message.origin),
+      destination: normalizeRouteAirportInput(message.destination),
+    };
+    const previousPlan = plannedRunways;
     plannedRunways = {
-      origin: String(message.origin || '').trim().toUpperCase(),
-      destination: String(message.destination || '').trim().toUpperCase(),
+      ...airports,
+      generatedAt,
       departure: runway(message.departureRunway),
       arrival: runway(message.arrivalRunway),
     };
@@ -333,82 +409,57 @@ export function createRouteTargetsController({
     updateDestinationProgress();
 
     let handled = false;
-    if (message.origin) {
-      const originIcao = String(message.origin).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-      if (originIcao && ignoredSyncIcao.origin !== originIcao && originAirport?.icao !== originIcao) {
-        ignoredSyncIcao.origin = null;
-        liveMapStore.setOriginInput(originIcao);
-        requestAirportLookup('origin');
-        handled = true;
+    for (const kind of ['origin', 'destination']) {
+      const legChanged = newDispatch || airports[kind] !== previousPlan?.[kind];
+      if (Array.isArray(message.mapTargetOverrides) && message.mapTargetOverrides.includes(kind)) {
+        manualPlanOverrides.add(kind);
+      } else if (legChanged) {
+        manualPlanOverrides.delete(kind);
       }
+      if (applyPlannedAirport(kind, airports[kind], legChanged)) handled = true;
     }
-    if (message.destination) {
-      const destinationIcao = String(message.destination).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-      if (destinationIcao && ignoredSyncIcao.destination !== destinationIcao && targetAirport?.icao !== destinationIcao) {
-        ignoredSyncIcao.destination = null;
-        liveMapStore.setTargetInput(destinationIcao);
-        requestAirportLookup('destination');
-        handled = true;
-      }
-    }
-
     return handled;
   }
 
   function handleAirportLookupResult(message = {}) {
     const responseRequestId = String(message.requestId || '');
     let lookupKind = null;
-    if (responseRequestId && lookupRequests.destination === responseRequestId) lookupKind = 'destination';
-    if (responseRequestId && lookupRequests.origin === responseRequestId) lookupKind = 'origin';
+    if (responseRequestId && lookupRequests.destination?.requestId === responseRequestId) lookupKind = 'destination';
+    if (responseRequestId && lookupRequests.origin?.requestId === responseRequestId) lookupKind = 'origin';
     if (!lookupKind) return false;
 
-    clearLookup(lookupKind);
     const isOrigin = lookupKind === 'origin';
-
+    const lookup = lookupRequests[lookupKind];
+    if (!lookup.icao) return false;
+    if (!message.success && message.retryable === true) {
+      clearTimeout(lookupTimeouts[lookupKind]);
+      const updateStatus = isOrigin ? updateOriginStatus : updateTargetStatus;
+      updateStatus(message.error || 'Waiting for airport scenery');
+      lookupTimeouts[lookupKind] = setTimeout(() => {
+        if (lookupRequests[lookupKind] !== lookup) return;
+        const input = isOrigin ? liveMapStore.originInput : liveMapStore.targetInput;
+        if (String(input).trim().toUpperCase() === lookup.icao) requestAirportLookup(lookupKind, lookup.fromPlan, lookup.syncTargets);
+        else clearLookup(lookupKind);
+      }, 1000);
+      return true;
+    }
     if (!message.success) {
-      if (isOrigin) {
-        clearOriginState({
-          clearInput: false,
-          statusText: message.error || 'Airport lookup failed',
-          isError: true,
-          syncServer: false,
-        });
-      } else {
-        clearDestinationState({
-          clearInput: false,
-          statusText: message.error || 'Airport lookup failed',
-          isError: true,
-          syncServer: false,
-        });
-      }
+      failAirportLookup(lookupKind, lookup, message.error || 'Airport lookup failed');
       return true;
     }
 
     const lat = Number(message.lat);
     const lon = Number(message.lon);
     if (!isValidCoord(lat, lon)) {
-      if (isOrigin) {
-        clearOriginState({
-          clearInput: false,
-          statusText: 'Airport has invalid coordinates',
-          isError: true,
-          syncServer: false,
-        });
-      } else {
-        clearDestinationState({
-          clearInput: false,
-          statusText: 'Airport has invalid coordinates',
-          isError: true,
-          syncServer: false,
-        });
-      }
+      failAirportLookup(lookupKind, lookup, 'Airport has invalid coordinates');
       return true;
     }
 
+    clearLookup(lookupKind);
     const lastPosition = getLastPosition();
     const resolvedAirport = {
-      icao: String(message.icao || '').toUpperCase(),
-      name: message.name || String(message.icao || '').toUpperCase(),
+      icao: lookup.icao,
+      name: message.name || lookup.icao,
       lat,
       lon,
       initialDistanceNm: lastPosition
@@ -416,37 +467,35 @@ export function createRouteTargetsController({
         : null,
     };
 
+    if (!lookup.fromPlan) rememberManualSelection(lookupKind, resolvedAirport.icao);
     if (isOrigin) {
-      applyOriginTarget(resolvedAirport, `From set: ${resolvedAirport.icao} (${resolvedAirport.name})`);
-      if (canSyncTargets()) {
-        sendWsMessage({
-          type: 'setOriginTarget',
-          target: resolvedAirport,
-        });
-      }
+      applyOriginTarget(resolvedAirport);
     } else {
-      applyDestinationTarget(resolvedAirport, `Target set: ${resolvedAirport.icao} (${resolvedAirport.name})`);
-      if (canSyncTargets()) {
-        sendWsMessage({
-          type: 'setDestinationTarget',
-          target: resolvedAirport,
-        });
-      }
+      applyDestinationTarget(resolvedAirport);
+    }
+    if (lookup.syncTargets && canSyncTargets()) {
+      sendWsMessage({
+        type: isOrigin ? 'setOriginTarget' : 'setDestinationTarget',
+        target: resolvedAirport,
+        ...(lookup.fromPlan && { fromFlightPlan: true }),
+      });
     }
 
     return true;
   }
 
   function handleDestinationTargetMessage(message = {}) {
+    const icao = String(message.target?.icao || '').toUpperCase();
+    if (!acceptSharedTarget('destination', message.requestId, icao)) return false;
     if (!message.target) {
+      if (targetAirport || !message.requestId) manualPlanOverrides.add('destination');
       clearTargetSelection(false);
     } else {
-      const icao = String(message.target.icao || '').toUpperCase();
-      if (icao && ignoredSyncIcao.destination === icao) return false;
+      rememberManualSelection('destination', icao);
       const isSameTarget = targetAirport?.icao === icao;
       applyDestinationTarget(
         message.target,
-        isSameTarget ? liveMapStore.targetStatusMessage : `Target synced: ${icao}`,
+        isSameTarget ? undefined : `Target synced: ${icao}`,
       );
     }
     return true;
@@ -458,15 +507,17 @@ export function createRouteTargetsController({
   }
 
   function handleOriginTargetMessage(message = {}) {
+    const icao = String(message.target?.icao || '').toUpperCase();
+    if (!acceptSharedTarget('origin', message.requestId, icao)) return false;
     if (!message.target) {
+      if (originAirport || !message.requestId) manualPlanOverrides.add('origin');
       clearOriginSelection(false);
     } else {
-      const icao = String(message.target.icao || '').toUpperCase();
-      if (icao && ignoredSyncIcao.origin === icao) return false;
+      rememberManualSelection('origin', icao);
       const isSameOrigin = originAirport?.icao === icao;
       applyOriginTarget(
         message.target,
-        isSameOrigin ? liveMapStore.originStatusMessage : `From synced: ${icao}`,
+        isSameOrigin ? undefined : `From synced: ${icao}`,
       );
     }
     return true;
@@ -495,8 +546,8 @@ export function createRouteTargetsController({
     handleOriginTargetErrorMessage,
     handleOriginTargetMessage,
     requestAirportLookup,
-    requestSharedDestinationTarget,
-    requestSharedOriginTarget,
+    requestSharedDestinationTarget: () => requestSharedTarget('destination', 'requestDestinationTarget'),
+    requestSharedOriginTarget: () => requestSharedTarget('origin', 'requestOriginTarget'),
     updateDestinationProgress,
     updateOriginStatus,
     updateTargetOverlay,

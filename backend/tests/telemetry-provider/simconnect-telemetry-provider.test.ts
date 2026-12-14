@@ -8,7 +8,7 @@
 
 // Source-relative fixtures and runtime paths retain their original base after relocation.
 const ORIGINAL_SOURCE_DIR = require('node:path').resolve(__dirname, '../../telemetry-provider');
-const { makeSpoilersObj } = require('../../aircraft/spoilers');
+const { makeSpoilersObj } = require('../../aircraft/state/spoilers');
 const eventBus = require('../../core/event-bus');
 const test = require('node:test');
 const {
@@ -360,7 +360,7 @@ test('SimVar priority, native definition bounds and FDM regressions (Tests 9-19)
     }
   }
 
-  const fdmEssentials = ['gforce', 'aoa', 'mach', 'tas', 'sideslip'];
+  const fdmEssentials = ['gforce', 'mach'];
   for (const varName of fdmEssentials) {
     const idx = varNames.indexOf(varName);
     if (idx === -1) {
@@ -387,13 +387,6 @@ test('SimVar priority, native definition bounds and FDM regressions (Tests 9-19)
   }
 
   const restoredForRustCapProbe = [
-    'accelLateral',
-    'eng1N2',
-    'eng2N2',
-    'eng3N2',
-    'eng4N2',
-    'cabinAltRateFps',
-    'cabinDeltaPPsf',
     'gsNeedle',
     'locNeedle',
     'navHasGlideSlope',
@@ -411,29 +404,17 @@ test('SimVar priority, native definition bounds and FDM regressions (Tests 9-19)
 
   const fdmFieldsExpectedByCsv = [
     'gForce',
-    'gForceLateral',
-    'gForceLongitudinal',
-    'pitchRateRadS',
     'rollRateRadS',
     'yawRateRadS',
     'yokeXPct',
     'yokeYPct',
-    'aoaDeg',
-    'sideslipDeg',
     'mach',
-    'tasKts',
     'fuelTotalGal',
     'fuelTotalPct',
     'fuelTotalWeightLbs',
     'fuelWeightPerGal',
     'precipRateMm',
     'precipState',
-    'inCloud',
-    'densityAltFt',
-    'eng1N2',
-    'eng4N2',
-    'cabinAltRateFpm',
-    'cabinDeltaPPsi',
     'nav1GsiRaw',
     'nav1CdiRaw',
     'nav1HasGlideSlope',
@@ -467,22 +448,48 @@ test('SimVar priority, native definition bounds and FDM regressions (Tests 9-19)
     throw new Error(`gforce (${gforceIdx}) should come before unlimitedFuel (${firstAssistIdx})`);
   }
 
-  const aoaIdx = varNames.indexOf('aoa');
   const machIdx = varNames.indexOf('mach');
-  if (aoaIdx > 35) {
-    throw new Error(`AOA at index ${aoaIdx} is too late (should be <= 35)`);
-  }
   if (machIdx > 40) {
     throw new Error(`Mach at index ${machIdx} is too late (should be <= 40)`);
   }
 
-  const cabinAltIdx = varNames.indexOf('cabinAltFt');
-  if (cabinAltIdx === -1) throw new Error('cabinAltFt not found');
-  if (cabinAltIdx > 45) {
-    throw new Error(`Cabin altitude at index ${cabinAltIdx} is too late (should be <= 45 for reduced Rust SimVar caps)`);
+  // Cabin pressurization was retired: the MSFS default model is not driven by
+  // study-level aircraft, so its SimVars are no longer read at all.
+  const pressurizationVars = SIMCONNECT_VARS.filter((entry) => /^PRESSURIZATION /.test(String(entry.simvar)));
+  if (pressurizationVars.length !== 0) {
+    throw new Error(`Retired pressurization SimVars are still subscribed: ${pressurizationVars.map((entry) => entry.name).join(', ')}`);
   }
 
-  const sharedWeatherVars = ['precipRateMm', 'precipState', 'inCloud', 'densityAlt'];
+  // Side and fore-aft g fed only the retired Rough air summary line.
+  const bodyAccelerationVars = SIMCONNECT_VARS.filter((entry) => /^ACCELERATION BODY /.test(String(entry.simvar)));
+  if (bodyAccelerationVars.length !== 0) {
+    throw new Error(`Retired body-acceleration SimVars are still subscribed: ${bodyAccelerationVars.map((entry) => entry.name).join(', ')}`);
+  }
+
+  // Altimeter setting, air pressure, pitch rate and in-cloud had no reader left
+  // once their recording columns were retired (2026-12-13).
+  // The second pass that day dropped every other reading with no reader.
+  const retiredReadings = new RegExp(`^(${[
+    'KOHLSMAN SETTING .*', 'AMBIENT PRESSURE', 'SEA LEVEL PRESSURE', 'AMBIENT IN CLOUD', 'ROTATION VELOCITY BODY X',
+    'INCIDENCE ALPHA', 'INCIDENCE BETA', 'AIRSPEED TRUE', 'TOTAL AIR TEMPERATURE', 'DENSITY ALTITUDE',
+    'AMBIENT VISIBILITY', 'TURB ENG N2:.*', 'DESIGN SPEED VS1', 'SPOILERS LEFT POSITION', 'SPOILERS RIGHT POSITION',
+    'ZULU DAY OF WEEK', 'ZULU DAY OF YEAR', 'ZULU SUNRISE TIME', 'ZULU SUNSET TIME',
+    'LOCAL DAY OF WEEK', 'LOCAL DAY OF YEAR', 'TIME ZONE OFFSET',
+  ].join('|')})$`);
+  const stillSubscribed = SIMCONNECT_VARS.filter((entry) => retiredReadings.test(String(entry.simvar)));
+  if (stillSubscribed.length !== 0) {
+    throw new Error(`Retired SimVars are still subscribed: ${stillSubscribed.map((entry) => entry.simvar).join(', ')}`);
+  }
+  for (const field of [
+    'pitchRateRadS', 'pressureMb', 'seaLevelPressureMb', 'inCloud', 'kohlsmanSettingMb', 'kohlsmanTunedMb', 'kohlsmanStd',
+    'tasKts', 'aoaDeg', 'sideslipDeg', 'tatC', 'densityAltFt', 'visibilityM', 'cgPct', 'trackTrueDeg',
+    'aileronPct', 'elevatorPct', 'rudderPct', 'elevTrimPct', 'aileronTrimPct', 'rudderTrimPct',
+    'eng1N2', 'eng1EgtC', 'eng1FfPph', 'eng1RevPct', 'eng1MP', 'eng1RPM', 'eng1IttC', 'prop1Rpm', 'prop1BetaDeg',
+  ]) {
+    if (field in builtFdm) throw new Error(`Retired FDM field '${field}' is still in the normalized SimConnect FDM payload`);
+  }
+
+  const sharedWeatherVars = ['precipRateMm', 'precipState'];
   for (const varName of sharedWeatherVars) {
     if (!varNames.includes(varName)) {
       throw new Error(`Shared weather variable '${varName}' not found in SIMCONNECT_VARS`);
@@ -513,9 +520,6 @@ test('SimVar priority, native definition bounds and FDM regressions (Tests 9-19)
   // partition). The array tail is no longer a single second data definition.
   assertEqual(Number.isInteger(CHUNK_SIZE) && CHUNK_SIZE >= 1 && CHUNK_SIZE <= 64, true, 'Native chunk size remains bounded');
   const subscriptions = new SimConnectTelemetryProvider()._buildRustSimvarSubscriptions();
-  const cabinPressure = subscriptions.find((subscription) => subscription.key === 'cabinDeltaPPsf');
-  assertEqual(cabinPressure?.unit, 'psf', 'Cabin pressure uses the accepted SDK pressure unit token');
-  assertEqual(cabinPressure?.isolated, true, 'An unavailable cabin pressure read cannot suppress its neighboring telemetry');
   for (const index of [1, 2]) {
     for (const property of ['Installed', 'Status', 'SpacingMode', 'ActiveMhz', 'StandbyMhz']) {
       const key = `com${index}${property}`;
@@ -570,9 +574,6 @@ test('Rust SimVar migration isolates optional diagnostics and enrichment from co
     'aircraftAboveObstacles',
     'planeAgl',
     'planeAglMinusCg',
-    'kohlsmanSettingMb',
-    'kohlsmanTunedMb',
-    'kohlsmanStd',
     'touchdownBankDeg',
     'touchdownHeadingMagDeg',
     'touchdownHeadingTrueDeg',
@@ -587,9 +588,9 @@ test('Rust SimVar migration isolates optional diagnostics and enrichment from co
     assertEqual(subscription?.isolated, true, `${key} must have its own SimConnect definition`);
   }
   assertEqual(
-    subscriptions.find((item) => item.key === 'cabinAltFt')?.isolated,
+    subscriptions.find((item) => item.key === 'mach')?.isolated,
     false,
-    'core cabin altitude remains in a shared definition',
+    'core Mach remains in a shared definition',
   );
 });
 
@@ -607,6 +608,30 @@ test('Rust SimVar TITLE snapshot updates aircraft display name without numeric t
   assertEqual(Object.prototype.hasOwnProperty.call(provider._data, RUST_AIRCRAFT_TITLE_KEY), false, 'TITLE not copied into numeric frame data');
 });
 
+test('MSFS quitting leaves a packaged backend running and disconnected', () => {
+  // Packaged builds once ended the backend when MSFS quit, so the desktop app
+  // reported an unexpected stop and lost flight history until a manual start.
+  const { spawnSync } = require('node:child_process');
+  const script = `
+    let signalled = false;
+    process.on('SIGTERM', () => { signalled = true; });
+    const config = require(${JSON.stringify(require.resolve('../../core/config'))});
+    const { SimConnectTelemetryProvider } = require(${JSON.stringify(require.resolve('../../telemetry-provider/simconnect-telemetry-provider'))});
+    const provider = new SimConnectTelemetryProvider();
+    provider._connected = true;
+    provider._handleRustLifecycle({ type: 'lifecycle', event: 'quit' });
+    const result = { packaged: config.env.isPackaged, signalled, connected: provider._connected };
+    process.stdout.write(JSON.stringify(result), () => process.exit(0));
+  `;
+  const child = spawnSync(process.execPath, ['-e', script], {
+    env: { ...process.env, ELECTRON_PACKAGED: '1' },
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  assertEqual(child.status, 0, `quit probe exited cleanly: ${child.stderr || child.error || ''}`);
+  assertDeepEqual(JSON.parse(child.stdout), { packaged: true, signalled: false, connected: false }, 'MSFS quit handling');
+});
+
 test('SimConnect provider preserves missing G-force and wind telemetry as unknown', async () => {
   const provider = new SimConnectTelemetryProvider();
   provider._data = {};
@@ -617,10 +642,22 @@ test('SimConnect provider preserves missing G-force and wind telemetry as unknow
   assertEqual(frame.fdm.gForce, null, 'normalized missing G FORCE must stay unknown');
   assertEqual(frame.windSpeed, null, 'missing wind speed must stay unknown');
   assertEqual(frame.windDir, null, 'missing wind direction must stay unknown');
+  assertDeepEqual(frame.runwayCondition, { surface: null, source: 'unavailable', confident: false }, 'unknown runway condition');
   assertEqual(frame.gearConfigurationAvailable, false, 'missing gear channels must stay unavailable');
   assertEqual(frame.gearDownLocked, null, 'missing gear channels must not be invented as retracted');
   assertEqual(frame.flapsConfigurationAvailable, false, 'missing flap channels must stay unavailable');
   assertEqual(frame.lights.available, false, 'missing light mask must not be shown as confirmed OFF');
+});
+
+test('SimConnect frame prefers a reported dry runway to an estimate from rain', async () => {
+  const provider = new SimConnectTelemetryProvider();
+  provider._data = { precipState: 4, precipRateMm: 1.2, oat: 7 };
+  const estimated = await provider.nextFrame();
+  assertDeepEqual(estimated.runwayCondition, { surface: 'wet', source: 'inferred', confident: false }, 'rain supports an estimate');
+
+  provider._data.surfaceCondition = 0;
+  const observed = await provider.nextFrame();
+  assertDeepEqual(observed.runwayCondition, { surface: 'dry', source: 'simconnect', confident: true }, 'direct dry condition takes priority');
 });
 
 test('a real zero light mask remains available as OFF', async () => {
@@ -1298,7 +1335,7 @@ test('TriStar failed and thrown writes release the in-flight lock while retainin
 });
 
 test('PMDG 777 parking-brake readback failures retain their exact scoped operational hint', async () => {
-  const profileLoader = require('../../aircraft/aircraft-profile-loader');
+  const profileLoader = require('../../aircraft/profiles/aircraft-profile-loader');
   const previousProfile = profileLoader.getActiveProfileId();
   const hint = ' PMDG Realistic parking-brake mode can require both toe brakes to be held before the lever accepts SET; releasing may be controlled by pedal input.';
   try {
@@ -1308,7 +1345,7 @@ test('PMDG 777 parking-brake readback failures retain their exact scoped operati
       ['pmdg-777', 'lights.beacon.on', 'lights.beacon', true, false],
       ['pmdg-737', 'gear.parkingBrake.set', 'gear.parkingBrake', true, false],
     ]) for (const rejected of [false, true]) {
-      profileLoader.setActiveProfile(adapterId);
+      profileLoader.setActiveProfile(`bundled/msfs/${adapterId}`);
       const config = profileLoader.getAircraftSpecificConfig();
       const provider = new SimConnectTelemetryProvider();
       const observed = !expectedValue;

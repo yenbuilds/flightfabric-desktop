@@ -12,6 +12,8 @@
 // The simulator telemetry poll interval is a fixed runtime safety invariant,
 // not a user setting or environment override.
 
+import { join } from 'node:path';
+
 type UserSettings = Record<string, unknown>;
 
 type GetSettingFn = <T>(
@@ -34,8 +36,13 @@ const { settings: userSettings, getSetting } = require('./user-settings.js') as 
   settings: UserSettings;
   getSetting: GetSettingFn;
 };
-const { FIXED_TELEMETRY_POLL_RATE_MS } = require('../../shared/app-settings-shared.js') as {
+const { aircraftProfileSettingKey } = require('../aircraft/profiles/aircraft-profile-identity.js') as {
+  aircraftProfileSettingKey: (protocol: SimulatorProtocol) => string;
+};
+const { APP_SETTINGS_DEFAULTS, FIXED_TELEMETRY_POLL_RATE_MS, sanitizeSimulatorProtocol } = require('../../shared/app-settings-shared.js') as {
+  APP_SETTINGS_DEFAULTS: { simconnectProtocol: SimulatorProtocol };
   FIXED_TELEMETRY_POLL_RATE_MS: number;
+  sanitizeSimulatorProtocol: (value: unknown) => SimulatorProtocol;
 };
 const { resolveXPlaneStartupSelection } = require('./xplane-startup-gate.js') as {
   resolveXPlaneStartupSelection: (options: {
@@ -87,12 +94,6 @@ function normalizeSimConnectProvider(raw: unknown): SimConnectProvider {
   }
 }
 
-function normalizeSimulatorProtocol(raw: unknown): SimulatorProtocol {
-  return String(raw || '').trim().toUpperCase() === 'XPLANE_WEB'
-    ? 'XPLANE_WEB'
-    : 'KittyHawk';
-}
-
 function normalizeCsvWriterMode(raw: unknown): CsvWriterMode {
   const value = String(raw || '').trim().toLowerCase();
   return value === 'worker' ? 'worker' : 'inline';
@@ -118,10 +119,12 @@ const envMode = envModeRaw === 'auto'
   ? ((isElectronPackaged || isPkgPackaged) ? 'packaged' : 'dev')
   : envModeRaw;
 const simConnectProvider = normalizeSimConnectProvider(str('SIMCONNECT_PROVIDER', 'auto'));
-const requestedSimulatorProtocol = normalizeSimulatorProtocol(
-  str('SIMCONNECT_PROTOCOL', getSetting(userSettings, 'simulator.protocol', 'SIMCONNECT_PROTOCOL', 'KittyHawk')),
+const requestedSimulatorProtocol = sanitizeSimulatorProtocol(
+  getSetting(userSettings, 'simulator.protocol', 'SIMCONNECT_PROTOCOL', APP_SETTINGS_DEFAULTS.simconnectProtocol),
 );
-const xplaneExperimentalEnable = bool('FF_ENABLE_EXPERIMENTAL_XPLANE', false);
+const xplaneExperimentalEnable = bool('FF_ENABLE_EXPERIMENTAL_XPLANE', true);
+const xplaneHost = str('XPLANE_HOST', '127.0.0.1');
+const xplaneUsesLocalInstall = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(xplaneHost.trim().toLowerCase());
 const simulatorProtocol = resolveXPlaneStartupSelection({
   explicitEnable: xplaneExperimentalEnable,
   cliRequested: process.argv.includes('--xplane'),
@@ -190,15 +193,13 @@ const config = Object.freeze({
     remoteAccessEnable,
     // Narrow opt-in: same-origin trusted-LAN browsers may send aircraft controls only.
     remoteAircraftControlEnable,
-    // Release restriction, not a user/environment preference. The production
-    // runtime does not construct the deferred phone-voice service.
+    // Legacy configuration consumers can still check the retired capability.
     mobileVoiceEnable: false,
     port: int('HTTP_PORT', getSetting(userSettings, 'network.httpPort', 'HTTP_PORT', 8100)),
   }),
 
   // ---------------------------------------------------------------------------
   // Networked Public Services
-  // Automatic update checks are enabled by default, but opt-out.
   // ---------------------------------------------------------------------------
   updates: Object.freeze({
     enabled: bool('UPDATE_CHECKS_ENABLED', getSetting(userSettings, 'network.updateChecks', 'UPDATE_CHECKS_ENABLED', true)),
@@ -209,16 +210,6 @@ const config = Object.freeze({
   // ---------------------------------------------------------------------------
   logging: Object.freeze({
     intervalMs: int('FLIGHT_LOG_INTERVAL_MS', 1000),
-    root: str('FLIGHT_LOG_ROOT', 'logs'),
-    // Rolling buffer settings (only active in packaged mode)
-    // In dev mode: unlimited logging (rollingBufferEnable defaults to false)
-    // In packaged mode: fixed-size rolling buffer (prevents disk exhaustion)
-    rollingBufferEnable: envMode === 'packaged'
-      ? bool('ROLLING_BUFFER_ENABLE', true) // Default ON in packaged
-      : bool('ROLLING_BUFFER_ENABLE', false), // Default OFF in dev
-    rollingBufferMaxMb: int('ROLLING_BUFFER_MAX_MB', 500), // Max total size in MB
-    rollingBufferMaxFiles: int('ROLLING_BUFFER_MAX_FILES', 50), // Max number of flight logs
-    rollingBufferMaxAgeDays: int('ROLLING_BUFFER_MAX_AGE_DAYS', 30), // Auto-delete after N days
   }),
 
   // ---------------------------------------------------------------------------
@@ -247,6 +238,9 @@ const config = Object.freeze({
   // Conservative: requires PARKED phase + all engines off for N seconds
   flightEnd: Object.freeze({
     parkedEnginesOffMs: Math.max(0, int('FLIGHT_END_PARKED_ENGINES_OFF_MS', 60000)), // 60s default
+    // Used instead while no engine has run and the aircraft has not flown, so
+    // an engines-off pushback can be followed by a normal engine start.
+    parkedEnginesNeverRunMs: Math.max(0, int('FLIGHT_END_PARKED_ENGINES_NEVER_RUN_MS', 600000)), // 10 min default
     parkedEnginesOffEnable: bool('FLIGHT_END_PARKED_ENGINES_OFF_ENABLE', true),
   }),
 
@@ -340,7 +334,7 @@ const config = Object.freeze({
     glidepathVsDeltaMaxFpm: float('STABILITY_GLIDEPATH_VS_DELTA_MAX_FPM', getSetting(userSettings, 'debrief.stabilityCriteria.glidepathVsDeltaMaxFpm', 'STABILITY_GLIDEPATH_VS_DELTA_MAX_FPM', 200)),
     speedTrendMaxKtsPerSec: float('STABILITY_SPEED_TREND_MAX_KTS_PER_SEC', getSetting(userSettings, 'debrief.stabilityCriteria.speedTrendMaxKtsPerSec', 'STABILITY_SPEED_TREND_MAX_KTS_PER_SEC', 2.5)),
     thrustIdleMinPct: float('STABILITY_THRUST_IDLE_MIN_PCT', getSetting(userSettings, 'debrief.stabilityCriteria.thrustIdleMinPct', 'STABILITY_THRUST_IDLE_MIN_PCT', 15)),
-    thrustStableMaxPctPerSec: float('STABILITY_THRUST_STABLE_MAX_PCT_PER_SEC', getSetting(userSettings, 'debrief.stabilityCriteria.thrustStableMaxPctPerSec', 'STABILITY_THRUST_STABLE_MAX_PCT_PER_SEC', 10)),
+    thrustStableMaxPctPerSec: float('STABILITY_THRUST_STABLE_MAX_PCT_PER_SEC', getSetting(userSettings, 'debrief.stabilityCriteria.thrustChangeMaxPctPerSec', 'STABILITY_THRUST_STABLE_MAX_PCT_PER_SEC', 5)),
     pitchMinDeg: float('STABILITY_PITCH_MIN_DEG', getSetting(userSettings, 'debrief.stabilityCriteria.pitchMinDeg', 'STABILITY_PITCH_MIN_DEG', -5)),
     pitchMaxDeg: float('STABILITY_PITCH_MAX_DEG', getSetting(userSettings, 'debrief.stabilityCriteria.pitchMaxDeg', 'STABILITY_PITCH_MAX_DEG', 15)),
     bankMaxDeg: float('STABILITY_BANK_MAX_DEG', getSetting(userSettings, 'debrief.stabilityCriteria.bankMaxDeg', 'STABILITY_BANK_MAX_DEG', 25)),
@@ -363,16 +357,6 @@ const config = Object.freeze({
     highSinkRateFpm: float('VIOLATION_HIGH_SINK_RATE_FPM', -1000), // VS below this triggers violation
     highSinkRateMinDurationMs: Math.max(0, int('VIOLATION_HIGH_SINK_RATE_MIN_DURATION_MS', 3000)),
     highSinkRateHysteresisFpm: Math.max(0, float('VIOLATION_HIGH_SINK_RATE_HYSTERESIS_FPM', 100)),
-    excessiveBankDeg: float('VIOLATION_EXCESSIVE_BANK_DEG', 15), // Bank angle above this triggers violation
-    excessIasDeviationKts: float('VIOLATION_EXCESS_IAS_DEVIATION_KTS', 15), // IAS deviation from ref triggers violation
-    glidepathDeviationDots: float('VIOLATION_GLIDEPATH_DEVIATION_DOTS', 1.5), // GS deviation above this triggers violation
-
-    // Cabin environment violations (checked throughout flight when airborne)
-    cabinAltitudeWarningFt: float('VIOLATION_CABIN_ALTITUDE_WARNING_FT', 10000), // Hypoxia onset without supplemental O2
-    cabinAltitudeCriticalFt: float('VIOLATION_CABIN_ALTITUDE_CRITICAL_FT', 14000), // Time of useful consciousness drops rapidly
-
-    // Violation debounce (must persist for this long before being recorded)
-    debounceMs: int('VIOLATION_DEBOUNCE_MS', 1000),
 
     // Upset / G-force detection (flight-violation-runner.js)
     // Hysteresis prevents chattering when values hover near the threshold boundary
@@ -388,19 +372,13 @@ const config = Object.freeze({
   }),
 
   // ---------------------------------------------------------------------------
-  // Aircraft Profile & Speed Reference
+  // Aircraft Profile
   // ---------------------------------------------------------------------------
   aircraft: Object.freeze({
-    profile: str('AIRCRAFT_PROFILE', getSetting(userSettings, 'aircraft.profile', 'AIRCRAFT_PROFILE', 'auto')).toLowerCase(), // 'auto' = detect from SimConnect title
-    vrefKts: float('VREF_KTS', Number.NaN),
-    vrefAddKts: float('VREF_ADD_KTS', 0),
+    profile: getSetting(userSettings, `aircraft.${aircraftProfileSettingKey(simulatorProtocol)}`, 'AIRCRAFT_PROFILE', 'auto').toLowerCase(),
   }),
 
   // ---------------------------------------------------------------------------
-  // Control Profile (for profile-driven aircraft control)
-  // ---------------------------------------------------------------------------
-  controlProfile: str('CONTROL_PROFILE', null),
-
   // LVAR sidecar runtime.
   // Disabled by default. When enabled, SimConnect provider can enrich frame.lvars
   // with values from the Rust sidecar bridge.
@@ -458,25 +436,14 @@ const config = Object.freeze({
   }),
 
   // ---------------------------------------------------------------------------
-  // Contract Check (diagnostic tool)
-  // ---------------------------------------------------------------------------
-  contractCheck: Object.freeze({
-    durationSec: int('CONTRACT_CHECK_DURATION_SEC', 15),
-  }),
-
-  // ---------------------------------------------------------------------------
   // SimConnect
   // ---------------------------------------------------------------------------
   simconnect: Object.freeze({
-    enable: str('SIMCONNECT_ENABLE', 'auto'),
     provider: simConnectProvider,
     // KittyHawk = supported MSFS 2024 path.
-    // XPLANE_WEB = request the experimental X-Plane provider. Startup also
-    // requires xplane.experimentalEnable to fail closed on stale settings.
+    // XPLANE_WEB = experimental X-Plane 12 Web API.
     requestedProtocol: requestedSimulatorProtocol,
     protocol: simulatorProtocol,
-    // Exit backend when MSFS shuts down (default: true for packaged, false for dev)
-    exitOnClose: bool('SIMCONNECT_EXIT_ON_CLOSE', envMode === 'packaged'),
     chunkSize: int('SIMCONNECT_CHUNK_SIZE', 20),
     rustMaxVars: int('RUST_SIMVARS_MAX_VARS', 0), // 0 = let Rust try the full restored list
     rustStaleDisconnectMs: Math.max(3000, int('RUST_SIMVARS_STALE_DISCONNECT_MS', 12000)),
@@ -496,11 +463,14 @@ const config = Object.freeze({
   // X-Plane Web API
   // ---------------------------------------------------------------------------
   xplane: Object.freeze({
-    // Explicit opt-in gate. The provider is selected only when this and an
-    // existing X-Plane protocol or CLI request are both set.
+    // An explicit environment opt-out takes precedence over Settings and --xplane.
     experimentalEnable: xplaneExperimentalEnable,
-    host: str('XPLANE_HOST', '127.0.0.1'),
+    host: xplaneHost,
     port: int('XPLANE_PORT', 8086),
+    root: str('XPLANE_ROOT', null),
+    // A remote simulator can use different scenery. An explicit XPLANE_ROOT can point to its share.
+    installListPath: xplaneUsesLocalInstall && env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'x-plane_install_12.txt') : null,
+    airportsCacheDir: str('XPLANE_AIRPORTS_CACHE_DIR', null),
   }),
 
   // ---------------------------------------------------------------------------
@@ -517,37 +487,11 @@ const config = Object.freeze({
     // inline preserves the historical in-process CSV writer.
     // worker moves file append/flush/rename work to a Node worker thread.
     csvWriterMode,
-    // Default export path (user can change in file picker)
-    defaultExportPath: str('RECORDING_EXPORT_PATH', ''), // Empty = Documents/Flight Fabric/Flight Logs
-  }),
-
-  // ---------------------------------------------------------------------------
-  // Telemetry Schema
-  // ---------------------------------------------------------------------------
-  telemetry: Object.freeze({
-    // Schema version for CSV format. Increment when adding/removing/changing columns.
-    // Consumers use this to handle backward compatibility.
-    schemaVersion: 3, // v3: normalizes MSFS last-touchdown pitch/bank to app attitude convention
-  }),
-
-  // ---------------------------------------------------------------------------
-  // Cabin Announcements (phase-triggered PA via pre-recorded MP3 files)
-  // ---------------------------------------------------------------------------
-  cabinAnnouncements: Object.freeze({
-    enabled: bool('CABIN_ANNOUNCEMENTS_ENABLED', getSetting(userSettings, 'cabinAnnouncements.enabled', 'CABIN_ANNOUNCEMENTS_ENABLED', false)),
-    style: str('CABIN_ANNOUNCEMENTS_STYLE', getSetting(userSettings, 'cabinAnnouncements.style', 'CABIN_ANNOUNCEMENTS_STYLE', 'standard')),
-    startupGraceMs: Math.max(0, int('CABIN_ANNOUNCEMENTS_STARTUP_GRACE_MS', getSetting(userSettings, 'cabinAnnouncements.startupGraceMs', 'CABIN_ANNOUNCEMENTS_STARTUP_GRACE_MS', 5000))),
-    envOverrides: Object.freeze({
-      enabled: env.CABIN_ANNOUNCEMENTS_ENABLED !== undefined && env.CABIN_ANNOUNCEMENTS_ENABLED !== '',
-      style: env.CABIN_ANNOUNCEMENTS_STYLE !== undefined && env.CABIN_ANNOUNCEMENTS_STYLE !== '',
-      startupGraceMs: env.CABIN_ANNOUNCEMENTS_STARTUP_GRACE_MS !== undefined
-        && env.CABIN_ANNOUNCEMENTS_STARTUP_GRACE_MS !== '',
-    }),
   }),
 
   // ---------------------------------------------------------------------------
   // OS Path Environment Variables
-  // Used by flight-logs-dir.js for Documents folder discovery on Windows/macOS/Linux.
+  // Used by debug.ts to hide the user's folders in packaged debug output.
   // These are OS-set variables, not user-configurable application settings.
   // ---------------------------------------------------------------------------
   osPaths: Object.freeze({
@@ -555,10 +499,6 @@ const config = Object.freeze({
     userProfile: env.USERPROFILE || null,
     home: env.HOME || null,
     xdgConfigHome: env.XDG_CONFIG_HOME || null,
-    oneDrive: env.OneDrive || null,
-    oneDriveLower: env.ONEDRIVE || null,
-    oneDriveConsumer: env.OneDriveConsumer || null,
-    oneDriveCommercial: env.OneDriveCommercial || null,
   }),
 });
 

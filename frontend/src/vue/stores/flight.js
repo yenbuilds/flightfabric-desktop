@@ -1,29 +1,22 @@
 import { defineStore } from 'pinia';
 import { buildLandingPresentation } from '../../landing/scoring.js';
+import { roundedDisplayHeading } from '../../telemetry/display.js';
+import { toFiniteNumber } from '../../utils/number.js';
 
 const DEFAULT_GRADE_COLOR = '#4a5e74';
 const RA_DISPLAY_THRESHOLD = 2500;
 const LBS_TO_KG = 0.453592;
 
 function formatNumber(value, fallback = '--') {
-  const numericValue = Number(value);
+  const numericValue = toFiniteNumber(value);
   return Number.isFinite(numericValue) ? Math.round(numericValue).toLocaleString() : fallback;
 }
 
 function formatSignedNumber(value, fallback = '--') {
-  const numericValue = Number(value);
+  const numericValue = toFiniteNumber(value);
   if (!Number.isFinite(numericValue)) return fallback;
   const rounded = Math.round(numericValue);
   return rounded > 0 ? `+${rounded}` : String(rounded);
-}
-
-function toneForRange(value, warningLimit, dangerLimit, absolute = false) {
-  const numericValue = Number(value);
-  if (!Number.isFinite(numericValue)) return null;
-  const comparedValue = absolute ? Math.abs(numericValue) : numericValue;
-  if (comparedValue > dangerLimit) return 'danger';
-  if (comparedValue > warningLimit) return 'warning';
-  return null;
 }
 
 function descentTone(value) {
@@ -64,7 +57,6 @@ function getDefaultTelemetry() {
     xwindArrowOpacity: '0.5',
     fuel: '----',
     fuelUnit: 'gal',
-    fuelTotalGal: null,
     fuelTotalWeightLbs: null,
     gearState: '--',
     gear: {
@@ -80,8 +72,6 @@ function getDefaultTelemetry() {
       count: 2,
       values: ['--', '--', '--', '--'],
     },
-    cabinAlt: '----',
-    cabinVs: '----',
     oat: '--',
     lights: {
       available: false,
@@ -101,8 +91,6 @@ function getDefaultTelemetry() {
       ra: null,
       xwind: null,
       fuel: null,
-      cabinAlt: null,
-      cabinVs: null,
     },
   };
 }
@@ -116,23 +104,18 @@ function getDefaultWarnings() {
     fuelExhausted: {
       visible: false,
     },
-    cabinAltitude: {
-      active: false,
-      severity: '',
-      bannerVisible: false,
-      label: '',
-    },
   };
 }
 
 function gearDotState(value) {
-  if (value >= 0.99) return 'down';
-  if (value > 0.05) return 'transit';
+  if (value >= 1) return 'down';
+  if (value > 0) return 'transit';
   return '';
 }
 
 function normalizeGearState(value) {
   const state = String(value || '').trim().toUpperCase();
+  if (state === 'UNKNOWN') return '--';
   if (state === 'DOWN' || state === 'UP' || state === 'TRANSIT') return state;
   if (state === 'TRANS') return 'TRANSIT';
   return null;
@@ -143,24 +126,23 @@ function resolveGearState(data) {
   if (backendState) return backendState;
   if (data?.locked === true) return 'DOWN';
 
-  const left = Number(data?.left);
-  const right = Number(data?.right);
+  const left = toFiniteNumber(data?.left);
+  const right = toFiniteNumber(data?.right);
   const nose = Number(data?.nose);
-  const hasLeft = Number.isFinite(left);
-  const hasRight = Number.isFinite(right);
+  if (left == null || right == null) return '--';
   const hasNose = data?.nose == null || Number.isFinite(nose);
   const noseDown = data?.nose == null || nose >= 0.99;
   const noseUp = data?.nose == null || nose <= 0.05;
-  const allDown = hasLeft && hasRight && hasNose && left >= 0.99 && right >= 0.99 && noseDown;
-  const allUp = hasLeft && hasRight && hasNose && left <= 0.05 && right <= 0.05 && noseUp;
+  const allDown = hasNose && left >= 0.99 && right >= 0.99 && noseDown;
+  const allUp = hasNose && left <= 0.05 && right <= 0.05 && noseUp;
   return allDown ? 'DOWN' : allUp ? 'UP' : 'TRANSIT';
 }
 
 function resolveGearDotValue(data, position, state) {
+  if (data?.[position] === null) return null;
   if (state === 'DOWN') return 1;
   if (state === 'UP') return 0;
-  const value = Number(data?.[position]);
-  return Number.isFinite(value) ? value : 0;
+  return toFiniteNumber(data?.[position]);
 }
 
 const FLIGHT_STATES = Object.freeze({
@@ -273,17 +255,6 @@ export const useFlightStore = defineStore('flight', {
     speedWarningVisible: (state) => state.warnings.speed.active === true,
     speedWarningLabel: (state) => state.warnings.speed.label || '',
     fuelExhaustedWarningVisible: (state) => state.warnings.fuelExhausted.visible === true,
-    cabinAltitudeBannerVisible: (state) => state.warnings.cabinAltitude.bannerVisible === true,
-    cabinAltitudeBannerLabel: (state) => state.warnings.cabinAltitude.label || 'CABIN ALT ? FT',
-    cabinAltCardToneClass: (state) => {
-      if (state.warnings.cabinAltitude.active && state.warnings.cabinAltitude.severity === 'critical') {
-        return 'border-red-500';
-      }
-      if (state.warnings.cabinAltitude.active && state.warnings.cabinAltitude.severity === 'warning') {
-        return 'border-amber-500';
-      }
-      return 'border-surface-200';
-    },
   },
 
   actions: {
@@ -327,8 +298,8 @@ export const useFlightStore = defineStore('flight', {
       this.telemetry.tones.vs = descentTone(vsRaw);
     },
 
-    updateAltitudeDisplay({ msl = null, ra = null } = {}) {
-      if (msl != null) {
+    updateAltitudeDisplay({ msl, ra = null } = {}) {
+      if (msl !== undefined) {
         this.telemetry.alt = formatNumber(msl, '-----');
       }
 
@@ -346,8 +317,8 @@ export const useFlightStore = defineStore('flight', {
     },
 
     updateHeadingDisplay(message = {}) {
-      const heading = Math.round(Number(message.mag ?? message.true ?? 0));
-      this.telemetry.hdg = Number.isFinite(heading) ? String(heading).padStart(3, '0') : '---';
+      const heading = roundedDisplayHeading(message);
+      this.telemetry.hdg = heading == null ? '---' : String(heading).padStart(3, '0');
     },
 
     updateCrosswindDisplay(value) {
@@ -378,7 +349,6 @@ export const useFlightStore = defineStore('flight', {
     updateFuelDisplay({ displayValue = null, unit = 'gal', totalGal = null, totalWeightLbs = null } = {}) {
       this.telemetry.fuel = displayValue != null ? String(displayValue) : '----';
       this.telemetry.fuelUnit = unit || 'gal';
-      this.telemetry.fuelTotalGal = typeof totalGal === 'number' && Number.isFinite(totalGal) ? totalGal : null;
       this.telemetry.fuelTotalWeightLbs = typeof totalWeightLbs === 'number' && Number.isFinite(totalWeightLbs)
         ? totalWeightLbs
         : null;
@@ -451,9 +421,6 @@ export const useFlightStore = defineStore('flight', {
         case 'fuelExhausted':
           this.showFuelExhaustedWarning(message);
           break;
-        case 'cabinAltitudeWarning':
-          this.updateCabinAltitudeWarning(message);
-          break;
         case 'aircraftChanged':
           this.resetLiveTelemetry();
           break;
@@ -468,7 +435,7 @@ export const useFlightStore = defineStore('flight', {
         nose: resolveGearDotValue(data, 'nose', state),
         left: resolveGearDotValue(data, 'left', state),
         right: resolveGearDotValue(data, 'right', state),
-        locked: data.locked === true,
+        locked: typeof data.locked === 'boolean' ? data.locked : null,
         parkingBrake: typeof data.parkingBrake === 'boolean' ? data.parkingBrake : null,
       };
     },
@@ -512,8 +479,8 @@ export const useFlightStore = defineStore('flight', {
 
     updateEngineDisplay(data) {
       if (!data) return;
-      const count = Number(data.count || 2);
-      this.telemetry.engines.count = Number.isFinite(count) ? Math.max(1, Math.min(4, count)) : 2;
+      const count = Number(data.count ?? 2);
+      this.telemetry.engines.count = Number.isFinite(count) ? Math.max(0, Math.min(4, count)) : 2;
       this.telemetry.engines.values = [1, 2, 3, 4].map((engineNumber) => {
         const value = data[`eng${engineNumber}Text`] || data[`eng${engineNumber}`];
         return value != null ? String(value) : '--';
@@ -521,24 +488,6 @@ export const useFlightStore = defineStore('flight', {
     },
 
     updateEnvironment(message = {}) {
-      const cabinAlt = Number(message.cabinAltFt);
-      if (Number.isFinite(cabinAlt)) {
-        this.telemetry.cabinAlt = Math.round(cabinAlt).toLocaleString();
-        this.telemetry.tones.cabinAlt = toneForRange(cabinAlt, 10000, 14000);
-      } else {
-        this.telemetry.cabinAlt = '----';
-        this.telemetry.tones.cabinAlt = null;
-      }
-
-      const cabinVs = Number(message.cabinAltRateFpm);
-      if (Number.isFinite(cabinVs)) {
-        this.telemetry.cabinVs = formatSignedNumber(cabinVs, '----');
-        this.telemetry.tones.cabinVs = toneForRange(cabinVs, 500, 1000, true);
-      } else {
-        this.telemetry.cabinVs = '----';
-        this.telemetry.tones.cabinVs = null;
-      }
-
       this.telemetry.oat = message.oatC != null ? String(message.oatC) : '--';
     },
 
@@ -565,26 +514,6 @@ export const useFlightStore = defineStore('flight', {
 
     hideFuelExhaustedWarning() {
       this.warnings.fuelExhausted.visible = false;
-    },
-
-    updateCabinAltitudeWarning(message = {}) {
-      if (message.active !== true) {
-        this.warnings.cabinAltitude = getDefaultWarnings().cabinAltitude;
-        return;
-      }
-
-      const severity = message.severity || '';
-      const cabinAltFt = Number(message.cabinAltFt);
-      this.warnings.cabinAltitude = {
-        active: true,
-        severity,
-        bannerVisible: severity === 'critical',
-        label: `CABIN ALT ${Number.isFinite(cabinAltFt) ? cabinAltFt.toLocaleString() : '?'} FT`,
-      };
-    },
-
-    hideCabinAltitudeBanner() {
-      this.warnings.cabinAltitude.bannerVisible = false;
     },
 
     resetLandingPreview() {

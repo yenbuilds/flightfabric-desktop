@@ -89,7 +89,7 @@ function dismissGuide() {
         <div class="mt-3 flex flex-wrap gap-2">
           <button v-if="controlsPaired" type="button" class="ff-button-primary text-xs" data-second-screen-open-controls @click="tabs.requestTabChange('autopilot')">Open Controls</button>
           <button id="second-screen-guide-dismiss" type="button" class="ff-button-secondary text-xs"
-            aria-label="Dismiss second-screen guidance" @click="dismissGuide">Got it</button>
+            aria-label="Dismiss second screen tips" @click="dismissGuide">Got it</button>
         </div>
         <p v-if="controlsPaired" class="mt-2 text-xs text-muted-fg">After restarting FlightFabric, request a new pairing code.</p>
       </div>

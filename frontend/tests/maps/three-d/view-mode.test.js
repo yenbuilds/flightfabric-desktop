@@ -8,6 +8,7 @@ import {
   normalizeMap3dOptions,
   normalizeMapViewMode,
   normalizeVerticalScale,
+  terrainAllowedAtVerticalScale,
   CAMERA_MODE_KEYS,
   VERTICAL_SCALE_OPTIONS,
 } from '../../../src/maps/three-d/view-mode.js';
@@ -31,6 +32,11 @@ test('vertical scale accepts only the offered steps and labels true scale honest
   assert.equal(normalizeVerticalScale(undefined, 5), 5);
   assert.equal(formatVerticalScaleLabel(1), 'True scale');
   assert.equal(formatVerticalScaleLabel(5), 'Vertical x5');
+});
+
+test('terrain is drawn at true scale and x2 only', () => {
+  assert.deepEqual(VERTICAL_SCALE_OPTIONS.filter(terrainAllowedAtVerticalScale), [1, 2]);
+  assert.equal(terrainAllowedAtVerticalScale(undefined), true, 'the default x2 keeps terrain');
 });
 
 test('3D option objects are normalized field by field', () => {

@@ -52,15 +52,15 @@ export function buildDebriefReasons(data, {
   if (verdict.flags.runwayExcursion) addReason(reasons, 'Runway excursion', DANGER_COLOR, 'danger');
   const rolloutAssessment = String(data?.rolloutAnalysis?.assessment || '').toLowerCase();
   if (rolloutAssessment === 'critical') {
-    addReason(reasons, 'Critical rollout-control event', DANGER_COLOR, 'danger');
+    addReason(reasons, 'Critical rollout control problem', DANGER_COLOR, 'danger');
   } else if (rolloutAssessment === 'warning') {
-    addReason(reasons, 'Rollout-control warning', DANGER_COLOR, 'danger');
+    addReason(reasons, 'Rollout control warning', DANGER_COLOR, 'danger');
   } else if (rolloutAssessment === 'caution') {
-    addReason(reasons, 'Rollout-control caution', WARNING_COLOR, 'warning');
+    addReason(reasons, 'Rollout control caution', WARNING_COLOR, 'warning');
   }
   if (shortLanding) addReason(reasons, 'Short of threshold', DANGER_COLOR, 'danger');
   if (data.pitchDeg != null && Number(data.pitchDeg) < NOSE_DOWN_TOUCHDOWN_THRESHOLD_DEG) {
-    addReason(reasons, 'Nose-down touchdown', DANGER_COLOR, 'danger');
+    addReason(reasons, 'Nose down at touchdown', DANGER_COLOR, 'danger');
   }
   if (data.bankDeg != null && Math.abs(Number(data.bankDeg)) > 5) addReason(reasons, 'Bank at touchdown', WARNING_COLOR, 'warning');
   if (touchdownDistance?.lateralOffsetSuspect !== true && data.centerlineDev != null && Math.abs(Number(data.centerlineDev)) > 5) addReason(reasons, 'Runway heading misalignment', WARNING_COLOR, 'warning');
@@ -91,8 +91,8 @@ export function buildDebriefReasons(data, {
     addReason(reasons, 'Unstable approach', DANGER_COLOR, 'danger');
   } else if (verdict.stability.verdict === 'marginal') {
     addReason(reasons, presentation.approachFindingsText || (verdict.stability.data?.scoringContext?.assessment?.version === 4
-      ? 'Marginal approach - caution or quality target missed'
-      : 'Marginal approach - soft/proxy miss'), WARNING_COLOR, 'warning');
+      ? 'Marginal approach - caution or missed target'
+      : 'Marginal approach - advisory check missed'), WARNING_COLOR, 'warning');
   } else if (verdict.stability.verdict === 'stable') {
     addReason(reasons, 'Stabilized approach', GOOD_COLOR, 'good');
   }
@@ -140,7 +140,7 @@ export function buildDebriefConfidence(data, ultimateStability, lastUltimateStab
   }
 
   if (data?.touchdownDistance?.runwayConditionConfident === false) {
-    lower(1, 'Runway condition inferred');
+    lower(1, 'Runway condition estimated');
   }
 
   if (rank >= 2) {

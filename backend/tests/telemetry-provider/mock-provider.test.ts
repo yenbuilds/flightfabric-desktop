@@ -27,6 +27,7 @@ test('mock selection starts the actual provider and preserves frame position and
   // The shared conversion uses a rounded metres-to-feet factor.
   assert.ok(Math.abs(first.display.raFt * 0.3048 - first.ra) < 0.001);
   assert.equal(getDataSourceInfo().primary.type, 'mock');
+  assert.equal(getDataSourceInfo().simulator, 'msfs', 'mock data stands in for the default MSFS selection');
 
   t.mock.timers.tick(1000);
   const next = await provider.nextFrame();

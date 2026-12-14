@@ -47,6 +47,115 @@ integration:
     - bundled/msfs/inibuilds-a380-800-rr
   presentation:
     templateId: inibuilds-a380
+  commands:
+    defaults: none
+    bindings:
+      surfaces.gear.set:
+        choices: { up: controls.gear.up, down: controls.gear.down }
+      flightGuidance.speed.set:
+        action: flightGuidance.speed.set
+        input: { kind: number, min: 100, max: 350, step: 1, units: knots }
+      flightGuidance.heading.set: flightGuidance.heading.set
+      flightGuidance.altitude.set:
+        action: flightGuidance.altitude.set
+        input: { kind: number, min: 100, max: 49000, step: 100, units: feet }
+      flightGuidance.verticalSpeed.set:
+        action: flightGuidance.verticalSpeed.set
+        input: { kind: number, min: -6000, max: 6000, step: 100, units: feet-per-minute }
+      radios.com1.setStandby: radios.com1.setStandby
+      radios.com1.swap: radios.com1.swap
+      radios.com1.switchTo: radios.com1.switchTo
+      radios.com2.setStandby: radios.com2.setStandby
+      radios.com2.swap: radios.com2.swap
+      radios.com2.switchTo: radios.com2.switchTo
+      configuration.apu.start:
+        description: APU master ON, allow 5 seconds to settle, then request START. Requires aircraft electrical power.
+        steps:
+          - { label: APU master ON, action: systems.apuMaster.on, settleMs: 5000 }
+          - { label: APU START, action: systems.apuStart.start }
+        observations:
+          - { fieldId: systems.apuMasterFault, expectedValue: true, label: APU fault, inhibitsRequest: true }
+          - { fieldId: systems.apuAvailable, expectedValue: true, label: APU available, inhibitsRequest: true }
+          - { fieldId: systems.apuStart, expectedValue: true, label: APU starting, inhibitsRequest: true }
+      lights.beacon.set:
+        choices: { 'false': lights.beacon.off, 'true': lights.beacon.on }
+      lights.nav.set:
+        choices: { 'false': lights.nav.off, 'true': lights.nav.on }
+      lights.landing.set:
+        choices: { 'false': lights.landing.off, 'true': lights.landing.on }
+      lights.wing.set:
+        choices: { 'false': lights.wing.off, 'true': lights.wing.on }
+      lights.runwayTurnoff.set:
+        choices: { 'false': lights.runwayTurnoff.off, 'true': lights.runwayTurnoff.on }
+      lights.strobeMode.set:
+        choices: { off: lights.strobe.off, auto: lights.strobe.auto, on: lights.strobe.on }
+      lights.logoMode.set:
+        choices: { off: lights.logo.off, auto: lights.logo.auto, on: lights.logo.on }
+      lights.noseMode.set:
+        choices: { off: lights.nose.off, taxi: lights.nose.taxi, takeoff: lights.nose.takeoff }
+      lights.taxi.set:
+        choices: { 'false': lights.nose.off, 'true': lights.nose.taxi }
+      configuration.lights.takeoff:
+        description: Landing ON · nose T.O · strobe ON · navigation ON
+        steps:
+          - { label: Landing lights ON, action: lights.landing.on }
+          - { label: Nose light T.O, action: lights.nose.takeoff }
+          - { label: Strobe lights ON, action: lights.strobe.on }
+          - { label: Navigation lights ON, action: lights.nav.on }
+      configuration.lights.afterTakeoff:
+        description: Landing OFF · nose OFF
+        steps:
+          - { label: Landing lights OFF, action: lights.landing.off }
+          - { label: Nose light OFF, action: lights.nose.off }
+      configuration.lights.landing: { sameAs: configuration.lights.takeoff }
+      configuration.lights.afterLanding:
+        description: Strobe OFF · landing OFF · nose TAXI
+        steps:
+          - { label: Strobe lights OFF, action: lights.strobe.off }
+          - { label: Landing lights OFF, action: lights.landing.off }
+          - { label: Nose light TAXI, action: lights.nose.taxi }
+      surfaces.flaps.set:
+        input: { kind: enum, values: [ up, '1', '2', '3', full ] }
+        choices:
+          '1': controls.flaps.one
+          '2': controls.flaps.two
+          '3': controls.flaps.three
+          up: controls.flaps.up
+          full: controls.flaps.full
+      surfaces.spoilers.set:
+        input: { kind: enum, values: [ retracted, half, full ] }
+        choices: { retracted: controls.speedbrake.stowed, half: controls.speedbrake.half, full: controls.speedbrake.full }
+      surfaces.spoilersArmed.set:
+        choices: { 'false': controls.spoilersArmed.off, 'true': controls.spoilersArmed.on }
+      flightGuidance.flightDirector.set:
+        choices: { 'false': flightGuidance.flightDirector.off, 'true': flightGuidance.flightDirector.on }
+      cabin.seatBelts.set:
+        choices: { off: cabin.seatBelts.off, auto: cabin.seatBelts.auto, on: cabin.seatBelts.on }
+      cabin.noMobile.set:
+        choices: { off: cabin.noMobile.off, auto: cabin.noMobile.auto, on: cabin.noMobile.on }
+      cabin.emergencyExit.set:
+        choices: { off: cabin.emergencyExit.off, arm: cabin.emergencyExit.arm, on: cabin.emergencyExit.on }
+      systems.apuMaster.set:
+        choices: { 'false': systems.apuMaster.off, 'true': systems.apuMaster.on }
+      systems.apuBleed.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.apuBleed.off, on: systems.apuBleed.on }
+      systems.engineBleed1.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.engineBleed1.off, on: systems.engineBleed1.on }
+      systems.engineBleed2.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.engineBleed2.off, on: systems.engineBleed2.on }
+      systems.engineBleed3.set:
+        choices: { off: systems.engineBleed3.off, on: systems.engineBleed3.on }
+      systems.engineBleed4.set:
+        choices: { off: systems.engineBleed4.off, on: systems.engineBleed4.on }
+      systems.pack1.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.pack1.off, on: systems.pack1.on }
+      systems.pack2.set:
+        input: { kind: enum, values: [ off, on ] }
+        choices: { off: systems.pack2.off, on: systems.pack2.on }
   fields:
     # Observed state: sources and decoders retain their original order.
 

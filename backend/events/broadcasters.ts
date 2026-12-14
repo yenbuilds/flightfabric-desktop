@@ -7,7 +7,7 @@ type BasicStreamsPayload = {
   vsFeetPerMin: number;
   iasKnots: number;
   gsKnots: number;
-  alt_msl_ft: number;
+  alt_msl_ft: number | null;
   raFeet: number;
   altIndicatedFt: number | null;
   altPlaneFt: number | null;
@@ -17,8 +17,8 @@ type BasicStreamsPayload = {
   xwind: number | null;
   lights: unknown;
   navRadios?: unknown;
-  hdgMag: number;
-  hdgTrue: number;
+  hdgMag: number | null;
+  hdgTrue: number | null;
 };
 
 type AttitudePayload = {
@@ -59,9 +59,6 @@ type PositionPayload = {
 };
 
 type EnvironmentPayload = {
-  cabinAltFt: number | null;
-  cabinAltRateFpm: number | null;
-  cabinAltTargetFt: number | null;
   oatC: number | null;
 };
 
@@ -101,6 +98,7 @@ type ReliabilityResult = {
 
 type ReliabilityContext = {
   profile?: ProfileLike | null;
+  supportsAutomationEngagementReadback?: boolean;
   lvarSidecarConnected?: boolean;
   lvarHasModeSelectorData?: boolean;
   lvarHasAutopilotData?: boolean;
@@ -188,7 +186,7 @@ function buildAltitudeBroadcastPayload(payload: BasicStreamsPayload): AnyRecord 
   // pressure-altitude sparkline. Recording-only diagnostics stay off this stream.
   return {
     type: MSG.ALTITUDE,
-    msl: Math.round(payload.alt_msl_ft),
+    msl: roundedOrNull(payload.alt_msl_ft),
     indicated: roundedOrNull(payload.altIndicatedFt ?? payload.alt_msl_ft),
     plane: roundedOrNull(payload.altPlaneFt),
     ra: Math.round(payload.raFeet),
@@ -294,21 +292,11 @@ function buildPositionBroadcastPayload(position: PositionPayload | null | undefi
 }
 
 function buildEnvironmentBroadcastPayload(env: EnvironmentPayload | null | undefined): AnyRecord | null {
-  const cabinAltFt = env?.cabinAltFt;
-  const cabinAltRateFpm = env?.cabinAltRateFpm;
-  const cabinAltTargetFt = env?.cabinAltTargetFt;
   const oatC = env?.oatC;
-  const hasCabinAlt = typeof cabinAltFt === 'number' && Number.isFinite(cabinAltFt);
-  const hasCabinAltRate = typeof cabinAltRateFpm === 'number' && Number.isFinite(cabinAltRateFpm);
-  const hasCabinAltTarget = typeof cabinAltTargetFt === 'number' && Number.isFinite(cabinAltTargetFt);
-  const hasOat = typeof oatC === 'number' && Number.isFinite(oatC);
-  if (!hasCabinAlt && !hasCabinAltRate && !hasCabinAltTarget && !hasOat) return null;
+  if (typeof oatC !== 'number' || !Number.isFinite(oatC)) return null;
   return {
     type: MSG.ENVIRONMENT,
-    cabinAltFt: hasCabinAlt ? Math.round(cabinAltFt) : null,
-    cabinAltRateFpm: hasCabinAltRate ? Math.round(cabinAltRateFpm) : null,
-    cabinAltTargetFt: hasCabinAltTarget ? Math.round(cabinAltTargetFt) : null,
-    oatC: hasOat ? Math.round(oatC) : null,
+    oatC: Math.round(oatC),
   };
 }
 
@@ -439,6 +427,9 @@ function isAutopilotSimVarReliable(profile: ProfileLike | null): boolean {
 }
 
 function assessAutopilotReliability(context: ReliabilityContext | null | undefined): ReliabilityResult {
+  if (context?.supportsAutomationEngagementReadback === false) {
+    return { apReliable: false, athrReliable: false, reason: 'provider-engagement-readback-unavailable' };
+  }
   const profile = context?.profile || null;
   const lvarSidecarConnected = Boolean(context?.lvarSidecarConnected);
   const lvarHasModeSelectorData = Boolean(context?.lvarHasModeSelectorData);

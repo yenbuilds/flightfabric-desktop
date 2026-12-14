@@ -11,6 +11,7 @@ import {
   gearResultText,
   spoilerObservationFailureText,
   flightGuidanceObservationFailureText,
+  commandObservationFailureText,
 } from './command-result-presentation.js';
 
 export function createAircraftControlController({
@@ -37,8 +38,9 @@ export function createAircraftControlController({
 
   function getSimStateBlocker(state = {}) {
     if (state?.simconnectConnected === false) {
-      return 'Simulator telemetry link unavailable.';
+      return 'Simulator not connected.';
     }
+    if (state?.inReplay === true) return 'Simulator replay is active.';
     if (state?.inMenu === true || state?.blocked === true) {
       return 'Simulator is in a menu or loading state.';
     }
@@ -130,8 +132,8 @@ export function createAircraftControlController({
     if (!ws || ws.readyState !== WebSocketRef.OPEN || typeof wsSend !== 'function') {
       return {
         enabled: false,
-        reason: 'Backend connection unavailable.',
-        toast: 'Connect to the backend before sending control commands.',
+        reason: 'Not connected to FlightFabric.',
+        toast: 'Reconnect to FlightFabric, then try again.',
       };
     }
 
@@ -141,7 +143,7 @@ export function createAircraftControlController({
     if (authorizationScope !== 'full-control' && authorizationScope !== 'aircraft-control') {
       return {
         enabled: false,
-        reason: 'This browser has read-only access.',
+        reason: 'This browser can only view.',
         toast: 'On the FlightFabric PC, open Settings → Devices. Scan the QR, or request controls here and approve the matching code.',
       };
     }
@@ -149,8 +151,8 @@ export function createAircraftControlController({
     if (typeof getSimconnectConnected === 'function' && getSimconnectConnected() !== true) {
       return {
         enabled: false,
-        reason: 'Simulator telemetry link unavailable.',
-        toast: 'Connect the simulator telemetry link before sending control commands.',
+        reason: 'Simulator not connected.',
+        toast: 'Connect the simulator, then try again.',
       };
     }
 
@@ -165,14 +167,14 @@ export function createAircraftControlController({
     if (!activeProfileToken) {
       return {
         enabled: false,
-        reason: 'Waiting for current aircraft profile.',
-        toast: 'Wait for the active aircraft profile to finish loading before sending control commands.',
+        reason: 'Loading aircraft.',
+        toast: 'Wait for the aircraft to finish loading.',
       };
     }
 
     return {
       enabled: true,
-      reason: 'Ready. Commands are checked against the active profile and provider safety gate.',
+      reason: 'Controls ready.',
       toast: '',
     };
   }
@@ -296,7 +298,7 @@ export function createAircraftControlController({
     if (!sent) {
       pendingRequests.delete(requestId);
       for (const key of pendingKeys) controlsStore.clearCommandPending(key);
-      const error = 'Control request could not be sent. Check the backend connection.';
+      const error = 'Command not sent. Check the connection to FlightFabric.';
       setFeedback({ actionText: description, routeText: error, status: 'failed', commandKey: resolvedPendingKey });
       emitToast('error', 'Aircraft control failed', error, { durationMs: 4800 });
       return false;
@@ -314,15 +316,13 @@ export function createAircraftControlController({
       );
       setFeedback({
         actionText: description,
-        routeText: 'The active aircraft does not expose this command.',
+        routeText: 'This aircraft doesn’t support this command.',
         status: 'failed',
         commandKey: options.pendingKey || `aircraft-command:${normalizedCommandId}`,
       });
       return false;
     }
-    return send({ commandId: normalizedCommandId, input,
-      ...(options.mobileVoiceSessionId ? { mobileVoiceSessionId: options.mobileVoiceSessionId } : {}),
-    }, {
+    return send({ commandId: normalizedCommandId, input }, {
       ...options,
       messageType: 'executeAircraftCommand',
     });
@@ -382,15 +382,6 @@ export function createAircraftControlController({
       ? `${completedStepCount} of ${stepCount} steps`
       : '';
 
-    const guidanceUnconfirmed = flightGuidanceObservationFailureText(msg);
-    if (guidanceUnconfirmed) {
-      const routeText = msg.error || '';
-      setFeedback({ actionText: guidanceUnconfirmed, routeText, profileText: profileKey,
-        status: 'unconfirmed', commandKey: pending?.pendingKey || getAircraftControlRequestPendingKey(msg?.request) });
-      emitToast('warning', guidanceUnconfirmed, routeText, { durationMs: 6000 });
-      notifyResult(pending, msg);
-      return;
-    }
     const spoilerUnconfirmed = spoilerObservationFailureText(msg);
     if (spoilerUnconfirmed) {
       const routeText = [msg.error, 'Check the spoiler lever in the cockpit.'].filter(Boolean).join(' \u00b7 ');
@@ -441,11 +432,20 @@ export function createAircraftControlController({
       notifyResult(pending, msg);
       return;
     }
+    const observationFailure = flightGuidanceObservationFailureText(msg) || commandObservationFailureText(msg);
+    if (observationFailure) {
+      const routeText = msg.error || '';
+      setFeedback({ actionText: observationFailure, routeText, profileText: profileKey,
+        status: 'unconfirmed', commandKey: pending?.pendingKey || getAircraftControlRequestPendingKey(msg?.request) });
+      emitToast('warning', observationFailure, routeText, { durationMs: 6000 });
+      notifyResult(pending, msg);
+      return;
+    }
     if (msg?.ok) {
       if (/^radios\.com[12]\./.test(msg.commandId || '')) {
         const actionText = comRadioResultText(msg) || `${description} sent; radio response unconfirmed`;
         const confirmed = Boolean(comRadioResultText(msg));
-        const routeText = confirmed ? 'Aircraft radio readback confirmed.' : 'Check the aircraft radio.';
+        const routeText = confirmed ? 'Radio confirmed.' : 'Check the aircraft radio.';
         setFeedback({ actionText, routeText, profileText: profileKey, status: 'sent', commandKey: pending?.pendingKey });
         emitToast(confirmed ? 'success' : 'warning', actionText, routeText, { durationMs: 4200 });
         notifyResult(pending, msg);
@@ -469,7 +469,7 @@ export function createAircraftControlController({
         ? (stepCount > 1
             ? 'One or more aircraft responses are unconfirmed; check the simulator.'
             : msg.diagnostics?.readback?.status === 'changed_to_requested'
-              ? 'Light readback changed; verify the cockpit control.'
+              ? 'Light state changed. Check the cockpit switch.'
               : 'Aircraft response unconfirmed; check the simulator.')
         : '';
       const transportLabel = msg.transportMode === 'direct-lvar'

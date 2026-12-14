@@ -17,7 +17,7 @@ export function createProviderCdu(provider: Record<string, any>, profiles: Recor
       // Bridges can restart in place, so the child processes also own keys.
       const scope = [provider._rustSimvarBridge, provider._rustSimvarBridge?._proc,
         provider._lvarBridge, provider._lvarBridge?._proc,
-        provider._autotaxiConnectionEpoch, provider._rustControlReadbackNotBeforeMs];
+        provider._simConnectionEpoch, provider._rustControlReadbackNotBeforeMs];
       if (scope.length !== generation.length || scope.some((value, index) => value !== generation[index])) generation = scope;
       return { profileKey: config.profileKey, profileRevision: config.profileRevision, integrationId: config.integrationId,
         generation,

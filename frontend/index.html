@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#11141a" />
-  <meta name="description" content="Airline flying telemetry, debrief, profiles, and overlays for Microsoft Flight Simulator." />
+  <meta name="description" content="Airline flying telemetry, debrief, profiles, and overlays for X-Plane 12 and Microsoft Flight Simulator." />
   <link rel="icon" type="image/svg+xml" href="./assets/app-mark.svg" />
   <title>FlightFabric</title>
 
@@ -22,8 +22,9 @@
     })();
   </script>
 
-  <!-- V1 strict-local: Tailwind is compiled at build time into tailwind.css -->
-  <link rel="stylesheet" href="tailwind.css" />
+  <!-- V1 strict-local: the frontend build compiles Tailwind into frontend-dist/tailwind.css
+       after Vite runs. vite-ignore keeps Vite from resolving or bundling this link. -->
+  <link rel="stylesheet" href="/tailwind.css" vite-ignore />
   <!-- Packaged-app safe: use locally available fonts with system fallbacks. -->
 
   <link rel="stylesheet" href="index.css" />

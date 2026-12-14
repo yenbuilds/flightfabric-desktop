@@ -181,9 +181,9 @@ test('altitude diagnostics: read explicit flattened and FDM fields', () => {
   assert(row.plane_agl_ft === '770.1', `got "${row.plane_agl_ft}"`);
   assert(row.plane_agl_minus_cg_ft === '763.8', `got "${row.plane_agl_minus_cg_ft}"`);
   assert(row.pressure_alt_ft === '3612.6', `got "${row.pressure_alt_ft}"`);
-  assert(row.kohlsman_setting_mb === '1013.25', `got "${row.kohlsman_setting_mb}"`);
-  assert(row.kohlsman_tuned_mb === '1004.20', `got "${row.kohlsman_tuned_mb}"`);
-  assert(row.kohlsman_std === '1', `got "${row.kohlsman_std}"`);
+  for (const column of ['kohlsman_setting_mb', 'kohlsman_tuned_mb', 'kohlsman_std']) {
+    assert(!(column in row), `${column} must not be emitted`);
+  }
 });
 test('ra_ft: reads f.ra', () => {
   const row = buildRow({ ra: 280, fdm: {} });
@@ -196,26 +196,6 @@ test('gs_kts: reads f.gs', () => {
 test('oat_c: reads f.oat', () => {
   const row = buildRow({ oat: -45.5, fdm: {} });
   assert(row.oat_c === '-45.5', `got "${row.oat_c}"`);
-});
-test('tat_c: reads f.tat', () => {
-  const row = buildRow({ tat: -33.2, fdm: {} });
-  assert(row.tat_c === '-33.2', `got "${row.tat_c}"`);
-});
-test('sea_level_pressure_mb: falls back to f.fdm.seaLevelPressureMb', () => {
-  const row = buildRow({ fdm: { seaLevelPressureMb: 1013.2 } });
-  assert(row.sea_level_pressure_mb === '1013.2', `got "${row.sea_level_pressure_mb}"`);
-});
-test('precip_rate_mm: reads f.precip_rate_mm', () => {
-  const row = buildRow({ precip_rate_mm: 1.25, fdm: {} });
-  assert(row.precip_rate_mm === '1.25', `got "${row.precip_rate_mm}"`);
-});
-test('precip_state: reads f.precipState', () => {
-  const row = buildRow({ precipState: 2, fdm: {} });
-  assert(row.precip_state === '2', `got "${row.precip_state}"`);
-});
-test('in_cloud: reads f.inCloud', () => {
-  const row = buildRow({ inCloud: true, fdm: {} });
-  assert(row.in_cloud === '1', `got "${row.in_cloud}"`);
 });
 test('retired convective metrics are omitted from new rows', () => {
   const row = buildRow({ convective_score: 0.9, risk_level: 'HIGH', confidence_level: 'HIGH', fdm: {} });
@@ -242,20 +222,8 @@ test('approach overspeed event fields: format speed envelope metrics', () => {
   assert(row.approach_overspeed_buffer_kts === '20.0', `got "${row.approach_overspeed_buffer_kts}"`);
   assert(row.approach_overspeed_excess_kts === '16.4', `got "${row.approach_overspeed_excess_kts}"`);
 });
-test('surface_condition: reads f.surface_condition', () => {
-  const row = buildRow({ surface_condition: 1, fdm: {} });
-  assert(row.surface_condition === '1', `got "${row.surface_condition}"`);
-});
 
 console.log('\nExtractors: fdm fallback');
-test('tas_kts: falls back to fdm.tasKts', () => {
-  const row = buildRow({ fdm: { tasKts: 280.5 } });
-  assert(row.tas_kts === '280.5', `got "${row.tas_kts}"`);
-});
-test('mach: falls back to fdm.mach', () => {
-  const row = buildRow({ fdm: { mach: 0.82 } });
-  assert(row.mach === '0.820', `got "${row.mach}"`);
-});
 test('oat_c: falls back to fdm.oatC', () => {
   const row = buildRow({ fdm: { oatC: -50 } });
   assert(row.oat_c === '-50.0', `got "${row.oat_c}"`);
@@ -268,62 +236,8 @@ test('eng1_n1_pct: falls back to fdm.eng1N1', () => {
   const row = buildRow({ fdm: { eng1N1: 86.1 } });
   assert(row.eng1_n1_pct === '86.1', `got "${row.eng1_n1_pct}"`);
 });
-test('eng3_n2_pct: reads f.eng3N2', () => {
-  const row = buildRow({ eng3N2: 91.2, fdm: {} });
-  assert(row.eng3_n2_pct === '91.2', `got "${row.eng3_n2_pct}"`);
-});
-test('eng2_egt_c: reads f.eng2Egt', () => {
-  const row = buildRow({ eng2Egt: 640, fdm: {} });
-  assert(row.eng2_egt_c === '640.0', `got "${row.eng2_egt_c}"`);
-});
-test('eng4_ff_pph: reads f.eng4FF', () => {
-  const row = buildRow({ eng4FF: 4950, fdm: {} });
-  assert(row.eng4_ff_pph === '4950.0', `got "${row.eng4_ff_pph}"`);
-});
-
-console.log('\nExtractors: yoke scaling');
-test('yoke_x_pct: scales yokeX (±1) by 100', () => {
-  const row = buildRow({ yokeX: 0.5, fdm: {} });
-  assert(row.yoke_x_pct === '50.0', `expected "50.0" got "${row.yoke_x_pct}"`);
-});
-test('yoke_y_pct: scales yokeY (±1) by 100', () => {
-  const row = buildRow({ yokeY: -0.25, fdm: {} });
-  assert(row.yoke_y_pct === '-25.0', `expected "-25.0" got "${row.yoke_y_pct}"`);
-});
-test('yoke_x_pct: falls back to yoke.x * 100', () => {
-  const row = buildRow({ yoke: { x: 0.1 }, fdm: {} });
-  assert(row.yoke_x_pct === '10.0', `expected "10.0" got "${row.yoke_x_pct}"`);
-});
-test('yoke_x_pct: falls back to fdm.yokeXPct', () => {
-  const row = buildRow({ fdm: { yokeXPct: 30 } });
-  assert(row.yoke_x_pct === '30.0', `expected "30.0" got "${row.yoke_x_pct}"`);
-});
-test('yoke_x_pct: negative yokeX maps to negative', () => {
-  const row = buildRow({ yokeX: -1.0, fdm: {} });
-  assert(row.yoke_x_pct === '-100.0', `expected "-100.0" got "${row.yoke_x_pct}"`);
-});
-
-console.log('\nExtractors: ground handling');
-test('nose_steer_pct and brake_left/right_pct: flat frame first, then fdm, else empty', () => {
-  const flat = buildRow({ noseSteerPct: -12.5, brakeLeftPct: 65, brakeRightPct: 0, fdm: { noseSteerPct: 1, brakeLeftPct: 1, brakeRightPct: 1 } });
-  assert(flat.nose_steer_pct === '-12.5', `expected "-12.5" got "${flat.nose_steer_pct}"`);
-  assert(flat.brake_left_pct === '65.0', `expected "65.0" got "${flat.brake_left_pct}"`);
-  assert(flat.brake_right_pct === '0.0', `expected "0.0" got "${flat.brake_right_pct}"`);
-  const nested = buildRow({ fdm: { noseSteerPct: 30, brakeLeftPct: 10, brakeRightPct: 20 } });
-  assert(nested.nose_steer_pct === '30.0' && nested.brake_left_pct === '10.0' && nested.brake_right_pct === '20.0', JSON.stringify(nested));
-  const missing = buildRow({ fdm: {} });
-  assert(missing.nose_steer_pct === '' && missing.brake_left_pct === '' && missing.brake_right_pct === '', JSON.stringify(missing));
-});
 
 console.log('\nExtractors: spoiler_state');
-test('spoiler_source: reads resolved source provenance', () => {
-  const row = buildRow({ spoilerSource: 'sdk', fdm: {} });
-  assert(row.spoiler_source === 'sdk', `expected "sdk" got "${row.spoiler_source}"`);
-});
-test('spoiler_available: formats resolved availability', () => {
-  const row = buildRow({ spoilerAvailable: false, fdm: {} });
-  assert(row.spoiler_available === '0', `expected "0" got "${row.spoiler_available}"`);
-});
 test('spoiler_state: reads f.spoilerState (flat field on enriched frame)', () => {
   const row = buildRow({ spoilerState: 'ARMED', fdm: {} });
   assert(row.spoiler_state === 'ARMED', `expected "ARMED" got "${row.spoiler_state}"`);
@@ -380,25 +294,9 @@ test('ap_master: reads from fdm.apMaster', () => {
   const row = buildRow({ fdm: { apMaster: true } });
   assert(row.ap_master === '1', `expected "1" got "${row.ap_master}"`);
 });
-test('ap_alt_hold: reads fdm.apAltHold', () => {
-  const row = buildRow({ fdm: { apAltHold: true } });
-  assert(row.ap_alt_hold === '1', `got "${row.ap_alt_hold}"`);
-});
 test('athr_active: reads f.athrActive', () => {
   const row = buildRow({ athrActive: false, fdm: {} });
   assert(row.athr_active === '0', `got "${row.athr_active}"`);
-});
-test('ap_fd_active: reads f.apFdActive', () => {
-  const row = buildRow({ apFdActive: true, fdm: {} });
-  assert(row.ap_fd_active === '1', `got "${row.ap_fd_active}"`);
-});
-test('ap_flc_hold: falls back to fdm.apLvlChgHold', () => {
-  const row = buildRow({ fdm: { apLvlChgHold: true } });
-  assert(row.ap_flc_hold === '1', `got "${row.ap_flc_hold}"`);
-});
-test('ap_speed_hold: reads f.ap_speed_hold', () => {
-  const row = buildRow({ ap_speed_hold: false, fdm: {} });
-  assert(row.ap_speed_hold === '0', `got "${row.ap_speed_hold}"`);
 });
 test('ap_reliable: reads f.apReliable', () => {
   const row = buildRow({ apReliable: false, fdm: {} });
@@ -408,45 +306,80 @@ test('athr_reliable: reads f.athr_reliable', () => {
   const row = buildRow({ athr_reliable: true, fdm: {} });
   assert(row.athr_reliable === '1', `got "${row.athr_reliable}"`);
 });
-test('ap_reliability_reason: reads f.apReliabilityReason', () => {
-  const row = buildRow({ apReliabilityReason: 'lvar-sidecar-absent:test-sdk-aircraft', fdm: {} });
-  assert(row.ap_reliability_reason === 'lvar-sidecar-absent:test-sdk-aircraft', `got "${row.ap_reliability_reason}"`);
-});
-test('athr_armed: reads f.athrArmed', () => {
-  const row = buildRow({ athrArmed: true, fdm: {} });
-  assert(row.athr_armed === '1', `got "${row.athr_armed}"`);
-});
 
 console.log('\nExtractors: AP targets');
-test('ap_alt_target_ft: reads fdm.apAltTargetFt', () => {
-  const row = buildRow({ fdm: { apAltTargetFt: 10000 } });
-  assert(row.ap_alt_target_ft === '10000', `got "${row.ap_alt_target_ft}"`);
-});
 test('ap_speed_target_kts: reads fdm.apSpeedTargetKts', () => {
   const row = buildRow({ fdm: { apSpeedTargetKts: 250 } });
   assert(row.ap_speed_target_kts === '250.0', `got "${row.ap_speed_target_kts}"`);
 });
-test('ap_mach_target: reads f.ap_mach_target', () => {
-  const row = buildRow({ ap_mach_target: 0.78, fdm: {} });
-  assert(row.ap_mach_target === '0.780', `got "${row.ap_mach_target}"`);
+
+console.log('\nExtractors: retired cabin pressurization');
+test('retired cabin pressurization columns are omitted from new rows', () => {
+  const row = buildRow({
+    cabinAltFt: 7500, cabinAltRateFpm: 200.5, cabinDeltaPPsi: 7.82, cabinAltTargetFt: 6500, cabinDumpSwitch: false,
+    fdm: { cabinAltFt: 7500, cabinDeltaPPsi: 7.82 },
+  });
+  for (const column of ['cabin_alt_ft', 'cabin_alt_rate_fpm', 'cabin_delta_p_psi', 'cabin_alt_target_ft', 'cabin_dump_switch']) {
+    assert(!(column in row), `${column} must not be emitted`);
+  }
 });
 
-console.log('\nExtractors: cabin pressurization');
-test('cabin_alt_ft: reads f.cabinAltFt', () => {
-  const row = buildRow({ cabinAltFt: 7500, fdm: {} });
-  assert(row.cabin_alt_ft === '7500', `got "${row.cabin_alt_ft}"`);
+console.log('\nExtractors: columns retired on 2026-12-13');
+test('columns nothing read are omitted from new rows', () => {
+  const row = buildRow({
+    userId: 'u', sessionId: 's', stability: '--', tas: 280, iasTrend: -2, magvar: 5, trackTrue: 92, attitudeValid: true,
+    eng1N2: 90, eng1Egt: 650, eng1FF: 5000, grossWeightLbs: 132000,
+    apAltHold: true, athrArmed: true, apMachTarget: 0.78, surfaceRaw: 4, surfaceRunwayLike: true, surfaceOnGround: true,
+    simTimeZuluSec: 43200, simDateLocal: '2026-06-07', warning_type: 'STALL', warning_active: true, landing_final: true,
+    runway_occupancy_s: 41, td_sim_trusted: true, ultimate_stability_gear_ok_pct: 100, fdm_oat_c: 4.5,
+    fdm: { tasKts: 280, apAltTargetFt: 10000, apHdgTargetDeg: 90, apVsTargetFpm: -700, aileronPct: 12, elevTrimPct: 3 },
+  });
+  for (const column of [
+    'user_id', 'session_id', 'stability', 'tas_kts', 'ias_trend_kts', 'magvar_deg', 'track_true_deg', 'attitude_valid',
+    'aileron_pct', 'eng1_n2_pct', 'eng1_egt_c', 'eng1_ff_pph', 'gross_weight_lbs',
+    'ap_alt_hold', 'ap_alt_target_ft', 'ap_hdg_target_deg', 'ap_vs_target_fpm', 'athr_armed', 'ap_mach_target',
+    'surface_raw', 'surface_runway_like', 'surface_on_ground', 'sim_time_zulu_sec', 'sim_date_local',
+    'recorded_at_ms', 'recorded_at_utc', 'warning_type', 'warning_active', 'landing_final', 'runway_occupancy_s',
+    'td_sim_trusted', 'ultimate_stability_gear_ok_pct', 'fdm_oat_c', 'elev_trim_pct',
+  ]) {
+    assert(!(column in row), `${column} must not be emitted`);
+  }
 });
-test('cabin_alt_rate_fpm: reads f.cabinAltRateFpm', () => {
-  const row = buildRow({ cabinAltRateFpm: 200.5, fdm: {} });
-  assert(row.cabin_alt_rate_fpm === '200.5', `got "${row.cabin_alt_rate_fpm}"`);
+
+test('columns retired later on 2026-12-13 are omitted from new rows', () => {
+  const values = {
+    mach: 0.82, pressureMb: 1008.5, seaLevelPressureMb: 1013.2, precipRateMm: 1.25, precipState: 2, inCloud: true,
+    pitchRateRadS: 0.01, yawRateRadS: 0.03, gForceLateral: 0.15, gForceLongitudinal: -0.08,
+    kohlsmanSettingMb: 1013.25, kohlsmanTunedMb: 1004.2, kohlsmanStd: true,
+  };
+  const row = buildRow({ ...values, pressure: 1008.5, rollRateRadS: 0.02, gForce: 1.1, fdm: { ...values } });
+  for (const column of [
+    'kohlsman_setting_mb', 'kohlsman_tuned_mb', 'kohlsman_std', 'mach', 'pressure_mb', 'sea_level_pressure_mb',
+    'pitch_rate_rad_s', 'yaw_rate_rad_s', 'g_force_lateral', 'g_force_longitudinal', 'precip_rate_mm',
+    'precip_state', 'in_cloud',
+  ]) {
+    assert(!(column in row), `${column} must not be emitted`);
+  }
+  // Roll rate feeds the rollout analysis and vertical g feeds touchdown G, so both stay.
+  assert(row.roll_rate_rad_s === '0.0200', `got "${row.roll_rate_rad_s}"`);
+  assert(row.g_force === '1.10', `got "${row.g_force}"`);
 });
-test('cabin_delta_p_psi: reads f.cabinDeltaPPsi', () => {
-  const row = buildRow({ cabinDeltaPPsi: 7.82, fdm: {} });
-  assert(row.cabin_delta_p_psi === '7.82', `got "${row.cabin_delta_p_psi}"`);
+
+console.log('\nExtractors: pilot control inputs');
+test('pilot control inputs are recorded from the merged frame for playback', () => {
+  // Values as the MSFS frame builder produces them: already percentages.
+  const row = buildRow({
+    fdm: { yokeXPct: -42.5, yokeYPct: 18, rudderPedalPct: -7.5, noseSteerPct: 31, brakeLeftPct: 100, brakeRightPct: 0 },
+  });
+  const actual = [row.yoke_x_pct, row.yoke_y_pct, row.rudder_pedal_pct, row.nose_steer_pct, row.brake_left_pct, row.brake_right_pct];
+  const expected = ['-42.5', '18.0', '-7.5', '31.0', '100.0', '0.0'];
+  assert(JSON.stringify(actual) === JSON.stringify(expected), `got ${JSON.stringify(actual)}`);
 });
-test('cabin_dump_switch: bool field reads f.cabinDumpSwitch', () => {
-  const row = buildRow({ cabinDumpSwitch: false, fdm: {} });
-  assert(row.cabin_dump_switch === '0', `got "${row.cabin_dump_switch}"`);
+test('pilot control inputs stay empty when the simulator provides none', () => {
+  const row = buildRow({ fdm: {} });
+  for (const column of ['yoke_x_pct', 'yoke_y_pct', 'rudder_pedal_pct', 'nose_steer_pct', 'brake_left_pct', 'brake_right_pct']) {
+    assert(row[column] === '', `${column} should be empty, got "${row[column]}"`);
+  }
 });
 
 console.log('\nExtractors: surface');
@@ -458,9 +391,8 @@ test('surface_name: falls back to f.surface.name', () => {
   const row = buildRow({ surface: { name: 'Concrete' }, fdm: {} });
   assert(row.surface_name === 'Concrete', `got "${row.surface_name}"`);
 });
-test('surface_raw/name/class: read landing payload snake_case aliases', () => {
-  const row = buildRow({ surface_raw: 4, surface_name: 'Asphalt', surface_class: 'hard', fdm: {} });
-  assert(row.surface_raw === '4', `got "${row.surface_raw}"`);
+test('surface_name/class: read landing payload snake_case aliases', () => {
+  const row = buildRow({ surface_name: 'Asphalt', surface_class: 'hard', fdm: {} });
   assert(row.surface_name === 'Asphalt', `got "${row.surface_name}"`);
   assert(row.surface_class === 'hard', `got "${row.surface_class}"`);
 });
@@ -468,18 +400,9 @@ test('surface_class: reads f.surfaceClass', () => {
   const row = buildRow({ surfaceClass: 'hard', fdm: {} });
   assert(row.surface_class === 'hard', `got "${row.surface_class}"`);
 });
-test('surface_runway_like: reads f.surfaceRunwayLike', () => {
-  const row = buildRow({ surfaceRunwayLike: true, fdm: {} });
-  assert(row.surface_runway_like === '1', `got "${row.surface_runway_like}"`);
-});
-test('surface_on_runway: reads explicit f.surface.onRunway separately from runwayLike', () => {
+test('surface_on_runway: reads explicit f.surface.onRunway, never runwayLike', () => {
   const row = buildRow({ surface: { runwayLike: true, onRunway: false }, fdm: {} });
-  assert(row.surface_runway_like === '1', `got "${row.surface_runway_like}"`);
   assert(row.surface_on_runway === '0', `got "${row.surface_on_runway}"`);
-});
-test('surface_on_ground: reads f.surface.onGround', () => {
-  const row = buildRow({ surface: { onGround: false }, fdm: {} });
-  assert(row.surface_on_ground === '0', `got "${row.surface_on_ground}"`);
 });
 test('surface_valid: reads f.surface_valid', () => {
   const row = buildRow({ surface_valid: true, fdm: {} });
@@ -487,10 +410,6 @@ test('surface_valid: reads f.surface_valid', () => {
 });
 
 console.log('\nExtractors: new nav fields');
-test('ias_trend_kts: reads f.iasTrend', () => {
-  const row = buildRow({ iasTrend: -2.1, fdm: {} });
-  assert(row.ias_trend_kts === '-2.1', `got "${row.ias_trend_kts}"`);
-});
 test('xwind_kts: reads f.xwind', () => {
   const row = buildRow({ xwind: 8, fdm: {} });
   assert(row.xwind_kts === '8.0', `got "${row.xwind_kts}"`);
@@ -514,22 +433,6 @@ test('wind_dir_deg: reads f.windDir', () => {
 test('wind_dir_deg: falls back to f.wind_dir_deg', () => {
   const row = buildRow({ wind_dir_deg: 320, fdm: {} });
   assert(row.wind_dir_deg === '320.0', `got "${row.wind_dir_deg}"`);
-});
-test('fdm_surface_condition: reads f.fdm_surface_condition', () => {
-  const row = buildRow({ fdm_surface_condition: 1, fdm: {} });
-  assert(row.fdm_surface_condition === '1', `got "${row.fdm_surface_condition}"`);
-});
-test('fdm_precip_state: reads f.fdm_precip_state', () => {
-  const row = buildRow({ fdm_precip_state: 2, fdm: {} });
-  assert(row.fdm_precip_state === '2', `got "${row.fdm_precip_state}"`);
-});
-test('fdm_precip_rate_mm: reads f.fdm_precip_rate_mm', () => {
-  const row = buildRow({ fdm_precip_rate_mm: 0.85, fdm: {} });
-  assert(row.fdm_precip_rate_mm === '0.85', `got "${row.fdm_precip_rate_mm}"`);
-});
-test('fdm_oat_c: reads f.fdm_oat_c', () => {
-  const row = buildRow({ fdm_oat_c: 4.5, fdm: {} });
-  assert(row.fdm_oat_c === '4.5', `got "${row.fdm_oat_c}"`);
 });
 test('landing event timestamps: reads snake_case payload aliases', () => {
   const row = buildRow({
@@ -572,31 +475,14 @@ test('landing final fields: persist runway and touchdown diagnostics', () => {
     lateral_offset_suspect: false,
     runway_width_ft: 150,
     runway_excursion: true,
-    landing_final: true,
     ultimate_stability_verdict: 'marginal',
-    ultimate_stability_breakdown: { gear_ok: 100 },
+    ultimate_stability_breakdown: { gear_ok: 100, bank_ok: 75 },
     ultimate_stability_context: {
       schemaVersion: 1,
       profile: { id: 'generic', name: 'Generic Aircraft', reliability: 'generic' },
       criteria: { speedMinusKts: 50, speedPlusKts: 100 },
       reference: { gateIasKts: 145 },
     },
-    ultimate_stability_gear_ok_pct: 100,
-    ultimate_stability_flaps_ok_pct: 95,
-    ultimate_stability_spoilers_ok_pct: 90,
-    ultimate_stability_config_ok_pct: 82,
-    ultimate_stability_speed_ok_pct: 81,
-    ultimate_stability_speed_trend_ok_pct: 79,
-    ultimate_stability_vs_ok_pct: 77,
-    ultimate_stability_glidepath_ok_pct: 74,
-    ultimate_stability_glidepath_below_ok_pct: 73,
-    ultimate_stability_glidepath_above_ok_pct: 72,
-    ultimate_stability_thrust_ok_pct: 71,
-    ultimate_stability_thrust_not_idle_ok_pct: 69,
-    ultimate_stability_thrust_stable_ok_pct: 68,
-    ultimate_stability_pitch_ok_pct: 80,
-    ultimate_stability_bank_ok_pct: 75,
-    ultimate_stability_lateral_offset_ok_pct: 70,
     first_touchdown_lat: 37.1234,
     first_touchdown_lon: -122.9876,
     first_touchdown_vs_fpm: -330,
@@ -635,30 +521,13 @@ test('landing final fields: persist runway and touchdown diagnostics', () => {
   assert(row.lateral_offset_suspect === '0', `got "${row.lateral_offset_suspect}"`);
   assert(row.runway_width_ft === '150', `got "${row.runway_width_ft}"`);
   assert(row.runway_excursion === '1', `got "${row.runway_excursion}"`);
-  assert(row.landing_final === '1', `got "${row.landing_final}"`);
   assert(row.ultimate_stability_verdict === 'marginal', `got "${row.ultimate_stability_verdict}"`);
-  assert(row.ultimate_stability_breakdown === '{"gear_ok":100}', `got "${row.ultimate_stability_breakdown}"`);
+  assert(row.ultimate_stability_breakdown === '{"gear_ok":100,"bank_ok":75}', `got "${row.ultimate_stability_breakdown}"`);
   assert(
     row.ultimate_stability_context === '{"schemaVersion":1,"profile":{"id":"generic","name":"Generic Aircraft","reliability":"generic"},"criteria":{"speedMinusKts":50,"speedPlusKts":100},"reference":{"gateIasKts":145}}',
     `got "${row.ultimate_stability_context}"`,
   );
-  assert(row.ultimate_stability_gear_ok_pct === '100.0', `got "${row.ultimate_stability_gear_ok_pct}"`);
-  assert(row.ultimate_stability_flaps_ok_pct === '95.0', `got "${row.ultimate_stability_flaps_ok_pct}"`);
-  assert(row.ultimate_stability_spoilers_ok_pct === '90.0', `got "${row.ultimate_stability_spoilers_ok_pct}"`);
   assert(!Object.prototype.hasOwnProperty.call(row, 'ultimate_stability_checklist_ok_pct'), 'checklist stability column should not be emitted');
-  assert(row.ultimate_stability_config_ok_pct === '82.0', `got "${row.ultimate_stability_config_ok_pct}"`);
-  assert(row.ultimate_stability_speed_ok_pct === '81.0', `got "${row.ultimate_stability_speed_ok_pct}"`);
-  assert(row.ultimate_stability_speed_trend_ok_pct === '79.0', `got "${row.ultimate_stability_speed_trend_ok_pct}"`);
-  assert(row.ultimate_stability_vs_ok_pct === '77.0', `got "${row.ultimate_stability_vs_ok_pct}"`);
-  assert(row.ultimate_stability_glidepath_ok_pct === '74.0', `got "${row.ultimate_stability_glidepath_ok_pct}"`);
-  assert(row.ultimate_stability_glidepath_below_ok_pct === '73.0', `got "${row.ultimate_stability_glidepath_below_ok_pct}"`);
-  assert(row.ultimate_stability_glidepath_above_ok_pct === '72.0', `got "${row.ultimate_stability_glidepath_above_ok_pct}"`);
-  assert(row.ultimate_stability_thrust_ok_pct === '71.0', `got "${row.ultimate_stability_thrust_ok_pct}"`);
-  assert(row.ultimate_stability_thrust_not_idle_ok_pct === '69.0', `got "${row.ultimate_stability_thrust_not_idle_ok_pct}"`);
-  assert(row.ultimate_stability_thrust_stable_ok_pct === '68.0', `got "${row.ultimate_stability_thrust_stable_ok_pct}"`);
-  assert(row.ultimate_stability_pitch_ok_pct === '80.0', `got "${row.ultimate_stability_pitch_ok_pct}"`);
-  assert(row.ultimate_stability_bank_ok_pct === '75.0', `got "${row.ultimate_stability_bank_ok_pct}"`);
-  assert(row.ultimate_stability_lateral_offset_ok_pct === '70.0', `got "${row.ultimate_stability_lateral_offset_ok_pct}"`);
   assert(row.first_touchdown_lat === '37.123400', `got "${row.first_touchdown_lat}"`);
   assert(row.first_touchdown_lon === '-122.987600', `got "${row.first_touchdown_lon}"`);
   assert(row.first_touchdown_vs_fpm === '-330.0', `got "${row.first_touchdown_vs_fpm}"`);
@@ -669,22 +538,19 @@ test('landing final fields: persist runway and touchdown diagnostics', () => {
   assert(row.final_touchdown_gforce === '1.28', `got "${row.final_touchdown_gforce}"`);
 });
 
-test('stability metric CSV columns stay fixed to the approved contract', () => {
-  assertSameStringSet(
-    extractStabilityMetricColumnKeys(),
-    EXPECTED_STABILITY_BREAKDOWN_METRICS,
-    'ultimate_stability_*_pct column metric set',
+test('per-metric stability percentages travel only in the packed breakdown cell', () => {
+  assert(
+    extractStabilityMetricColumnKeys().length === 0,
+    `per-metric stability columns must not return: ${extractStabilityMetricColumnKeys().join(', ')}`,
   );
-});
-
-test('magvar_deg: reads f.magvar', () => {
-  const row = buildRow({ magvar: 5.2, fdm: {} });
-  assert(row.magvar_deg === '5.20', `got "${row.magvar_deg}"`);
-});
-
-test('magvar_deg: reads canonical magvar_deg payload field', () => {
-  const row = buildRow({ magvar_deg: -14.75, fdm: {} });
-  assert(row.magvar_deg === '-14.75', `got "${row.magvar_deg}"`);
+  const breakdown = Object.fromEntries(EXPECTED_STABILITY_BREAKDOWN_METRICS.map((key, index) => [key, 60 + index]));
+  const row = buildRow({ ultimate_stability_breakdown: breakdown, fdm: {} });
+  assertSameStringSet(
+    Object.keys(JSON.parse(row.ultimate_stability_breakdown)),
+    EXPECTED_STABILITY_BREAKDOWN_METRICS,
+    'packed stability breakdown metric set',
+  );
+  assert(JSON.parse(row.ultimate_stability_breakdown).vs_ok === breakdown.vs_ok, 'packed breakdown must keep each percentage');
 });
 
 console.log('\nExtractors: flaps');
@@ -708,54 +574,6 @@ test('flaps_source: preserves profile-backed provenance', () => {
 });
 
 console.log('\nExtractors: aero/nav fdm-sourced fields');
-test('aoa_deg: reads f.aoa', () => {
-  const row = buildRow({ aoa: 4.2, fdm: {} });
-  assert(row.aoa_deg === '4.2', `got "${row.aoa_deg}"`);
-});
-test('aoa_deg: falls back to fdm.aoaDeg', () => {
-  const row = buildRow({ fdm: { aoaDeg: 4.2 } });
-  assert(row.aoa_deg === '4.2', `got "${row.aoa_deg}"`);
-});
-test('sideslip_deg: reads f.sideslip', () => {
-  const row = buildRow({ sideslip: -1.5, fdm: {} });
-  assert(row.sideslip_deg === '-1.5', `got "${row.sideslip_deg}"`);
-});
-test('sideslip_deg: falls back to fdm.sideslipDeg', () => {
-  const row = buildRow({ fdm: { sideslipDeg: -1.5 } });
-  assert(row.sideslip_deg === '-1.5', `got "${row.sideslip_deg}"`);
-});
-test('track_true_deg: reads f.trackTrue', () => {
-  const row = buildRow({ trackTrue: 92.5, fdm: {} });
-  assert(row.track_true_deg === '92.5', `got "${row.track_true_deg}"`);
-});
-test('track_true_deg: falls back to fdm.trackTrueDeg', () => {
-  const row = buildRow({ fdm: { trackTrueDeg: 92.5 } });
-  assert(row.track_true_deg === '92.5', `got "${row.track_true_deg}"`);
-});
-test('g_force_lateral: reads f.gForceLateral', () => {
-  const row = buildRow({ gForceLateral: 0.15, fdm: {} });
-  assert(row.g_force_lateral === '0.15', `got "${row.g_force_lateral}"`);
-});
-test('g_force_lateral: falls back to fdm.gForceLateral', () => {
-  const row = buildRow({ fdm: { gForceLateral: 0.15 } });
-  assert(row.g_force_lateral === '0.15', `got "${row.g_force_lateral}"`);
-});
-test('g_force_longitudinal: reads f.gForceLongitudinal', () => {
-  const row = buildRow({ gForceLongitudinal: -0.08, fdm: {} });
-  assert(row.g_force_longitudinal === '-0.08', `got "${row.g_force_longitudinal}"`);
-});
-test('g_force_longitudinal: falls back to fdm.gForceLongitudinal', () => {
-  const row = buildRow({ fdm: { gForceLongitudinal: -0.08 } });
-  assert(row.g_force_longitudinal === '-0.08', `got "${row.g_force_longitudinal}"`);
-});
-test('elev_trim_pct: reads f.elevTrimPct', () => {
-  const row = buildRow({ elevTrimPct: -3.5, fdm: {} });
-  assert(row.elev_trim_pct === '-3.5', `got "${row.elev_trim_pct}"`);
-});
-test('elev_trim_pct: falls back to fdm.elevTrimPct', () => {
-  const row = buildRow({ fdm: { elevTrimPct: -3.5 } });
-  assert(row.elev_trim_pct === '-3.5', `got "${row.elev_trim_pct}"`);
-});
 test('gs_deviation_dots: reads f.gsDeviation', () => {
   const row = buildRow({ gsDeviation: -0.5, fdm: {} });
   assert(row.gs_deviation_dots === '-0.50', `got "${row.gs_deviation_dots}"`);
@@ -812,37 +630,15 @@ test('nav1 validity fields: fall back to fdm values', () => {
   assert(row.nav1_signal === '73.00', `got "${row.nav1_signal}"`);
 });
 
-test('MSFS touchdown diagnostic fields are extracted and formatted', () => {
+test('MSFS touchdown fields still recorded are extracted and formatted', () => {
   const row = buildRow({
     touchdown_capture_source: 'msfs_last_touchdown',
-    td_sim_trusted: true,
-    td_sim_fresh: false,
     td_sim_reject_reason: 'stale',
-    td_sim_position_delta_ft: 12.34,
-    td_sim_lat_deg: 47.449888,
-    td_sim_lon_deg: -122.308777,
-    td_sim_hdg_true_deg: 164.24,
-    td_sim_hdg_mag_deg: 149.12,
-    td_sim_pitch_deg: 3.44,
-    td_sim_bank_deg: -1.21,
-    td_sim_normal_velocity_fps: 8.255,
-    td_sim_normal_velocity_fpm: 495.3,
     td_sim_landing_vs_fpm: -495.3,
     fdm: {},
   });
   assert(row.touchdown_capture_source === 'msfs_last_touchdown', `got "${row.touchdown_capture_source}"`);
-  assert(row.td_sim_trusted === '1', `got "${row.td_sim_trusted}"`);
-  assert(row.td_sim_fresh === '0', `got "${row.td_sim_fresh}"`);
   assert(row.td_sim_reject_reason === 'stale', `got "${row.td_sim_reject_reason}"`);
-  assert(row.td_sim_position_delta_ft === '12.3', `got "${row.td_sim_position_delta_ft}"`);
-  assert(row.td_sim_lat_deg === '47.449888', `got "${row.td_sim_lat_deg}"`);
-  assert(row.td_sim_lon_deg === '-122.308777', `got "${row.td_sim_lon_deg}"`);
-  assert(row.td_sim_hdg_true_deg === '164.2', `got "${row.td_sim_hdg_true_deg}"`);
-  assert(row.td_sim_hdg_mag_deg === '149.1', `got "${row.td_sim_hdg_mag_deg}"`);
-  assert(row.td_sim_pitch_deg === '3.4', `got "${row.td_sim_pitch_deg}"`);
-  assert(row.td_sim_bank_deg === '-1.2', `got "${row.td_sim_bank_deg}"`);
-  assert(row.td_sim_normal_velocity_fps === '8.26', `got "${row.td_sim_normal_velocity_fps}"`);
-  assert(row.td_sim_normal_velocity_fpm === '495.3', `got "${row.td_sim_normal_velocity_fpm}"`);
   assert(row.td_sim_landing_vs_fpm === '-495.3', `got "${row.td_sim_landing_vs_fpm}"`);
 });
 
@@ -929,67 +725,20 @@ test('null frame fields produce empty strings, not crashes', () => {
   const row = buildRow({ fdm: {} });
   assert(typeof row === 'object', 'expected object');
 });
-test('stability: reads f.stability', () => {
-  const row = buildRow({ stability: 'STABLE', fdm: {} });
-  assert(row.stability === 'STABLE', `got "${row.stability}"`);
-});
-test('sim_time_zulu_sec: reads f.simTimeZuluSec', () => {
-  const row = buildRow({ simTimeZuluSec: 43200, fdm: {} });
-  assert(row.sim_time_zulu_sec === '43200', `got "${row.sim_time_zulu_sec}"`);
-});
 test('sample_index: reads f.sampleIndex', () => {
   const row = buildRow({ sampleIndex: 42, fdm: {} });
   assert(row.sample_index === '42', `got "${row.sample_index}"`);
 });
-test('recorded_at aliases mirror capture timestamp', () => {
+test('sim datetime fields still recorded read enriched frame aliases', () => {
   const row = buildRow({
-    timestampMs: 1770000000123,
-    timestampIso: '2026-02-03T04:05:00.123Z',
-    fdm: {},
-  });
-  assert(row.recorded_at_ms === '1770000000123', `got "${row.recorded_at_ms}"`);
-  assert(row.recorded_at_utc === '2026-02-03T04:05:00.123Z', `got "${row.recorded_at_utc}"`);
-});
-test('sim datetime fields read enriched frame aliases', () => {
-  const row = buildRow({
-    simTimeZuluSec: 43200,
-    simTimeLocalSec: 39600,
-    simTimeZuluHms: '12:00:00',
-    simTimeLocalHms: '11:00:00',
-    simDateZulu: '2026-06-07',
-    simDateLocal: '2026-06-07',
     simDatetimeUtc: '2026-06-07T12:00:00Z',
     simDatetimeLocal: '2026-06-07T11:00:00',
-    simDatetimeSource: 'simconnect',
     simDatetimeValid: true,
-    simTimezoneOffsetSec: -3600,
-    simAbsoluteTimeSec: 63884995200,
-    simTimeOfDay: 3,
-    simZuluYear: 2026,
-    simZuluMonth: 6,
-    simZuluDay: 7,
-    simZuluDayOfYear: 158,
-    simZuluDayOfWeek: 0,
-    simLocalYear: 2026,
-    simLocalMonth: 6,
-    simLocalDay: 7,
-    simLocalDayOfYear: 158,
-    simLocalDayOfWeek: 6,
-    simZuluSunriseSec: 21000,
-    simZuluSunsetSec: 69000,
     fdm: {},
   });
-  assert(row.sim_time_local_sec === '39600', `got "${row.sim_time_local_sec}"`);
-  assert(row.sim_time_zulu_hms === '12:00:00', `got "${row.sim_time_zulu_hms}"`);
-  assert(row.sim_date_utc === '2026-06-07', `got "${row.sim_date_utc}"`);
   assert(row.sim_datetime_utc === '2026-06-07T12:00:00Z', `got "${row.sim_datetime_utc}"`);
-  assert(row.sim_datetime_source === 'simconnect', `got "${row.sim_datetime_source}"`);
+  assert(row.sim_datetime_local === '2026-06-07T11:00:00', `got "${row.sim_datetime_local}"`);
   assert(row.sim_datetime_valid === '1', `got "${row.sim_datetime_valid}"`);
-  assert(row.sim_timezone_offset_sec === '-3600', `got "${row.sim_timezone_offset_sec}"`);
-  assert(row.sim_time_of_day === '3', `got "${row.sim_time_of_day}"`);
-  assert(row.sim_local_day_of_week === '6', `got "${row.sim_local_day_of_week}"`);
-  assert(row.sim_zulu_sunrise_sec === '21000', `got "${row.sim_zulu_sunrise_sec}"`);
-  assert(row.sim_zulu_sunset_sec === '69000', `got "${row.sim_zulu_sunset_sec}"`);
 });
 test('flight_start_iso: reads f.flightStartIso', () => {
   const row = buildRow({ flightStartIso: '2026-01-01T00:00:00.000Z', fdm: {} });

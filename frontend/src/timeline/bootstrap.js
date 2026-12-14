@@ -289,26 +289,8 @@ function getTimelineScrubberPoints(timeline, trackPoints = null) {
     .sort((a, b) => a.timestampMs - b.timestampMs);
 
   if (points.length <= 1) {
-    const eventPoints = (Array.isArray(timeline?.events) ? timeline.events : [])
-      .map((event) => {
-        const pos = getEventPosition(event);
-        const timestampMs = Number(event?.timestampMs);
-        if (!pos || !Number.isFinite(timestampMs)) return null;
-        const { headingDeg, pitchDeg, rollDeg } = getEventAttitudeDeg(event);
-        const eventIas = Number(event?.ias_kts);
-        const eventAlt = Number(event?.alt_msl_ft ?? event?.alt_ft);
-        return {
-          lat: pos.lat,
-          lon: pos.lon,
-          timestampMs,
-          hdgTrueDeg: Number.isFinite(headingDeg) ? headingDeg : null,
-          pitchDeg: Number.isFinite(pitchDeg) ? pitchDeg : null,
-          rollDeg: Number.isFinite(rollDeg) ? rollDeg : null,
-          iasKts: Number.isFinite(eventIas) ? eventIas : null,
-          altFt: Number.isFinite(eventAlt) ? eventAlt : null,
-        };
-      })
-      .filter(Boolean)
+    const eventPoints = normalizeTimelineTrackPoints({ events: timeline?.events }, { getEventPosition })
+      .filter(point => Number.isFinite(point.timestampMs))
       .sort((a, b) => a.timestampMs - b.timestampMs);
     return eventPoints;
   }

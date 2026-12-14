@@ -351,7 +351,7 @@ const coldDarkLive = computed(() => (
   props.sourceStatus === 'connected' && sdkSourceStatus.value === 'connected'
 ));
 const coldDarkSummary = computed(() => {
-  if (!coldDarkLive.value) return 'PMDG readback unavailable';
+  if (!coldDarkLive.value) return 'Waiting for aircraft data';
   const groundPower = value('systems.electrical.groundPowerAvailable') === true ? 'AVAILABLE' : 'NOT AVAILABLE';
   return `BATTERY ${coldDarkValueText('systems.electrical.batteryMode')} · GPU ${groundPower} · IRS ${coldDarkValueText('systems.irs.leftMode')}/${coldDarkValueText('systems.irs.rightMode')}`;
 });
@@ -470,7 +470,7 @@ function mcpDisabledReason(field) {
   if (!mcpDisabled(field)) return '';
   if (props.sourceStatus !== 'connected') return 'Waiting for live PMDG aircraft data.';
   if (groupPending(mcpControlGroup(field))) return 'Command in progress.';
-  if (field.id === 'mcp.verticalSpeedFpm' && !hasValue(field.id)) return 'Select V/S mode to open the MCP vertical-speed window before setting a target.';
+  if (field.id === 'mcp.verticalSpeedFpm' && !hasValue(field.id)) return 'Select V/S mode to open the MCP vertical speed window before setting a target.';
   if (!hasValue(field.id)) return 'The MCP window must be active before setting its target.';
   return 'Waiting for the PMDG control connection.';
 }
@@ -801,7 +801,7 @@ const {
       :open="initialPowerOpen"
       modal-id="pmdg-737-initial-power"
       title="Initial power"
-      description="Reference shortcuts — use your normal procedure."
+      description="Reference shortcuts. Use your normal procedure."
       close-label="Close Initial power quick group"
       @close="initialPowerOpen = false"
     >
@@ -928,17 +928,14 @@ const {
       </div>
 
       <details class="rounded-xl border border-surface-200 bg-surface-50">
-        <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-gray-200 marker:content-none">
+        <summary class="ff-disclosure flex min-h-12 items-center gap-3 px-3 py-2 text-gray-200">
           <span>
             <span class="block text-[9px] font-bold uppercase tracking-[0.18em] text-gray-500">Related overhead shortcuts</span>
             <span class="mt-0.5 block text-xs font-semibold">Yaw damper, emergency lights and window heat</span>
           </span>
-          <span class="shrink-0 text-[9px] text-gray-500">{{ coldDarkRelatedControls.length }} CONTROLS · OPTIONAL</span>
+          <span class="ml-auto shrink-0 text-[9px] text-gray-500">{{ coldDarkRelatedControls.length }} CONTROLS · OPTIONAL</span>
         </summary>
         <div class="border-t border-surface-200 p-3">
-          <p class="mb-2 text-[9px] leading-relaxed text-gray-500">
-            Convenience controls often used around initial setup. Each value is an independent PMDG readback.
-          </p>
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             <div v-for="control in coldDarkRelatedControls" :key="control.fieldId" class="flex min-h-12 items-center gap-2 rounded-lg border border-surface-200 bg-surface-100 p-2 text-gray-200" :data-aircraft-control-group="control.groupId">
               <div class="min-w-0 flex-1"><div class="text-[9px] font-semibold tracking-wide">{{ control.title }}</div><div class="mt-0.5 font-mono text-xs">{{ coldDarkValueText(control.fieldId) }}</div></div>

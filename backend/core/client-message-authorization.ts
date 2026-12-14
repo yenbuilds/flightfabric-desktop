@@ -24,7 +24,6 @@ export const TRUSTED_LAN_SAFE_READ_MESSAGE_TYPES = Object.freeze([
 
 export const AIRCRAFT_CONTROL_MESSAGE_TYPES = Object.freeze([
   'pushback',
-  'autotaxi',
   'sendCduKey',
   'executeAircraftCommand',
   'executeAircraftControl',
@@ -38,7 +37,6 @@ export const TAXI_GUIDANCE_READ_MESSAGE_TYPES = Object.freeze([
 export const PRIVILEGED_CLIENT_MESSAGE_TYPES = Object.freeze([
   'saveAppSettings',
   'fuelUnit',
-  'showBranding',
   'flightPlan',
   'voiceStatus',
   'startRecording',
@@ -59,7 +57,6 @@ export const PRIVILEGED_CLIENT_MESSAGE_TYPES = Object.freeze([
   'requestHistoryIndexStatus',
   'checkHistoryIndex',
   'rebuildHistoryIndex',
-  'lvarDebugWatch',
   'requestDevicePairingRequests',
   'approveDevicePairingRequest',
 ] as const);
@@ -83,7 +80,7 @@ export function isClientMessageAuthorized(
   if ((TAXI_GUIDANCE_READ_MESSAGE_TYPES as readonly string[]).includes(messageType)) return client?.__ffToolbarPresetClient === true
     || client?.__ffAircraftControlClient === true || client?.__ffPrivilegedClient === true;
   // The toolbar may run reviewed presets and bounded pushback operations.
-  // It still has no Autotaxi, arbitrary cockpit-control, or settings permission.
+  // It still has no arbitrary cockpit-control or settings permission.
   if (['executeAircraftCommand', 'pushback'].includes(messageType) && client?.__ffToolbarPresetClient === true) return true;
   if (AIRCRAFT_CONTROL_MESSAGE_TYPE_SET.has(messageType)) {
     return client?.__ffPrivilegedClient === true

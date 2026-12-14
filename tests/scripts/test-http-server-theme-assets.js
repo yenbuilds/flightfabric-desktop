@@ -26,12 +26,6 @@ function assertNotIncludes(actual, expected, message) {
   }
 }
 
-function assertBufferString(actual, expected, message) {
-  if (!actual || actual.toString('utf8') !== expected) {
-    throw new Error(`${message}: expected=${JSON.stringify(expected)} actual=${JSON.stringify(actual ? actual.toString('utf8') : null)}`);
-  }
-}
-
 function assertDeepEqual(actual, expected, message) {
   const actualJson = JSON.stringify(actual);
   const expectedJson = JSON.stringify(expected);
@@ -104,31 +98,6 @@ function requestText(port, pathname, headers = {}) {
         });
         res.on('end', () => {
           resolve({ statusCode: res.statusCode, headers: res.headers, body: data });
-        });
-      },
-    );
-
-    req.on('error', reject);
-    req.end();
-  });
-}
-
-function requestBuffer(port, pathname) {
-  return new Promise((resolve, reject) => {
-    const req = http.request(
-      {
-        hostname: '127.0.0.1',
-        port,
-        path: pathname,
-        method: 'GET',
-      },
-      (res) => {
-        const chunks = [];
-        res.on('data', (chunk) => {
-          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-        });
-        res.on('end', () => {
-          resolve({ statusCode: res.statusCode, body: Buffer.concat(chunks) });
         });
       },
     );
@@ -302,7 +271,7 @@ async function run() {
     assertNotIncludes(reboundPolicy, 'evil.example', 'CSP must not reflect a public or attacker-controlled Host');
 
     const themesDir = path.join(storagePaths.getAppDataRoot(process.env), 'Themes');
-    const cabinDir = storagePaths.getCabinAnnouncementAudioDir(process.env);
+    const cabinDir = path.join(storagePaths.getAppDataRoot(process.env), 'Audio', 'Cabin');
     fs.mkdirSync(themesDir, { recursive: true });
     fs.mkdirSync(cabinDir, { recursive: true });
 
@@ -360,14 +329,6 @@ async function run() {
         false,
         'dashboard CSP nonce should be fresh for each response',
       );
-
-      const widgetPage = await requestText(port, '/widgets-compact/widget-bottom.html');
-      const widgetPolicy = widgetPage.headers['content-security-policy'];
-      const widgetNonceMatch = typeof widgetPolicy === 'string'
-        ? widgetPolicy.match(/script-src 'self' 'nonce-([^']+)'/)
-        : null;
-      assertEqual(widgetPage.statusCode, 200, 'compact widget should still load with CSP enabled');
-      assertIncludes(widgetPage.body, `<script nonce="${widgetNonceMatch ? widgetNonceMatch[1] : ''}">`, 'compact widget inline runtime should receive the matching nonce');
 
       const setupPage = await requestText(port, '/setup');
       assertIncludes(setupPage.body, '?wsPort=9199&aircraftControlToken=fixture-aircraft-token', 'local setup should carry the custom WebSocket port and scoped token in its phone URL');
@@ -431,42 +392,13 @@ async function run() {
       }
       assertEqual(fs.readFileSync(path.join(themesDir, 'theme-default.css'), 'utf8'), legacyTheme, 'theme requests leave user files untouched');
 
-      const missingCabin = await requestBuffer(port, '/user-assets/cabin/ff-demo/climb.wav');
-      assertEqual(missingCabin.statusCode, 404, 'missing direct user cabin override should return 404');
-
       const userCabinStyleDir = path.join(cabinDir, 'ff-demo');
       fs.mkdirSync(userCabinStyleDir, { recursive: true });
       fs.writeFileSync(path.join(userCabinStyleDir, 'climb.wav'), Buffer.from('user-cabin-audio', 'utf8'));
-      const userCabin = await requestBuffer(port, '/user-assets/cabin/ff-demo/climb.wav');
-      assertEqual(userCabin.statusCode, 200, 'direct user cabin override should be served');
-      assertBufferString(userCabin.body, 'user-cabin-audio', 'direct user cabin override should be served from user assets');
-
-      const outsideAssetsDir = path.join(tmpRoot, 'outside-assets');
-      const redirectedCabinStyleDir = path.join(cabinDir, 'redirected');
-      fs.mkdirSync(outsideAssetsDir, { recursive: true });
-      fs.writeFileSync(path.join(outsideAssetsDir, 'climb.wav'), Buffer.from('outside-cabin-audio', 'utf8'));
-      try {
-        fs.symlinkSync(outsideAssetsDir, redirectedCabinStyleDir, 'junction');
-        const redirectedCabin = await requestBuffer(port, '/user-assets/cabin/redirected/climb.wav');
-        assertEqual(redirectedCabin.statusCode, 403, 'redirected user asset parents must not escape the owned cabin root');
-        assertEqual(redirectedCabin.body.includes(Buffer.from('outside-cabin-audio')), false, 'redirected user assets must not disclose outside files');
-      } catch (error) {
-        if (!['EPERM', 'EACCES', 'UNKNOWN'].includes(error?.code)) throw error;
-        console.log('SKIP redirected user asset parent test: junction creation unavailable');
-      }
-
-      const cabinOverridePath = path.join(userCabinStyleDir, 'climb.wav');
-      const outsideCabinPath = path.join(outsideAssetsDir, 'climb.wav');
-      fs.rmSync(cabinOverridePath, { force: true });
-      try {
-        fs.symlinkSync(outsideCabinPath, cabinOverridePath, 'file');
-        const linkedCabin = await requestText(port, '/user-assets/cabin/ff-demo/climb.wav');
-        assertEqual(linkedCabin.statusCode, 403, 'linked user cabin audio must be rejected when it escapes the owned cabin root');
-        assertNotIncludes(linkedCabin.body, 'outside-cabin-audio', 'linked user cabin audio must not disclose an outside file');
-      } catch (error) {
-        if (!['EPERM', 'EACCES', 'UNKNOWN'].includes(error?.code)) throw error;
-        console.log('SKIP linked user cabin audio test: symbolic-link creation unavailable');
-      }
+      const retiredCabin = await requestText(port, '/user-assets/cabin/ff-demo/climb.wav');
+      assertEqual(String(retiredCabin.headers['content-type']).startsWith('text/html'), true, 'retired cabin audio URL should only reach the landing page');
+      assertNotIncludes(retiredCabin.body, 'user-cabin-audio', 'retired cabin audio route must not expose user files');
+      assertEqual(fs.readFileSync(path.join(userCabinStyleDir, 'climb.wav'), 'utf8'), 'user-cabin-audio', 'cabin requests leave user files untouched');
     } finally {
       server.close();
       await once(server, 'close');

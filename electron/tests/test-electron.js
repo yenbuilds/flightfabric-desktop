@@ -166,6 +166,8 @@ test(
 test(
   'legacy launcher uses delegated events instead of inline event handlers',
   !/\son[a-z]+\s*=/i.test(launcherHtmlSource) &&
+    // The log panel markup is injected by this script, under the same CSP.
+    !/\son[a-z]+\s*=/i.test(fs.readFileSync(path.join(electronDir, 'launcher', 'electron-integration.js'), 'utf8')) &&
     launcherHtmlSource.includes('data-launcher-action=') &&
     launcherHtmlSource.includes('src="launcher-events.js"'),
 );
@@ -198,7 +200,7 @@ test(
 );
 test(
   'IPC sender policy rejects auxiliary frontend documents',
-  !isTrustedIpcSender(createIpcPolicyContext('http://127.0.0.1:8000/frontend/widgets-compact/widget.html')),
+  !isTrustedIpcSender(createIpcPolicyContext('http://127.0.0.1:8000/frontend/toolbar/index.html')),
 );
 test(
   'IPC sender policy accepts the exact bundled launcher main frame',
@@ -240,6 +242,7 @@ section('External URL Policy');
 
 for (const [label, url] of [
   ['FlightFabric stable support page', 'https://www.flightfabric.com/support/'],
+  ['FlightFabric update highlights for an offered version', 'https://www.flightfabric.com/?version=0.13.3'],
   ['FlightFabric corresponding source', 'https://github.com/yenbuilds/flight-fabric/releases'],
   ['FlightFabric latest release', 'https://github.com/yenbuilds/flight-fabric/releases/latest'],
   ['FlightFabric tagged release', 'https://github.com/yenbuilds/flight-fabric/releases/tag/v0.2.1'],
@@ -276,6 +279,12 @@ for (const [label, url] of [
   ['custom protocol', 'ms-settings:privacy'],
   ['arbitrary HTTPS host', 'https://example.com/'],
   ['direct donation provider', 'https://ko-fi.com/yenbuilds'],
+  ['update highlights with a non-release version', 'https://www.flightfabric.com/?version=latest'],
+  ['update highlights with two versions', 'https://www.flightfabric.com/?version=0.13.3&version=0.14.0'],
+  ['update highlights with an extra parameter', 'https://www.flightfabric.com/?version=0.13.3&redirect=other'],
+  ['update highlights with a fragment', 'https://www.flightfabric.com/?version=0.13.3#news'],
+  ['update highlights on another path', 'https://www.flightfabric.com/support/?version=0.13.3'],
+  ['update highlights on another host', 'https://example.com/?version=0.13.3'],
   ['support redirect target parameter', 'https://www.flightfabric.com/support/?url=https://example.com/'],
   ['support tracking parameter', 'https://www.flightfabric.com/support/?src=app-sidebar'],
   ['support fragment', 'https://www.flightfabric.com/support/#top'],
@@ -904,12 +913,14 @@ const tempSettingsFile = path.join(os.tmpdir(), `flight-fabric-settings-smoke-${
 const settingsStore = createSettingsStore({ settingsFile: tempSettingsFile });
 
 const initialSettings = settingsStore.getSettings();
-test('settings store returns defaults when file is missing', initialSettings.wsPort === 8099 && initialSettings.httpPort === 8100);
+test('fresh desktop settings select MSFS and the default ports', initialSettings.simconnect === 'KittyHawk' && initialSettings.wsPort === 8099 && initialSettings.httpPort === 8100);
 
 fs.writeFileSync(tempSettingsFile, JSON.stringify({
   aircraft: { profile: ' local/msfs/legacy-private-profile ' },
+  simulator: { protocol: 'KittyHawk' },
 }, null, 2));
 const retiredLocalProfileSettings = settingsStore.getSettings();
+test('desktop launcher respects a saved MSFS preference', retiredLocalProfileSettings.simconnect === 'KittyHawk');
 test('settings store displays retired local profile overrides as auto', retiredLocalProfileSettings.aircraft === 'auto');
 
 const saveResult = settingsStore.saveSettings({
@@ -969,12 +980,20 @@ const persistedRetiredLocalProfileSave = JSON.parse(fs.readFileSync(tempSettings
 test('settings store refuses to re-save retired local profile overrides', (
   retiredLocalProfileSave.success === true
   && retiredLocalProfileSave.settings.aircraft === 'auto'
-  && persistedRetiredLocalProfileSave.aircraft?.profile === 'auto'
+  && persistedRetiredLocalProfileSave.aircraft?.xplaneProfile === 'auto'
+  && persistedRetiredLocalProfileSave.aircraft?.profile === 'fbw-a32nx'
 ));
+
+const zibo = 'bundled/xplane/zibo-737-800';
+settingsStore.saveSettings({ ...settingsStore.getSettings(), aircraft: zibo });
+const afterPortChange = settingsStore.saveSettings({ ...settingsStore.getSettings(), wsPort: 9201 });
+const savedAircraft = JSON.parse(fs.readFileSync(tempSettingsFile, 'utf8')).aircraft;
+test('launcher port recovery preserves both simulator selections', afterPortChange.settings.aircraft === zibo
+  && savedAircraft.profile === 'fbw-a32nx' && savedAircraft.xplaneProfile === zibo);
 
 const resetResult = settingsStore.resetSettings();
 test('settings reset succeeds', resetResult.success === true);
-test('settings reset restores defaults', resetResult.settings.wsPort === 8099 && resetResult.settings.httpPort === 8100);
+test('settings reset restores the MSFS default', resetResult.settings.simconnect === 'KittyHawk' && resetResult.settings.wsPort === 8099 && resetResult.settings.httpPort === 8100);
 
 try {
   if (fs.existsSync(tempSettingsFile)) fs.unlinkSync(tempSettingsFile);
@@ -1081,7 +1100,6 @@ test(
     electronPkg.build?.win?.signAndEditExecutable === false &&
     electronPkg.devDependencies?.rcedit
 );
-test('build bundles safety notice with legal files', JSON.stringify(electronPkg.build?.extraResources || []).includes('SAFETY-NOTICE.md'));
 test('build bundles taskbar icon resource', JSON.stringify(electronPkg.build?.extraResources || []).includes('"from":"taskbar-icon.ico"'));
 test('build bundles tray bitmap icon resource', JSON.stringify(electronPkg.build?.extraResources || []).includes('"from":"taskbar-icon.png"'));
 test(
@@ -1092,6 +1110,11 @@ test(
 );
 test('build uses backend dependency afterPack hook', electronPkg.build?.afterPack === './after-pack.js');
 test('NSIS installer displays the installer notice', electronPkg.build?.nsis?.license === 'installer-notice.txt');
+test(
+  'installer uses full compression while the updater downloads complete installers',
+  electronPkg.build?.nsis?.differentialPackage === false
+    && fs.readFileSync(path.join(electronDir, 'update-engine.js'), 'utf8').includes('updater.disableDifferentialDownload = true;'),
+);
 test(
   'NSIS installer cannot target arbitrary directories or delete user data',
   electronPkg.build?.nsis?.allowToChangeInstallationDirectory === false &&
@@ -1138,9 +1161,13 @@ test(
     mainSource.includes('new Tray(trayIconPath)')
 );
 test(
-  'sets distinct production and development Windows app identities',
-  mainSource.includes("const APP_PRODUCT_NAME = 'FlightFabric'") &&
-    mainSource.includes("const APP_ID = 'com.flightfabric.app'") &&
+  'uses the regular FlightFabric Windows installation and a distinct development identity',
+  electronPkg.build.productName === 'FlightFabric' &&
+    electronPkg.build.appId === 'com.flightfabric.app' &&
+    electronPkg.name === 'flight-fabric-electron' &&
+    (electronPkg.build.nsis.shortcutName ?? electronPkg.build.productName) === electronPkg.build.productName &&
+    launcherHtmlSource.includes(`<title>${electronPkg.build.productName}</title>`) &&
+    mainSource.includes('desktopPackage.desktopIdentity || desktopPackage.build') &&
     mainSource.includes("const APP_USER_MODEL_ID = app.isPackaged ? APP_ID : `${APP_ID}.dev`") &&
     mainSource.includes('app.setName(APP_PRODUCT_NAME)') &&
     mainSource.includes('app.setAppUserModelId(APP_USER_MODEL_ID)')
@@ -1247,6 +1274,49 @@ test('handles backend-stop', mainSource.includes("registerTrustedIpcHandler('bac
 test('handles backend-restart', mainSource.includes("registerTrustedIpcHandler('backend-restart'"));
 test('handles app-restart', mainSource.includes("registerTrustedIpcHandler('app-restart'"));
 test('handles backend-status', mainSource.includes("registerTrustedIpcHandler('backend-status'"));
+{
+  // Run the real helpers: an unexpected stop shows only the final minute's
+  // error output and the backend's own shutdown reason, home folder masked.
+  const helperSource = mainSource.slice(
+    mainSource.indexOf('function escapeRegExp('),
+    mainSource.indexOf('function scheduleLifecycleSmokeQuit('),
+  );
+  const constants = (mainSource.match(/const BACKEND_EXIT_ERROR_[A-Z_]+ = [^;]+;/g) || []).join('\n');
+  const output = [];
+  let helpers = null;
+  try {
+    helpers = new Function('os', 'lastBackendOutput', `${constants}\n${helperSource}\nreturn { collectBackendExitErrorLines };`)(
+      { homedir: () => 'C:\\Users\\Pilot' },
+      output,
+    );
+  } catch {
+    helpers = null;
+  }
+  const exitedAt = 1_000_000;
+  output.push(
+    { type: 'stderr', text: 'warning from long before the stop', ts: exitedAt - 61_000 },
+    { type: 'stdout', text: '[recording] routine stdout line', ts: exitedAt - 5_000 },
+    { type: 'stdout', text: '[simbridge] Received parent_stdin_eof, shutting down...', ts: exitedAt - 4_000 },
+    { type: 'stderr', text: 'TypeError: boom at C:\\Users\\Pilot\\AppData\\Local\\x.js and c:/users/pilot/y.csv', ts: exitedAt - 10 },
+  );
+  const lines = helpers?.collectBackendExitErrorLines(exitedAt - 120_000, exitedAt) || [];
+  const simbridgeSource = fs.readFileSync(path.join(projectRoot, 'backend', 'core', 'simbridge.ts'), 'utf8');
+  test(
+    'unexpected backend stop keeps the final error lines and shutdown reason with the home folder masked',
+    JSON.stringify(lines) === JSON.stringify([
+      '[simbridge] Received parent_stdin_eof, shutting down...',
+      'TypeError: boom at ~\\AppData\\Local\\x.js and ~/y.csv',
+    ])
+      && simbridgeSource.includes('[simbridge] Received ${signal}, shutting down...')
+      && simbridgeSource.includes("'[simbridge] Force exit (cleanup timeout)'"),
+  );
+  test(
+    'backend status reports an unexpected stop only, held in memory',
+    mainSource.includes("if (backendStatus !== 'stopping' && !isQuitting && !updatePreparing) {\n      const at = Date.now();")
+      && mainSource.includes('lastExit: lastUnexpectedBackendExit,')
+      && !/lastUnexpectedBackendExit[\s\S]{0,200}writeFile/.test(mainSource),
+  );
+}
 test('handles recording-badge-set', mainSource.includes("registerTrustedIpcHandler('recording-badge-set'"));
 test('handles settings-get', mainSource.includes("registerTrustedIpcHandler('settings-get'"));
 test('handles settings-save', mainSource.includes("registerTrustedIpcHandler('settings-save'"));
@@ -1374,7 +1444,7 @@ test(
     mainSource.includes('Renderer send failed for ${channel}:'),
 );
 test('window close hides to tray instead of quitting when tray is available', mainSource.includes("mainWindow.on('close', hideWindowToTrayOnClose)") && mainSource.includes('mainWindow.hide();'));
-test('tray close notice tells users FlightFabric is still running', mainSource.includes('FlightFabric is still running') && mainSource.includes('Right-click the tray icon and choose Quit to exit.'));
+test('tray close notice tells users FlightFabric is still running', mainSource.includes('${APP_PRODUCT_NAME} is still running') && mainSource.includes('Right click the tray icon and choose Quit to exit.'));
 test(
   'recording badge loads generated artwork for taskbar and tray and can be reapplied',
   mainSource.includes('setOverlayIcon(') &&
@@ -1571,7 +1641,7 @@ test('reveal-in-explorer is limited to FlightFabric-owned roots', (
 
 // Check for single instance lock
 test('uses requestSingleInstanceLock', mainSource.includes('requestSingleInstanceLock'));
-test('pins Electron userData under the stable FlightFabric app-data root', mainSource.includes("path.join(getAppDataRoot(), 'Electron')") && mainSource.includes("app.setPath('userData', ELECTRON_USER_DATA_DIR)"));
+test('pins Electron userData under this channel’s FlightFabric app-data root', mainSource.includes("path.join(getAppDataRoot(), 'Electron')") && mainSource.includes("app.setPath('userData', ELECTRON_USER_DATA_DIR)"));
 test('prefers dist/backend in dev mode', mainSource.includes("path.resolve(__dirname, '..', 'dist', 'backend'"));
 test('does not fall back to source backend in dev mode', !mainSource.includes("path.resolve(__dirname, '..', 'backend'"));
 test('main process registers backend bootstrap fallback IPC', mainSource.includes("registerTrustedIpcHandler('backend-bootstrap'") && mainSource.includes('fetchBackendBootstrapViaBackend'));
@@ -1582,7 +1652,7 @@ test(
   'every incoming Electron IPC channel uses the trusted sender registrar',
   trustedIpcChannels.length === 35
     && ['state', 'check', 'download', 'cancel', 'install'].every(action => trustedIpcChannels.includes(`desktop-update-${action}`))
-    && trustedIpcChannels.includes('autotaxi-background-set')
+    && trustedIpcChannels.includes('taxi-background-set')
     && new Set(trustedIpcChannels).size === trustedIpcChannels.length
     && (mainSource.match(/ipcMain\.handle\(/g) || []).length === 1
     && (mainSource.match(/ipcMain\.on\(/g) || []).length === 1
@@ -1929,7 +1999,7 @@ try {
 
   const yamlAssets = require('../../backend/aircraft/aircraft-definition-files.json');
   const migrationBaseline = require('../../tests/fixtures/aircraft-yaml-catalogue-baseline.json');
-  const { projectPreExecutionCatalogue, projectPreSurfaceCorrectionProfile, executionBaseline } = require('../../tests/helpers/pre-execution-catalogue-projection');
+  const { projectPreExecutionCatalogue, projectPreSurfaceCorrectionProfile, executionBaseline, reviewedProfileFingerprints } = require('../../tests/helpers/pre-execution-catalogue-projection');
   test('packaging retains the complete aircraft definition manifest',
     fs.readFileSync(path.join(packagedRoot, 'aircraft/aircraft-definition-files.json')).equals(
       fs.readFileSync(path.join(projectRoot, 'backend/aircraft/aircraft-definition-files.json'))));
@@ -1947,18 +2017,26 @@ try {
     const assert = require('node:assert/strict');
     const path = require('node:path');
     const { defaultAircraftIntegrationRegistry } = require('./aircraft/integration-engine');
-    const baseline = ${JSON.stringify(migrationBaseline)};
+    const baseline = ${JSON.stringify({ ...migrationBaseline, profiles: reviewedProfileFingerprints })};
     const projectPreExecutionCatalogue = ${projectPreExecutionCatalogue.toString()};
     const projectPreSurfaceCorrectionProfile = ${projectPreSurfaceCorrectionProfile.toString()};
     const executionBaseline = ${JSON.stringify(executionBaseline)};
 
+    // Integrations written directly in YAML after the conversion have no
+    // pre-conversion catalogue to match, but must still load when packaged.
+    const addedAfterConversion = ['toliss-a320-family', 'zibo-737-800', 'laminar-737-800', 'laminar-a330-300'];
     const all = defaultAircraftIntegrationRegistry.list();
-    assert.equal(all.length, Object.keys(baseline.integrations).length);
-    for (const definition of all) {
+    for (const id of addedAfterConversion) {
+      assert.equal(baseline.integrations[id], undefined, id);
+      assert(all.some(definition => definition.id === id), id + ' is missing from the packaged registry');
+    }
+    const converted = all.filter(definition => !addedAfterConversion.includes(definition.id));
+    assert.equal(converted.length, Object.keys(baseline.integrations).length);
+    for (const definition of converted) {
       assert.equal(require('node:crypto').createHash('sha256').update(JSON.stringify(projectPreExecutionCatalogue(definition, executionBaseline))).digest('hex'),
         baseline.integrations[definition.id].sha256, definition.id + ' differs from the independent baseline');
     }
-    const { listBundledProfileSources } = require('./aircraft/aircraft-profile-sources');
+    const { listBundledProfileSources } = require('./aircraft/profiles/aircraft-profile-sources');
     const profiles = listBundledProfileSources();
     assert.equal(profiles.length, Object.keys(baseline.profiles).length);
     for (const source of profiles) {
@@ -2063,20 +2141,9 @@ try {
     console.error(startupResult.error || startupResult.stderr || startupResult.stdout);
   }
   test('packaged aircraft registry loads YAML using only locked packaged dependencies', startupResult.status === 0);
-  const phoneIdentityResult = spawnSync(process.execPath, ['--no-global-search-paths', '-e', `
-    const assert = require('node:assert/strict');
-    const { X509Certificate } = require('node:crypto');
-    const { loadMobileVoiceIdentity } = require('./core/mobile-voice-identity');
-    loadMobileVoiceIdentity('./phone-identity-fixture', ['192.168.1.50']).then(identity => {
-      const ca = new X509Certificate(identity.certificate), leaf = new X509Certificate(identity.cert);
-      assert.equal(leaf.verify(ca.publicKey), true);
-      assert.equal(leaf.checkIP('192.168.1.50'), '192.168.1.50');
-      assert.equal(ca.fingerprint256, identity.fingerprint);
-    }).catch(error => { console.error(error); process.exitCode = 1; });
-  `], { cwd: packagedRoot, env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' },
-    encoding: 'utf8', timeout: 15000, windowsHide: true });
-  if (phoneIdentityResult.status !== 0) console.error(phoneIdentityResult.error || phoneIdentityResult.stderr);
-  test('packaged phone microphone creates a valid identity using only locked runtime dependencies', phoneIdentityResult.status === 0);
+  test('packaged backend omits the retired phone microphone and signing code',
+    ['core/mobile-voice.js', 'core/mobile-voice-identity.js', 'node_modules/selfsigned'].every(
+      relative => !fs.existsSync(path.join(packagedRoot, relative))));
   const expectStartupFailure = (name, matchesError) => {
     const result = runStartupProbe();
     const expectedFailure = result.status !== 0 && matchesError(result.stderr || '');
@@ -2195,22 +2262,22 @@ try {
     ['aircraft/integration-engine/field-definition-schema.js', []],
     ['aircraft/integration-engine/catalogue-schema.js', ['buildIntegrationCatalogue']],
     ['aircraft/integration-engine/cockpit-lighting-schema.js', ['hasValidCockpitLightingGroups']],
-    ['aircraft/aircraft-definition-catalogue.js', ['readAircraftDefinitionFiles']],
-    ['aircraft/com-radio-contract.js', ['comRadioOperations']],
-    ['aircraft/aircraft-command-catalogue.js', ['cockpitLightingGroups']],
-    ['aircraft/barometer-contract.js', ['baroSides']],
-    ['aircraft/barometer-execution.js', ['resolveBarometerExecution']],
-    ['aircraft/conditional-write-execution.js', ['captureConditionalWriteState', 'executeConditionalWrites']],
-    ['aircraft/staged-control-contract.js', ['hasValidStagedControl']],
-    ['aircraft/staged-control-execution.js', ['captureStagedControlState', 'executeStagedControl']],
-    ['aircraft/minimums-execution.js', ['resolveMinimumsExecution']],
-    ['aircraft/guarded-display-entry-contract.js', ['hasValidGuardedDisplayEntryRecipe']],
-    ['aircraft/guarded-display-entry.js', ['readDisplayEntryPage', 'executeGuardedDisplayEntry']],
-    ['aircraft/aircraft-control-policy.js', ['resolveProfileKeyEventPolicy', 'getAircraftReadbackFailureHint']],
-    ['aircraft/integration-behavior.js', ['assertIntegrationBehavior']],
-    ['aircraft/lighting-overlay.js', ['getLightingOverlayRecipe', 'resolveLightingOverlay']],
-    ['aircraft/flight-guidance-projection.js', ['createFlightGuidanceProjection']],
-    ['aircraft/aircraft-timeline-projections.js', ['createAircraftTimelineProjectionRegistry']],
+    ['aircraft/integration-engine/command-schema.js', ['createAircraftCommandSet', 'loadSharedCommands']],
+    ['aircraft/integration-engine/definition-files.js', ['readAircraftDefinitionFiles', 'isIntegrationDefinitionFile']],
+    ['aircraft/integration-engine/enum-number-ranges.js', ['hasValidEnumNumberRanges']],
+    ['aircraft/integration-engine/behavior-schema.js', ['assertIntegrationBehavior']],
+    ['aircraft/recipes/com-radio-contract.js', ['comRadioOperations']],
+    ['aircraft/control/aircraft-command-catalogue.js', ['buildAircraftCommandCatalogue', 'cockpitLightingGroups']],
+    ['aircraft/recipes/barometer-execution.js', ['resolveBarometerExecution']],
+    ['aircraft/recipes/conditional-write-execution.js', ['captureConditionalWriteState', 'executeConditionalWrites']],
+    ['aircraft/recipes/staged-control-contract.js', ['hasValidStagedControl']],
+    ['aircraft/recipes/staged-control-execution.js', ['captureStagedControlState', 'executeStagedControl']],
+    ['aircraft/recipes/guarded-display-entry-contract.js', ['hasValidGuardedDisplayEntryRecipe']],
+    ['aircraft/recipes/guarded-display-entry.js', ['readDisplayEntryPage', 'executeGuardedDisplayEntry', 'resolveMinimumsExecution']],
+    ['aircraft/control/integration-behavior.js', ['resolveProfileKeyEventPolicy', 'getAircraftReadbackFailureHint',
+      'getLightingOverlayRecipe', 'resolveLightingOverlay']],
+    ['aircraft/state/flight-guidance-projection.js', ['createFlightGuidanceProjection']],
+    ['aircraft/state/aircraft-timeline-projections.js', ['createAircraftTimelineProjectionRegistry']],
   ];
   for (const [relativePath] of runtimeModules) {
     test(
@@ -2222,7 +2289,7 @@ try {
   }
   const retiredModules = [
     'baro-control.js', 'fenix-baro-control.js', 'a380-baro-control.js',
-    'a32nx-minimums-control.js', 'pmdg-autotaxi.js',
+    'a32nx-minimums-control.js', 'pmdg-autotaxi.js', 'aircraft-autotaxi.js',
   ];
   for (const retired of retiredModules) {
     test(
@@ -2248,7 +2315,7 @@ try {
       for (const name of exports) assert.equal(typeof loaded[name], 'function', relativePath + ': ' + name);
     }
     const { defaultAircraftIntegrationRegistry } = require('./aircraft/integration-engine');
-    const { resolveBarometerExecution } = require('./aircraft/barometer-execution');
+    const { resolveBarometerExecution } = require('./aircraft/recipes/barometer-execution');
     for (const [profile, adapterId, calculator] of [
       ['fbw-a32nx', 'fbw-a32nx', false],
       ['fbw-a380x', 'fbw-a380x', false],
@@ -2265,7 +2332,7 @@ try {
       assert.equal(execution.requiresCalculatorTransport, calculator);
       assert.equal(typeof execution.execute, 'function');
     }
-    const { resolveMinimumsExecution } = require('./aircraft/minimums-execution');
+    const { resolveMinimumsExecution } = require('./aircraft/recipes/guarded-display-entry');
     const a32nx = defaultAircraftIntegrationRegistry.resolveForProfile('bundled/msfs/fbw-a32nx');
     for (const target of ['baro', 'radio']) {
       const action = a32nx.actions['approach.minimums.' + target];
@@ -2275,7 +2342,7 @@ try {
       assert.equal(typeof execution.execute, 'function');
     }
     assert.equal(require('ws/package.json').version, ${JSON.stringify(lockedWebSocketVersion)});
-    const { resolveProfileKeyEventPolicy, getAircraftReadbackFailureHint } = require('./aircraft/aircraft-control-policy');
+    const { resolveProfileKeyEventPolicy, getAircraftReadbackFailureHint } = require('./aircraft/control/integration-behavior');
     const tristarProfile = 'bundled/msfs/inibuilds-tristar';
     const apMasterPolicy = resolveProfileKeyEventPolicy(tristarProfile, 'AP_MASTER');
     assert(apMasterPolicy);
@@ -2448,7 +2515,6 @@ test(
   'release summary rejects alternate publishable artifacts and requires the unpacked app',
   releaseSummaryScript.includes('allowedTopLevelNames') &&
     releaseSummaryScript.includes('Unexpected top-level release output') &&
-    releaseSummaryScript.includes('expectedBlockmapName') &&
     releaseSummaryScript.includes("require('./release-names.js')") && releaseSummaryScript.includes("buildExecutableFileName()") &&
     releaseSummaryScript.includes('Required unpacked executable is missing'),
 );
@@ -2670,7 +2736,6 @@ const backendResource = extraResources.find(r => r && typeof r === 'object' && r
 const frontendResource = extraResources.find(r => r && typeof r === 'object' && r.from === '../frontend-dist');
 const sharedResource = extraResources.find(r => r && typeof r === 'object' && r.from === '../dist/shared');
 const launcherResource = extraResources.find(r => r && typeof r === 'object' && r.from === 'launcher');
-const rootLegalResource = extraResources.find(r => r && typeof r === 'object' && r.from === '..' && r.to === 'legal');
 const codeResourceFilters = [
   backendResource,
   frontendResource,
@@ -2697,7 +2762,12 @@ test('backend resources exclude dependency samples and tests', (backendResource?
 test('backend resources exclude all environment-specific secret files',
   (backendResource?.filter || []).includes('!**/.env')
   && (backendResource?.filter || []).includes('!**/.env.*'));
-test('bundles OurAirports notice from the root legal notice set', (rootLegalResource?.filter || []).includes('OURAIRPORTS-DATA-LICENSE.txt'));
+test('no extra resource uses the repository root as its source',
+  extraResources.every(resource => path.resolve(electronDir, resource.from || '.') !== projectRoot));
+for (const filename of ['SAFETY-NOTICE.md', 'THIRD_PARTY_NOTICES.md', 'LICENSE.md', 'OURAIRPORTS-DATA-LICENSE.txt']) {
+  test(`bundles ${filename} directly in resources/legal`,
+    extraResources.some(resource => resource.from === `../${filename}` && resource.to === `legal/${filename}`));
+}
 test('does not bundle the repository legal folder', !resourcePaths.includes('../legal'));
 
 // ─────────────────────────────────────────────────────────────

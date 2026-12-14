@@ -31,8 +31,9 @@ function fixture(t) {
   });
   const directory = path.join(root, 'aircraft-integrations');
   fs.mkdirSync(directory);
-  fs.copyFileSync(path.join(sourceDirectory, 'pmdg-737.yaml'), path.join(directory, 'pmdg-737.yaml'));
-  fs.writeFileSync(path.join(root, 'aircraft-definition-files.json'), JSON.stringify(['pmdg-737.yaml', 'profile-test.yaml']));
+  // The PMDG 737 command bindings refer to the shared command vocabulary.
+  for (const file of ['pmdg-737.yaml', 'shared-commands.yaml']) fs.copyFileSync(path.join(sourceDirectory, file), path.join(directory, file));
+  fs.writeFileSync(path.join(root, 'aircraft-definition-files.json'), JSON.stringify(['pmdg-737.yaml', 'shared-commands.yaml', 'profile-test.yaml']));
   const profileFile = path.join(directory, 'profile-test.yaml');
   const profile = 'schemaVersion: 1\nprofiles:\n  bundled/msfs/test-aircraft:\n    id: test-aircraft\n';
   fs.writeFileSync(profileFile, profile);
@@ -44,12 +45,25 @@ test('source and compiled preflight validate the complete catalogue without hist
   const compiled = validateAircraftDefinitions({ compiled: true });
   assert.deepEqual(compiled, source);
   const baseline = require('../fixtures/aircraft-yaml-catalogue-baseline.json');
+  const { reviewedProfileFingerprints } = require('../helpers/pre-execution-catalogue-projection');
   // Preserve the frozen migration baseline and count the separately reviewed
-  // additions, whose exact definitions the integration parity tests also check.
-  const expected = { ...baseline.totals };
+  // profiles and controls covered by the catalogue parity tests.
+  const expected = { ...baseline.totals, profiles: Object.keys(reviewedProfileFingerprints).length };
   for (const addition of [...Object.values(require('../fixtures/requested-aircraft-controls-20261017.json')),
     require('../fixtures/pmdg-777-heading-select-20261116.json')]) {
     for (const key of ['fields', 'actions']) expected[key] += Object.keys(addition[key]).length;
+  }
+  // Cabin pressurization was removed on 2026-12-13: cabin altitude, its rate
+  // and the pressure differential, in each of eleven integrations.
+  const cabinRemoval = require('../fixtures/cabin-pressurization-removal-20261213.json');
+  expected.fields -= cabinRemoval.integrations.length * Object.keys(cabinRemoval.fields).length;
+  // Integrations written directly in YAML after the conversion, whose
+  // behaviour their own integration tests check.
+  const { parse } = require('yaml');
+  for (const file of ['toliss-a320-family.yaml', 'zibo-737-800.yaml', 'laminar-737-800.yaml', 'laminar-a330-300.yaml']) {
+    const { integration } = parse(fs.readFileSync(path.join(sourceDirectory, file), 'utf8'));
+    expected.integrations += 1;
+    for (const key of ['fields', 'actions']) expected[key] += Object.keys(integration[key]).length;
   }
   for (const key of ['integrations', 'profiles', 'fields', 'actions']) assert.equal(source[key], expected[key], key);
   assert.equal(source.documents, require('../../backend/aircraft/aircraft-definition-files.json').length);

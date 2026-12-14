@@ -1,6 +1,5 @@
 import {
   emitAppSettingsSaved,
-  emitDebugFrame,
   emitTakeoffReceived,
   emitWsMessage,
 } from './runtime-signals.js';
@@ -23,13 +22,11 @@ const FLIGHT_STORE_MESSAGE_TYPES = new Set([
   'overspeed',
   'stall',
   'fuelExhausted',
-  'cabinAltitudeWarning',
 ]);
 
 const STATUS_STORE_MESSAGE_TYPES = new Set([
   'phase',
   'simState',
-  'vreSampling',
   'assists',
   'flightRecording',
   'startFlightResult',
@@ -83,13 +80,13 @@ function handleSimState({
     resetTelemetryDisplay('simconnectDisconnected');
     setSimconnectTelemetryConnected(false);
     setWasSimconnectConnected(false);
-    aircraftControl.clearProfileToken?.('Simulator disconnected. Waiting for profile refresh.');
+    aircraftControl.clearProfileToken?.('Simulator disconnected.');
     aircraftControl.updateAvailability();
     // The backend's live-state recheck still returns the correlated command
     // result. Keep request ownership so partial preset feedback is not lost.
     voiceController?.handleSimulatorStateChange?.(aircraftControlSimState || {
       blocked: true,
-      reason: 'Simulator telemetry link unavailable.',
+      reason: 'Simulator not connected.',
     });
     return;
   }
@@ -102,8 +99,10 @@ function handleSimState({
   if (!simConnectedNow) {
     setFlightState('disconnected', {
       title: 'Simulator disconnected',
-      copy: 'The app is reachable, but the simulator telemetry session is not currently connected.',
+      copy: 'FlightFabric is running, but the simulator isn’t connected.',
     });
+  } else if (message.inReplay === true) {
+    setFlightState('inMenu', { title: 'Simulator replay', copy: 'Return to live flight to resume recording and cockpit controls.' });
   } else if (showInMenu) {
     setFlightState('inMenu');
   } else if (getHasSeenFlightTelemetry()) {
@@ -138,14 +137,6 @@ function handleStartFlightResult({ consoleRef = console, alertRef = alert }, mes
   alertRef(`Could not start recording: ${message.error || 'Unknown error'}`);
 }
 
-function handleCabinAnnouncement({ getCabinAnnouncements }, message) {
-  const cabinAnnouncements = typeof getCabinAnnouncements === 'function'
-    ? getCabinAnnouncements()
-    : null;
-  if (!cabinAnnouncements || typeof cabinAnnouncements.enqueue !== 'function') return;
-  cabinAnnouncements.enqueue(message);
-}
-
 function resolveFlightStore({ flightStore, getFlightStore }) {
   if (flightStore) return flightStore;
   return typeof getFlightStore === 'function' ? getFlightStore() : null;
@@ -172,7 +163,6 @@ export function createAppMessageHandler({
   landingController,
   takeoffStore = null,
   telemetryWarnings,
-  lvarInspector,
   appSettingsController,
   updateEngines,
   flightStore,
@@ -182,7 +172,6 @@ export function createAppMessageHandler({
   timelineStore = null,
   supportStore = null,
   desktopIntegration = null,
-  getCabinAnnouncements = () => null,
 } = {}) {
   const aircraftProfileDeps = { aircraftControl, aircraftSpecificStore, voiceController };
   const simStateDeps = {
@@ -197,7 +186,6 @@ export function createAppMessageHandler({
     voiceController,
   };
   const flightRecordingActionDeps = { consoleRef, alertRef };
-  const cabinAnnouncementDeps = { getCabinAnnouncements };
 
   return function handleMessage(message) {
     const activeFlightStore = resolveFlightStore({ flightStore, getFlightStore });
@@ -218,7 +206,6 @@ export function createAppMessageHandler({
     }
 
     emitWsMessage(message);
-    emitDebugFrame(message);
 
     if (LIVE_TELEMETRY_MESSAGE_TYPES.has(message.type) && getSimconnectTelemetryConnected() === false) {
       return;
@@ -259,9 +246,6 @@ export function createAppMessageHandler({
       case 'fuelUnit':
         appPreferences.applySyncedFuelUnit(message.unit);
         break;
-      case 'showBranding':
-        appPreferences.applyShowBranding(message.show !== false);
-        break;
       case 'autopilot':
         autopilotPanel.update(message);
         break;
@@ -278,7 +262,7 @@ export function createAppMessageHandler({
         break;
       case 'aircraftChanged':
         resetTelemetryDisplay('aircraftChanged');
-        aircraftControl.resetProfileState?.('Aircraft changed. Waiting for profile capabilities.');
+        aircraftControl.resetProfileState?.('Aircraft changed. Loading controls.');
         aircraftSpecificStore?.prepareForAircraftChange?.();
         voiceController?.handleAircraftContextChange?.();
         break;
@@ -322,9 +306,6 @@ export function createAppMessageHandler({
       case 'stall':
         telemetryWarnings.showWarningIndicator('stall', message.active, message.ias);
         break;
-      case 'cabinAltitudeWarning':
-        telemetryWarnings.showCabinAltitudeWarning(message);
-        break;
       case 'fuelExhausted':
         telemetryWarnings.showFuelExhaustedWarning(message);
         break;
@@ -332,7 +313,6 @@ export function createAppMessageHandler({
         landingController.handleFlightViolationMessage(message);
         break;
       case 'dataSources':
-        lvarInspector?.handleDataSourcesMessage(message);
         if (message.controlCapabilities && typeof message.controlCapabilities === 'object') {
           const applied = aircraftControl.applyControlCapabilities?.(
             message.controlCapabilities,
@@ -385,9 +365,6 @@ export function createAppMessageHandler({
           statusStore?.showRestartRequiredBanner?.(message);
         }
         emitAppSettingsSaved(message);
-        break;
-      case 'cabinAnnouncement':
-        handleCabinAnnouncement(cabinAnnouncementDeps, message);
         break;
     }
   };

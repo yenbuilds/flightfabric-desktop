@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const profileLoader = require('../../aircraft/aircraft-profile-loader');
-const { executeAircraftCommand } = require('../../aircraft/aircraft-control-service');
+const profileLoader = require('../../aircraft/profiles/aircraft-profile-loader');
+const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
 const userSettings = require('../../core/user-settings');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 

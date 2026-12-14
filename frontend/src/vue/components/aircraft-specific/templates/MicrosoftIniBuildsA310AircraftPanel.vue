@@ -24,7 +24,6 @@ const modes = [
   <StandardAircraftMonitoringPanel
     template-id="inibuilds-a310"
     title="Microsoft / iniBuilds Airbus A310-300"
-    subtitle="Included MSFS 2024 first-party aircraft monitoring page."
     guidance-label="Flight Control Panel"
     guidance-prefix="fcp"
     :mode-indicators="modes"

@@ -3,8 +3,8 @@
  *
  * TypeScript interfaces for every WebSocket message payload broadcast by the
  * FlightFabric backend. This is the canonical type contract for external
- * consumers of the API: the mobile app, telemetry-client, OBS strip overlays,
- * and external integrations.
+ * consumers of the API: the mobile app, telemetry-client and external
+ * integrations.
  *
  * Each interface corresponds to one MSG constant in enums.ts and one
  * broadcast({}) call in the backend. The `type` field is the wire string that
@@ -48,10 +48,10 @@ export interface VSMessage extends BaseMessage {
 export interface AltitudeMessage extends BaseMessage {
   type: 'altitude';
   /** Legacy pilot-adjustable indicated altitude, rounded. */
-  msl: number;
+  msl: number | null;
   /** Pilot-adjustable indicated altitude. */
   indicated: number | null;
-  /** MSFS geometric/world-position aircraft altitude. */
+  /** Geometric aircraft altitude above mean sea level. */
   plane: number | null;
   /** Radio altitude above ground, rounded. */
   ra: number;
@@ -175,59 +175,18 @@ export interface UltimateStabilityScoreMessage extends BaseMessage {
   glidepathAngle: { angleDeg: number; source: string } | null;
 }
 
-/** Variable Rate Encoding sampling diagnostics for the active flight CSV logger */
-export interface VreSamplingMessage extends BaseMessage {
-  type: 'vreSampling';
-  /** True while a real flight recording session is active. */
-  active: boolean;
-  band: 'BASELINE' | 'ELEVATED' | 'HIGH_FIDELITY' | 'ULTRA_FIDELITY';
-  /** Evaluator-requested rate before applying the telemetry poll ceiling. */
-  targetRateHz?: number;
-  /** Fresh-sample rate after telemetry polling and the 10 Hz CSV safety ceiling. */
-  effectiveRateHz?: number;
-  /** Backward-compatible alias for effectiveRateHz. */
-  rateHz: number;
-  /** Whether the current evaluator tick wrote a CSV row. */
-  shouldSample: boolean;
-  /** Current escalation reason. */
-  reason: string;
-  /** Bitmask of active escalation reasons. */
-  escalationReasons: number;
-  phase: string | null;
-  raFt: number | null;
-  vsFpm: number | null;
-  /** Effective minimum interval between fresh CSV samples. */
-  intervalMs: number;
-  /** Elapsed milliseconds since the last CSV sample. */
-  timeSinceLastSampleMs: number | null;
-  /** Approximate milliseconds until the next CSV sample. */
-  nextSampleInMs: number | null;
-  /** Whether ultra-fidelity capture is locked out. */
-  ultraFidelityDisabled: boolean;
-  /** Remaining ultra-fidelity time budget in milliseconds. */
-  ultraFidelityTimeRemaining: number;
-  /** Remaining ultra-fidelity sample budget. */
-  ultraFidelitySamplesRemaining: number;
-  /** Significant transition event, if any. */
-  event: string | null;
-  /** Unix epoch milliseconds. */
-  timestamp_ms: number;
-  /** ISO 8601 UTC timestamp. */
-  timestamp_utc: string;
-}
-
 // ============================================================================
 // Structured data messages
 // ============================================================================
 
 export interface LightsData {
-  nav: boolean;
-  beacon: boolean;
-  landing: boolean;
-  taxi: boolean;
-  strobe: boolean;
-  logo?: boolean;
-  wing?: boolean;
+  nav: boolean | null;
+  beacon: boolean | null;
+  landing: boolean | null;
+  taxi: boolean | null;
+  strobe: boolean | null;
+  logo?: boolean | null;
+  wing?: boolean | null;
   /** Runway turnoff lights; SDK path, null when unavailable */
   turnoff?: boolean | null;
   /** Panel lights; SDK path, null when unavailable */
@@ -267,13 +226,13 @@ export interface NavRadiosMessage extends BaseMessage {
 
 export interface GearData {
   /** Left gear position normalized 0.0–1.0 (0=up, 1=down, fractional during transit) */
-  left: number;
-  right: number;
-  nose: number;
-  locked: boolean;
-  parkingBrake: boolean;
-  /** Broadcast-time derived summary state */
-  gearState?: 'DOWN' | 'UP' | 'TRANSIT';
+  left: number | null;
+  right: number | null;
+  nose: number | null;
+  locked: boolean | null;
+  parkingBrake: boolean | null;
+  /** Includes every fitted leg when the provider supplies measured deployment. */
+  gearState?: 'DOWN' | 'UP' | 'TRANSIT' | 'UNKNOWN';
   /** True on the tick the gearState transitioned */
   changed?: boolean;
   /** True on the tick the parkingBrake state changed */
@@ -797,17 +756,11 @@ export interface ControlsMessage extends BaseMessage {
   brakeRightPct: number | null;
 }
 
-/** Cabin pressurization and outside air temperature */
+/** Outside air temperature */
 export interface EnvironmentMessage extends BaseMessage {
   type: 'environment';
-  /** Cabin pressure altitude in feet, rounded; null when unavailable. */
-  cabinAltFt: number | null;
-  /** Cabin altitude rate in feet per minute; null when unavailable. */
-  cabinAltRateFpm: number | null;
-  /** Target cabin altitude in feet; null when unavailable. */
-  cabinAltTargetFt: number | null;
-  /** Outside air temperature in degrees Celsius; null when unavailable. */
-  oatC: number | null;
+  /** Outside air temperature in degrees Celsius, rounded. */
+  oatC: number;
 }
 
 /** Total fuel in US gallons */
@@ -888,15 +841,6 @@ export interface FuelExhaustedMessage extends BaseMessage {
   exhausted: boolean;
 }
 
-/** Cabin altitude warning (pressurization loss) */
-export interface CabinAltitudeWarningMessage extends BaseMessage {
-  type: 'cabinAltitudeWarning';
-  timestamp: string;
-  cabinAltFt: number;
-  severity: 'warning' | 'critical' | null;
-  active: boolean;
-}
-
 /** Disk space warning for the flight recording system */
 export interface DiskWarningMessage extends BaseMessage {
   type: 'diskWarning';
@@ -927,13 +871,6 @@ export interface FlightViolationMessage extends BaseMessage {
 // Notifications
 // ============================================================================
 
-/** Cabin announcement phase change (boarding, safety demo, etc.) */
-export interface CabinAnnouncementMessage extends BaseMessage {
-  type: 'cabinAnnouncement';
-  phase: string;
-  style: string;
-}
-
 // ============================================================================
 // Debug messages
 // ============================================================================
@@ -948,11 +885,6 @@ export interface DebugEntry {
 export interface DebugMessage extends BaseMessage {
   type: 'debug';
   entry: DebugEntry;
-}
-
-export interface ThrottleMessage extends BaseMessage {
-  type: 'throttle';
-  value: number;
 }
 
 export interface RatesMessage extends BaseMessage {
@@ -1095,7 +1027,6 @@ export type TelemetryMessage =
   | DevicePairingRequestsMessage
   | DevicePairingApprovalResultMessage
   | import('./cdu.js').CduState
-  | AutotaxiStateMessage
   | IASMessage
   | VSMessage
   | AltitudeMessage
@@ -1105,7 +1036,6 @@ export type TelemetryMessage =
   | EnvelopeStatusMessage
   | StabilityScoreMessage
   | UltimateStabilityScoreMessage
-  | VreSamplingMessage
   | LightsMessage
   | NavRadiosMessage
   | GearMessage
@@ -1128,7 +1058,6 @@ export type TelemetryMessage =
   | AircraftSpecificStateMessage
   | SignalReliabilityMessage
   | DebugMessage
-  | ThrottleMessage
   | RatesMessage
   | ConnectedMessage
   | AutopilotMessage
@@ -1143,42 +1072,7 @@ export type TelemetryMessage =
   | OverspeedMessage
   | StallMessage
   | FuelExhaustedMessage
-  | CabinAltitudeWarningMessage
   | DiskWarningMessage
   | FlightViolationMessage
-  | CabinAnnouncementMessage
   | FlightPlanMessage
   | VoiceStatusMessage;
-
-export interface AutotaxiStateMessage extends BaseMessage {
-  type: 'autotaxiState';
-  stands?: string[];
-  standOptions?: { label: string; typeLabel: string }[];
-  requestId?: string | null;
-  ok: boolean;
-  error?: string | null;
-  status?: 'idle' | 'planning' | 'taxiing' | 'stopping' | 'holding' | 'stopped' | 'fault';
-  reason?: string;
-  active?: boolean;
-  canStart?: boolean;
-  unavailableReason?: string | null;
-  remainingM?: number;
-  runwayTravelM?: number;
-  runway?: string;
-  observedSpeedKts?: number | null;
-  commanded?: { throttle: number; brake: number; steering: number } | null;
-  preview?: { points: { x: number; z: number }[]; runway: string; lengthM: number; runwayTravelM: number; holdShort: { x: number; z: number } };
-  profileKey?: string | null;
-  profileRevision?: number | null;
-  /** Currently loaded aircraft; profileKey/profileRevision above describe the active session. */
-  currentProfileKey?: string;
-  currentProfileRevision?: number;
-  handling?: { id: string; label: string } | null;
-  support?: {
-    family: 'generic' | 'pmdg-737' | 'pmdg-777' | 'fenix-a32x' | null;
-    aircraftLabel: string;
-    qualificationStatus: 'candidate' | 'unsupported';
-    setupInstructions: readonly string[];
-    reason: string | null;
-  };
-}

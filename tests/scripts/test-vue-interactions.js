@@ -363,8 +363,6 @@ async function main() {
     { useLogbookStore },
     { useAircraftControlsStore },
     { useAircraftSpecificStore },
-    { useLvarInspectorStore },
-    { useDebugStore },
     { useLandingStore },
     { useProfilesStore },
     { createAppPreferences },
@@ -381,7 +379,6 @@ async function main() {
     {
       emitAppSettings,
       emitAppSettingsSaved,
-      emitDebugFrame,
       emitLandingReceived,
       emitTelemetryReset,
       emitWsMessage,
@@ -391,7 +388,6 @@ async function main() {
       emitWsOpen,
       subscribeAppSettings,
       subscribeAppSettingsSaved,
-      subscribeDebugFrame,
       subscribeLandingReceived,
       subscribeTelemetryReset,
       subscribeWsMessage,
@@ -400,14 +396,13 @@ async function main() {
       subscribeWsError,
       subscribeWsOpen,
     },
-    { getCabinAnnouncements, getReconnect, setAppService, setAppServices },
-    { desktopShortcutTabIds, initTabsRuntime, LAST_ACTIVE_TAB_STORAGE_KEY, resolveInitialTabId },
+    { getCoordValidator, getReconnect, setAppService, setAppServices },
+    { initTabsRuntime, LAST_ACTIVE_TAB_STORAGE_KEY, resolveInitialTabId },
     { usePromptsStore },
     { useSupportStore },
     { useWhatsNewStore },
     { initSupportRuntime, SUPPORT_STORAGE_KEY },
     { initWhatsNewRuntime, WHATS_NEW_SEEN_STORAGE_KEY },
-    { initDebugRuntime },
     { initProfilesRuntime },
     { initLiveMapRuntime },
     { initLogbookRuntime },
@@ -426,10 +421,8 @@ async function main() {
     { createAircraftControlController },
     { createAutopilotPanel },
     { installVisualViewportCssVars },
-    { initCabinAnnouncementsRuntime },
     { createLandingController },
     { initMockLandingRuntime },
-    { createLvarInspectorController },
     { createLiveMapController },
     { buildPlaneIconHtml, normalizeHeadingDeg },
     { getGreatCirclePath, unwrapLatLngPath, unwrapLongitudeNear },
@@ -469,8 +462,6 @@ async function main() {
     import(toFrontendUrl('src', 'vue', 'stores', 'logbook.js')),
     import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-controls.js')),
     import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-specific.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'lvar-inspector.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'debug.js')),
     import(toFrontendUrl('src', 'vue', 'stores', 'landing.js')),
     import(toFrontendUrl('src', 'vue', 'stores', 'profiles.js')),
     import(toFrontendUrl('src', 'app', 'preferences.js')),
@@ -487,7 +478,6 @@ async function main() {
     import(toFrontendUrl('src', 'vue', 'stores', 'whats-new.js')),
     import(toFrontendUrl('src', 'support', 'runtime.js')),
     import(toFrontendUrl('src', 'app', 'whats-new.js')),
-    import(toFrontendUrl('src', 'debug', 'runtime.js')),
     import(toFrontendUrl('src', 'profiles', 'runtime.js')),
     import(toFrontendUrl('src', 'live-map', 'runtime.js')),
     import(toFrontendUrl('src', 'logbook', 'runtime.js')),
@@ -498,10 +488,8 @@ async function main() {
     import(toFrontendUrl('src', 'aircraft', 'control-controller.js')),
     import(toFrontendUrl('src', 'aircraft', 'autopilot-panel.js')),
     import(toFrontendUrl('src', 'vue', 'composables', 'useVisualViewportCssVars.js')),
-    import(toFrontendUrl('src', 'cabin-announcements', 'runtime.js')),
     import(toFrontendUrl('src', 'landing', 'controller.js')),
     import(toFrontendUrl('src', 'landing', 'mock-runtime.js')),
-    import(toFrontendUrl('src', 'data-sources', 'lvar-inspector-controller.js')),
     import(toFrontendUrl('src', 'live-map', 'map-controller.js')),
     import(toFrontendUrl('src', 'live-map', 'plane-icon.js')),
     import(toFrontendUrl('src', 'live-map', 'geo.js')),
@@ -692,10 +680,11 @@ async function main() {
       flightStore,
     });
 
-    telemetryDisplay.updateHeadingDisplay({ mag: 0, true: 183 });
-
-    assert.equal(flightStore.telemetry.hdg, '000', 'magnetic heading 0 should display as 000');
-    assert.equal(currentState.hdg, 0, 'current heading state should preserve 0');
+    for (const [mag, trueDeg, label, degrees] of [[0, 12, '000', 0], [null, 12, '012', 12], [null, null, '---', null]]) {
+      telemetryDisplay.updateHeadingDisplay({ mag, true: trueDeg });
+      assert.equal(flightStore.telemetry.hdg, label);
+      assert.equal(currentState.hdg, degrees);
+    }
   });
 
   await test('telemetry runtime requests a fresh snapshot when a throttled tab resumes', () => {
@@ -945,7 +934,7 @@ async function main() {
 
     const batcher = createMessageFrameBatcher({
       windowRef,
-      coalescedMessageTypes: new Set(['ias', 'position', 'simState']),
+      coalescedMessageTypes: new Set(['ias', 'position', 'gs']),
       handleMessage(message) {
         flushed.push(message);
       },
@@ -957,8 +946,8 @@ async function main() {
     batcher.enqueue({ type: 'ias', value: 130 });
     batcher.enqueue({ type: 'position', lat: 1, lon: 2 });
     batcher.enqueue({ type: 'position', lat: 3, lon: 4 });
-    batcher.enqueue({ type: 'simState', simconnectConnected: false });
-    batcher.enqueue({ type: 'simState', simconnectConnected: true });
+    batcher.enqueue({ type: 'gs', value: 128 });
+    batcher.enqueue({ type: 'gs', value: 130 });
 
     assert.equal(batcher.queuedCount(), 5, 'coalesced live-state packets should not build an unbounded hidden-tab queue');
 
@@ -971,7 +960,7 @@ async function main() {
         { type: 'landing', id: 'touchdown' },
         { type: 'ias', value: 130 },
         { type: 'position', lat: 3, lon: 4 },
-        { type: 'simState', simconnectConnected: true },
+        { type: 'gs', value: 130 },
       ],
       'flush should keep the latest live-state packets while preserving one-shot messages',
     );
@@ -1037,6 +1026,28 @@ async function main() {
     };
   }
 
+  await test('aircraft changes and control replies preserve socket order before a backgrounded window paints', () => {
+    const handled = [];
+    const batcher = createMessageFrameBatcher({
+      windowRef: createBatcherScheduler(), coalescedMessageTypes: FRAME_COALESCED_MESSAGE_TYPES,
+      immediateMessageTypes: IMMEDIATE_MESSAGE_TYPES, handleMessage: message => handled.push(message),
+    });
+    const before = { type: 'altitude', msl: 2500 };
+    batcher.enqueue(before);
+    const expected = [before];
+    for (const message of [
+      { type: 'aircraftControlResult', requestId: 'old-gear' },
+      { type: 'aircraftChanged', newTitle: 'Aircraft/Other/b738.acf' },
+      { type: 'aircraftProfile', profile: { _profileKey: 'bundled/xplane/generic', profileRevision: 2 } },
+      { type: 'simState', simconnectConnected: false },
+    ]) {
+      expected.push(message);
+      batcher.enqueue(message);
+      assert.deepEqual(handled, expected);
+    }
+    assert.equal(batcher.queuedCount(), 0);
+  });
+
   await test('recording progress retains only its latest size while rendering and timers are suspended', () => {
     const windowRef = createBatcherScheduler();
     const flushed = [];
@@ -1059,10 +1070,10 @@ async function main() {
     const batcher = createMessageFrameBatcher({ windowRef, coalescedMessageTypes: FRAME_COALESCED_MESSAGE_TYPES, handleMessage: message => flushed.push(message) });
     const messages = [
       { type: 'ias', value: 100 },
-      { type: 'autotaxiState', requestId: 'preview-1', scene: { key: 'airport' } },
+      { type: 'toolbarTaxiState', requestId: 'preview-1', scene: { key: 'airport' } },
       { type: 'ias', value: 110 },
-      { type: 'aircraftCommandResult', requestId: 'control-1', ok: true },
-      { type: 'autotaxiState', requestId: 'status-2', active: false },
+      { type: 'deleteFlightCsvResult', requestId: 'delete-1', ok: true },
+      { type: 'toolbarTaxiState', requestId: 'status-2', canGuide: true },
     ];
     messages.forEach(message => batcher.enqueue(message));
     assert.equal(flushed.length, 0);
@@ -1085,8 +1096,8 @@ async function main() {
     for (let index = 0; index < 12000; index += 1) {
       for (const message of [
         { type: 'ias', value: index },
-        { type: 'autotaxiState', requestId: `status-${index}` },
-        { type: 'aircraftCommandResult', requestId: `control-${index}`, ok: index % 2 === 0 },
+        { type: 'toolbarTaxiState', requestId: `status-${index}` },
+        { type: 'deleteFlightCsvResult', requestId: `delete-${index}`, ok: index % 2 === 0 },
       ]) {
         expected.push(message);
         batcher.enqueue(message);
@@ -1183,19 +1194,14 @@ async function main() {
     assert.equal(flightStore.telemetry.fuelUnit, 'lbs', 'fuel-unit delegation should update the flight store display unit');
     assert.equal(flightStore.telemetry.fuel, '2,720', 'pound display should use simulator-provided fuel mass');
     assert.deepEqual(sent[0], { type: 'fuelUnit', unit: 'lbs' }, 'fuel-unit delegation should continue to notify the backend');
-
-    appPreferences.applyShowBranding(false);
-    assert.equal(preferencesStore.showBranding, false, 'branding updates should reach the Vue preferences store');
-    assert.equal(storage.getItem('ff-show-branding'), 'false', 'branding updates should persist the stored frontend preference');
   });
 
-  await test('app settings controller delegates cabin-announcement settings through injected runtime dependencies', () => {
+  await test('app settings controller publishes applied settings, version and storage', () => {
     const documentRef = new FakeDocument();
     const windowRef = new FakeWindow(documentRef);
     resetGlobals(windowRef, documentRef, createStorage());
 
     const versionEl = documentRef.register(new FakeElement('app-version'));
-    const appliedSettings = [];
     const emitted = [];
     const unsubscribe = subscribeAppSettings((detail) => {
       emitted.push(detail);
@@ -1203,19 +1209,11 @@ async function main() {
 
     const controller = createAppSettingsController({
       $: (id) => documentRef.getElementById(id),
-      getCabinAnnouncements() {
-        return {
-          applySettings(settings) {
-            appliedSettings.push(settings);
-          },
-        };
-      },
     });
 
     controller.apply({
-      cabinAnnouncements: {
-        enabled: false,
-        style: 'concise',
+      recording: {
+        autoStart: false,
       },
     }, {
       backendVersion: '0.1.3',
@@ -1228,15 +1226,7 @@ async function main() {
     unsubscribe();
 
     assert.equal(versionEl.textContent, 'v0.1.3 Alpha', 'settings controller should update the visible version target');
-    assert.deepEqual(
-      appliedSettings,
-      [{
-        enabled: false,
-        style: 'concise',
-      }],
-      'settings controller should forward cabin-announcement settings through the injected runtime service',
-    );
-    assert.equal(controller.getSettings().cabinAnnouncements.style, 'concise', 'settings controller should retain the applied settings snapshot');
+    assert.equal(controller.getSettings().recording.autoStart, false, 'settings controller should retain the applied settings snapshot');
     assert.equal(emitted[0].storage.flightLogsDir, 'C:/Flights', 'settings controller should publish the applied storage snapshot');
     assert.equal(emitted.length, 1, 'settings controller should emit one app-settings runtime signal');
     assert.equal(emitted[0].backendVersion, 'v0.1.3 Alpha', 'app-settings runtime signal should include the formatted backend version');
@@ -1281,55 +1271,6 @@ async function main() {
     }
   });
 
-  await test('app message handler routes cabin-announcement messages through an injected runtime service', () => {
-    const enqueued = [];
-    const handler = createAppMessageHandler({
-      alertRef: () => {},
-      LIVE_TELEMETRY_MESSAGE_TYPES: new Set(),
-      getSimconnectTelemetryConnected: () => true,
-      setSimconnectTelemetryConnected: () => {},
-      getWasSimconnectConnected: () => false,
-      setWasSimconnectConnected: () => {},
-      getHasSeenFlightTelemetry: () => false,
-      markFlightTelemetryActive: () => {},
-      resetTelemetryDisplay: () => {},
-      setFlightState: () => {},
-      telemetryDisplay: {},
-      appPreferences: {},
-      autopilotPanel: {},
-      aircraftControl: { setFeedback() {} },
-      landingController: {},
-      telemetryWarnings: {},
-      lvarInspector: {},
-      appSettingsController: { apply() {} },
-      updateEngines: () => {},
-      flightStore: null,
-      getCabinAnnouncements() {
-        return {
-          enqueue(message) {
-            enqueued.push(message);
-          },
-        };
-      },
-    });
-
-    handler({
-      type: 'cabinAnnouncement',
-      phase: 'CRUISE',
-      style: 'standard',
-    });
-
-    assert.deepEqual(
-      enqueued,
-      [{
-        type: 'cabinAnnouncement',
-        phase: 'CRUISE',
-        style: 'standard',
-      }],
-      'message handler should forward cabin announcements through the injected runtime service',
-    );
-  });
-
   await test('app message handler refreshes aircraft-control availability when authorization changes', () => {
     let availabilityRefreshes = 0;
     const handler = createAppMessageHandler({
@@ -1353,7 +1294,6 @@ async function main() {
       },
       landingController: {},
       telemetryWarnings: {},
-      lvarInspector: {},
       appSettingsController: { apply() {} },
       updateEngines: () => {},
       flightStore: null,
@@ -1429,7 +1369,6 @@ async function main() {
       aircraftControl,
       landingController: {},
       telemetryWarnings: {},
-      lvarInspector: {},
       appSettingsController: { apply() {} },
       updateEngines: () => {},
       flightStore: null,
@@ -1474,7 +1413,6 @@ async function main() {
       aircraftControl: { setFeedback() {} },
       landingController: {},
       telemetryWarnings: {},
-      lvarInspector: {},
       appSettingsController: {
         apply(settings, options) {
           applied.push({ settings, options });
@@ -1536,7 +1474,6 @@ async function main() {
       aircraftControl: { setFeedback() {} },
       landingController: {},
       telemetryWarnings: {},
-      lvarInspector: {},
       appSettingsController: { apply() {} },
       updateEngines: () => {},
       flightStore: null,
@@ -1592,7 +1529,6 @@ async function main() {
       aircraftControl: { setFeedback() {} },
       landingController: {},
       telemetryWarnings: {},
-      lvarInspector: {},
       appSettingsController: { apply() {} },
       updateEngines: () => {},
       flightStore: null,
@@ -1609,26 +1545,25 @@ async function main() {
   });
 
   await test('app services preserve unrelated registrations and release cleared services', () => {
-    const cabinService = {
-      enqueue() {},
-    };
-    const replacementService = { enqueue() {} };
+    const previousCoordValidator = getCoordValidator();
+    const coordValidator = () => true;
+    const replacementValidator = () => false;
     const reconnect = () => true;
 
     try {
-      setAppServices({ cabinAnnouncements: cabinService, reconnect });
+      setAppServices({ isValidCoord: coordValidator, reconnect });
       setAppServices(null);
-      assert.equal(getCabinAnnouncements(), cabinService, 'empty registration should retain active services');
-      setAppServices({ cabinAnnouncements: replacementService });
-      assert.equal(getCabinAnnouncements(), replacementService, 'consumers should receive the replacement service');
+      assert.equal(getCoordValidator(), coordValidator, 'empty registration should retain active services');
+      setAppServices({ isValidCoord: replacementValidator });
+      assert.equal(getCoordValidator(), replacementValidator, 'consumers should receive the replacement service');
       assert.equal(getReconnect(), reconnect, 'partial registration should preserve unrelated services');
 
-      setAppService('cabinAnnouncements', null);
-      assert.equal(getCabinAnnouncements(), null, 'clearing a service should release the old reference');
+      setAppService('isValidCoord', null);
+      assert.equal(getCoordValidator(), null, 'clearing a service should release the old reference');
       setAppServices({ reconnect: null });
       assert.equal(getReconnect(), null, 'bulk registration should support service cleanup');
     } finally {
-      setAppServices({ cabinAnnouncements: null, reconnect: null });
+      setAppServices({ isValidCoord: previousCoordValidator, reconnect: null });
     }
   });
 
@@ -1681,7 +1616,6 @@ async function main() {
       },
       landingController: {},
       telemetryWarnings: {},
-      lvarInspector: { handleDataSourcesMessage() {} },
       appSettingsController: { apply() {} },
       updateEngines: () => {},
       flightStore: null,
@@ -1800,7 +1734,7 @@ async function main() {
           pendingClearCount += 1;
         },
         applySimState() {
-          return { blocked: true, reason: 'Simulator telemetry link unavailable.' };
+          return { blocked: true, reason: 'Simulator not connected.' };
         },
         updateAvailability() {
           availabilityUpdates += 1;
@@ -1814,7 +1748,6 @@ async function main() {
       },
       landingController: {},
       telemetryWarnings: {},
-      lvarInspector: {},
       appSettingsController: { apply() {} },
       updateEngines: () => {},
       flightStore: null,
@@ -1827,14 +1760,14 @@ async function main() {
     assert.equal(wasSimconnectConnected, false, 'sim disconnect should update the previous-connection latch');
     assert.deepEqual(
       clearReasons,
-      ['Simulator disconnected. Waiting for profile refresh.'],
+      ['Simulator disconnected.'],
       'sim disconnect should invalidate the aircraft write token',
     );
     assert.equal(pendingClearCount, 0, 'sim disconnect should retain pending ownership for the backend rejection result');
     assert.equal(availabilityUpdates, 1, 'sim disconnect should refresh aircraft-control availability');
     assert.deepEqual(
       voiceGate,
-      { blocked: true, reason: 'Simulator telemetry link unavailable.' },
+      { blocked: true, reason: 'Simulator not connected.' },
       'sim disconnect should block new voice capture without discarding an in-flight result',
     );
   });
@@ -1887,7 +1820,6 @@ async function main() {
       voiceController,
       landingController: {},
       telemetryWarnings: {},
-      lvarInspector: {},
       appSettingsController: { apply() {} },
       updateEngines: () => {},
       flightStore: null,
@@ -1929,7 +1861,6 @@ async function main() {
       aircraftControl: { setFeedback() {} },
       landingController: {},
       telemetryWarnings: {},
-      lvarInspector: {},
       appSettingsController: { apply() {} },
       updateEngines: () => {
         throw new Error('legacy engine handler should be skipped in this regression');
@@ -1978,7 +1909,6 @@ async function main() {
       aircraftControl: { setFeedback() {} },
       landingController: {},
       telemetryWarnings: {},
-      lvarInspector: {},
       appSettingsController: { apply() {} },
       updateEngines: () => {},
       flightStore,
@@ -2018,7 +1948,6 @@ async function main() {
       aircraftControl: { setFeedback() {} },
       landingController: {},
       telemetryWarnings: {},
-      lvarInspector: {},
       appSettingsController: { apply() {} },
       updateEngines(data, options) {
         displayCalls.push({ method: 'engines', payload: data, options });
@@ -2070,7 +1999,6 @@ async function main() {
       aircraftControl: { setFeedback() {} },
       landingController: {},
       telemetryWarnings: {},
-      lvarInspector: {},
       appSettingsController: { apply() {} },
       updateEngines: () => {},
       flightStore: null,
@@ -2117,40 +2045,6 @@ async function main() {
     assert.equal(messages.length, 2, 'cleanup should remove the demo landing click listener');
   });
 
-  await test('cabin announcements runtime hydrates settings through explicit entry-point dependencies', () => {
-    const documentRef = new FakeDocument();
-    const windowRef = new FakeWindow(documentRef);
-    resetGlobals(windowRef, documentRef, createStorage());
-    setActivePinia(createPinia());
-
-    const statusStore = useStatusStore();
-
-    const api = initCabinAnnouncementsRuntime({
-      windowRef,
-      statusStore,
-      getAppSettings() {
-        return {
-          cabinAnnouncements: {
-            enabled: true,
-            style: 'concise',
-          },
-        };
-      },
-    });
-
-    assert.equal(typeof api.enqueue, 'function', 'runtime should initialize and return the public PA API');
-    assert.equal(statusStore.cabinAnnouncements.enabled, true, 'PA runtime should hydrate enabled settings into the status store');
-    assert.equal(statusStore.cabinAnnouncements.muted, false, 'PA runtime should hydrate as unmuted by default');
-
-    api.setMuted(true);
-    assert.equal(statusStore.cabinAnnouncements.muted, true, 'public PA API mute should still update store-backed mute state');
-    assert.equal(windowRef.listeners.get('beforeunload')?.size, 1, 'PA runtime should register one beforeunload cleanup listener');
-
-    api.cleanup();
-    assert.equal(windowRef.listeners.get('beforeunload')?.size || 0, 0, 'PA runtime cleanup should remove the beforeunload listener');
-    assert.equal(statusStore.cabinAnnouncements.enabled, false, 'PA runtime cleanup should reset store-backed availability');
-  });
-
   await test('timeline PFD controller publishes visible replay state through the timeline store', () => {
     const documentRef = new FakeDocument();
     const windowRef = new FakeWindow(documentRef);
@@ -2195,6 +2089,14 @@ async function main() {
     assert.match(timelineStore.pfdAdiTransform, /translateY\(13\.6px\)/, 'PFD controller should expose ADI transform through the store');
     assert.equal(pfdHdgTape.children.length > 0, true, 'PFD controller should still build the hidden heading tape markup');
     assert.match(pfdHdgTape.style.transform, /translateX/, 'PFD controller should still drive hidden tape transforms imperatively');
+
+    timelinePfd.update({ altFt: null, headingDeg: null, pitchDeg: null, rollDeg: null, iasKts: 0 });
+    assert.equal(timelineStore.pfdAltitudeDisplay, '---');
+    assert.equal(timelineStore.pfdHeadingDisplay, '---');
+    assert.equal(timelineStore.pfdOverlayOpacity, '0.4');
+    assert.equal(timelineStore.pfdSpeedDisplay, '0');
+    timelinePfd.update({ altFt: 0 });
+    assert.equal(timelineStore.pfdAltitudeDisplay, '0');
 
     timelinePfd.destroy();
     assert.equal(timelineStore.pfdHeadingDisplay, '---', 'destroy should reset the store-backed PFD readouts');
@@ -2298,7 +2200,7 @@ async function main() {
       () => noToastController.send({ control: 'gear', operation: 'down' }),
       'aircraft control unavailable path should not require a toast dependency',
     );
-    assert.match(aircraftControlsStore.feedback.routeText, /Backend connection unavailable/, 'unavailable control feedback should still update without toast dependency');
+    assert.match(aircraftControlsStore.feedback.routeText, /Not connected to FlightFabric/, 'unavailable control feedback should still update without toast dependency');
     assert.doesNotThrow(
       () => noToastController.handleResult({
         ok: false,
@@ -2396,7 +2298,7 @@ async function main() {
 
     controller.updateAvailability();
     assert.equal(aircraftControlsStore.availability.enabled, false, 'read-only clients should not present aircraft controls as ready');
-    assert.match(aircraftControlsStore.availability.reason, /read-only/, 'read-only clients should see the missing capability in availability');
+    assert.match(aircraftControlsStore.availability.reason, /can only view/, 'read-only clients should see the missing capability in availability');
     const sentBeforePairing = sent.length;
     assert.equal(
       controller.send({ control: 'gear', operation: 'down' }),
@@ -2451,7 +2353,7 @@ async function main() {
       lifecycleState: 'DISCONNECTED',
     });
     assert.equal(controller.updateAvailability().enabled, false, 'a disconnected simState should keep controls blocked');
-    assert.match(aircraftControlsStore.availability.reason, /telemetry link unavailable/i);
+    assert.match(aircraftControlsStore.availability.reason, /Simulator not connected/);
 
     controller.applySimState({
       simconnectConnected: true,
@@ -2622,9 +2524,9 @@ async function main() {
     controller.clearPendingRequests('Connection lost before control request completed.');
     assert.equal(aircraftControlsStore.isCommandPending('selector-adjust:hdg:inc10'), false, 'clearing pending requests should clear any remaining store-backed pending state');
 
-    controller.clearProfileToken('Simulator disconnected. Waiting for profile refresh.');
+    controller.clearProfileToken('Simulator disconnected.');
     assert.equal(controller.updateAvailability().enabled, false, 'clearing only the profile token should block writes until profile refresh');
-    assert.equal(aircraftControlsStore.availability.reason, 'Waiting for current aircraft profile.');
+    assert.equal(aircraftControlsStore.availability.reason, 'Loading aircraft.');
     const sentBeforeProfileRefresh = sent.length;
     assert.equal(
       controller.send({ control: 'gear', operation: 'down' }),
@@ -2850,8 +2752,8 @@ async function main() {
       diagnostics: { readback: { status: 'changed_to_requested' } },
     });
     assert.equal(toasts.at(-1).kind, 'warning', 'standard output readback does not confirm the cockpit control');
-    assert.match(toasts.at(-1).message, /readback changed; verify the cockpit/i);
-    assert.match(aircraftControlsStore.feedback.routeText, /verify the cockpit/i);
+    assert.match(toasts.at(-1).message, /Light state changed\. Check the cockpit switch/);
+    assert.match(aircraftControlsStore.feedback.routeText, /Check the cockpit switch/);
 
     controller.handleResult({
       ok: true, code: 'sent_unconfirmed', stepCount: 3, completedStepCount: 3, unconfirmedStepCount: 1,
@@ -3068,7 +2970,7 @@ async function main() {
       true,
       'old profile should be able to reserve the shared AP key',
     );
-    controller.resetProfileState('Aircraft changed. Waiting for profile capabilities.');
+    controller.resetProfileState('Aircraft changed. Loading controls.');
     assert.equal(aircraftControlsStore.isCommandPending(sharedApPendingKey), false, 'profile reset should release old pending ownership');
 
     controller.setActiveProfileToken({
@@ -3173,7 +3075,7 @@ async function main() {
       assert.equal(store.isCommandPending('aircraft-command:configuration.lights.takeoff'), false, 'failed send releases the shared voice key immediately');
       assert.equal(store.isCommandPending('unrelated-control'), true, 'other controls keep their pending ownership');
       assert.equal(store.feedback.status, 'failed');
-      assert.match(store.feedback.routeText, /could not be sent/i);
+      assert.match(store.feedback.routeText, /Command not sent/);
       failSend = false;
       assert.equal(controller.sendCommand('configuration.lights.takeoff', {}, options), true, 'retry can acquire both keys');
       assert.equal(sent.length, 1);
@@ -3281,7 +3183,7 @@ async function main() {
     );
     const staleRequestId = sent.at(-1).requestId;
 
-    controller.resetProfileState('Aircraft changed. Waiting for profile capabilities.');
+    controller.resetProfileState('Aircraft changed. Loading controls.');
     controller.setActiveProfileToken({
       _profileKey: 'bundled/msfs/inibuilds-tristar',
       profileRevision: 2,
@@ -3456,43 +3358,6 @@ async function main() {
     assert.equal(statusStore.surfaceVisible, false, 'airborne surface state should hide the Vue indicator');
   });
 
-  await test('app message handler routes VRE sampling band, reason and inactive state to the status store', () => {
-    setActivePinia(createPinia());
-    const statusStore = useStatusStore();
-
-    const handleMessage = createAppMessageHandler({
-      alertRef() {},
-      LIVE_TELEMETRY_MESSAGE_TYPES: new Set(),
-      statusStore,
-    });
-
-    handleMessage({
-      type: 'vreSampling',
-      active: true,
-      band: 'HIGH_FIDELITY',
-      rateHz: 10,
-      shouldSample: false,
-      reason: 'ground_proximity,vs_magnitude',
-      phase: 'APPROACH',
-      raFt: 240,
-      vsFpm: -720,
-      intervalMs: 100,
-      nextSampleInMs: 40,
-      ultraFidelityDisabled: false,
-      ultraFidelityTimeRemaining: 59000,
-      ultraFidelitySamplesRemaining: 9900,
-    });
-
-    assert.equal(statusStore.vreSamplingVisible, true, 'active sampling should show the Vue indicator');
-    assert.match(statusStore.vreSamplingSummaryLabel, /VRE HIGH 10 Hz/);
-    assert.match(statusStore.vreSamplingReasonLabel, /ground proximity/);
-    assert.match(statusStore.vreSamplingDecisionLabel, /waiting 40 ms/);
-    assert.match(statusStore.vreSamplingLastLabel, /APPROACH RA 240 ft VS -720 fpm/);
-
-    handleMessage({ type: 'vreSampling', active: false });
-    assert.equal(statusStore.vreSamplingVisible, false, 'inactive sampling should hide the Vue indicator');
-  });
-
   console.log('\n--- telemetry warnings ---\n');
   await test('warning bridge tolerates restricted storage and scalar payload drift', () => {
     setActivePinia(createPinia());
@@ -3536,70 +3401,6 @@ async function main() {
     assert.doesNotThrow(() => warnings.showDiskWarning(), 'disk warnings should tolerate missing payloads');
     assert.equal(statusStore.diskWarningVisible, true, 'disk warning fallback should be store-backed');
   });
-
-  console.log('\n--- lvar inspector ---\n');
-  await test('lvar inspector controller syncs Vue state, persistence, and websocket requests', async () => {
-    const documentRef = new FakeDocument();
-    const windowRef = new FakeWindow(documentRef);
-    const storage = createStorage({
-      'ff-lvar-debug-watch': JSON.stringify(['saved_one']),
-    });
-    resetGlobals(windowRef, documentRef, storage);
-    setActivePinia(createPinia());
-
-    const lvarInspectorStore = useLvarInspectorStore();
-
-    const sent = [];
-    assert.throws(
-      () => createLvarInspectorController({ localStorageRef: storage }),
-      /LVAR inspector store is required/,
-      'LVAR inspector controller should fail fast without the injected store',
-    );
-
-    const controller = createLvarInspectorController({
-      localStorageRef: storage,
-      lvarInspectorStore,
-      sendWs(payload) {
-        sent.push(payload);
-      },
-    });
-
-    controller.bind();
-    assert.deepEqual(lvarInspectorStore.debugWatchSubscriptions, ['saved_one'], 'bind should hydrate saved watch subscriptions into the store');
-    assert.equal(lvarInspectorStore.watchInputText, 'saved_one', 'bind should hydrate the textarea model from storage');
-
-    lvarInspectorStore.setWatchInputText('MY_CUSTOM_ONE\nMY_CUSTOM_ONE\nMY_CUSTOM_TWO');
-    lvarInspectorStore.applyWatchInput();
-    await nextTick();
-    assert.deepEqual(
-      sent.shift(),
-      { type: 'lvarDebugWatch', subscriptions: ['MY_CUSTOM_ONE', 'MY_CUSTOM_TWO'] },
-      'applying a watch list should emit a normalized websocket subscription payload',
-    );
-    assert.equal(
-      storage.getItem('ff-lvar-debug-watch'),
-      JSON.stringify(['MY_CUSTOM_ONE', 'MY_CUSTOM_TWO']),
-      'applying a watch list should persist the normalized subscriptions',
-    );
-
-    controller.handleDataSourcesMessage({
-      secondary: [{
-        type: 'lvar-sidecar',
-        connected: true,
-        description: 'Running',
-        preview: [{ key: 'L:MY_CUSTOM_TEST', value: 1.25 }],
-        debugWatch: {
-          count: 2,
-          items: [{ expression: '(L:MY_CUSTOM_TEST, number)', value: 12, live: true }],
-        },
-      }],
-    });
-    assert.equal(lvarInspectorStore.statusLabel, 'Running', 'data source messages should update the header state through the store');
-    assert.equal(lvarInspectorStore.previewRows[0].valueText, '1.25', 'preview values should remain formatted through the store');
-
-      controller.clearDataSourcesStatus();
-      assert.equal(lvarInspectorStore.statusLabel, 'LVAR source not enabled.', 'clearing data sources should restore the disabled state');
-    });
 
   console.log('\n--- profiles runtime ---\n');
   await test('profiles runtime requests bundled profile choices only after full-control acknowledgement', async () => {
@@ -3801,111 +3602,6 @@ async function main() {
     assert.equal(profiles.authorizationAcknowledged, false);
   });
 
-  console.log('\n--- debug runtime ---\n');
-  await test('debug runtime captures telemetry only while open and releases its resources', async () => {
-    const documentRef = new FakeDocument();
-    const windowRef = new FakeWindow(documentRef);
-    resetGlobals(windowRef, documentRef, createStorage());
-    setActivePinia(createPinia());
-
-    documentRef.register(new FakeElement('debug-modal'));
-
-    const intervals = [];
-    const clearedIntervals = [];
-    windowRef.setInterval = (fn) => {
-      intervals.push(fn);
-      return intervals.length;
-    };
-    windowRef.clearInterval = (id) => {
-      clearedIntervals.push(id);
-    };
-    globalThis.setInterval = windowRef.setInterval;
-    globalThis.clearInterval = windowRef.clearInterval;
-
-    const debugStore = useDebugStore();
-    const currentDebugState = {
-      phase: 'CRUISE',
-      simConnected: true,
-      websocketReady: true,
-    };
-    const runtime = initDebugRuntime({
-      $: (id) => documentRef.getElementById(id),
-      debugStore,
-      getCurrentDebugState: () => currentDebugState,
-      subscribeDebugFrameSignal: subscribeDebugFrame,
-      subscribeTelemetryResetSignal: subscribeTelemetryReset,
-      subscribeWsCloseSignal: subscribeWsClose,
-      windowRef,
-      documentRef,
-      consoleRef: { log() {} },
-    });
-
-      assert.ok(runtime, 'debug runtime should initialize when the modal and store exist');
-      assert.equal(debugStore.toggleVisible, true, 'debug runtime should expose the footer debug toggle through the store');
-      assert.equal(intervals.length, 0, 'closed debug runtime should not register a periodic timer');
-
-    documentRef.dispatchEvent({
-      type: 'keydown',
-      key: 'D',
-      ctrlKey: true,
-      shiftKey: true,
-      preventDefault() {},
-    });
-    assert.equal(debugStore.modalOpen, true, 'keyboard shortcut should toggle the debug modal open');
-    assert.equal(intervals.length, 1, 'opening debug should start its cleanup timer');
-    assert.equal(debugStore.phase, 'CRUISE', 'opening debug should restore current phase metadata');
-    assert.equal(debugStore.simConnected, true, 'opening debug should restore current connection metadata');
-
-    emitDebugFrame({
-      primary: { connected: true },
-      type: 'debug-frame',
-      phase: 'APPROACH',
-      ias: 142.2,
-      crosswind: 16,
-      'L:MY_CUSTOM_TEST': true,
-    });
-    assert.equal(debugStore.connectionKnown, true, 'debug frames should set connection state through the store');
-    assert.equal(debugStore.simConnected, true, 'debug frames should mark SimConnect as connected');
-    assert.equal(debugStore.phase, 'APPROACH', 'debug frames should update the current phase');
-    assert.equal(debugStore.totalVarCount, 5, 'debug frames should populate grouped variables in the store');
-
-    emitDebugFrame({ type: 'flightTime', value: 123 });
-    assert.equal(debugStore.simConnected, true, 'unrelated messages should not overwrite known SimConnect state');
-
-    emitDebugFrame({ type: 'simState', simconnectConnected: false });
-    assert.equal(debugStore.simConnected, false, 'simState messages should authoritatively update SimConnect state');
-
-    debugStore.setModalOpen(false);
-    assert.equal(debugStore.totalVarCount, 0, 'closing debug should release captured variables');
-    assert.equal(debugStore.frameCount, 0, 'closing debug should reset the captured message count');
-    assert.equal(debugStore.connectionKnown, false, 'closing debug should release captured connection metadata');
-    const messageCountBeforeClosedFrame = debugStore.frameCount;
-    emitDebugFrame({ type: 'ias', value: 999 });
-    assert.equal(debugStore.frameCount, messageCountBeforeClosedFrame, 'closed debug modal should not ingest background messages');
-    emitDebugFrame({ type: 'phase', value: 'LANDING' });
-    assert.equal(debugStore.phase, '--', 'closed debug modal should not process phase messages');
-    assert.ok(clearedIntervals.includes(1), 'closing debug should stop its periodic timer');
-    currentDebugState.phase = 'LANDING';
-    debugStore.setModalOpen(true);
-    assert.equal(debugStore.phase, 'LANDING', 'reopening debug should restore current phase metadata');
-    assert.equal(intervals.length, 2, 'reopening debug should start a new cleanup timer');
-
-    emitDebugFrame({ type: 'simState', simconnectConnected: true });
-    emitWsClose();
-    assert.equal(debugStore.connectionKnown, false, 'websocket close should clear stale debug connection state');
-    assert.equal(debugStore.simConnected, false, 'websocket close should clear stale SimConnect state');
-
-    emitDebugFrame({ type: 'ias', value: 145 });
-    assert.ok(debugStore.totalVarCount > 0, 'open debug modal should capture telemetry before reset');
-    emitTelemetryReset({ reason: 'simconnectDisconnected' });
-    assert.equal(debugStore.totalVarCount, 0, 'telemetry reset should clear captured debug variables');
-    assert.equal(debugStore.frameCount, 0, 'telemetry reset should clear the captured message count');
-    assert.equal(debugStore.modalOpen, true, 'telemetry reset should leave the debug modal open');
-
-    runtime.cleanup();
-    assert.ok(clearedIntervals.includes(2), 'debug cleanup should stop the active periodic timer');
-  });
-
   console.log('\n--- landing controller ---\n');
   await test('landing controller routes landing-card visibility through the landing store', () => {
     const documentRef = new FakeDocument();
@@ -3960,8 +3656,8 @@ async function main() {
     assert.equal(landingStore.landingCard.airportText, 'YSSY', 'landing messages should hydrate the store-backed airport label');
     assert.equal(landingStore.landingCard.touchdown.distanceText, '305 ft', 'landing messages should hydrate touchdown metrics');
     assert.equal(landingStore.landingCard.approach.stabilityText, 'UNSTABLE', 'failed checks should infer an unstable approach when the explicit gate flag is absent');
-    assert.equal(landingStore.landingCard.approach.stabilityNoteText, '1 substantial/required finding · Approach score 60%', 'the approach score should stay secondary to the unstable verdict');
-    assert.match(landingStore.landingCard.approach.stabilityTooltip, /hard or substantial deviation was recorded after the 1,000 ft gate/, 'the tooltip should explain the full post-gate result');
+    assert.equal(landingStore.landingCard.approach.stabilityNoteText, '1 serious finding · Approach score 60%', 'the approach score should stay secondary to the unstable verdict');
+    assert.match(landingStore.landingCard.approach.stabilityTooltip, /required check failed or there was a big deviation after the 1,000 ft gate/, 'the tooltip should explain the full post-gate result');
     assert.deepEqual(landingEvents, ['landing-received'], 'landing messages should continue to emit the landing-received event');
     unsubscribeLandingReceived();
 
@@ -3973,7 +3669,16 @@ async function main() {
       violations: [{ rule_id: 'bank_angle', severity: 'warning', label: 'Bank Angle', duration_ms: 4200 }],
     });
     assert.equal(landingStore.landingCard.inflight.visible, true, 'flight summary messages should hydrate the in-flight section through the store');
-    assert.equal(landingStore.landingCard.inflight.stats.length, 3, 'flight summary messages should normalize stat rows through the store');
+    assert.deepEqual(
+      landingStore.landingCard.inflight.stats.map((stat) => stat.key),
+      ['max-alt', 'max-ias', 'approach', 'go-arounds'],
+      'flight summary messages should normalize stat rows through the store',
+    );
+    assert.equal(
+      landingStore.landingCard.inflight.stats.find((stat) => stat.key === 'approach')?.value,
+      'ILS',
+      'a later flight summary should keep the approach type reported by the landing',
+    );
     assert.equal(landingStore.landingCard.inflight.violations.length, 2, 'flight summary messages should normalize violation rows through the store');
 
     controller.handleFlightViolationMessage({ event: 'start' });
@@ -3984,7 +3689,16 @@ async function main() {
     controller.handleFlightViolationMessage({ event: 'start', ruleId: 'convective_exposure', counts_as_upset: true });
     assert.equal(landingStore.landingCard.attitude.upsetCountText, '1', 'retired convective messages must not update upset counts');
 
+    controller.showTimelineLanding({
+      type: 'landing', vs_fpm: -160, grade: 'GOOD', flightSummary: { max_alt_ft: 8000, violations: [] },
+    }, { openModal: true });
+    const historicalSummary = JSON.stringify(landingStore.landingCard.inflight);
+    controller.handleFlightSummaryMessage({ max_alt_ft: 19000, violations: [] });
+    assert.equal(JSON.stringify(landingStore.landingCard.inflight), historicalSummary, 'a delayed live summary must preserve the open historical card');
+
     controller.resetSession();
+    controller.handleFlightSummaryMessage({ max_alt_ft: 19000, violations: [] });
+    assert.equal(landingStore.landingCard.inflight.visible, false, 'a late live summary cannot repopulate a reset card');
     assert.equal(landingStore.cardVisible, false, 'resetSession should hide the landing card through the store');
     assert.equal(landingStore.waitingVisible, true, 'resetSession should restore the waiting state through the store');
     assert.equal(landingStore.landingCard.gradeText, '--', 'resetSession should reset landing-card summary state');
@@ -4022,7 +3736,7 @@ async function main() {
     assert.equal(landingStore.stabilityMetrics.length, 3, 'ultimate stability messages should normalize metric rows through the store');
     assert.equal(landingStore.stabilityMetrics.some((metric) => metric.key === 'checklist_ok'), false, 'checklist stability should not be rendered as a metric row');
     assert.equal(landingStore.stabilityMetrics.some((metric) => metric.key === 'thrust_stable_ok'), false, 'the compatibility throttle-movement alias should not render as a duplicate metric row');
-    assert.equal(landingStore.stabilityMetrics.filter((metric) => metric.label === 'Throttle Movement').length, 1, 'throttle movement should render once');
+    assert.equal(landingStore.stabilityMetrics.filter((metric) => metric.label === 'Thrust Changes').length, 1, 'thrust changes should render once');
     assert.equal(landingStore.stabilityMetrics[0].label, 'Airspeed', 'metric rows should use the checked-in stability labels');
     assert.equal(landingStore.stabilityMetrics[0].valueText, '82%', 'metric rows should format score values through the store');
     assert.equal(landingStore.stabilityMetrics[0].explanation, 'A little fast through the gate', 'metric rows should carry explanation text through the store');
@@ -4086,7 +3800,7 @@ async function main() {
     });
 
     assert.equal(landingStore.landingCard.approach.stabilityText, 'UNSTABLE', 'late gate verdict should refresh the live landing card');
-    assert.equal(landingStore.landingCard.approach.stabilityNoteText, '2 substantial/required findings · Approach score 85%', 'the final score event should replace the provisional landing score');
+    assert.equal(landingStore.landingCard.approach.stabilityNoteText, '2 serious findings · Approach score 85%', 'the final score event should replace the provisional landing score');
     assert.equal(landingStore.landingCard.debrief.confidenceText, 'High', 'late stability score should restore high data confidence when touchdown data exists');
     assert.equal(landingPreviews.length, 2, 'late stability should refresh the Last Landing summary');
     assert.equal(landingPreviews.at(-1).ultimateStability.gateStable, false, 'Last Landing should receive the late gate verdict');
@@ -4972,10 +4686,12 @@ async function main() {
     assert.equal(liveMapStore.targetStatusMessage, 'Syncing destination...', 'live-map runtime should still run its startup sync without the legacy empty-state element');
     assert.equal(liveMapStore.originStatusMessage, 'Syncing origin...', 'live-map runtime should still initialize origin sync without the legacy empty-state element');
     assert.deepEqual(
-      sent.slice(0, 2),
-      [{ type: 'requestDestinationTarget' }, { type: 'requestOriginTarget' }],
+      sent.map(message => message.type),
+      ['requestDestinationTarget', 'requestOriginTarget'],
       'live-map runtime should keep startup sync requests on the runtime side',
     );
+    for (const request of sent) assert.ok(typeof request.requestId === 'string' && request.requestId.length > 0);
+    assert.notEqual(sent[0].requestId, sent[1].requestId, 'each route leg owns its saved-target reply');
 
     liveMapStore.setTargetInput('yssy');
     assert.equal(liveMapStore.requestSetTarget(), true, 'live-map set-target requests should dispatch through the runtime action bridge');
@@ -5083,8 +4799,8 @@ async function main() {
 
     emitWsMessage({ type: 'flightPlan', cleared: true });
     await nextTick();
-    assert.equal(liveMapStore.destinationProgressLabel, 'From EGCC -> To LEBL', 'clearing a flight plan should remove runway details while preserving the selected airports');
-    assert.equal(liveMapStore.destinationProgressTitle, '', 'clearing a flight plan should remove the runway source hint');
+    assert.equal(liveMapStore.destinationProgressLabel, 'From EGCC -> To LEBL', 'an empty dispatch snapshot can coexist with manually selected airports');
+    assert.equal(liveMapStore.destinationProgressTitle, '', 'an empty dispatch snapshot removes the runway source hint');
 
     emitWsMessage({ type: 'flightPlan', origin: 'EGCC', destination: 'LEBL' });
     await nextTick();
@@ -5161,6 +4877,76 @@ async function main() {
     tabsStore.requestTabChange('timeline');
     await nextTick();
     assert.equal(countLogbookRequests(), requestsBeforeCleanupCheck, 'logbook runtime cleanup should remove signal subscriptions and tab watchers');
+  });
+
+  await test('history index polls and completion update Recent flights without reopening the selected replay', async () => {
+    const documentRef = new FakeDocument();
+    const windowRef = new FakeWindow(documentRef);
+    let poll;
+    windowRef.setInterval = callback => { poll = callback; return 1; };
+    resetGlobals(windowRef, documentRef, createStorage());
+    setActivePinia(createPinia());
+    const logbookStore = useLogbookStore();
+    const timeline = useTimelineStore();
+    const sent = [];
+    const send = payload => { sent.push(payload); return true; };
+    timeline.bindRequestActions({ onRequestList: send, onRequestTimeline: send });
+    const cleanup = initLogbookRuntime({ logbookStore, timelineStore: timeline, sendMessage: send, windowRef });
+    const flights = [
+      { filePath: 'ymml.csv', flightId: 'YMML', route: 'YMML-YMML', timestamp: 3 },
+      { filePath: 'ybas.csv', flightId: 'YBAS', route: 'YMML-YBAS', timestamp: 2 },
+      { filePath: 'yssy.csv', flightId: 'YSSY', route: 'YSSY-YMML', timestamp: 1 },
+    ];
+    const receiveList = (rows, requestId) => timeline.ingestMessage({
+      type: 'timelineList', flights: rows, requestId,
+      index: { used: true, offset: 0, limit: 300, totalMatching: rows.length },
+    });
+    const select = flight => {
+      timeline.requestTimeline(flight.filePath, flight.flightId);
+      timeline.setLoadedTimelineIdentity(flight);
+      timeline.finishTimelineLoading();
+      timeline.setSelectedEventRowKey('parked');
+      timeline.setScrubberState({ value: '4000' });
+      sent.length = 0;
+    };
+    const checkReplay = flight => {
+      assert.equal(timeline.loadedTimelineFilePath, flight.filePath);
+      assert.equal(timeline.timelineLoading, false);
+      assert.equal(timeline.inspectorSelectedRowKey, 'parked');
+      assert.equal(timeline.scrubberValue, '4000');
+      assert(!sent.some(request => request.type === 'requestTimeline'), 'indexing must not request the recording again');
+    };
+    try {
+      receiveList(flights.slice(0, 2));
+      select(flights[0]);
+      logbookStore.ingestMessage({ type: 'historyIndexStatus', status: { phase: 'indexing', generation: 0 } });
+      poll();
+      poll();
+      assert(sent.some(request => request.type === 'requestLogbook'), 'scored history still updates during indexing');
+      const firstPage = sent.find(request => request.type === 'requestTimelineList');
+      assert(firstPage, 'indexing still discovers new flight rows');
+      checkReplay(flights[0]);
+      receiveList(flights, firstPage.requestId);
+      assert.equal(timeline.visibleFlights.length, 3);
+      checkReplay(flights[0]);
+
+      select(flights[1]);
+      poll();
+      poll();
+      const pendingPage = sent.find(request => request.type === 'requestTimelineList');
+      assert(pendingPage);
+      logbookStore.ingestMessage({ type: 'historyIndexStatus', status: { phase: 'complete', generation: 1 } });
+      await nextTick();
+      receiveList(flights, pendingPage.requestId);
+      const finalPage = sent.filter(request => request.type === 'requestTimelineList').at(-1);
+      assert.notEqual(finalPage.requestId, pendingPage.requestId, 'completion fetches the final index even when a poll is pending');
+      receiveList(flights, finalPage.requestId);
+      checkReplay(flights[1]);
+      timeline.refreshTimelinePage();
+      assert.equal(sent.at(-1).filePath, flights[1].filePath, 'manual Refresh still reloads the chosen flight');
+    } finally {
+      cleanup();
+    }
   });
 
   await test('confirmed flight deletion refreshes scored history and statistics through the message handler', async () => {
@@ -5380,6 +5166,105 @@ async function main() {
     runtime.cleanup();
   });
 
+  await test('timeline runtime checks the Flight Logs folder once when a recording finishes on Recent flights', async () => {
+    setActivePinia(createPinia());
+    const timelineStore = useTimelineStore();
+    const statusStore = useStatusStore();
+    const tabsStore = useTabsStore();
+    const documentRef = new FakeDocument();
+    const windowRef = new FakeWindow(documentRef);
+    resetGlobals(windowRef, documentRef, createStorage());
+
+    const sent = [];
+    const timers = new Map();
+    let nextTimerId = 1;
+    windowRef.setTimeout = (handler) => {
+      const timerId = nextTimerId;
+      nextTimerId += 1;
+      timers.set(timerId, handler);
+      return timerId;
+    };
+    windowRef.clearTimeout = (timerId) => timers.delete(timerId);
+    const runTimers = () => {
+      for (const [timerId, handler] of [...timers]) {
+        timers.delete(timerId);
+        handler();
+      }
+    };
+    timelineStore.bindRequestActions({
+      onRequestList(payload) {
+        sent.push(payload);
+        return true;
+      },
+    });
+
+    let authorizationScope = 'full-control';
+    const runtime = createTimelineRuntime({
+      windowRef,
+      statusStore,
+      tabsStore,
+      getAuthorizationScope: () => authorizationScope,
+      timelineStore,
+      timelinePage: { loadTimeline() {}, showEmpty() {} },
+      timelineMapController: { invalidateSizeStaggered() {}, render() {} },
+    });
+    statusStore.setWebsocket('ready');
+    runtime.init();
+    tabsStore.setActiveTab('timeline');
+    await nextTick();
+    runTimers();
+    sent.length = 0;
+
+    statusStore.updateRecording({ status: 'recording' });
+    await nextTick();
+    statusStore.updateRecording({ status: 'finalizing' });
+    await nextTick();
+    runTimers();
+    assert.deepEqual(sent, [], 'an active or finalizing recording should not refresh the list');
+
+    statusStore.updateRecording({ status: 'stopped' });
+    await nextTick();
+    runTimers();
+    assert.equal(sent.length, 1, 'a finished recording should refresh Recent flights once');
+    assert.equal(sent[0].indexOnly, undefined, 'the refresh should check the Flight Logs folder for the new flight');
+
+    sent.length = 0;
+    tabsStore.setActiveTab('flight');
+    await nextTick();
+    statusStore.updateRecording({ status: 'recording' });
+    await nextTick();
+    statusStore.updateRecording({ status: 'stopped' });
+    await nextTick();
+    runTimers();
+    assert.deepEqual(sent, [], 'another tab leaves the check to the next visit to Recent flights');
+
+    // A dropped connection resets the recording state in the same step as it
+    // drops full control. Reconnecting reloads the list; the recording watch
+    // must not request it meanwhile and mark the list restricted.
+    tabsStore.setActiveTab('timeline');
+    await nextTick();
+    runTimers();
+    sent.length = 0;
+    statusStore.updateRecording({ status: 'recording' });
+    await nextTick();
+    authorizationScope = 'read-only';
+    statusStore.resetTelemetry('wsDisconnected');
+    statusStore.setWebsocket('disconnected');
+    await nextTick();
+    runTimers();
+    assert.deepEqual(sent, [], 'a dropped connection should not request the list');
+    assert.equal(timelineStore.listStatus, 'not-connected', 'a dropped connection should not mark the list restricted');
+
+    authorizationScope = 'full-control';
+    statusStore.setWebsocket('ready');
+    await nextTick();
+    runTimers();
+    assert.equal(sent.length, 1, 'reconnecting should reload Recent flights');
+    assert.equal(sent[0].indexOnly, undefined, 'the reconnect reload should check the Flight Logs folder');
+
+    runtime.cleanup();
+  });
+
   await test('timeline runtime cleanup removes signal subscriptions, watchers, resize listener, and pending refresh timers', async () => {
     setActivePinia(createPinia());
     const timelineStore = useTimelineStore();
@@ -5520,6 +5405,7 @@ async function main() {
     }
     assert.equal(sent.length, 2, 'the retry should issue a second list request automatically');
     assert.equal(sent[1].requestId, 2, 'the retry should use a fresh request id');
+    assert.equal(sent[1].indexOnly, undefined, 'a first-load retry still checks the Flight Logs folder');
 
     const success = {
       type: 'timelineList',
@@ -5530,6 +5416,62 @@ async function main() {
     for (const handler of wsHandlers) handler(success);
     assert.equal(timelineStore.listStatus, 'loaded');
     assert.deepEqual(timelineStore.flights.map((flight) => flight.flightId), ['historic-flight']);
+
+    // A search that meets the same race retries from the index alone.
+    timelineStore.requestList({ indexOnly: true });
+    const searchTransient = { ...transient, requestId: sent.at(-1).requestId };
+    timelineStore.ingestMessage(searchTransient);
+    for (const handler of wsHandlers) handler(searchTransient);
+    for (const [timerId, handler] of [...timers]) {
+      timers.delete(timerId);
+      handler();
+    }
+    assert.equal(sent.at(-1).indexOnly, true, 'a retried search still reads the index alone');
+    const searchSuccess = { ...success, requestId: sent.at(-1).requestId };
+    timelineStore.ingestMessage(searchSuccess);
+    for (const handler of wsHandlers) handler(searchSuccess);
+
+    // A later page can become available while the open recording is being reviewed.
+    timelineStore.requestList({ offset: 1 });
+    timelineStore.ingestMessage({
+      type: 'timelineList', requestId: sent.at(-1).requestId,
+      flights: [{ flightId: 'older-flight' }], index: { used: true, offset: 1, limit: 300, totalMatching: 2 },
+    });
+    const sendTransient = () => {
+      const error = { ...transient, requestId: sent.at(-1).requestId };
+      timelineStore.ingestMessage(error);
+      for (const handler of wsHandlers) handler(error);
+    };
+    timelineStore.requestList({ indexRefresh: 'poll' });
+    sendTransient();
+    const obsoleteRetry = [...timers.values()][0];
+    timelineStore.requestList({ indexRefresh: 'complete' });
+    assert.equal(sent.at(-1).offset, 0, 'completion starts again at the beginning of the current index');
+    const firstPage = Array.from({ length: 300 }, (_, n) => ({ flightId: `indexed-${n}` }));
+    timelineStore.ingestMessage({
+      type: 'timelineList', requestId: sent.at(-1).requestId, flights: firstPage,
+      index: { used: true, offset: 0, limit: 300, totalMatching: 301 },
+    });
+    sendTransient();
+    const beforeRetry = sent.length;
+    obsoleteRetry();
+    assert.equal(sent.length, beforeRetry, 'an obsolete poll retry must leave the completion request alone');
+    assert.equal(timers.size, 1);
+    for (const [timerId, handler] of [...timers]) {
+      timers.delete(timerId);
+      handler();
+    }
+    assert.equal(sent.length, beforeRetry + 1);
+    assert.equal(sent.at(-1).offset, 300, 'the retry resumes the interrupted page');
+    assert.equal(sent.at(-1).indexOnly, true, 'the retried background page still reads the index alone');
+    assert.equal(timelineStore.listStatus, 'refreshing', 'the retry stays in the background');
+    timelineStore.ingestMessage({
+      type: 'timelineList', requestId: sent.at(-1).requestId, flights: [{ flightId: 'last-indexed' }],
+      index: { used: true, offset: 300, limit: 300, totalMatching: 301 },
+    });
+    assert.equal(timelineStore.flights.length, 301);
+    assert.equal(timelineStore.flights[0].flightId, 'indexed-0');
+    assert.equal(timelineStore.flights.at(-1).flightId, 'last-indexed');
 
     runtime.cleanup();
   });
@@ -6864,7 +6806,6 @@ async function main() {
     assert.equal(timelineStore.inspectorFlightIdText, '1m 0s', 'timeline controller should publish duration without repeating the route');
     assert.equal(timelineStore.inspectorRouteText, 'YSSY-KJFK', 'timeline controller should publish route text into the store');
     assert.equal(timelineStore.loadedTimelineAircraftLabel, 'Standard Cabin', 'timeline controller should preserve the saved aircraft type for the replay header');
-    assert.equal(timelineStore.loadedTimelineAircraftProfileId, 'inibuilds-tristar', 'timeline controller should preserve the recorded profile id for deterministic artwork');
     assert.equal(timelineStore.inspectorRows.length, 2, 'timeline controller should publish event rows into the store');
     assert.deepEqual(renderedTimelines[0].events.map(event => event.type), ['phase_start', 'landing'], 'retired saved events must not reach map markers');
     assert.equal(scrubberTimelines[0], renderedTimelines[0], 'map, scrubber and inspector must use the same filtered view');
@@ -7147,9 +7088,6 @@ async function main() {
       'setting-http-port',
       'setting-remote-access',
       'setting-remote-aircraft-control',
-      'setting-cabin-announcements-enabled',
-      'setting-cabin-announcements-style',
-      'setting-cabin-announcements-startup-grace-ms',
       'settings-save-btn',
       'settings-reload-btn',
       'settings-restart-app-btn',
@@ -7228,10 +7166,10 @@ async function main() {
     await nextTick();
     assert.equal(settingsFormStore.saveEnabled, false, 'returning recording auto-start to the saved value should clear dirty state');
 
-    settingsEditorStore.cabinAnnouncementsEnabled = true;
+    settingsEditorStore.updateChecks = false;
     await nextTick();
     await nextTick();
-    assert.equal(settingsEditorStore.cabinAnnouncementsEnabled, true, 'checkbox edits should update the settings editor store');
+    assert.equal(settingsEditorStore.updateChecks, false, 'checkbox edits should update the settings editor store');
     assert.equal(settingsFormStore.saveEnabled, true, 'checkbox edits should mark settings dirty');
 
     emitAppSettings({
@@ -7240,7 +7178,7 @@ async function main() {
     });
     await nextTick();
     await nextTick();
-    assert.equal(settingsEditorStore.cabinAnnouncementsEnabled, true, 'background settings refreshes should not revert dirty checkbox edits');
+    assert.equal(settingsEditorStore.updateChecks, false, 'background settings refreshes should not revert dirty checkbox edits');
     assert.equal(settingsFormStore.saveEnabled, true, 'preserved checkbox edits should remain dirty after a background refresh');
 
     sent.length = 0;
@@ -7252,7 +7190,7 @@ async function main() {
     });
     await nextTick();
     await nextTick();
-    assert.equal(settingsEditorStore.cabinAnnouncementsEnabled, false, 'explicit reload should replace dirty checkbox edits with backend settings');
+    assert.equal(settingsEditorStore.updateChecks, true, 'explicit reload should replace dirty checkbox edits with backend settings');
     assert.equal(settingsFormStore.saveEnabled, false, 'explicit reload should clear dirty state when backend settings match saved state');
     sent.length = 0;
 
@@ -7295,6 +7233,7 @@ async function main() {
     assert.equal(sent.length, 1, 'pending save button should send one websocket message');
     assert.equal(sent[0].type, 'saveAppSettings', 'save action should emit saveAppSettings');
     assert.equal(sent[0].settings.aircraft.profile, 'pmdg-777', 'save action should serialize the edited settings');
+    assert.equal(Object.hasOwn(sent[0].settings, 'cabinAnnouncements'), false, 'retired cabin announcements are never sent, so an older saved choice is left alone');
     assert.equal(settingsFormStore.saveBusy, true, 'save requests should flip the store-backed save busy state');
     assert.equal(settingsFormStore.saveButtonLabel, 'Saving...', 'save requests should flip the save label through the store');
     const savedSettings = sent[0].settings;
@@ -7340,6 +7279,7 @@ async function main() {
 
     const recordingSavedSettings = settingsEditorStore.serializeSettings();
     assert.equal(await settingsFormStore.requestSave(), true);
+    assert.equal(Object.hasOwn(sent.at(-1).settings, 'aircraft'), false, 'saving recording preferences preserves a manual aircraft saved for the other simulator');
     emitAppSettingsSaved({
       requestId: sent.at(-1).requestId,
       ok: true,
@@ -7601,6 +7541,67 @@ async function main() {
       editor.wsPort = '8099';
       await nextTick();
       assert.equal(form.saveEnabled, false, 'undoing only the local edit clears dirty state against the refreshed baseline');
+    } finally {
+      runtime.cleanup();
+    }
+  });
+
+  await test('saving a simulator switch keeps its restored aircraft profile when another preference changes before the reply', async () => {
+    const documentRef = new FakeDocument();
+    const windowRef = new FakeWindow(documentRef);
+    // Deliver both replies before the save deadline.
+    windowRef.setTimeout = () => 1;
+    resetGlobals(windowRef, documentRef, createStorage());
+    setActivePinia(createPinia());
+    documentRef.register(new FakeElement('settings-form', { tagName: 'FORM' }));
+    let restarts = 0;
+    windowRef.electronAPI = { restartApp: async () => { restarts += 1; return { ok: true }; } };
+    const editor = useSettingsEditorStore();
+    const form = useSettingsFormStore();
+    const ui = useSettingsUiStore();
+    const baseline = sharedSettings.normalizeAppSettings({});
+    const sent = [];
+    const runtime = initSettingsRuntime({
+      $: id => documentRef.getElementById(id), getAppSettings: () => baseline,
+      getWs: () => ({ readyState: 1, send: value => sent.push(JSON.parse(value)) }),
+      settingsEditorStore: editor, settingsFormStore: form, settingsUiStore: ui,
+      subscribeAppSettingsSignal: subscribeAppSettings, subscribeAppSettingsSavedSignal: subscribeAppSettingsSaved,
+      appSettingsShared: sharedSettings, windowRef, WebSocketRef: { OPEN: 1 }, consoleRef: { warn() {} },
+    });
+    try {
+      for (const [target, profile] of [
+        ['XPLANE_WEB', 'bundled/xplane/zibo-737-800'],
+        ['KittyHawk', 'bundled/msfs/pmdg-737'],
+      ]) {
+        editor.simconnectProtocol = target;
+        // Reverting this edit during the save must keep the value the user chose last.
+        editor.onlineMapTiles = false;
+        await nextTick();
+        const withRestart = target === 'KittyHawk';
+        const switching = withRestart ? ui.requestRestart() : form.requestSave();
+        const request = sent.at(-1);
+        assert.equal(request.settings.aircraft, undefined);
+        editor.onlineMapTiles = true;
+        editor.wsPort = 9;
+        const saved = { ...request.settings, aircraft: { profile } };
+        emitAppSettings({ settings: saved });
+        emitAppSettingsSaved({ requestId: request.requestId, ok: true, settings: saved });
+        assert.equal(await switching, !withRestart, 'a newer map edit must defer the requested restart');
+        assert.equal(restarts, 0);
+        assert.equal(editor.aircraftProfile, profile);
+        assert.equal(editor.onlineMapTiles, true);
+        assert.equal(editor.wsPort, 9, 'keep the port as typed while the user is still entering it');
+        assert.equal(form.saveEnabled, true);
+        editor.wsPort = 9123;
+        assert.equal(await form.requestSave(), true);
+        const followup = sent.at(-1);
+        assert.equal(followup.settings.aircraft, undefined, 'saving the map change must leave the restored override alone');
+        assert.equal(followup.settings.network.onlineMapTiles, true);
+        assert.equal(followup.settings.network.wsPort, 9123);
+        emitAppSettingsSaved({ requestId: followup.requestId, ok: true, settings: { ...followup.settings, aircraft: { profile } } });
+        await nextTick();
+        assert.equal(form.saveEnabled, false);
+      }
     } finally {
       runtime.cleanup();
     }
@@ -7925,7 +7926,101 @@ async function main() {
       assert.equal(await retryRestart, true);
       assert.equal(restarts, 1, 'only the matching new save may authorize restart');
       assert.equal(timers.size, 0);
+
+      const zibo = 'bundled/xplane/zibo-737-800';
+      const airbus = 'bundled/msfs/fbw-a32nx';
+      emitAppSettings({ settings: { ...baseline, simulator: { protocol: 'XPLANE_WEB' }, aircraft: { profile: zibo } } });
+      for (const [protocol, profile] of [['KittyHawk', airbus], ['XPLANE_WEB', zibo]]) {
+        editor.simconnectProtocol = protocol;
+        await nextTick();
+        const switching = ui.requestRestart();
+        const { requestId, settings } = sent.at(-1);
+        assert.equal(Object.hasOwn(settings, 'aircraft'), false, 'a simulator-only edit preserves both overrides');
+        emitAppSettingsSaved({ requestId, ok: true, settings: { ...settings, aircraft: { profile } } });
+        assert.equal(await switching, true, 'restoring the target profile allows the confirmed restart');
+        assert.equal(editor.aircraftProfile, profile);
+      }
+      editor.simconnectProtocol = 'KittyHawk';
+      await nextTick();
+      const mismatch = ui.requestRestart();
+      const { requestId, settings } = sent.at(-1);
+      emitAppSettingsSaved({ requestId, ok: true, settings: { ...settings, simulator: { protocol: 'XPLANE_WEB' } } });
+      assert.equal(await mismatch, false, 'an acknowledgement for the wrong simulator must still block restart');
+      assert.equal(restarts, 3);
     } finally { runtime.cleanup(); }
+  });
+
+  await test('header simulator switch saves only the simulator through the shared restart owner', async () => {
+    const documentRef = new FakeDocument(); const windowRef = new FakeWindow(documentRef);
+    const timers = new Map(); let timerId = 0;
+    windowRef.setTimeout = fn => { timers.set(++timerId, fn); return timerId; };
+    windowRef.clearTimeout = id => timers.delete(id);
+    resetGlobals(windowRef, documentRef, createStorage()); setActivePinia(createPinia());
+    documentRef.register(new FakeElement('settings-form', { tagName: 'FORM' }));
+    const editor = useSettingsEditorStore(), form = useSettingsFormStore(), ui = useSettingsUiStore();
+    const baseline = sharedSettings.normalizeAppSettings({});
+    const sent = []; let restarts = 0; let restartResult = { ok: true };
+    windowRef.electronAPI = { restartApp: async () => { restarts++; return restartResult; } };
+    const runtime = initSettingsRuntime({
+      $: id => documentRef.getElementById(id), getAppSettings: () => baseline,
+      getWs: () => ({ readyState: 1, send: value => sent.push(JSON.parse(value)) }),
+      settingsEditorStore: editor, settingsFormStore: form, settingsUiStore: ui,
+      subscribeAppSettingsSignal: subscribeAppSettings, subscribeAppSettingsSavedSignal: subscribeAppSettingsSaved,
+      appSettingsShared: sharedSettings, windowRef, WebSocketRef: { OPEN: 1 }, consoleRef: { warn() {} },
+    });
+    try {
+      await nextTick();
+      editor.wsPort = '9401'; await nextTick();
+      assert.equal(await ui.requestSimulatorSwitch('XPLANE_WEB'), false, 'other unsaved Settings edits block the shortcut');
+      assert.equal(sent.length, 0, 'a blocked switch must not save those edits');
+      assert.equal(editor.simconnectProtocol, 'KittyHawk');
+      editor.wsPort = String(baseline.network.wsPort); await nextTick();
+      assert.equal(await ui.requestSimulatorSwitch('NOT_A_SIMULATOR'), false);
+      assert.equal(sent.length, 0);
+
+      const failed = ui.requestSimulatorSwitch('XPLANE_WEB');
+      const first = sent.at(-1);
+      assert.equal(first.settings.simulator.protocol, 'XPLANE_WEB');
+      assert.equal(first.settings.network.wsPort, baseline.network.wsPort);
+      assert.equal(Object.hasOwn(first.settings, 'aircraft'), false, 'each simulator keeps its saved aircraft profile');
+      assert.equal(ui.restartActionLabel, 'Saving before restart...');
+      assert.equal(await ui.requestSimulatorSwitch('XPLANE_WEB'), false, 'a repeated click cannot start a second switch');
+      assert.equal(await ui.requestRestart(), false, 'Settings restart cannot compete with the switch');
+      emitAppSettingsSaved({ requestId: first.requestId, ok: false, error: 'Disk full' });
+      assert.equal(await failed, false);
+      assert.equal(restarts, 0);
+      assert.equal(editor.simconnectProtocol, 'KittyHawk', 'an unsaved switch must not linger as a Settings draft');
+      assert.equal(ui.simulatorSwitchError, 'Simulator not switched. Try again.');
+      await nextTick();
+      assert.equal(form.saveEnabled, false);
+
+      const expired = ui.requestSimulatorSwitch('XPLANE_WEB');
+      assert.equal(ui.simulatorSwitchError, '', 'a new attempt clears the previous error');
+      const second = sent.at(-1);
+      [...timers.values()][0]();
+      assert.equal(await expired, false);
+      assert.equal(editor.simconnectProtocol, 'KittyHawk');
+      emitAppSettingsSaved({ requestId: second.requestId, ok: true, settings: second.settings });
+      await nextTick();
+      assert.equal(restarts, 0, 'a late confirmation after timeout must not restart the app');
+
+      restartResult = { ok: false };
+      const refused = ui.requestSimulatorSwitch('XPLANE_WEB');
+      const third = sent.at(-1);
+      emitAppSettingsSaved({ requestId: third.requestId, ok: true, settings: { ...third.settings, aircraft: { profile: 'auto' } } });
+      assert.equal(await refused, false);
+      assert.equal(restarts, 1);
+      assert.equal(editor.simconnectProtocol, 'XPLANE_WEB', 'a confirmed save stays saved when restart fails');
+      assert.match(ui.simulatorSwitchError, /could not restart/i);
+
+      restartResult = { ok: true };
+      const sentBefore = sent.length;
+      assert.equal(await ui.requestSimulatorSwitch('XPLANE_WEB'), true, 'Restart now applies an already saved switch');
+      assert.equal(sent.length, sentBefore, 'an already saved target needs no new save');
+      assert.equal(restarts, 2);
+      assert.equal(ui.simulatorSwitchError, '');
+    } finally { runtime.cleanup(); }
+    assert.equal(timers.size, 0);
   });
 
   console.log('\n--- section motion ---\n');
@@ -8049,7 +8144,6 @@ async function main() {
       try {
         await nextTick();
         assert.equal(tabs.activeTabId, 'timeline', 'saved Logbook survives old layout preferences');
-        assert.deepEqual(desktopShortcutTabIds(tabs), ['livemap', 'flight', 'autopilot', 'dispatch', 'timeline', 'settings', 'system']);
         assert.equal('workspacePickerOpen' in tabs, false, 'no first-run workspace question');
         assert.equal(storage.getItem('ff_workspace_v1'), legacy, 'old layout value is left untouched for older builds');
         assert.equal(storage.getItem('ff_workspace_suggestions_v1'), legacy === null ? null : 'on');
@@ -8067,7 +8161,7 @@ async function main() {
     cleanup();
   });
 
-  await test('tabs runtime keeps keyboard and swipe order aligned with fixed navigation despite legacy preferences', async () => {
+  await test('tabs runtime follows bottom-bar order for swipes', async () => {
     const storage = createStorage({ 'ff_workspace_v1': 'flying' });
     const documentRef = new FakeDocument();
     const windowRef = new FakeWindow(documentRef);
@@ -8079,30 +8173,10 @@ async function main() {
 
     const cleanup = initTabsRuntime({ tabsStore, windowRef, documentRef, storage });
     await nextTick();
-    assert.deepEqual(desktopShortcutTabIds(tabsStore), ['livemap', 'flight', 'autopilot', 'dispatch', 'timeline', 'settings', 'system'], 'shortcuts 1..7 retain the fixed route order');
-
-    const pressKey = (key) => {
-      const event = {
-        type: 'keydown', key, ctrlKey: false, altKey: false, metaKey: false,
-        target: { tagName: 'DIV' }, prevented: false,
-        preventDefault() { this.prevented = true; },
-      };
-      documentRef.dispatchEvent(event);
-      return event;
-    };
-    assert.equal(pressKey('3').prevented, true, 'a visible keycap should be handled');
-    await nextTick();
-    assert.equal(tabsStore.activeTabId, 'autopilot', 'key 3 opens Aircraft');
-    pressKey('4');
-    await nextTick();
-    assert.equal(tabsStore.activeTabId, 'dispatch', 'key 4 opens SimBrief');
-    assert.equal(pressKey('9').prevented, false, 'keys beyond the visible tabs should be left alone');
-
     const swipe = (fromX, toX) => {
       mainEl.dispatchEvent({ type: 'touchstart', touches: [{ clientX: fromX, clientY: 40 }], target: mainEl });
       mainEl.dispatchEvent({ type: 'touchend', changedTouches: [{ clientX: toX, clientY: 44 }], target: mainEl });
     };
-    tabsStore.setActiveTab('livemap');
     swipe(300, 100);
     await nextTick();
     assert.equal(tabsStore.activeTabId, 'autopilot', 'swiping left from Map should reach Aircraft, the next bottom-bar tab');
@@ -8806,14 +8880,13 @@ async function main() {
     cleanupPhone();
   });
 
-  await test('tabs runtime drives tab store state from startup, keyboard, and touch interactions', async () => {
+  await test('tabs runtime restores pages and scroll positions and handles touch navigation', async () => {
     assert.equal(resolveInitialTabId(), 'livemap', 'first use should open Map');
     assert.equal(resolveInitialTabId({ persistedTabId: 'flight' }), 'flight', 'saved Overview selection survives the new-install default');
     assert.equal(resolveInitialTabId({ persistedTabId: 'timeline' }), 'timeline', 'returning users should restore their last primary tab');
     assert.equal(resolveInitialTabId({ persistedTabId: 'landing' }), 'landing', 'returning users should restore the landing debrief after a refresh');
-    assert.equal(resolveInitialTabId({ persistedTabId: 'lvars' }), 'lvars', 'returning users should restore the LVAR inspector after a refresh');
     assert.equal(resolveInitialTabId({ persistedTabId: 'not-a-tab' }), 'livemap', 'invalid remembered tabs should fall back to Map');
-    for (const retiredTab of ['cues', 'zen']) {
+    for (const retiredTab of ['cues', 'zen', 'lvars']) {
       assert.equal(resolveInitialTabId({ persistedTabId: retiredTab }), 'livemap', 'retired saved tabs fall back to Map');
       assert.equal(resolveInitialTabId({ requestedTabId: retiredTab }), 'livemap', 'retired deep links fall back to Map');
       assert.equal(resolveInitialTabId({ requestedTabId: retiredTab, persistedTabId: 'timeline' }), 'timeline', 'retired deep links preserve valid saved-page fallback');
@@ -8867,25 +8940,11 @@ async function main() {
     assert.equal(storage.getItem(LAST_ACTIVE_TAB_STORAGE_KEY), 'system', 'explicit primary deep links should become the latest selected tab');
 
     mainEl.scrollTop = 260;
-
-    const keyboardEvent = {
-      type: 'keydown',
-      key: '1',
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      target: { tagName: 'DIV' },
-      prevented: false,
-      preventDefault() {
-        this.prevented = true;
-      },
-    };
-    documentRef.dispatchEvent(keyboardEvent);
+    tabsStore.requestNavigationTabChange('livemap');
     await nextTick();
     await nextTick();
 
-    assert.equal(keyboardEvent.prevented, true, 'keyboard shortcut should prevent default when it handles the key');
-    assert.equal(tabsStore.activeTabId, 'livemap', 'keyboard shortcut should switch back to live map');
+    assert.equal(tabsStore.activeTabId, 'livemap', 'the Flight navigation entry should open the map');
     assert.equal(mainEl.scrollTop, 0, 'a newly opened tab should start at the top');
 
     mainEl.scrollTop = 140;
@@ -8898,55 +8957,6 @@ async function main() {
     await nextTick();
     await nextTick();
     assert.equal(mainEl.scrollTop, 140, 'each tab should keep an independent scroll position');
-
-    const ignoredKeyEvent = {
-      type: 'keydown',
-      key: '8',
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      target: { tagName: 'INPUT' },
-      prevented: false,
-      preventDefault() {
-        this.prevented = true;
-      },
-    };
-    documentRef.dispatchEvent(ignoredKeyEvent);
-    await nextTick();
-    await nextTick();
-
-    assert.equal(ignoredKeyEvent.prevented, false, 'keyboard shortcuts should ignore focused inputs');
-    assert.equal(tabsStore.activeTabId, 'livemap', 'ignored keyboard shortcuts should not change tabs');
-
-    for (const [label, overrides] of [
-      ['inherited editable content', { target: { tagName: 'SPAN', isContentEditable: true } }],
-      ['empty/plaintext contenteditable', { target: { tagName: 'SPAN', closest: selector => selector.includes('[contenteditable]:not') ? {} : null } }],
-      ...['textbox', 'combobox', 'spinbutton', 'slider', 'dialog', 'alertdialog', 'menu'].map(role => [role, {
-        target: { tagName: 'DIV', closest: selector => selector.includes(`[role="${role}"]`) ? {} : null },
-      }]),
-      ['CDU physical keyboard target', { target: { tagName: 'BUTTON', closest: selector => selector.includes('[data-cdu-modal]') ? {} : null } }],
-      ['IME composition', { isComposing: true }], ['legacy IME composition', { keyCode: 229 }],
-      ['held key', { repeat: true }], ['consumed key', { defaultPrevented: true }],
-      ['Control shortcut', { ctrlKey: true }], ['Alt shortcut', { altKey: true }],
-      ['Command shortcut', { metaKey: true }], ['Shift shortcut', { shiftKey: true }],
-    ]) {
-      const protectedKey = { ...keyboardEvent, key: '2', prevented: false, ...overrides };
-      documentRef.dispatchEvent(protectedKey);
-      assert.equal(protectedKey.prevented, false, `${label}: app navigation must not consume the key`);
-      assert.equal(tabsStore.activeTabId, 'livemap', `${label}: entering a number must not change view`);
-    }
-    documentRef.setQuerySelectorAll('[aria-modal="true"], dialog[open]', [{ getClientRects: () => [{}] }]);
-    const modalKey = { ...keyboardEvent, key: '2', prevented: false };
-    documentRef.dispatchEvent(modalKey);
-    assert.equal(modalKey.prevented, false, 'a visible modal protects keyboard input even if focus is temporarily outside it');
-    assert.equal(tabsStore.activeTabId, 'livemap');
-    documentRef.setQuerySelectorAll('[aria-modal="true"], dialog[open]', [{ getClientRects: () => [] }]);
-    const permittedKey = { ...keyboardEvent, key: '2', prevented: false };
-    documentRef.dispatchEvent(permittedKey);
-    assert.equal(permittedKey.prevented, true, 'hidden dialogs do not disable navigation shortcuts');
-    assert.equal(tabsStore.activeTabId, 'flight');
-    tabsStore.requestTabChange('livemap');
-    await nextTick();
 
     const interactiveTouchTarget = {
       closest(selector) {
@@ -9189,7 +9199,7 @@ async function main() {
     const root = {
       ownerDocument,
       querySelectorAll: () => [control(false), first, middle, last, control(true, true)],
-      contains: element => [first, middle, last].includes(element),
+      contains: element => [root, first, middle, last].includes(element),
       focus() { ownerDocument.activeElement = this; },
     };
     let prevented = false;
@@ -9207,6 +9217,19 @@ async function main() {
     ownerDocument.activeElement = {};
     containDialogFocus(key(false), root);
     assert.equal(ownerDocument.activeElement, first, 'focus outside an open dialog returns inside');
+    ownerDocument.activeElement = root;
+    containDialogFocus(key(true), root);
+    assert.equal(ownerDocument.activeElement, last, 'Shift+Tab from the dialog itself, focused by a click on static content, stays inside');
+    const region = { focus() { ownerDocument.activeElement = this; } };
+    const order = [first, region, middle, last];
+    for (const node of order) node.compareDocumentPosition = other => (order.indexOf(other) > order.indexOf(node) ? 4 : 2);
+    root.contains = element => element === root || order.includes(element);
+    ownerDocument.activeElement = region;
+    containDialogFocus(key(false), root);
+    assert.equal(ownerDocument.activeElement, middle, 'Tab from a focused scrolling region moves to the next control');
+    ownerDocument.activeElement = region;
+    containDialogFocus(key(true), root);
+    assert.equal(ownerDocument.activeElement, first, 'Shift+Tab from a focused scrolling region moves to the previous control');
     root.querySelectorAll = () => [control(false)];
     containDialogFocus(key(false), root);
     assert.equal(ownerDocument.activeElement, root, 'empty dialogs retain focus');

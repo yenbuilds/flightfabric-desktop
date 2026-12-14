@@ -20,7 +20,6 @@ function decodeLights(value: number): GenericRecord {
   };
 }
 
-const decodeWOW = (raw: number): boolean => raw > 0;
 const gearDown = (bits: number): boolean => (bits & 0b111) === 0b111;
 
 const SURFACE_TYPE_NAMES: Record<number, string> = {
@@ -110,16 +109,17 @@ function decodeSurfaceType(raw: number, wow: boolean, onAnyRunway?: boolean): Ge
 }
 
 function decodeGearState(input: {
-  brake?: number;
-  gearDownLocked?: number;
-  gearLeft?: number;
-  gearNose?: number;
-  gearRight?: number;
+  brake?: number | null;
+  gearDownLocked?: number | null;
+  gearPositionState?: 'DOWN' | 'UP' | 'TRANSIT' | 'UNKNOWN';
+  gearLeft?: number | null;
+  gearNose?: number | null;
+  gearRight?: number | null;
 }): GenericRecord {
-  const parkingBrakeSet = typeof input.brake === 'number' && input.brake > 0.5;
+  const parkingBrakeSet = typeof input.brake === 'number' && Number.isFinite(input.brake) ? input.brake > 0.5 : null;
 
-  const normalizeGear = (gearValue: unknown): number => {
-    if (typeof gearValue !== 'number') return 0;
+  const normalizeGear = (gearValue: unknown): number | null => {
+    if (typeof gearValue !== 'number') return input.gearPositionState === undefined ? 0 : null;
     return Math.max(0, Math.min(1, gearValue / 100));
   };
 
@@ -127,7 +127,8 @@ function decodeGearState(input: {
     left: normalizeGear(input.gearLeft),
     right: normalizeGear(input.gearRight),
     nose: normalizeGear(input.gearNose),
-    locked: input.gearDownLocked === 1,
+    locked: input.gearPositionState === 'UNKNOWN' ? null : input.gearDownLocked === 1,
+    ...(input.gearPositionState !== undefined && { gearState: input.gearPositionState }),
     parkingBrake: parkingBrakeSet,
   };
 }
@@ -149,6 +150,6 @@ function normalizeSurface(surface: unknown, wow: boolean): Record<string, any> {
   return decodeSurfaceType(Number.NaN, !!wow);
 }
 
-module.exports = { decodeGearState, decodeLights, decodeSurfaceType, decodeWOW, gearDown, normalizeSurface };
+module.exports = { decodeGearState, decodeLights, decodeSurfaceType, gearDown, normalizeSurface };
 
 export {};

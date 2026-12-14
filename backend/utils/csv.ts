@@ -20,28 +20,26 @@ function isTextCsvColumn(column: string): boolean {
   return TEXT_CSV_COLUMNS.has(column);
 }
 
-function splitCsvLines(content: string, options: CsvSplitOptions = {}): string[] {
+function* iterateCsvLines(content: string | Buffer, options: CsvSplitOptions = {}): Generator<string> {
   const { trimAndDropEmpty = false } = options;
-  const lines: string[] = [];
   let recordStart = 0;
   let inQuotes = false;
 
-  // Keep records as slices of the source string. Building `current` one
-  // character at a time creates hundreds of megabytes of temporary strings
-  // for the bundled airport CSVs.
-
-  function appendRecord(recordEnd: number): void {
-    const record = content.slice(recordStart, recordEnd);
-    if (trimAndDropEmpty ? record.trim().length > 0 : record.length > 0) {
-      lines.push(record);
-    }
-  }
+  // Quotes and line breaks are single-byte UTF-8 characters. For a verified
+  // recording buffer, decode only the current logical record so a retained
+  // aircraft name cannot keep an entire decoded flight alive.
+  const codeAt = typeof content === 'string'
+    ? (index: number) => content.charCodeAt(index)
+    : (index: number) => content[index];
+  const recordAt = typeof content === 'string'
+    ? (end: number) => content.slice(recordStart, end)
+    : (end: number) => content.toString('utf8', recordStart, end);
 
   for (let index = 0; index < content.length; index += 1) {
-    const char = content[index];
+    const code = codeAt(index);
 
-    if (char === '"') {
-      if (inQuotes && content[index + 1] === '"') {
+    if (code === 34) {
+      if (inQuotes && codeAt(index + 1) === 34) {
         index += 1;
       } else {
         inQuotes = !inQuotes;
@@ -49,23 +47,24 @@ function splitCsvLines(content: string, options: CsvSplitOptions = {}): string[]
       continue;
     }
 
-    if (!inQuotes && (char === '\n' || char === '\r')) {
-      appendRecord(index);
-      if (char === '\r' && content[index + 1] === '\n') {
+    if (!inQuotes && (code === 10 || code === 13)) {
+      const record = recordAt(index);
+      if (trimAndDropEmpty ? record.trim() : record) yield record;
+      if (code === 13 && codeAt(index + 1) === 10) {
         index += 1;
       }
       recordStart = index + 1;
     }
   }
 
-  if (
-    recordStart < content.length ||
-    (content.length > 0 && content[content.length - 1] !== '\n' && content[content.length - 1] !== '\r')
-  ) {
-    appendRecord(content.length);
+  if (recordStart < content.length) {
+    const record = recordAt(content.length);
+    if (trimAndDropEmpty ? record.trim() : record) yield record;
   }
+}
 
-  return lines;
+function splitCsvLines(content: string, options: CsvSplitOptions = {}): string[] {
+  return Array.from(iterateCsvLines(content, options));
 }
 
 function parseCsvLine(line: string, options: CsvParseOptions = {}): string[] {
@@ -126,6 +125,7 @@ function getCsvRowWidthError(headers: unknown[], values: unknown[], rowNumber: n
 const csvApi = {
   getCsvRowWidthError,
   isTextCsvColumn,
+  iterateCsvLines,
   parseCsvLine,
   splitCsvLines,
 };

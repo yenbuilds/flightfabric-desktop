@@ -204,7 +204,10 @@ The adapter owns the reviewed aircraft behavior:
 - the registered panel template;
 - logical write actions, verification state, guards, and confirmation rules;
 - transport routes such as MobiFlight calculator execution, Input
-  Events, LVAR inputs, or vendor SDK commands.
+  Events, LVAR inputs, or vendor SDK commands;
+- command bindings (`commands`): which shared commands the aircraft offers and
+  how each maps to its actions, value choices or ordered preset steps. The
+  command vocabulary itself is `shared-commands.yaml` in the same directory.
 
 These mappings and routes belong in the YAML document's top-level `integration`,
 separate from its `profiles` entries. Profile entries must not
@@ -267,8 +270,11 @@ adapter and its writes.
 ## Flap notches and scoring
 
 Flap notches are mainly display and normalization metadata. They can turn
-`FLAPS HANDLE INDEX`, custom flap LVARs, or `FLAPS HANDLE PERCENT` into a
-cockpit label. By themselves, they do not verify Vref or landing configuration.
+`FLAPS HANDLE INDEX` or a custom flap LVAR into a cockpit label. An X-Plane
+profile can declare `handleRatio` on each documented detent. The provider
+matches the reported lever position to that stop. Wing deflection is measured
+separately in degrees. Vref and landing configuration require independent
+evidence. [Stock 737 flap mapping](../../../docs/XPLANE-ADAPTER-DESIGN.md#flap-lever-readback-and-refused-voice-commands)
 
 Stability scoring treats flaps as configured when extension is above 10 percent
 or the resolved notch is above zero. It then checks that raw flap percentage
@@ -346,8 +352,10 @@ Control actions are simulator tokens, not scripts. The runtime limits names,
 units, values, and parameters, removes unexpected fields, and rejects nested
 payloads or values that resemble shell commands before execution.
 
-X-Plane action types are `command` and `dataref`. Profiles can declare them, but
-X-Plane control execution is not implemented yet.
+X-Plane action types are `command` and `dataref`, declared under
+`integration.controls` with `backend: xplane`. Commands need Web API v2 or newer
+and report delivery only; dataref writes are read back. The generic X-Plane
+profile declares only stock gear, one-notch flap and exterior light commands.
 
 Keep `integration.telemetry` and `integration.controls` separate. A read LVAR or
 dataref may overlap with a write target, but many aircraft expose different
@@ -415,6 +423,13 @@ X-Plane profiles use:
 - `integration.matching.xplane.acfPaths`
 - `integration.matching.xplane.acfFileNames`
 - `integration.matching.xplane.aliases`
+
+A profile covering variants with a shared aircraft file can restrict writes with
+`integration.controls.xplaneIdentity`. Both its path pattern and live ICAO code must
+match. The ToLiss profile uses this for the A320neo. Profile-declared fixed actions
+can bind a shared no-input command by ID, or supply named positions for a shared
+setting. The catalogue offers the positions the profile actually maps.
+[ToLiss and Zibo examples](../../../docs/XPLANE-ADAPTER-DESIGN.md#toliss-and-zibo-voice-controls)
 
 ## Creation
 

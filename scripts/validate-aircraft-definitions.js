@@ -13,16 +13,18 @@ function validateAircraftDefinitions({ compiled = false, directory } = {}) {
   const load = name => compiled
     ? require(path.join(backend, `${name}.js`))
     : loadTypeScriptCommonJs(path.join(backend, `${name}.ts`), modules);
-  const { readAircraftDefinitionFiles } = load('aircraft/aircraft-definition-catalogue');
+  const { isIntegrationDefinitionFile, readAircraftDefinitionFiles, SHARED_COMMANDS_FILE } = load('aircraft/integration-engine/definition-files');
   const { loadAircraftIntegrationDefinition } = load('aircraft/integration-engine/integration-yaml');
   const { buildIntegrationCatalogue } = load('aircraft/integration-engine/catalogue-schema');
+  const { createAircraftCommandSet, loadSharedCommands } = load('aircraft/integration-engine/command-schema');
   const { createAircraftIntegrationRegistry } = load('aircraft/integration-engine/registry');
-  const { listBundledProfileSources, clearBundledProfileSourceCache } = load('aircraft/aircraft-profile-sources');
+  const { listBundledProfileSources, clearBundledProfileSourceCache } = load('aircraft/profiles/aircraft-profile-sources');
   const definitionDirectory = directory || path.join(backend, 'aircraft/aircraft-integrations');
   const files = readAircraftDefinitionFiles(definitionDirectory);
-  const catalogue = buildIntegrationCatalogue(files.filter(file => !file.startsWith('profile-'))
+  const catalogue = buildIntegrationCatalogue(files.filter(isIntegrationDefinitionFile)
     .map(file => loadAircraftIntegrationDefinition(path.join(definitionDirectory, file), file.slice(0, -5))));
   const definitions = createAircraftIntegrationRegistry(catalogue.definitions).list();
+  const commandSet = createAircraftCommandSet(loadSharedCommands(path.join(definitionDirectory, SHARED_COMMANDS_FILE)), definitions);
   // Repeated checks must inspect edited files, including profile-only documents.
   clearBundledProfileSourceCache();
   try {
@@ -35,6 +37,8 @@ function validateAircraftDefinitions({ compiled = false, directory } = {}) {
       fields: definitions.reduce((sum, definition) => sum + Object.keys(definition.fields).length, 0),
       actions: actions.length,
       routes: actions.reduce((sum, action) => sum + action.routes.length, 0),
+      commands: Object.keys(commandSet.definitions).length,
+      bindings: definitions.reduce((sum, definition) => sum + (commandSet.forIntegration(definition.id)?.bindings.length || 0), 0),
     };
   } finally {
     clearBundledProfileSourceCache();

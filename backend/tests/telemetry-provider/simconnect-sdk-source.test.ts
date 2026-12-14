@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 
-const profileLoader = require('../../aircraft/aircraft-profile-loader.js');
+const profileLoader = require('../../aircraft/profiles/aircraft-profile-loader.js');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider.js');
 
 test('SimConnectTelemetryProvider exposes generic SDK secondary source metadata', () => {

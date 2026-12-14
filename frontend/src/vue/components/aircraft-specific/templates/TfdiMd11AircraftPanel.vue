@@ -241,12 +241,9 @@ function tonnesText(id) {
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h3 class="text-base font-semibold text-gray-100">TFDi Design MD-11</h3>
-        <p class="text-xs text-gray-500">Flight guidance targets, exterior lights, cabin signs and approach settings.</p>
       </div>
       <div class="flex flex-wrap justify-end gap-1.5">
         <span class="rounded border border-surface-300 px-2 py-1 text-[9px] uppercase tracking-widest text-gray-400">{{ props.sourceStatus }}</span>
-        <span class="rounded border border-cyan-500/35 bg-cyan-500/10 px-2 py-1 text-[9px] uppercase tracking-widest text-cyan-300">TFDi integration LVARs</span>
-        <span class="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[9px] uppercase tracking-widest text-amber-300">Controls and live data</span>
       </div>
     </div>
 
@@ -303,7 +300,7 @@ function tonnesText(id) {
           <p v-if="disabledReason(control)" class="mt-1 text-[10px] text-gray-500">{{ disabledReason(control) }}</p>
         </form>
       </div>
-      <p v-if="group.controls === approachTargets" class="mt-2 text-[10px] text-gray-500">Keep barometers in inHg. Minimums require RADIO reference; linked cockpit settings may update both sides.</p>
+      <p v-if="group.controls === approachTargets" class="mt-2 text-[10px] text-gray-500">Keep barometers in inHg. Minimums need the RADIO reference. Linked cockpit settings update both sides.</p>
     </section>
 
     <section>
@@ -322,7 +319,7 @@ function tonnesText(id) {
     </section>
 
     <section>
-      <div class="dashboard-section-kicker">Three-Engine Deck</div>
+      <div class="dashboard-section-kicker">Engines</div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <div
           v-for="engine in engines"
@@ -388,7 +385,7 @@ function tonnesText(id) {
     </section>
 
     <section>
-      <div class="dashboard-section-kicker">APU, Fuel, Weight &amp; Pressurization</div>
+      <div class="dashboard-section-kicker">APU, Fuel &amp; Weight</div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div class="rounded-lg border p-3" :class="apuClass()" data-tfdi-apu-state>
           <div class="text-[9px] uppercase tracking-widest opacity-70">APU</div>
@@ -408,10 +405,7 @@ function tonnesText(id) {
           <div class="mt-1 font-mono text-lg font-semibold text-gray-100">{{ tonnesText('systems.grossWeightLbs') }} <span class="text-xs text-gray-500">t</span></div>
         </div>
       </div>
-      <div class="mt-2 grid grid-cols-2 sm:grid-cols-5 gap-2 text-[10px] text-gray-300">
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB ALT <span class="float-right font-semibold">{{ integerText('systems.cabinAltitudeFt') }} ft</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB V/S <span class="float-right font-semibold">{{ integerText('systems.cabinVerticalSpeedFpm') }} fpm</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">DELTA P <span class="float-right font-semibold">{{ decimalText('systems.cabinDeltaPressurePsi', 2) }} psi</span></div>
+      <div class="mt-2 grid grid-cols-2 gap-2 text-[10px] text-gray-300">
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">OAT <span class="float-right font-semibold">{{ decimalText('systems.outsideAirTemperatureC') }}&deg;C</span></div>
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">MACH <span class="float-right font-semibold">{{ decimalText('systems.mach', 3) }}</span></div>
       </div>

@@ -2,17 +2,13 @@
 import { computed, ref } from 'vue';
 import DataSourcesButton from './DataSourcesButton.vue';
 import FlightStatusBadges from './FlightStatusBadges.vue';
-import { useDebugStore } from '../stores/debug.js';
 import { useStatusStore } from '../stores/status.js';
 import { useSettingsUiStore } from '../stores/settings-ui.js';
-import { useTabsStore } from '../stores/tabs.js';
 import { useVoiceControlStore } from '../stores/voice-control.js';
 import { useDocumentEvent } from '../composables/useDocumentEvent.js';
 
-const debug = useDebugStore();
 const status = useStatusStore();
 const settingsUi = useSettingsUiStore();
-const tabs = useTabsStore();
 const voice = useVoiceControlStore();
 const diagnostics = ref(null);
 const voiceLabel = computed(() => {
@@ -61,10 +57,8 @@ useDocumentEvent('focusin', event => {
                 <span id="surface-indicator" class="rounded-full px-2 py-0.5 text-[10px] font-mono uppercase" :class="[status.surfaceToneClass, { hidden: !status.surfaceVisible }]">{{ status.surfaceLabel }}</span>
                 <span id="vue-footer-sim-status-root" class="contents"><FlightStatusBadges mode="footer" /></span>
               </div>
-              <div class="footer-diagnostics-tools">
-                <button id="footer-open-lvars-btn" type="button" class="ff-button-ghost" @click="tabs.requestTabChange('lvars')">LVAR inspector</button>
+              <div v-show="settingsUi.canDetectMsfsInstalls" class="footer-diagnostics-tools">
                 <button id="msfs-installs-btn" type="button" class="ff-button-ghost" :class="{ hidden: !settingsUi.canDetectMsfsInstalls }" @click="settingsUi.openMsfsInstallsModal()">MSFS installs</button>
-                <button id="debug-toggle-btn" type="button" class="ff-button-ghost" :class="{ hidden: !debug.toggleVisible }" @click="debug.toggleModal()">Debug telemetry</button>
               </div>
               <span id="connection-info">{{ status.connectionInfoLabel }}</span>
             </div>

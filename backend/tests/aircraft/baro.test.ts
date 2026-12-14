@@ -1,11 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { captureStagedControlState, executeStagedControl } = require('../../aircraft/staged-control-execution');
+const { captureStagedControlState, executeStagedControl } = require('../../aircraft/recipes/staged-control-execution');
 const { defaultAircraftIntegrationRegistry, createAircraftIntegrationRegistry } = require('../../aircraft/integration-engine');
-const { buildAircraftControlCapabilities } = require('../../aircraft/aircraft-control-service');
+const { buildAircraftControlCapabilities } = require('../../aircraft/control/aircraft-control-service');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 const { LvarSidecarBridge } = require('../../telemetry-provider/lvar-sidecar-bridge');
-const loader = require('../../aircraft/aircraft-profile-loader');
+const loader = require('../../aircraft/profiles/aircraft-profile-loader');
 const PROFILE = { id: 'fbw-a32nx', simulator: 'msfs', _profileKey: 'bundled/msfs/fbw-a32nx',
   integration: { aircraftSpecific: { adapter: 'fbw-a32nx' }, controls: { genericFallback: false } } };
 const capabilities = { actionTypes: ['aircraft-integration'], integrationTransports: ['simconnect-sequence'] };
@@ -66,7 +66,7 @@ function harness() {
 }
 
 test('neutral staged recipe consumes explicit false/zero values, confirmed transitions and single increments', async () => {
-  const { hasValidStagedControl } = require('../../aircraft/staged-control-contract');
+  const { hasValidStagedControl } = require('../../aircraft/recipes/staged-control-contract');
   const conditions = [{ property: 'enabled', equals: false }, { property: 'setting', equals: 1 }, { property: 'count', input: true, scale: 1 }];
   const recipe = {
     sampling: 'raw', freshnessMs: 2000, prerequisites: [{ fieldId: 'utility.inhibit', type: 'boolean01', equals: false }],
@@ -339,7 +339,7 @@ test('trusted A32NX barometer recipes retain independent write, limit and shared
 });
 
 test('real loader field keys feed provider readback and shared lock covers both, single and legacy unit writes', async () => {
-  loader.setActiveProfile('fbw-a32nx'); const config = loader.getLvarConfig().aircraftSpecific;
+  loader.setActiveProfile('bundled/msfs/fbw-a32nx'); const config = loader.getLvarConfig().aircraftSpecific;
   const provider = new SimConnectTelemetryProvider(); provider._connected = true; provider._simRunning = true;
   provider._getActiveAircraftIntegrationConfig = () => config;
   provider._getAircraftIntegrationTransportCapabilities = () => ({ 'simconnect-sequence': true, lvar: true });

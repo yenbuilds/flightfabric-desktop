@@ -5,14 +5,12 @@ import { useAppSettingsStore } from './stores/app-settings.js';
 import { useAircraftControlsStore } from './stores/aircraft-controls.js';
 import { useAircraftSpecificStore } from './stores/aircraft-specific.js';
 import { useDataSourcesUiStore } from './stores/data-sources-ui.js';
-import { useDebugStore } from './stores/debug.js';
 import { useFlightStore } from './stores/flight.js';
 import { useFeedbackStore } from './stores/feedback.js';
 import { useLandingStore } from './stores/landing.js';
 import { useLiveMapStore } from './stores/live-map.js';
 import { useLogbookStore } from './stores/logbook.js';
 import { useSupportStore } from './stores/support.js';
-import { useLvarInspectorStore } from './stores/lvar-inspector.js';
 import { usePreferencesStore } from './stores/preferences.js';
 import { useProfilesStore } from './stores/profiles.js';
 import { useSettingsEditorStore } from './stores/settings-editor.js';
@@ -57,14 +55,12 @@ const appSettings = useAppSettingsStore(pinia);
 const aircraftControls = useAircraftControlsStore(pinia);
 const aircraftSpecific = useAircraftSpecificStore(pinia);
 const dataSourcesUi = useDataSourcesUiStore(pinia);
-const debug = useDebugStore(pinia);
 const feedback = useFeedbackStore(pinia);
 const flight = useFlightStore(pinia);
 const landing = useLandingStore(pinia);
 const liveMap = useLiveMapStore(pinia);
 const logbook = useLogbookStore(pinia);
 const support = useSupportStore(pinia);
-const lvarInspector = useLvarInspectorStore(pinia);
 const preferences = usePreferencesStore(pinia);
 const profiles = useProfilesStore(pinia);
 const settingsEditor = useSettingsEditorStore(pinia);
@@ -125,14 +121,12 @@ export const vueRuntimeContext = {
     aircraftControls,
     aircraftSpecific,
     dataSourcesUi,
-    debug,
     feedback,
     flight,
     landing,
     liveMap,
     logbook,
     support,
-    lvarInspector,
     preferences,
     profiles,
     settingsEditor,

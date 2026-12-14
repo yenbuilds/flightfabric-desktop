@@ -6,17 +6,7 @@ const fs = require('node:fs') as typeof import('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { streamUtf8Records } = require('../../utils/bounded-utf8-record-reader') as {
-  streamUtf8Records: (_options: {
-    expectedStat: import('node:fs').BigIntStats;
-    filePath: string;
-    label: string;
-    maxBytes: number;
-    maxRecordChars: number;
-    mode: 'csv' | 'line';
-    onRecord: (_record: string, _metadata: { recordNumber: number; terminated: boolean }) => void;
-  }) => Promise<{ fileSizeBytes: number; recordCount: number; sha256: string }>;
-};
+import { streamUtf8Records } from '../../utils/bounded-utf8-record-reader';
 
 function createFixture(name: string, data: string | Buffer): {
   dir: string;
@@ -83,6 +73,47 @@ test('does not use FileHandle.readFile', async (t) => {
     },
   });
   assert.deepEqual(records, ['{"a":1}', '{"a":2}']);
+});
+
+test('a flushed prefix includes only complete rows, even if the next UTF-8 character is split', async (t) => {
+  const prefix = Buffer.from('departure,arrival\r\nParis,Sibiu\r\n"Caf');
+  const content = Buffer.concat([prefix, Buffer.from('é\nLyon",Nice\r\n')]);
+  const fixture = createFixture('active.csv', content);
+  t.after(() => fs.rmSync(fixture.dir, { recursive: true, force: true }));
+  const records: string[] = [];
+  const appendOnlyPrefixBytes = prefix.length + 1;
+  const options = {
+    expectedStat: await fs.promises.lstat(fixture.filePath, { bigint: true }),
+    filePath: fixture.filePath, label: 'CSV', mode: 'csv' as const, maxBytes: appendOnlyPrefixBytes,
+    maxRecordChars: 256, appendOnlyPrefixBytes,
+    onRecord(record: string) {
+      records.push(record);
+      fs.appendFileSync(fixture.filePath, 'Nice,Paris\r\n');
+    },
+  };
+  const result = await streamUtf8Records(options);
+  assert.deepEqual(records, ['departure,arrival', 'Paris,Sibiu']);
+  assert.equal(result.fileSizeBytes, appendOnlyPrefixBytes);
+  assert.equal(result.sha256, crypto.createHash('sha256').update(content.subarray(0, appendOnlyPrefixBytes)).digest('hex'));
+  await assert.rejects(streamUtf8Records({ ...options, appendOnlyPrefixBytes: -1 }), { code: 'FF_INVALID_PREFIX' });
+  await assert.rejects(streamUtf8Records({ ...options, maxBytes: 4 }), { code: 'FF_FILE_TOO_LARGE' });
+  fs.truncateSync(fixture.filePath, 4);
+  await assert.rejects(streamUtf8Records(options), { code: 'FF_FILE_CHANGED_ON_OPEN' });
+});
+
+test('ordinary whole-file reads still reject growth and a flushed prefix rejects truncation', async (t) => {
+  const content = 'header\nfirst\nsecond\n';
+  const fixture = createFixture('active.csv', content);
+  t.after(() => fs.rmSync(fixture.dir, { recursive: true, force: true }));
+  const options = {
+    expectedStat: await fs.promises.lstat(fixture.filePath, { bigint: true }),
+    filePath: fixture.filePath, label: 'CSV', mode: 'csv' as const, maxBytes: 1024, maxRecordChars: 256,
+    onRecord: () => fs.appendFileSync(fixture.filePath, 'next\n'),
+  };
+  await assert.rejects(streamUtf8Records(options), { code: 'FF_FILE_CHANGED_DURING_READ' });
+  await assert.rejects(streamUtf8Records({
+    ...options, appendOnlyPrefixBytes: content.length, onRecord: () => fs.truncateSync(fixture.filePath, 5),
+  }), { code: 'FF_FILE_CHANGED_DURING_READ' });
 });
 
 test('fails closed on invalid UTF-8 and oversized individual records', async (t) => {

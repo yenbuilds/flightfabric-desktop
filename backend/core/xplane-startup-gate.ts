@@ -13,17 +13,11 @@ type XPlaneStartupSelection = {
 };
 
 /**
- * Keep X-Plane provider activation behind two independent signals:
- * an existing protocol/CLI request and an explicit developer-only enable flag.
- *
- * To expose X-Plane selection in Settings:
- * 1. Re-enable XPLANE_WEB in frontend/src/vue/components/SettingsFormPanels.vue.
- * 2. Remove the stale-value coercion in frontend/src/vue/stores/settings-editor.js.
- * 3. Remove this two-key gate or deliberately make it enabled by default.
- * 4. Complete provider startup, telemetry, and disconnect validation.
+ * Select X-Plane for a saved protocol or CLI request unless the environment
+ * explicitly disables the experimental provider.
  */
 function resolveXPlaneStartupSelection({
-  explicitEnable = false,
+  explicitEnable = true,
   cliRequested = false,
   simulatorProtocol = 'KittyHawk',
 }: XPlaneStartupGateOptions = {}): XPlaneStartupSelection {

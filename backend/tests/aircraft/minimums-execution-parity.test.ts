@@ -19,10 +19,10 @@ try {
   });
   ({ SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider'));
 } finally { wsModule.exports = actualWebSocket; }
-const loader = require('../../aircraft/aircraft-profile-loader');
+const loader = require('../../aircraft/profiles/aircraft-profile-loader');
 
 function harness({ storedTarget = '', storedValue = 0, holdFirstKey = false } = {}) {
-  loader.setActiveProfile('fbw-a32nx');
+  loader.setActiveProfile('bundled/msfs/fbw-a32nx');
   const config = loader.getAircraftSpecificConfig();
   const provider = new SimConnectTelemetryProvider();
   provider._connected = true;
@@ -101,8 +101,11 @@ for (const [target, value] of [['baro', 420], ['radio', 200]] as const) {
 test('A32NX provider shares one minimums lock between BARO and RADIO until readback completes', async () => {
   const h = harness({ holdFirstKey: true });
   const pending = h.run();
-  await h.firstKey;
   try {
+    await Promise.race([
+      h.firstKey,
+      pending.then(result => assert.fail(`Minimums command completed before the first key: ${result.code}`)),
+    ]);
     assert.deepEqual(await h.run('radio', 200), { ok: false, code: 'action_in_progress',
       error: 'A minimums command is already pending.', backendSource: 'minimums-fixture' });
     assert.equal(h.acquisitions.length, 1);
@@ -131,7 +134,7 @@ test('A32NX provider retires minimums input on profile or simulator loss and rel
   for (const reason of ['profile', 'simulator']) {
     const h = harness();
     h.onFirstKey(() => {
-      if (reason === 'profile') loader.setActiveProfile('pmdg-737');
+      if (reason === 'profile') loader.setActiveProfile('bundled/msfs/pmdg-737');
       else h.provider._connected = false;
     });
     const result = await h.run();

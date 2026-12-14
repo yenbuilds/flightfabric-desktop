@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { markRaw } from 'vue';
 import {
   getFlightAircraftLabel,
   getFlightBundleSizeBytes,
@@ -168,6 +169,7 @@ function createTimelineListRequestPayload({
   routeFilter = '',
   aircraftFilter = '',
   sort = 'recent',
+  indexOnly = false,
 } = {}) {
   const payload = {
     type: 'requestTimelineList',
@@ -176,6 +178,7 @@ function createTimelineListRequestPayload({
     offset: Math.max(0, Math.floor(Number(offset) || 0)),
   };
   if (Number.isSafeInteger(requestId) && requestId > 0) payload.requestId = requestId;
+  if (indexOnly === true) payload.indexOnly = true;
   const route = String(routeFilter || '').trim();
   const aircraft = String(aircraftFilter || '').trim();
   const sortValue = String(sort || 'recent');
@@ -311,6 +314,9 @@ export const useTimelineStore = defineStore('timeline', {
     flightListIndex: null,
     historyIndexStatus: null,
     timelineListRequestId: 0,
+    timelineListRequestOffset: 0,
+    timelineListRequestIndexOnly: false,
+    _indexRefresh: null,
     listStatus: 'idle',
     listErrorMessage: '',
     listLastUpdatedAt: 0,
@@ -326,10 +332,10 @@ export const useTimelineStore = defineStore('timeline', {
     loadedTimelineFlightId: '',
     loadedTimelineFlightLabel: '',
     loadedTimelineAircraftLabel: '',
-    loadedTimelineAircraftProfileId: '',
     loadedTimelineRecordingStartTime: '',
     loadedTimelineSimDateTimeLocal: '',
     loadedTimelineSimDateTimeUtc: '',
+    loadedTimelineSimDateHasYear: true,
     summaryVisible: false,
     eventCountText: '--',
     violationCountText: '--',
@@ -374,6 +380,7 @@ export const useTimelineStore = defineStore('timeline', {
     analysisRescoreMessage: '',
     analysisRescoreError: '',
     analysisRescoreModalOpen: false,
+    flightDetailsModalOpen: false,
     pendingFlightLandingRequest: null,
     timelineMobileViewerOpen: false,
     mapEmptyVisible: true,
@@ -565,13 +572,22 @@ export const useTimelineStore = defineStore('timeline', {
         if (Number.isSafeInteger(message.requestId) && message.requestId !== this.timelineListRequestId) return;
         this.clearListResponseWatchdog();
         const index = message.index && typeof message.index === 'object' ? message.index : null;
-        const shouldAppend = isPagedFlightListIndex(index) && Number(index.offset) > 0;
-        if (shouldAppend) {
+        const refresh = this._indexRefresh;
+        if (refresh && isPagedFlightListIndex(index)) {
+          refresh.rows.push(...message.flights);
+          const nextOffset = Number(index.offset) + message.flights.length;
+          if (message.flights.length && nextOffset < Math.min(refresh.end, index.totalMatching)) {
+            this.requestFlightListPage(nextOffset, true);
+            return;
+          }
+          this.flights = mergeFlightRows([], refresh.rows);
+        } else if (isPagedFlightListIndex(index) && Number(index.offset) > 0) {
           this.flights = mergeFlightRows(this.flights, message.flights);
         } else {
           this.flights = message.flights.slice();
-          this.resetFlightRenderLimit();
+          if (this.listStatus !== 'refreshing') this.resetFlightRenderLimit();
         }
+        this._indexRefresh = null;
         this.flightListIndex = index;
         if (index?.status && typeof index.status === 'object') {
           this.historyIndexStatus = { ...index.status };
@@ -588,14 +604,11 @@ export const useTimelineStore = defineStore('timeline', {
         if (Number.isSafeInteger(message.requestId) && message.requestId !== this.timelineListRequestId) return;
         this.clearListResponseWatchdog();
         if (message.retryable === true) {
-          this.listStatus = 'loading';
+          if (this.listStatus !== 'refreshing') this.listStatus = 'loading';
           this.listErrorMessage = '';
           return;
         }
-        this.listStatus = 'error';
-        this.listErrorMessage = typeof message.error === 'string' && message.error.trim()
-          ? message.error.trim()
-          : 'Could not load saved timelines';
+        this.failList(message.error);
         return;
       }
       if (message.type === 'deleteFlightCsvResult' && message.success === true && typeof message.filePath === 'string') {
@@ -639,6 +652,7 @@ export const useTimelineStore = defineStore('timeline', {
       if (flightPathMatches(this.timelineLoadingFlightKey, filePath)) {
         this.clearTimelineLoading();
       }
+      if (this._indexRefresh) this.requestList({ indexRefresh: 'complete' });
 
       return removedFlight !== null;
     },
@@ -671,9 +685,32 @@ export const useTimelineStore = defineStore('timeline', {
       this.storagePathCopyActionBound = this._onCopyStoragePath !== null;
     },
 
-    requestList({ offset = 0 } = {}) {
+    // A plain request (page open, Refresh, a finished recording) has the backend
+    // check the Flight Logs folder against the history index before answering.
+    // That check grows with the history, so search, sort, Show more and the
+    // index's own progress refreshes pass indexOnly to read the index alone.
+    requestList({ offset = 0, indexRefresh = null, indexOnly = false } = {}) {
+      if (indexRefresh) {
+        const pending = this.listStatus === 'loading' || this.listStatus === 'refreshing';
+        if (this._flightListRefreshTimer || (pending && indexRefresh === 'poll')) return false;
+        if (indexRefresh === 'retry') {
+          return this.requestFlightListPage(this.timelineListRequestOffset, this.timelineListRequestIndexOnly);
+        }
+        // Indexing can move rows into any previously loaded page. Replace the full
+        // requested range together, leaving the displayed list and open replay intact.
+        const lastOffset = pending ? this.timelineListRequestOffset : (this.flightListIndex?.offset || 0);
+        const end = this._indexRefresh?.end ?? (lastOffset + TIMELINE_LIST_INDEX_PAGE_SIZE);
+        this._indexRefresh = markRaw({ rows: [], end });
+        return this.requestFlightListPage(0, true);
+      }
+      this._indexRefresh = null;
+      return this.requestFlightListPage(offset, indexOnly === true);
+    },
+
+    requestFlightListPage(offset, indexOnly = false) {
       this.clearListResponseWatchdog();
       if (typeof this._onRequestList !== 'function') {
+        this._indexRefresh = null;
         this.listStatus = 'not-connected';
         this.listErrorMessage = '';
         return false;
@@ -689,22 +726,32 @@ export const useTimelineStore = defineStore('timeline', {
         routeFilter: this.routeFilter,
         aircraftFilter: this.aircraftFilter,
         sort: this.sort,
+        indexOnly,
       });
+      this.timelineListRequestOffset = payload.offset;
+      this.timelineListRequestIndexOnly = indexOnly === true;
+      this.listStatus = this._indexRefresh && this.flights.length ? 'refreshing' : 'loading';
+      this.listErrorMessage = '';
+      this.armListResponseWatchdog();
       if (this._onRequestList(payload) === false) {
+        this.retireListRequest();
         if (this.listStatus !== 'restricted') {
           this.listStatus = 'not-connected';
           this.listErrorMessage = '';
         }
         return false;
       }
-      this.listStatus = 'loading';
-      this.listErrorMessage = '';
-      this.armListResponseWatchdog();
       return true;
     },
 
-    failList(message = '') {
+    retireListRequest() {
       this.clearListResponseWatchdog();
+      if (this.listStatus === 'loading' || this.listStatus === 'refreshing') this.timelineListRequestId += 1;
+      this._indexRefresh = null;
+    },
+
+    failList(message = '') {
+      this.retireListRequest();
       this.listStatus = 'error';
       this.listErrorMessage = typeof message === 'string' && message.trim()
         ? message.trim()
@@ -729,7 +776,7 @@ export const useTimelineStore = defineStore('timeline', {
         if (this._timelineListResponseTimer === timer) {
           this._timelineListResponseTimer = null;
         }
-        if (requestId !== this.timelineListRequestId || this.listStatus !== 'loading') return;
+        if (requestId !== this.timelineListRequestId || !['loading', 'refreshing'].includes(this.listStatus)) return;
         this.failList(TIMELINE_LIST_TIMEOUT_MESSAGE);
       }, TIMELINE_LIST_RESPONSE_TIMEOUT_MS);
       scheduling = false;
@@ -750,14 +797,14 @@ export const useTimelineStore = defineStore('timeline', {
 
     markListDisconnected() {
       this.failTimelineLoading('The connection was interrupted while opening this recording. Reconnect, then try again.');
-      this.clearListResponseWatchdog();
+      this.retireListRequest();
       this.listStatus = 'not-connected';
       this.listErrorMessage = '';
     },
 
     markListRestricted() {
       this.failTimelineLoading('This recording could not be loaded with the current connection.');
-      this.clearListResponseWatchdog();
+      this.retireListRequest();
       this.flights = [];
       this.storage = null;
       this.flightListIndex = null;
@@ -931,14 +978,15 @@ export const useTimelineStore = defineStore('timeline', {
         this.loadedTimelineFlightId = '';
         this.loadedTimelineFlightLabel = '';
         this.loadedTimelineAircraftLabel = '';
-        this.loadedTimelineAircraftProfileId = '';
         this.loadedTimelineRecordingStartTime = '';
         this.loadedTimelineSimDateTimeLocal = '';
         this.loadedTimelineSimDateTimeUtc = '';
+        this.loadedTimelineSimDateHasYear = true;
         this.analysisRescore = normalizeAnalysisRescoreStatus(null);
         this.clearAnalysisRescorePreview();
         this.clearAnalysisRescoreActionState();
         this.analysisRescoreModalOpen = false;
+        this.flightDetailsModalOpen = false;
         return;
       }
 
@@ -954,14 +1002,12 @@ export const useTimelineStore = defineStore('timeline', {
         this.clearAnalysisRescorePreview();
         this.clearAnalysisRescoreActionState();
         this.analysisRescoreModalOpen = false;
+        this.flightDetailsModalOpen = false;
       }
       this.loadedTimelineFilePath = nextFilePath;
       this.loadedTimelineFlightId = nextFlightId;
       this.loadedTimelineFlightLabel = getFlightRouteLabel(timeline) || this.loadedTimelineFlightId || 'current timeline';
       this.loadedTimelineAircraftLabel = getFlightAircraftLabel(timeline);
-      this.loadedTimelineAircraftProfileId = nonEmptyString(timeline.aircraftProfileId)
-        || nonEmptyString(timeline.aircraft_profile_id)
-        || '';
       this.loadedTimelineRecordingStartTime = dateTimeValue(
         timeline.startTime ?? timeline.start_time ?? timeline.recordingStartIso,
       );
@@ -971,6 +1017,7 @@ export const useTimelineStore = defineStore('timeline', {
       this.loadedTimelineSimDateTimeUtc = nonEmptyString(
         timeline.simDateTimeUtc ?? timeline.sim_datetime_utc,
       ) || '';
+      this.loadedTimelineSimDateHasYear = timeline.simDateHasYear !== false;
       this.analysisRescore = normalizeAnalysisRescoreStatus(timeline.analysisRescore);
     },
 
@@ -1084,7 +1131,11 @@ export const useTimelineStore = defineStore('timeline', {
         && indexTotal > this.flights.length
         && this.visibleFlightCount >= this.matchingFlights.length;
       if (needsAnotherPage) {
-        this.requestList({ offset: this.flights.length });
+        if (this._indexRefresh) {
+          this._indexRefresh.end = Math.max(this._indexRefresh.end, this.flights.length + TIMELINE_LIST_INDEX_PAGE_SIZE);
+        } else {
+          this.requestList({ offset: this.flights.length, indexOnly: true });
+        }
       }
     },
 
@@ -1092,15 +1143,16 @@ export const useTimelineStore = defineStore('timeline', {
       if (!isPagedFlightListIndex(this.flightListIndex) || typeof this._onRequestList !== 'function') {
         return false;
       }
+      if (this._indexRefresh) this.retireListRequest();
       if (this._flightListRefreshTimer && typeof globalThis?.clearTimeout === 'function') {
         globalThis.clearTimeout(this._flightListRefreshTimer);
       }
       if (typeof globalThis?.setTimeout !== 'function') {
-        return this.requestList();
+        return this.requestList({ indexOnly: true });
       }
       this._flightListRefreshTimer = globalThis.setTimeout(() => {
         this._flightListRefreshTimer = null;
-        this.requestList();
+        this.requestList({ indexOnly: true });
       }, 160);
       return true;
     },
@@ -1283,7 +1335,18 @@ export const useTimelineStore = defineStore('timeline', {
     closeTimelineMobileViewer() {
       this.timelineMobileViewerOpen = false;
       this.analysisRescoreModalOpen = false;
+      this.flightDetailsModalOpen = false;
       this.clearDetail();
+    },
+
+    openFlightDetailsModal() {
+      if (!this.loadedTimelineFilePath && !this.loadedTimelineFlightId) return false;
+      this.flightDetailsModalOpen = true;
+      return true;
+    },
+
+    closeFlightDetailsModal() {
+      this.flightDetailsModalOpen = false;
     },
 
     openAnalysisRescoreModal() {
@@ -1327,11 +1390,11 @@ export const useTimelineStore = defineStore('timeline', {
       this.analysisRescoreError = '';
       try {
         if (this._onRequestTimeline(payload) === false) {
-          this.failAnalysisRescorePreview('Could not request the current-rules analysis preview');
+          this.failAnalysisRescorePreview('Couldn\'t start the comparison.');
           return false;
         }
       } catch (error) {
-        this.failAnalysisRescorePreview(error?.message || 'Could not request the current-rules analysis preview');
+        this.failAnalysisRescorePreview(error?.message || 'Couldn\'t start the comparison.');
         throw error;
       }
       return true;
@@ -1343,7 +1406,7 @@ export const useTimelineStore = defineStore('timeline', {
           || message.requestId !== this.analysisRescorePreviewRequestId) return false;
       const preview = normalizeAnalysisRescorePreview(message?.timeline?.analysisRescorePreview);
       if (!preview) {
-        this.failAnalysisRescorePreview('The flight analysis was not available in the current-rules preview');
+        this.failAnalysisRescorePreview('The comparison didn\'t include this flight.');
         return false;
       }
       this.analysisRescorePreview = preview;
@@ -1356,7 +1419,7 @@ export const useTimelineStore = defineStore('timeline', {
       this.analysisRescorePreviewStatus = 'error';
       this.analysisRescorePreview = null;
       this.analysisRescorePreviewError = String(message || '').trim()
-        || 'Could not preview the current flight-analysis rules';
+        || 'Couldn\'t compare with today\'s rules.';
     },
 
     applyAnalysisRescorePreviewError(message) {
@@ -1442,7 +1505,7 @@ export const useTimelineStore = defineStore('timeline', {
           appliedAt: null,
           snapshotFingerprint: null,
         };
-        this.analysisRescoreMessage = 'Recorded flight analysis restored. Refreshing Timeline and Logbook...';
+        this.analysisRescoreMessage = 'Original scores restored. Refreshing Timeline and Logbook...';
       } else {
         this.analysisRescore = {
           applied: true,
@@ -1450,7 +1513,7 @@ export const useTimelineStore = defineStore('timeline', {
           appliedAt: nonEmptyString(message.appliedAt),
           snapshotFingerprint: nonEmptyString(message.snapshotFingerprint),
         };
-        this.analysisRescoreMessage = 'Current flight analysis saved. Refreshing Timeline and Logbook...';
+        this.analysisRescoreMessage = 'New scores saved. Refreshing Timeline and Logbook...';
       }
       this.clearAnalysisRescorePreview();
       this.analysisRescoreStatus = 'refreshing';
@@ -1467,7 +1530,7 @@ export const useTimelineStore = defineStore('timeline', {
         this.loadedTimelineFlightId,
       );
       if (!timelinePayload.filePath && !timelinePayload.flightId) {
-        this.failFlightAnalysisRescore('The analysis was updated, but the flight could not be refreshed. Select Refresh Page.');
+        this.failFlightAnalysisRescore('Scores updated, but the flight couldn\'t refresh. Select Refresh Page.');
         return false;
       }
       this.assignTimelineRequestId(timelinePayload);
@@ -1479,12 +1542,12 @@ export const useTimelineStore = defineStore('timeline', {
         this._onRequestTimeline({ type: 'requestLogbook', limit: 500 });
       } catch (error) {
         this.failFlightAnalysisRescore(
-          `The analysis was updated, but history refresh failed: ${error?.message || 'unknown error'}`,
+          `Scores updated, but the flight list couldn't refresh: ${error?.message || 'unknown error'}`,
         );
         throw error;
       }
       if (!timelineRequested) {
-        this.failFlightAnalysisRescore('The analysis was updated, but the flight could not be refreshed. Select Refresh Page.');
+        this.failFlightAnalysisRescore('Scores updated, but the flight couldn\'t refresh. Select Refresh Page.');
         return false;
       }
       return true;
@@ -1501,10 +1564,10 @@ export const useTimelineStore = defineStore('timeline', {
       this.analysisRescorePendingRefreshRequestId = null;
       if (this.analysisRescoreLastAction === 'revert') {
         this.analysisRescoreStatus = 'reverted';
-        this.analysisRescoreMessage = 'All recorded flight-analysis scoring has been restored.';
+        this.analysisRescoreMessage = 'Original scores restored.';
       } else {
         this.analysisRescoreStatus = 'applied';
-        this.analysisRescoreMessage = 'All current flight-analysis scoring has been saved.';
+        this.analysisRescoreMessage = 'New scores saved.';
       }
       this.analysisRescoreError = '';
       return true;
@@ -1514,7 +1577,7 @@ export const useTimelineStore = defineStore('timeline', {
       if (!this.isFlightAnalysisRescoreRefreshMessage(message)) return false;
       this.analysisRescorePendingRefreshRequestId = null;
       this.failFlightAnalysisRescore(
-        'The analysis was updated, but the refreshed Timeline could not be loaded. Select Refresh Page.',
+        'Scores updated, but the Timeline couldn\'t reload. Select Refresh Page.',
       );
       return true;
     },

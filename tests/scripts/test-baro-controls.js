@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft/aircraft-control-service.js'));
+const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft/control/aircraft-control-service.js'));
 const { projectServerMessageForClient } = require(resolveBackendRuntimeFile('core/server-message-projection.js'));
 const catalogue = buildAircraftControlCapabilities({ id: 'fbw-a32nx', simulator: 'msfs', _profileKey: 'bundled/msfs/fbw-a32nx',
   integration: { aircraftSpecific: { adapter: 'fbw-a32nx' }, controls: { genericFallback: false } } }, {

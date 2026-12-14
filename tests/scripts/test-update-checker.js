@@ -337,41 +337,6 @@ for (const [label, value] of [
   });
 }
 
-test('website hides a supporter goal when an open page crosses into another month', async () => {
-  const assert = require('node:assert/strict');
-  const { readFileSync } = require('node:fs');
-  const { resolve } = require('node:path');
-  const { runInNewContext } = require('node:vm');
-  let clock = new Date(2026, 8, 30, 23, 59, 59).getTime();
-  class ClockDate extends Date {
-    constructor(...args) { super(...(args.length ? args : [clock])); }
-  }
-  const container = { hidden: true };
-  const label = {};
-  const fill = { style: {} };
-  const timers = [];
-  let onVisibilityChange;
-  runInNewContext(readFileSync(resolve(__dirname, '../../site/flightfabric/support-goal.js'), 'utf8'), {
-    Date: ClockDate,
-    document: {
-      querySelector: (selector) => ({ '[data-support-goal]': container, '[data-support-goal-text]': label, '[data-support-goal-fill]': fill })[selector],
-      addEventListener: (name, handler) => { onVisibilityChange = handler; },
-    },
-    fetch: async () => ({ ok: true, json: () => ({ support: { period: '2026-09', supporters: 14, goal: 25 } }) }),
-    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {},
-  });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(container.hidden, false);
-  assert.equal(label.textContent, '14 of 25 supporters this month');
-  assert.equal(fill.style.width, '56%');
-  assert.equal(timers[0].ms, 1000);
-  clock += 1000;
-  timers[0].fn();
-  assert.equal(container.hidden, true, 'expiry hides the already rendered goal');
-  onVisibilityChange();
-  assert.equal(container.hidden, true, 'resuming a sleeping tab also checks the month');
-});
-
 test('no supporter goal is cached before a manifest has been read', () => {
   assertEqual(getLastSupportGoalMsg(), null);
 });

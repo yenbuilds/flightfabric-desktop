@@ -19,7 +19,7 @@ import {
   computeTrackBounds,
   derivePointMetrics,
 } from '../maps/three-d/track-geometry.js';
-import { normalizeMap3dOptions } from '../maps/three-d/view-mode.js';
+import { normalizeMap3dOptions, terrainAllowedAtVerticalScale, TERRAIN_RELIEF_ENABLED } from '../maps/three-d/view-mode.js';
 import {
   daylightLighting,
   formatZuluTime,
@@ -52,6 +52,7 @@ export function createLiveMap3dController({
   isValidCoord = () => true,
   getRouteTargets = () => null,
   allowOnlineTiles = () => true,
+  terrainRelief = TERRAIN_RELIEF_ENABLED,
   isVisible = () => false,
   getOptions = () => ({}),
   loadThree = defaultLoadThree,
@@ -101,7 +102,9 @@ export function createLiveMap3dController({
   let activationRetryTimer = null;
 
   function terrainActive() {
-    return currentOptions().showTerrain === true && allowOnlineTiles() === true;
+    if (terrainRelief !== true) return false;
+    const options = currentOptions();
+    return options.showTerrain === true && terrainAllowedAtVerticalScale(options.verticalScale) && allowOnlineTiles() === true;
   }
 
   function getTerrainProvider() {
@@ -155,10 +158,17 @@ export function createLiveMap3dController({
     const first = track.getSegments().find((segment) => segment.length > 0)?.[0] || lastPosition;
     if (!first) return null;
     // With terrain the ground plane is sea level and the tiles rise to meet
-    // the aircraft; without it the lowest recorded altitude is the ground.
-    // The oldest segments may be retired to bound the trail. Keep the flight's
-    // altitude reference instead of moving the ground up to the retained track.
-    const floorFt = terrainActive() ? 0 : Math.floor((track.getMinAltFt() ?? 0) / 50) * 50;
+    // the aircraft; without it the flat ground sits at the lowest ground
+    // elevation the simulator reported under the trail, so a session opened
+    // in cruise does not draw the aircraft on the ground all the way down.
+    // Without a height above ground, the lowest recorded altitude is the
+    // ground. The oldest segments may be retired to bound the trail. Keep the
+    // flight's altitude reference instead of moving the ground up to the
+    // retained track.
+    const groundFt = track.getMinGroundFt();
+    const altFt = track.getMinAltFt();
+    const lowestFt = groundFt === null ? (altFt ?? 0) : Math.min(groundFt, altFt ?? groundFt);
+    const floorFt = terrainActive() ? 0 : Math.floor(lowestFt / 50) * 50;
     const options = currentOptions();
     const key = `${first.lat.toFixed(4)}|${first.lon.toFixed(4)}|${floorFt}|${options.verticalScale}|${terrainActive() ? 'terrain' : 'flat'}`;
     if (key !== projectionKey || !projection) {
@@ -604,6 +614,7 @@ export function createLiveMap3dController({
       lat,
       lon,
       altFt: telemetry.altFt,
+      aglFt: telemetry.aglFt,
       gsKts: telemetry.gsKts,
       vsFpm: telemetry.vsFpm,
       iasKts: telemetry.iasKts,
@@ -735,6 +746,14 @@ export function createLiveMap3dController({
     publishHud();
   }
 
+  // A new flight recording starts a new trail. The scene re-anchors on its
+  // first point, so the camera frames it as it would in a newly opened map.
+  function resetTrack() {
+    track.reset();
+    hasFramedFlight = false;
+    scheduleTrackRefresh();
+  }
+
   function handleWsClose() {
     if (active) liveMapStore.setFollowStatus('no-data');
   }
@@ -787,6 +806,7 @@ export function createLiveMap3dController({
     hasScene: () => Boolean(scene),
     isFollowing: () => autoFollow,
     renderRouteOverlays,
+    resetTrack,
     restoreFollowMode,
     resumeFollowAndCenter,
     setActive,

@@ -394,7 +394,7 @@ test('standard gauge LIGHT STATES repairs a zero native mask before profile ligh
 });
 
 test('MAX 8 individual wing A-var overrides the incomplete combined mask and missing data stays unavailable', () => {
-  const profile = require('../../aircraft/aircraft-profile-loader').loadProfile('bundled/msfs/microsoft-737-max-8');
+  const profile = require('../../aircraft/profiles/aircraft-profile-loader').loadProfile('bundled/msfs/microsoft-737-max-8');
   for (const wing of [0, 1, undefined]) {
     const lights = resolveLightsForBroadcast({
       baseLights: { wing: false, nav: true, strobe: true, available: true },

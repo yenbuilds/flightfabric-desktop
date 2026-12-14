@@ -3,14 +3,13 @@
 
 // Capture the real app components with the existing offline workbench fixture.
 // No simulator connection, native desktop cursor or automation overlay is used.
-// Review every PNG and GIF frame before publishing. See readme-assets/README.md.
+// Writes website screenshots only; the root README links to the website instead
+// of embedding images. Review every PNG before publishing. See readme-assets/README.md.
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const SCENES = ['overview', 'aircraft-controls', 'logbook-timeline', 'landing-debrief'];
-const README_DETAILS = new Set(['overview-window', 'presets-window', 'voice-window', 'cockpit-window', 'logbook-window', 'debrief-window']);
 
 function captureDate(value) {
   if (!/^\d{8}$/.test(value || '')) throw new Error('Use an eight-digit capture date: node scripts/dev/capture-readme-assets.js 20260929');
@@ -78,11 +77,6 @@ async function capture({ win, evaluate }) {
       return {x,y,width:Math.min(innerWidth-x,Math.ceil(r.width)),height:Math.min(innerHeight-y-32,Math.ceil(r.height),${maxHeight})};`) : null;
     if (region && (region.width < 100 || region.height < 100)) throw new Error(`${scene}: crop is not visible`);
     const image = await win.webContents.capturePage(region || undefined);
-    const index = SCENES.indexOf(scene);
-    if (index >= 0) {
-      fs.writeFileSync(path.join(staging, `${String(index).padStart(2, '0')}.png`), image.toPNG());
-      fs.writeFileSync(path.join(ROOT, 'readme-assets', `${scene}-${date}.png`), image.toPNG());
-    }
     fs.writeFileSync(path.join(staging, `${scene}.png`), image.toPNG());
     if (selector || scene.startsWith('phone-') || scene === 'tablet-plan') {
       fs.writeFileSync(path.join(website, `${scene}.png`), image.toPNG());
@@ -92,7 +86,6 @@ async function capture({ win, evaluate }) {
   }
   await evaluate("await workbenchTest.open('flight'); document.getElementById('vue-main-root').scrollTop = 0;");
   await save('overview');
-  await save('overview-window', '#tab-flight', 570);
   await evaluate("await workbenchTest.open('autopilot'); document.getElementById('vue-main-root').scrollTop = 0;");
   await save('aircraft-controls');
   await evaluate("document.querySelector('[data-aircraft-presets-section]').scrollIntoView({block:'start',behavior:'instant'});");
@@ -165,11 +158,10 @@ async function capture({ win, evaluate }) {
     await win.webContents.executeJavaScript('Promise.all([...document.images].map(img=>img.decode()))');
     const output = await win.webContents.capturePage();
     fs.writeFileSync(path.join(website, `${scene}.png`), output.toPNG());
-    if (README_DETAILS.has(scene)) fs.writeFileSync(path.join(ROOT, 'readme-assets', `${scene}-${date}.png`), output.toPNG());
     report.find(entry => entry.scene === scene).size = output.getSize();
   }
   fs.writeFileSync(path.join(staging, 'capture-report.json'), JSON.stringify({ date, source: 'Current app components; offline sample data', report }, null, 2));
-  console.log(`Captured ${report.length} current README and website scenes. Inspect each image before publishing.`);
+  console.log(`Captured ${report.length} current website scenes. Inspect each image before publishing.`);
 }
 
 function run(command, args, options = {}) {
@@ -183,11 +175,6 @@ function main() {
   run(process.execPath, ['tests/scripts/test-app-workbench-browser.js'], {
     env: { ...process.env, FF_README_CAPTURE_DATE: date },
   });
-  run('ffmpeg', ['-hide_banner', '-loglevel', 'warning', '-y', '-framerate', '1/4',
-    '-i', path.join(ROOT, '.tmp', `readme-assets-${date}`, '%02d.png'),
-    '-filter_complex', 'scale=1080:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=3',
-    '-loop', '0', path.join(ROOT, 'readme-assets', 'flight-fabric-tour.gif')]);
-  console.log('Rebuilt flight-fabric-tour.gif: four scenes, four seconds each, continuous loop.');
 }
 
 module.exports = { capture };

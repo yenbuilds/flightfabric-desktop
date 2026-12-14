@@ -16,6 +16,7 @@ type TakeoffRunnerContext = AnyRecord & {
     simVersion?: string | null;
     dataSource?: string | null;
     simulator?: string | null;
+    offline?: boolean;
     computedHdgMagDeg?: number | null;
     computedHdgTrueDeg?: number | null;
 };

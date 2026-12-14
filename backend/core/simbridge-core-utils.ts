@@ -6,6 +6,7 @@ const { MSG } = require('./message-types.js') as {
 const {
   deriveMagneticHeadingFromTrue,
   deriveTrueHeadingFromMagnetic,
+  isValidAttitudeDegrees,
   normalizeHeadingDegrees,
 } = require('../utils/aviation-frames') as AviationFramesModule;
 
@@ -14,6 +15,7 @@ type SignalReliabilityMap = Record<string, string>;
 type FdmFieldValue = number | boolean | string | null | undefined;
 type FdmLike = Record<string, FdmFieldValue>;
 type AviationFramesModule = {
+  isValidAttitudeDegrees: (pitch: unknown, bank: unknown) => boolean;
   deriveMagneticHeadingFromTrue: (trueHeadingDeg: unknown, magvarDeg: unknown) => number | null;
   deriveTrueHeadingFromMagnetic: (magneticHeadingDeg: unknown, magvarDeg: unknown) => number | null;
   normalizeHeadingDegrees: (value: unknown) => number | null;
@@ -53,47 +55,20 @@ type FrameLike = UnknownRecord & {
   engines?: UnknownRecord | null;
   throttle?: UnknownRecord | null;
   fdm?: FdmLike | null;
-  yoke?: { x?: number | null; y?: number | null } | null;
   simconnect?: SimconnectLike;
   lat?: number | null;
   lon?: number | null;
   gforce?: number | null;
-  brake?: number | null;
   assists?: unknown;
   surface?: {
-    raw?: unknown;
     name?: unknown;
     class?: unknown;
-    runwayLike?: unknown;
     onRunway?: unknown;
-    onGround?: unknown;
     valid?: unknown;
   } | null;
   simTime?: {
-    zuluSec?: unknown;
-    localSec?: unknown;
-    zuluHms?: unknown;
-    localHms?: unknown;
-    zuluDate?: unknown;
-    localDate?: unknown;
     zuluIso?: unknown;
     localIso?: unknown;
-    zuluYear?: unknown;
-    zuluMonth?: unknown;
-    zuluDay?: unknown;
-    zuluDayOfYear?: unknown;
-    zuluDayOfWeek?: unknown;
-    localYear?: unknown;
-    localMonth?: unknown;
-    localDay?: unknown;
-    localDayOfYear?: unknown;
-    localDayOfWeek?: unknown;
-    timezoneOffsetSec?: unknown;
-    absoluteSec?: unknown;
-    timeOfDay?: unknown;
-    zuluSunriseSec?: unknown;
-    zuluSunsetSec?: unknown;
-    source?: unknown;
     valid?: unknown;
   } | null;
   ilsGsDeviation?: unknown;
@@ -133,28 +108,21 @@ type AircraftSpecificProfileLike = {
 
 type BuildVreEnrichedFrameParams = {
   frame: FrameLike;
-  userId?: string | null;
-  sessionId?: string | null;
   nowEpochMs: number;
   timestampIso: string;
   flightId?: string | null;
   flightStartIso?: string | null;
   flightStartEpochMs?: number | null;
-  sampleRateHz?: number | null;
-  escalationReason?: string | null;
   phase?: string | null;
-  stability?: string | null;
   iasKnots?: number | null;
   gs?: number | null;
   vsFeetPerMin?: number | null;
   altMslFt?: number | null;
   raFeet?: number | null;
   xwind?: number | null;
-  trend?: number | null;
   headingData: HeadingData;
   pitchDeg?: number | null;
   bankDeg?: number | null;
-  maxPitchBankDeg?: number;
   windSpeed?: number | null;
   windDir?: number | null;
   gearDownLocked?: boolean | null;
@@ -163,15 +131,11 @@ type BuildVreEnrichedFrameParams = {
   flapsSource?: string | null;
   spoilerPct?: number | null;
   spoilerState?: string | null;
-  spoilerSource?: string | null;
-  spoilerAvailable?: boolean | null;
-  brakePct?: number | null;
   thr1Pct?: number | null;
   thr2Pct?: number | null;
   thr3Pct?: number | null;
   thr4Pct?: number | null;
   profileId?: string | null;
-  signalReliability?: unknown;
   dataSource?: string | null;
   aircraftName?: string | null;
   fdm?: FdmLike | null;
@@ -489,12 +453,6 @@ export function mergeFdmData(frameFdm: FdmLike | null | undefined, sc: Simconnec
     scVal != null ? scVal : frameVal;
 
   return {
-    tasKts: prefer(scFdm.tasKts, fdm.tasKts),
-
-    aileronPct: prefer(scFdm.aileronPct, fdm.aileronPct),
-    elevatorPct: prefer(scFdm.elevatorPct, fdm.elevatorPct),
-    rudderPct: prefer(scFdm.rudderPct, fdm.rudderPct),
-
     // Pilot control inputs (yoke/sidestick and rudder pedals), +/-100%
     yokeXPct: prefer(scFdm.yokeXPct, fdm.yokeXPct),
     yokeYPct: prefer(scFdm.yokeYPct, fdm.yokeYPct),
@@ -503,13 +461,10 @@ export function mergeFdmData(frameFdm: FdmLike | null | undefined, sc: Simconnec
     brakeLeftPct: prefer(scFdm.brakeLeftPct, fdm.brakeLeftPct),
     brakeRightPct: prefer(scFdm.brakeRightPct, fdm.brakeRightPct),
 
-    pitchRateRadS: prefer(scFdm.pitchRateRadS, fdm.pitchRateRadS),
     rollRateRadS: prefer(scFdm.rollRateRadS, fdm.rollRateRadS),
     yawRateRadS: prefer(scFdm.yawRateRadS, fdm.yawRateRadS),
 
     oatC: prefer(scFdm.oatC, fdm.oatC),
-    tatC: prefer(scFdm.tatC, fdm.tatC),
-    pressureMb: prefer(scFdm.pressureMb, fdm.pressureMb),
     pressureAltFt: prefer(scFdm.pressureAltFt, fdm.pressureAltFt),
     altIndicatedFt: prefer(scFdm.altIndicatedFt, fdm.altIndicatedFt),
     altCalibratedFt: prefer(scFdm.altCalibratedFt, fdm.altCalibratedFt),
@@ -518,43 +473,14 @@ export function mergeFdmData(frameFdm: FdmLike | null | undefined, sc: Simconnec
     aircraftAboveObstaclesFt: prefer(scFdm.aircraftAboveObstaclesFt, fdm.aircraftAboveObstaclesFt),
     planeAglFt: prefer(scFdm.planeAglFt, fdm.planeAglFt),
     planeAglMinusCgFt: prefer(scFdm.planeAglMinusCgFt, fdm.planeAglMinusCgFt),
-    kohlsmanSettingMb: prefer(scFdm.kohlsmanSettingMb, fdm.kohlsmanSettingMb),
-    kohlsmanTunedMb: prefer(scFdm.kohlsmanTunedMb, fdm.kohlsmanTunedMb),
-    kohlsmanStd: preferBool(scFdm.kohlsmanStd, fdm.kohlsmanStd),
-    seaLevelPressureMb: prefer(scFdm.seaLevelPressureMb, fdm.seaLevelPressureMb),
-    visibilityM: prefer(scFdm.visibilityM, fdm.visibilityM),
     precipRateMm: prefer(scFdm.precipRateMm, fdm.precipRateMm),
     precipState: prefer(scFdm.precipState, fdm.precipState),
-
-    inCloud: preferBool(scFdm.inCloud, fdm.inCloud),
     surfaceCondition: prefer(scFdm.surfaceCondition, fdm.surfaceCondition),
-    densityAltFt: prefer(scFdm.densityAltFt, fdm.densityAltFt),
-
-    cabinAltFt: prefer(scFdm.cabinAltFt, fdm.cabinAltFt),
-    cabinAltRateFpm: prefer(scFdm.cabinAltRateFpm, fdm.cabinAltRateFpm),
-    cabinDeltaPPsi: prefer(scFdm.cabinDeltaPPsi, fdm.cabinDeltaPPsi),
-    cabinAltTargetFt: prefer(scFdm.cabinAltTargetFt, fdm.cabinAltTargetFt),
-    cabinDumpSwitch: preferBool(scFdm.cabinDumpSwitch, fdm.cabinDumpSwitch),
 
     eng1N1: prefer(scFdm.eng1N1, fdm.eng1N1),
     eng2N1: prefer(scFdm.eng2N1, fdm.eng2N1),
     eng3N1: prefer(scFdm.eng3N1, fdm.eng3N1),
     eng4N1: prefer(scFdm.eng4N1, fdm.eng4N1),
-
-    eng1N2: prefer(scFdm.eng1N2, fdm.eng1N2),
-    eng2N2: prefer(scFdm.eng2N2, fdm.eng2N2),
-    eng3N2: prefer(scFdm.eng3N2, fdm.eng3N2),
-    eng4N2: prefer(scFdm.eng4N2, fdm.eng4N2),
-
-    eng1EgtC: prefer(scFdm.eng1EgtC, fdm.eng1EgtC),
-    eng2EgtC: prefer(scFdm.eng2EgtC, fdm.eng2EgtC),
-    eng3EgtC: prefer(scFdm.eng3EgtC, fdm.eng3EgtC),
-    eng4EgtC: prefer(scFdm.eng4EgtC, fdm.eng4EgtC),
-
-    eng1FfPph: prefer(scFdm.eng1FfPph, fdm.eng1FfPph),
-    eng2FfPph: prefer(scFdm.eng2FfPph, fdm.eng2FfPph),
-    eng3FfPph: prefer(scFdm.eng3FfPph, fdm.eng3FfPph),
-    eng4FfPph: prefer(scFdm.eng4FfPph, fdm.eng4FfPph),
 
     fuelTotalGal: prefer(scFdm.fuelTotalGal, fdm.fuelTotalGal),
     fuelTotalPct: prefer(scFdm.fuelTotalPct, fdm.fuelTotalPct),
@@ -562,7 +488,6 @@ export function mergeFdmData(frameFdm: FdmLike | null | undefined, sc: Simconnec
     fuelWeightPerGal: prefer(scFdm.fuelWeightPerGal, fdm.fuelWeightPerGal),
 
     grossWeightLbs: prefer(scFdm.grossWeightLbs, fdm.grossWeightLbs),
-    cgPct: prefer(scFdm.cgPct, fdm.cgPct),
 
     apMaster: preferBool(scFdm.apMaster, fdm.apMaster),
     apAltHold: preferBool(scFdm.apAltHold, fdm.apAltHold),
@@ -582,13 +507,7 @@ export function mergeFdmData(frameFdm: FdmLike | null | undefined, sc: Simconnec
     apMachTarget: prefer(scFdm.apMachTarget, fdm.apMachTarget),
 
     mach: prefer(scFdm.mach, fdm.mach),
-    aoaDeg: prefer(scFdm.aoaDeg, fdm.aoaDeg),
-    sideslipDeg: prefer(scFdm.sideslipDeg, fdm.sideslipDeg),
-    trackTrueDeg: prefer(scFdm.trackTrueDeg, fdm.trackTrueDeg),
-    gForceLateral: prefer(scFdm.gForceLateral, fdm.gForceLateral),
-    gForceLongitudinal: prefer(scFdm.gForceLongitudinal, fdm.gForceLongitudinal),
 
-    elevTrimPct: prefer(scFdm.elevTrimPct, fdm.elevTrimPct),
     nav1GsiRaw: prefer(scFdm.nav1GsiRaw, fdm.nav1GsiRaw),
     nav1CdiRaw: prefer(scFdm.nav1CdiRaw, fdm.nav1CdiRaw),
     nav1HasGlideSlope: preferBool(scFdm.nav1HasGlideSlope, fdm.nav1HasGlideSlope),
@@ -737,23 +656,25 @@ export function computeGearBroadcastState({
   const allUp = gearPositions.every((position) => Number(position) <= 0.05);
   const locked = gear.locked === true;
   const handleDown = gearHandleDown === true || gearHandleDown === 1;
-  const nextGearState = locked || allDown || (handleDown && allUp)
+  const inferredState = locked || allDown || (handleDown && allUp)
     ? 'DOWN'
     : allUp
       ? 'UP'
       : 'TRANSIT';
-  const gearStateChanged = nextGearState !== previousGearState;
-  const gearParkingBrakeChanged = gear.parkingBrake !== previousParkingBrake;
+  const gearState = typeof gear.gearState === 'string' ? gear.gearState : inferredState;
+  const gearStateChanged = gearState !== 'UNKNOWN' && gearState !== previousGearState;
+  const brakeKnown = typeof gear.parkingBrake === 'boolean';
+  const gearParkingBrakeChanged = brakeKnown && gear.parkingBrake !== previousParkingBrake;
 
   return {
     payload: {
       ...gear,
-      gearState: nextGearState,
+      gearState,
       changed: gearStateChanged,
       parkingBrakeChanged: gearParkingBrakeChanged,
     },
-    nextGearState,
-    nextParkingBrake: gear.parkingBrake,
+    nextGearState: gearState === 'UNKNOWN' && typeof previousGearState === 'string' ? previousGearState : gearState,
+    nextParkingBrake: brakeKnown ? gear.parkingBrake : previousParkingBrake,
   };
 }
 
@@ -855,6 +776,9 @@ export function buildVreEvaluationFrame({
   pitch,
   bank,
   phase,
+  altMslFt,
+  heading,
+  simInMenu,
 }: {
   frame: FrameLike;
   vsFeetPerMin?: number | null;
@@ -869,6 +793,10 @@ export function buildVreEvaluationFrame({
   pitch?: number | null;
   bank?: number | null;
   phase?: string | null;
+  altMslFt?: number | null;
+  heading?: number | null;
+  /** The published sim-state menu flag (the app's "sim is in menus" state). */
+  simInMenu?: boolean | null;
 }): UnknownRecord {
   return {
     vs: vsFeetPerMin,
@@ -885,6 +813,13 @@ export function buildVreEvaluationFrame({
     pitch,
     bank,
     phase,
+    // Frozen-telemetry evidence (see FROZEN_TELEMETRY in vre-evaluator.ts).
+    lat: finiteNumberOrNull(frame.lat),
+    lon: finiteNumberOrNull(frame.lon),
+    altMslFt: finiteNumberOrNull(altMslFt),
+    heading: finiteNumberOrNull(heading),
+    paused: frame.paused === true,
+    inMenu: simInMenu === true,
   };
 }
 
@@ -938,37 +873,19 @@ export function isVreCsvSampleDue(
   return nowEpochMs - lastWriteAttemptTs >= normalizedIntervalMs;
 }
 
-export function deriveOverallSignalReliability(
-  profileReliability: SignalReliabilityMap | null | undefined,
-  keySignals: string[] = ['ias', 'vs', 'ra', 'heading', 'flapsNotch'],
-): string {
-  const reliabilityLevels: Record<string, number> = { authoritative: 3, generic: 2, unavailable: 1 };
-  let worstLevel = 'authoritative';
-  const signals = profileReliability || {};
-
-  for (const key of keySignals) {
-    const level = signals[key] || 'generic';
-    if ((reliabilityLevels[level] ?? reliabilityLevels.generic) < reliabilityLevels[worstLevel]) {
-      worstLevel = level;
-    }
-  }
-
-  return worstLevel;
-}
-
 export function normalizePitchBankDegrees({
   pitch,
   bank,
 }: {
   pitch?: number | null;
   bank?: number | null;
-}): { pitchDeg: number; bankDeg: number } {
+}): { pitchDeg: number | null; bankDeg: number | null } {
   const pitchDeg = isFiniteNumber(pitch) && Math.abs(pitch) <= Math.PI * 2
     ? pitch * (180 / Math.PI)
-    : (isFiniteNumber(pitch) ? pitch : 0);
+    : (isFiniteNumber(pitch) ? pitch : null);
   const bankDeg = isFiniteNumber(bank) && Math.abs(bank) <= Math.PI * 2
     ? bank * (180 / Math.PI)
-    : (isFiniteNumber(bank) ? bank : 0);
+    : (isFiniteNumber(bank) ? bank : null);
 
   return { pitchDeg, bankDeg };
 }
@@ -990,12 +907,6 @@ export function extractThrottlePercents(throttleSnapshot: UnknownRecord | null |
     thr3Pct: isFiniteNumber(eng3Pct) ? eng3Pct : null,
     thr4Pct: isFiniteNumber(eng4Pct) ? eng4Pct : null,
   };
-}
-
-export function computeBrakePct(frame: FrameLike | null | undefined): number | null {
-  const brake = frame?.brake;
-  if (!isFiniteNumber(brake) || brake <= 0) return null;
-  return brake <= 1 ? brake * 100 : (brake / 32767) * 100;
 }
 
 export function extractActivityFields(frame: FrameLike | null | undefined): UnknownRecord | null {
@@ -1067,28 +978,21 @@ export function countActiveTelemetryFields(
 
 export function buildVreEnrichedFrame({
   frame,
-  userId,
-  sessionId,
   nowEpochMs,
   timestampIso,
   flightId,
   flightStartIso,
   flightStartEpochMs,
-  sampleRateHz,
-  escalationReason,
   phase,
-  stability,
   iasKnots,
   gs,
   vsFeetPerMin,
   altMslFt,
   raFeet,
   xwind,
-  trend,
   headingData,
   pitchDeg,
   bankDeg,
-  maxPitchBankDeg = 90,
   windSpeed,
   windDir,
   gearDownLocked,
@@ -1097,15 +1001,11 @@ export function buildVreEnrichedFrame({
   flapsSource,
   spoilerPct,
   spoilerState,
-  spoilerSource,
-  spoilerAvailable,
-  brakePct,
   thr1Pct,
   thr2Pct,
   thr3Pct,
   thr4Pct,
   profileId,
-  signalReliability,
   dataSource,
   aircraftName,
   fdm,
@@ -1113,11 +1013,10 @@ export function buildVreEnrichedFrame({
   elapsedMs,
 }: BuildVreEnrichedFrameParams): UnknownRecord {
   const recordingFdm = buildRecordingFdmSnapshot(fdm, autopilotReliability);
+  const attitudeValid = frame.attitudeValid !== false && isValidAttitudeDegrees(pitchDeg, bankDeg);
 
   return {
     schemaVersion: 3,
-    userId,
-    sessionId,
     timestampMs: nowEpochMs,
     timestampIso,
     ts: nowEpochMs,
@@ -1126,17 +1025,13 @@ export function buildVreEnrichedFrame({
     flightStartEpochMs,
     flightElapsedMs: elapsedMs,
     timestampMonotonic: elapsedMs,
-    sampleRateHz,
-    escalationReason,
     flightPhaseHint: phase,
     phase,
-    stability,
     stabilityScore: null,
     onGround: !!frame.wow,
     paused: frame.paused === true,
     inMenu: frame.inMenu === true,
     ias: iasKnots,
-    tas: recordingFdm.tasKts,
     gs,
     vs: vsFeetPerMin,
     altMsl: altMslFt,
@@ -1149,28 +1044,15 @@ export function buildVreEnrichedFrame({
     planeAglFt: recordingFdm.planeAglFt ?? null,
     planeAglMinusCgFt: recordingFdm.planeAglMinusCgFt ?? null,
     pressureAltFt: recordingFdm.pressureAltFt ?? null,
-    kohlsmanSettingMb: recordingFdm.kohlsmanSettingMb ?? null,
-    kohlsmanTunedMb: recordingFdm.kohlsmanTunedMb ?? null,
-    kohlsmanStd: recordingFdm.kohlsmanStd ?? null,
-    mach: frame.fdm?.mach,
     xwind,
-    iasTrend: typeof trend === 'number' ? trend : null,
     lat: frame.lat,
     lon: frame.lon,
     hdgTrue: headingData.hdgTrueDeg,
     hdgMag: headingData.hdgMagDeg,
-    magvar: headingData.magvarDeg,
-    trackTrue: frame.fdm?.trackTrueDeg,
-    pitch: Math.abs(finiteNumberOrNull(pitchDeg) ?? 0) <= maxPitchBankDeg ? pitchDeg : 0,
-    bank: Math.abs(finiteNumberOrNull(bankDeg) ?? 0) <= maxPitchBankDeg ? bankDeg : 0,
-    aoa: frame.fdm?.aoaDeg,
-    sideslip: frame.fdm?.sideslipDeg,
-    pitchRateRadS: recordingFdm.pitchRateRadS,
+    pitch: attitudeValid ? pitchDeg : null,
+    bank: attitudeValid ? bankDeg : null,
     rollRateRadS: recordingFdm.rollRateRadS,
-    yawRateRadS: recordingFdm.yawRateRadS,
     gForce: frame.gforce,
-    gForceLateral: frame.fdm?.gForceLateral,
-    gForceLongitudinal: frame.fdm?.gForceLongitudinal,
     windSpeed,
     windDir,
     gearDownLocked,
@@ -1179,20 +1061,6 @@ export function buildVreEnrichedFrame({
     flapsSource,
     spoilerPct,
     spoilerState,
-    spoilerSource,
-    spoilerAvailable,
-    brakePct,
-    // Pilot yoke/sidestick input: prefer SimConnect FDM (+/-100%), normalize to +/-1 for downstream
-    yokeX: frame.yoke?.x ?? (finiteNumberOrNull(recordingFdm.yokeXPct) != null ? finiteNumberOrNull(recordingFdm.yokeXPct)! / 100 : null),
-    yokeY: frame.yoke?.y ?? (finiteNumberOrNull(recordingFdm.yokeYPct) != null ? finiteNumberOrNull(recordingFdm.yokeYPct)! / 100 : null),
-    rudderPedalPct: recordingFdm.rudderPedalPct,
-    noseSteerPct: recordingFdm.noseSteerPct,
-    brakeLeftPct: recordingFdm.brakeLeftPct,
-    brakeRightPct: recordingFdm.brakeRightPct,
-    aileronPct: recordingFdm.aileronPct,
-    elevatorPct: recordingFdm.elevatorPct,
-    rudderPct: recordingFdm.rudderPct,
-    elevTrimPct: recordingFdm.elevTrimPct,
     thr1: thr1Pct,
     thr2: thr2Pct,
     thr3: thr3Pct,
@@ -1201,53 +1069,14 @@ export function buildVreEnrichedFrame({
     eng2N1: recordingFdm.eng2N1,
     eng3N1: recordingFdm.eng3N1,
     eng4N1: recordingFdm.eng4N1,
-    eng1N2: recordingFdm.eng1N2,
-    eng2N2: recordingFdm.eng2N2,
-    eng3N2: recordingFdm.eng3N2,
-    eng4N2: recordingFdm.eng4N2,
-    eng1Egt: recordingFdm.eng1EgtC,
-    eng2Egt: recordingFdm.eng2EgtC,
-    eng3Egt: recordingFdm.eng3EgtC,
-    eng4Egt: recordingFdm.eng4EgtC,
-    eng1FF: recordingFdm.eng1FfPph,
-    eng2FF: recordingFdm.eng2FfPph,
-    eng3FF: recordingFdm.eng3FfPph,
-    eng4FF: recordingFdm.eng4FfPph,
     fuelTotal: recordingFdm.fuelTotalGal,
     fuelTotalWeightLbs: recordingFdm.fuelTotalWeightLbs,
     fuelWeightPerGal: recordingFdm.fuelWeightPerGal,
-    grossWeightLbs: recordingFdm.grossWeightLbs,
-    cgPct: recordingFdm.cgPct,
     apMaster: recordingFdm.apMaster,
-    apAltHold: recordingFdm.apAltHold,
-    apHdgHold: recordingFdm.apHdgHold,
-    apNavHold: recordingFdm.apNavHold,
-    apApprHold: recordingFdm.apApprHold,
-    apVsHold: recordingFdm.apVsHold,
-    apFdActive: recordingFdm.apFdActive,
-    apFlcHold: recordingFdm.apLvlChgHold ?? recordingFdm.apFlcHold ?? null,
-    apSpeedHold: recordingFdm.apSpeedHold,
     apReliable: typeof autopilotReliability?.apReliable === 'boolean' ? autopilotReliability.apReliable : null,
     athrReliable: typeof autopilotReliability?.athrReliable === 'boolean' ? autopilotReliability.athrReliable : null,
-    apReliabilityReason: autopilotReliability?.reason ?? null,
     athrActive: recordingFdm.athrActive,
-    athrArmed: recordingFdm.athrArmed,
-    apMachTarget: recordingFdm.apMachTarget,
     oat: recordingFdm.oatC,
-    tat: recordingFdm.tatC,
-    pressure: recordingFdm.pressureMb,
-    seaLevelPressureMb: recordingFdm.seaLevelPressureMb,
-    visibility: recordingFdm.visibilityM,
-    precipRateMm: recordingFdm.precipRateMm,
-    precipState: recordingFdm.precipState,
-    inCloud: recordingFdm.inCloud,
-    surfaceCondition: recordingFdm.surfaceCondition,
-    densityAltFt: recordingFdm.densityAltFt,
-    cabinAltFt: recordingFdm.cabinAltFt,
-    cabinAltRateFpm: recordingFdm.cabinAltRateFpm,
-    cabinDeltaPPsi: recordingFdm.cabinDeltaPPsi,
-    cabinAltTargetFt: recordingFdm.cabinAltTargetFt,
-    cabinDumpSwitch: recordingFdm.cabinDumpSwitch,
     nav1GsiRaw: recordingFdm.nav1GsiRaw,
     nav1CdiRaw: recordingFdm.nav1CdiRaw,
     nav1HasGlideSlope: recordingFdm.nav1HasGlideSlope,
@@ -1255,37 +1084,16 @@ export function buildVreEnrichedFrame({
     nav1Signal: recordingFdm.nav1Signal,
     gsDeviation: frame.ilsGsDeviation,
     locDeviation: frame.ilsLocDeviation,
-    surfaceRaw: frame.surface?.raw,
     surfaceName: frame.surface?.name,
     surfaceClass: frame.surface?.class,
-    surfaceRunwayLike: frame.surface?.runwayLike,
     surfaceOnRunway: frame.surface?.onRunway,
-    surfaceOnGround: frame.surface?.onGround,
     surfaceValid: frame.surface?.valid,
-    simTimeZuluSec: frame.simTime?.zuluSec,
-    simTimeLocalSec: frame.simTime?.localSec,
-    simTimeZuluHms: frame.simTime?.zuluHms,
-    simTimeLocalHms: frame.simTime?.localHms,
-    simDateZulu: frame.simTime?.zuluDate,
-    simDateLocal: frame.simTime?.localDate,
     simDatetimeUtc: frame.simTime?.zuluIso,
     simDatetimeLocal: frame.simTime?.localIso,
-    simLocalYear: frame.simTime?.localYear,
-    simLocalMonth: frame.simTime?.localMonth,
-    simLocalDay: frame.simTime?.localDay,
-    simLocalDayOfYear: frame.simTime?.localDayOfYear,
-    simLocalDayOfWeek: frame.simTime?.localDayOfWeek,
-    simTimezoneOffsetSec: frame.simTime?.timezoneOffsetSec,
-    simAbsoluteTimeSec: frame.simTime?.absoluteSec,
-    simTimeOfDay: frame.simTime?.timeOfDay,
-    simZuluSunriseSec: frame.simTime?.zuluSunriseSec,
-    simZuluSunsetSec: frame.simTime?.zuluSunsetSec,
-    simDatetimeSource: frame.simTime?.source,
     simDatetimeValid: frame.simTime?.valid,
     aircraft: aircraftName,
     simVersion: frame.simconnect?.simVersion || null,
     aircraftProfileId: profileId,
-    signalReliability,
     dataSource,
     assists: frame.assists,
     fdm: recordingFdm,

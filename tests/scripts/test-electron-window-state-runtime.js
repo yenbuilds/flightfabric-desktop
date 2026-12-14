@@ -13,7 +13,7 @@ const ROOT = path.resolve(__dirname, '../..');
 async function runElectronProbe() {
   const { app, BrowserWindow, Menu, screen } = require('electron');
   const { restoreMainWindowState } = require('../../electron/main-window-bounds');
-  const { trackMainWindowState, setAutotaxiBackgroundActivity } = require('../../electron/main-window-state');
+  const { trackMainWindowState, setTaxiBackgroundActivity } = require('../../electron/main-window-state');
   const { createDesktopMenuTemplate } = require('../../electron/desktop-menu');
   const resultPath = process.env.FF_WINDOW_RUNTIME_RESULT;
   const windows = [];
@@ -44,15 +44,15 @@ async function runElectronProbe() {
     };
     let window = new BrowserWindow(options);
     windows.push(window);
-    setAutotaxiBackgroundActivity(window.webContents, true);
-    await window.loadURL('data:text/html,<title>Autotaxi background heartbeat probe</title>');
+    setTaxiBackgroundActivity(window.webContents, true);
+    await window.loadURL('data:text/html,<title>Taxi background heartbeat probe</title>');
     await window.webContents.executeJavaScript(`window.taxiHeartbeats = []; window.taxiTimer = setInterval(() => taxiHeartbeats.push(performance.now()), 250);`);
     await new Promise(resolve => setTimeout(resolve, 3500));
     const heartbeats = await window.webContents.executeJavaScript('clearInterval(taxiTimer); taxiHeartbeats');
     assert.ok(heartbeats.length >= 10, `Hidden desktop heartbeat ran only ${heartbeats.length} times`);
     assert.ok(heartbeats.slice(1).every((time, i) => time - heartbeats[i] < 3000), 'hidden desktop must not lose its three-second owner lease');
     assert.equal(window.isFocused(), false, 'heartbeat does not require foreground focus');
-    setAutotaxiBackgroundActivity(window.webContents, false);
+    setTaxiBackgroundActivity(window.webContents, false);
     assert.equal(window.webContents.getBackgroundThrottling(), true, 'normal background power saving is restored');
     controller = trackMainWindowState({ window, screen, store, initialState: initial, delay: 20 });
     const moved = { ...initial.bounds, x: initial.bounds.x + 5, y: initial.bounds.y + 5 };
@@ -147,7 +147,7 @@ function runParentProbe() {
     const payload = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
     assert.equal(payload.ok, true, `${payload.error}\nDisplays: ${JSON.stringify(payload.displays)}\nTransitions: ${JSON.stringify(payload.transitions)}`);
     assert.equal(result.status, 0, result.stderr);
-    console.log(`Electron ${payload.electron}: hidden Autotaxi heartbeat, native bounds, maximize/reopen, unmaximize, fullscreen/reset, and hidden application menu passed.`);
+    console.log(`Electron ${payload.electron}: hidden taxi heartbeat, native bounds, maximize/reopen, unmaximize, fullscreen/reset, and hidden application menu passed.`);
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }

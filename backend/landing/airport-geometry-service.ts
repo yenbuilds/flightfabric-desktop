@@ -1,12 +1,14 @@
 /**
  * Airport Geometry Service
  *
- * Single domain-facing entry point for runway geometry. OurAirports remains
- * the simulator-neutral fallback while live providers can be registered behind
- * this module for simulator-specific geometry.
+ * Selects runway geometry for the live simulator or a recorded flight.
+ * MSFS can fall back to OurAirports. X-Plane uses its own scenery index.
  */
 
 'use strict';
+
+import type { createXplaneAptDatGeometryProvider } from './xplane-apt-dat-geometry-provider';
+import { join } from 'node:path';
 
 type AirportGeometrySource =
   | 'msfs-facilities'
@@ -19,6 +21,7 @@ type GeometryContext = {
   simulator?: 'msfs' | 'xplane' | 'generic' | string | null;
   dataSource?: string | null;
   offline?: boolean;
+  localOnly?: boolean;
 };
 
 type AnyRecord = Record<string, any>;
@@ -32,6 +35,7 @@ type AirportGeometryProvider = {
   id: AirportGeometrySource;
   simulator: 'msfs' | 'xplane' | 'generic';
   isAvailable: () => boolean;
+  ensureLoaded?: (recheckSources?: boolean) => Promise<void>;
   getAirport?: (icao: string) => AnyRecord | null;
   getDatabaseStats?: () => AnyRecord;
   getRunway: (icao: string, runway: string) => RunwayGeometry | null;
@@ -113,6 +117,30 @@ function createOurAirportsProvider(): AirportGeometryProvider {
 
 const ourAirportsProvider = createOurAirportsProvider();
 const registeredProviders = new Map<AirportGeometrySource, AirportGeometryProvider>();
+let xplaneScenery: ReturnType<typeof createXplaneAptDatGeometryProvider> | null = null;
+
+// The live bridge and a replay worker each own one index in their process.
+// Only an X-Plane source needs to discover an installation or open scenery.
+export function prepareXplaneAirportGeometry(offline = false): AirportGeometryProvider {
+  const registered = registeredProviders.get('xplane-airports');
+  if (registered) return registered;
+  if (!xplaneScenery) {
+    const { xplane } = require('../core/config');
+    const { getAppDataRoot } = require('../utils/storage-paths');
+    const { createXplaneAptDatGeometryProvider: createProvider } =
+      require('./xplane-apt-dat-geometry-provider') as typeof import('./xplane-apt-dat-geometry-provider');
+    xplaneScenery = createProvider({
+      root: xplane.root,
+      installListPath: xplane.installListPath,
+      cacheDir: xplane.airportsCacheDir || join(getAppDataRoot(), 'Cache'),
+    });
+  }
+  if (!xplaneScenery.isAvailable()) {
+    if (offline) xplaneScenery.ensureLoadedSync();
+    else void xplaneScenery.ensureLoaded();
+  }
+  return xplaneScenery;
+}
 
 function normalizeSimulator(value: unknown): 'msfs' | 'xplane' | 'generic' {
   const token = typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -157,16 +185,17 @@ function getAirportGeometryProviderPlan(context: GeometryContext = {}): Provider
   const providers: ProviderPlanEntry[] = [];
   const simulator = normalizeSimulator(context.simulator ?? context.dataSource);
 
-  // Offline timeline/logbook replay should remain deterministic and local.
-  if (!context.offline && simulator === 'msfs') {
+  if (simulator === 'xplane') {
+    return [{ id: 'xplane-airports', provider: prepareXplaneAirportGeometry(context.offline) }];
+  }
+
+  if (!context.offline && !context.localOnly && simulator === 'msfs') {
     providers.push({
       id: 'msfs-facilities',
       provider: registeredProviders.get('msfs-facilities') || null,
     });
   }
 
-  // Use OurAirports for X-Plane until a dedicated airport source is available,
-  // while retaining OurAirports as the fallback below.
   providers.push({ id: 'ourairports', provider: ourAirportsProvider });
 
   return providers;
@@ -194,8 +223,8 @@ function prefetchEarlierProviders(
   }
 }
 
-function getActiveAirportGeometryProvider(context: GeometryContext = {}): AirportGeometryProvider {
-  return getAirportGeometryProviderChain(context)[0] || ourAirportsProvider;
+function getActiveAirportGeometryProvider(context: GeometryContext = {}): AirportGeometryProvider | null {
+  return getAirportGeometryProviderChain(context)[0] ?? null;
 }
 
 function providerUnavailableReason(entry: ProviderPlanEntry): string | null {
@@ -322,6 +351,8 @@ function registerAirportGeometryProvider(provider: AirportGeometryProvider): voi
 
 function resetAirportGeometryProviders(): void {
   registeredProviders.clear();
+  xplaneScenery?.dispose();
+  xplaneScenery = null;
 }
 
 function getAirport(icao: string, context: GeometryContext = {}): AnyRecord | null {
@@ -346,8 +377,10 @@ function getAirport(icao: string, context: GeometryContext = {}): AnyRecord | nu
 function getDatabaseStats(context: GeometryContext = {}): AnyRecord {
   let firstStats: AnyRecord | null = null;
 
-  for (const provider of getAirportGeometryProviderChain(context)) {
-    if (typeof provider.getDatabaseStats !== 'function') continue;
+  for (const { id, provider } of getAirportGeometryProviderPlan(context)) {
+    if (!provider?.getDatabaseStats) continue;
+    // A cold scenery index can explain why a runway lookup is unavailable.
+    if (id !== 'xplane-airports' && !isProviderUsable(provider)) continue;
     const stats = provider.getDatabaseStats();
     if (!stats || typeof stats !== 'object') continue;
     if (!firstStats) firstStats = stats;
@@ -444,6 +477,7 @@ function findNearbyAirport(
 }
 
 module.exports = {
+  prepareXplaneAirportGeometry,
   findNearbyAirport,
   findRunwayByPosition,
   getActiveAirportGeometryProvider,

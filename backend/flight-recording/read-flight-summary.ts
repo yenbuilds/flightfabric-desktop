@@ -1,9 +1,11 @@
 'use strict';
 
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import { streamUtf8Records } from '../utils/bounded-utf8-record-reader';
 const fs = require('fs') as typeof import('fs');
-const { parseCsvLine, splitCsvLines } = require('../utils/csv.js') as {
+const { parseCsvLine, iterateCsvLines } = require('../utils/csv.js') as {
   parseCsvLine: (line: string, options?: { trimValues?: boolean }) => string[];
-  splitCsvLines: (content: string, options?: { trimAndDropEmpty?: boolean }) => string[];
+  iterateCsvLines: (content: Buffer, options?: { trimAndDropEmpty?: boolean }) => Generator<string>;
 };
 const { VIOLATION_RULE } = require('../../shared/violation-rules.js') as {
   VIOLATION_RULE: { CONVECTIVE_EXPOSURE: string };
@@ -46,7 +48,7 @@ type ViolationStart = {
   severity: string | null;
 };
 
-type SummaryRow = {
+export type SummaryRow = {
   record_type?: unknown;
   ts?: unknown;
   alt_msl_ft?: unknown;
@@ -69,16 +71,11 @@ type SummaryRow = {
   lat_deg?: unknown;
   lon_deg?: unknown;
   g_force?: unknown;
-  g_force_lateral?: unknown;
-  g_force_longitudinal?: unknown;
   fuel_total_gal?: unknown;
   fuel_total_weight_lbs?: unknown;
   fuel_weight_per_gal?: unknown;
   ap_master?: unknown;
   ap_reliable?: unknown;
-  in_cloud?: unknown;
-  precip_rate_mm?: unknown;
-  precip_state?: unknown;
   wind_speed_kts?: unknown;
   gear_down_locked?: unknown;
   flaps_notch?: unknown;
@@ -136,24 +133,32 @@ function finalizeOpenViolations(
   }
 }
 
-function readFlightSummary(filePath: string): FlightSummary | null {
-  let content: string;
+export function readFlightSummary(filePath: string): FlightSummary | null {
+  let content: Buffer;
   try {
     const stat = fs.statSync(filePath);
     if (!stat.isFile() || stat.size > MAX_SUMMARY_CSV_BYTES) return null;
-    content = fs.readFileSync(filePath, 'utf8');
+    content = fs.readFileSync(filePath);
   } catch {
     return null;
   }
 
-  const lines = splitCsvLines(content, { trimAndDropEmpty: true });
-  if (lines.length < 2) return null;
+  const lines = iterateCsvLines(content, { trimAndDropEmpty: true });
+  const header = lines.next();
+  if (header.done) return null;
+  const csv = createSummaryCsvReader(header.value);
+  if (!csv) return null;
+  for (const line of lines) csv.consume(line);
+  return csv.finish();
+}
 
-  const headers = lines[0].split(',').map((header) => header.trim());
+function createSummaryCsvReader(header: string, recordingSessionId?: string | null) {
+  const headers = header.split(',').map((name) => name.trim());
   const col = (name: string): number => headers.indexOf(name);
 
   const rtIdx = col('record_type');
   if (rtIdx === -1) return null;
+  const sessionIdx = col('recording_session_id');
 
   const tsIdx = col('ts');
   const altIdx = col('alt_msl_ft');
@@ -171,16 +176,11 @@ function readFlightSummary(filePath: string): FlightSummary | null {
   const latIdx = col('lat_deg');
   const lonIdx = col('lon_deg');
   const gForceIdx = col('g_force');
-  const gForceLateralIdx = col('g_force_lateral');
-  const gForceLongitudinalIdx = col('g_force_longitudinal');
   const fuelTotalIdx = col('fuel_total_gal');
   const fuelTotalWeightIdx = col('fuel_total_weight_lbs');
   const fuelWeightPerGalIdx = col('fuel_weight_per_gal');
   const apMasterIdx = col('ap_master');
   const apReliableIdx = col('ap_reliable');
-  const inCloudIdx = col('in_cloud');
-  const precipRateIdx = col('precip_rate_mm');
-  const precipStateIdx = col('precip_state');
   const windSpeedIdx = col('wind_speed_kts');
   const gearDownLockedIdx = col('gear_down_locked');
   const flapsNotchIdx = col('flaps_notch');
@@ -201,22 +201,29 @@ function readFlightSummary(filePath: string): FlightSummary | null {
   const violationsFinished: ViolationSummary[] = [];
   const sampleRows: SummaryRow[] = [];
 
-  for (let index = 1; index < lines.length; index += 1) {
-    const line = lines[index];
+  let hasRows = false;
+  function consume(line: string): void {
+    if (!hasRows && recordingSessionId != null) {
+      const manifest = parseCsvLine(line, { trimValues: true });
+      if (manifest[rtIdx] !== 'RECORDING_MANIFEST' || manifest[sessionIdx] !== recordingSessionId) {
+        throw new Error('Landing summary recording identity changed.');
+      }
+    }
+    hasRows = true;
     if (
       !line.includes('SAMPLE') &&
       !line.includes('FLIGHT_VIOLATION') &&
       !line.includes('GO_AROUND') &&
       !line.includes('OVERSPEED')
     ) {
-      continue;
+      return;
     }
 
     const values = parseCsvLine(line, { trimValues: true });
-    if (values.length <= rtIdx) continue;
+    if (values.length <= rtIdx) return;
 
     const recordType = values[rtIdx];
-    if (!recordType) continue;
+    if (!recordType) return;
 
     if (recordType === 'SAMPLE') {
       const sampleTs = tsIdx >= 0 ? toFiniteNumber(values[tsIdx]) : null;
@@ -248,28 +255,23 @@ function readFlightSummary(filePath: string): FlightSummary | null {
         lat_deg: latIdx >= 0 ? toFiniteNumber(values[latIdx]) : null,
         lon_deg: lonIdx >= 0 ? toFiniteNumber(values[lonIdx]) : null,
         g_force: gForceIdx >= 0 ? toFiniteNumber(values[gForceIdx]) : null,
-        g_force_lateral: gForceLateralIdx >= 0 ? toFiniteNumber(values[gForceLateralIdx]) : null,
-        g_force_longitudinal: gForceLongitudinalIdx >= 0 ? toFiniteNumber(values[gForceLongitudinalIdx]) : null,
         fuel_total_gal: fuelTotalIdx >= 0 ? toFiniteNumber(values[fuelTotalIdx]) : null,
         fuel_total_weight_lbs: fuelTotalWeightIdx >= 0 ? toFiniteNumber(values[fuelTotalWeightIdx]) : null,
         fuel_weight_per_gal: fuelWeightPerGalIdx >= 0 ? toFiniteNumber(values[fuelWeightPerGalIdx]) : null,
         ap_master: apMasterIdx >= 0 ? values[apMasterIdx] : null,
         ap_reliable: apReliableIdx >= 0 ? values[apReliableIdx] : null,
-        in_cloud: inCloudIdx >= 0 ? values[inCloudIdx] : null,
-        precip_rate_mm: precipRateIdx >= 0 ? toFiniteNumber(values[precipRateIdx]) : null,
-        precip_state: precipStateIdx >= 0 ? toFiniteNumber(values[precipStateIdx]) : null,
         wind_speed_kts: windSpeedIdx >= 0 ? toFiniteNumber(values[windSpeedIdx]) : null,
         gear_down_locked: gearDownLockedIdx >= 0 ? values[gearDownLockedIdx] : null,
         flaps_notch: flapsNotchIdx >= 0 ? values[flapsNotchIdx] : null,
         flaps_pct: flapsPctIdx >= 0 ? toFiniteNumber(values[flapsPctIdx]) : null,
       });
-      continue;
+      return;
     }
 
     if (recordType === 'FLIGHT_VIOLATION_START') {
       const ruleId = ruleIdx >= 0 ? toNonEmptyString(values[ruleIdx]) : null;
       if (shouldSuppressSummaryViolation(ruleId)) {
-        continue;
+        return;
       }
       if (ruleId) {
         violationStarts.set(ruleId, {
@@ -277,14 +279,14 @@ function readFlightSummary(filePath: string): FlightSummary | null {
           severity: severityIdx >= 0 ? toNonEmptyString(values[severityIdx]) : null,
         });
       }
-      continue;
+      return;
     }
 
     if (recordType === 'FLIGHT_VIOLATION_END') {
       const ruleId = ruleIdx >= 0 ? toNonEmptyString(values[ruleIdx]) : null;
       if (shouldSuppressSummaryViolation(ruleId)) {
         if (ruleId) violationStarts.delete(ruleId);
-        continue;
+        return;
       }
       if (ruleId) {
         const start = violationStarts.get(ruleId);
@@ -300,12 +302,12 @@ function readFlightSummary(filePath: string): FlightSummary | null {
         }
         violationStarts.delete(ruleId);
       }
-      continue;
+      return;
     }
 
     if (recordType === 'GO_AROUND') {
       goAroundCount += 1;
-      continue;
+      return;
     }
 
     if (recordType === 'OVERSPEED') {
@@ -313,26 +315,28 @@ function readFlightSummary(filePath: string): FlightSummary | null {
     }
   }
 
-  finalizeOpenViolations(violationStarts, violationsFinished);
-
-  const holding = detectHoldingPatternSummary(sampleRows);
-
-  return buildSummary(
-    firstSampleTs,
-    maxAltFt,
-    maxIasKts,
-    goAroundCount,
-    overspeedCount,
-    violationsFinished,
-    holding,
-    computePostFlightInsights(sampleRows, {
+  function finish(): FlightSummary | null {
+    if (!hasRows) return null;
+    finalizeOpenViolations(violationStarts, violationsFinished);
+    const holding = detectHoldingPatternSummary(sampleRows);
+    return buildSummary(
+      firstSampleTs,
+      maxAltFt,
+      maxIasKts,
       goAroundCount,
-      lastHoldingEndTs: toFiniteNumber(holding?.end_ts),
-    }),
-  );
+      overspeedCount,
+      violationsFinished,
+      holding,
+      computePostFlightInsights(sampleRows, {
+        goAroundCount,
+        lastHoldingEndTs: toFiniteNumber(holding?.end_ts),
+      }),
+    );
+  }
+  return { consume, finish };
 }
 
-function computeFlightSummaryFromRows(rows: SummaryRow[]): FlightSummary | null {
+export function computeFlightSummaryFromRows(rows: SummaryRow[]): FlightSummary | null {
   if (!rows.length) return null;
 
   let firstSampleTs: number | null = null;
@@ -427,8 +431,135 @@ function computeFlightSummaryFromRows(rows: SummaryRow[]): FlightSummary | null 
   );
 }
 
-const flightSummaryApi = { readFlightSummary, computeFlightSummaryFromRows };
+type RecordingSnapshot = {
+  filePath: string;
+  recordingSessionId: string | null;
+  fileSizeBytes: number;
+  creationIdentity?: { dev: number; ino: number } | null;
+};
+type SummaryWorkerResult = { summary: FlightSummary | null } | { error: string };
 
-module.exports = flightSummaryApi;
+async function readFlushedSnapshot(snapshot: RecordingSnapshot): Promise<FlightSummary | null> {
+  if (!Number.isSafeInteger(snapshot.fileSizeBytes) || snapshot.fileSizeBytes <= 0) return null;
+  const expectedStat = await fs.promises.lstat(snapshot.filePath, { bigint: true });
+  if (!expectedStat.isFile()) return null;
+  const identity = snapshot.creationIdentity;
+  if (identity && (identity.dev !== Number(expectedStat.dev) || identity.ino !== Number(expectedStat.ino))) {
+    throw new Error('Landing summary recording file was replaced.');
+  }
+  let csv: ReturnType<typeof createSummaryCsvReader> | undefined;
+  await streamUtf8Records({
+    expectedStat,
+    filePath: snapshot.filePath,
+    label: 'Landing summary CSV',
+    maxBytes: MAX_SUMMARY_CSV_BYTES,
+    maxRecordChars: 2 * 1024 * 1024,
+    mode: 'csv',
+    appendOnlyPrefixBytes: snapshot.fileSizeBytes,
+    onRecord(record) {
+      if (!record.trim()) return;
+      if (csv === undefined) csv = createSummaryCsvReader(record, snapshot.recordingSessionId);
+      else csv?.consume(record);
+    },
+  });
+  return csv?.finish() ?? null;
+}
 
-export {};
+if (!isMainThread && require.main === module && workerData?.kind === 'landing-summary') {
+  void readFlushedSnapshot(workerData.snapshot).then(
+    (summary) => parentPort!.postMessage({ summary }),
+    (error) => parentPort!.postMessage({ error: error instanceof Error ? error.message : 'Landing summary read failed.' }),
+  );
+}
+
+export function createLandingSummaryReader(source: {
+  flushActiveBundle: () => Promise<boolean>;
+  getStats: () => RecordingSnapshot | null;
+  isFinalizing?: (recordingSessionId: string | null) => boolean;
+}) {
+  let pending: {
+    cancel: () => void;
+    finalized: (sessionId: string, stats: RecordingSnapshot | null) => void;
+  } | null = null;
+  function cancel(): void {
+    pending?.cancel();
+  }
+  function recordingFinalized(sessionId: string, stats: RecordingSnapshot | null): void {
+    pending?.finalized(sessionId, stats);
+  }
+
+  // One landing owns the flush, worker and final publication. Cancellation
+  // settles immediately even when the recorder is still finishing its flush.
+  function publish(
+    recording: Pick<RecordingSnapshot, 'filePath' | 'recordingSessionId' | 'creationIdentity'> | null,
+    onSummary: (summary: FlightSummary) => void,
+  ): Promise<void> {
+    cancel();
+    if (!recording) return Promise.resolve();
+    const { filePath, recordingSessionId, creationIdentity } = recording;
+    return new Promise<void>((resolve, reject) => {
+      let worker: Worker | null = null;
+      const owner = {
+        cancel: () => finish(),
+        finalized(sessionId: string, stats: RecordingSnapshot | null) {
+          if (sessionId === recordingSessionId) readSnapshot(stats);
+        },
+      };
+      const timeout = setTimeout(() => finish(new Error('Landing summary timed out.')), 3 * 60_000);
+      pending = owner;
+
+      function finish(error?: unknown, summary?: FlightSummary | null): void {
+        if (pending !== owner) return;
+        pending = null;
+        clearTimeout(timeout);
+        if (worker) void worker.terminate().catch(() => {});
+        try {
+          if (error) throw error;
+          if (summary) onSummary(summary);
+          resolve();
+        } catch (failure) {
+          reject(failure);
+        }
+      }
+
+      function readSnapshot(stats: RecordingSnapshot | null): void {
+        if (!stats || stats.filePath !== filePath || stats.recordingSessionId !== recordingSessionId) {
+          finish();
+          return;
+        }
+        if (worker) return;
+        try {
+          worker = new Worker(__filename, {
+            workerData: {
+              kind: 'landing-summary',
+              snapshot: { filePath, recordingSessionId, creationIdentity, fileSizeBytes: stats.fileSizeBytes },
+            },
+            resourceLimits: { maxOldGenerationSizeMb: 384, maxYoungGenerationSizeMb: 32 },
+          });
+        } catch (error) {
+          finish(error);
+          return;
+        }
+        worker.once('message', (reply: SummaryWorkerResult) => {
+          if ('error' in reply) finish(new Error(reply.error));
+          else finish(undefined, reply.summary);
+        });
+        worker.once('error', (error) => finish(error));
+        worker.once('exit', () => finish(new Error('Landing summary worker exited before returning a result.')));
+      }
+      async function flush(): Promise<void> {
+        const flushed = await source.flushActiveBundle();
+        if (pending !== owner || worker) return;
+        const stats = flushed ? source.getStats() : null;
+        // A normal Stop can claim the writer during the flush. Its completion
+        // certificate then owns the snapshot and calls recordingFinalized.
+        if (!stats && source.isFinalizing?.(recordingSessionId)) return;
+        readSnapshot(stats);
+      }
+      void flush().catch((error) => {
+        if (pending === owner && !worker && !source.isFinalizing?.(recordingSessionId)) finish(error);
+      });
+    });
+  }
+  return { cancel, publish, recordingFinalized };
+}

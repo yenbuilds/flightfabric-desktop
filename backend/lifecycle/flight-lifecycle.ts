@@ -66,7 +66,8 @@ export type UpdateManualAutoStartSuppressionParams = {
   simconnectConnected?: boolean;
   simRunning?: boolean | null;
   inFlightContext?: boolean;
-  paused?: boolean;
+  paused?: boolean | null;
+  inReplay?: boolean | null;
   aircraftTitle?: string | null;
   phase?: string | null;
   wow?: boolean;
@@ -309,6 +310,7 @@ export function updateManualAutoStartSuppression({
   simRunning = null,
   inFlightContext = false,
   paused = false,
+  inReplay = false,
   aircraftTitle = null,
   phase = null,
   wow = true,
@@ -352,10 +354,11 @@ export function updateManualAutoStartSuppression({
     };
   }
 
-  const connectedPause = simconnectConnected === true && simRunning !== false && paused === true;
-  const contextResetCandidate = simconnectConnected !== true
-    || simRunning === false
-    || (!connectedPause && inFlightContext !== true);
+  // Native playback and an initial unknown mode belong to the same session.
+  // Only live observations can establish a menu or parked-aircraft reset.
+  const connected = simconnectConnected === true && simRunning !== false;
+  const liveMode = paused === false && inReplay === false;
+  const contextResetCandidate = !connected || (liveMode && inFlightContext !== true);
   if (contextResetCandidate) {
     current.contextResetSinceMs = current.contextResetSinceMs ?? nowEpochMs;
     const contextResetElapsedMs = Math.max(0, nowEpochMs - current.contextResetSinceMs);
@@ -375,9 +378,11 @@ export function updateManualAutoStartSuppression({
 
   const iasStopped = isFiniteNumber(iasKnots) && Math.abs(iasKnots) <= stoppedIasKts;
   const gsStopped = isFiniteNumber(gsKnots) && Math.abs(gsKnots) <= stoppedGsKts;
-  const engineOff = anyEngineRunning === false
-    || (isFiniteNumber(maxEnginePct) && maxEnginePct <= engineOffMaxPct);
-  const parkedResetCandidate = phase === 'PARKED' && wow === true && iasStopped && gsStopped && engineOff;
+  const engineOff = anyEngineRunning == null
+    ? isFiniteNumber(maxEnginePct) && maxEnginePct <= engineOffMaxPct
+    : anyEngineRunning === false;
+  const parkedResetCandidate = connected && liveMode && phase === 'PARKED'
+    && wow === true && iasStopped && gsStopped && engineOff;
 
   if (parkedResetCandidate) {
     current.parkedResetSinceMs = current.parkedResetSinceMs ?? nowEpochMs;

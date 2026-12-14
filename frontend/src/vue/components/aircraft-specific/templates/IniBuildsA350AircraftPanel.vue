@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, useSlots, watch } from 'vue';
 import { mcpDraftKey, submitMcpDraft } from '../mcp-input.js';
-import { useAircraftPageSections } from '../aircraft-page-sections.js';
+import AircraftSectionRibbon from '../AircraftSectionRibbon.vue';
 
 const slots = useSlots();
 const props = defineProps({
@@ -30,13 +30,13 @@ watch(
   () => { numericDrafts.value = {}; },
 );
 
-const sectionLinks = useAircraftPageSections([
-  { id: 'a350-fcu', label: 'FCU' },
-  { id: 'a350-exterior', label: 'Exterior' },
-  { id: 'a350-cabin', label: 'Cabin' },
-  { id: 'a350-air', label: 'Air & APU' },
-  { id: 'a350-surfaces', label: 'Controls' },
-  { id: 'a350-systems', label: 'Systems' },
+const pageSections = Object.freeze([
+  Object.freeze({ id: 'fcu', label: 'FCU', title: 'Flight Control Unit' }),
+  Object.freeze({ id: 'exterior', label: 'Exterior', title: 'Exterior Lights' }),
+  Object.freeze({ id: 'cabin', label: 'Cabin', title: 'Cabin Signs' }),
+  Object.freeze({ id: 'air', label: 'Air & APU', title: 'APU, Air & Anti-Ice' }),
+  Object.freeze({ id: 'surfaces', label: 'Controls', title: 'Flight Controls, Gear & Brakes' }),
+  Object.freeze({ id: 'systems', label: 'Systems', title: 'Systems Snapshot' }),
 ]);
 
 const fcuControls = Object.freeze([
@@ -282,9 +282,9 @@ function actionDisabledReason(control, action) {
   if (!actionDisabled(control, action)) return '';
   if (groupPending(control.groupId)) return 'Command pending.';
   if (props.sourceStatus !== 'connected') return 'Waiting for live aircraft data.';
-  if (!hasValue(control.fieldId)) return 'Live switch readback unavailable.';
+  if (!hasValue(control.fieldId)) return 'Waiting for aircraft data.';
   if (!actionSupported(action) && props.controlSetupRequired) return 'Requires MobiFlight Event Module setup.';
-  if (!actionSupported(action)) return 'Compatible write transport unavailable.';
+  if (!actionSupported(action)) return 'Not supported for this aircraft.';
   return 'Control temporarily unavailable.';
 }
 
@@ -305,11 +305,11 @@ function actionButtonClass(selected) {
 function controlStatus(control) {
   if (groupPending(control.groupId)) return 'Command pending…';
   if (props.sourceStatus !== 'connected') return 'Waiting for live aircraft data.';
-  if (!hasValue(control.fieldId)) return 'Live readback unavailable; control disabled.';
+  if (!hasValue(control.fieldId)) return 'Waiting for aircraft data.';
   if (!control.actions.some((action) => actionSupported(action))) {
     return props.controlSetupRequired
       ? 'Requires MobiFlight Event Module setup.'
-      : 'Compatible write transport unavailable.';
+      : 'Not supported for this aircraft.';
   }
   return '';
 }
@@ -398,13 +398,6 @@ function indicatorClass(indicator) {
   if (indicator.tone === 'warning') return 'border-amber-500/50 bg-amber-500/15 text-amber-300';
   return 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300';
 }
-
-function scrollToSection(sectionId) {
-  const target = document.getElementById(sectionId);
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
-  target?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
-  target?.focus?.({ preventScroll: true });
-}
 </script>
 
 <template>
@@ -416,28 +409,16 @@ function scrollToSection(sectionId) {
     <div class="flex flex-wrap items-baseline justify-between gap-2">
       <div>
         <h3 class="text-base font-semibold text-gray-100">iniBuilds Airbus {{ variant }}</h3>
-        <p class="text-xs text-gray-500">Live cockpit controls and aircraft status.</p>
       </div>
       <span class="text-[10px] uppercase tracking-widest text-gray-500">{{ sourceStatus }}</span>
     </div>
 
-    <nav
-      class="sticky top-0 z-10 -mx-3 flex gap-1 overflow-x-auto border-y border-surface-200 bg-surface-100/95 px-3 py-2 backdrop-blur sm:static sm:mx-0 sm:rounded-lg sm:border"
-      aria-label="iniBuilds Airbus A350 page sections"
-      data-aircraft-section-ribbon
-      data-mobile-aircraft-navigation="section-ribbon"
-    >
-      <button
-        v-for="section in sectionLinks"
-        :key="section.id"
-        :aria-label="section.title || section.label"
-        type="button"
-        class="min-h-9 shrink-0 rounded-md border border-surface-300 bg-surface-50 px-3 text-[10px] font-semibold uppercase tracking-wider text-gray-300 hover:border-cyan-500/50 hover:text-cyan-200"
-        @click="scrollToSection(section.targetId || section.id)"
-      >
-        {{ section.label }}
-      </button>
-    </nav>
+    <AircraftSectionRibbon
+      :sections="pageSections"
+      section-id-prefix="a350-"
+      aircraft-label="iniBuilds Airbus A350"
+      :memory-key="profileKey || 'bundled/msfs/inibuilds-a350-900'"
+    />
 
     <slot name="presets" />
 
@@ -509,7 +490,7 @@ function scrollToSection(sectionId) {
         </div>
       </div>
       <p class="mt-2 text-[10px] leading-relaxed text-gray-500">
-        FCU targets use iniBuilds' published direct set/read variables. AP1/AP2, A/THR, LOC, APPR and selector push/pull remain omitted because their published command variables auto-reset without stable mode confirmation.
+        AP1/AP2, A/THR, LOC, APPR and knob push/pull aren’t available.
       </p>
     </section>
 
@@ -671,7 +652,7 @@ function scrollToSection(sectionId) {
         </div>
       </div>
       <p class="mt-2 text-[10px] leading-relaxed text-gray-500">
-        Engine mode, gravity gear, cabin pressure, ditching, evacuation and electrical states remain monitoring-only.
+        Engine mode, gravity gear, cabin pressure, ditching, evacuation and electrical states are view only.
       </p>
     </section>
 

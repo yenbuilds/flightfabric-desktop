@@ -186,97 +186,97 @@ const STABILITY_METRIC_LABELS = {
   localizer_ok: 'Localizer',
   glidepath_below_ok: 'Path Rate (steep)',
   glidepath_above_ok: 'Path Rate (shallow)',
-  thrust_ok: 'Throttle Movement',
-  thrust_not_idle_ok: 'Idle-thrust proxy',
-  thrust_stable_ok: 'Throttle Movement',
+  thrust_ok: 'Thrust Changes',
+  thrust_not_idle_ok: 'Idle thrust (retired)',
+  thrust_stable_ok: 'Thrust Changes',
   pitch_ok: 'Pitch',
   bank_ok: 'Bank',
   lateral_offset_ok: 'Lateral Offset',
 };
 
 const STABILITY_METRIC_TOOLTIPS = {
-  config_ok: 'AND of Gear and Flaps checks (100% only if both pass). Configuration failures also cap the approach score.',
-  gear_ok: 'Gear reported down at the 1,000 ft RA gate and not changed afterwards',
-  flaps_ok: 'Flaps extended beyond 10% (or notch > 0) at the gate and not changed afterwards',
-  spoilers_ok: 'Retired neutral compatibility field; spoiler telemetry is not scored',
-  speed_ok: 'IAS within \u00b15 kt of the IAS recorded at the 1,000 ft RA gate, scored down to 50 ft AAL',
-  speed_trend_ok: 'IAS rate-of-change \u22642.5 kt/sec over a rolling one-second window, scored down to 50 ft AAL',
-  vs_ok: 'Vertical speed between \u22121,000 fpm and +200 fpm below the gate',
-  glidepath_ok: 'One-second average V/S within \u2264200 fpm of the rate a 3\u00b0 path requires, scored down to 50 ft AAL',
-  glidepath_below_ok: 'One-second average V/S is no more than 200 fpm steeper than the target path rate; this is not a position-based glideslope measurement',
-  glidepath_above_ok: 'One-second average V/S is no more than 200 fpm shallower than the target path rate; this is not a position-based glideslope measurement',
-  thrust_ok: 'Throttle/engine-percent movement score',
-  thrust_not_idle_ok: 'Legacy neutral idle-thrust proxy retained for CSV compatibility',
-  thrust_stable_ok: 'Throttle/engine-percent rate-of-change \u226410 percentage points/sec between consecutive samples from the gate to 50 ft AAL',
+  config_ok: 'Gear and flaps both pass. A config problem also caps the approach score.',
+  gear_ok: 'Gear down at the 1,000 ft gate and unchanged after that',
+  flaps_ok: 'Flaps more than 10% out (or any notch) at the gate and unchanged after that',
+  spoilers_ok: 'Retired. Spoilers aren\'t scored',
+  speed_ok: 'IAS within \u00b15 kt of your speed at the 1,000 ft gate, down to 50 ft AAL',
+  speed_trend_ok: 'IAS changing by 2.5 kt/s or less, down to 50 ft AAL',
+  vs_ok: 'Vertical speed between \u22121,000 and +200 fpm below the gate',
+  glidepath_ok: 'Average V/S within 200 fpm of what a 3\u00b0 path needs, down to 50 ft AAL',
+  glidepath_below_ok: 'Average V/S no more than 200 fpm steeper than the target path. Not your actual glideslope position',
+  glidepath_above_ok: 'Average V/S no more than 200 fpm shallower than the target path. Not your actual glideslope position',
+  thrust_ok: 'How much the throttles or engine power move',
+  thrust_not_idle_ok: 'Retired idle thrust check, kept for CSV exports',
+  thrust_stable_ok: 'Throttles or engine power moving 10 percentage points per second or less, from the gate to 50 ft AAL',
   pitch_ok: 'Pitch between \u22125\u00b0 and +15\u00b0 below the gate',
-  bank_ok: 'Bank magnitude \u226425\u00b0 below the gate',
-  lateral_offset_ok: 'Touchdown lateral offset from runway centerline, scored only when trusted runway geometry is available',
+  bank_ok: 'Bank within 25\u00b0 either way below the gate',
+  lateral_offset_ok: 'How far off the centerline you touched down. Only scored when the runway position is reliable',
 };
 
 const STABILITY_METRIC_DESCRIPTIONS = {
   config_ok: {
-    desc: 'Aggregate configuration check. This is a binary 100 / 0 score that is 100 only when Gear and Flaps both pass. Gear/flap failures at the stability gate cap the approach score to 60, and gear/flap changes after the gate cap it to 70.',
-    criteria: 'gear_ok AND flaps_ok both = 100. Configuration failures cap the final approach score even if the other approach metrics are clean.',
+    desc: 'Gear and flaps checked together. It scores 100 only when both pass, otherwise 0. Gear or flaps not set at the gate caps your approach score at 60, and changing them after the gate caps it at 70.',
+    criteria: 'Gear and flaps both at 100. A config problem caps the final score even if everything else was clean.',
   },
   gear_ok: {
-    desc: 'Gear must be "down" at the 1,000 ft RA stability gate and the raw gear value must not change between the gate and touchdown. "Down" is taken from whichever of these the active telemetry exposes: a `gearDown` boolean, `gear.locked`, `gear_locked`, or SimConnect\'s `GEAR TOTAL PCT EXTENDED` = 100 % (`gearDownLocked === 1`). Gear-locked sensing therefore depends on what the aircraft publishes - some 3rd-party aircraft only expose extension percent. The check fails if the gear is not down at the gate, or if the raw extension value changes after the gate (e.g. late retract/extend, or oscillating reads).',
-    criteria: 'Gear-down at the 1,000 ft RA gate AND raw gear value identical at every sample from the gate to touchdown.',
+    desc: 'Gear needs to be down at the 1,000 ft gate and stay that way until touchdown. How "down" is detected depends on what the aircraft reports, and some aircraft only report how far the gear is extended. It fails if the gear isn\'t down at the gate, or if the reading changes after the gate, for example a late retraction or a flickering reading.',
+    criteria: 'Gear down at the 1,000 ft gate, with the same reading at every sample until touchdown.',
   },
   flaps_ok: {
-    desc: 'Flaps must be in a landing configuration at the 1,000 ft RA gate and the raw flap value must not change afterwards. When a profile does not provide an exact briefed landing detent, this fallback stays deliberately permissive: extension > 10 %, OR notch > 0, OR no flaps data at all (assumed OK). NOTE: configuring further flap on short final - even a normal Flap 30 -> Flap Full - changes the raw value and will fail this metric.',
-    criteria: 'Flaps extended (>10 % or notch >0, or no-data) at the 1,000 ft RA gate AND raw flap value identical at every sample from the gate to touchdown.',
+    desc: 'Flaps need to be set for landing at the 1,000 ft gate and stay that way until touchdown. If the aircraft profile doesn\'t say which setting is for landing, anything more than 10% out, any notch, or no flap data at all counts as OK. Adding more flap on short final, even a normal Flap 30 to Flap Full, still counts as a change and fails this check.',
+    criteria: 'Flaps out (more than 10%, any notch, or no data) at the 1,000 ft gate, with the same reading at every sample until touchdown.',
   },
   spoilers_ok: {
-    desc: 'Retired compatibility field. Spoiler telemetry remains available in Systems and recordings but does not contribute to cross-aircraft stability scoring.',
-    criteria: 'Neutral at 100 %. Hidden from the debrief metric list.',
+    desc: 'Retired. Spoiler data still shows in Systems and recordings, but it isn\'t part of the stability score.',
+    criteria: 'Always 100%. Hidden from the debrief.',
   },
   speed_ok: {
-    desc: 'IAS must stay within the recorded policy band around the IAS observed AT the stability gate. We use gate IAS because the app does not know your briefed Vref/Vapp. Normal flare speed bleed below 50 ft is excluded. Missing IAS samples are excluded from the metric.',
-    criteria: 'IAS within \u00b15 kt of the gate-sample IAS at every sample from the gate down to 50 ft AAL.',
+    desc: 'Your IAS needs to stay close to your speed at the stability gate. The app uses your gate speed because it doesn\'t know your planned VREF or VAPP. Speed lost in the flare below 50 ft doesn\'t count, and missing IAS samples are skipped.',
+    criteria: 'IAS within \u00b15 kt of your gate speed at every sample from the gate down to 50 ft AAL.',
   },
   speed_trend_ok: {
-    desc: 'Even if instantaneous IAS is in band, a sustained acceleration or deceleration trend means the approach is not yet settled. This metric measures IAS change over a rolling one-second window so 10 Hz telemetry jitter is not mistaken for aircraft acceleration. Normal flare deceleration below 50 ft AAL is excluded.',
-    criteria: '|\u0394 IAS / \u0394 t| \u2264 2.5 kt/sec over each eligible one-second window from the gate down to 50 ft AAL.',
+    desc: 'Even if your speed is in range, steadily speeding up or slowing down means the approach hasn\'t settled yet. Speed change is measured over each second so small data jitter doesn\'t look like a real change. Slowing down in the flare below 50 ft AAL doesn\'t count.',
+    criteria: 'IAS changing by 2.5 kt/s or less over each second, from the gate down to 50 ft AAL.',
   },
   vs_ok: {
-    desc: 'Vertical speed must stay inside the recorded policy range below the gate. Missing V/S samples are excluded from the metric.',
+    desc: 'Vertical speed needs to stay in range below the gate. Missing V/S samples are skipped.',
     criteria: 'V/S between \u22121,000 and +200 fpm at every sample below the gate.',
   },
   glidepath_ok: {
-    desc: 'Compares a trailing one-second average V/S against the V/S the recorded target path requires at the current ground speed. It is scored from the gate down to 50 ft AAL so the normal flare is excluded. It requires valid ground speed \u2265 30 kt; otherwise the metric is unavailable and excluded. This is not a true ILS or PAPI position measurement.',
-    criteria: '|one-second average V/S \u2212 (\u2212GS \u00d7 5.31)| \u2264 200 fpm from the gate down to 50 ft AAL when GS \u2265 30 kt.',
+    desc: 'Compares your average vertical speed each second with what the target path needs at your current groundspeed. It runs from the gate down to 50 ft AAL, so the flare isn\'t counted, and it\'s skipped below 30 kt groundspeed. It\'s an estimate, not your actual position on the ILS or PAPI.',
+    criteria: 'Average V/S within 200 fpm of the target rate (about 5.31 \u00d7 groundspeed for a 3\u00b0 path), from the gate down to 50 ft AAL, at 30 kt groundspeed or more.',
   },
   glidepath_below_ok: {
-    desc: 'Directional path-rate metric: a sample fails when V/S is more than 200 fpm steeper than the 3\u00b0 target at the current ground speed. It detects excess descent rate only; without a geometric path or ILS/PAPI deviation it cannot establish that the aircraft was below a glideslope or infer terrain/obstacle clearance.',
-    criteria: 'One-second average V/S \u2265 (\u2212GS \u00d7 5.31) \u2212 200 fpm from the gate down to 50 ft AAL when GS \u2265 30 kt.',
+    desc: 'Flags moments when you were coming down more than 200 fpm steeper than a 3\u00b0 path at your current groundspeed. It only looks at descent rate, so it can\'t tell whether you were actually below the glideslope or close to terrain.',
+    criteria: 'Average V/S no more than 200 fpm steeper than the target rate, from the gate down to 50 ft AAL, at 30 kt groundspeed or more.',
   },
   glidepath_above_ok: {
-    desc: 'Directional path-rate metric: a sample fails when V/S is more than 200 fpm shallower than the 3\u00b0 target at the current ground speed. It detects shallow descent rate only; without a geometric path or ILS/PAPI deviation it cannot establish that the aircraft was above a glideslope or predict a long landing.',
-    criteria: 'One-second average V/S \u2264 (\u2212GS \u00d7 5.31) + 200 fpm from the gate down to 50 ft AAL when GS \u2265 30 kt.',
+    desc: 'Flags moments when you were coming down more than 200 fpm shallower than a 3\u00b0 path at your current groundspeed. It only looks at descent rate, so it can\'t tell whether you were actually above the glideslope or heading for a long landing.',
+    criteria: 'Average V/S no more than 200 fpm shallower than the target rate, from the gate down to 50 ft AAL, at 30 kt groundspeed or more.',
   },
   thrust_ok: {
-    desc: 'Movement score based on the best available throttle/engine-percent signal from the gate down to 50 ft AAL. Live scoring prefers explicit throttle lever percent when available, then falls back to engine/N1-like percent. The old "Thrust Not Idle" check is no longer scored because real idle on many turbojets can sit around 20 % rather than 0 %.',
-    criteria: 'Same as Throttle Movement until a reliable cross-aircraft throttle-lever idle-detent source exists.',
+    desc: 'How much the throttles or engine power move from the gate down to 50 ft AAL. Throttle lever position is used when the aircraft reports it, otherwise engine power such as N1. The old idle thrust check is gone because real idle on many jets sits around 20%, not 0%.',
+    criteria: 'Throttles or engine power moving 10 percentage points per second or less between samples, from the gate down to 50 ft AAL.',
   },
   thrust_not_idle_ok: {
-    desc: 'Legacy compatibility field. This used to score whether reported engine/thrust percent was above an idle threshold, but that signal is not a reliable cross-aircraft throttle-lever idle-detent source.',
-    criteria: 'Neutral at 100 %. Retained in CSV/debug contracts only.',
+    desc: 'Retired. This used to check whether engine power was above idle, but that isn\'t reliable across aircraft.',
+    criteria: 'Always 100%. Kept only for CSV and debug data.',
   },
   thrust_stable_ok: {
-    desc: 'The commanded throttle/engine-percent signal should not be hunting up and down on final. This is not a jet engine spool-rate test: live scoring uses throttle lever percent when the aircraft exposes it, and historical replay may use N1-like engine percent from recorded CSV fields. We score consecutive sample pairs by absolute rate-of-change - not standard deviation. A sustained step or oscillation faster than 10 percentage points/sec fails the pair. Normal thrust reduction below 50 ft AAL is excluded.',
-    criteria: '|\u0394 throttle-or-engine % / \u0394 t| \u2264 10 percentage points/sec for each pair from the gate down to 50 ft AAL that reports the signal.',
+    desc: 'Throttles or engine power shouldn\'t be hunting up and down on final. Throttle lever position is used when the aircraft reports it, otherwise engine power such as N1. A step or wobble faster than 10 percentage points per second fails. Power coming off below 50 ft AAL doesn\'t count.',
+    criteria: 'Throttles or engine power moving 10 percentage points per second or less between samples, from the gate down to 50 ft AAL.',
   },
   pitch_ok: {
-    desc: 'Pitch should sit in a normal transport-category approach band. Until a profile provides narrower aircraft-specific limits, pitch < \u22125\u00b0 (steep dive) or > +15\u00b0 (very high AoA / risk of tail-strike or stall) is counted as failed for that sample.',
-    criteria: '\u22125\u00b0 \u2264 pitch \u2264 +15\u00b0 at every sample below the gate that reports pitch.',
+    desc: 'Pitch should stay in a normal range for an airliner approach. Unless the aircraft profile sets its own limits, anything below \u22125\u00b0 (diving) or above +15\u00b0 (very nose high, with a risk of a tail strike or stall) fails that sample.',
+    criteria: 'Pitch between \u22125\u00b0 and +15\u00b0 at every sample below the gate.',
   },
   bank_ok: {
-    desc: 'Wings should be roughly level on short final. The threshold is \u00b125\u00b0 (NOT \u00b110\u00b0) - it is generous on purpose so it only catches genuinely abnormal line-up corrections rather than normal crab-kick or VFR pattern turns close to the gate.',
-    criteria: '|bank| \u2264 25\u00b0 at every sample below the gate that reports bank.',
+    desc: 'Wings should be roughly level on short final. The limit is 25\u00b0 either way. That\'s generous on purpose, so it only catches unusual lineup corrections, not a normal decrab or pattern turns near the gate.',
+    criteria: 'Bank within 25\u00b0 either way at every sample below the gate.',
   },
   lateral_offset_ok: {
-    desc: 'Touchdown lateral offset is scored at the touchdown point using the runway-centerline metric shown on the landing card. It appears only when the backend has a finite offset from trusted runway geometry; if no finite offset is available, this metric is omitted from the approach score.',
-    criteria: 'Bands use absolute offset versus runway width: <=10 ft = 100, <=33% of half-width = 95, <=66% = 85, <=runway edge = 70, outside the edge = Excursion with a decreasing score. Scores below the stability pass threshold (80% by default) fail this metric.',
+    desc: 'How far off the centerline you touched down, the same figure shown on the landing card. It only appears when the runway position is reliable; otherwise it\'s left out of the approach score.',
+    criteria: 'Based on your offset compared with runway width: within 10 ft = 100, within a third of the way to the edge = 95, within two thirds = 85, still on the runway = 70, off the edge = excursion with a lower score. Anything below the pass mark (80% by default) fails.',
   },
 };
 
@@ -304,6 +304,7 @@ export function createLandingController({
   let pendingUltimateStability = null;
   let lastLandingData = null;
   let liveLandingAwaitingStability = false;
+  let showingLiveLanding = false;
   let flightUpsetCount = 0;
 
   function getLandingStore() {
@@ -331,6 +332,7 @@ export function createLandingController({
     renderApproachProfile,
   });
   function showLanding(msg, options) {
+    showingLiveLanding = options?.source !== 'history';
     landingCardRenderer.renderLandingCard(msg, options);
   }
 
@@ -673,6 +675,7 @@ export function createLandingController({
       // score already consumed by the previous landing before rollout ends.
       pendingUltimateStability = null;
       liveLandingAwaitingStability = false;
+      showingLiveLanding = false;
       return;
     }
     if (msg.final !== true) return;
@@ -686,7 +689,7 @@ export function createLandingController({
   }
 
   function handleFlightSummaryMessage(msg) {
-    renderInflightSummary(msg);
+    if (showingLiveLanding) renderInflightSummary(msg);
   }
 
   function handleUltimateStabilityScoreMessage(msg) {
@@ -706,6 +709,7 @@ export function createLandingController({
     pendingUltimateStability = null;
     lastLandingData = null;
     liveLandingAwaitingStability = false;
+    showingLiveLanding = false;
     landingCardRenderer.clearLandingCard();
     resetDataLandingPreview();
     getLandingStore()?.setFlightUpsetCount?.(flightUpsetCount);

@@ -26,8 +26,12 @@ function projectPreExecutionCatalogue(definition, expectedData = module.exports.
     delete object[key];
   };
   assertAndRemove(projected, 'catalogue', expectedData.catalogue[definition.id], 'reviewed catalogue metadata');
+  // Command bindings moved here from aircraft-command-catalogue.ts on
+  // 12 December 2026; the command matrix and parity tests cover them.
+  delete projected.commands;
   assertAndRemove(projected, 'behavior', expectedData.behavior[definition.id], 'reviewed execution behavior');
   assertAndRemove(projected.presentation, 'cockpitLightingGroups', expectedData.lighting[definition.id], 'reviewed lighting groups');
+  assertAndRemove(projected.presentation, 'cockpitLightingSwitches', expectedData.lightingSwitches[definition.id], 'reviewed lighting switches');
   for (const additions of [expectedData.requestedControls[definition.id],
     definition.id === 'pmdg-777' ? expectedData.headingSelect777 : null]) {
     if (!additions) continue;
@@ -36,6 +40,19 @@ function projectPreExecutionCatalogue(definition, expectedData = module.exports.
         assertAndRemove(projected[section], key, value, `${definition.id}/${key}: reviewed control addition`);
       }
     }
+  }
+  // 2026-12-13: cabin pressurization readings were removed from eleven
+  // integrations. Assert they are gone, then put them back where the frozen
+  // catalogue had them, so the original fingerprints stay unchanged.
+  const cabinRemoval = expectedData.cabinPressurizationRemoval;
+  if (cabinRemoval.integrations.includes(definition.id)) {
+    const fields = {};
+    for (const [key, value] of Object.entries(projected.fields)) {
+      assert.equal(Object.hasOwn(cabinRemoval.fields, key), false, `${definition.id}/${key}: reviewed cabin pressurization removal`);
+      fields[key] = value;
+      if (key === cabinRemoval.after) Object.assign(fields, structuredClone(cabinRemoval.fields));
+    }
+    projected.fields = fields;
   }
   for (const action of Object.values(projected.actions)) {
     for (const route of action.routes) {
@@ -120,10 +137,55 @@ const executionBaseline = {
   // Independently reviewed SDK push/release and explicit live-acceptance limit;
   // the original migration fingerprints remain unchanged.
   headingSelect777: require('../fixtures/pmdg-777-heading-select-20261116.json'),
+  // The three readings removed with cabin pressurization on 13 December 2026.
+  cabinPressurizationRemoval: require('../fixtures/cabin-pressurization-removal-20261213.json'),
   catalogue: require('../fixtures/aircraft-catalogue-exports-baseline.json').catalogues,
   behavior: require('../fixtures/aircraft-execution-behavior-baseline.json'),
   lighting: require('../fixtures/cockpit-lighting-groups-baseline.json'),
+  // 2026-12-11: dome switches follow the flood and all-cockpit presets.
+  lightingSwitches: require('../fixtures/cockpit-lighting-switches-baseline.json'),
   staged: require('../fixtures/staged-control-recipes-baseline.json').recipes,
   displayEntry: require('../fixtures/guarded-display-entry-recipes-baseline.json').recipes,
 };
-module.exports = { projectPreExecutionCatalogue, projectPreSurfaceCorrectionProfile, executionBaseline };
+
+// Compare both the loader and the packaged catalogue with the same reviewed profiles.
+const reviewedProfileFingerprints = {
+  ...require('../fixtures/aircraft-yaml-catalogue-baseline.json').profiles,
+  // Experimental Synaptic A220-300 profile from the developer's public input reference.
+  'bundled/msfs/synaptic-a220': {
+    rawSha256: '789bafafc932d68732e91ec707133422e2155053475c93a8ef5a32d40ec541f6',
+    resolvedSha256: '0131101234eb5c9e8e510b5a4346eab99a5241aaa094696f42c5a4d8f09481cd',
+  },
+  // The generic X-Plane fallback no longer assumes two engines. Reviewed 11 December 2026:
+  // stock gear, one-notch flap and exterior light commands, with their Commands.txt source.
+  // 12 December 2026: meta.status is experimental, like the other X-Plane profiles, until
+  // those untested commands are exercised in the simulator; nothing else changed.
+  'bundled/xplane/generic': {
+    rawSha256: 'ba35150397878c05ea77731cc103c99b33f0f180ea76e2ae4971d943079e9f00',
+    resolvedSha256: '9980131791da24d9ef522597205e381342706998b3f08ba7a0c9e9ee04e43688',
+  },
+  // Gear and flap-lever routes; cockpit controls moved to the readback-confirmed laminar-737-800 integration.
+  'bundled/xplane/laminar-737-800': {
+    rawSha256: '68d9be5bf7ff57f6964e41e7840052457f8b891c6eab870a0f17d03b4e7e3170',
+    resolvedSha256: '21b92ec6cd6106507d43a0be4752df5509699c83913cffbc6309ed27edf3c707',
+  },
+  // Published flap positions and gear and flap-lever routes; cockpit controls moved
+  // to the readback-confirmed laminar-a330-300 integration. Reviewed 11 December 2026: the
+  // resolved export inherits the generic stock light routes, a null lastVerified and the
+  // generic key order. Its own routes are unchanged and its catalogue keeps its light actions.
+  'bundled/xplane/laminar-a330-300': {
+    rawSha256: '487cfe32e4973fa1b85e4344d01cccc3eb2c6aa1d83a3b36cafdf99f8b01be81',
+    resolvedSha256: '4a2dd62cd5c68c32cfcfa0642041aef20b976cffe27871e1cff30b1f6d836a34',
+  },
+  // The neo type gate, with cockpit controls moved to the readback-confirmed toliss-a320-family integration.
+  'bundled/xplane/toliss-a320-family': {
+    rawSha256: '7efa48d56e68649985866a973bad5f3f3833846e3d683ec232ac7e9effe6212e',
+    resolvedSha256: 'f006dec6ad57f4df5581c8249a0ea0ced7dbe31d85aa6c2d1bfa771a6220cd03',
+  },
+  // Gear and flap-lever routes; cockpit controls moved to the readback-confirmed zibo-737-800 integration.
+  'bundled/xplane/zibo-737-800': {
+    rawSha256: 'fa430484cbdb02f768499369204d66284648f2536f8d20401c8f02e86ae3aab6',
+    resolvedSha256: 'c7b48b51640e1f275618fdd7ef6cdaa7350ab109f56d184ab96dd19716fc8254',
+  },
+};
+module.exports = { projectPreExecutionCatalogue, projectPreSurfaceCorrectionProfile, executionBaseline, reviewedProfileFingerprints };

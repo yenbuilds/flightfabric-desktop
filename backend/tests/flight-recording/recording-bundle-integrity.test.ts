@@ -261,8 +261,6 @@ test('inline and worker CSV startup durably commit the same immutable identity m
         timestamp_monotonic: rows[0].timestamp_monotonic,
         ts: rows[0].ts,
         timestamp_utc: rows[0].timestamp_utc,
-        recorded_at_ms: rows[0].recorded_at_ms,
-        recorded_at_utc: rows[0].recorded_at_utc,
       }, {
         record_type: 'RECORDING_MANIFEST',
         sample_index: '0',
@@ -274,8 +272,6 @@ test('inline and worker CSV startup durably commit the same immutable identity m
         timestamp_monotonic: '0',
         ts: String(startMs),
         timestamp_utc: startIso,
-        recorded_at_ms: String(startMs),
-        recorded_at_utc: startIso,
       });
       const manifestFields = new Set([
         'record_type',
@@ -289,8 +285,6 @@ test('inline and worker CSV startup durably commit the same immutable identity m
         'timestamp_monotonic',
         'ts',
         'timestamp_utc',
-        'recorded_at_ms',
-        'recorded_at_utc',
       ]);
       for (const [field, value] of Object.entries(rows[0])) {
         if (!manifestFields.has(field)) {
@@ -567,7 +561,7 @@ test('CSV and both JSONLs freeze one session, clock, and basename against hostil
     const [csvManifest, csvRow] = readCsvRows(csvStats.filePath);
     assert.equal(csvManifest.record_type, 'RECORDING_MANIFEST');
     assert.equal(csvRow.flight_id || csvManifest.flight_id, flightId);
-    assert.equal(csvRow.session_id, 'backend-session', 'backend session identity must retain its historical meaning');
+    assert.equal('session_id' in csvRow, false, 'the retired backend-run session column must not return');
     assert.equal(csvRow.recording_session_id || csvManifest.recording_session_id, recordingSessionId);
     assert.equal(csvRow.flight_start_iso || csvManifest.flight_start_iso, startIso);
     assert.equal(Number(csvRow.flight_elapsed_ms), 0);

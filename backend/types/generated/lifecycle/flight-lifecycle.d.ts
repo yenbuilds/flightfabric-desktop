@@ -52,7 +52,8 @@ export type UpdateManualAutoStartSuppressionParams = {
     simconnectConnected?: boolean;
     simRunning?: boolean | null;
     inFlightContext?: boolean;
-    paused?: boolean;
+    paused?: boolean | null;
+    inReplay?: boolean | null;
     aircraftTitle?: string | null;
     phase?: string | null;
     wow?: boolean;
@@ -146,7 +147,7 @@ export type BuildFlightStartReasonParams = {
     telemetryActivityOk?: boolean;
 };
 export declare function updateActiveFlightEndGuard({ state, flightActive, nowEpochMs, simconnectConnected, simRunning, disconnectGraceMs, simStoppedGraceMs, }: UpdateActiveFlightEndGuardParams): UpdateActiveFlightEndGuardResult;
-export declare function updateManualAutoStartSuppression({ suppression, nowEpochMs, simconnectConnected, simRunning, inFlightContext, paused, aircraftTitle, phase, wow, iasKnots, gsKnots, anyEngineRunning, maxEnginePct, parkedResetDwellMs, contextResetDwellMs, stoppedGsKts, stoppedIasKts, engineOffMaxPct, }: UpdateManualAutoStartSuppressionParams): UpdateManualAutoStartSuppressionResult;
+export declare function updateManualAutoStartSuppression({ suppression, nowEpochMs, simconnectConnected, simRunning, inFlightContext, paused, inReplay, aircraftTitle, phase, wow, iasKnots, gsKnots, anyEngineRunning, maxEnginePct, parkedResetDwellMs, contextResetDwellMs, stoppedGsKts, stoppedIasKts, engineOffMaxPct, }: UpdateManualAutoStartSuppressionParams): UpdateManualAutoStartSuppressionResult;
 export declare function checkFlightStartEligibility({ flightActive, lastFlightEndMs, nowEpochMs, simconnectConnected, inFlightContext, altMslFt, iasKnots, gsKnots, raFeet, wow, slewActive, motionDetected, activeFieldCount, cooldownMs, maxAltMslFt, minIasKts, minGsKts, minRaFt, requireCount, requireMovement, requireTelemetryActivity, minActiveFields, blockOnSlew, }: CheckFlightStartEligibilityParams): EligibilityResult;
 export declare function logStateTransition(state: string, blockers?: string[], verbose?: boolean): void;
 export declare function resetStateLogger(): void;

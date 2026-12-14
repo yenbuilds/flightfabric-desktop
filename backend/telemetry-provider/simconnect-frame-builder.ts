@@ -5,13 +5,9 @@ type AnyRecord = Record<string, any>;
 const {
   sanitizePrecipRateMm,
   sanitizePrecipState,
-  sanitizeSeaLevelPressureMb,
-  sanitizeVisibilityM,
 } = require('../utils/weather-telemetry') as {
   sanitizePrecipRateMm: (value: unknown) => number | null;
   sanitizePrecipState: (value: unknown) => number | null;
-  sanitizeSeaLevelPressureMb: (value: unknown) => number | null;
-  sanitizeVisibilityM: (value: unknown) => number | null;
 };
 
 const RAD_TO_DEG = 180 / Math.PI;
@@ -102,25 +98,10 @@ function secToHmsString(seconds: unknown): string | null {
 function buildSimConnectFdmData(d: AnyRecord, boolOrNull: (value: unknown) => boolean | null) {
   return {
     // Aerodynamics
-    tasKts: d.tas ?? null,
-    aoaDeg: d.aoa ?? null,
-    sideslipDeg: d.sideslip ?? null,
     mach: d.mach ?? null,
-
-    // Control surfaces (position is -1 to +1, convert to percent)
-    aileronPct: d.aileronPos != null ? d.aileronPos * 100 : null,
-    elevatorPct: d.elevatorPos != null ? d.elevatorPos * 100 : null,
-    rudderPct: d.rudderPos != null ? d.rudderPos * 100 : null,
-
-    // Trim
-    elevTrimPct: d.elevTrimRad != null ? (d.elevTrimRad * 180 / Math.PI) : null,
-    aileronTrimPct: d.aileronTrimPct != null ? d.aileronTrimPct * 100 : null,
-    rudderTrimPct: d.rudderTrimPct != null ? d.rudderTrimPct * 100 : null,
 
     // Environment
     oatC: d.oat ?? null,
-    tatC: d.tat ?? null,
-    pressureMb: d.pressureMb ?? null,
     pressureAltFt: d.pressureAlt ?? null,
 
     // Altitude/reference diagnostics. `altIndicatedFt` is the pilot-adjustable
@@ -132,29 +113,14 @@ function buildSimConnectFdmData(d: AnyRecord, boolOrNull: (value: unknown) => bo
     aircraftAboveObstaclesFt: d.aircraftAboveObstacles ?? null,
     planeAglFt: d.planeAgl ?? null,
     planeAglMinusCgFt: d.planeAglMinusCg ?? null,
-    kohlsmanSettingMb: d.kohlsmanSettingMb ?? null,
-    kohlsmanTunedMb: d.kohlsmanTunedMb ?? null,
-    kohlsmanStd: boolOrNull(d.kohlsmanStd),
-
-    // Pressurization
-    cabinAltFt: d.cabinAltFt ?? null,
-    cabinAltRateFpm: d.cabinAltRateFps != null ? d.cabinAltRateFps * 60 : null,
-    cabinDeltaPPsi: d.cabinDeltaPPsf != null ? d.cabinDeltaPPsf / 144 : null,
-    cabinAltTargetFt: d.cabinAltTargetFt ?? null,
-    cabinDumpSwitch: boolOrNull(d.cabinDumpSwitch),
 
     // Weather
-    seaLevelPressureMb: sanitizeSeaLevelPressureMb(d.seaLevelPressureMb),
-    visibilityM: sanitizeVisibilityM(d.visibilityM),
     precipRateMm: sanitizePrecipRateMm(d.precipRateMm),
     precipState: sanitizePrecipState(d.precipState),
-    inCloud: boolOrNull(d.inCloud),
     surfaceCondition: d.surfaceCondition ?? null,
-    densityAltFt: d.densityAlt ?? null,
 
     // Weight & Balance
     grossWeightLbs: d.totalWeight ?? null,
-    cgPct: d.cgPct != null ? d.cgPct * 100 : null,
     fuelTotalGal: preferNonNegativeFiniteNumber(d.fuelTotalGalEx1, d.fuelTotalGal),
     fuelTotalPct: percentOver100ToPercent(d.fuelTotalPct),
     fuelTotalWeightLbs: preferNonNegativeFiniteNumber(d.fuelTotalWeightLbsEx1, d.fuelTotalWeightLbs),
@@ -165,44 +131,6 @@ function buildSimConnectFdmData(d: AnyRecord, boolOrNull: (value: unknown) => bo
     eng2N1: d.eng2N1 ?? null,
     eng3N1: d.eng3N1 ?? null,
     eng4N1: d.eng4N1 ?? null,
-
-    // Turbine N2
-    eng1N2: d.eng1N2 ?? null,
-    eng2N2: d.eng2N2 ?? null,
-    eng3N2: d.eng3N2 ?? null,
-    eng4N2: d.eng4N2 ?? null,
-
-    // EGT (Rankine to Celsius)
-    eng1EgtC: d.eng1Egt != null ? (d.eng1Egt - 491.67) * 5 / 9 : null,
-    eng2EgtC: d.eng2Egt != null ? (d.eng2Egt - 491.67) * 5 / 9 : null,
-    eng3EgtC: d.eng3Egt != null ? (d.eng3Egt - 491.67) * 5 / 9 : null,
-    eng4EgtC: d.eng4Egt != null ? (d.eng4Egt - 491.67) * 5 / 9 : null,
-
-    // Fuel flow
-    eng1FfPph: d.eng1Ff ?? null,
-    eng2FfPph: d.eng2Ff ?? null,
-    eng3FfPph: d.eng3Ff ?? null,
-    eng4FfPph: d.eng4Ff ?? null,
-
-    // Thrust reversers
-    eng1RevPct: d.eng1Rev ?? null,
-    eng2RevPct: d.eng2Rev ?? null,
-    eng3RevPct: d.eng3Rev ?? null,
-    eng4RevPct: d.eng4Rev ?? null,
-
-    // Piston engine data
-    eng1MP: d.eng1MP ?? null,
-    eng2MP: d.eng2MP ?? null,
-    eng1RPM: d.eng1RPM ?? null,
-    eng2RPM: d.eng2RPM ?? null,
-
-    // Turboprop specific
-    eng1IttC: d.eng1Itt != null ? (d.eng1Itt - 491.67) * 5 / 9 : null,
-    eng2IttC: d.eng2Itt != null ? (d.eng2Itt - 491.67) * 5 / 9 : null,
-    prop1Rpm: d.prop1Rpm ?? null,
-    prop2Rpm: d.prop2Rpm ?? null,
-    prop1BetaDeg: d.prop1Beta != null ? d.prop1Beta * 180 / Math.PI : null,
-    prop2BetaDeg: d.prop2Beta != null ? d.prop2Beta * 180 / Math.PI : null,
 
     // ILS deviations. MSFS NAV CDI/GSI needles are bounded raw deflections;
     // values outside that range are invalid/stale and must not enter CSV as dots.
@@ -218,9 +146,6 @@ function buildSimConnectFdmData(d: AnyRecord, boolOrNull: (value: unknown) => bo
     gsDeviationDots: navNeedleToDotsOrNull(d.gsNeedle, NAV_GSI_FULL_SCALE),
     locDeviationDots: navNeedleToDotsOrNull(d.locNeedle, NAV_CDI_FULL_SCALE),
 
-    // Navigation
-    trackTrueDeg: d.trackTrue ?? null,
-
     // Engine combustion state
     eng1Running: d.eng1Combustion ?? null,
     eng2Running: d.eng2Combustion ?? null,
@@ -230,13 +155,10 @@ function buildSimConnectFdmData(d: AnyRecord, boolOrNull: (value: unknown) => bo
       ? Boolean(d.eng1Combustion || d.eng2Combustion || d.eng3Combustion || d.eng4Combustion)
       : null,
 
-    // G-forces
+    // Vertical g
     gForce: d.gforce ?? null,
-    gForceLateral: d.accelLateral != null ? d.accelLateral / 32.174 : null,
-    gForceLongitudinal: d.accelLongitudinal != null ? d.accelLongitudinal / 32.174 : null,
 
-    // Angular rates
-    pitchRateRadS: d.rotVelBodyX ?? null,
+    // Angular rates (roll and yaw; pitch rate is not read from the simulator)
     rollRateRadS: d.rotVelBodyY ?? null,
     yawRateRadS: d.rotVelBodyZ ?? null,
 
@@ -285,37 +207,15 @@ function buildSimConnectTouchdownData(d: AnyRecord) {
   };
 }
 
-function buildSimConnectSimTime(d: AnyRecord, secToHms: (seconds: unknown) => string | null) {
-  const zuluDate = formatDate(d.zuluYear, d.zuluMonthOfYear, d.zuluDayOfMonth);
-  const localDate = formatDate(d.localYear, d.localMonthOfYear, d.localDayOfMonth);
+function buildSimConnectSimTime(d: AnyRecord) {
   const zuluIso = formatDateTime(d.zuluYear, d.zuluMonthOfYear, d.zuluDayOfMonth, d.zuluTimeSec, 'Z');
   const localIso = formatDateTime(d.localYear, d.localMonthOfYear, d.localDayOfMonth, d.localTimeSec, '');
 
   return {
-    zuluSec: d.zuluTimeSec ?? null,
-    localSec: d.localTimeSec ?? null,
-    zuluHms: secToHms(d.zuluTimeSec),
-    localHms: secToHms(d.localTimeSec),
-    zuluDate,
-    localDate,
     zuluIso,
     localIso,
-    zuluYear: integerOrNull(d.zuluYear),
-    zuluMonth: integerOrNull(d.zuluMonthOfYear),
-    zuluDay: integerOrNull(d.zuluDayOfMonth),
-    zuluDayOfYear: integerOrNull(d.zuluDayOfYear),
-    zuluDayOfWeek: integerOrNull(d.zuluDayOfWeek),
-    localYear: integerOrNull(d.localYear),
-    localMonth: integerOrNull(d.localMonthOfYear),
-    localDay: integerOrNull(d.localDayOfMonth),
-    localDayOfYear: integerOrNull(d.localDayOfYear),
-    localDayOfWeek: integerOrNull(d.localDayOfWeek),
-    timezoneOffsetSec: d.timeZoneOffsetSec ?? null,
     absoluteSec: d.absoluteTimeSec ?? null,
     timeOfDay: d.timeOfDay ?? null,
-    zuluSunriseSec: d.zuluSunriseTimeSec ?? null,
-    zuluSunsetSec: d.zuluSunsetTimeSec ?? null,
-    source: (d.zuluTimeSec != null || d.localTimeSec != null) ? 'simconnect' : null,
     valid: zuluIso != null,
   };
 }

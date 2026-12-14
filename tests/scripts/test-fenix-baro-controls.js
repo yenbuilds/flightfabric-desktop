@@ -1,10 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
-const { captureStagedControlState, executeStagedControl } = require(runtime('aircraft/staged-control-execution.js'));
+const { captureStagedControlState, executeStagedControl } = require(runtime('aircraft/recipes/staged-control-execution.js'));
 const { defaultAircraftIntegrationRegistry } = require(runtime('aircraft/integration-engine/index.js'));
-const loader = require(runtime('aircraft/aircraft-profile-loader.js'));
-const { buildAircraftControlCapabilities, resolveAircraftCommand } = require(runtime('aircraft/aircraft-control-service.js'));
+const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
+const { buildAircraftControlCapabilities, resolveAircraftCommand } = require(runtime('aircraft/control/aircraft-control-service.js'));
 const capabilities = { actionTypes: ['aircraft-integration'], integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator'] };
 const sides = ['captain', 'firstOfficer'];
 
@@ -238,7 +238,7 @@ test('capture requires independently recent mode, units and power; STD permits a
 test('all three Fenix profiles expose nine targeted UI/voice commands; unreviewed families and local profiles do not', async () => {
   const { interpretAircraftVoiceCommand: interpret } = await import('../../frontend/src/voice/command-interpreter.js');
   for (const id of ['fenix-a319', 'fenix-a320', 'fenix-a321', 'pmdg-737', 'pmdg-777', 'inibuilds-a350-900', 'inibuilds-a350-1000']) {
-    loader.setActiveProfile(id); const profile = loader.getActiveProfile();
+    loader.setActiveProfile(`bundled/msfs/${id}`); const profile = loader.getActiveProfile();
     const catalogue = buildAircraftControlCapabilities(profile, { capabilities }).aircraftCommands, supported = id.startsWith('fenix');
     assert.equal(catalogue.commands.filter(c => c.id.startsWith('baro.')).length, supported ? 9 : 0, id);
     for (const target of ['captain', 'first officer', 'both']) for (const suffix of ['QNH 1016', 'QNH 29.92 inHg', 'standard pressure']) {
@@ -283,7 +283,7 @@ test('real provider loads each Fenix profile, routes QNH/STD through native coun
   const { SimConnectTelemetryProvider } = require(runtime('telemetry-provider/simconnect-telemetry-provider.js'));
   const { LvarSidecarBridge } = require(runtime('telemetry-provider/lvar-sidecar-bridge.js'));
   for (const id of ['fenix-a319', 'fenix-a320', 'fenix-a321']) for (const operation of ['qnhHpa', 'qnhInHg', 'std']) {
-    loader.setActiveProfile(id); const config = loader.getAircraftSpecificConfig(), calls = [];
+    loader.setActiveProfile(`bundled/msfs/${id}`); const config = loader.getAircraftSpecificConfig(), calls = [];
     const provider = new SimConnectTelemetryProvider(); provider._connected = true; provider._simRunning = true;
     provider._getActiveAircraftIntegrationConfig = () => config;
     provider._getMobiFlightHealth = () => ({ connected: true });

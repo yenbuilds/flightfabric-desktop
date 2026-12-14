@@ -21,7 +21,7 @@ type GuardOptions = {
 };
 
 type WriteTextOptions = GuardOptions & {
-  data: string;
+  data: string | Iterable<string>;
   encoding?: BufferEncoding;
 };
 
@@ -178,7 +178,12 @@ function safeReplaceTextFileSync(options: WriteTextOptions): string {
   let descriptor: number | null = null;
   try {
     descriptor = fs.openSync(tmpPath, 'wx');
-    fs.writeFileSync(descriptor, options.data, options.encoding || 'utf8');
+    const encoding = options.encoding || 'utf8';
+    if (typeof options.data === 'string') {
+      fs.writeFileSync(descriptor, options.data, encoding);
+    } else {
+      for (const chunk of options.data) fs.writeFileSync(descriptor, chunk, encoding);
+    }
     fs.fsyncSync(descriptor);
     fs.closeSync(descriptor);
     descriptor = null;

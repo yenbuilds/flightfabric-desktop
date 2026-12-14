@@ -29,6 +29,7 @@ import { useToolbarPanelStore } from '../stores/toolbar-panel.js';
 import { useVoiceControlStore } from '../stores/voice-control.js';
 import { useTabsStore } from '../stores/tabs.js';
 
+const lowerFormSections = ['devices', 'advanced'];
 const settingsEditor = useSettingsEditorStore();
 const settingsForm = useSettingsFormStore();
 const settingsUi = useSettingsUiStore();
@@ -43,7 +44,6 @@ const sections = computed(() => [
   ...(voice.bridgeAvailable ? [{ id: 'settings-voice-control', label: 'Voice' }] : []),
   ...(canManageSettings.value ? [
     { id: 'settings-phone-tablet-access', label: 'Devices' },
-    { id: 'settings-cabin-audio', label: 'Cabin audio' },
     { id: 'settings-advanced', label: 'Advanced' },
     { id: 'vue-settings-about-root', label: 'About' },
   ] : []),
@@ -116,7 +116,7 @@ onUnmounted(() => {
 
     <!-- These controls belong to the same form through their form attribute.
          Voice owns separate forms and remains available during backend recovery. -->
-    <fieldset v-for="section in ['devices', 'audio', 'advanced']" :key="section"
+    <fieldset v-for="section in lowerFormSections" :key="section"
       v-show="canManageSettings" :inert="!canManageSettings" :disabled="!canManageSettings"
       class="settings-preference-group">
       <SettingsFormPanels :section="section" />

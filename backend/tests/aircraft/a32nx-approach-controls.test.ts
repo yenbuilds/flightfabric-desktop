@@ -2,8 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 const { LvarSidecarBridge } = require('../../telemetry-provider/lvar-sidecar-bridge');
-const { resolveAircraftCommand, buildAircraftControlCapabilities } = require('../../aircraft/aircraft-control-service');
-const loader = require('../../aircraft/aircraft-profile-loader');
+const { resolveAircraftCommand, buildAircraftControlCapabilities } = require('../../aircraft/control/aircraft-control-service');
+const loader = require('../../aircraft/profiles/aircraft-profile-loader');
 
 const PROFILE = { id: 'fbw-a32nx', simulator: 'msfs', _profileKey: 'bundled/msfs/fbw-a32nx',
   integration: { aircraftSpecific: { adapter: 'fbw-a32nx' }, controls: { genericFallback: false } } };
@@ -24,7 +24,7 @@ const cases = [
 ] as const;
 
 function harness(fieldId = 'controls.flapsHandle', initial = 0) {
-  loader.setActiveProfile('fbw-a32nx');
+  loader.setActiveProfile('bundled/msfs/fbw-a32nx');
   const config = loader.getLvarConfig().aircraftSpecific;
   const field = config.confirmationFields.find((f) => f.id === fieldId);
   const key = field.source.key;

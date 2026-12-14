@@ -36,6 +36,11 @@ async function browser() {
       return { active: document.getElementById(field.getAttribute('aria-activedescendant'))?.getAttribute('aria-selected'),
         tabStops: options.filter(option => option.tabIndex >= 0).length };`);
     assert.deepEqual(semantics, { active: 'true', tabStops: 0 }, 'combobox owns one active result without duplicate Tab stops');
+    const routes = ['livemap', 'flight', 'autopilot', 'dispatch', 'timeline', 'settings', 'system'];
+    const options = await evaluate("return [...document.querySelectorAll('#app-navigator-results [role=option]')].map(option => option.id);");
+    for (const id of routes) assert.ok(options.includes('navigator-result-' + id), `${id} is available in search`);
+    assert.equal(await evaluate("return Boolean(document.querySelector('#app-navigator-results kbd'));"), false, 'search results omit number shortcuts');
+    assert.equal(await evaluate("return navigatorTest.key(document.activeElement, '3');"), false, 'numbers can be typed into search');
     assert.equal(await evaluate("return Boolean(document.querySelector('#navigator-result-cues'));"), false, 'removed Flight Cues is absent from navigation');
     await evaluate("navigatorTest.query('flight cues'); await navigatorTest.settle();");
     assert.equal(await evaluate("return document.querySelectorAll('[role=option]').length;"), 0, 'search cannot expose removed Flight Cues');
@@ -49,7 +54,7 @@ async function browser() {
     assert.equal(await evaluate('return navigatorTest.shell.navigatorOpen;'), true, 'Enter on empty results never navigates');
 
     await evaluate("navigatorTest.query(''); await navigatorTest.settle(); navigatorTest.key(document.activeElement, 'ArrowUp'); await navigatorTest.settle();");
-    assert.equal(await evaluate("return document.querySelector('#app-navigator-query').getAttribute('aria-activedescendant');"), 'navigator-result-lvars', 'up wraps from first to last');
+    assert.equal(await evaluate("return document.querySelector('#app-navigator-query').getAttribute('aria-activedescendant');"), 'navigator-result-phone-setup', 'up wraps from first to last');
     await evaluate("navigatorTest.key(document.activeElement, 'ArrowDown'); await navigatorTest.settle();");
     assert.equal(await evaluate("return document.querySelector('#app-navigator-query').getAttribute('aria-activedescendant');"), 'navigator-result-livemap', 'down wraps to first');
     await evaluate("navigatorTest.query('aircraft controls'); await navigatorTest.settle(); navigatorTest.guard(true); navigatorTest.key(document.activeElement, 'Enter'); await navigatorTest.settle();");
@@ -90,8 +95,16 @@ async function browser() {
     await evaluate("navigatorTest.guard(false); navigatorTest.key(document.activeElement, 'Enter'); await navigatorTest.settle();");
     assert(await evaluate("return navigatorTest.tabs.activeTabId === 'autopilot' && navigatorTest.voice.panelOpen && !navigatorTest.shell.navigatorOpen;"), 'voice search opens operational controls on Aircraft');
     assert.equal(await evaluate("return document.querySelector('.app-workbench').inert;"), false, 'search releases its background before opening voice');
-    await evaluate('navigatorTest.voice.panelOpen = false;');
+    await evaluate("navigatorTest.voice.panelOpen = false; navigatorTest.tabs.requestTabChange('landing'); await navigatorTest.settle();");
 
+    for (const key of '0123456789') {
+      const route = await evaluate(`const handled = navigatorTest.key(document.querySelector('#vue-main-root'), ${JSON.stringify(key)});
+        return [handled, navigatorTest.tabs.activeTabId];`);
+      assert.deepEqual(route, [false, 'landing'], `Navigation leaves ${key} available and keeps the current page`);
+    }
+    for (const modifier of ['ctrlKey', 'metaKey', 'altKey', 'shiftKey']) {
+      assert.equal(await evaluate(`return navigatorTest.key(document.body, '3', { ${modifier}: true });`), false);
+    }
     const shortcutCases = [
       ['typing', '#typing', {}], ['textarea', '#text-area', {}], ['select', '#select', {}],
       ['contenteditable empty', '#editable-child', {}], ['plaintext-only', '#plaintext', {}], ['slider', '#slider', {}],
@@ -101,11 +114,14 @@ async function browser() {
     for (const [label, selector, options] of shortcutCases) {
       const handled = await evaluate(`const target = document.querySelector(${JSON.stringify(selector)}); target.focus();
         const prevented = navigatorTest.key(target, 'k', { ctrlKey: true, ...${JSON.stringify(options)} }); await navigatorTest.settle();
-        return { prevented, open: navigatorTest.shell.navigatorOpen };`);
-      assert.deepEqual(handled, { prevented: false, open: false }, `${label}: preserves existing keyboard behavior`);
+        const digit = navigatorTest.key(target, '3', ${JSON.stringify(options)});
+        return [prevented, digit, navigatorTest.shell.navigatorOpen, navigatorTest.tabs.activeTabId];`);
+      assert.deepEqual(handled, [false, false, false, 'landing'], `${label}: preserves existing keyboard behavior`);
     }
     await evaluate("document.querySelector('#other-dialog').hidden = false;");
     assert.equal(await evaluate("return navigatorTest.key(document.querySelector('#cdu-key'), 'k', { ctrlKey: true });"), false, 'CDU modal keeps physical keyboard input');
+    assert.equal(await evaluate("return navigatorTest.key(document.querySelector('#cdu-key'), '3');"), false, 'CDU keeps its number keys');
+    assert.equal(await evaluate("return navigatorTest.key(document.body, '3');"), false, 'an open dialog protects numbers even during a focus change');
     assert.equal(await evaluate('return navigatorTest.shell.navigatorOpen;'), false);
     await evaluate("document.querySelector('#other-dialog').hidden = true; document.querySelector('#open-search').focus(); navigatorTest.key(document.activeElement, 'k', { metaKey: true }); await navigatorTest.settle();");
     assert.equal(await evaluate('return navigatorTest.shell.navigatorOpen;'), true, 'Cmd+K is supported on attached Mac keyboards');

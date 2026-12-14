@@ -8,7 +8,7 @@
 //   --stats    Show summary statistics
 
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-const registry = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-registry.js'));
+const registry = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-registry.js'));
 
 const args = process.argv.slice(2);
 const strict = args.includes('--strict');

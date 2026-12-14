@@ -34,6 +34,9 @@ type CsvEnvelopeState = {
   bundleStatusRequired: boolean | null;
 };
 
+// The recorder writes these once and leaves repeats empty. user_id and
+// session_id are no longer recorded (retired 2026-12-13); they stay here so
+// recordings made before then are still filled in.
 const COMPACT_REPEAT_COLUMNS = [
   'schema_version',
   'user_id',
@@ -273,15 +276,21 @@ function validateCsvEnvelope(row: CsvRow, state: CsvEnvelopeState): string | nul
   return null;
 }
 
-async function parseCSV(filePath: string, options: ParseCsvOptions = {}): Promise<ParseCsvResult> {
+/** Emit admitted rows in file order. A consumer error stops the read and no digest is returned. */
+async function streamTimelineCsvRows(
+  filePath: string,
+  options: ParseCsvOptions,
+  onRow: (row: CsvRow) => string | void,
+): Promise<Omit<ParseCsvResult, 'rows'>> {
   let headers: string[] = [];
-  const rows: CsvRow[] = [];
+  let rowCount = 0;
+  let insideConsumer = false;
   const parseStartMemory = process.memoryUsage();
   const parseStartBytes = parseStartMemory.heapUsed + parseStartMemory.external;
 
   const fail = (error: string): never => {
-    const failure = new Error(error) as Error & { csvResult?: ParseCsvResult };
-    failure.csvResult = { headers, rows: [], error };
+    const failure = new Error(error) as Error & { csvResult?: Omit<ParseCsvResult, 'rows'> };
+    failure.csvResult = { headers, error };
     throw failure;
   };
 
@@ -301,12 +310,11 @@ async function parseCSV(filePath: string, options: ParseCsvOptions = {}): Promis
   try {
     const pathStat = await fs.promises.lstat(filePath, { bigint: true });
     if (!pathStat.isFile() || pathStat.isSymbolicLink()) {
-      return { headers: [], rows: [], error: 'CSV is not a regular file' };
+      return { headers: [], error: 'CSV is not a regular file' };
     }
     if (pathStat.size > BigInt(MAX_TIMELINE_CSV_BYTES)) {
       return {
         headers: [],
-        rows: [],
         error: `CSV is too large to open in Timeline (${formatCsvSize(Number(pathStat.size))}; limit is ${formatTimelineCsvLimit()}). Delete, archive, or inspect it outside FlightFabric.`,
       };
     }
@@ -389,7 +397,7 @@ async function parseCSV(filePath: string, options: ParseCsvOptions = {}): Promis
         if (widthError || !quotesComplete) {
           fail(widthError || `CSV row ${metadata.recordNumber} has an unterminated quoted field`);
         }
-        if (rows.length >= MAX_TIMELINE_CSV_ROWS) {
+        if (rowCount >= MAX_TIMELINE_CSV_ROWS) {
           fail(
             `CSV contains more than ${MAX_TIMELINE_CSV_ROWS.toLocaleString('en-US')} rows, which exceeds Timeline's safe processing limit.`,
           );
@@ -403,38 +411,36 @@ async function parseCSV(filePath: string, options: ParseCsvOptions = {}): Promis
         if (envelopeError) {
           fail(`CSV integrity error at row ${metadata.recordNumber}: ${envelopeError}`);
         }
-        rows.push(row);
-        if ((rows.length & 127) === 0) assertMemoryBudget();
+        insideConsumer = true;
+        const rowError = onRow(row);
+        insideConsumer = false;
+        if (rowError) fail(rowError);
+        rowCount++;
+        if ((rowCount & 127) === 0) assertMemoryBudget();
       },
     });
 
     if (headers.length < 1) {
-      return { headers: [], rows: [], error: 'CSV has no header row' };
+      return { headers: [], error: 'CSV has no header row' };
     }
-    if (rows.length < 1 && !recoveredTail) {
-      return { headers, rows: [], error: 'CSV has no data rows' };
+    if (rowCount < 1 && !recoveredTail) {
+      return { headers, error: 'CSV has no data rows' };
     }
     assertMemoryBudget();
 
-    return recoveredTail
-      ? {
-        headers,
-        rows,
-        recoveredTail: true,
-        fileSizeBytes: streamed.fileSizeBytes,
-        sha256: streamed.sha256,
-      }
-      : {
-        headers,
-        rows,
-        fileSizeBytes: streamed.fileSizeBytes,
-        sha256: streamed.sha256,
-      };
+    return {
+      headers,
+      ...(recoveredTail ? { recoveredTail: true } : {}),
+      fileSizeBytes: streamed.fileSizeBytes,
+      sha256: streamed.sha256,
+    };
   } catch (err: any) {
+    // Let the replay owner handle analysis exceptions after the reader closes
+    // its file. They do not indicate a malformed or unreadable CSV.
+    if (insideConsumer) throw err;
     if (err?.csvResult) return err.csvResult;
     return {
       headers: [],
-      rows: [],
       error: err?.code === INVALID_UTF8_ERROR_CODE
         ? 'CSV contains invalid UTF-8'
         : err?.code === 'FF_FILE_TOO_LARGE'
@@ -448,6 +454,12 @@ async function parseCSV(filePath: string, options: ParseCsvOptions = {}): Promis
         : (err?.code ? `CSV read failed: ${err.code}` : 'CSV read failed'),
     };
   }
+}
+
+async function parseCSV(filePath: string, options: ParseCsvOptions = {}): Promise<ParseCsvResult> {
+  const rows: CsvRow[] = [];
+  const result = await streamTimelineCsvRows(filePath, options, (row) => { rows.push(row); });
+  return { ...result, rows: result.error ? [] : rows };
 }
 
 function toFiniteNumber(value: unknown) {
@@ -732,6 +744,8 @@ function summarizeFuelUsage(firstFuelRow: AnyRecord | null | undefined, lastFuel
 
 module.exports = {
   createFuelUsageRowSelector,
+  extractFuelTotalGal,
+  extractFuelTotalWeightLbs,
   extractFuelWeightPerGal,
   hasFuelUsageAnchor,
   mapCsvRow,
@@ -739,6 +753,7 @@ module.exports = {
   parseCSV,
   parseJsonObject,
   selectFuelUsageRows,
+  streamTimelineCsvRows,
   summarizeFuelUsage,
   toBooleanOrNull,
   toFiniteNumber,

@@ -246,8 +246,7 @@ void (async () => {
 
   if (XPLANE_SELECTION.blocked) {
     console.warn(
-      '[simbridge] Ignoring an X-Plane startup request because the temporary '
-      + 'FF_ENABLE_EXPERIMENTAL_XPLANE=1 developer gate is not enabled.',
+      '[simbridge] Using SimConnect because FF_ENABLE_EXPERIMENTAL_XPLANE disables the requested X-Plane provider.',
     );
   }
 

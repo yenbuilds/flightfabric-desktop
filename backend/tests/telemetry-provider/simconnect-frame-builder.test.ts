@@ -11,7 +11,7 @@ const {
 } = require('../../telemetry-provider/simconnect-frame-builder.js') as {
   buildSimConnectAssists: (data: Record<string, any>, boolOrNull: (value: unknown) => boolean | null) => Record<string, any>;
   buildSimConnectFdmData: (data: Record<string, any>, boolOrNull: (value: unknown) => boolean | null) => Record<string, any>;
-  buildSimConnectSimTime: (data: Record<string, any>, secToHms: (seconds: unknown) => string | null) => Record<string, any>;
+  buildSimConnectSimTime: (data: Record<string, any>) => Record<string, any>;
   buildSimConnectTouchdownData: (data: Record<string, any>) => Record<string, any>;
   buildSimConnectWarnings: (data: Record<string, any>, boolOrNull: (value: unknown) => boolean | null) => Record<string, any>;
 };
@@ -38,6 +38,7 @@ test('buildSimConnectFdmData preserves conversion-heavy telemetry fields', () =>
   const fdm = buildSimConnectFdmData({
     cabinAltRateFps: 12,
     cabinDeltaPPsf: 288,
+    cabinAltFt: 7000,
     eng1Egt: 1000,
     eng1Itt: 900,
     prop1Beta: Math.PI / 2,
@@ -55,9 +56,9 @@ test('buildSimConnectFdmData preserves conversion-heavy telemetry fields', () =>
     nav2ActiveMhz: 115.5,
     nav2StandbyMhz: 117.95,
     eng1Combustion: 1,
-    accelLateral: 32.174,
-    accelLongitudinal: -16.087,
     rotVelBodyX: 0.11,
+    pressureMb: 1008.5,
+    seaLevelPressureMb: 1013.2,
     fuelTotalGal: 420,
     fuelTotalGalEx1: 421,
     fuelTotalPct: 0.63,
@@ -81,11 +82,15 @@ test('buildSimConnectFdmData preserves conversion-heavy telemetry fields', () =>
     kohlsmanStd: 1,
   }, boolOrNull);
 
-  assert.equal(fdm.cabinAltRateFpm, 720);
-  assert.equal(fdm.cabinDeltaPPsi, 2);
-  assert.ok(Math.abs(fdm.eng1EgtC - 282.40555555555557) < 0.0001);
-  assert.ok(Math.abs(fdm.eng1IttC - 226.85) < 0.0001);
-  assert.equal(fdm.prop1BetaDeg, 90);
+  // Cabin pressurization was retired; stray raw readings are not carried into the frame.
+  for (const key of ['cabinAltFt', 'cabinAltRateFpm', 'cabinDeltaPPsi', 'cabinAltTargetFt', 'cabinDumpSwitch']) {
+    assert.equal(Object.hasOwn(fdm, key), false, `${key} is retired`);
+  }
+  // Engine gauges, trim, control surfaces, true airspeed and similar fields had
+  // no reader and are no longer built, even when a raw reading is present.
+  for (const key of ['eng1EgtC', 'eng1IttC', 'prop1BetaDeg', 'densityAltFt', 'tasKts', 'aoaDeg', 'sideslipDeg', 'tatC', 'eng1N2', 'cgPct', 'trackTrueDeg']) {
+    assert.equal(key in fdm, false, `${key} must not be in the frame`);
+  }
   assert.equal(fdm.yokeXPct, 50);
   assert.equal(fdm.noseSteerPct, -40);
   assert.equal(fdm.brakeLeftPct, 65);
@@ -103,17 +108,21 @@ test('buildSimConnectFdmData preserves conversion-heavy telemetry fields', () =>
   assert.equal(fdm.locDeviationDots, -2.5);
   assert.equal(fdm.eng1Running, 1);
   assert.equal(fdm.anyEngineRunning, true);
-  assert.equal(fdm.gForceLateral, 1);
-  assert.equal(fdm.gForceLongitudinal, -0.5);
-  assert.equal(fdm.pitchRateRadS, 0.11);
+  assert.equal('gForceLateral' in fdm, false);
+  assert.equal('gForceLongitudinal' in fdm, false);
+  // Retired 2026-12-13: stray raw readings are not carried into the frame.
+  for (const key of [
+    'pitchRateRadS', 'pressureMb', 'seaLevelPressureMb', 'inCloud',
+    'kohlsmanSettingMb', 'kohlsmanTunedMb', 'kohlsmanStd',
+  ]) {
+    assert.equal(key in fdm, false, `${key} must not be in the frame`);
+  }
   assert.equal(fdm.fuelTotalGal, 421);
   assert.equal(fdm.fuelTotalPct, 63);
   assert.equal(fdm.fuelTotalWeightLbs, 2820.7);
   assert.equal(fdm.fuelWeightPerGal, 6.7);
   assert.equal(fdm.precipRateMm, 1.25);
   assert.equal(fdm.precipState, 4);
-  assert.equal(fdm.inCloud, true);
-  assert.equal(fdm.densityAltFt, 36750);
   assert.equal(fdm.altIndicatedFt, 4321.4);
   assert.equal(fdm.altCalibratedFt, 4012.6);
   assert.equal(fdm.altPlaneFt, 4008.2);
@@ -122,9 +131,6 @@ test('buildSimConnectFdmData preserves conversion-heavy telemetry fields', () =>
   assert.equal(fdm.planeAglFt, 551.7);
   assert.equal(fdm.planeAglMinusCgFt, 545.4);
   assert.equal(fdm.pressureAltFt, 4388.6);
-  assert.equal(fdm.kohlsmanSettingMb, 1013.25);
-  assert.equal(fdm.kohlsmanTunedMb, 1002.37);
-  assert.equal(fdm.kohlsmanStd, true);
 });
 
 test('buildSimConnectFdmData falls back to legacy fuel totals when EX1 is unavailable', () => {
@@ -139,14 +145,12 @@ test('buildSimConnectFdmData falls back to legacy fuel totals when EX1 is unavai
 
 test('buildSimConnectFdmData sanitizes malformed weather probes', () => {
   const fdm = buildSimConnectFdmData({
-    seaLevelPressureMb: 0,
     visibilityM: 1027,
     precipRateMm: 1.5573409094156677e+252,
     precipState: 1610612736,
   }, boolOrNull);
 
-  assert.equal(fdm.seaLevelPressureMb, null);
-  assert.equal(fdm.visibilityM, 1027);
+  assert.equal('visibilityM' in fdm, false);
   assert.equal(fdm.precipRateMm, null);
   assert.equal(fdm.precipState, null);
 });
@@ -166,59 +170,32 @@ test('buildSimConnectFdmData accepts already-normalized fuel percentage from moc
   assert.equal(fdm.fuelTotalPct, 54);
 });
 
-test('buildSimConnectSimTime delegates time formatting without owning display policy', () => {
-  const calls: unknown[] = [];
+test('buildSimConnectSimTime keeps only the clock strings, takeoff clock and day or night', () => {
   const simTime = buildSimConnectSimTime({
     zuluTimeSec: 3661,
     localTimeSec: 7322,
     zuluYear: 2026,
     zuluMonthOfYear: 6,
     zuluDayOfMonth: 7,
-    zuluDayOfYear: 158,
-    zuluDayOfWeek: 0,
     localYear: 2026,
     localMonthOfYear: 6,
     localDayOfMonth: 7,
-    localDayOfYear: 158,
-    localDayOfWeek: 6,
-    timeZoneOffsetSec: 36000,
     absoluteTimeSec: 63884999161,
     timeOfDay: 3,
+    // Retired readings: ignored if a stray value arrives.
+    zuluDayOfYear: 158,
+    timeZoneOffsetSec: 36000,
     zuluSunriseTimeSec: 21000,
-    zuluSunsetTimeSec: 69000,
-  }, (seconds) => {
-    calls.push(seconds);
-    return `fmt:${seconds}`;
   });
 
-  assert.deepEqual(calls, [3661, 7322]);
   assert.deepEqual(simTime, {
-    zuluSec: 3661,
-    localSec: 7322,
-    zuluHms: 'fmt:3661',
-    localHms: 'fmt:7322',
-    zuluDate: '2026-06-07',
-    localDate: '2026-06-07',
     zuluIso: '2026-06-07T01:01:01Z',
     localIso: '2026-06-07T02:02:02',
-    zuluYear: 2026,
-    zuluMonth: 6,
-    zuluDay: 7,
-    zuluDayOfYear: 158,
-    zuluDayOfWeek: 0,
-    localYear: 2026,
-    localMonth: 6,
-    localDay: 7,
-    localDayOfYear: 158,
-    localDayOfWeek: 6,
-    timezoneOffsetSec: 36000,
     absoluteSec: 63884999161,
     timeOfDay: 3,
-    zuluSunriseSec: 21000,
-    zuluSunsetSec: 69000,
-    source: 'simconnect',
     valid: true,
   });
+  assert.equal(buildSimConnectSimTime({ zuluTimeSec: 3661 }).valid, false, 'no date means no valid clock');
 });
 
 test('buildSimConnectTouchdownData normalizes MSFS last-touchdown fields', () => {

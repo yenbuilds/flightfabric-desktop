@@ -488,24 +488,8 @@ mod sidecar {
                         return;
                     };
                     let message = unsafe { &*(data as *const SimConnectRecvFacilityData) };
-                    let matched = ctx
-                        .facility_airport_requests
-                        .contains_key(&message.user_request_id);
-                    emit_facility_debug(
-                        "facility_data_callback",
-                        json!({
-                            "recvId": recv_id,
-                            "userRequestId": message.user_request_id,
-                            "uniqueRequestId": message.unique_request_id,
-                            "parentUniqueRequestId": message.parent_unique_request_id,
-                            "facilityType": message.facility_type,
-                            "isListItem": message.is_list_item,
-                            "itemIndex": message.item_index,
-                            "listSize": message.list_size,
-                            "payloadBytes": payload_len,
-                            "matched": matched,
-                        }),
-                    );
+                    // MSFS sends one data callback per airport item (about 2,200
+                    // for YMML), so they are counted for the end line, not logged.
                     if let Some(request) = ctx
                         .facility_airport_requests
                         .get_mut(&message.user_request_id)
@@ -517,17 +501,21 @@ mod sidecar {
 
                 if callback_has_size::<SimConnectRecvFacilityDataEnd>(cb_data) {
                     let message = unsafe { &*(data as *const SimConnectRecvFacilityDataEnd) };
-                    let matched = ctx.facility_airport_requests.contains_key(&message.request_id);
+                    let request = ctx.facility_airport_requests.remove(&message.request_id);
+                    // The one line per airport load.
                     emit_facility_debug(
                         "facility_data_end_callback",
                         json!({
                             "recvId": recv_id,
                             "requestId": message.request_id,
-                            "matched": matched,
+                            "matched": request.is_some(),
                             "coercedBySize": recv_id == SIMCONNECT_RECV_ID_FACILITY_DATA,
+                            "icao": request.as_ref().map(|request| request.requested_icao()),
+                            "dataCallbacks": request.as_ref().map(|request| request.data_callbacks()),
+                            "elapsedMs": request.as_ref().map(|request| request.age_ms()),
                         }),
                     );
-                    if let Some(request) = ctx.facility_airport_requests.remove(&message.request_id) {
+                    if let Some(request) = request {
                         ctx.push_pending_message(request.to_json(Some(&ctx.library_spec)));
                     }
                     return;
@@ -1499,19 +1487,19 @@ mod sidecar {
                     c_region.as_ptr(),
                 )
             };
-            emit_facility_debug(
-                "request_facility_data_sent",
-                json!({
-                    "clientRequestId": client_request_id,
-                    "simconnectRequestId": simconnect_request_id,
-                    "definitionId": definition_id,
-                    "icao": normalized_icao,
-                    "region": normalized_region,
-                    "hr": format!("0x{:08X}", hr as u32),
-                    "ok": hresult_ok(hr),
-                }),
-            );
             if !hresult_ok(hr) {
+                // A sent request is logged once, by its end callback.
+                emit_facility_debug(
+                    "request_facility_data_failed",
+                    json!({
+                        "clientRequestId": client_request_id,
+                        "simconnectRequestId": simconnect_request_id,
+                        "definitionId": definition_id,
+                        "icao": normalized_icao,
+                        "region": normalized_region,
+                        "hr": format!("0x{:08X}", hr as u32),
+                    }),
+                );
                 self.context
                     .facility_airport_requests
                     .remove(&simconnect_request_id);
@@ -1522,7 +1510,7 @@ mod sidecar {
 
         fn expire_stale_facility_requests(&mut self) {
             const MAX_FACILITY_REQUEST_AGE_MS: u128 = 20_000;
-            let expired: Vec<(Dword, String, u128)> = self
+            let expired: Vec<(Dword, String, u128, usize)> = self
                 .context
                 .facility_airport_requests
                 .iter()
@@ -1532,16 +1520,18 @@ mod sidecar {
                         *request_id,
                         request.requested_icao().to_string(),
                         request.age_ms(),
+                        request.data_callbacks(),
                     )
                 })
                 .collect();
-            for (request_id, icao, age_ms) in expired {
+            for (request_id, icao, age_ms, data_callbacks) in expired {
                 emit_facility_debug(
                     "request_expired_in_sidecar",
                     json!({
                         "simconnectRequestId": request_id,
                         "icao": icao,
                         "ageMs": age_ms,
+                        "dataCallbacks": data_callbacks,
                     }),
                 );
             }

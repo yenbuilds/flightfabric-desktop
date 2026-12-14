@@ -901,7 +901,6 @@ async function testDesktopRecoversAgainstBackendWithRotatedToken() {
     wsPort: 0,
     wsAuthToken: 'current-backend-session',
     Debug: { log() {} },
-    tlog() {},
     onClientConnected: socket => serverScopes.push(socket.__ffPrivilegedClient ? 'full-control' : 'read-only'),
     onClientMessage() {},
   });
@@ -987,7 +986,6 @@ async function testBrowserReconnectsAcrossBackendRestart() {
         aircraftControlToken: 'fixture-phone-session-' + generation,
         devicePairing: pairing,
         Debug: { log() {} },
-        tlog() {},
         onClientConnected: socket => socket.send(JSON.stringify({
           type: 'simState', state: 'menu', generation,
         })),

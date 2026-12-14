@@ -72,7 +72,7 @@ onBeforeUnmount(stopLearning);
       <p class="text-sm font-medium text-fg">{{ setup.held ? 'Button pressed' : setup.phase === 'ready' ? 'Button released, ready to save' : 'Choose your button' }}</p>
       <p v-if="setup.selection" class="mt-1 break-words text-xs text-fg">{{ setup.selection.label }} · Button {{ setup.selection.button }}</p>
       <p class="mt-1 text-xs text-muted-fg">{{ setup.message }}</p>
-      <p v-if="setup.phase === 'listening'" class="mt-2 text-xs text-muted-fg">The first press may only get the controller ready.</p>
+      <p v-if="setup.phase === 'listening'" class="mt-2 text-xs text-muted-fg">If the first press isn’t picked up, press again.</p>
       <p class="mt-2 text-xs text-muted-fg">Voice paused. No microphone use or aircraft commands.</p>
     </div>
     <div class="mt-3 flex flex-wrap gap-2">
@@ -91,7 +91,7 @@ onBeforeUnmount(stopLearning);
       </svg>
       <div class="min-w-0">
         <p class="font-medium text-fg">First use</p>
-        <p class="mt-1">After setup, a restart or reconnection, one extra press and release may be needed.</p>
+        <p class="mt-1">After setup, a restart or reconnection, press again if the first press does nothing.</p>
       </div>
     </div>
     <p v-if="notice" class="mt-2 text-xs text-muted-fg" role="status">{{ notice }}</p>

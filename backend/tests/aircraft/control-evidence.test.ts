@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 const fs = require('fs') as typeof import('fs');
 const os = require('os') as typeof import('os');
 const path = require('path') as typeof import('path');
-const evidence = require('../../aircraft/control-evidence') as typeof import('../../aircraft/control-evidence');
-const controlService = require('../../aircraft/aircraft-control-service') as { executeAircraftControl: (provider: any, request: any, options?: any) => Promise<any> };
+const evidence = require('../../aircraft/control/control-evidence') as typeof import('../../aircraft/control/control-evidence');
+const controlService = require('../../aircraft/control/aircraft-control-service') as { executeAircraftControl: (provider: any, request: any, options?: any) => Promise<any> };
 
 const readLines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).map(l => JSON.parse(l)) : []);
 const FILE_CAP = 5 * 1024 * 1024;

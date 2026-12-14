@@ -1,8 +1,8 @@
 <div align="center">
   <img src="readme-assets/flight-fabric-icon.png" width="112" alt="FlightFabric logo">
-  <h1>FlightFabric for MSFS 2024</h1>
+  <h1>FlightFabric for MSFS 2024 and X-Plane 12</h1>
   <p><strong>Control your airliner by voice or from another screen.</strong></p>
-  <p>Live flight data, automatic recording, and landing reviews for Microsoft Flight Simulator 2024.</p>
+  <p>Live flight data, automatic recording, and landing reviews for Microsoft Flight Simulator 2024 and X-Plane 12.</p>
   <p>
     <a href="https://www.flightfabric.com/download/windows/"><strong>Download for Windows (.exe)</strong></a>
     &nbsp;&middot;&nbsp;
@@ -14,15 +14,15 @@
   <p data-release-note>Still in development. Expect bugs and incomplete aircraft support.</p>
 </div>
 
-![FlightFabric tour showing the current flight overview, aircraft presets, Logbook with 3D timeline replay, and landing debrief](readme-assets/flight-fabric-tour.gif)
+FlightFabric is built for high-fidelity third-party airliners from developers
+such as PMDG, Fenix, FlyByWire, iniBuilds and ToLiss. Set a heading, change the selected
+altitude or switch on the lights with your voice, from a phone or tablet, or
+from a window beside the simulator. It can also record each flight
+automatically, and after landing it shows how the approach, touchdown and
+rollout went.
 
-*Tour and screenshots: FlightFabric 0.12.7, with sample data captured 20 October 2026.*
-
-FlightFabric puts supported aircraft controls where you can reach them. Use
-voice control, open the same controls on a phone or tablet, or keep them beside
-the simulator on your PC. While you fly, FlightFabric follows the aircraft and
-records the flight. After landing, it shows what happened during the approach,
-touchdown, and rollout.
+Screenshots, a short cockpit demo and setup guides are on the
+[FlightFabric website](https://www.flightfabric.com/).
 
 > [!IMPORTANT]
 > FlightFabric is free, experimental alpha software for consumer flight
@@ -30,160 +30,145 @@ touchdown, and rollout.
 > Do not rely on it for real-world operations, navigation, training, or safety
 > decisions.
 
-## See it in action
+## What it does
 
-| **Aircraft presets** | **Cockpit controls** |
-| --- | --- |
-| ![Grouped PMDG 737 presets for APU start, course windows, navigation radios and exterior lights](readme-assets/presets-window-20261020.png) | ![FlightFabric PMDG 737 Mode Control Panel with observed values, entered targets and individual control buttons](readme-assets/cockpit-window-20261020.png) |
-| **Voice setup** | **Logbook and replay** |
-| ![FlightFabric voice setup with microphone testing, keyboard and controller push-to-talk choices and spoken feedback](readme-assets/voice-window-20261020.png) | ![FlightFabric Logbook with recent flights, recorded events and 3D flight replay](readme-assets/logbook-window-20261020.png) |
-| **Live overview** | **Landing debrief** |
-| ![FlightFabric live flight overview with airspeed, altitude, crosswind, fuel and aircraft configuration](readme-assets/overview-window-20261020.png) | ![FlightFabric landing debrief with wind, touchdown rate and position, approach and bounce results](readme-assets/debrief-window-20261020.png) |
-
-## One app for the whole flight
-
-| Control the aircraft | Follow the flight | Review what happened |
-| --- | --- | --- |
-| Use voice or searchable controls made for each supported aircraft. Open the controls on your PC, phone, tablet, or another computer. | See position, route progress, speed, altitude, aircraft state, warnings, and your SimBrief plan as you fly. | Replay the timeline and flight path, then review approach stability, touchdown, centreline tracking, rollout, trends, and saved history. |
+- **Control the aircraft.** Use voice commands on your PC, or on-screen controls
+  made for each supported aircraft on your PC, a phone, a tablet or another
+  computer.
+- **Follow the flight.** See your position, route progress, speed, altitude,
+  aircraft state, warnings and SimBrief plan as you fly.
+- **Review what happened.** Replay the flight path and timeline, then check
+  approach stability, touchdown, centreline tracking and rollout.
 
 ## Get flying
 
 1. [Download FlightFabric for Windows](https://www.flightfabric.com/download/windows/).
-2. Open the downloaded installer and follow the setup steps.
-3. Start MSFS 2024 and open FlightFabric.
+2. Run the installer and follow the steps.
+3. Open FlightFabric and start your simulator. It connects to MSFS 2024 by
+   default. For X-Plane 12 (from version 0.14.0), choose **Settings > General >
+   Simulator Connection > X-Plane 12 Web API (experimental)**, save, and restart
+   FlightFabric.
 
-The download is the complete Windows 64-bit installer. You do not need the
+The download is the full Windows 64-bit installer. You don't need the
 **Source code** archives on GitHub.
 
 ### Expect a Windows warning
 
-The alpha installer is not code signed yet, so Windows cannot verify its
-publisher. The first time you open it, SmartScreen shows a red **Windows
-protected your PC** screen. That is normal for a small unsigned app and is not
-a virus report.
+The alpha installer isn't code signed yet, so Windows can't verify who
+published it. The first time you run it, SmartScreen shows a red **Windows
+protected your PC** screen. This is normal for a small unsigned app and isn't a
+virus report.
 
-1. Select **More info**. The screen then shows the app name and an **Unknown
-   publisher** line, as in the picture below.
+1. Select **More info**. The screen then shows the app name and **Unknown
+   publisher**.
 2. Check that the app is `FlightFabric.Setup.<version>.exe` and that you
-   downloaded it from the official link above, then select **Run anyway**.
+   downloaded it from the link above, then select **Run anyway**.
 
-![Windows SmartScreen after selecting More info: App FlightFabric.Setup.exe, Publisher Unknown publisher, with Run anyway and Don't run buttons](readme-assets/windows-smartscreen-run-anyway-20260921.png)
+The website's [installation help](https://www.flightfabric.com/install/)
+walks through each step.
 
-If there is no **Run anyway** option, or Windows reports a virus or other
+If there's no **Run anyway** option, or Windows reports a virus or other
 threat, stop and [report the exact warning](https://github.com/yenbuilds/flight-fabric/issues).
-Do not turn off antivirus, SmartScreen or Smart App Control to install
-FlightFabric. On a managed PC, ask your administrator.
+Don't turn off antivirus, SmartScreen or Smart App Control to install
+FlightFabric. On a work or school PC, ask your administrator.
 
 <details>
-<summary><strong>Optional: verify the downloaded file</strong></summary>
+<summary><strong>Optional: check the downloaded file</strong></summary>
 
-If you want to verify your download, you can compare its SHA-256 checksum with
-the value GitHub shows beside the installer on the
+To check your download, compare its SHA-256 checksum with the value GitHub
+shows beside the installer on the
 <a data-release-notes href="https://github.com/yenbuilds/flight-fabric/releases/tag/v0.13.3">release page</a>.
-This is optional and is not required to install the app.
+You don't need to do this to install the app.
 
 </details>
 
-Choose whether to enable voice control in the introduction. You can change this
-and set a keyboard shortcut in **Settings > Voice control**. Open
-**Aircraft > Voice control** to use the talk button on screen.
-When voice control is off, FlightFabric does not listen for commands or check
+## Voice control
+
+The first-run introduction asks whether to turn on voice control. You can
+change that later in **Settings > Voice**, where you can also choose a
+push-to-talk key or controller button. The talk button is on the **Aircraft**
+page. With voice control off, FlightFabric doesn't listen for commands or look
 for microphones.
 
-**Settings > Voice control > Start voice test**
-checks your selected microphone and speech recognition without loading MSFS.
-Enable voice control, say the displayed phrase, then review what was heard or
-play back your recording. The test sends no aircraft commands. **Test spoken
-feedback** checks your audio output separately.
+With voice control on, **Test microphone** in the voice settings checks your
+microphone and speech recognition without the simulator running. Say the
+phrase shown, then see what was heard or play back your recording. The test
+sends nothing to the aircraft. **Test spoken feedback** checks your speakers or
+headset.
 
-When you hold the talk button, your microphone audio is processed in memory on
-your PC. After release, the microphone remains active briefly to preserve the
-end of your speech, then closes after buffered audio is flushed. Audio is not
-saved, logged, or sent over the network. FlightFabric can also read command
-results aloud using a voice already installed in Windows.
+While you hold the talk button, your audio is processed in memory on your PC.
+The microphone stays open for a moment after you let go, so the end of your
+sentence isn't cut off, then closes. Audio is never saved, logged or sent over
+the network. FlightFabric can also read results aloud, using a Windows voice or
+its built-in offline Kokoro voices.
 
-Voice commands are available for FlyByWire A32NX, iniBuilds A350,
-PMDG 737, PMDG 777, and Fenix A32X aircraft. Depending
-on the aircraft, you can set flight guidance values and modes, operate common
-surfaces and lights, and use useful presets. FlightFabric checks which aircraft
-is loaded and shows the commands that work with it.
+Voice commands work with any aircraft FlightFabric has controls for, and are
+most complete on the aircraft under [Aircraft support](#aircraft-support).
+Depending on the aircraft, you can set autopilot targets and modes, operate
+common controls such as lights and flaps, and run presets. FlightFabric detects the loaded aircraft and shows the
+commands that work with it.
 
 ## Aircraft support
 
-These aircraft have their own detailed controls and voice commands:
+Dedicated controls and voice commands cover high-fidelity third-party airliners
+in MSFS 2024, including the PMDG 737 and 777, Fenix A32X, FlyByWire A32NX and
+iniBuilds A350.
+Other aircraft still show live flight data. The website's
+[aircraft pages](https://www.flightfabric.com/aircraft/) list every supported
+aircraft, what works on each and what has been tested.
 
-| Aircraft family | Detailed controls | Voice commands |
-| --- | :---: | :---: |
-| FlyByWire A32NX | Yes | Yes |
-| Fenix Airbus A32X | Yes | Yes |
-| iniBuilds Airbus A350 | Yes | Yes |
-| PMDG Boeing 737 | Yes | Yes |
-| PMDG Boeing 777 | Yes | Yes |
+In X-Plane 12 (from version 0.14.0), the stock 737-800 and A330-300, the Zibo
+737-800X and the ToLiss A320neo have experimental cockpit controls and voice
+commands in the desktop app. Other X-Plane aircraft show live flight data. Flights from both
+simulators go into the same Logbook.
 
-The A32NX integration uses FlyByWire's documented events for flight guidance
-values and checks the result against fresh aircraft data.
+MSFS 2020 isn't supported or tested.
 
-The supported Windows and SimConnect target is **Microsoft Flight Simulator
-2024**. MSFS 2020 is untested and unsupported; any compatibility is incidental.
+## Use FlightFabric on another screen
 
-## Put FlightFabric on another screen
+### Phone, tablet or second computer
 
-### Phone, tablet, or second computer
+You can open FlightFabric on another device on the same private network as
+your simulator PC.
 
-You can open the dashboard on another device on the same trusted private
-network as the simulator PC.
+1. On the simulator PC, choose **Connect phone** in FlightFabric.
+2. Turn on **Use FlightFabric on phones and tablets**. Keep **Allow aircraft
+   controls on paired devices** on to use controls from the device, or turn it
+   off for a read-only screen.
+3. Save, then restart FlightFabric.
+4. Scan the QR code with your phone's camera, or type the address shown. No app
+   is needed.
+5. To use aircraft controls, choose **Request aircraft controls** on the device,
+   then approve the matching code on the simulator PC.
 
-1. In FlightFabric, open **Settings**.
-2. In **Phone & tablet access**, enable **Use FlightFabric on phones and
-   tablets** on your private home network.
-3. Aircraft controls are enabled by default for paired devices; turn them off
-   there if you only want a read-only second screen.
-4. Save the settings and restart FlightFabric.
-5. On the simulator PC, choose **Phone setup** in the header.
-6. Scan the private QR code, or type the short address shown there.
+After your first tap, the page keeps the screen awake while it's open, so it
+can stay on for the whole flight.
 
-No camera? Type the short **No camera?** address shown in Phone setup on the
-device. It opens a read-only dashboard. Choose **Request aircraft controls**
-there, then approve the matching six-digit code on the simulator PC.
-
-The page keeps the phone's screen awake after your first tap, for as long as
-it stays open in front, so it works as a second screen for the whole flight.
-
-Treat the QR code as a temporary password. Its token expires when the backend
-restarts. The typed address contains no pairing credential and requires approval
-of a matching code on the simulator PC. LAN traffic is unencrypted, so use this
-only on a private network.
+Traffic on your local network isn't encrypted, so only use this on a private
+network you trust.
 
 ### Inside MSFS 2024
 
-Open **Settings > MSFS 2024 toolbar panel** and choose **Install** for your
-MSFS 2024 installation (close the simulator first, then restart it). A
-**FlightFabric** button appears in the in-flight toolbar with your SimBrief
-plan, the voice commands and questions for the current aircraft, live
-push-to-talk status, your last landing and the flight phase. The panel talks
-only to FlightFabric on the same PC. Use the same settings section to update
-or remove it, and reinstall if you change the FlightFabric network ports.
+Close MSFS, then open **Settings > MSFS 2024 toolbar panel** in FlightFabric and
+choose **Install** for your MSFS 2024 installation. Next time you fly, a
+**FlightFabric** button in the in-flight toolbar opens a panel with your
+SimBrief plan, aircraft presets, voice commands and questions for the current
+aircraft, push-to-talk status, your last landing and the flight phase. The panel only
+connects to FlightFabric on the same PC. Update or remove it from the same
+settings section, and reinstall it if you change FlightFabric's network ports.
+The [toolbar panel guide](https://www.flightfabric.com/msfs-2024-toolbar-panel/)
+has more detail.
 
-In **Pushback & taxi**, choose your departure airport and runway, check the
-preview, release the parking brake, and select **Start pushback**. FlightFabric
-automatically pushes the aircraft back, turns it towards the taxi route for
-your runway, and stops. Then follow the route while taxiing manually. The same
-controls are available on the main app's **Aircraft** page.
-
-### OBS overlays
-
-Add an OBS **Browser Source**, leave **Local file** unchecked, and point it at
-one of FlightFabric's local widgets:
-
-```text
-http://localhost:8100/widgets-compact/widget-top.html
-http://localhost:8100/widgets-compact/widget-bottom.html
-```
+**Pushback & taxi** can push you back from the gate. Choose your departure
+airport and runway, check the preview, release the parking brake and select
+**Start pushback**. FlightFabric pushes the aircraft back, turns it towards the
+taxi route for your runway and stops. You then taxi yourself along the route.
+The same controls are on the **Aircraft** page in the main app.
 
 ## Build from source
 
-Use these instructions only when building from source. Most users should use the
-installer above.
+Most people should use the installer above. These steps are for building
+FlightFabric yourself.
 
 <details>
 <summary><strong>Requirements and setup</strong></summary>
@@ -193,7 +178,7 @@ installer above.
 - Node.js 22.12 or newer
 - npm
 - Windows for the full Electron and MSFS workflow
-- Microsoft Flight Simulator 2024
+- Microsoft Flight Simulator 2024 or X-Plane 12 for simulator testing
 - Microsoft Flight Simulator 2024 SDK for `SimConnect.dll`
 - Rust with `cargo` on `PATH`
 - Visual Studio Build Tools 2022 or newer with the **Desktop development with
@@ -242,8 +227,8 @@ Browser test fixtures are served as HTML script entry points, with `vue` and
 <summary><strong>Provide SimConnect.dll</strong></summary>
 
 `SimConnect.dll` is not included in the public source mirror. It is Microsoft's
-proprietary runtime, and its redistribution terms are uncertain; the Flight
-Fabric AGPL does not cover it.
+proprietary runtime, and its redistribution terms are uncertain; the
+FlightFabric AGPL does not cover it.
 
 1. In Microsoft Flight Simulator 2024, enable **Developer Mode** under General
    options.
@@ -306,15 +291,21 @@ inputs, pinned to an immutable upstream revision, and are not stored in Git.
 The first `npm run electron` or `npm run build` downloads the roughly 181 MiB
 runtime subset from a pinned upstream revision, checks every file against the
 sizes and SHA-256 values in `electron/voice-model-manifest.js`, then caches it
-under `electron/resources/models/`. Later builds reuse the verified cache.
-Packaged apps include that model and never download it at runtime.
+under `electron/resources/models/`. The same step downloads the Apache-2.0
+Kokoro-82M voices used for offline spoken feedback (a 334 MiB archive, checked
+against its pinned SHA-256) and caches them in the same folder. Later builds
+reuse the verified cache. Packaged apps include both models and never download
+them at runtime.
 
 For an offline build, download and extract Sherpa's
-[`sherpa-onnx-streaming-zipformer-en-2023-06-21` archive](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-21.tar.bz2),
-then point `FF_VOICE_MODEL_DIR` at the extracted directory:
+[`sherpa-onnx-streaming-zipformer-en-2023-06-21` archive](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-21.tar.bz2)
+and point `FF_VOICE_MODEL_DIR` at the extracted directory. Also download the
+[`kokoro-multi-lang-v1_0` archive](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2)
+and point `FF_KOKORO_ARCHIVE` at the file:
 
 ```powershell
 $env:FF_VOICE_MODEL_DIR = 'D:\models\sherpa-onnx-streaming-zipformer-en-2023-06-21'
+$env:FF_KOKORO_ARCHIVE = 'D:\models\kokoro-multi-lang-v1_0.tar.bz2'
 npm --prefix electron run provision:voice-model
 ```
 
@@ -347,8 +338,9 @@ Packaged output is written to `dist/electron`.
 <details>
 <summary><strong>Develop aircraft support</strong></summary>
 
-Its interface, API, and command-line operations are unavailable. Existing saved
-sessions are preserved. The implementation is retained for a later review.
+The aircraft support workbench is currently switched off: its interface, API and
+command-line tools are unavailable. Existing saved sessions are kept, and the
+code remains for a later review.
 
 </details>
 
@@ -368,6 +360,7 @@ Notices, source links, and licence terms for third party components are in
 
 ## More information
 
+- [Website](https://www.flightfabric.com/): screenshots, demo, aircraft pages and setup guides
 - [Release notes](RELEASE_NOTES.md)
 - [Safety notice](SAFETY-NOTICE.md)
 - [How FlightFabric uses AI](AI_POLICY.md)

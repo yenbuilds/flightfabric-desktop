@@ -37,25 +37,23 @@ const {
   safeReplaceTextFileSync,
 } = loadBackendRuntimeModule(path.join('utils', 'safe-fs.js'));
 const {
+  aircraftProfileSettingKey,
+  migrateLegacyXplaneProfile,
   parseProfileLocator,
-} = loadBackendRuntimeModule(path.join('aircraft', 'aircraft-profile-identity.js'));
+} = loadBackendRuntimeModule(path.join('aircraft', 'profiles', 'aircraft-profile-identity.js'));
+
+const { APP_SETTINGS_DEFAULTS, sanitizeSimulatorProtocol } = loadBackendRuntimeModule(path.join('..', 'shared', 'app-settings-shared.js'));
 
 const APP_DATA_DIR = getAppDataRoot();
 const USER_SETTINGS_FILE = resolveSettingsFilePath();
 
 const LAUNCHER_SETTINGS_DEFAULTS = Object.freeze({
   aircraft: 'auto',
-  simconnect: 'KittyHawk',
+  simconnect: APP_SETTINGS_DEFAULTS.simconnectProtocol,
   wsPort: 8099,
   httpPort: 8100,
   remoteAccess: false,
 });
-
-function sanitizeSimulatorProtocol(value) {
-  return String(value || '').trim().toUpperCase() === 'XPLANE_WEB'
-    ? 'XPLANE_WEB'
-    : LAUNCHER_SETTINGS_DEFAULTS.simconnect;
-}
 
 function sanitizeAircraftProfile(value) {
   const normalized = typeof value === 'string' && value.trim()
@@ -69,11 +67,11 @@ function sanitizeAircraftProfile(value) {
 function mapUserSettingsToLauncherSettings(userSettings) {
   const network = userSettings?.network || {};
   const aircraft = userSettings?.aircraft || {};
-  const simulator = userSettings?.simulator || {};
+  const protocol = sanitizeSimulatorProtocol(userSettings?.simulator?.protocol);
 
   return {
-    aircraft: sanitizeAircraftProfile(aircraft.profile),
-    simconnect: sanitizeSimulatorProtocol(simulator.protocol),
+    aircraft: sanitizeAircraftProfile(aircraft[aircraftProfileSettingKey(protocol)]),
+    simconnect: protocol,
     wsPort: Number.isFinite(Number(network.wsPort))
       ? Number(network.wsPort)
       : LAUNCHER_SETTINGS_DEFAULTS.wsPort,
@@ -107,11 +105,12 @@ function applyLauncherSettingsToUserSettings(userSettings, launcherSettings) {
     if (Object.keys(next.advanced).length === 0) delete next.advanced;
   }
 
-  next.aircraft = next.aircraft || {};
+  next.aircraft = { ...next.aircraft };
   next.simulator = next.simulator || {};
   next.network = next.network || {};
 
-  next.aircraft.profile = launcherSettings.aircraft;
+  const profileKey = aircraftProfileSettingKey(launcherSettings.simconnect, launcherSettings.aircraft);
+  next.aircraft[profileKey] = launcherSettings.aircraft;
   next.simulator.protocol = launcherSettings.simconnect;
   next.network.wsPort = launcherSettings.wsPort;
   next.network.httpPort = launcherSettings.httpPort;
@@ -153,14 +152,17 @@ function createSettingsStore({ settingsFile = USER_SETTINGS_FILE, logger = () =>
   }
 
   function readUserSettingsFile() {
+    let settings;
     try {
       if (!fs.existsSync(settingsFile)) return {};
       const raw = fs.readFileSync(settingsFile, 'utf8');
-      return JSON.parse(raw);
+      settings = JSON.parse(raw);
     } catch (err) {
       logger('[settings] Failed to read settings file:', err.message);
       return {};
     }
+    migrateLegacyXplaneProfile(settings?.aircraft);
+    return settings;
   }
 
   function writeUserSettingsFile(settingsObject) {
@@ -194,6 +196,8 @@ function createSettingsStore({ settingsFile = USER_SETTINGS_FILE, logger = () =>
     try {
       const current = readUserSettingsFile();
       const updated = applyLauncherSettingsToUserSettings(current, LAUNCHER_SETTINGS_DEFAULTS);
+      updated.aircraft.profile = 'auto';
+      updated.aircraft.xplaneProfile = 'auto';
       writeUserSettingsFile(updated);
       return { success: true, settings: mapUserSettingsToLauncherSettings(updated) };
     } catch (err) {

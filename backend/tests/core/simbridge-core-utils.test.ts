@@ -14,6 +14,7 @@ const {
   resolveVreSamplingRate,
   resolveAircraftSpecificTemplateId,
 } = require('../../core/simbridge-core-utils');
+const { buildRow } = require('../../flight-recording/schema-field-map');
 
 type AnyRecord = Record<string, any>;
 
@@ -46,8 +47,6 @@ function buildBaseArgs(overrides: AnyRecord = {}): AnyRecord {
       simconnect: { simVersion: 'MSFS' },
       ...overrides.frame,
     },
-    userId: 'user-1',
-    sessionId: 'session-1',
     nowEpochMs: 1_700_000_000_000,
     timestampIso: '2026-05-17T00:00:00.000Z',
     flightId: 'flight-1',
@@ -56,18 +55,15 @@ function buildBaseArgs(overrides: AnyRecord = {}): AnyRecord {
     sampleRateHz: 4,
     escalationReason: 'steady',
     phase: 'APPROACH',
-    stability: 'stable',
     iasKnots: 145,
     gs: 150,
     vsFeetPerMin: -600,
     altMslFt: 2500,
     raFeet: 800,
     xwind: 12,
-    trend: -1.5,
     headingData: { hdgTrueDeg: 165, hdgMagDeg: 170, magvarDeg: -5 },
     pitchDeg: 2,
     bankDeg: 1,
-    maxPitchBankDeg: 90,
     windSpeed: 18,
     windDir: 210,
     gearDownLocked: true,
@@ -76,15 +72,11 @@ function buildBaseArgs(overrides: AnyRecord = {}): AnyRecord {
     flapsSource: 'profile',
     spoilerPct: 0,
     spoilerState: 'STOWED',
-    spoilerSource: 'simconnect',
-    spoilerAvailable: true,
-    brakePct: 0,
     thr1Pct: 55,
     thr2Pct: 55,
     thr3Pct: null,
     thr4Pct: null,
     profileId: 'test-profile',
-    signalReliability: 'good',
     dataSource: 'simconnect',
     aircraftName: 'Test Aircraft',
     fdm: {
@@ -142,11 +134,6 @@ function buildBaseArgs(overrides: AnyRecord = {}): AnyRecord {
       inCloud: true,
       surfaceCondition: 1,
       densityAltFt: 3200,
-      cabinAltFt: 7000,
-      cabinAltRateFpm: 200,
-      cabinDeltaPPsi: 7.8,
-      cabinAltTargetFt: 6500,
-      cabinDumpSwitch: false,
       ...overrides.fdm,
     },
     autopilotReliability: {
@@ -347,28 +334,26 @@ test('preserves reliable automation and weather fields', () => {
   const row = buildVreEnrichedFrame(buildBaseArgs());
 
   assert(row.apMaster === true, 'expected apMaster true');
-  assert(row.sampleRateHz === 4, 'expected the resolved VRE rate to survive recording enrichment');
-  assert(row.apFdActive === true, 'expected apFdActive true');
-  assert(row.apFlcHold === true, 'expected apFlcHold true');
-  assert(row.apSpeedHold === true, 'expected apSpeedHold true');
-  assert(row.apMachTarget === 0.78, 'expected apMachTarget 0.78');
+  // The sample rate and its reason stopped being recorded on 2026-12-13.
+  assert(!('sampleRateHz' in row) && !('escalationReason' in row), 'the sample rate and its reason must not be handed to the recorder');
   assert(row.athrActive === true, 'expected athrActive true');
-  assert(row.athrArmed === true, 'expected athrArmed true');
   assert(row.apReliable === true, 'expected apReliable true');
   assert(row.athrReliable === true, 'expected athrReliable true');
-  assert(row.apReliabilityReason === 'simconnect-only', 'expected reliability reason');
-  assert(row.seaLevelPressureMb === 1013.2, 'expected seaLevelPressureMb 1013.2');
-  assert(row.precipRateMm === 1.25, 'expected precipRateMm 1.25');
-  assert(row.precipState === 2, 'expected precipState 2');
-  assert(row.inCloud === true, 'expected inCloud true');
-  assert(row.surfaceCondition === 1, 'expected surfaceCondition 1');
+  // Air pressure, rain and in-cloud stopped being recorded on 2026-12-13.
+  for (const key of ['pressure', 'seaLevelPressureMb', 'precipRateMm', 'precipState', 'inCloud']) {
+    assert(!(key in row), `${key} must not be handed to the recorder`);
+  }
   assert(row.fuelTotalWeightLbs === 28140, 'expected fuelTotalWeightLbs 28140');
   assert(row.fuelWeightPerGal === 6.7, 'expected fuelWeightPerGal 6.7');
   assert(row.flapsSource === 'profile', 'expected flap provenance to survive recording enrichment');
-  assert(row.spoilerSource === 'simconnect', 'expected spoiler provenance to survive recording enrichment');
-  assert(row.spoilerAvailable === true, 'expected spoiler availability to survive recording enrichment');
-  assert(row.rudderPedalPct === 2 && row.noseSteerPct === -40 && row.brakeLeftPct === 65 && row.brakeRightPct === 0,
-    'expected pilot ground-handling inputs to reach the recording frame flat');
+});
+
+test('records pilot control inputs for playback', () => {
+  const csv = buildRow(buildVreEnrichedFrame(buildBaseArgs()));
+  const actual = ['yoke_x_pct', 'yoke_y_pct', 'rudder_pedal_pct', 'nose_steer_pct', 'brake_left_pct', 'brake_right_pct']
+    .map((column) => csv[column]);
+  assert(JSON.stringify(actual) === JSON.stringify(['5.0', '-3.0', '2.0', '-40.0', '65.0', '0.0']),
+    `expected the merged control inputs in the CSV row, got ${JSON.stringify(actual)}`);
 });
 
 test('preserves explicit altitude and barometer diagnostics for CSV recording', () => {
@@ -396,9 +381,29 @@ test('preserves explicit altitude and barometer diagnostics for CSV recording', 
   assert(row.planeAglFt === 770, 'expected plane AGL diagnostic');
   assert(row.planeAglMinusCgFt === 763, 'expected CG-adjusted AGL diagnostic');
   assert(row.pressureAltFt === 2615, 'expected pressure altitude diagnostic');
-  assert(row.kohlsmanSettingMb === 1013.25, 'expected effective barometer');
-  assert(row.kohlsmanTunedMb === 1007.8, 'expected tuned barometer');
-  assert(row.kohlsmanStd === true, 'expected STD mode');
+  // The altimeter setting stopped being recorded on 2026-12-13.
+  for (const key of ['kohlsmanSettingMb', 'kohlsmanTunedMb', 'kohlsmanStd']) {
+    assert(!(key in row), `${key} must not be handed to the recorder`);
+  }
+});
+
+test('records the full roll range and leaves an invalid attitude blank', () => {
+  const { buildRow } = require('../../flight-recording/schema-field-map');
+  for (const [pitchDeg, bankDeg, valid, expected] of [
+    [2, 91, true, ['2.0', '91.0']],
+    [0, -180, true, ['0.0', '-180.0']],
+    [0, 180, true, ['0.0', '180.0']],
+    [0, 0, true, ['0.0', '0.0']],
+    [0, 0, false, ['', '']],
+    [2, null, true, ['', '']],
+    [91, 0, true, ['', '']],
+    [0, 181, true, ['', '']],
+  ]) {
+    const args = buildBaseArgs({ frame: { attitudeValid: valid }, pitchDeg, bankDeg });
+    const row = buildRow(buildVreEnrichedFrame(args));
+    const actual = [row.pitch_deg, row.bank_deg];
+    assert(JSON.stringify(actual) === JSON.stringify(expected), `pitch ${pitchDeg}, bank ${bankDeg}, valid ${valid} recorded as ${actual}`);
+  }
 });
 
 test('preserves sim pause and menu flags for CSV samples', () => {
@@ -420,20 +425,13 @@ test('suppresses unreliable AP and ATHR values while keeping reliability metadat
   }));
 
   assert(row.apMaster === null, 'expected apMaster null');
-  assert(row.apAltHold === null, 'expected apAltHold null');
-  assert(row.apFdActive === null, 'expected apFdActive null');
-  assert(row.apFlcHold === null, 'expected apFlcHold null');
-  assert(row.apSpeedHold === null, 'expected apSpeedHold null');
-  assert(row.apMachTarget === null, 'expected apMachTarget null');
   assert(row.athrActive === null, 'expected athrActive null');
-  assert(row.athrArmed === null, 'expected athrArmed null');
   assert(row.apReliable === false, 'expected apReliable false');
   assert(row.athrReliable === false, 'expected athrReliable false');
-  assert(row.apReliabilityReason === 'lvar-sidecar-absent:test-sdk-aircraft', 'expected failure reason');
   assert(row.fdm.apMaster === null, 'expected nested fdm.apMaster null');
   assert(row.fdm.apMachTarget === null, 'expected nested fdm.apMachTarget null');
   assert(row.fdm.athrActive === null, 'expected nested fdm.athrActive null');
-  assert(row.precipRateMm === 1.25, 'expected weather data preserved');
+  assert(row.oat === 6, 'expected weather data preserved');
 });
 
 test('buildEnginesBroadcastData passes through X-Plane engines without throttle data', () => {

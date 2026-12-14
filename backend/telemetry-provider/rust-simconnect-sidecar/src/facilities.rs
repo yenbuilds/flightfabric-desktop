@@ -190,6 +190,7 @@ pub(crate) struct AirportFacilityRequest {
     taxi_path_count: usize,
     taxi_parking_count: usize,
     taxi_invalid: bool,
+    data_callbacks: usize,
 }
 
 impl AirportFacilityRequest {
@@ -209,6 +210,7 @@ impl AirportFacilityRequest {
             taxi_path_count: 0,
             taxi_parking_count: 0,
             taxi_invalid: false,
+            data_callbacks: 0,
         }
     }
 
@@ -218,6 +220,11 @@ impl AirportFacilityRequest {
 
     pub(crate) fn requested_icao(&self) -> &str {
         &self.requested_icao
+    }
+
+    /// Data callbacks received so far, for the one log line per request.
+    pub(crate) fn data_callbacks(&self) -> usize {
+        self.data_callbacks
     }
 
     fn can_accept_runway(&self) -> bool {
@@ -237,6 +244,7 @@ impl AirportFacilityRequest {
         message: &SimConnectRecvFacilityData,
         payload_len: usize,
     ) {
+        self.data_callbacks += 1;
         match message.facility_type {
             FACILITY_DATA_TAXI_POINT | FACILITY_DATA_TAXI_PATH | FACILITY_DATA_TAXI_PARKING => {
                 let count = message.list_size as usize;

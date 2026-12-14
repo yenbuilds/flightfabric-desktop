@@ -1,0 +1,24 @@
+{
+  "fenix-a32x": [
+    {
+      "label": "Dome light",
+      "fieldId": "displays.domeLightMode",
+      "positions": [
+        { "value": "off", "actionId": "displays.domeLight.off", "from": 0 },
+        { "value": "dim", "actionId": "displays.domeLight.dim", "from": 25 },
+        { "value": "bright", "actionId": "displays.domeLight.bright", "from": 75 }
+      ]
+    }
+  ],
+  "toliss-a320-family": [
+    {
+      "label": "Dome light",
+      "fieldId": "lighting.dome",
+      "positions": [
+        { "value": "off", "actionId": "lighting.dome.off", "from": 0 },
+        { "value": "dim", "actionId": "lighting.dome.dim", "from": 25 },
+        { "value": "bright", "actionId": "lighting.dome.bright", "from": 75 }
+      ]
+    }
+  ]
+}

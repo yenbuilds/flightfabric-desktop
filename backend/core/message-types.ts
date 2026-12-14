@@ -18,7 +18,6 @@ const { PHASES } = require('../lifecycle/phases.js') as {
 const MSG = Object.freeze({
   // Deprecated compatibility identifier; the experimental producer is retired.
   IN_SIM_REPLAY_STATE: 'inSimReplayState',
-  AUTOTAXI_STATE: 'autotaxiState',
   PUSHBACK_STATE: 'pushbackState',
   TOOLBAR_TAXI_STATE: 'toolbarTaxiState',
   CDU_STATE: 'cduState',
@@ -30,7 +29,6 @@ const MSG = Object.freeze({
   HEADING: 'heading',
   IAS_TREND: 'iast',
   CROSSWIND: 'xwind',
-  THROTTLE: 'throttle',
   RATES: 'rates',
   FUEL: 'fuel',
   PHASE: 'phase',
@@ -39,7 +37,6 @@ const MSG = Object.freeze({
   ENVELOPE_STATUS: 'envelopeStatus',
   STABILITY_SCORE: 'stabilityScore',
   ULTIMATE_STABILITY_SCORE: 'ultimateStabilityScore',
-  VRE_SAMPLING: 'vreSampling',
 
   // Structured data
   LIGHTS: 'lights',
@@ -65,7 +62,6 @@ const MSG = Object.freeze({
 
   // Events & beats
   CALLOUT: 'callout',
-  CABIN_ANNOUNCEMENT: 'cabinAnnouncement',
 
   // Time & lifecycle
   FLIGHT_TIME: 'flightTime',
@@ -97,11 +93,10 @@ const MSG = Object.freeze({
   ORIGIN_TARGET: 'originTarget',
   ORIGIN_TARGET_ERROR: 'originTargetError',
 
-  // Aircraft warnings (overspeed, stall, fuel, cabin pressure)
+  // Aircraft warnings (overspeed, stall, fuel)
   OVERSPEED: 'overspeed',
   STALL: 'stall',
   FUEL_EXHAUSTED: 'fuelExhausted',
-  CABIN_ALTITUDE_WARNING: 'cabinAltitudeWarning',
 
   // Data source status (which telemetry sources are active)
   DATA_SOURCES: 'dataSources',
@@ -115,7 +110,7 @@ const MSG = Object.freeze({
   END_FLIGHT_RESULT: 'endFlightResult',
   FLIGHT_STATUS: 'flightStatus',
 
-  // Environment data (cabin pressurization, temperature)
+  // Environment data (outside air temperature)
   ENVIRONMENT: 'environment',
 
   // Autopilot state (MCP settings, engaged modes)
@@ -151,13 +146,12 @@ const MSG = Object.freeze({
   DEVICE_PAIRING_APPROVAL_RESULT: 'devicePairingApprovalResult',
 
   // UI display preferences (client->server relay; replayed on requestState)
-  // Relayed to all connected clients so OBS strip overlays stay in sync.
+  // Relayed to all connected clients so the MSFS toolbar panel stays in sync.
   FUEL_UNIT: 'fuelUnit', // { unit: 'gal'|'lbs'|'kg' }
-  SHOW_BRANDING: 'showBranding', // { show: boolean }
 
   // Active SimBrief OFP (client->server relay; replayed on requestState).
   // Sent by the main UI when the user fetches a new flight plan.
-  // Relayed to all connected clients (strip overlays, mobile) so the
+  // Relayed to all connected clients (toolbar panel, mobile) so the
   // active OFP is always available without requiring a re-fetch.
   FLIGHT_PLAN: 'flightPlan', // { username, origin, destination, ... }
 
@@ -170,8 +164,6 @@ const MSG = Object.freeze({
   // Persisted UI-configurable app settings.
   APP_SETTINGS: 'appSettings',
   APP_SETTINGS_SAVED: 'appSettingsSaved',
-
-  LVAR_DEBUG_WATCH_ACK: 'lvarDebugWatchAck',
 });
 
 /**

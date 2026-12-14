@@ -6,9 +6,9 @@ const { before, test } = require('node:test');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-const { readBundledProfile } = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-sources.js'));
-const { buildAircraftControlCapabilities, resolveAircraftCommand } = require(resolveBackendRuntimeFile('aircraft', 'aircraft-control-service.js'));
-const { normalizeProfileDocument, finalizeLoadedProfile } = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-model.js'));
+const { readBundledProfile } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-sources.js'));
+const { buildAircraftControlCapabilities, resolveAircraftCommand } = require(resolveBackendRuntimeFile('aircraft', 'control', 'aircraft-control-service.js'));
+const { normalizeProfileDocument, finalizeLoadedProfile } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-model.js'));
 let interpretAircraftVoiceCommand;
 let collectVoiceHints;
 before(async () => {

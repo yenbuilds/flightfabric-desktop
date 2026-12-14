@@ -1,5 +1,5 @@
 import { buildLandingDetailState } from './landing-detail.js';
-import { MARKER_LABELS, RULE_DESCRIPTIONS, RULE_LABELS, TYPE_LABELS } from './constants.js';
+import { MARKER_LABELS, PATH_RATE_NOTE, RULE_DESCRIPTIONS, RULE_LABELS, TYPE_LABELS } from './constants.js';
 import { alertTone, approachEpisodeDetails } from './alert-presentation.js';
 
 function humanizeMetricKey(key) {
@@ -21,8 +21,11 @@ function getRuleTitle(ruleId) {
 
 function buildTimelineMetricSections(event, ruleDescriptions = RULE_DESCRIPTIONS) {
   const approachRows = approachEpisodeDetails(event);
-  if (approachRows) return [{ key: 'approach-episode', title: 'Approach episode', rows: approachRows,
-    noteText: ruleDescriptions[event.ruleId] || '', emptyText: '' }];
+  if (approachRows) {
+    const pathRate = (event.context?.reasons || []).some(reason => /_path_rate$/.test(reason));
+    return [{ key: 'approach-episode', title: 'Approach episode', rows: approachRows,
+      noteText: pathRate ? PATH_RATE_NOTE : '', emptyText: '' }];
+  }
   const ctx = { ...(event.context || event.metrics || {}) };
   const metricLabels = {};
   if (event.markerType === 'takeoff' && Array.isArray(ctx.flags)) {
@@ -39,8 +42,8 @@ function buildTimelineMetricSections(event, ruleDescriptions = RULE_DESCRIPTIONS
     metricLabels.screen_height_ft = 'Screen-height target (ft)';
     metricLabels.screen_height_remaining_ft = 'Runway remaining at observed height (ft)';
     if (screen?.heightSource === 'radio') metricLabels.screen_height_ft = 'Radio-height target (ft)';
-    else if (screen?.heightSource === 'baro') metricLabels.screen_height_ft = 'Height-gain target from liftoff (ft)';
-    else if (screen?.heightSource === 'plane') metricLabels.screen_height_ft = 'Geometric height-gain target from liftoff (ft)';
+    else if (screen?.heightSource === 'baro') metricLabels.screen_height_ft = 'Height gain target from liftoff (ft)';
+    else if (screen?.heightSource === 'plane') metricLabels.screen_height_ft = 'Geometric height gain target from liftoff (ft)';
     if (typeof screen?.reached === 'boolean') {
       ctx.screen_height_observation = screen.reached ? 'Observed' : 'Not observed during capture';
       if (!screen.reached) ctx.screen_height_remaining_ft = null;

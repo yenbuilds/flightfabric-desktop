@@ -22,8 +22,9 @@ export declare function assertIntegrationCatalogue(definition: AircraftIntegrati
 /** Resolve compatibility aliases from data without deriving aircraft identities from export names. */
 export declare function buildIntegrationCatalogue(input: readonly AircraftIntegrationDefinition[]): {
     definitions: Readonly<{
-        behavior?: import("../integration-behavior.js").IntegrationBehavior;
+        behavior?: import("./behavior-schema.js").IntegrationBehavior;
         catalogue?: IntegrationCatalogue;
+        commands?: import("./command-schema.js").IntegrationCommands;
         actions: Readonly<Record<string, import("../integration-engine/types.js").AircraftIntegrationAction>>;
         aircraft: Readonly<{
             family: string;
@@ -34,6 +35,7 @@ export declare function buildIntegrationCatalogue(input: readonly AircraftIntegr
         presentation: Readonly<{
             templateId: string;
             cockpitLightingGroups?: readonly import("./cockpit-lighting-schema.js").LightingPresetGroup[];
+            cockpitLightingSwitches?: readonly import("./cockpit-lighting-schema.js").LightingPresetSwitch[];
         }>;
         trustedProfileKeys: readonly string[];
     }>[];

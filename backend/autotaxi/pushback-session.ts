@@ -10,7 +10,6 @@ export type PushbackDependencies = {
   dimensions: () => { wheelbaseM: number; lengthM: number } | null;
   airport: (icao: string, runway: string) => Promise<TaxiAirport>;
   write: (command: PushbackCommand, valid: () => boolean) => Promise<void>;
-  conflict: () => boolean;
 };
 
 /** One explicit start, one owner heartbeat, no automatic resume. Commands use
@@ -31,8 +30,7 @@ export function createPushbackSession(deps: PushbackDependencies) {
   };
   function unavailable(s = deps.capture()) {
     if (!fresh(s)) return s.guidanceReason || 'Waiting for fresh aircraft position on the ground.';
-    if (deps.conflict()) return 'Stop Autotaxi before pushing back.';
-    if (s.parked !== false) return s.parked ? 'Release the parking brake to push back.' : 'Waiting for parking-brake readback.';
+    if (s.parked !== false) return s.parked ? 'Release the parking brake to push back.' : 'Waiting for the parking brake reading.';
     if (!s.tug) return 'Waiting for simulator tug readback.';
     if (s.tug.state !== 3) return 'Stop the current simulator pushback before starting another.';
     if (s.speedKts > 0.5) return 'Stop the aircraft before pushing back.';
@@ -76,7 +74,7 @@ export function createPushbackSession(deps: PushbackDependencies) {
         else if (deps.now() - stoppingAt > 15000) finish('fault', 'Pushback did not confirm stopped. Use the simulator pushback control.');
         return;
       }
-      if (!fresh(s) || !s.tug || !connected() || deps.now() - heartbeat > 3000 || deps.conflict() || s.parked !== false) {
+      if (!fresh(s) || !s.tug || !connected() || deps.now() - heartbeat > 3000 || s.parked !== false) {
         await stop(!fresh(s) ? 'Pushback stopped: aircraft position unavailable.' : s.parked === true ? 'Parking brake set. Pushback stopped.' : 'Pushback stopped: control connection changed.'); return;
       }
       const currentGeneration = generation;
@@ -84,7 +82,7 @@ export function createPushbackSession(deps: PushbackDependencies) {
         const latest = deps.capture();
         return currentGeneration === generation && ['connecting', 'pushing'].includes(status) && same() && connected()
           && deps.now() - heartbeat <= 3000 && fresh(s) && fresh(latest) && latest.tug !== null
-          && latest.parked === false && !deps.conflict() && latest.speedKts <= 5
+          && latest.parked === false && latest.speedKts <= 5
           && distance(localPosition(s.lat, s.lon, airport!.origin), localPosition(latest.lat, latest.lon, airport!.origin)) <= 6;
       };
       if (!activationSent) {

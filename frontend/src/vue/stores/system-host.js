@@ -110,6 +110,32 @@ function getStatusTone(status) {
   return 'muted';
 }
 
+// Electron reports a stop nobody asked for with its exit code and the error
+// lines from the backend's final minute.
+function normalizeBackendExit(value) {
+  if (!value || typeof value !== 'object') return null;
+  const at = Number(value.at);
+  return {
+    at: Number.isFinite(at) && at > 0 ? at : null,
+    code: Number.isInteger(value.code) ? value.code : null,
+    signal: typeof value.signal === 'string' && value.signal ? value.signal : null,
+    errorLines: Array.isArray(value.errorLines)
+      ? value.errorLines.filter((line) => typeof line === 'string' && line)
+      : [],
+  };
+}
+
+function describeBackendExitReason(exit) {
+  if (exit.signal) return `signal ${exit.signal}`;
+  if (exit.code === null) return '';
+  // Windows reports crashes as status codes, such as 0xC0000005.
+  if (exit.code < 0 || exit.code > 255) {
+    const hex = (exit.code >>> 0).toString(16).toUpperCase().padStart(8, '0');
+    return `exit code ${exit.code} (0x${hex})`;
+  }
+  return `exit code ${exit.code}`;
+}
+
 async function callOptional(api, method, ...args) {
   if (!api || typeof api[method] !== 'function') return null;
   return api[method](...args);
@@ -138,6 +164,7 @@ async function fetchBrowserBootstrap() {
 
 export const useSystemHostStore = defineStore('systemHost', () => {
   const backendStatus = ref('unknown');
+  const backendLastExit = ref(null);
   const frontendStatus = ref('unknown');
   const frontendPort = ref(null);
   const backendWsPort = ref(null);
@@ -169,6 +196,19 @@ export const useSystemHostStore = defineStore('systemHost', () => {
     if (!isElectron.value) return 'Unavailable';
     if (backendStatus.value === 'unknown') return 'Unknown';
     return backendStatus.value.charAt(0).toUpperCase() + backendStatus.value.slice(1);
+  });
+  const backendUnexpectedStop = computed(() => {
+    if (!isElectron.value || !backendLastExit.value) return null;
+    if (backendStatus.value !== 'stopped' && backendStatus.value !== 'error') return null;
+    const exit = backendLastExit.value;
+    const time = exit.at
+      ? new Date(exit.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      : '';
+    const reason = describeBackendExitReason(exit);
+    return {
+      summary: `Stopped unexpectedly${time ? ` at ${time}` : ''}${reason ? `, ${reason}` : ''}`,
+      errorLines: exit.errorLines,
+    };
   });
   const frontendStatusLabel = computed(() => {
     if (!isElectron.value) return 'Browser-hosted';
@@ -227,6 +267,10 @@ export const useSystemHostStore = defineStore('systemHost', () => {
   function applyBackendStatus(result) {
     if (result && typeof result === 'object' && 'status' in result) {
       backendStatus.value = normalizeStatus(result.status);
+      if ('lastExit' in result) backendLastExit.value = normalizeBackendExit(result.lastExit);
+      if (backendStatus.value === 'starting' || backendStatus.value === 'running') {
+        backendLastExit.value = null;
+      }
       return;
     }
     if (typeof result === 'string') {
@@ -411,9 +455,11 @@ export const useSystemHostStore = defineStore('systemHost', () => {
     alternateIpsLabel,
     aircraftControlToken: shareAircraftControlToken,
     backendHttpPort,
+    backendLastExit,
     backendStatus,
     backendStatusLabel,
     backendStatusTone,
+    backendUnexpectedStop,
     backendWsPort,
     bindBackendStatusEvents,
     busyAction,

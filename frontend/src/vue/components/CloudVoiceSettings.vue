@@ -25,7 +25,7 @@ async function update(method, ...args) {
     message.value = saved ? 'Voice settings saved.' : 'Could not save voice settings. Check the key format and storage availability.';
     return saved;
   } catch {
-    message.value = 'Could not save voice settings. Please try again.';
+    message.value = 'Could not save voice settings. Try again.';
     return false;
   } finally { busy.value = false; }
 }
@@ -55,10 +55,10 @@ async function changeModel(event) {
     <label id="voice-mode-title" for="voice-mode" class="block text-sm font-medium text-fg">Recognition mode</label>
     <select id="voice-mode" class="min-h-10 w-full rounded-lg border border-border bg-panel-subtle px-3 text-sm text-fg disabled:opacity-50"
       :value="voice.runtime.mode" :disabled="locked" @change="changeMode">
-      <option value="offline">Offline — on this PC</option>
+      <option value="offline">Offline, on this PC</option>
       <option value="cloud">Cloud — preview</option>
     </select>
-    <p class="text-xs text-muted-fg">Offline uses the built-in speech model on this PC. Cloud accepts natural phrasing and requires internet access and your own provider API key.</p>
+    <p class="text-xs text-muted-fg">Offline uses a speech model that runs on this PC. Cloud accepts natural phrasing and requires internet access and your own provider API key.</p>
     <template v-if="voice.runtime.mode === 'cloud'">
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="min-w-0">
@@ -78,7 +78,7 @@ async function changeModel(event) {
         </div>
       </div>
       <template v-if="voice.runtime.cloud.selectionValid">
-      <p class="text-xs text-muted-fg">Each completed recording and the aircraft’s supported controls are sent to {{ providerLabel }}. API usage may incur charges on your provider account. Switching providers keeps their saved keys separate.</p>
+      <p class="text-xs text-muted-fg">Each completed recording and the aircraft’s supported controls are sent to {{ providerLabel }}. Your provider’s API pricing applies. Switching providers keeps their saved keys separate.</p>
       <p class="text-xs text-muted-fg">Preview: one command at a time for gear, flaps, selected heading, altitude, speed and supported lights, plus aircraft and flight plan questions. Available actions and values depend on the aircraft. Speech accuracy and latency still need live testing.</p>
       <form class="space-y-2" @submit.prevent="saveKey">
         <label for="voice-cloud-key" class="block text-xs font-medium text-fg">{{ providerLabel }} API key</label>

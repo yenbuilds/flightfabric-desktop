@@ -184,13 +184,13 @@ function showMainWindow(window) {
   window.focus();
 }
 
-// Keep the owner heartbeat alive while taxiing behind MSFS. Restore normal
+// Keep pushback and route-planning status polls alive behind MSFS. Restore normal
 // background power saving as soon as the panel releases its activity.
-function setAutotaxiBackgroundActivity(contents, active) {
-  if (typeof active !== 'boolean') throw new TypeError('Invalid Autotaxi activity');
+function setTaxiBackgroundActivity(contents, active) {
+  if (typeof active !== 'boolean') throw new TypeError('Invalid taxi activity');
   if (!contents || contents.isDestroyed()) return { ok: false };
   contents.setBackgroundThrottling(!active);
   return { ok: true };
 }
 
-module.exports = { trackMainWindowState, showMainWindow, setAutotaxiBackgroundActivity };
+module.exports = { trackMainWindowState, showMainWindow, setTaxiBackgroundActivity };

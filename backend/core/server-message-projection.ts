@@ -8,7 +8,7 @@
 const { MSG } = require('./message-types') as {
   MSG: Readonly<Record<string, string>>;
 };
-const { sanitizeFlightPlanFields } = require('./flight-plan-relay') as typeof import('./flight-plan-relay');
+import { normalizeRouteAirportCode, sanitizeFlightPlanFields } from './flight-plan-relay';
 const { sanitizeVoiceStatusFields } = require('./voice-status-relay') as typeof import('./voice-status-relay');
 const { sanitizeToolbarFlightHistory } = require('./toolbar-flight-history') as typeof import('./toolbar-flight-history');
 
@@ -22,8 +22,8 @@ type ServerMessage = Record<string, any>;
 
 const PRIVILEGE_REQUIRED_ERROR = 'Privileged session required for this action.';
 const AIRCRAFT_CONTROL_AUTH_ERROR =
-  'Aircraft controls require a privileged session or trusted-LAN aircraft control permission.';
-const LOCAL_SETTINGS_LABEL = 'Stored locally in your FlightFabric settings directory';
+  'Aircraft controls need the desktop app or a paired phone or tablet.';
+const LOCAL_SETTINGS_LABEL = 'Stored on this PC in FlightFabric\'s settings folder';
 
 // Every MSG value must live in exactly one of these lists. The regression test
 // compares their union with MSG so a new server message fails closed until its
@@ -36,12 +36,10 @@ export const UNPAIRED_PASSTHROUGH_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = 
   MSG.HEADING,
   MSG.IAS_TREND,
   MSG.CROSSWIND,
-  MSG.THROTTLE,
   MSG.RATES,
   MSG.FUEL,
   MSG.PHASE,
   MSG.ULTIMATE_STABILITY_SCORE,
-  MSG.VRE_SAMPLING,
   MSG.LIGHTS,
   MSG.NAV_RADIOS,
   MSG.GEAR,
@@ -55,7 +53,6 @@ export const UNPAIRED_PASSTHROUGH_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = 
   MSG.SURFACE,
   MSG.POSITION,
   MSG.CONTROLS,
-  MSG.CABIN_ANNOUNCEMENT,
   MSG.SIM_STATE,
   MSG.SIM_TIME,
   MSG.AIRCRAFT_SPECIFIC_STATE,
@@ -68,7 +65,6 @@ export const UNPAIRED_PASSTHROUGH_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = 
   MSG.OVERSPEED,
   MSG.STALL,
   MSG.FUEL_EXHAUSTED,
-  MSG.CABIN_ALTITUDE_WARNING,
   MSG.ENVIRONMENT,
   MSG.AUTOPILOT,
   MSG.DISK_WARNING,
@@ -76,7 +72,6 @@ export const UNPAIRED_PASSTHROUGH_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = 
   // Public supporter goal from the update manifest; safe for any viewer.
   MSG.SUPPORT_GOAL,
   MSG.FUEL_UNIT,
-  MSG.SHOW_BRANDING,
   MSG.AUTHORIZATION_SCOPE,
   MSG.TOOLBAR_PRESET_STATE,
 ]);
@@ -95,7 +90,6 @@ export const UNPAIRED_PROJECTED_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = Ob
   MSG.FLIGHT_ANALYSIS_RESCORE_RESULT,
   MSG.AIRCRAFT_COMMAND_RESULT,
   MSG.AIRCRAFT_CONTROL_RESULT,
-  MSG.AUTOTAXI_STATE,
   MSG.PUSHBACK_STATE,
   MSG.TOOLBAR_TAXI_STATE,
   MSG.CDU_STATE,
@@ -123,7 +117,6 @@ export const UNPAIRED_SUPPRESSED_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = O
   MSG.PROFILE_LIST,
   MSG.DEVICE_PAIRING_REQUESTS,
   MSG.DEVICE_PAIRING_APPROVAL_RESULT,
-  MSG.LVAR_DEBUG_WATCH_ACK,
   // Reserved or currently unproduced types stay closed until a producer shape
   // is reviewed and covered by a projection test.
   MSG.IN_SIM_REPLAY_STATE,
@@ -196,7 +189,6 @@ const SENSITIVE_FIELD_NAMES = new Set([
   'settingsfile',
   'aircraftprofilesdir',
   'bundledaircraftprofilesdir',
-  'cabinannouncementaudiodir',
   'themesdir',
   'logbookfile',
   'destinationtargetfile',
@@ -523,6 +515,7 @@ function projectDataSources(message: ServerMessage): ServerMessage {
     secondary,
     sources,
   };
+  if (message.simulator === 'msfs' || message.simulator === 'xplane') projected.simulator = message.simulator;
   const profileKey = safeProfileLocator(message.profileKey);
   if (profileKey) projected.profileKey = profileKey;
   if (Number.isSafeInteger(message.profileRevision) && message.profileRevision >= 0) {
@@ -550,6 +543,9 @@ function projectFlightPlan(message: ServerMessage): ServerMessage {
   // The SimBrief username stays with the privileged desktop session; every
   // other field is re-bounded by the shared relay schema.
   const projected: ServerMessage = { type: message.type };
+  if (Array.isArray(message.mapTargetOverrides)) {
+    projected.mapTargetOverrides = ['origin', 'destination'].filter(leg => message.mapTargetOverrides.includes(leg));
+  }
   if (typeof message.cleared === 'boolean') projected.cleared = message.cleared;
   if (hasOwn(message, 'fetchedAt')) {
     projected.fetchedAt = message.fetchedAt === null ? null : safeFiniteNumber(message.fetchedAt);
@@ -573,13 +569,15 @@ function projectRouteTarget(message: ServerMessage): ServerMessage {
     type: message.type,
     target: null,
   };
+  const requestId = safeRequestId(message.requestId);
+  if (requestId) projected.requestId = requestId;
   if (
     message.target
     && typeof message.target === 'object'
     && !Array.isArray(message.target)
   ) {
     const target = message.target as ServerMessage;
-    const icao = safeBoundedString(target.icao, 4, /^[A-Z0-9]{3,4}$/i);
+    const icao = normalizeRouteAirportCode(target.icao);
     const name = safeBoundedString(target.name, 200);
     const lat = safeFiniteNumber(target.lat);
     const lon = safeFiniteNumber(target.lon);
@@ -594,8 +592,8 @@ function projectRouteTarget(message: ServerMessage): ServerMessage {
       && Math.abs(lon) <= 180
     ) {
       projected.target = {
-        icao: icao.toUpperCase(),
-        name: name || icao.toUpperCase(),
+        icao,
+        name: name || icao,
         lat,
         lon,
         initialDistanceNm:
@@ -935,44 +933,6 @@ function projectToolbarTaxiState(client: ClientScopeFlags | null | undefined, me
   return projected;
 }
 
-function projectAutotaxiState(client: ClientScopeFlags | null | undefined, message: ServerMessage): ServerMessage | null {
-  const projected: ServerMessage = { type: message.type, requestId: safeRequestId(message.requestId), ok: message.ok === true };
-  if (client?.__ffAircraftControlClient !== true) {
-    return message.ok === false ? { ...projected, error: AIRCRAFT_CONTROL_AUTH_ERROR } : null;
-  }
-  for (const key of ['status', 'reason', 'active', 'canStart', 'unavailableReason', 'canGuide', 'guidanceUnavailableReason', 'remainingM', 'runwayTravelM', 'joinM',
-    'handedOver', 'steeringReversed', 'probing', 'runway', 'profileKey', 'profileRevision', 'currentProfileKey',
-    'currentProfileRevision', 'observedSpeedKts', 'commanded']) {
-    if (hasOwn(message, key)) projected[key] = sanitizeMetadataValue(message[key]);
-  }
-  // Preserve the entire bounded route and the taxi-map scene; the ordinary
-  // 100-entry metadata limit would silently shorten a route or drop most of
-  // the pavement on large airport graphs. Scenes are bounded at source
-  // (MAX_LINKS in autotaxi/scene.ts) and hold only local geometry.
-  for (const key of ['preview', 'route', 'scene', 'stands', 'standOptions']) {
-    if (hasOwn(message, key)) projected[key] = sanitizeMetadataValue(message[key], 0, 5, 20000);
-  }
-  for (const key of ['aircraft', 'sceneKey']) {
-    if (hasOwn(message, key)) projected[key] = sanitizeMetadataValue(message[key]);
-  }
-  // Candidate instructions and public handling identity belong on paired
-  // aircraft controls too. Never expose resolver paths or internal diagnostics.
-  for (const [key, fields] of [
-    ['support', ['family', 'aircraftLabel', 'qualificationStatus', 'setupInstructions', 'reason']],
-    ['handling', ['id', 'label']],
-  ] as const) {
-    const value = message[key];
-    if (value === null) projected[key] = null;
-    else if (value && typeof value === 'object' && !Array.isArray(value)) {
-      const selected: ServerMessage = {};
-      for (const field of fields) if (hasOwn(value, field)) selected[field] = value[field];
-      projected[key] = sanitizeMetadataValue(selected);
-    }
-  }
-  if (message.error) projected.error = safeBoundedString(message.error, 300) || 'Taxi assistant request failed.';
-  return projected;
-}
-
 function projectCduState(message: ServerMessage): ServerMessage {
   // Screen reads are allowed on trusted-LAN viewers. Key authorization remains
   // on the inbound command path; a display/session identifier grants no rights.
@@ -1020,14 +980,12 @@ function projectAppSettings(message: ServerMessage): ServerMessage {
     settings,
     settingsFile: LOCAL_SETTINGS_LABEL,
     storage: {
-      appDataDir: 'Stored locally in your FlightFabric app-data directory',
+      appDataDir: 'Stored on this PC in FlightFabric\'s app data folder',
       settingsFile: LOCAL_SETTINGS_LABEL,
-      bundledAircraftProfilesDir: 'Release-owned and read-only',
-      cabinAnnouncementAudioDir: 'Stored locally for cabin-audio overrides',
-      logbookFile: 'Stored locally with your flight-log data',
-      destinationTargetFile: 'Stored locally in the destination target cache',
-      originTargetFile: 'Stored locally in the origin target cache',
-      flightLogsDir: 'Stored locally in your flight-logs directory',
+      bundledAircraftProfilesDir: 'Installed with FlightFabric; read only',
+      destinationTargetFile: 'Previous versions stored the destination here',
+      originTargetFile: 'Previous versions stored the origin here',
+      flightLogsDir: 'Stored on this PC in your flight logs folder',
       flightLogsExists: storage.flightLogsExists === true,
       flightLogsFileCount: safeFiniteNumber(storage.flightLogsFileCount) || 0,
       flightLogsTotalBytes: safeFiniteNumber(storage.flightLogsTotalBytes) || 0,
@@ -1147,8 +1105,6 @@ export function projectServerMessageForClient(
       return projectToolbarTaxiState(client, value);
     case MSG.PUSHBACK_STATE:
       return projectPushbackState(client, value);
-    case MSG.AUTOTAXI_STATE:
-      return projectAutotaxiState(client, value);
     case MSG.CDU_STATE:
       return projectCduState(value);
     case MSG.FLIGHT_PLAN:

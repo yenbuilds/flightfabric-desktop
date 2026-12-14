@@ -95,9 +95,15 @@ module.exports = async function checkAircraftSections({ win, evaluate, settled, 
     await layoutTest.remountCockpit();
   `);
   try {
-    for (const id of ['pmdg-737', 'pmdg-777', 'fenix-a320', 'fbw-a32nx', 'fbw-a380x']) {
+    const templates = {
+      'fenix-a320': 'fenix-a32x', 'toliss-a320': 'toliss-a320-family', 'zibo-737': 'zibo-737-800',
+      'stock-737': 'laminar-737-800', 'stock-a330': 'laminar-a330-300',
+      'inibuilds-a350-900': 'inibuilds-a350', 'inibuilds-a380-800-rr': 'inibuilds-a380',
+    };
+    for (const id of ['pmdg-737', 'pmdg-777', 'fenix-a320', 'fbw-a32nx', 'fbw-a380x', 'inibuilds-a350-900', 'inibuilds-a380-800-rr',
+      'toliss-a320', 'zibo-737', 'stock-737', 'stock-a330']) {
       await evaluate(`sessionStorage.clear(); await layoutTest.cockpitScenario(${JSON.stringify(id)});`);
-      const expectedTemplate = id === 'fenix-a320' ? 'fenix-a32x' : id;
+      const expectedTemplate = templates[id] || id;
       const mountedTemplate = await settled(`return document.querySelector('[data-aircraft-template]')?.getAttribute('data-aircraft-template');`,
         value => value === expectedTemplate);
       assert.equal(mountedTemplate, expectedTemplate, `${id}: requested aircraft template is mounted before reading section choices`);
@@ -132,7 +138,10 @@ module.exports = async function checkAircraftSections({ win, evaluate, settled, 
             return {
               selected: document.querySelector('.aircraft-desktop-section-choices [aria-current="location"]')?.textContent.trim(),
               targetTop: target.getBoundingClientRect().top,
+              navTop: nav.getBoundingClientRect().top,
               navBottom: nav.getBoundingClientRect().bottom,
+              viewBarBottom: document.querySelector('.aircraft-view-bar').getBoundingClientRect().bottom,
+              height: innerHeight,
               margin: getComputedStyle(target).scrollMarginTop,
               atEnd: main.scrollTop + main.clientHeight >= main.scrollHeight - 24,
               overflow: document.documentElement.scrollWidth > innerWidth,
@@ -143,6 +152,11 @@ module.exports = async function checkAircraftSections({ win, evaluate, settled, 
           const expected = state.atEnd ? labels.at(-1) : labels[index];
           assert.equal(state.selected, expected, `${id}/${width}: ${labels[index]} tracks its scroll destination: ${JSON.stringify(state)}`);
           assert.equal(state.overflow, false, `${id}/${width}: section navigation fits`);
+          // A bar scrolled out of view would also clear its destination, so check it stays pinned.
+          // Shared cards after the template may nudge it a few pixels as the template ends.
+          const visibleNav = state.navBottom - Math.max(state.navTop, state.viewBarBottom);
+          assert(visibleNav >= (state.navBottom - state.navTop) * 0.75 && state.navBottom < state.height / 2,
+            `${id}/${width}: section navigation stays pinned below the view bar at ${labels[index]}: ${JSON.stringify(state)}`);
           if (!state.atEnd) assert(state.targetTop >= state.navBottom - 1, `${id}/${width}: ${labels[index]} clears both view and section navigation: ${JSON.stringify(state)}`);
           if (labels[index] === 'Pushback & taxi') {
             fs.writeFileSync(path.join(output, `sections-${id}-${width}.png`), (await win.webContents.capturePage()).toPNG());
@@ -175,7 +189,31 @@ module.exports = async function checkAircraftSections({ win, evaluate, settled, 
         }
       }
     }
-    console.log('PASS Aircraft section selection: five families at 1440/390/320px, all menu destinations, manual scrolling, and native keyboard/swipe controls.');
+    // The generic page has no template: its shared cards follow the standard controls.
+    await evaluate(`sessionStorage.clear(); await layoutTest.cockpitScenario('generic');`);
+    assert.equal(await settled(`return document.querySelector('[data-aircraft-page-mode]').dataset.aircraftPageMode;`, value => value === 'generic'), 'generic');
+    for (const width of [1440, 390, 320]) {
+      win.setContentSize(width, 700);
+      await wait(100);
+      await evaluate(`
+        document.getElementById('aircraft-page-autotaxi').open = true; await layoutTest.settle();
+        const main = document.getElementById('vue-main-root'); main.scrollTop = main.scrollHeight;
+      `);
+      await win.webContents.capturePage(); await wait(100);
+      const state = await evaluate(`
+        const nav = document.querySelector('nav[aria-label$="page sections"]').getBoundingClientRect();
+        return {
+          navTop: nav.top, navBottom: nav.bottom, height: innerHeight,
+          viewBarBottom: document.querySelector('.aircraft-view-bar').getBoundingClientRect().bottom,
+          selected: document.querySelector('.aircraft-desktop-section-choices [aria-current="location"]')?.textContent.trim(),
+          overflow: document.documentElement.scrollWidth > innerWidth,
+        };
+      `);
+      assert(state.navTop >= state.viewBarBottom && state.navBottom < state.height / 2, `generic/${width}: section navigation stays visible to the end of the page: ${JSON.stringify(state)}`);
+      assert.equal(state.selected, 'Pushback & taxi', `generic/${width}: the final section is selected at the end of the page`);
+      assert.equal(state.overflow, false, `generic/${width}: shared cards fit`);
+    }
+    console.log('PASS Aircraft section selection: eleven families at 1440/390/320px, all menu destinations, manual scrolling, and native keyboard/swipe controls; generic navigation stays visible to the page end.');
   } finally {
     win.setContentSize(...initialSize);
     await evaluate(`

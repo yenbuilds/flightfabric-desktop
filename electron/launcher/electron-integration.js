@@ -40,7 +40,7 @@
         color: #a0a0a0;
       "></div>
       <div style="margin-top: 10px; display: flex; gap: 10px;">
-        <button class="btn btn-sm" onclick="clearElectronLog()">Clear</button>
+        <button class="btn btn-sm" data-launcher-action="clearLog">Clear</button>
         <label style="display: flex; align-items: center; gap: 5px;">
           <input type="checkbox" id="electron-autoscroll" checked>
           Auto-scroll
@@ -168,7 +168,7 @@
               // Update HTTP server port label
               const httpLabel = document.querySelector('.service-row:has(#status-httpServer) .service-actions');
               if (httpLabel && httpLabel.dataset.autoLabel) {
-                httpLabel.innerHTML = `<span style="color: #666; font-size: 12px;">Auto-started on port ${httpResult.port}</span>`;
+                httpLabel.innerHTML = `<span style="color: #666; font-size: 12px;">Started automatically on port ${httpResult.port}</span>`;
               }
             }
           } catch (httpErr) {
@@ -185,7 +185,9 @@
     window.electronAPI.onBackendStatus((data) => {
       console.log('[launcher] Backend status:', data);
       window.updateStatus();
-      
+      // A later copy of the same stop that only completes its error lines.
+      if (data.exitDetailsUpdate) return;
+
       if (data.status === 'running') {
         showToast('Backend started', 'success');
       } else if (data.status === 'stopped') {

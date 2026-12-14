@@ -336,7 +336,7 @@ export function buildLandingDetailSections(event) {
         ['localizer_ok', 'Localizer'],
         ['glidepath_below_ok', 'Path Rate (Steep)'],
         ['glidepath_above_ok', 'Path Rate (Shallow)'],
-        ['thrust_ok', 'Throttle Movement'],
+        ['thrust_ok', 'Thrust Changes'],
         ['pitch_ok', 'Pitch'],
         ['bank_ok', 'Bank'],
         ['lateral_offset_ok', 'Lateral Offset'],

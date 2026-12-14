@@ -129,6 +129,257 @@ integration:
         fields:
           - lighting.lowerDisplayPercent
         displays: true
+  commands:
+    defaults: none
+    bindings:
+      configuration.apu.start:
+        description: Request APU selector START. Requires aircraft electrical power.
+        steps:
+          - { label: APU START, action: systems.apuSelector.start }
+        observations:
+          - { fieldId: systems.apuRunning, expectedValue: true, label: APU running, inhibitsRequest: true }
+          - { fieldId: systems.apuSelectorMode, expectedValue: start, label: APU starting, inhibitsRequest: true }
+      flightGuidance.speed.set:
+        action: mcp.ias.set
+        input: { kind: number, min: 100, max: 399, step: 1, units: knots }
+      flightGuidance.mach.set: mcp.mach.set
+      flightGuidance.heading.set: mcp.heading.set
+      flightGuidance.altitude.set:
+        action: mcp.altitude.set
+        input: { kind: number, min: 0, max: 50000, step: 100, units: feet }
+      flightGuidance.verticalSpeed.set:
+        action: mcp.verticalSpeed.set
+        input: { kind: number, min: -7900, max: 6000, step: 100, units: feet-per-minute }
+      flightGuidance.flightPathAngle.set: mcp.fpa.set
+      flightGuidance.flightDirectorCaptain.set:
+        choices: { 'false': afds.flightDirectorCaptain.off, 'true': afds.flightDirectorCaptain.on }
+      flightGuidance.autopilot1.engage: afds.apLeft.engage
+      flightGuidance.autothrottleArmLeft.set:
+        choices: { 'false': afds.autothrottleArmLeft.off, 'true': afds.autothrottleArmLeft.on }
+      flightGuidance.lnav.engage: afds.lnav.engage
+      flightGuidance.vnav.engage: afds.vnav.engage
+      flightGuidance.flightLevelChange.engage: afds.levelChange.engage
+      flightGuidance.headingSelect.engage: afds.headingSelect.engage
+      flightGuidance.headingHold.engage: afds.headingHold.engage
+      flightGuidance.verticalSpeed.engage: afds.verticalSpeed.engage
+      flightGuidance.altitudeHold.engage: afds.altitudeHold.engage
+      flightGuidance.localizer.engage: afds.vorLoc.engage
+      flightGuidance.approach.engage: afds.approach.engage
+      flightGuidance.autothrottleArmRight.set:
+        choices: { 'false': afds.autothrottleArmRight.off, 'true': afds.autothrottleArmRight.on }
+      flightGuidance.autopilot2.engage: afds.apRight.engage
+      flightGuidance.flightDirectorFirstOfficer.set:
+        choices: { 'false': afds.flightDirectorFirstOfficer.off, 'true': afds.flightDirectorFirstOfficer.on }
+      flightGuidance.headingReference.set:
+        choices: { hdg: afds.headingMode.hdg, trk: afds.headingMode.trk }
+      flightGuidance.verticalReference.set:
+        choices: { vs: afds.verticalMode.vs, fpa: afds.verticalMode.fpa }
+      surfaces.gear.set:
+        choices: { up: controls.gear.up, down: controls.gear.down }
+      surfaces.flaps.set:
+        input: { kind: enum, values: [ up, '1', '5', '15', '20', '25', '30' ] }
+        choices:
+          '1': controls.flaps.one
+          '5': controls.flaps.five
+          '15': controls.flaps.fifteen
+          '20': controls.flaps.twenty
+          '25': controls.flaps.twentyFive
+          '30': controls.flaps.thirty
+          up: controls.flaps.up
+      surfaces.spoilersArmed.set:
+        choices: { 'false': controls.speedbrake.stowed, 'true': controls.speedbrake.armed }
+      surfaces.parkingBrake.set:
+        choices: { 'false': controls.parkingBrake.off, 'true': controls.parkingBrake.on }
+      surfaces.autobrake.set:
+        choices:
+          '1': controls.autobrake.one
+          '2': controls.autobrake.two
+          rto: controls.autobrake.rto
+          off: controls.autobrake.off
+          disarm: controls.autobrake.disarm
+          max: controls.autobrake.max
+      lights.beacon.set:
+        choices: { 'false': lights.beacon.off, 'true': lights.beacon.on }
+      lights.nav.set:
+        choices: { 'false': lights.nav.off, 'true': lights.nav.on }
+      lights.strobe.set:
+        choices: { 'false': lights.strobe.off, 'true': lights.strobe.on }
+      lights.taxi.set:
+        choices: { 'false': lights.taxi.off, 'true': lights.taxi.on }
+      configuration.lights.takeoff:
+        description: Landing L/Nose/R ON · Runway turnoffs ON · Taxi ON · Strobe ON · Navigation ON
+        steps:
+          - { label: Landing light left ON, action: lights.landingLeft.on }
+          - { label: Landing nose light ON, action: lights.landingNose.on }
+          - { label: Landing light right ON, action: lights.landingRight.on }
+          - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
+          - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
+          - { label: Taxi light ON, action: lights.taxi.on }
+          - { label: Strobe lights ON, action: lights.strobe.on }
+          - { label: Navigation lights ON, action: lights.nav.on }
+      configuration.lights.afterTakeoff:
+        description: Landing L/Nose/R OFF · Runway turnoffs OFF · Taxi OFF
+        steps:
+          - { label: Landing light left OFF, action: lights.landingLeft.off }
+          - { label: Landing nose light OFF, action: lights.landingNose.off }
+          - { label: Landing light right OFF, action: lights.landingRight.off }
+          - { label: Runway turnoff light left OFF, action: lights.turnoffLeft.off }
+          - { label: Runway turnoff light right OFF, action: lights.turnoffRight.off }
+          - { label: Taxi light OFF, action: lights.taxi.off }
+      configuration.lights.landing: { sameAs: configuration.lights.takeoff }
+      configuration.lights.afterLanding:
+        description: Strobe OFF · Landing L/Nose/R OFF · Taxi ON · Runway turnoffs ON
+        steps:
+          - { label: Strobe lights OFF, action: lights.strobe.off }
+          - { label: Landing light left OFF, action: lights.landingLeft.off }
+          - { label: Landing nose light OFF, action: lights.landingNose.off }
+          - { label: Landing light right OFF, action: lights.landingRight.off }
+          - { label: Taxi light ON, action: lights.taxi.on }
+          - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
+          - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
+      surveillance.squawk.set: surveillance.squawk.set
+      surveillance.ident.activate: surveillance.ident.activate
+      navigation.captain.range:
+        input: { kind: enum, values: [ '10', '20', '40', '80', '160', '320', '640' ] }
+        choices:
+          '10': efis.captain.range.ten
+          '20': efis.captain.range.twenty
+          '40': efis.captain.range.forty
+          '80': efis.captain.range.eighty
+          '160': efis.captain.range.oneSixty
+          '320': efis.captain.range.threeTwenty
+          '640': efis.captain.range.sixForty
+      approach.captain.minimumsMode:
+        choices: { baro: efis.captain.minimums.baro, radio: efis.captain.minimums.radio }
+      navigation.firstOfficer.range:
+        input: { kind: enum, values: [ '10', '20', '40', '80', '160', '320', '640' ] }
+        choices:
+          '10': efis.firstOfficer.range.ten
+          '20': efis.firstOfficer.range.twenty
+          '40': efis.firstOfficer.range.forty
+          '80': efis.firstOfficer.range.eighty
+          '160': efis.firstOfficer.range.oneSixty
+          '320': efis.firstOfficer.range.threeTwenty
+          '640': efis.firstOfficer.range.sixForty
+      approach.firstOfficer.minimumsMode:
+        choices: { baro: efis.firstOfficer.minimums.baro, radio: efis.firstOfficer.minimums.radio }
+      surfaces.spoilers.set:
+        input: { kind: enum, values: [ retracted, half, full ] }
+        choices: { retracted: controls.speedbrake.stowed, half: controls.speedbrake.half, full: controls.speedbrake.full }
+      lights.landing.set:
+        choices:
+          'true':
+            - { label: Landing light left ON, action: lights.landingLeft.on }
+            - { label: Landing nose light ON, action: lights.landingNose.on }
+            - { label: Landing light right ON, action: lights.landingRight.on }
+          'false':
+            - { label: Landing light left OFF, action: lights.landingLeft.off }
+            - { label: Landing nose light OFF, action: lights.landingNose.off }
+            - { label: Landing light right OFF, action: lights.landingRight.off }
+      lights.landingLeft.set:
+        choices:
+          'true':
+            - { label: Landing light left ON, action: lights.landingLeft.on }
+          'false':
+            - { label: Landing light left OFF, action: lights.landingLeft.off }
+      lights.landingNose.set:
+        choices:
+          'true':
+            - { label: Landing nose light ON, action: lights.landingNose.on }
+          'false':
+            - { label: Landing nose light OFF, action: lights.landingNose.off }
+      lights.landingRight.set:
+        choices:
+          'true':
+            - { label: Landing light right ON, action: lights.landingRight.on }
+          'false':
+            - { label: Landing light right OFF, action: lights.landingRight.off }
+      lights.runwayTurnoff.set:
+        choices:
+          'true':
+            - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
+            - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
+          'false':
+            - { label: Runway turnoff light left OFF, action: lights.turnoffLeft.off }
+            - { label: Runway turnoff light right OFF, action: lights.turnoffRight.off }
+      lights.turnoffLeft.set:
+        choices:
+          'true':
+            - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
+          'false':
+            - { label: Runway turnoff light left OFF, action: lights.turnoffLeft.off }
+      lights.turnoffRight.set:
+        choices:
+          'true':
+            - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
+          'false':
+            - { label: Runway turnoff light right OFF, action: lights.turnoffRight.off }
+      cabin.seatBelts.set:
+        choices: { off: cabin.seatBelts.off, auto: cabin.seatBelts.auto, on: cabin.seatBelts.on }
+      cabin.noSmoking.set:
+        choices: { off: cabin.noSmoking.off, auto: cabin.noSmoking.auto, on: cabin.noSmoking.on }
+      cabin.emergencyExit.set:
+        choices: { off: lights.emergency.off, arm: lights.emergency.armed, on: lights.emergency.on }
+      lights.wing.set:
+        choices: { 'false': lights.wing.off, 'true': lights.wing.on }
+      lights.logo.set:
+        choices: { 'false': lights.logo.off, 'true': lights.logo.on }
+      systems.apuMaster.set:
+        choices: { 'false': systems.apuSelector.off, 'true': systems.apuSelector.on }
+      systems.apuGenerator.set:
+        choices: { 'false': systems.electrical.apuGenerator.off, 'true': systems.electrical.apuGenerator.on }
+      systems.apuBleed.set:
+        input: { kind: enum, values: [ off, auto ] }
+        choices: { off: systems.air.apuBleed.off, auto: systems.air.apuBleed.auto }
+      systems.wingAntiIce.set:
+        choices: { off: systems.antiIce.wing.off, auto: systems.antiIce.wing.auto, on: systems.antiIce.wing.on }
+      navigation.captain.mode:
+        input: { kind: enum, values: [ approach, vor, map, plan ] }
+        choices:
+          approach: efis.captain.mapMode.approach
+          vor: efis.captain.mapMode.vor
+          map: efis.captain.mapMode.map
+          plan: efis.captain.mapMode.plan
+      navigation.firstOfficer.mode:
+        input: { kind: enum, values: [ approach, vor, map, plan ] }
+        choices:
+          approach: efis.firstOfficer.mapMode.approach
+          vor: efis.firstOfficer.mapMode.vor
+          map: efis.firstOfficer.mapMode.map
+          plan: efis.firstOfficer.mapMode.plan
+      systems.pack1.set:
+        input: { kind: enum, values: [ off, auto ] }
+        choices: { off: systems.air.packLeft.off, auto: systems.air.packLeft.auto }
+      systems.engineBleed1.set:
+        input: { kind: enum, values: [ off, auto ] }
+        choices: { off: systems.air.engineBleedLeft.off, auto: systems.air.engineBleedLeft.auto }
+      systems.engineAntiIce1.set:
+        choices: { off: systems.antiIce.engineLeft.off, auto: systems.antiIce.engineLeft.auto, on: systems.antiIce.engineLeft.on }
+      visibility.captain.wiper:
+        input: { kind: enum, values: [ off, intermittent, low, high ] }
+        choices:
+          off: visibility.wiperLeft.off
+          intermittent: visibility.wiperLeft.intermittent
+          low: visibility.wiperLeft.low
+          high: visibility.wiperLeft.high
+      systems.pack2.set:
+        input: { kind: enum, values: [ off, auto ] }
+        choices: { off: systems.air.packRight.off, auto: systems.air.packRight.auto }
+      systems.engineBleed2.set:
+        input: { kind: enum, values: [ off, auto ] }
+        choices: { off: systems.air.engineBleedRight.off, auto: systems.air.engineBleedRight.auto }
+      systems.engineAntiIce2.set:
+        choices:
+          off: systems.antiIce.engineRight.off
+          auto: systems.antiIce.engineRight.auto
+          on: systems.antiIce.engineRight.on
+      visibility.firstOfficer.wiper:
+        input: { kind: enum, values: [ off, intermittent, low, high ] }
+        choices:
+          off: visibility.wiperRight.off
+          intermittent: visibility.wiperRight.intermittent
+          low: visibility.wiperRight.low
+          high: visibility.wiperRight.high
   fields:
     # Observed state: sources and decoders retain their original order.
 

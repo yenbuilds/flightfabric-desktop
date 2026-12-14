@@ -15,7 +15,7 @@
  */
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
 const landing = require(resolveBackendRuntimeFile('landing', 'landing.js'));
-const profileLoader = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-loader.js'));
+const profileLoader = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js'));
 
 // Public scoring contract (must match landing.js COMMON_TRANSPORT_GRADES).
 const COMMON_TRANSPORT_GRADES = {
@@ -169,7 +169,7 @@ test('gradeLanding GENERIC: well past HARD threshold = VERY HARD', () => {
 
 // Switch to the iFly 737 MAX profile.
 profileLoader.clearCache();
-profileLoader.setActiveProfile('ifly-737-max-8');
+profileLoader.setActiveProfile('bundled/msfs/ifly-737-max-8');
 
 test('transport profiles do not activate their retained profile landing bands', () => {
   assertEqual(profileLoader.getLandingGrades().firmMinFpm, -500, 'Retained profile metadata');

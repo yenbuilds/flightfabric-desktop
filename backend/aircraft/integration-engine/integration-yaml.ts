@@ -1,9 +1,10 @@
 import type { AircraftIntegrationDefinition } from './types.js';
 import { actionDefinitionSchema } from './action-definition-schema.js';
 import { fieldDefinitionSchema } from './field-definition-schema.js';
-import { integrationBehaviorSchema } from '../integration-behavior.js';
+import { integrationBehaviorSchema } from './behavior-schema.js';
 import { catalogueSchema } from '../integration-engine/catalogue-schema.js';
-import { cockpitLightingGroupsSchema } from '../integration-engine/cockpit-lighting-schema.js';
+import { cockpitLightingGroupsSchema, cockpitLightingSwitchesSchema } from '../integration-engine/cockpit-lighting-schema.js';
+import { integrationCommandsSchema } from './command-schema.js';
 import { adapterIdSchema, AIRCRAFT_DEFINITION_MAX_BYTES, bundledProfileKeySchema, createDocumentValidator, loadYamlDocument, logicalIdSchema, strictObject } from './definition-yaml.js';
 export { AIRCRAFT_DEFINITION_MAX_BYTES } from './definition-yaml.js';
 
@@ -16,7 +17,9 @@ const definitionSchema = strictObject({
   id: adapterIdSchema,
   aircraft: strictObject({ vendor: { type: 'string', minLength: 1 }, family: { type: 'string', minLength: 1 } }),
   trustedProfileKeys: { type: 'array', minItems: 1, uniqueItems: true, items: trustedProfileKey },
-  presentation: strictObject({ templateId: adapterIdSchema, cockpitLightingGroups: cockpitLightingGroupsSchema }, ['templateId']),
+  presentation: strictObject({ templateId: adapterIdSchema, cockpitLightingGroups: cockpitLightingGroupsSchema,
+    cockpitLightingSwitches: cockpitLightingSwitchesSchema }, ['templateId']),
+  commands: integrationCommandsSchema,
   fields: { type: 'object', maxProperties: 4096, propertyNames: logicalIdSchema, additionalProperties: fieldDefinitionSchema },
   actions: { type: 'object', maxProperties: 4096, propertyNames: logicalIdSchema, additionalProperties: actionDefinitionSchema },
   behavior: integrationBehaviorSchema,

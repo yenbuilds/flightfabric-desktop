@@ -18,19 +18,15 @@ const { TAKEOFF_SCORING_ENABLED } = require('../../shared/app-settings-shared.js
 const Debug = require('../core/debug') as DebugModule;
 const timeSource = require('../core/time-source') as { now: () => number };
 const eventBus = require('../core/event-bus') as { emit: (eventName: string, payload: AnyRecord) => void };
-const { getUserId, getSessionId } = require('../utils/user-identity') as {
-  getUserId: () => string | null;
-  getSessionId: () => string | null;
-};
 const { computeCrosswind } = require('../utils/aviation-frames') as {
   computeCrosswind: (windSpeed: unknown, windDirDeg: unknown, headingDeg: unknown) => number | null;
 };
-const { makeFlapsObj } = require('../aircraft/flaps') as { makeFlapsObj: (...args: unknown[]) => AnyRecord | null };
+const { makeFlapsObj } = require('../aircraft/state/flaps') as { makeFlapsObj: (...args: unknown[]) => AnyRecord | null };
 const { msToFpm } = require('../utils/units') as { msToFpm: (value: number) => number };
 const { assessRecordedBounceEvidence } = require('../landing/landing-replay-analysis') as {
   assessRecordedBounceEvidence: (evidence: AnyRecord, gradeFromVs: (vsFpm: number) => string | null) => { confirmed: boolean };
 };
-const profileLoader = require('../aircraft/aircraft-profile-loader.js') as {
+const profileLoader = require('../aircraft/profiles/aircraft-profile-loader.js') as {
   loadProfile: (profileId: unknown) => AnyRecord | null;
 };
 const {
@@ -94,6 +90,7 @@ type TakeoffRunnerContext = AnyRecord & {
   simVersion?: string | null;
   dataSource?: string | null;
   simulator?: string | null;
+  offline?: boolean;
   computedHdgMagDeg?: number | null;
   computedHdgTrueDeg?: number | null;
 };
@@ -156,7 +153,6 @@ type PendingTakeoff = {
   aircraftName: string;
   aircraftProfileId: string | null;
   phaseAtLiftoff: string | null;
-  timeCtx: TimeContext;
 };
 
 export type TakeoffRunner = {
@@ -242,7 +238,7 @@ function getPlaneAltitudeFt(frame: AnyRecord): number | null {
 function buildAirportGeometryContext(ctx: TakeoffRunnerContext): AnyRecord {
   const dataSource = typeof ctx?.dataSource === 'string' ? ctx.dataSource : null;
   const simulator = typeof ctx?.simulator === 'string' ? ctx.simulator : dataSource;
-  return { simulator, dataSource };
+  return { simulator, dataSource, offline: ctx.offline === true };
 }
 
 function isLightAircraftProfile(profileId: unknown): boolean {
@@ -300,44 +296,32 @@ function buildTakeoffPayload(input: {
   runwayData: AnyRecord | null;
   runwayReferenceData: AnyRecord | null;
   ctx: TakeoffRunnerContext;
-  nowEpochMs: number;
-  nowIso: string;
   xwindKts: number | null;
   finalizeReason: string;
 }): AnyRecord {
-  const { pending, analysis, runwayData, runwayReferenceData, ctx, nowEpochMs, nowIso, xwindKts, finalizeReason } = input;
+  const { pending, analysis, runwayData, runwayReferenceData, ctx, xwindKts, finalizeReason } = input;
   const lo = pending.liftoff;
   const rwy = runwayData || {};
   const rwyReference = runwayReferenceData || runwayData || {};
   const assists = cloneAssistSnapshot(lo.assists);
-  const timeCtx = pending.timeCtx || {};
-  const flightElapsedMs = (timeCtx.flightStartEpochMs && pending.liftoffEpochMs)
-    ? Math.max(0, pending.liftoffEpochMs - timeCtx.flightStartEpochMs)
-    : null;
   const runwayUse = analysis?.runwayUse || {};
   const lateral = analysis?.lateral || {};
   const screen = analysis?.screenHeight || {};
   const rotation = analysis?.rotation || {};
 
   return {
-    schema_version: config.telemetry.schemaVersion,
-    user_id: getUserId(),
-    session_id: getSessionId(),
-
-    // Timestamps: the row is stamped at liftoff, scored a few seconds later.
-    timestamp_utc: new Date(pending.liftoffEpochMs).toISOString(),
+    // Every field is read by the TAKEOFF row of the recording
+    // (takeoff-csv-contract.ts lists those) or by buildTakeoffBroadcast below;
+    // tests/scripts/test-takeoff-runner.js fails on any other field.
+    // The recording stamps its own clock on the row when the takeoff is scored,
+    // a few seconds after liftoff, so the liftoff time has its own field.
     timestamp_ms: pending.liftoffEpochMs,
     takeoff_liftoff_timestamp_ms: pending.liftoffEpochMs,
-    scored_timestamp_ms: nowEpochMs,
-    scored_timestamp_utc: nowIso,
-    flight_start: timeCtx.flightStartIso ?? null,
-    flight_elapsed_ms: flightElapsedMs,
 
     aircraft: pending.aircraftName || ctx.aircraftName || 'Unknown Aircraft',
     sim_version: ctx.simVersion ?? null,
     aircraft_profile_id: pending.aircraftProfileId ?? ctx.aircraftProfileId ?? null,
     data_source: ctx.dataSource ?? null,
-    assists,
     ...buildAssistCsvFields(assists),
     icao: rwy.icao || rwyReference.icao || ctx.icao || null,
     runway: rwy.runway || rwy.runwayId || ctx.runway || null,
@@ -349,25 +333,19 @@ function buildTakeoffPayload(input: {
     lon_deg: lo.lon_deg ?? null,
     hdg_true_deg: lo.hdg_true_deg ?? null,
     hdg_mag_deg: lo.hdg_mag_deg ?? null,
-    magvar_deg: lo.magvar_deg ?? null,
     alt_msl_ft: lo.alt_msl_ft ?? null,
-    ra_ft: lo.ra_ft ?? null,
     pitch_deg: lo.pitch_deg ?? null,
     bank_deg: lo.bank_deg ?? null,
     flaps_notch: lo.flaps_notch ?? null,
     wind_speed_kts: lo.wind_speed_kts ?? null,
     wind_dir_deg: lo.wind_dir_deg ?? null,
     xwind_kts: xwindKts,
-    phase: 'TAKEOFF',
     phase_at_liftoff: pending.phaseAtLiftoff ?? null,
 
     // Surface at the last ground contact
-    surface_raw: lo.surface_raw ?? null,
     surface_name: lo.surface_name ?? null,
     surface_class: lo.surface_class ?? null,
-    surface_runway_like: lo.surface_runway_like ?? null,
     surface_on_runway: lo.surface_on_runway ?? null,
-    surface_on_ground: false,
     surface_valid: lo.surface_valid ?? (lo.surface_class != null),
     runway_excursion: analysis?.runwayExcursion === true,
 
@@ -565,7 +543,6 @@ function createTakeoffRunner(): TakeoffRunner {
   function startPending(
     frame: AnyRecord,
     emit: BroadcastFn,
-    timeCtx: TimeContext,
     ctx: TakeoffRunnerContext,
     nowEpochMs: number,
   ): void {
@@ -691,10 +668,6 @@ function createTakeoffRunner(): TakeoffRunner {
       aircraftName: ctx.aircraftName || '',
       aircraftProfileId,
       phaseAtLiftoff: ctx.phase ?? null,
-      timeCtx: {
-        flightStartEpochMs: timeCtx.flightStartEpochMs ?? null,
-        flightStartIso: timeCtx.flightStartIso ?? '',
-      },
     };
 
     Debug.log('takeoff', 'Liftoff detected', {
@@ -721,7 +694,7 @@ function createTakeoffRunner(): TakeoffRunner {
     } catch {}
   }
 
-  function trackClimb(frame: AnyRecord, emit: BroadcastFn, ctx: TakeoffRunnerContext, nowEpochMs: number, nowIso: string): void {
+  function trackClimb(frame: AnyRecord, emit: BroadcastFn, ctx: TakeoffRunnerContext, nowEpochMs: number): void {
     if (!pending) return;
     pending.airborneSamples = Math.min(2, pending.airborneSamples + 1);
     pending.maxRadioHeightFt = maxObserved(pending.maxRadioHeightFt, getRadioHeightFt(frame));
@@ -781,7 +754,7 @@ function createTakeoffRunner(): TakeoffRunner {
         // extend the existing pitch/bank measurement window beyond that point.
         pending.maxPitchDeg = previousMaxPitchDeg;
         pending.maxBankDeg = previousMaxBankDeg;
-        finalize(emit, ctx, nowEpochMs, nowIso, 'airborne');
+        finalize(emit, ctx, nowEpochMs, 'airborne');
         return;
       }
     } else {
@@ -789,7 +762,7 @@ function createTakeoffRunner(): TakeoffRunner {
       pending.candidateScreenPoint = null;
     }
     if (nowEpochMs - pending.liftoffEpochMs >= config.takeoff.confirmTimeoutMs) {
-      finalize(emit, ctx, nowEpochMs, nowIso, aglFt == null ? 'timeout_no_height' : 'timeout');
+      finalize(emit, ctx, nowEpochMs, aglFt == null ? 'timeout_no_height' : 'timeout');
     }
   }
 
@@ -924,7 +897,7 @@ function createTakeoffRunner(): TakeoffRunner {
     });
   }
 
-  function finalize(emit: BroadcastFn, ctx: TakeoffRunnerContext, nowEpochMs: number, nowIso: string, reason: string): void {
+  function finalize(emit: BroadcastFn, ctx: TakeoffRunnerContext, nowEpochMs: number, reason: string): void {
     const current = pending;
     if (!current) return;
     // Losing telemetry cannot turn one uncorroborated WOW release into a
@@ -952,8 +925,6 @@ function createTakeoffRunner(): TakeoffRunner {
       runwayData,
       runwayReferenceData,
       ctx,
-      nowEpochMs,
-      nowIso,
       xwindKts,
       finalizeReason: reason,
     });
@@ -979,7 +950,6 @@ function createTakeoffRunner(): TakeoffRunner {
     if (typeof broadcast === 'function') lastEmit = broadcast;
     const nowEpochMs = typeof timeCtx.nowEpochMs === 'number' ? timeCtx.nowEpochMs : timeSource.now();
     if (!Number.isFinite(nowEpochMs)) { reset(); return; }
-    const nowIso = typeof timeCtx.nowIso === 'string' ? timeCtx.nowIso : new Date(nowEpochMs).toISOString();
     // Unknown WOW is not an airborne observation and must never form an edge.
     const wow = frame.wow === true || frame.wow === 1 ? true
       : frame.wow === false || frame.wow === 0 ? false : null;
@@ -1000,7 +970,7 @@ function createTakeoffRunner(): TakeoffRunner {
     const updatedAt = frame.simconnect?.rustSimvars?.updatedAt;
     const sourceMs = typeof updatedAt === 'string' ? Date.parse(updatedAt) : NaN;
     if (updatedAt != null && (!Number.isFinite(sourceMs) || nowEpochMs - sourceMs > ROLL_CONTIGUOUS_GAP_MS || sourceMs > nowEpochMs + 1000)) {
-      if (pending) finalize(emit, ctx, nowEpochMs, nowIso, 'telemetry_gap');
+      if (pending) finalize(emit, ctx, nowEpochMs, 'telemetry_gap');
       reset();
       return;
     }
@@ -1009,7 +979,7 @@ function createTakeoffRunner(): TakeoffRunner {
       if (lastSourceMs != null && sourceMs < lastSourceMs) { reset(); return; }
     }
     if (lastUpdateMs != null && nowEpochMs - lastUpdateMs > ROLL_CONTIGUOUS_GAP_MS) {
-      if (pending) finalize(emit, ctx, nowEpochMs, nowIso, 'telemetry_gap');
+      if (pending) finalize(emit, ctx, nowEpochMs, 'telemetry_gap');
       reset();
     }
     // Duplicated timestamps cannot corroborate height or wheel-contact edges.
@@ -1047,10 +1017,10 @@ function createTakeoffRunner(): TakeoffRunner {
     if (candidateGround && pending) groundContactUncertain = true;
     candidateGround = null;
     if (liftoffEdge && !pending && ctx.scoringEnabled !== false) {
-      startPending(frame, emit, timeCtx, ctx, nowEpochMs);
+      startPending(frame, emit, ctx, nowEpochMs);
     }
     if (pending) {
-      trackClimb(frame, emit, ctx, nowEpochMs, nowIso);
+      trackClimb(frame, emit, ctx, nowEpochMs);
     }
   }
 

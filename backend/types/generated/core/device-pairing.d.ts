@@ -30,7 +30,7 @@ export declare function createDevicePairingManager({ now, requestTtlMs, sessionT
     } | {
         status: "expired";
     };
-    hasApprovedSession: (sessionId: unknown, remoteAddress: string | null | undefined) => boolean;
+    remainingSessionMs: (sessionId: unknown, remoteAddress: string | null | undefined) => number;
     listPendingRequests: () => Array<Pick<PairingRequest, "confirmationCode" | "createdAt" | "expiresAt" | "id" | "remoteAddress">>;
 };
 export {};

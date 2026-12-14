@@ -37,6 +37,7 @@ delete process.env.OneDriveCommercial;
 // Load the recorder only after its Documents-path inputs are isolated. This
 // keeps even default-path tests away from the user's real Flight Logs folder.
 const writer = require('../../flight-recording/flight-csv-writer.js');
+const { DOCUMENTS_APP_DIR_NAME } = require('../../utils/storage-paths.js');
 const { parseCsvLine, splitCsvLines } = require('../../utils/csv');
 const timeSource = require('../../core/time-source');
 
@@ -137,15 +138,8 @@ async function runTests() {
       precipRateMm: 1.25,
       precipState: 2,
       inCloud: true,
-      surfaceCondition: 1,
-      apFdActive: true,
-      apFlcHold: true,
-      apSpeedHold: true,
       apReliable: true,
       athrReliable: false,
-      apReliabilityReason: 'simconnect-only',
-      athrArmed: null,
-      apMachTarget: 0.78,
       simTime: {
         zuluSec: 43200 + i,
         localSec: 39600 + i,
@@ -184,23 +178,7 @@ async function runTests() {
     wind_speed_kts: 10,
     wind_dir_deg: 270,
     xwind_kts: 8,
-    fdm_surface_condition: 1,
-    fdm_precip_state: 2,
-    fdm_precip_rate_mm: 1.25,
-    fdm_oat_c: 6.0,
     touchdown_capture_source: 'msfs_last_touchdown',
-    td_sim_source: 'msfs_last_touchdown',
-    td_sim_trusted: true,
-    td_sim_fresh: true,
-    td_sim_position_delta_ft: 42.4,
-    td_sim_lat_deg: 47.4499,
-    td_sim_lon_deg: -122.3088,
-    td_sim_hdg_true_deg: 164.2,
-    td_sim_hdg_mag_deg: 149.1,
-    td_sim_pitch_deg: 3.4,
-    td_sim_bank_deg: -1.2,
-    td_sim_normal_velocity_fps: 8.25,
-    td_sim_normal_velocity_fpm: 495,
     td_sim_landing_vs_fpm: -495,
   });
 
@@ -267,32 +245,17 @@ async function runTests() {
     assert(header.includes('wind_speed_kts'), 'Missing wind_speed_kts');
     assert(header.includes('wind_dir_deg'), 'Missing wind_dir_deg');
     assert(header.includes('xwind_kts'), 'Missing xwind_kts');
-    assert(header.includes('sea_level_pressure_mb'), 'Missing sea_level_pressure_mb');
-    assert(header.includes('precip_rate_mm'), 'Missing precip_rate_mm');
-    assert(header.includes('precip_state'), 'Missing precip_state');
-    assert(header.includes('in_cloud'), 'Missing in_cloud');
-    assert(header.includes('surface_condition'), 'Missing surface_condition');
-    assert(header.includes('ap_fd_active'), 'Missing ap_fd_active');
-    assert(header.includes('ap_flc_hold'), 'Missing ap_flc_hold');
-    assert(header.includes('ap_speed_hold'), 'Missing ap_speed_hold');
-    assert(header.includes('ap_mach_target'), 'Missing ap_mach_target');
+    for (const retired of ['sea_level_pressure_mb', 'precip_rate_mm', 'precip_state', 'in_cloud']) {
+      assert(!header.split(',').includes(retired), `${retired} was retired and must not be written`);
+    }
     assert(header.includes('ap_reliable'), 'Missing ap_reliable');
     assert(header.includes('athr_reliable'), 'Missing athr_reliable');
-    assert(header.includes('ap_reliability_reason'), 'Missing ap_reliability_reason');
-    assert(header.includes('athr_armed'), 'Missing athr_armed');
-    assert(header.includes('fdm_surface_condition'), 'Missing fdm_surface_condition');
-    assert(header.includes('fdm_precip_state'), 'Missing fdm_precip_state');
-    assert(header.includes('fdm_precip_rate_mm'), 'Missing fdm_precip_rate_mm');
-    assert(header.includes('fdm_oat_c'), 'Missing fdm_oat_c');
     assert(header.includes('touchdown_distance_ft'), 'Missing touchdown_distance_ft');
     assert(header.includes('touchdown_capture_source'), 'Missing touchdown_capture_source');
-    assert(header.includes('td_sim_normal_velocity_fps'), 'Missing td_sim_normal_velocity_fps');
     assert(header.includes('td_sim_landing_vs_fpm'), 'Missing td_sim_landing_vs_fpm');
     assert(header.includes('sample_index'), 'Missing sample_index');
-    assert(header.includes('recorded_at_utc'), 'Missing recorded_at_utc');
     assert(header.includes('sim_datetime_utc'), 'Missing sim_datetime_utc');
     assert(header.includes('sim_datetime_local'), 'Missing sim_datetime_local');
-    assert(header.includes('sim_time_local_sec'), 'Missing sim_time_local_sec');
     assert(header.includes('sim_datetime_valid'), 'Missing sim_datetime_valid');
   });
 
@@ -312,32 +275,16 @@ async function runTests() {
 
   test('sample rows contain new weather and automation fields', () => {
     for (const row of sampleRows) {
-      assert(row.sea_level_pressure_mb === '1013.2', `Expected sea level pressure 1013.2, got ${row.sea_level_pressure_mb}`);
-      assert(row.precip_rate_mm === '1.25', `Expected precip rate 1.25, got ${row.precip_rate_mm}`);
-      assert(row.precip_state === '2', `Expected precip state 2, got ${row.precip_state}`);
-      assert(row.in_cloud === '1', `Expected in_cloud 1, got ${row.in_cloud}`);
-      assert(row.surface_condition === '1', `Expected surface condition 1, got ${row.surface_condition}`);
-      assert(row.ap_fd_active === '1', `Expected ap_fd_active 1, got ${row.ap_fd_active}`);
-      assert(row.ap_flc_hold === '1', `Expected ap_flc_hold 1, got ${row.ap_flc_hold}`);
-      assert(row.ap_speed_hold === '1', `Expected ap_speed_hold 1, got ${row.ap_speed_hold}`);
-      assert(row.ap_mach_target === '0.780', `Expected ap_mach_target 0.780, got ${row.ap_mach_target}`);
       assert(row.ap_reliable === '1', `Expected ap_reliable 1, got ${row.ap_reliable}`);
       assert(row.athr_reliable === '0', `Expected athr_reliable 0, got ${row.athr_reliable}`);
-      assert(row.ap_reliability_reason === 'simconnect-only', `Expected reliability reason simconnect-only, got ${row.ap_reliability_reason}`);
-      assert(row.athr_armed === '', `Expected blank athr_armed, got ${row.athr_armed}`);
     }
   });
 
   test('sample rows contain replay ordering and simulator datetime fields', () => {
     sampleRows.forEach((row, index) => {
       assert(row.sample_index === String(index + 1), `Expected sample_index ${index + 1}, got ${row.sample_index}`);
-      assert(row.recorded_at_utc, 'Expected recorded_at_utc to be populated');
       assert(row.sim_datetime_utc === `2026-06-07T12:00:0${index}Z`, `Expected sim_datetime_utc for sample ${index}, got ${row.sim_datetime_utc}`);
       assert(row.sim_datetime_local === `2026-06-07T11:00:0${index}`, `Expected sim_datetime_local for sample ${index}, got ${row.sim_datetime_local}`);
-      assert(row.sim_time_zulu_sec === String(43200 + index), `Expected sim_time_zulu_sec ${43200 + index}, got ${row.sim_time_zulu_sec}`);
-      assert(row.sim_time_local_sec === String(39600 + index), `Expected sim_time_local_sec ${39600 + index}, got ${row.sim_time_local_sec}`);
-      assert(row.sim_date_utc === '2026-06-07', `Expected sim_date_utc, got ${row.sim_date_utc}`);
-      assert(row.sim_datetime_source === 'simconnect', `Expected simconnect source, got ${row.sim_datetime_source}`);
       assert(row.sim_datetime_valid === '1', `Expected valid sim datetime, got ${row.sim_datetime_valid}`);
     });
     assert(landingRow.sample_index === '6', `Expected landing sample_index 6, got ${landingRow.sample_index}`);
@@ -361,21 +308,8 @@ async function runTests() {
     assert(landingRow.xwind_kts === '8.0', `Expected landing crosswind 8.0, got ${landingRow.xwind_kts}`);
   });
 
-  test('landing row contains touchdown weather snapshot', () => {
-    assert(landingRow.fdm_surface_condition === '1', `Expected landing surface condition 1, got ${landingRow.fdm_surface_condition}`);
-    assert(landingRow.fdm_precip_state === '2', `Expected landing precip state 2, got ${landingRow.fdm_precip_state}`);
-    assert(landingRow.fdm_precip_rate_mm === '1.25', `Expected landing precip rate 1.25, got ${landingRow.fdm_precip_rate_mm}`);
-    assert(landingRow.fdm_oat_c === '6.0', `Expected landing OAT 6.0, got ${landingRow.fdm_oat_c}`);
-  });
-
-  test('landing row contains MSFS touchdown diagnostic snapshot', () => {
+  test('landing row contains the MSFS touchdown source and landing rate', () => {
     assert(landingRow.touchdown_capture_source === 'msfs_last_touchdown', `Expected touchdown source msfs_last_touchdown, got ${landingRow.touchdown_capture_source}`);
-    assert(landingRow.td_sim_trusted === '1', `Expected trusted MSFS touchdown, got ${landingRow.td_sim_trusted}`);
-    assert(landingRow.td_sim_fresh === '1', `Expected fresh MSFS touchdown, got ${landingRow.td_sim_fresh}`);
-    assert(landingRow.td_sim_position_delta_ft === '42.4', `Expected position delta 42.4, got ${landingRow.td_sim_position_delta_ft}`);
-    assert(landingRow.td_sim_lat_deg === '47.449900', `Expected MSFS touchdown lat 47.449900, got ${landingRow.td_sim_lat_deg}`);
-    assert(landingRow.td_sim_lon_deg === '-122.308800', `Expected MSFS touchdown lon -122.308800, got ${landingRow.td_sim_lon_deg}`);
-    assert(landingRow.td_sim_normal_velocity_fps === '8.25', `Expected normal velocity 8.25, got ${landingRow.td_sim_normal_velocity_fps}`);
     assert(landingRow.td_sim_landing_vs_fpm === '-495.0', `Expected landing VS -495.0, got ${landingRow.td_sim_landing_vs_fpm}`);
   });
 
@@ -648,7 +582,7 @@ async function runTests() {
 
   test('getDefaultFlightLogsDir returns valid path', () => {
     const dir = writer.getDefaultFlightLogsDir();
-    const expectedDir = path.join(isolatedHome, 'Documents', 'Flight Fabric', 'Flight Logs');
+    const expectedDir = path.join(isolatedHome, 'Documents', DOCUMENTS_APP_DIR_NAME, 'Flight Logs');
     assert(path.resolve(dir) === path.resolve(expectedDir), `Unexpected flight logs directory: ${dir}`);
     assert(fs.existsSync(dir), 'Should exist');
   });
@@ -846,15 +780,13 @@ async function runTests() {
       outputDir: testDir,
     });
 
-    const escalationReason = 'alpha, "beta"\r\ngamma';
-    const apReliabilityReason = 'reason, with "quotes"\nnext line';
+    const fallbackReason = 'reason, with "quotes"\r\nnext line';
 
     w3.writeSample({
       timestampMs: Date.now(),
       timestampIso: new Date().toISOString(),
       phase: 'CRUISE',
-      escalationReason,
-      apReliabilityReason,
+      runwayGeometryFallbackReason: fallbackReason,
       aircraft: 'ACME "Special"',
       ias: 123,
     });
@@ -872,8 +804,8 @@ async function runTests() {
       quotedHeaders.map((field, index) => [field, quotedValues[index] ?? ''])
     );
 
-    assert(quotedRow.escalation_reason === escalationReason, `Expected escalation_reason round-trip, got ${JSON.stringify(quotedRow.escalation_reason)}`);
-    assert(quotedRow.ap_reliability_reason === apReliabilityReason, `Expected ap_reliability_reason round-trip, got ${JSON.stringify(quotedRow.ap_reliability_reason)}`);
+    assert(!('escalation_reason' in quotedRow) && !('sample_rate_hz' in quotedRow), 'retired sampling columns must not be written');
+    assert(quotedRow.runway_geometry_fallback_reason === fallbackReason, `Expected runway_geometry_fallback_reason round-trip, got ${JSON.stringify(quotedRow.runway_geometry_fallback_reason)}`);
     assert(quotedRow.aircraft === 'ACME "Special"', `Expected aircraft round-trip, got ${JSON.stringify(quotedRow.aircraft)}`);
     assert(quotedRow.ias_kts === '123.0', `Expected ias_kts 123.0, got ${quotedRow.ias_kts}`);
   });
@@ -892,7 +824,7 @@ async function runTests() {
       timestampMs: Date.now(),
       timestampIso: new Date().toISOString(),
       phase: 'CRUISE',
-      escalationReason: 'quoted\nmultiline\nreason',
+      runwayGeometryFallbackReason: 'quoted\nmultiline\nreason',
       ias: 123,
     }), 'first sample should write');
     const firstStats = await firstWriter.close();

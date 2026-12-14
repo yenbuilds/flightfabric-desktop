@@ -149,7 +149,7 @@ export function resolveAutopilotTargetStatus({
   if (submittedValue != null && liveReadbackValue === submittedValue) {
     return {
       tone: 'confirmed',
-      text: `Confirmed by live readback: ${formatAutopilotTargetValue(mode, submittedValue)} ${units}`,
+      text: `Confirmed: ${formatAutopilotTargetValue(mode, submittedValue)} ${units}`,
     };
   }
   if (feedbackMatches && feedbackStatus === 'sent' && submittedValue != null) {
@@ -161,7 +161,7 @@ export function resolveAutopilotTargetStatus({
   if (liveReadbackValue == null) {
     return {
       tone: 'live',
-      text: `Displayed target ${liveDisplayValue} ${units}; exact readback is unavailable.`,
+      text: `Displayed target ${liveDisplayValue} ${units}; exact value not confirmed.`,
     };
   }
   return { tone: 'live', text: `Live target ${liveDisplayValue} ${units}` };

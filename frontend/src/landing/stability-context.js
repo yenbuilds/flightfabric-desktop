@@ -1,6 +1,6 @@
 const PROFILE_RELIABILITY_LABELS = {
   authoritative: 'Authoritative profile',
-  profile: 'Profile-based estimate',
+  profile: 'Aircraft profile estimate',
   generic: 'Generic estimate',
   unavailable: 'Limited data',
 };
@@ -23,7 +23,7 @@ const STABILITY_FAILURE_LABELS = {
   vs_unstable_after_gate: 'vertical speed unstable after the gate',
   glidepath_proxy_unstable_after_gate: 'path rate unstable after the gate',
   glidepath_too_low_after_gate: 'descent rate steeper than target after the gate',
-  thrust_unstable_after_gate: 'throttle movement unstable after the gate',
+  thrust_unstable_after_gate: 'thrust unstable after the gate',
   pitch_unstable_after_gate: 'pitch unstable after the gate',
   bank_unstable_after_gate: 'bank unstable after the gate',
   lateral_offset_unstable_at_touchdown: 'lateral offset unstable at touchdown',
@@ -98,8 +98,8 @@ export function getStabilityContextSummary(value, fallbackProfileId = null) {
   const { id, name, reliability } = context.profile;
   if (!id && !name) {
     return {
-      label: 'Legacy scoring result',
-      detail: 'Exact profile criteria were not recorded for this flight.',
+      label: 'Older scoring result',
+      detail: 'This flight didn\'t save the aircraft scoring rules.',
       isGeneric: false,
       isLegacy: true,
     };
@@ -115,23 +115,22 @@ export function getStabilityContextSummary(value, fallbackProfileId = null) {
     : null;
   const scoredMetrics = finite(context.coverage?.scoredMetrics);
   const totalMetrics = finite(context.coverage?.totalMetrics);
-  const coverageDetail = scoredMetrics != null && totalMetrics != null
-    ? ` ${scoredMetrics} of ${totalMetrics} ${context.assessment ? 'scoring groups' : 'available checks'} contributed; unavailable signals were excluded.`
-    : '';
-  const groupNames = { configuration: 'Configuration', speed: 'Speed', vertical: 'Vertical profile', attitude: 'Attitude', thrust: 'Throttle movement', alignment: 'Alignment' };
+  const coverageNoun = context.assessment ? 'scoring groups' : 'checks';
+  // Only limitations and the deductions themselves; the normal case needs no note.
+  const coverageDetail = scoredMetrics == null || totalMetrics == null || scoredMetrics === totalMetrics
+    ? ''
+    : `${scoredMetrics} of ${totalMetrics} ${coverageNoun} counted; the rest had no usable data.`;
+  const groupNames = { configuration: 'Configuration', speed: 'Speed', vertical: 'Vertical profile', attitude: 'Attitude', thrust: 'Thrust changes', alignment: 'Alignment' };
   const contributions = Object.entries(context.assessment?.groups || {})
     .filter(([, group]) => typeof group.pointsLost === 'number' && group.pointsLost > 0)
     .map(([key, group]) => `${groupNames[key] || key} −${group.pointsLost.toFixed(1)}`);
-  const assessmentDetail = context.assessment
-    ? ` Quality reflects deviation size and elapsed time, with extra weight below ${context.assessment.rules.lowHeightFt} ft. Related checks share a contribution.${contributions.length ? ` Points lost: ${contributions.join('; ')}.` : ''} Cautions affect the approach verdict; severe violations prevent a stable verdict.`
-    : '';
+  const assessmentDetail = contributions.length ? `Points lost: ${contributions.join('; ')}.` : '';
   return {
     label: `${name || id} - ${reliabilityLabel}${policyLabel ? ` · ${policyLabel}` : ''}`,
     detail: context.available
-      ? (reconstructed
-          ? `Criteria were reconstructed with the current policy because this older flight did not record a snapshot.${coverageDetail}${assessmentDetail}`
-          : `Explanations below use the exact game rules recorded with this approach score.${coverageDetail}${assessmentDetail}`)
-      : 'Exact criteria were not saved with this older result; the profile name is shown for context only.',
+      ? [reconstructed ? 'This older flight didn\'t save its scoring rules, so it\'s explained with the current ones.' : '',
+          coverageDetail, assessmentDetail].filter(Boolean).join(' ')
+      : 'This older result didn\'t save its scoring rules, so the aircraft name is just for reference.',
     isGeneric: id === 'generic' || reliability === 'generic',
     isLegacy: !context.available || reconstructed,
   };
@@ -144,7 +143,7 @@ export function getStabilityMetricPresentation(key, value, fallback = {}) {
 
   const gate = finite(criteria.gateRaFt);
   const floor = 50;
-  const gateText = gate == null ? 'the stability gate' : `${gate} ft gate`;
+  const gateText = gate == null ? 'stability gate' : `${gate} ft gate`;
   const speedMinus = finite(criteria.speedMinusKts);
   const speedPlus = finite(criteria.speedPlusKts);
   const speedReference = context.assessment?.speedReferenceSource;
@@ -161,6 +160,9 @@ export function getStabilityMetricPresentation(key, value, fallback = {}) {
   const pathDelta = finite(criteria.glidepathVsDeltaMaxFpm);
   const speedTrend = finite(criteria.speedTrendMaxKtsPerSec);
   const thrustTrend = finite(criteria.thrustStableMaxPctPerSec);
+  // Results saved with this flag were judged on engine N1. Older ones used the
+  // throttle levers where reported, so they keep the wording they were scored with.
+  const thrustOnN1 = criteria.thrustAssessed === true;
   const pitchMin = finite(criteria.pitchMinDeg);
   const pitchMax = finite(criteria.pitchMaxDeg);
   const bankMax = finite(criteria.bankMaxDeg);
@@ -168,56 +170,56 @@ export function getStabilityMetricPresentation(key, value, fallback = {}) {
 
   const presentations = {
     config_ok: {
-      desc: `Aggregate configuration check at and below the ${gateText}. Gear and flaps must both pass.`,
-      criteria: `Gear and flaps both pass; configuration failures can cap the approach score.`,
+      desc: `Checks gear and flaps together from the ${gateText} down. Both need to pass.`,
+      criteria: 'Gear and flaps both pass. A config problem can cap your approach score.',
     },
     gear_ok: {
-      desc: `Gear must be down at the ${gateText} and its raw value must not change before touchdown.`,
-      criteria: `Gear down at ${gateText} and unchanged afterwards.`,
+      desc: `Gear needs to be down at the ${gateText} and stay that way until touchdown.`,
+      criteria: `Gear down at the ${gateText} and unchanged after that.`,
     },
     flaps_ok: {
-      desc: `Flaps must be in a landing configuration at the ${gateText} and must not change before touchdown.`,
-      criteria: `Landing flaps at ${gateText} and unchanged afterwards.`,
+      desc: `Flaps need to be set for landing at the ${gateText} and stay that way until touchdown.`,
+      criteria: `Landing flaps at the ${gateText} and unchanged after that.`,
     },
     speed_ok: {
-      desc: `IAS is compared with the IAS actually observed at the ${gateText}; flare speed bleed below ${floor} ft is excluded.`,
+      desc: `Your IAS is compared with your speed at the ${gateText}. Speed lost in the flare below ${floor} ft doesn't count.`,
       criteria: speedBand ? `IAS ${speedBand}, from the gate to ${floor} ft AAL.` : fallback.criteriaText,
     },
     speed_trend_ok: {
-      desc: `IAS change is measured over rolling one-second windows from the gate to ${floor} ft AAL.`,
-      criteria: speedTrend == null ? fallback.criteriaText : `Absolute IAS trend <= ${speedTrend} kt/sec down to ${floor} ft AAL.`,
+      desc: `How quickly your IAS changes each second, from the gate to ${floor} ft AAL.`,
+      criteria: speedTrend == null ? fallback.criteriaText : `Speeding up or slowing down by ${speedTrend} kt/s or less, down to ${floor} ft AAL.`,
     },
     vs_ok: {
-      desc: `Vertical speed is checked below the ${gateText}.`,
-      criteria: vsMin == null || vsMax == null ? fallback.criteriaText : `V/S ${signed(vsMin)} to ${signed(vsMax)} fpm below the gate.`,
+      desc: `Checks your vertical speed below the ${gateText}.`,
+      criteria: vsMin == null || vsMax == null ? fallback.criteriaText : `V/S between ${signed(vsMin)} and ${signed(vsMax)} fpm below the gate.`,
     },
     glidepath_ok: {
-      desc: 'This is a path-rate proxy based on ground speed and one-second average vertical speed, not an ILS/PAPI position measurement.',
-      criteria: pathAngle == null || pathDelta == null ? fallback.criteriaText : `Average V/S within ${pathDelta} fpm of the ${pathAngle} deg target path, down to ${floor} ft AAL.`,
+      desc: 'Your path rate is worked out from groundspeed and your average vertical speed each second. It\'s an estimate, not your actual position on the ILS or PAPI.',
+      criteria: pathAngle == null || pathDelta == null ? fallback.criteriaText : `Average V/S within ${pathDelta} fpm of what the ${pathAngle}° path needs, down to ${floor} ft AAL.`,
     },
     glidepath_below_ok: {
-      desc: 'This directional proxy detects descent rate steeper than the target; it does not establish geometric position below a glideslope.',
-      criteria: pathAngle == null || pathDelta == null ? fallback.criteriaText : `No more than ${pathDelta} fpm steeper than the ${pathAngle} deg target path.`,
+      desc: 'Shows when you were coming down steeper than the target path. It doesn\'t mean you were below the glideslope.',
+      criteria: pathAngle == null || pathDelta == null ? fallback.criteriaText : `No more than ${pathDelta} fpm steeper than the ${pathAngle}° path.`,
     },
     glidepath_above_ok: {
-      desc: 'This directional proxy detects descent rate shallower than the target; it does not establish geometric position above a glideslope.',
-      criteria: pathAngle == null || pathDelta == null ? fallback.criteriaText : `No more than ${pathDelta} fpm shallower than the ${pathAngle} deg target path.`,
+      desc: 'Shows when you were coming down shallower than the target path. It doesn\'t mean you were above the glideslope.',
+      criteria: pathAngle == null || pathDelta == null ? fallback.criteriaText : `No more than ${pathDelta} fpm shallower than the ${pathAngle}° path.`,
     },
     thrust_ok: {
-      desc: `Throttle/engine-percent movement is measured over rolling one-second windows from the gate to ${floor} ft AAL. It is not an idle-thrust check.`,
-      criteria: thrustTrend == null ? fallback.criteriaText : `Rolling one-second absolute throttle/engine-percent trend <= ${thrustTrend} percentage points/sec.`,
+      desc: `How much the throttles or engine power move each second, from the gate to ${floor} ft AAL. It doesn't check for idle thrust.`,
+      criteria: thrustTrend == null ? fallback.criteriaText : `Throttles or engine power moving ${thrustTrend} percentage points per second or less.`,
     },
     pitch_ok: {
-      desc: `Pitch is checked below the ${gateText} using the recorded scoring-policy limits.`,
-      criteria: pitchMin == null || pitchMax == null ? fallback.criteriaText : `Pitch ${signed(pitchMin)} deg to ${signed(pitchMax)} deg below the gate.`,
+      desc: `Checks your pitch below the ${gateText}.`,
+      criteria: pitchMin == null || pitchMax == null ? fallback.criteriaText : `Pitch between ${signed(pitchMin)}° and ${signed(pitchMax)}° below the gate.`,
     },
     bank_ok: {
-      desc: `Bank magnitude is checked below the ${gateText}.`,
-      criteria: bankMax == null ? fallback.criteriaText : `Absolute bank <= ${bankMax} deg below the gate.`,
+      desc: `Checks your bank either way below the ${gateText}.`,
+      criteria: bankMax == null ? fallback.criteriaText : `Bank within ${bankMax}° either way below the gate.`,
     },
     lateral_offset_ok: {
-      desc: 'Touchdown lateral offset is scored only when trusted runway geometry is available.',
-      criteria: passPct == null ? fallback.criteriaText : `The lateral score passes at ${passPct}% or higher.`,
+      desc: 'How far off the centerline you touched down. Only scored when the runway position is reliable.',
+      criteria: passPct == null ? fallback.criteriaText : `Passes at ${passPct}% or higher.`,
     },
   };
 
@@ -226,27 +228,29 @@ export function getStabilityMetricPresentation(key, value, fallback = {}) {
     const rules = context.assessment.rules;
     const graded = {
       speed_ok: speedReference === 'unavailable'
-        ? ['No reliable selected approach speed was recorded. IAS deviation is not scored.', 'Target unavailable; speed trend is assessed separately.']
+        ? ['No reliable approach speed was recorded, so IAS isn\'t scored.', 'No target speed. Speed changes are still checked.']
         : [speedReference === 'selected-speed'
-          ? 'IAS is compared with the reliable selected speed recorded at the gate while autothrottle was active. This does not verify VREF/VAPP.'
-          : 'IAS is compared with recorded gate IAS, which is an estimate rather than a verified VAPP.',
-          `Ideal IAS ${speedBand}; deductions increase gradually outside this band, reaching full severity a further ${rules.speedWarningMarginKts} kt outside it.`],
-      speed_trend_ok: ['Speed changes are assessed over one second and share the speed contribution with IAS deviation.', `Ideal trend ≤${speedTrend} kt/s; greater changes have a gradual effect.`],
-      vs_ok: ['Sink rate and path guidance share one vertical contribution; overlapping deviations use the greater penalty.', `Ideal V/S ${signed(vsMin)} to ${signed(vsMax)} fpm, adjusted for supported steep approaches. Full severity a further ${rules.sinkWarningMarginFpm} fpm outside the band.`],
-      glidepath_ok: ['Groundspeed and smoothed vertical speed estimate the path rate. A valid glideslope signal takes precedence in the vertical contribution.', `Ideal rate within ${pathDelta} fpm of the ${pathAngle}° target; caution beyond ${pathDelta + rules.pathCautionMarginFpm} fpm. Quality decreases gradually beyond the ideal band.`],
-      glidepath_below_ok: ['Directional path-rate detail; no separate scoring contribution and no claim about position below a glideslope.', `Ideal rate no more than ${pathDelta} fpm steeper than the target; deviations are graded gradually.`],
-      glidepath_above_ok: ['Directional path-rate detail; no separate scoring contribution and no claim about position above a glideslope.', `Ideal rate no more than ${pathDelta} fpm shallower than the target; deviations are graded gradually.`],
-      thrust_ok: ['Throttle/engine-percent movement is measured over one second. This is not an idle-thrust check.', `Ideal movement ≤${thrustTrend} percentage points/s; greater movement has a gradual effect.`],
-      pitch_ok: ['Pitch and bank share the attitude contribution; overlapping deviations use the greater penalty.', `Ideal pitch ${signed(pitchMin)}° to ${signed(pitchMax)}°; full severity a further ${rules.pitchWarningMarginDeg}° outside the band.`],
-      bank_ok: ['Pitch and bank share the attitude contribution; overlapping deviations use the greater penalty.', `Ideal bank within ${bankMax}°; full severity a further ${rules.bankWarningMarginDeg}° outside the band.`],
-      glideslope_ok: ['Scored only with a valid glideslope receiver signal. Replaces the path-rate estimate in the vertical contribution.', `Ideal within ${rules.navigationCautionDots} dot; full severity at ${rules.navigationWarningDots} dots.`],
-      localizer_ok: ['Scored only with a valid localizer signal. Shares alignment with trusted touchdown lateral offset; the lower quality applies.', `Ideal within ${rules.navigationCautionDots} dot; full severity at ${rules.navigationWarningDots} dots.`],
+          ? 'Your IAS is compared with the speed selected at the gate while autothrottle was on. It doesn\'t check your VREF or VAPP.'
+          : 'Your IAS is compared with your speed at the gate. That\'s a best guess, not your actual VAPP.',
+          `Full marks at ${speedBand}. Outside that, points come off gradually, maxing out ${rules.speedWarningMarginKts} kt further out.`],
+      speed_trend_ok: ['How quickly your speed changes each second. It counts toward Speed along with IAS.', `Full marks at ${speedTrend} kt/s or less. Faster changes cost points gradually.`],
+      vs_ok: ['Sink rate and glide path both count toward Vertical profile. If both are off at once, only the bigger deduction counts.', `Full marks between ${signed(vsMin)} and ${signed(vsMax)} fpm, adjusted for steep approaches where the aircraft supports them. Outside that, points come off gradually, maxing out ${rules.sinkWarningMarginFpm} fpm further out.`],
+      glidepath_ok: ['Your path rate is worked out from groundspeed and vertical speed. If there\'s a usable glideslope signal, that\'s scored instead.', `Full marks within ${pathDelta} fpm of the ${pathAngle}° path. Beyond that, points come off gradually, and it becomes a caution beyond ${pathDelta + rules.pathCautionMarginFpm} fpm.`],
+      glidepath_below_ok: ['Shows when you were coming down steeper than the target path. It\'s part of the path rate check rather than scored on its own, and doesn\'t mean you were below the glideslope.', `Full marks up to ${pathDelta} fpm steeper than the target path.`],
+      glidepath_above_ok: ['Shows when you were coming down shallower than the target path. It\'s part of the path rate check rather than scored on its own, and doesn\'t mean you were above the glideslope.', `Full marks up to ${pathDelta} fpm shallower than the target path.`],
+      thrust_ok: thrustOnN1
+        ? ['How much engine thrust (N1) changes each second, averaged over the running engines. It doesn\'t check for idle thrust.', `Full marks at ${thrustTrend} percentage points of N1 per second or less. Bigger changes cost points gradually.`]
+        : ['How much the throttles or engine power move each second. It doesn\'t check for idle thrust.', `Full marks at ${thrustTrend} percentage points per second or less. Bigger movements cost points gradually.`],
+      pitch_ok: ['Pitch and bank both count toward Attitude. If both are off at once, only the bigger deduction counts.', `Full marks between ${signed(pitchMin)}° and ${signed(pitchMax)}°. Outside that, points come off gradually, maxing out ${rules.pitchWarningMarginDeg}° further out.`],
+      bank_ok: ['Pitch and bank both count toward Attitude. If both are off at once, only the bigger deduction counts.', `Full marks within ${bankMax}°. Beyond that, points come off gradually, maxing out ${rules.bankWarningMarginDeg}° further out.`],
+      glideslope_ok: ['Only scored when there\'s a usable glideslope signal. It then replaces the path rate estimate.', `Full marks within ${rules.navigationCautionDots} dot. Points come off gradually, maxing out at ${rules.navigationWarningDots} dots.`],
+      localizer_ok: ['Only scored when there\'s a usable localizer signal. It counts toward Alignment along with your sideways offset at touchdown, and the worse of the two applies.', `Full marks within ${rules.navigationCautionDots} dot. Points come off gradually, maxing out at ${rules.navigationWarningDots} dots.`],
     }[key];
     if (graded) {
       const continuesToTouchdown = ['vs_ok', 'pitch_ok', 'bank_ok'].includes(key);
-      const heightSource = context.reference?.altitudeSource === 'radio' ? 'radio height (AAL unavailable)' : 'AAL';
-      const window = `From ${gate} ft ${heightSource} to ${continuesToTouchdown ? 'touchdown' : `${rules.flareHeightFt} ft`}.`;
-      return { ...fallback, descriptionText: `${graded[0]} Quality is weighted by elapsed time, ×${rules.lowHeightWeight} below ${rules.lowHeightFt} ft. ${window}`,
+      const heightSource = context.reference?.altitudeSource === 'radio' ? 'radio height (no AAL data)' : 'AAL';
+      const window = `Checked from ${gate} ft ${heightSource} to ${continuesToTouchdown ? 'touchdown' : `${rules.flareHeightFt} ft`}.`;
+      return { ...fallback, descriptionText: `${graded[0]} ${window} Longer deviations cost more, and time below ${rules.lowHeightFt} ft counts ${rules.lowHeightWeight} times as much.`,
         criteriaText: graded[1], tooltip: graded[1] };
     }
   }
@@ -284,7 +288,7 @@ export function getStabilityMetricShortCriterion(key, value) {
     case 'config_ok':
       return gate == null ? '' : `${gate} ft gate`;
     case 'thrust_ok':
-      return `<=${finite(criteria.thrustStableMaxPctPerSec)} %/s movement`;
+      return `<=${finite(criteria.thrustStableMaxPctPerSec)} %/s ${criteria.thrustAssessed === true ? 'N1' : 'movement'}`;
     default:
       return '';
   }

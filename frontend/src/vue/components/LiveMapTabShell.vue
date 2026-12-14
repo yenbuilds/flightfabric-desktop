@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, onUnmounted } from 'vue';
-import { getAuthorizationScope, getCoordValidator, sendWs } from '../../../app-shared.js';
+import { getAuthorizationScope, getCoordValidator, isAuthorizationAcknowledged, sendWs } from '../../../app-shared.js';
 import { subscribeWsMessage, subscribeWsMessageReceived } from '../../app/runtime-signals.js';
 import { initLiveMapRuntime } from '../../live-map/runtime.js';
 import LiveMapHeader from './LiveMapHeader.vue';
@@ -32,6 +32,7 @@ onMounted(() => {
     isValidCoord: getCoordValidator(),
     sendMessage: (payload) => sendWs(payload),
     canSyncTargets: () => getAuthorizationScope() === 'full-control',
+    isAuthorizationAcknowledged,
     subscribeWsMessageSignal: subscribeWsMessage,
     subscribeTelemetryMessageSignal: subscribeWsMessageReceived,
     allowOnlineMapTiles: () => appSettings.settings?.network?.onlineMapTiles !== false,

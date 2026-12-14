@@ -20,11 +20,6 @@
 
 'use strict';
 
-// Set defaults for testing
-if (!process.env.VREF_KTS) {
-  process.env.VREF_KTS = '170';
-}
-
 const fs = require('fs');
 const path = require('path');
 const { APPROACH_PHASES, PHASES } = require('../../backend/lifecycle/phases');

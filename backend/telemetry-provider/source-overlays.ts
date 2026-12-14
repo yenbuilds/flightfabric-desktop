@@ -1,6 +1,6 @@
 'use strict';
 
-import { getLightingOverlayRecipe, resolveLightingOverlay } from '../aircraft/lighting-overlay.js';
+import { getLightingOverlayRecipe, resolveLightingOverlay } from '../aircraft/control/integration-behavior.js';
 
 const { isSdkSourceType } = require('./sdk-registry') as {
   isSdkSourceType: (value: unknown) => boolean;

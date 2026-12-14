@@ -218,11 +218,11 @@ export function createVoiceSetupTest({ api, voiceStore, canStart = () => true,
     }
     if (event.type !== 'final') return;
     if ((event.mode || 'offline') !== session.mode || (voiceStore.runtime.mode || 'offline') !== session.mode) {
-      await fail(session, 'Voice mode changed. Please start the test again.');
+      await fail(session, 'Voice mode changed. Start the test again.');
       return;
     }
     if (!session.recognitionFinishRequested) {
-      await fail(session, 'Recognition ended before the test finished. Please try again.');
+      await fail(session, 'Recognition ended before the test finished. Try again.');
       return;
     }
     clearTimers(session);
@@ -231,7 +231,7 @@ export function createVoiceSetupTest({ api, voiceStore, canStart = () => true,
     const cloud = session.mode === 'cloud';
     if (cloud && (session.cloudSelection !== cloudSelectionKey(voiceStore.runtime.cloud)
         || session.cloudSelection !== cloudSelectionKey(event.selection))) {
-      await fail(session, 'Cloud voice settings changed. Please start the test again.');
+      await fail(session, 'Cloud voice settings changed. Start the test again.');
       return;
     }
     const proposedHeading = event.intent?.input?.value;

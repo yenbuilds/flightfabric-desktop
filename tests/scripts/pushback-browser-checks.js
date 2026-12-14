@@ -31,10 +31,7 @@ module.exports = async function checkPushback({ win, evaluate, ready, settled, w
   await evaluate(`document.querySelector('input[name="autotaxi-view"][value="pushback"]').click(); await layoutTest.settle();`);
   assert.equal(await evaluate(`return document.querySelector('#aircraft-page-autotaxi [role="alert"]')?.textContent || '';`), '',
     'valid pushback preview does not show an unrelated taxi planning error');
-  await evaluate(`layoutTest.setTaxiState({ error: 'Could not release the aircraft controls.' }); await layoutTest.settle();`);
-  assert.match(await evaluate(`return document.querySelector('#aircraft-page-autotaxi [role="alert"]')?.textContent;`), /Could not release/,
-    'control faults remain visible even while viewing a pushback preview');
-  await evaluate(`layoutTest.setTaxiState({ error: null }); layoutTest.setTaxiPreviewError(null); await layoutTest.settle();`);
+  await evaluate(`layoutTest.setTaxiPreviewError(null); await layoutTest.settle();`);
   for (const width of [1440, 390, 320]) {
     win.setContentSize(width, 1000);
     await evaluate(`document.querySelector('#aircraft-page-autotaxi > summary').scrollIntoView({ block: 'start', behavior: 'instant' });`);
@@ -54,9 +51,8 @@ module.exports = async function checkPushback({ win, evaluate, ready, settled, w
   assert.equal(starts.length, 1); assert.equal(starts[0].icao, 'YMML'); assert.equal(starts[0].runway, '16');
   assert.equal(starts[0].previewId, 'shown-16', 'Start binds to the path shown');
   assert.equal(await evaluate(`return document.querySelector('input[placeholder="YMML"]').disabled;`), true, 'destination locked during pushback');
-  assert.equal(await evaluate(`return document.querySelector('[data-taxi-start]').disabled;`), true, 'Autotaxi cannot start during pushback');
-  assert.equal(await evaluate(`return Boolean(document.querySelector('[data-taxi-stop]'));`), false, 'one stop control, no unrelated Autotaxi stop');
-  assert.equal(await evaluate(`return layoutTest.taxiSent.some(m => m.operation === 'start');`), false, 'pushback never starts Autotaxi');
+  assert.equal(await evaluate(`return document.querySelector('[data-taxi-show-route]').disabled;`), true, 'a new route waits until pushback ends');
+  assert.equal(await evaluate(`return layoutTest.taxiSent.every(m => ['status', 'preview', 'parkings'].includes(m.operation));`), true, 'taxi guidance only reads during pushback');
   await evaluate(`document.querySelector('[data-pushback-stop]').scrollIntoView({ block: 'center', behavior: 'instant' });`);
   await wait(180);
   fs.writeFileSync(path.join(output, 'pushback-running-320.png'), (await win.webContents.capturePage()).toPNG());
@@ -106,12 +102,6 @@ module.exports = async function checkPushback({ win, evaluate, ready, settled, w
   await ready('[data-pushback-stop]');
   await evaluate(`await layoutTest.remount();`);
   assert.equal(await evaluate(`return layoutTest.pushbackSent.filter(m => m.operation !== 'status').at(-1).operation;`), 'stop', 'leaving the panel stops pushback');
-  // The active Autotaxi map takes priority, even if a departure preview existed.
-  await evaluate(`layoutTest.setPushbackState({ status: 'idle', active: false, canStart: true });
-    layoutTest.setTaxiState({ status: 'taxiing', active: true, handedOver: false, sceneKey: 99,
-      route: { points: [{x:0,z:0},{x:0,z:100}], holdShort: {x:0,z:130}, runway:'27' },
-      aircraft: {x:0,z:0,headingDeg:0,speedKts:2} }); await layoutTest.settle();`);
-  await wait(800);
-  assert.equal(await evaluate(`return !!document.querySelector('[data-pushback-map]');`), false, 'pushback does not replace active Autotaxi guidance');
+  await evaluate(`layoutTest.setPushbackState({ status: 'idle', active: false, canStart: true });`);
   console.log('Pushback: plan defaults, one click, automatic handover, stop, silence, reconnect and unmount pass at desktop/390/320px.');
 };

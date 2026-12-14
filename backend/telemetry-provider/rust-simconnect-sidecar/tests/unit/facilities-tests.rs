@@ -200,10 +200,13 @@
         assert_eq!(result["taxiways"]["paths"][0]["runway"], "16L");
         taxi_callback(&mut request, FACILITY_DATA_TAXI_POINT, 0, 2, p, false);
         assert_eq!(request.to_json(None)["taxiways"]["complete"], false);
+        // Every callback is counted for the one log line per request, rejected ones too.
+        assert_eq!(request.data_callbacks(), 4);
         let mut truncated = AirportFacilityRequest::new(1, "TEST", "");
         taxi_callback(&mut truncated, FACILITY_DATA_TAXI_POINT, 0, 1, p, true);
         assert!(truncated.taxi_invalid);
         assert!(truncated.taxi_points.is_empty());
+        assert_eq!(truncated.data_callbacks(), 1);
         let mut oversized = AirportFacilityRequest::new(1, "TEST", "");
         taxi_callback(&mut oversized, FACILITY_DATA_TAXI_POINT, 0, MAX_TAXI_ITEMS as Dword + 1, p, false);
         assert!(oversized.taxi_invalid);

@@ -5,11 +5,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const ROOT = path.resolve(__dirname, '../..');
-const { LIVE_AUTOTAXI_ENABLED } = require('../../shared/app-settings-shared.js');
 const OUTPUT = process.env.FF_AIRCRAFT_LAYOUT_OUTPUT || path.join(ROOT, '.tmp', 'aircraft-layout-browser');
 const AIRCRAFT = ['pmdg-737', 'pmdg-777', 'fenix-a320', 'fbw-a32nx', 'fbw-a380x', 'inibuilds-a350-900'];
 const A380 = 'inibuilds-a380-800-rr';
 const INCLUDED_A32X = ['inibuilds-a320neo-v2', 'inibuilds-a321lr'];
+const TOLISS = 'toliss-a320';
+const TOLISS_INTEGRATION = 'toliss-a320-family';
+const ZIBO = 'zibo-737';
+const ZIBO_INTEGRATION = 'zibo-737-800';
+const STOCK_737 = 'stock-737';
+const STOCK_737_INTEGRATION = 'laminar-737-800';
+const STOCK_A330 = 'stock-a330';
+const STOCK_A330_INTEGRATION = 'laminar-a330-300';
 const AUTOTAXI_AIRCRAFT = ['generic', 'pmdg-737', 'pmdg-777', 'fenix-a319', 'fenix-a320', 'fenix-a321'];
 const AUTOTAXI_FIXTURE = process.env.FF_AUTOTAXI_LAYOUT_FIXTURE === '1';
 const templateFor = id => INCLUDED_A32X.includes(id) ? 'microsoft-inibuilds-a32x' : id === A380 ? 'inibuilds-a380' : ['fenix-a319', 'fenix-a320', 'fenix-a321'].includes(id) ? 'fenix-a32x' : id.startsWith('inibuilds-a350') ? 'inibuilds-a350' : id;
@@ -207,12 +214,12 @@ async function browser() {
           await key('Enter');
           assert.equal(await evaluate('return layoutTest.sent.length;'),before,'Enter in search cannot execute');
           await click(resultSelector(heading.id));
-          assert.deepEqual(await evaluate("return {tag:document.activeElement.tagName,id:document.activeElement.closest('[data-command-editor]')?.dataset.commandEditor};"),{tag:'H3',id:heading.id},'library focuses the exact editor heading');
+          assert.deepEqual(await evaluate("return {tag:document.activeElement.tagName,id:document.activeElement.closest('[data-command-editor]')?.dataset.commandEditor};"),{tag:'H4',id:heading.id},'library focuses the exact editor heading');
           assert.equal(await evaluate(`return document.querySelector('[data-command-editor="${heading.id}"] input').value;`),'','navigation never prefills a target');
           await key('Enter');
           assert.equal(await evaluate('return layoutTest.sent.length;'),before,'Enter on the heading cannot execute');
           const shortcut = await evaluate("const event=new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true});document.dispatchEvent(event);return {prevented:event.defaultPrevented,focus:document.activeElement.tagName};");
-          assert.deepEqual(shortcut,{prevented:false,focus:'H3'},'page shortcut yields to the open library');
+          assert.deepEqual(shortcut,{prevented:false,focus:'H4'},'page shortcut yields to the open library');
           await click('[aria-label="Close aircraft controls"]');
           assert.equal(await evaluate("return document.activeElement.closest('[data-aircraft-search-result]')?.dataset.aircraftSearchResult;"),heading.id,'close returns to the result');
           assert.equal(await evaluate("return document.getElementById('aircraft-find-input').value;"),heading.label,'library preserves search');
@@ -599,6 +606,257 @@ async function browser() {
       assert.deepEqual(errors, [], 'Aircraft section navigation has no browser errors');
       win.destroy(); app.exit(0); return;
     }
+    // X-Plane ToLiss A320neo page: its own FCU, EFIS and systems sections,
+    // readouts that follow the readback, and phone-sized controls.
+    async function checkTolissPage() {
+      await evaluate(`await layoutTest.scenario(${JSON.stringify(TOLISS)}); await layoutTest.remountCockpit();`);
+      await ready(`[data-aircraft-template="${TOLISS_INTEGRATION}"]`);
+      for (const width of [1440, 390, 320]) {
+        win.setContentSize(width, 1000); await wait(150);
+        const layout = await settled(`
+          const page = document.querySelector('[data-aircraft-template="${TOLISS_INTEGRATION}"]');
+          const visible = element => element.getClientRects().length > 0;
+          return {
+            overflow: document.documentElement.scrollWidth > innerWidth,
+            sections: ['toliss-fcu', 'toliss-efis', 'toliss-overhead'].filter(id => document.getElementById(id)),
+            sharedAvionics: [...document.querySelectorAll('[data-aircraft-template]')].map(element => element.dataset.aircraftTemplate),
+            targets: [...page.querySelectorAll('input[id^="toliss-target-"]')].map(input => ({ id: input.id, value: input.value,
+              disabled: input.disabled, height: input.getBoundingClientRect().height })),
+            smallButtons: [...page.querySelectorAll('button')].filter(visible)
+              .filter(button => button.getBoundingClientRect().height < 32).map(button => button.textContent.trim()),
+            enabledButtons: [...page.querySelectorAll('button:not(:disabled)')].filter(visible).length,
+            objectText: /object Object/i.test(page.textContent),
+            pressed: [...page.querySelectorAll('[data-aircraft-control-group] button[aria-pressed="true"]')]
+              .map(button => button.closest('[data-aircraft-control-group]').dataset.aircraftControlGroup + ':' + button.textContent.trim()),
+          };`, value => !value.overflow);
+        assert.equal(layout.overflow, false, `ToLiss ${width}: no horizontal overflow`);
+        assert.deepEqual(layout.sections, ['toliss-fcu', 'toliss-efis', 'toliss-overhead'], `ToLiss ${width}: page sections`);
+        assert.deepEqual(layout.sharedAvionics, [TOLISS_INTEGRATION], `ToLiss ${width}: one aircraft page, no shared avionics cards`);
+        assert.deepEqual(layout.targets.map(target => target.id), ['toliss-target-speed', 'toliss-target-heading', 'toliss-target-altitude', 'toliss-target-vertical-speed']);
+        assert.ok(layout.targets.every(target => target.height >= 44), `ToLiss ${width}: target inputs keep touch height`);
+        assert.ok(layout.enabledButtons > 40, `ToLiss ${width}: controls are available on a connected aircraft`);
+        assert.deepEqual(layout.smallButtons, [], `ToLiss ${width}: buttons keep their touch height`);
+        assert.equal(layout.objectText, false, `ToLiss ${width}: every readout shows a cockpit value`);
+        for (const expected of ['flightGuidance.ap1:OFF', 'flightGuidance.fd1:ON', 'controls.parkingBrake:ON', 'lights.beacon:ON']) {
+          assert.ok(layout.pressed.includes(expected), `ToLiss ${width}: ${expected} follows the readback (${layout.pressed.join(', ')})`);
+        }
+        for (const [index, offset] of [0, 1, 2, 3].map(n => [n, n * 1000])) {
+          await evaluate(`window.scrollTo(0, ${offset});`); await wait(120);
+          await win.webContents.capturePage(); await wait(60);
+          fs.writeFileSync(path.join(OUTPUT, `toliss-a320-${width}-${index}.png`), (await win.webContents.capturePage()).toPNG());
+        }
+        await evaluate('window.scrollTo(0, 0);');
+      }
+      // A Mach speed window and TRK-FPA refuse knots, heading and V/S entries; altitude stays available.
+      const targetState = async (values) => {
+        await evaluate(`window.layoutTest.setAircraftValues(${JSON.stringify(values)}); await window.layoutTest.settle();`);
+        return settled(`return [...document.querySelectorAll('[data-aircraft-template="${TOLISS_INTEGRATION}"] input[id^="toliss-target-"]')]
+          .map(input => { const form = input.closest('form');
+            return { id: input.id.replace('toliss-target-', ''), disabled: input.disabled, value: input.value,
+              shown: form.querySelector('.font-mono').textContent.replace(/\\s+/g, ' ').trim(), status: form.querySelector('p').textContent.trim() }; });`,
+        state => state.length === 4);
+      };
+      const blocked = await targetState({ 'fcu.speedIsMach': true, 'fcu.trackMode': true });
+      assert.deepEqual(blocked.map(({ id, disabled, value, shown, status }) => [id, disabled, value, shown, status]), [
+        ['speed', true, '', 'MACH MANAGED', 'The FCU speed window shows Mach.'],
+        ['heading', true, '', 'TRK', 'The FCU is in TRK-FPA.'],
+        ['altitude', false, '37000', blocked[2].shown, blocked[2].status],
+        ['vertical-speed', true, '', 'FPA', 'The FCU is in TRK-FPA.'],
+      ]);
+      const restored = await targetState({ 'fcu.speedIsMach': false, 'fcu.trackMode': false });
+      assert.ok(restored.every(target => !target.disabled), 'knots, HDG and V/S entries return with the windows');
+      assert.equal(restored.find(target => target.id === 'heading').value, '160');
+      assert.deepEqual(errors, [], 'ToLiss page has no browser runtime errors');
+      win.setContentSize(1440, 1000);
+      await evaluate("await layoutTest.scenario('pmdg-737'); await layoutTest.remount();");
+    }
+    // X-Plane Zibo 737-800X page: MCP, EFIS, brakes, exterior and overhead
+    // sections, readouts that follow the readback, and window-state blocking.
+    async function checkZiboPage() {
+      const page = `[data-aircraft-template="${ZIBO_INTEGRATION}"]`;
+      const sections = ['zibo-mcp', 'zibo-efis', 'zibo-brakes', 'zibo-exterior', 'zibo-overhead'];
+      await evaluate(`await layoutTest.scenario(${JSON.stringify(ZIBO)}); await layoutTest.remountCockpit();`);
+      await ready(page);
+      for (const width of [1440, 390, 320]) {
+        win.setContentSize(width, 1000); await wait(150);
+        const layout = await settled(`
+          const page = document.querySelector('${page}');
+          const visible = element => element.getClientRects().length > 0;
+          return {
+            overflow: document.documentElement.scrollWidth > innerWidth,
+            sections: ${JSON.stringify(sections)}.filter(id => document.getElementById(id)),
+            sharedAvionics: [...document.querySelectorAll('[data-aircraft-template]')].map(element => element.dataset.aircraftTemplate),
+            targets: [...page.querySelectorAll('input[id^="zibo-target-"]')].map(input => ({ id: input.id,
+              height: input.getBoundingClientRect().height })),
+            smallButtons: [...page.querySelectorAll('button')].filter(visible)
+              .filter(button => button.getBoundingClientRect().height < 32).map(button => button.textContent.trim()),
+            enabledButtons: [...page.querySelectorAll('button:not(:disabled)')].filter(visible).length,
+            objectText: /object Object|undefined|NaN/.test(page.textContent),
+            pressed: [...page.querySelectorAll('[data-aircraft-control-group] button[aria-pressed="true"], button[data-aircraft-control-group][aria-pressed="true"]')]
+              .map(button => button.closest('[data-aircraft-control-group]').dataset.aircraftControlGroup + ':' + button.textContent.trim()),
+          };`, value => !value.overflow);
+        assert.equal(layout.overflow, false, `Zibo ${width}: no horizontal overflow`);
+        assert.deepEqual(layout.sections, sections, `Zibo ${width}: page sections`);
+        assert.deepEqual(layout.sharedAvionics, [ZIBO_INTEGRATION], `Zibo ${width}: one aircraft page, no shared avionics cards`);
+        assert.deepEqual(layout.targets.map(target => target.id.replace('zibo-target-', '')),
+          ['speed', 'heading', 'altitude', 'vertical-speed', 'course-captain', 'course-first-officer']);
+        assert.ok(layout.targets.every(target => target.height >= 44), `Zibo ${width}: target inputs keep touch height`);
+        assert.ok(layout.enabledButtons > 60, `Zibo ${width}: controls are available on a connected aircraft (${layout.enabledButtons})`);
+        assert.deepEqual(layout.smallButtons, [], `Zibo ${width}: buttons keep their touch height`);
+        assert.equal(layout.objectText, false, `Zibo ${width}: every readout shows a cockpit value`);
+        for (const expected of ['flightGuidance.cmdA:OFF', 'flightGuidance.fdCaptain:ON', 'controls.parkingBrake:ON',
+          'controls.autobrake:OFF', 'lights.beacon:ON', 'lights.position:STEADY', 'lights.landing:OFF',
+          'lights.landingRetractableLeft:RETRACT', 'cabin.seatBelts:ON', 'flightGuidance.mode.headingSelect:HDG SEL']) {
+          assert.ok(layout.pressed.includes(expected), `Zibo ${width}: ${expected} follows the readback (${layout.pressed.join(', ')})`);
+        }
+        for (const [index, offset] of [0, 1, 2, 3, 4].map(n => [n, n * 1000])) {
+          await evaluate(`window.scrollTo(0, ${offset});`); await wait(120);
+          await win.webContents.capturePage(); await wait(60);
+          fs.writeFileSync(path.join(OUTPUT, `zibo-737-800-${width}-${index}.png`), (await win.webContents.capturePage()).toPNG());
+        }
+        await evaluate('window.scrollTo(0, 0);');
+      }
+      const targetState = async (values) => {
+        await evaluate(`window.layoutTest.setAircraftValues(${JSON.stringify(values)}); await window.layoutTest.settle();`);
+        return settled(`const page = document.querySelector('${page}');
+          return {
+            targets: Object.fromEntries([...page.querySelectorAll('input[id^="zibo-target-"]')].map(input => { const form = input.closest('form');
+              return [input.id.replace('zibo-target-', ''), { disabled: input.disabled, value: input.value,
+                shown: form.querySelector('.font-mono').textContent.replace(/\\s+/g, ' ').trim(), status: form.querySelector('p').textContent.trim() }]; })),
+            qnh: [...page.querySelectorAll('[data-zibo-efis] form input')].map(input => [input.getAttribute('aria-label'), input.value, input.disabled]),
+          };`, state => Object.keys(state.targets).length === 6);
+      };
+      // The parked fixture: V/S window closed, both altimeters in inches.
+      const parked = await targetState({});
+      assert.deepEqual(parked.targets['vertical-speed'], { disabled: true, value: '', shown: 'BLANK', status: 'The MCP V/S window is closed.' });
+      assert.deepEqual([parked.targets.speed.value, parked.targets.heading.shown, parked.targets.altitude.value], ['150', '160 °', '10000']);
+      assert.deepEqual(parked.qnh, [['Captain QNH in inHg', '29.92', false], ['First officer QNH in inHg', '29.92', false]]);
+      // A Mach window, then a blank window, refuse knots; the hPa unit switches the QNH entry.
+      const mach = await targetState({ 'mcp.speed': 0.78 });
+      assert.deepEqual(mach.targets.speed, { disabled: true, value: '', shown: 'MACH', status: 'The MCP speed window shows Mach.' });
+      const blank = await targetState({ 'mcp.speed': 150, 'mcp.speedWindowOpen': false, 'baro.captain.unitHpa': true });
+      assert.deepEqual(blank.targets.speed, { disabled: true, value: '', shown: 'BLANK', status: 'The MCP speed window is blank.' });
+      assert.deepEqual(blank.qnh[0], ['Captain QNH in hPa', '1013', false]);
+      const restored = await targetState({ 'mcp.speedWindowOpen': true, 'mcp.verticalSpeedWindowOpen': true, 'baro.captain.unitHpa': false });
+      assert.ok(Object.values(restored.targets).every(target => !target.disabled), 'every MCP entry returns with its window');
+      assert.equal(restored.targets.speed.value, '150');
+      assert.deepEqual(errors, [], 'Zibo page has no browser runtime errors');
+      win.setContentSize(1440, 1000);
+      await evaluate("await layoutTest.scenario('pmdg-737'); await layoutTest.remount();");
+    }
+    // X-Plane stock 737-800 and A330-300 pages: sections, readouts that follow
+    // the readback, phone-sized controls and window-state blocking.
+    async function checkStockXplanePage({ name, scenario, template, prefix, sections, targets, pressed, blocked }) {
+      const page = `[data-aircraft-template="${template}"]`;
+      await evaluate(`await layoutTest.scenario(${JSON.stringify(scenario)}); await layoutTest.remountCockpit();`);
+      await ready(page);
+      for (const width of [1440, 390, 320]) {
+        win.setContentSize(width, 1000); await wait(150);
+        const layout = await settled(`
+          const page = document.querySelector('${page}');
+          const visible = element => element.getClientRects().length > 0;
+          return {
+            overflow: document.documentElement.scrollWidth > innerWidth,
+            sections: ${JSON.stringify(sections)}.filter(id => document.getElementById(id)),
+            sharedAvionics: [...document.querySelectorAll('[data-aircraft-template]')].map(element => element.dataset.aircraftTemplate),
+            targets: [...page.querySelectorAll('input[id^="${prefix}-target-"]')].map(input => ({ id: input.id,
+              height: input.getBoundingClientRect().height })),
+            smallButtons: [...page.querySelectorAll('button')].filter(visible)
+              .filter(button => button.getBoundingClientRect().height < 32).map(button => button.textContent.trim()),
+            enabledButtons: [...page.querySelectorAll('button:not(:disabled)')].filter(visible).length,
+            objectText: /object Object|undefined|NaN/.test(page.textContent),
+            pressed: [...page.querySelectorAll('[data-aircraft-control-group] button[aria-pressed="true"], button[data-aircraft-control-group][aria-pressed="true"]')]
+              .map(button => button.closest('[data-aircraft-control-group]').dataset.aircraftControlGroup + ':' + button.textContent.trim()),
+          };`, value => !value.overflow);
+        assert.equal(layout.overflow, false, `${name} ${width}: no horizontal overflow`);
+        assert.deepEqual(layout.sections, sections, `${name} ${width}: page sections`);
+        assert.deepEqual(layout.sharedAvionics, [template], `${name} ${width}: one aircraft page, no shared avionics cards`);
+        assert.deepEqual(layout.targets.map(target => target.id.replace(`${prefix}-target-`, '')), targets);
+        assert.ok(layout.targets.every(target => target.height >= 44), `${name} ${width}: target inputs keep touch height`);
+        assert.ok(layout.enabledButtons > 60, `${name} ${width}: controls are available on a connected aircraft (${layout.enabledButtons})`);
+        assert.deepEqual(layout.smallButtons, [], `${name} ${width}: buttons keep their touch height`);
+        assert.equal(layout.objectText, false, `${name} ${width}: every readout shows a cockpit value`);
+        for (const expected of pressed) {
+          assert.ok(layout.pressed.includes(expected), `${name} ${width}: ${expected} follows the readback (${layout.pressed.join(', ')})`);
+        }
+        for (const [index, offset] of [0, 1, 2, 3, 4].map(n => [n, n * 1000])) {
+          await evaluate(`window.scrollTo(0, ${offset});`); await wait(120);
+          await win.webContents.capturePage(); await wait(60);
+          fs.writeFileSync(path.join(OUTPUT, `${template}-${width}-${index}.png`), (await win.webContents.capturePage()).toPNG());
+        }
+        await evaluate('window.scrollTo(0, 0);');
+      }
+      const targetState = async (values) => {
+        await evaluate(`window.layoutTest.setAircraftValues(${JSON.stringify(values)}); await window.layoutTest.settle();`);
+        return settled(`const page = document.querySelector('${page}');
+          return Object.fromEntries([...page.querySelectorAll('form input')].map(input => { const form = input.closest('form');
+            return [(input.id || input.getAttribute('aria-label')).replace('${prefix}-target-', ''), { disabled: input.disabled, value: input.value,
+              shown: form.querySelector('.font-mono')?.textContent.replace(/\\s+/g, ' ').trim() ?? null,
+              status: (form.querySelector('p') || form.nextElementSibling)?.textContent.trim() }]; }));`,
+        state => Object.keys(state).length >= targets.length);
+      };
+      for (const { values, expected, restore } of blocked) {
+        const state = await targetState(values);
+        for (const [id, want] of Object.entries(expected)) {
+          for (const [key, value] of Object.entries(want)) assert.equal(state[id]?.[key], value, `${name}: ${id} ${key}`);
+        }
+        const restored = await targetState(restore);
+        assert.ok(Object.keys(expected).every(id => !restored[id].disabled), `${name}: entries return with their windows`);
+      }
+      assert.deepEqual(errors, [], `${name} page has no browser runtime errors`);
+      win.setContentSize(1440, 1000);
+      await evaluate("await layoutTest.scenario('pmdg-737'); await layoutTest.remount();");
+    }
+    const checkStock737Page = () => checkStockXplanePage({
+      name: 'Stock 737', scenario: STOCK_737, template: STOCK_737_INTEGRATION, prefix: 'stock-737',
+      sections: ['stock-737-mcp', 'stock-737-efis', 'stock-737-brakes', 'stock-737-exterior', 'stock-737-overhead'],
+      targets: ['speed', 'heading', 'altitude', 'vertical-speed', 'course-captain', 'course-first-officer'],
+      pressed: ['flightGuidance.cmdA:OFF', 'flightGuidance.fdCaptain:ON', 'flightGuidance.disengageBar:RAISE', 'controls.parkingBrake:ON',
+        'controls.autobrake:OFF', 'lights.beacon:ON', 'lights.position:STEADY', 'lights.landing:OFF', 'cabin.seatBelts:ON',
+        'navigation.captain.mode:MAP', 'flightGuidance.mode.headingSelect:HDG SEL'],
+      blocked: [
+        { values: { 'mcp.speedIsMach': true }, restore: { 'mcp.speedIsMach': false },
+          expected: { speed: { disabled: true, value: '', shown: 'MACH', status: 'The MCP speed window shows Mach.' } } },
+        { values: { 'mcp.speedWindowOpen': false, 'baro.captain.unitHpa': true }, restore: { 'mcp.speedWindowOpen': true, 'baro.captain.unitHpa': false },
+          expected: { speed: { disabled: true, shown: 'BLANK', status: 'The MCP speed window is blank.' },
+            'Captain QNH in inHg': { disabled: true, value: '', status: 'The baro reference is set to hPa.' } } },
+      ],
+    });
+    const checkStockA330Page = () => checkStockXplanePage({
+      name: 'Stock A330', scenario: STOCK_A330, template: STOCK_A330_INTEGRATION, prefix: 'stock-a330',
+      sections: ['stock-a330-fcu', 'stock-a330-efis', 'stock-a330-brakes', 'stock-a330-exterior', 'stock-a330-overhead'],
+      targets: ['speed', 'heading', 'altitude', 'vertical-speed'],
+      pressed: ['flightGuidance.ap1:OFF', 'flightGuidance.fd1:ON', 'flightGuidance.headingReference:HDG V/S', 'controls.parkingBrake:ON',
+        'controls.autobrake:OFF', 'lights.beacon:ON', 'lights.strobe:AUTO', 'lights.nose:OFF', 'cabin.seatBelts:ON',
+        'navigation.captain.mode:NAV', 'navigation.captain.range:20'],
+      blocked: [
+        // Managed speed dashes the window; TRK-FPA refuses heading and V/S, while altitude stays available.
+        { values: { 'fcu.speedDashed': true, 'fcu.trackMode': true }, restore: { 'fcu.speedDashed': false, 'fcu.trackMode': false },
+          expected: { speed: { disabled: true, value: '', shown: '---', status: 'The FCU speed window shows dashes.' },
+            heading: { disabled: true, shown: 'TRK', status: 'The FCU is in TRK-FPA.' },
+            altitude: { disabled: false, value: '10000' },
+            'vertical-speed': { disabled: true, shown: 'FPA', status: 'The FCU is in TRK-FPA.' } } },
+        { values: { 'fcu.headingDashed': true, 'fcu.speedIsMach': true }, restore: { 'fcu.headingDashed': false, 'fcu.speedIsMach': false },
+          expected: { heading: { disabled: true, shown: '---', status: 'The FCU heading window shows dashes.' },
+            speed: { disabled: true, shown: 'MACH', status: 'The FCU speed window shows Mach.' } } },
+      ],
+    });
+    if (process.env.FF_STOCK_XPLANE_LAYOUT_ONLY === '1') {
+      await checkStock737Page();
+      await checkStockA330Page();
+      console.log('Stock 737-800 and A330-300 pages passed at 1440/390/320px: sections, readouts, no shared avionics, no overflow, touch-height targets and buttons, and FCU, MCP and QNH window blocking.');
+      win.destroy(); app.exit(0); return;
+    }
+    if (process.env.FF_ZIBO_LAYOUT_ONLY === '1') {
+      await checkZiboPage();
+      console.log('Zibo 737-800X page passed at 1440/390/320px: sections, readouts, no shared avionics, no overflow, touch-height targets and buttons, speed, V/S and QNH window blocking.');
+      win.destroy(); app.exit(0); return;
+    }
+    if (process.env.FF_TOLISS_LAYOUT_ONLY === '1') {
+      await checkTolissPage();
+      console.log('ToLiss A320neo page passed at 1440/390/320px: sections, readouts, no shared avionics, no overflow, touch-height targets and buttons, Mach and TRK-FPA entry blocking.');
+      win.destroy(); app.exit(0); return;
+    }
     if (process.env.FF_A32X_LAYOUT_ONLY === '1') {
       for (const id of INCLUDED_A32X) {
         await evaluate(`await layoutTest.cockpitScenario(${JSON.stringify(id)});`);
@@ -652,7 +910,8 @@ async function browser() {
           groups: document.querySelectorAll('[data-aircraft-template="inibuilds-a380"] [data-aircraft-control-group]').length,
           presets: document.querySelectorAll('[data-aircraft-presets-section]').length,
           duplicateLights: document.querySelectorAll('[data-exterior-light-controls]').length,
-          buttons: [...document.querySelectorAll('[data-aircraft-template="inibuilds-a380"] button')].map(button => ({ height: button.getBoundingClientRect().height, disabled: button.disabled, targetSubmit: button.matches('[data-a380-fcu-targets] button[type="submit"]') })),
+          // The shared section bar has its own size and state checks in the section navigation suite.
+          buttons: [...document.querySelectorAll('[data-aircraft-template="inibuilds-a380"] button')].filter(button => !button.closest('[data-aircraft-section-ribbon]')).map(button => ({ height: button.getBoundingClientRect().height, disabled: button.disabled, targetSubmit: button.matches('[data-a380-fcu-targets] button[type="submit"]') })),
         };`);
         assert.equal(layout.overflow, false, `A380 ${width}: no horizontal overflow`);
         assert.equal(layout.groups, 27); assert.equal(layout.presets, 1); assert.equal(layout.duplicateLights, 0);
@@ -713,15 +972,14 @@ async function browser() {
       await ready('[data-aircraft-template="pmdg-737"]');
     }
     if (AUTOTAXI_FIXTURE) {
-      assert.equal(LIVE_AUTOTAXI_ENABLED, true, 'the fixture exercises the enabled production setting');
       await evaluate(`await layoutTest.cockpitScenario('generic');
         const panel = document.querySelector('#aircraft-page-autotaxi'); panel.open = true;
         for (const [placeholder, value] of [['YMML', 'YMML'], ['16', '16']]) {
           const input = panel.querySelector('input[placeholder="' + placeholder + '"]');
           input.value = value; input.dispatchEvent(new Event('input', { bubbles: true }));
         }
-        layoutTest.setTaxiState({ canStart: true }); await layoutTest.settle();
-        panel.querySelector('button').click(); await layoutTest.settle();
+        layoutTest.setTaxiState({ canGuide: true }); await layoutTest.settle();
+        panel.querySelector('[data-taxi-show-route]').click(); await layoutTest.settle();
         window.oldTaxiPreview = layoutTest.taxiReplies.findLast(message => message.preview);`);
       assert.equal(await evaluate(`return Boolean(document.querySelector('#aircraft-page-autotaxi figure'));`), true, 'lifecycle fixture starts with a preview');
       await evaluate(`layoutTest.setTaxiState({ sceneKey: null, aircraft: null }); await layoutTest.settle();`);
@@ -730,21 +988,20 @@ async function browser() {
         window.oldTaxiPreview = layoutTest.taxiReplies.findLast(message => message.preview);
         layoutTest.taxiDisconnect(); layoutTest.taxiReply(window.oldTaxiPreview); await layoutTest.settle();`);
       assert.equal(await evaluate(`return Boolean(document.querySelector('#aircraft-page-autotaxi figure'));`), false, 'disconnect discards cached and late route previews');
-      assert.equal(await evaluate(`return document.querySelector('[data-taxi-start]').disabled;`), true, 'a late response cannot restore readiness while disconnected');
-      await evaluate(`layoutTest.setTaxiState({ canStart: false, sceneKey: null, aircraft: null });
+      assert.equal(await evaluate(`return document.querySelector('[data-taxi-show-route]').disabled;`), true, 'a late response cannot restore readiness while disconnected');
+      await evaluate(`layoutTest.setTaxiState({ sceneKey: null, aircraft: null });
         layoutTest.taxiReconnect(); await layoutTest.settle();
         layoutTest.taxiReply(window.oldTaxiPreview); await layoutTest.settle();`);
       assert.equal(await evaluate(`return Boolean(document.querySelector('#aircraft-page-autotaxi figure'));`), false, 'reconnect rejects previous connection responses');
       assert.doesNotMatch(await evaluate(`return document.querySelector('#aircraft-page-autotaxi').textContent;`), /Connection lost/, 'fresh status replaces the disconnect notice');
       await evaluate(`await layoutTest.remountCockpit(); layoutTest.taxiReply(window.oldTaxiPreview); await layoutTest.settle();`);
       assert.equal(await evaluate(`return Boolean(document.querySelector('#aircraft-page-autotaxi figure'));`), false, 'a remounted panel rejects previous mount responses for the same profile');
-      assert.equal(await evaluate(`return document.querySelector('[data-taxi-start]').disabled;`), true, 'a previous mount cannot restore readiness');
       for (const id of AUTOTAXI_AIRCRAFT) {
         await evaluate(`await layoutTest.cockpitScenario(${JSON.stringify(id)}); layoutTest.taxiReconnect(); await layoutTest.settle();`);
         await ready(id === 'generic' ? '[data-aircraft-page-mode="generic"]' : `[data-aircraft-template="${templateFor(id)}"]`);
         await ready('#aircraft-page-autotaxi');
         await wait(300);
-        assert.equal(await evaluate(`return document.querySelectorAll('[data-aircraft-autotaxi-section]').length;`), 1, `${id}: one shared Autotaxi panel`);
+        assert.equal(await evaluate(`return document.querySelectorAll('[data-aircraft-autotaxi-section]').length;`), 1, `${id}: one shared taxi panel`);
         assert.equal(await evaluate(`return Boolean(document.querySelector('#pmdg-737-section-autotaxi'));`), false, `${id}: no duplicate family panel`);
         for (const width of [1440, 390, 320]) {
           win.setContentSize(width, 1000); await wait(150);
@@ -752,51 +1009,39 @@ async function browser() {
           await wait(150);
           assert.equal(await evaluate(`return document.documentElement.scrollWidth > innerWidth;`), false, `${id} ${width}px: no horizontal overflow`);
           assert.equal(await evaluate(`return [...document.querySelectorAll('#aircraft-page-autotaxi button')].filter(button => button.getClientRects().length).every(button => button.getBoundingClientRect().height >= 48);`), true, `${id} ${width}px: taxi touch targets`);
-          const context = await evaluate(`const panel = document.querySelector('#aircraft-page-autotaxi'); return {
-            copy: panel.textContent, disabled: panel.querySelector('[data-taxi-start]').disabled,
-            support: panel.querySelector('[data-autotaxi-support]').textContent,
-          };`);
-          assert.match(context.support, /Automatic control is experimental/);
-          assert.equal(context.disabled, true, `${id}: Autotaxi retains its readiness gate`);
-          assert.match(context.copy, /Pushback & taxi/);
-          if (id === 'generic' || id.startsWith('fenix-')) assert.doesNotMatch(context.copy, /PMDG|Tiller \+ Rudder/, `${id}: PMDG setup does not leak`);
-          if (id.startsWith('pmdg-')) assert.match(context.copy, /Tiller \+ Rudder/);
-          await evaluate(`document.querySelector('[data-taxi-automation]').open = true; const setup = document.querySelector('[data-autotaxi-setup]'); setup.open = true; await layoutTest.settle();`);
-          assert.equal(await evaluate(`return document.querySelector('[aria-label="Aircraft taxi setup"]').getBoundingClientRect().height > 0;`), true, `${id}: setup expands in place`);
-          await evaluate(`document.querySelector('[data-autotaxi-setup]').open = false; document.querySelector('[data-taxi-automation]').open = false; await layoutTest.settle();`);
+          const copy = await evaluate(`return document.querySelector('#aircraft-page-autotaxi').textContent;`);
+          assert.match(copy, /Pushback & taxi/);
+          assert.doesNotMatch(copy, /Autotaxi|Release controls|Tiller \+ Rudder/, `${id}: no automatic taxi control or setup remains`);
           await evaluate(`document.querySelector('#aircraft-page-autotaxi').scrollIntoView({ behavior: 'instant' });`);
           await wait(100);
-          if (width < 761) assert.equal(await evaluate(`const nav = [...document.querySelectorAll('nav')].find(nav => nav.getAttribute('aria-label')?.endsWith('page sections')); const bounds = nav.getBoundingClientRect(); return bounds.top >= 0 && bounds.top < 100 && bounds.height > 0;`), true, `${id}: phone section navigation stays visible above Autotaxi`);
+          if (width < 761) assert.equal(await evaluate(`const nav = [...document.querySelectorAll('nav')].find(nav => nav.getAttribute('aria-label')?.endsWith('page sections')); const bounds = nav.getBoundingClientRect(); return bounds.top >= 0 && bounds.top < 100 && bounds.height > 0;`), true, `${id}: phone section navigation stays visible above the taxi panel`);
           if (width === 1440) {
             const navigation = await evaluate(`const nav = [...document.querySelectorAll('nav')].find(nav => nav.getAttribute('aria-label')?.endsWith('page sections'));
-              const taxi = [...nav.querySelectorAll('button')].find(button => button.textContent.trim() === 'Taxi');
+              const taxi = [...nav.querySelectorAll('button')].find(button => button.textContent.trim() === 'Pushback & taxi');
               taxi.click(); await layoutTest.settle();
               return { focused: document.activeElement.id, order: [...nav.querySelectorAll('button')].filter(button => button.getBoundingClientRect().height > 0).map(button => button.textContent.trim()) };`);
             assert.equal(navigation.focused, 'aircraft-page-autotaxi', `${id}: navigation reaches the shared panel`);
-            assert.ok(navigation.order.indexOf('Taxi') >= 0, `${id}: taxi has a navigation destination`);
-            if (navigation.order.includes('Presets')) assert.ok(navigation.order.indexOf('Presets') < navigation.order.indexOf('Taxi'), `${id}: navigation follows preset then taxi order`);
+            assert.ok(navigation.order.includes('Pushback & taxi'), `${id}: taxi has a navigation destination`);
+            if (navigation.order.includes('Presets')) assert.ok(navigation.order.indexOf('Presets') < navigation.order.indexOf('Pushback & taxi'), `${id}: navigation follows preset then taxi order`);
           }
           await win.webContents.capturePage(); await wait(80);
           fs.writeFileSync(path.join(OUTPUT, `${id}-autotaxi-candidate-${width}.png`), (await win.webContents.capturePage()).toPNG());
         }
         await evaluate(`const panel = document.querySelector('#aircraft-page-autotaxi');
           for (const [placeholder, value] of [['YMML', 'YMML'], ['16', '16']]) { const input = panel.querySelector('input[placeholder="' + placeholder + '"]'); input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); }
-          layoutTest.setTaxiState({ canGuide: true, canStart: false, unavailableReason: 'Release the parking brake before starting.', reason: 'Ready for manual taxi guidance.' }); await layoutTest.settle();
-          panel.querySelector('button').click(); await layoutTest.settle();`);
-        assert.equal(await evaluate(`return Boolean(document.querySelector('#aircraft-page-autotaxi figure svg'));`), true, `${id}: preview renders before commands`);
-        assert.equal(await evaluate(`return document.querySelector('[data-taxi-start]').disabled;`), true, `${id}: the ribbon works while Autotaxi is unavailable`);
-        assert.equal(await evaluate(`return document.querySelector('[data-taxi-automation]').open;`), false, `${id}: optional automation stays collapsed during manual guidance`);
+          layoutTest.setTaxiState({ canGuide: true }); await layoutTest.settle();
+          panel.querySelector('[data-taxi-show-route]').click(); await layoutTest.settle();`);
+        assert.equal(await evaluate(`return Boolean(document.querySelector('#aircraft-page-autotaxi figure svg'));`), true, `${id}: Show route draws the route`);
         const manualBefore = await evaluate(`return document.querySelector('#aircraft-page-autotaxi figure svg').textContent;`);
-        const controlCount = await evaluate(`return layoutTest.taxiSent.filter(message => ['start', 'stop', 'release'].includes(message.operation)).length;`);
         await evaluate(`layoutTest.moveAircraft({ x: 0.4, z: 60, headingDeg: 0 });`); await wait(800);
         assert.notEqual(await evaluate(`return document.querySelector('#aircraft-page-autotaxi figure svg').textContent;`), manualBefore, `${id}: distance updates during manual taxi`);
-        assert.equal(await evaluate(`return layoutTest.taxiSent.filter(message => ['start', 'stop', 'release'].includes(message.operation)).length;`), controlCount, `${id}: guidance never dispatches automatic control`);
+        assert.equal(await evaluate(`return layoutTest.taxiSent.every(message => ['status', 'preview', 'parkings'].includes(message.operation));`), true, `${id}: guidance only reads`);
         await evaluate(`layoutTest.setTaxiState({ aircraft: null, canGuide: false, guidanceUnavailableReason: 'Waiting for fresh aircraft position.' }); await layoutTest.settle();`);
         assert.match(await evaluate(`return document.querySelector('#aircraft-page-autotaxi figure').textContent;`), /Live position unavailable/);
         assert.equal(await evaluate(`return document.querySelector('[data-taxi-show-route]').disabled;`), true);
         await evaluate(`layoutTest.moveAircraft({ x: 100, z: -100, headingDeg: 0, speedKts: 4 }); layoutTest.setTaxiState({ canGuide: true, guidanceUnavailableReason: null }); await layoutTest.settle();`);
         assert.match(await evaluate(`return document.querySelector('#aircraft-page-autotaxi figure').textContent;`), /away from the planned route/);
-        await evaluate(`layoutTest.moveAircraft({ x: 0.4, z: 12, headingDeg: 3, speedKts: 2.4 }); layoutTest.setTaxiState({ canStart: true, unavailableReason: null }); await layoutTest.settle();`);
+        await evaluate(`layoutTest.moveAircraft({ x: 0.4, z: 12, headingDeg: 3, speedKts: 2.4 }); layoutTest.setTaxiState({}); await layoutTest.settle();`);
         if (id === 'generic') await require('./taxi-assistant-browser-checks')({ evaluate, wait });
         for (const width of [1440, 320]) {
           win.setContentSize(width, 1000); await wait(150);
@@ -805,23 +1050,12 @@ async function browser() {
           assert.equal(await evaluate(`return document.documentElement.scrollWidth > innerWidth;`), false, `${id} ${width}px: route preview fits`);
           fs.writeFileSync(path.join(OUTPUT, `${id}-autotaxi-preview-${width}.png`), (await win.webContents.capturePage()).toPNG());
         }
-        await evaluate(`document.querySelector('[data-taxi-automation]').open = true; await layoutTest.settle(); document.querySelector('[data-taxi-start]').click(); await layoutTest.settle();`);
-        assert.equal(await evaluate(`return layoutTest.taxiSent.findLast(message => message.operation === 'start').profileKey;`), `bundled/msfs/${id}`, `${id}: start carries the actual profile`);
-        assert.equal(await evaluate(`return document.querySelector('#aircraft-page-autotaxi input').disabled;`), true, `${id}: active destination is locked`);
-        await evaluate(`document.querySelector('[data-taxi-automation]').open = false; await layoutTest.settle();`);
-        await wait(350);
-        assert.equal(await evaluate(`return document.querySelector('[data-taxi-automation]').open;`), false, `${id}: status polling respects the optional disclosure`);
-        assert.equal(await evaluate(`return ['stop', 'release'].every(action => document.querySelector('[data-taxi-' + action + ']').getBoundingClientRect().height >= 48);`), true, `${id}: active control exits stay visible outside the disclosure`);
-        await evaluate(`document.querySelector('[data-taxi-stop]').click(); await layoutTest.settle();`);
-        assert.equal(await evaluate(`return layoutTest.taxiSent.findLast(message => message.operation !== 'status').operation;`), 'stop', `${id}: Stop remains accessible`);
-        await evaluate(`document.querySelector('[data-taxi-release]').click(); await layoutTest.settle();`);
-        assert.equal(await evaluate(`return document.querySelector('#aircraft-page-autotaxi input').disabled;`), false, `${id}: release restores editing`);
         await evaluate(`layoutTest.taxiDisconnect(); await layoutTest.settle();`);
         assert.match(await evaluate(`return document.querySelector('#aircraft-page-autotaxi').textContent;`), /Connection lost/);
-        assert.equal(await evaluate(`return document.querySelector('[data-taxi-start]').disabled;`), true, `${id}: lost connection disables Start`);
+        assert.equal(await evaluate(`return document.querySelector('[data-taxi-show-route]').disabled;`), true, `${id}: lost connection disables route planning`);
       }
       assert.deepEqual(errors, []);
-      console.log('PASS Taxi assistant: six aircraft at 1440/390/320px; manual ribbon, live distance, stale/off-route guidance, navigation, optional Autotaxi, stop/release and reconnect.');
+      console.log('PASS Taxi assistant: six aircraft at 1440/390/320px; route preview, live distance, stale/off-route guidance, navigation and reconnect.');
       app.exit(0); return;
     }
     if (!process.env.FF_CDU_LAYOUT_ONLY && !process.env.FF_AIRCRAFT_TOOLS_ONLY && !process.env.FF_AUTOTAXI_LAYOUT_ONLY) {
@@ -853,7 +1087,6 @@ async function browser() {
         assert.equal(result.lighting && result.takeoff, true, `${id}: presets stay together`);
         assert.deepEqual(result.repeatedIds, [], `${id}: unique element IDs`);
         {
-          assert.equal(LIVE_AUTOTAXI_ENABLED, true, 'Experimental Autotaxi is enabled for release');
           const taxi = await evaluate(`return {
             panel: Boolean(document.querySelector('[data-aircraft-autotaxi-section]')),
             experimental: /Experimental/.test(document.querySelector('[data-aircraft-autotaxi-section]')?.textContent || ''),
@@ -863,7 +1096,7 @@ async function browser() {
             unexpectedRequests: layoutTest.taxiSent.slice(${priorTaxiRequests}).filter(message => !['status', 'parkings'].includes(message.operation)),
           };`);
           assert.equal(taxi.panel && taxi.navigation && taxi.experimental, true, `${width}px: Experimental Pushback & taxi panel and navigation are visible`);
-          assert.ok(taxi.requests > 0, `${width}px: visible Autotaxi requests readiness`);
+          assert.ok(taxi.requests > 0, `${width}px: the visible taxi panel requests status`);
           // Airport selection may finish its debounced, read-only stand lookup
           // during a later resize. Preview and every motion operation stay forbidden.
           assert.deepEqual(taxi.unexpectedRequests, [], `${id} ${width}px: opening the aircraft page never plans or starts a taxi`);
@@ -888,13 +1121,12 @@ async function browser() {
             return { height: document.querySelector('.aircraft-page-tools').getBoundingClientRect().height,
               find: visible(document.querySelector('.aircraft-find__launcher')),
               voice: visible(document.querySelector('[data-aircraft-voice-control-trigger]')),
-              tools: visible(document.querySelector('.aircraft-tools-toggle')),
               library: visible(document.querySelector('[data-aircraft-controls-trigger]')),
               cdu: !document.querySelector('[data-cdu-trigger]') || visible(document.querySelector('[data-cdu-trigger]')),
               healthySummary: visible(document.querySelector('.aircraft-connection-summary--healthy')) };`);
           assert.ok(toolsLayout.height >= 44 && toolsLayout.height <= 112, `${id}: ${width}px actions fit in at most two compact rows: ${JSON.stringify(toolsLayout)}`);
-          assert.equal(toolsLayout.find && toolsLayout.voice && toolsLayout.tools && toolsLayout.cdu, true, `${id}: Find, Voice commands, Tools and supported CDU stay directly accessible`);
-          assert.equal(toolsLayout.library || toolsLayout.healthySummary, false, `${id}: secondary tools and duplicate healthy context do not consume the initial phone view`);
+          assert.equal(toolsLayout.find && toolsLayout.voice && toolsLayout.library && toolsLayout.cdu, true, `${id}: Find, Voice commands, Control library and supported CDU stay directly accessible`);
+          assert.equal(toolsLayout.healthySummary, false, `${id}: duplicate healthy context does not consume the initial phone view`);
           // Reduced motion must not introduce a flex transition from zero width.
           // Measure in the same turn as expansion, before a paint can hide it.
           const searchLayout = await evaluate(`document.querySelector('.aircraft-find').getBoundingClientRect();
@@ -954,18 +1186,18 @@ async function browser() {
         }
       }
       // Exercise the enabled production entry point with fake transport.
-      if (id === 'pmdg-737' && LIVE_AUTOTAXI_ENABLED) {
-        assert.equal(await evaluate(`return document.querySelector('#aircraft-page-autotaxi').open;`), false, 'autotaxi is collapsed by default');
+      if (id === 'pmdg-737') {
+        assert.equal(await evaluate(`return document.querySelector('#aircraft-page-autotaxi').open;`), false, 'the taxi panel is collapsed by default');
         await evaluate(`const panel = document.querySelector('#aircraft-page-autotaxi');
           panel.querySelector('summary').click(); await layoutTest.settle();
           const inputs = panel.querySelectorAll('input');
           inputs[0].value = 'YMML'; inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
           inputs[1].value = '16'; inputs[1].dispatchEvent(new Event('input', { bubbles: true }));
           await layoutTest.settle();`);
-        assert.equal(await evaluate(`return document.querySelector('[data-taxi-show-route]').disabled;`), false, 'autotaxi requires ready state and a destination');
+        assert.equal(await evaluate(`return document.querySelector('[data-taxi-show-route]').disabled;`), false, 'route planning needs guidance status and a destination');
         await evaluate(`document.querySelector('[data-taxi-show-route]').click(); await layoutTest.settle();`);
         assert.equal(await evaluate(`return layoutTest.taxiSent.filter(message => message.operation !== 'status').at(-1).operation;`), 'preview');
-        assert.equal(await evaluate(`return Boolean(document.querySelector('#aircraft-page-autotaxi figure svg'));`), true, 'dry run shows route before motion');
+        assert.equal(await evaluate(`return Boolean(document.querySelector('#aircraft-page-autotaxi figure svg'));`), true, 'Show route draws the route');
         await require('./taxi-assistant-browser-checks')({ evaluate, wait });
         for (const width of [1440, 320]) {
           win.setContentSize(width, 1000);
@@ -1022,11 +1254,6 @@ async function browser() {
         await evaluate(`document.querySelector('#aircraft-page-autotaxi input[name="autotaxi-view"][value="2d"]').click(); await layoutTest.settle();`);
         assert.equal(await evaluate(`return document.querySelector('#aircraft-page-autotaxi .taxi-map').dataset.taxiView;`), '2d', 'the 2D map returns');
         assert.equal(await evaluate(`return Boolean(document.querySelector('#aircraft-page-autotaxi .compass[role="button"]'));`), true, 'the compass toggles north up again');
-        await evaluate(`document.querySelector('[data-taxi-automation]').open = true; await layoutTest.settle(); document.querySelector('[data-taxi-start]').click(); await layoutTest.settle();`);
-        const start = await evaluate(`return layoutTest.taxiSent.find(message => message.operation === 'start');`);
-        assert.equal(start.icao, 'YMML'); assert.equal(start.runway, '16');
-        assert.equal(start.profileKey, 'bundled/msfs/pmdg-737'); assert.equal(start.profileRevision, 1);
-        assert.equal(await evaluate(`return document.querySelector('#aircraft-page-autotaxi input').disabled;`), true, 'running destination is locked');
         for (const width of [1440, 390, 320]) {
           win.setContentSize(width, 1000);
           await wait(200);
@@ -1034,9 +1261,13 @@ async function browser() {
           await wait(120);
           await evaluate(`document.querySelector('#aircraft-page-autotaxi').scrollIntoView({ behavior: 'instant' });`);
           await wait(80);
-          assert.equal(await evaluate(`const top = document.querySelector('#aircraft-page-autotaxi').getBoundingClientRect().top; return top >= 0 && top < 150;`), true, 'taxi controls are visible in their screenshot');
-          assert.equal(await evaluate('return document.documentElement.scrollWidth > innerWidth;'), false, `autotaxi ${width}: no overflow`);
-          assert.equal(await evaluate(`return [...document.querySelectorAll('#aircraft-page-autotaxi button')].filter(button => button.getClientRects().length).every(button => button.getBoundingClientRect().height >= 48);`), true, `autotaxi ${width}: touch targets`);
+          const panel = await evaluate(`const rect = document.querySelector('#aircraft-page-autotaxi').getBoundingClientRect();
+            return { top: Math.round(rect.top), bottom: Math.round(rect.bottom), viewport: innerHeight };`);
+          // The last panel on a page cannot scroll above the page end; it is then wholly in view.
+          assert.ok(panel.top >= 0 && (panel.top < 150 || panel.bottom <= panel.viewport + 1),
+            `${width}px: taxi controls are visible in their screenshot ${JSON.stringify(panel)}`);
+          assert.equal(await evaluate('return document.documentElement.scrollWidth > innerWidth;'), false, `route view ${width}: no overflow`);
+          assert.equal(await evaluate(`return [...document.querySelectorAll('#aircraft-page-autotaxi button')].filter(button => button.getClientRects().length).every(button => button.getBoundingClientRect().height >= 48);`), true, `route view ${width}: touch targets`);
           await win.webContents.capturePage(); await wait(100);
           fs.writeFileSync(path.join(OUTPUT, `pmdg-737-autotaxi-${width}.png`), (await win.webContents.capturePage()).toPNG());
         }
@@ -1053,11 +1284,6 @@ async function browser() {
         assert.ok(changed >= 4, `pavement and route move with the aircraft: ${changed} of ${before.length} paths changed`);
         assert.ok(kept >= 20, `the aircraft sprite is rigid to the camera: ${kept} paths unchanged`);
         await evaluate(`document.querySelector('#aircraft-page-autotaxi input[name="autotaxi-view"][value="2d"]').click(); await layoutTest.settle();`);
-        await evaluate(`document.querySelector('[data-taxi-stop]').click(); await layoutTest.settle();`);
-        assert.equal(await evaluate(`return layoutTest.taxiSent.filter(message => message.operation !== 'status').at(-1).operation;`), 'stop');
-        await evaluate(`document.querySelector('[data-taxi-release]').click(); await layoutTest.settle();`);
-        assert.equal(await evaluate(`return layoutTest.taxiSent.filter(message => message.operation !== 'status').at(-1).operation;`), 'release');
-        assert.equal(await evaluate(`return document.querySelector('#aircraft-page-autotaxi input').disabled;`), false, 'release restores the destination inputs');
         await evaluate(`document.querySelector('#aircraft-page-autotaxi input[name="autotaxi-mode"][value="stand"]').click(); await layoutTest.settle();`);
         await ready('#autotaxi-stands option');
         assert.deepEqual(await evaluate(`return [...document.querySelectorAll('#autotaxi-stands option')].map(option => ({ value: option.value, label: option.label }));`), [
@@ -1080,8 +1306,7 @@ async function browser() {
       assert.equal(await evaluate(`return document.querySelector('[data-aircraft-preset="configuration.lights.takeoff"] button').disabled;`), false, `${id}: grouped takeoff preset is ready`);
       await evaluate(`document.querySelector('[data-aircraft-preset="configuration.lights.takeoff"] button').click(); await layoutTest.settle();`);
       assert.deepEqual(await evaluate('return layoutTest.sent.at(-1);'), { type: 'canonical', commandId: 'configuration.lights.takeoff', input: {} }, `${id}: grouped preset dispatches its existing command`);
-      await evaluate(`document.querySelector('.aircraft-tools-toggle').click(); await layoutTest.settle();`);
-      assert.equal(await evaluate(`return document.querySelector('[data-aircraft-controls-trigger]').getBoundingClientRect().height >= 44;`), true, `${id}: library remains touch accessible in Tools`);
+      assert.equal(await evaluate(`return document.querySelector('[data-aircraft-controls-trigger]').getBoundingClientRect().height >= 44;`), true, `${id}: library remains a touch-sized direct launcher`);
       await evaluate(`document.querySelector('[data-aircraft-controls-trigger]').click(); await layoutTest.settle();`);
       await ready('[data-aircraft-controls-modal] input[type="search"]');
       assert.equal(await evaluate('return document.activeElement.type;'), 'search', `${id}: dialog focuses search`);
@@ -1100,7 +1325,7 @@ async function browser() {
       assert.equal(await evaluate('return document.activeElement.closest("[data-aircraft-controls-modal]") !== null;'), true, `${id}: dialog retains keyboard focus`);
       await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await layoutTest.settle();`);
       assert.equal(await evaluate('return Boolean(document.querySelector("[data-aircraft-controls-modal]"));'), false);
-      assert.equal(await evaluate('return document.activeElement.classList.contains("aircraft-tools-toggle");'), true, 'closing restores focus to the visible Tools launcher');
+      assert.equal(await evaluate('return document.activeElement.matches("[data-aircraft-controls-trigger]");'), true, 'closing restores focus to the visible Control library launcher');
     }
     if (process.env.FF_CDU_LAYOUT_ONLY !== '1' && process.env.FF_AUTOTAXI_LAYOUT_ONLY !== '1') {
       const resizeTools = async (width, height) => {
@@ -1130,55 +1355,44 @@ async function browser() {
         await evaluate(`window.scrollTo({ top:0, behavior:'instant' });`);
         for (const [trigger, modal] of [
           ['data-aircraft-voice-control-trigger', 'aircraft-voice-control-modal'],
-          ['data-aircraft-integration-guide-trigger', 'aircraft-integration-cheatsheet-modal'],
           ['data-aircraft-controls-trigger', 'aircraft-controls-modal'],
         ]) {
-          const directVoice = trigger === 'data-aircraft-voice-control-trigger';
-          if (directVoice) {
-            assert(await evaluate(`return document.querySelector('[${trigger}]').checkVisibility() && document.querySelector('.aircraft-tools-toggle').getAttribute('aria-expanded') === 'false';`), `${width}px: Voice commands is available with Tools closed`);
-          } else {
-            await activateTool('.aircraft-tools-toggle', touch);
-            assert.equal(await evaluate(`return document.querySelector('.aircraft-tools-toggle').getAttribute('aria-expanded');`), 'true', `${width}px: native pointer opens Tools`);
-          }
+          assert(await evaluate(`return document.querySelector('[${trigger}]').checkVisibility();`), `${width}px: ${trigger} is directly available`);
           await activateTool(`[${trigger}]`, touch);
           const opened = await evaluate(`return Boolean(document.getElementById('${modal}'));`);
           toolActivations.push({ width, input:touch ? 'touch' : 'mouse', trigger, opened });
-          assert.equal(await evaluate(`return document.querySelector('.aircraft-tools-toggle').getAttribute('aria-expanded');`), 'false', 'opening a tool closes its disclosure');
           win.webContents.sendInputEvent({ type:'keyDown', keyCode:'Escape' });
           win.webContents.sendInputEvent({ type:'keyUp', keyCode:'Escape' });
           await wait(100);
-          const returnSelector = directVoice ? `[${trigger}]` : '.aircraft-tools-toggle';
-          if (opened) assert.equal(await evaluate(`return !document.getElementById('${modal}') && document.activeElement.matches('${returnSelector}');`), true, `${width}px: closing ${modal} restores its visible launcher`);
+          if (opened) assert.equal(await evaluate(`return !document.getElementById('${modal}') && document.activeElement.matches('[${trigger}]');`), true, `${width}px: closing ${modal} restores its visible launcher`);
         }
 
       }
       assert.deepEqual(toolActivations.filter(result => !result.opened), [], 'every Aircraft action opens its dialog with native mouse/touch input');
       await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled:false, maxTouchPoints:1 });
       await resizeTools(390, 844);
-      await evaluate(`window.scrollTo({ top: 0, behavior: 'instant' }); document.querySelector('.aircraft-tools-toggle').click(); await layoutTest.settle();`);
-      const secondaryTools = await evaluate(`const panel = document.getElementById('aircraft-secondary-tools-panel'); const rect = panel.getBoundingClientRect();
-        return { left: rect.left, right: rect.right, choices: [...panel.querySelectorAll('button')].map(button => button.getBoundingClientRect().height) };`);
-      assert.ok(secondaryTools.left >= 0 && secondaryTools.right <= 390, `phone Tools disclosure fits the viewport: ${JSON.stringify(secondaryTools)}`);
-      assert.equal(secondaryTools.choices.length, 2, 'Tools contains the guide and library once');
-      assert.ok(secondaryTools.choices.every(height => height >= 44), 'secondary tools keep touch-sized targets');
-      await evaluate(`document.querySelector('[data-aircraft-integration-guide-trigger]').focus(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await layoutTest.settle();`);
-      assert.equal(await evaluate(`return document.querySelector('.aircraft-tools-toggle').getAttribute('aria-expanded') === 'false' && document.activeElement.classList.contains('aircraft-tools-toggle');`), true, 'Escape closes Tools and restores its visible launcher');
-      await evaluate(`document.querySelector('.aircraft-tools-toggle').click(); await layoutTest.settle(); document.querySelector('.aircraft-find__launcher').focus(); await layoutTest.settle();`);
-      assert.equal(await evaluate(`return document.querySelector('.aircraft-tools-toggle').getAttribute('aria-expanded');`), 'false', 'leaving Tools by keyboard closes it');
-      await evaluate(`document.querySelector('.aircraft-tools-toggle').click(); await layoutTest.settle(); document.querySelector('.aircraft-find__launcher').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await layoutTest.settle();`);
-      assert.equal(await evaluate(`return document.querySelector('.aircraft-tools-toggle').getAttribute('aria-expanded');`), 'false', 'pointer activation outside Tools closes it');
-      for (const [trigger, modal] of [['data-aircraft-integration-guide-trigger', 'aircraft-integration-cheatsheet-modal']]) {
-        await evaluate(`document.querySelector('.aircraft-tools-toggle').click(); await layoutTest.settle(); document.querySelector('[${trigger}]').click(); await layoutTest.settle();`);
-        await ready(`#${modal}`);
-        assert.equal(await evaluate(`return document.querySelector('.aircraft-tools-toggle').getAttribute('aria-expanded');`), 'false', 'opening a tool closes its disclosure');
+      await evaluate(`window.scrollTo({ top: 0, behavior: 'instant' });`);
+      const library = await evaluate(`const rect = document.querySelector('[data-aircraft-controls-trigger]').getBoundingClientRect();
+        return { left: rect.left, right: rect.right, height: rect.height, disclosures: document.querySelectorAll('.aircraft-tools-toggle, #aircraft-secondary-tools-panel').length };`);
+      assert.ok(library.left >= 0 && library.right <= 390 && library.height >= 44, `phone Control library launcher fits and stays touch sized: ${JSON.stringify(library)}`);
+      assert.equal(library.disclosures, 0, 'a single remaining tool does not hide behind a Tools disclosure');
+      await evaluate(`document.querySelector('[data-aircraft-voice-control-trigger]').click(); await layoutTest.settle();`);
+      await ready('#aircraft-voice-control-modal');
+      const browse = await evaluate(`return [...document.querySelectorAll('#aircraft-voice-control-modal button')].find(button => /^Browse \d+ voice command/.test(button.textContent.trim()))?.getAttribute('aria-controls') || '';`);
+      if (browse) {
+        await evaluate(`[...document.querySelectorAll('#aircraft-voice-control-modal button')].find(button => /^Browse \d+ voice command/.test(button.textContent.trim())).click(); await layoutTest.settle();`);
+        await ready('[data-aircraft-controls-modal] input[type="search"]');
+        assert.equal(browse, 'aircraft-controls-modal', 'voice phrase browsing opens Control library');
         await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await layoutTest.settle();`);
-        assert.equal(await evaluate(`return !document.getElementById('${modal}') && document.activeElement.classList.contains('aircraft-tools-toggle');`), true, `${modal}: close restores the visible Tools launcher`);
+        assert.equal(await evaluate(`return !document.getElementById('aircraft-controls-modal') && document.activeElement.matches('[data-aircraft-voice-control-trigger]');`), true, 'closing the library opened from Voice returns to the Voice launcher');
+      } else {
+        await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await layoutTest.settle();`);
       }
-      await evaluate(`document.querySelector('.aircraft-tools-toggle').focus();`);
+      await evaluate(`document.querySelector('[data-aircraft-controls-trigger]').focus();`);
       for (const width of [1440, 390]) {
         await resizeTools(width, 844);
-        assert(await evaluate(`return document.activeElement.classList.contains('aircraft-tools-toggle')
-          && document.activeElement.getBoundingClientRect().height > 0;`), 'Tools keeps focus across desktop and phone sizes');
+        assert(await evaluate(`return document.activeElement.matches('[data-aircraft-controls-trigger]')
+          && document.activeElement.getBoundingClientRect().height > 0;`), 'Control library keeps focus across desktop and phone sizes');
       }
       await evaluate(`document.querySelector('.aircraft-find__launcher').click(); await layoutTest.settle(); document.querySelector('[data-aircraft-search-mode="page"]').click(); await layoutTest.settle(); const input = document.getElementById('aircraft-find-input'); input.focus(); input.value = 'heading'; input.dispatchEvent(new Event('input', { bubbles: true })); await layoutTest.settle();`);
       for (const [width, height] of [[1440, 1000], [700, 390], [320, 700]]) {
@@ -1431,6 +1645,10 @@ async function browser() {
       assert.equal(await evaluate(`return document.activeElement.hasAttribute('data-cdu-trigger');`), true);
     }
     if (!process.env.FF_CDU_LAYOUT_ONLY && !process.env.FF_AIRCRAFT_TOOLS_ONLY && !process.env.FF_AUTOTAXI_LAYOUT_ONLY) {
+      await checkTolissPage();
+      await checkZiboPage();
+      await checkStock737Page();
+      await checkStockA330Page();
       await checkMountedNumericDrafts({ evaluate });
       await checkPresetFirstViews(false);
       await checkThrottleStyles();
@@ -1442,7 +1660,7 @@ async function browser() {
       : process.env.FF_AIRCRAFT_TOOLS_ONLY === '1'
       ? 'Aircraft phone tools passed: disclosure, guide, voice, resize focus, search continuity, and visible stale/setup/fallback context.'
       : process.env.FF_AUTOTAXI_LAYOUT_ONLY === '1'
-      ? 'PMDG 737 Experimental Autotaxi passed at desktop, 390px, 320px and landscape: navigation, route preview, maps, Start, Stop and Release use fake transport.'
+      ? 'PMDG 737 Pushback & taxi passed at desktop, 390px, 320px and landscape: navigation, route preview, maps and stand choices use fake transport.'
       : 'Aircraft layout passed: six families at desktop, 390px, 320px and landscape; phone search/tools, grouped presets, unique controls, command dialog and focus restoration.');
     app.exit(0);
   } catch (error) {
@@ -1451,7 +1669,7 @@ async function browser() {
       fs.writeFileSync(path.join(OUTPUT, 'failure.png'), (await win.webContents.capturePage()).toPNG());
       fs.writeFileSync(path.join(OUTPUT, 'failure-layout.json'), JSON.stringify(await evaluate(`return {
         viewport: [innerWidth, innerHeight], scroll: [scrollX, scrollY], focused: document.activeElement.outerHTML.slice(0, 500),
-        elements: [...document.querySelectorAll('.aircraft-page-tools, .aircraft-page-title, .aircraft-page-tool-actions, .aircraft-find, .aircraft-find__panel, .aircraft-secondary-tools, .aircraft-tools-toggle')].map(el => {
+        elements: [...document.querySelectorAll('.aircraft-page-tools, .aircraft-page-title, .aircraft-page-tool-actions, .aircraft-find, .aircraft-find__panel, [data-aircraft-controls-trigger]')].map(el => {
           const style = getComputedStyle(el); return { class: el.className, rect: el.getBoundingClientRect().toJSON(),
             display: style.display, position: style.position, width: style.width, flex: style.flex, minWidth: style.minWidth, maxWidth: style.maxWidth };
         }) };`), null, 2));
@@ -1469,8 +1687,8 @@ async function main() {
   const layoutCss = fs.readFileSync(path.join(ROOT, 'frontend-dist/tailwind.css'), 'utf8');
   assert(layoutCss.length > 10000, 'build the frontend stylesheet before layout checks');
   const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
-  const loader = require(runtime('aircraft/aircraft-profile-loader.js'));
-  const { buildAircraftControlCapabilities } = require(runtime('aircraft/aircraft-control-service.js'));
+  const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
+  const { buildAircraftControlCapabilities } = require(runtime('aircraft/control/aircraft-control-service.js'));
   const registry = require(runtime('aircraft/integration-engine/index.js')).defaultAircraftIntegrationRegistry;
   const { createPmdgCdu, decodePmdgScreen } = require(runtime('telemetry-provider/cdu/pmdg-737.js'));
   const { createPmdg777Cdu } = require(runtime('telemetry-provider/cdu/pmdg-777.js'));
@@ -1523,11 +1741,82 @@ async function main() {
       'fcu.altitudeFtNative': 11000, 'fcu.verticalSpeedFpmNative': 0,
       'fcu.verticalSpeedFpm': -700, 'systems.mainBusVoltage': 28,
     });
-    const taxiSupport = { family: templateId, aircraftLabel: id === 'generic' ? 'Generic aircraft' : id.startsWith('fenix-') ? `Fenix ${id.slice(6).toUpperCase()}` : id.replace('pmdg-', 'PMDG '), qualificationStatus: 'candidate', reason: null,
-      setupInstructions: id.startsWith('pmdg-') ? ['In PMDG setup, select Tiller + Rudder steering hardware.'] : id.startsWith('fenix-') ? ['Prepare the aircraft with automatic thrust control off.'] : ['Use standard simulator throttle, brake and steering controls.'] };
-    return [id, { profile: { id, name: profile.name, aircraftTitle: id === 'generic' ? 'Cessna 172 Skyhawk' : profile.name }, templateId, capabilities, values, cdu: cduFixture(id), taxiSupport }];
+    return [id, { profile: { id, name: profile.name, aircraftTitle: id === 'generic' ? 'Cessna 172 Skyhawk' : profile.name }, templateId, capabilities, values, cdu: cduFixture(id) }];
   }));
-  fixtures.__autotaxiFixture = AUTOTAXI_FIXTURE;
+  {
+    // X-Plane ToLiss A320neo: a parked cockpit with the FCU speed managed (dashed)
+    // and heading, altitude and V/S selected, as read from the running aircraft.
+    const profile = loader.loadProfile(`bundled/xplane/${TOLISS_INTEGRATION}`);
+    const capabilities = buildAircraftControlCapabilities(profile, { profileRevision: 1,
+      capabilities: { simulator: 'xplane', actionTypes: ['command', 'dataref', 'aircraft-integration'],
+        integrationTransports: ['xplane-command', 'xplane-dataref'] } });
+    const values = Object.fromEntries(Object.values(registry.getById(TOLISS_INTEGRATION).fields).map(field => {
+      const decode = field.sources[0]?.decode;
+      return [field.id, decode?.type === 'boolean' ? false : decode?.type === 'enum' ? Object.values(decode.values)[0] : 0];
+    }));
+    Object.assign(values, { 'fcu.speedKts': 148, 'fcu.speedDashed': true, 'fcu.speedManaged': true,
+      'fcu.headingDeg': 160, 'fcu.altitudeFt': 37000, 'fcu.verticalSpeedFpm': 0, 'fcu.verticalSpeedDashed': true,
+      'flightGuidance.fd1': true, 'flightGuidance.fd2': true, 'navigation.captain.mode': 'arc', 'navigation.captain.range': '10',
+      'baro.captain.hpa': 1010, 'baro.firstOfficer.hpa': 1010, 'baro.captain.inHg': 29.83, 'baro.firstOfficer.inHg': 29.83, 'controls.parkingBrake': true, 'lights.beacon': true,
+      'systems.apuMaster': true, 'systems.apuAvailable': true, 'systems.apuN': 100 });
+    for (const command of Object.values(capabilities.aircraftCommands.commands)) {
+      for (const field of command.brightnessFields || []) values[field] = 80;
+    }
+    fixtures[TOLISS] = { profile: { id: TOLISS, name: profile.name, aircraftTitle: 'ToLiss A320neo' },
+      templateId: TOLISS_INTEGRATION, capabilities, values, cdu: null };
+  }
+  {
+    // X-Plane Zibo 737-800X: parked with the speed window open, the V/S window
+    // closed and both altimeters in inches, as read from the running aircraft.
+    const profile = loader.loadProfile(`bundled/xplane/${ZIBO_INTEGRATION}`);
+    const capabilities = buildAircraftControlCapabilities(profile, { profileRevision: 1,
+      capabilities: { simulator: 'xplane', actionTypes: ['command', 'dataref', 'aircraft-integration'],
+        integrationTransports: ['xplane-command', 'xplane-dataref'] } });
+    const values = Object.fromEntries(Object.values(registry.getById(ZIBO_INTEGRATION).fields).map(field => {
+      const decode = field.sources[0]?.decode;
+      return [field.id, decode?.type === 'boolean' ? false : decode?.type === 'enum' ? Object.values(decode.values)[0] : 0];
+    }));
+    Object.assign(values, { 'mcp.speed': 150, 'mcp.speedWindowOpen': true, 'mcp.heading': 160, 'mcp.altitude': 10000,
+      'mcp.courseCaptain': 45, 'mcp.courseFirstOfficer': 45, 'flightGuidance.fdCaptain': true, 'flightGuidance.fdFirstOfficer': true,
+      'flightGuidance.mode.headingSelect': true, 'navigation.captain.mode': 'map', 'navigation.captain.range': '10',
+      'navigation.firstOfficer.mode': 'map', 'navigation.firstOfficer.range': '10',
+      'baro.captain.inHg': 29.92, 'baro.firstOfficer.inHg': 29.92, 'baro.captain.hpa': 1013, 'baro.firstOfficer.hpa': 1013,
+      'controls.parkingBrake': true, 'controls.autobrake': 'off', 'lights.beacon': true, 'lights.position': 'steady',
+      'lights.navOn': true, 'cabin.seatBelts': 'on', 'cabin.seatBeltsPosition': 2, 'systems.apuBleed': true });
+    fixtures[ZIBO] = { profile: { id: ZIBO, name: profile.name, aircraftTitle: 'Zibo 737-800X' },
+      templateId: ZIBO_INTEGRATION, capabilities, values, cdu: null };
+  }
+  // X-Plane stock aircraft, parked as recorded in the 9 December 2026 checks:
+  // the 737 with its speed window open and position lights STEADY, the A330
+  // with the FCU speed selected, the V/S window dashed and the strobes on AUTO.
+  for (const [id, integration, title, parked] of [
+    [STOCK_737, STOCK_737_INTEGRATION, 'Boeing 737-800', {
+      'mcp.speed': 150, 'mcp.speedWindowOpen': true, 'mcp.speedIsMach': false, 'mcp.heading': 160, 'mcp.altitude': 10000,
+      'mcp.verticalSpeed': 0, 'mcp.courseCaptain': 45, 'mcp.courseFirstOfficer': 45, 'flightGuidance.fdCaptain': true,
+      'flightGuidance.fdFirstOfficer': true, 'flightGuidance.mode.headingSelect': true, 'navigation.captain.mode': 'map',
+      'navigation.captain.range': '10', 'navigation.firstOfficer.mode': 'map', 'navigation.firstOfficer.range': '10',
+      'baro.captain.inHg': 29.92, 'baro.firstOfficer.inHg': 29.92, 'baro.captain.hpa': 1013, 'baro.firstOfficer.hpa': 1013,
+      'controls.parkingBrake': true, 'controls.autobrake': 'off', 'lights.beacon': true, 'lights.position': 'steady',
+      'lights.positionSwitch': -1, 'lights.navOn': true, 'cabin.seatBelts': 'on', 'cabin.seatBeltsPosition': 2, 'systems.apuBleed': true }],
+    [STOCK_A330, STOCK_A330_INTEGRATION, 'A330-300', {
+      'fcu.speedKts': 125, 'fcu.headingDeg': 160, 'fcu.altitudeFt': 10000, 'fcu.verticalSpeedFpm': 0, 'fcu.verticalSpeedDashed': true,
+      'flightGuidance.fd1': true, 'flightGuidance.fd2': true, 'navigation.captain.mode': 'nav', 'navigation.captain.range': '20',
+      'navigation.firstOfficer.mode': 'nav', 'navigation.firstOfficer.range': '20',
+      'baro.captain.inHg': 29.92, 'baro.firstOfficer.inHg': 29.92, 'baro.captain.hpa': 1013, 'baro.firstOfficer.hpa': 1013,
+      'controls.parkingBrake': true, 'controls.autobrake': 'off', 'lights.beacon': true, 'lights.strobe': 'auto', 'lights.nose': 'off',
+      'cabin.seatBelts': 'on', 'cabin.noSmoking': 'auto', 'systems.apuBleed': true }],
+  ]) {
+    const profile = loader.loadProfile(`bundled/xplane/${integration}`);
+    const capabilities = buildAircraftControlCapabilities(profile, { profileRevision: 1,
+      capabilities: { simulator: 'xplane', actionTypes: ['command', 'dataref', 'aircraft-integration'],
+        integrationTransports: ['xplane-command', 'xplane-dataref'] } });
+    const values = Object.fromEntries(Object.values(registry.getById(integration).fields).map(field => {
+      const decode = field.sources[0]?.decode;
+      return [field.id, decode?.type === 'boolean' ? false : decode?.type === 'enum' ? Object.values(decode.values)[0] : 0];
+    }));
+    fixtures[id] = { profile: { id, name: profile.name, aircraftTitle: title },
+      templateId: integration, capabilities, values: Object.assign(values, parked), cdu: null };
+  }
   fixtures.__pushbackE2E = process.env.FF_PUSHBACK_E2E === '1';
   const pushbackE2E = fixtures.__pushbackE2E
     ? require('../fixtures/pushback-e2e.cjs')(runtime, fixtures['pmdg-737'].capabilities.aircraftCommands) : null;
@@ -1553,12 +1842,13 @@ async function main() {
     delete env.ELECTRON_RUN_AS_NODE;
     const child = require('node:child_process').spawn(require('../../electron/node_modules/electron'), [__filename], { env, cwd: ROOT, windowsHide: true, stdio: 'inherit' });
     // This covers the complete multi-aircraft/viewport suite, including native
-    // screenshot capture. Individual rendering waits remain bounded above.
+    // screenshot capture. Individual rendering waits remain bounded above. An idle
+    // run takes about 200 s since section navigation covers eleven aircraft pages.
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; child.kill(); }, 180000);
+    const timer = setTimeout(() => { timedOut = true; child.kill(); }, 240000);
     const code = await new Promise((resolve, reject) => { child.on('error', reject); child.on('exit', resolve); });
     clearTimeout(timer);
-    assert.equal(timedOut, false, 'aircraft layout browser checks exceeded 180 seconds');
+    assert.equal(timedOut, false, 'aircraft layout browser checks exceeded 240 seconds');
     assert.equal(code, 0, 'aircraft layout browser checks');
   } finally { await pushbackE2E?.dispose(); await server.close(); }
 }

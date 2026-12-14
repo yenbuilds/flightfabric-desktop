@@ -31,8 +31,8 @@ test('recorded Takeoff inspector preserves findings and qualifies capture time w
 test('recorded Takeoff inspector qualifies physical position, airborne intervals and observed height source', () => {
   for (const [heightSource, reached, expectedLabel] of [
     ['radio', true, 'Radio-height target (ft)'],
-    ['baro', true, 'Height-gain target from liftoff (ft)'],
-    ['plane', true, 'Geometric height-gain target from liftoff (ft)'],
+    ['baro', true, 'Height gain target from liftoff (ft)'],
+    ['plane', true, 'Geometric height gain target from liftoff (ft)'],
     ['radio', false, 'Radio-height target (ft)'],
     [undefined, undefined, 'Screen-height target (ft)'],
   ]) {
@@ -294,7 +294,7 @@ test('the Overview preview derives from the same card state', () => {
   assert.equal(waiting.available, false);
   assert.equal(waiting.status, 'Waiting for liftoff in this session.');
   const pending = buildTakeoffPreview(createDefaultTakeoffCardState(), { available: false, pending: true });
-  assert.match(pending.status, /Measuring the climb-out/);
+  assert.match(pending.status, /Measuring the climb/);
 
   const card = buildTakeoffPresentation(scoredTakeoff());
   const preview = buildTakeoffPreview(card, { available: true });
@@ -348,14 +348,14 @@ test('liftoff alignment stays neutral and recorded ground findings remain explic
       grade: 'Recorded', score: null,
       lateral: { liftoffOffsetFt: 90, liftoffOffsetSide: 'right', score: null, grade: 'Recorded', verified: true },
       heading: { liftoffDeviationDeg: deviation, liftoffDeviationSide: 'right' },
-      flags: [{ code: 'heading_deviation', label: 'Major runway-heading deviation during the roll', severity: 'warning' }],
+      flags: [{ code: 'heading_deviation', label: 'Big heading change from the runway during the roll', severity: 'warning' }],
     }));
     assert.equal(card.alignment.headingTone, 'text-gray-100');
     assert.equal(card.alignment.headingGradeText, 'Measured at liftoff');
     assert.equal(card.alignment.lateralText, '90 ft R');
     assert.equal(card.alignment.lateralGradeText, 'Measured at liftoff');
     assert.equal(card.alignment.lateralTone, 'text-gray-100');
-    assert.match(buildTakeoffPreview(card, { available: true }).assessment, /deviation during the roll/);
+    assert.match(buildTakeoffPreview(card, { available: true }).assessment, /heading change from the runway during the roll/);
     assert.ok(card.debrief.reasons.some((reason) => reason.tone === 'danger'));
   }
 });
@@ -363,7 +363,7 @@ test('liftoff alignment stays neutral and recorded ground findings remain explic
 test('one unconfirmed ground-contact indication never reads as a clean departure', () => {
   const card = buildTakeoffPresentation(scoredTakeoff({
     grade: 'Recorded', score: null, hopCount: 0,
-    flags: [{ code: 'ground_contact_uncertain', label: 'Brief ground-contact indication; contact not confirmed', severity: 'caution' }],
+    flags: [{ code: 'ground_contact_uncertain', label: 'Brief ground contact, not confirmed', severity: 'caution' }],
   }));
   assert.equal(card.liftoff.hopText, 'Uncertain');
   assert.match(card.liftoff.hopDetailText, /not confirmed/);
@@ -376,7 +376,7 @@ test('confidence evaluates each capture limitation separately and the lowest con
     [{}, 'High', ''],
     [{ roll: { startSource: 'runway_aligned' } }, 'Medium', 'Rolling start'],
     [{ lateral: { verified: false } }, 'Medium', 'alignment unverified'],
-    [{ screenHeight: { reached: false } }, 'Medium', 'screen height not observed'],
+    [{ screenHeight: { reached: false } }, 'Medium', 'screen height not seen'],
     [{ finalizeReason: 'timeout' }, 'Medium', 'timeout'],
     [{ finalizeReason: 'telemetry_gap' }, 'Low', 'Telemetry gap'],
     [{ runwayUse: { remainingFt: null } }, 'Low', 'No runway geometry'],
@@ -462,7 +462,7 @@ test('incomplete observation does not claim a clean departure or uninterrupted f
   ]) {
     const card = buildTakeoffPresentation(scoredTakeoff(overrides));
     assert.equal(card.liftoff.hopText, 'None observed');
-    assert.match(card.liftoff.hopDetailText, /capture incomplete/);
+    assert.match(card.liftoff.hopDetailText, /not fully recorded/);
     assert.equal(card.liftoff.hopDetailTone, 'text-gray-500');
     assert.doesNotMatch(card.liftoff.hopDetailText, /Stayed airborne|Clean/);
     assert.equal(card.climb.maxPitchIntervalText, 'During capture');

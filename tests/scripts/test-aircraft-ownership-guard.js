@@ -51,7 +51,12 @@ test('generic filenames still expose profile branches, vendor identifiers and es
     String.raw`const family = 'f\u0065nix-a32x';`,
     'const name = `A32NX_${field}`;',
     'if (/fenix/i.test(title)) send(1);',
+    // X-Plane families follow the same ownership boundaries.
+    `if (profile === 'bundled/xplane/toliss-a320-family') send(1);`,
+    `const command = 'toliss_airbus/fd1_push';`,
+    `const isZibo = frame.state.ready;`,
   ]) assert.ok(rules('backend/autotaxi/adapters.ts', source).includes('aircraft-source-placement'), source);
+  assert.ok(rules('backend/telemetry-provider/toliss-fcu.ts', 'export const ready = true;').includes('aircraft-file-placement'));
 });
 
 test('raw aircraft variables are caught without a vendor name', () => {
@@ -73,17 +78,27 @@ test('direct dependencies are caught for static, dynamic, require and re-export 
 
 test('existing mapping, protocol and presentation owners remain usable with distinct responsibilities', () => {
   for (const file of ['backend/aircraft/aircraft-integrations/fenix-a32x/actions.ts',
-    'backend/aircraft/profiles/fbw-a32nx.ts', 'backend/telemetry-provider/cdu/fbw-a32nx.ts',
-    'backend/telemetry-provider/sdk-adapters/pmdg.ts']) {
+    'backend/telemetry-provider/cdu/fbw-a32nx.ts', 'backend/telemetry-provider/sdk-adapters/pmdg.ts']) {
     assert.deepEqual(rules(file, `const fenix = 'L:S_FCU_EFIS';`), [], file);
   }
+  // profiles/ keeps the exception for profile data only; the loading code that
+  // moved there on 12 December 2026 is checked like any other module.
+  assert.deepEqual(rules('backend/aircraft/profiles/fbw-a32nx.json', '{}'), []);
+  assert.deepEqual(rules('backend/aircraft/profiles/fbw-a32nx.ts', ''), ['aircraft-file-placement']);
+  assert.deepEqual(rules('backend/aircraft/profiles/aircraft-profile-loader.ts', `const fenix = 'L:S_FCU_EFIS';`).sort(),
+    ['aircraft-raw-variable-placement', 'aircraft-source-placement']);
   const panel = 'frontend/src/vue/components/aircraft-specific/templates/FenixPanel.vue';
   assert.deepEqual(rules(panel, `<script setup>const title = 'Fenix A320';</script>`), []);
   assert.ok(rules(panel, `<script setup>send('L:S_FCU_EFIS', 1);</script>`).includes('aircraft-raw-variable-placement'));
   const dependency = `import { execute } from './aircraft-integrations/fbw-a32nx/control.js';`;
-  assert.deepEqual(rules('backend/aircraft/barometer-execution.ts', dependency), []);
+  // The neutral dispatch modules lost their exception when their aircraft
+  // tables became YAML data (12 December 2026).
+  for (const file of ['backend/aircraft/recipes/barometer-execution.ts', 'backend/aircraft/control/aircraft-command-catalogue.ts']) {
+    assert.ok(rules(file, dependency).includes('aircraft-concrete-dependency'), file);
+    assert.ok(rules(file, `const family = 'fenix-a32x';`).includes('aircraft-source-placement'), file);
+  }
   assert.ok(rules('backend/aircraft/new-adapters.ts', dependency).includes('aircraft-concrete-dependency'));
-  assert.ok(rules('backend/aircraft/barometer-execution.ts', `send('L:S_FCU_EFIS', 1);`).includes('aircraft-raw-variable-placement'));
+  assert.ok(rules('backend/aircraft/recipes/barometer-execution.ts', `send('L:S_FCU_EFIS', 1);`).includes('aircraft-raw-variable-placement'));
   assert.ok(rules(panel, `<script>${dependency}</script>`).includes('aircraft-concrete-dependency'));
 });
 
@@ -135,20 +150,23 @@ test('exact exceptions reject growth, changed bodies, copies, duplicates and mis
   assert.ok(checkOwnership(root, baseline).some(hit => hit.file.endsWith('new-adapters.ts')));
 });
 
-test('real Autotaxi exceptions pass unchanged and reject added mappings and changed Fenix limits', t => {
+test('the real parking-brake exception passes unchanged and rejects added families and changed sources', t => {
   const { root, write } = fixture(t);
   const baseline = require('./aircraft-ownership-baseline.json');
-  for (const file of ['backend/autotaxi/adapters.ts', 'backend/autotaxi/axes.ts']) {
-    const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    write(file, source);
-    assert.deepEqual(checkOwnership(root, baseline), []);
-    const changed = file.endsWith('/axes.ts') ? source.replace('config.maxThrottle > 0.25', 'config.maxThrottle > 0.3')
-      : source.replace('const profileFamilies =', `const anotherFamily = 'tfdi-md-11';\nconst profileFamilies =`);
+  const file = 'backend/telemetry-provider/aircraft-taxi-ground.ts';
+  const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
+  write(file, source);
+  assert.deepEqual(checkOwnership(root, baseline), []);
+  for (const changed of [
+    source.replace(`'pmdg-777f'`, `'pmdg-777f', 'pmdg-737'`),
+    source.replace(`fieldId: 'systems.parkingBrake'`, `fieldId: 'systems.parkingBrakeLever'`),
+    source.replace('const PARKING_BRAKE_SOURCES', `const anotherFamily = 'tfdi-md-11';\nconst PARKING_BRAKE_SOURCES`),
+  ]) {
     assert.notEqual(changed, source);
     write(file, changed);
-    assert.ok(checkOwnership(root, baseline).some(hit => hit.file === file));
-    write(file, source);
+    assert.ok(checkOwnership(root, baseline).some(hit => hit.file === file), changed.slice(0, 120));
   }
+  write(file, source);
 });
 
 test('filesystem scan includes new sources and excludes tests, dependencies and build outputs', t => {

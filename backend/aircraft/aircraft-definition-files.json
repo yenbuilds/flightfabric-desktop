@@ -10,6 +10,8 @@
   "inibuilds-a350.yaml",
   "inibuilds-a380.yaml",
   "inibuilds-tristar.yaml",
+  "laminar-737-800.yaml",
+  "laminar-a330-300.yaml",
   "microsoft-737-max-8.yaml",
   "microsoft-atr-72-600.yaml",
   "microsoft-inibuilds-a32x.yaml",
@@ -29,6 +31,7 @@
   "profile-msfs-kuro-787-8.yaml",
   "profile-msfs-miltech-c17.yaml",
   "profile-msfs-regional-jet.yaml",
+  "profile-msfs-synaptic-a220.yaml",
   "profile-msfs-turboprop-base.yaml",
   "profile-msfs-virtualcol-a220.yaml",
   "profile-msfs-widebody-base.yaml",
@@ -36,8 +39,12 @@
   "profile-msfs-workingtitle-cj4.yaml",
   "profile-xplane-generic.yaml",
   "profile-xplane-laminar-737-800.yaml",
+  "profile-xplane-laminar-a330-300.yaml",
   "profile-xplane-toliss-a320-family.yaml",
   "profile-xplane-zibo-737-800.yaml",
+  "shared-commands.yaml",
   "tfdi-md-11.yaml",
-  "workingtitle-747-8.yaml"
+  "toliss-a320-family.yaml",
+  "workingtitle-747-8.yaml",
+  "zibo-737-800.yaml"
 ]

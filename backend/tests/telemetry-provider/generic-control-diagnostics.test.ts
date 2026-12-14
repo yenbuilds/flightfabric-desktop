@@ -3,9 +3,9 @@ const test = require('node:test');
 const { captureGenericLightReadback, describeGenericLightReadback } = require('../../telemetry-provider/generic-control-diagnostics');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 const { LvarSidecarBridge } = require('../../telemetry-provider/lvar-sidecar-bridge');
-const { executeAircraftControl, executeAircraftCommand } = require('../../aircraft/aircraft-control-service');
-const { readBundledProfile } = require('../../aircraft/aircraft-profile-sources');
-const { loadProfile } = require('../../aircraft/aircraft-profile-loader');
+const { executeAircraftControl, executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
+const { readBundledProfile } = require('../../aircraft/profiles/aircraft-profile-sources');
+const { loadProfile } = require('../../aircraft/profiles/aircraft-profile-loader');
 const genericProfile = readBundledProfile('bundled/msfs/generic');
 
 const profileKey = 'bundled/msfs/generic';

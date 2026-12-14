@@ -86,7 +86,7 @@ const historyIndexStatusLabel = computed(() => {
     const suffix = index.failures > 0 ? `; ${index.failures} file${index.failures === 1 ? '' : 's'} will be retried` : '';
     return `Up to date: ${flights} flights and ${landings} scored landings${suffix}.`;
   }
-  return 'Waiting for flight-history status.';
+  return 'Waiting for flight history status.';
 });
 
 function checkHistoryIndex() {
@@ -204,7 +204,7 @@ onUnmounted(() => {
         </div>
 
         <p v-if="systemHost.isElectron && !canManageHost" id="system-desktop-recovery-note" class="mb-4 text-sm text-muted-fg" role="status">
-          {{ connectionLabel }}. This desktop app can still start or restart the backend below. Settings and flight-history maintenance return when the connection is restored.
+          {{ connectionLabel }}. This desktop app can still start or restart the backend below. Settings and flight history tools come back when the connection returns.
         </p>
 
         <div class="space-y-3">
@@ -216,7 +216,7 @@ onUnmounted(() => {
                   :class="toneClass(statusDotClass, systemHost.backendStatusTone)"
                   aria-hidden="true"
                 ></span>
-                <div>
+                <div class="min-w-0">
                   <div class="font-semibold text-gray-100">Backend</div>
                   <div class="mt-1 text-sm text-muted-fg">Telemetry, WebSocket, recording, and API services.</div>
                   <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
@@ -230,9 +230,19 @@ onUnmounted(() => {
                       HTTP {{ systemHost.backendHttpPort || '--' }}
                     </span>
                   </div>
+                  <div v-if="systemHost.backendUnexpectedStop" id="system-backend-last-exit" class="mt-3 text-xs">
+                    <p class="font-semibold text-danger">{{ systemHost.backendUnexpectedStop.summary }}</p>
+                    <pre
+                      v-if="systemHost.backendUnexpectedStop.errorLines.length"
+                      class="system-backend-errors mt-2 rounded-lg border border-border bg-panel text-muted-fg"
+                      tabindex="0"
+                      aria-label="Backend error output"
+                    >{{ systemHost.backendUnexpectedStop.errorLines.join('\n') }}</pre>
+                    <p v-else class="mt-1 text-muted-fg">No error output before it stopped.</p>
+                  </div>
                 </div>
               </div>
-              <div class="flex flex-wrap gap-2">
+              <div class="flex shrink-0 flex-wrap gap-2">
                 <button
                   id="system-start-backend-btn"
                   type="button"
@@ -301,7 +311,7 @@ onUnmounted(() => {
         <h3 id="system-connection-title" class="settings-panel-title">This device</h3>
         <p id="system-connection-status" class="mt-3 text-sm text-gray-100" role="status">{{ connectionLabel }}</p>
         <p class="mt-2 text-sm text-muted-fg">{{ profiles.authorizationScope === 'aircraft-control' ? 'Aircraft controls are paired on this device.' : 'This device has viewer access. To pair aircraft controls, use Request aircraft controls on this device and approve the code on your PC.' }}</p>
-        <p class="mt-4 text-sm text-muted-fg">Services, recordings, and flight-history maintenance are managed in FlightFabric on your simulator PC.</p>
+        <p class="mt-4 text-sm text-muted-fg">Services, recordings and flight history are managed in FlightFabric on your simulator PC.</p>
       </section>
 
       <div class="space-y-5">
@@ -315,7 +325,7 @@ onUnmounted(() => {
           </template>
           <template v-else>
             <h3 class="settings-panel-title">Phone &amp; tablet</h3>
-            <p id="system-mobile-pairing-note" class="mt-2 text-sm text-muted-fg">{{ profiles.authorizationScope === 'aircraft-control' ? 'This device is paired for aircraft controls. This address opens other devices in view-only mode.' : 'This device has view-only access.' }}</p>
+            <p id="system-mobile-pairing-note" class="mt-2 text-sm text-muted-fg">{{ profiles.authorizationScope === 'aircraft-control' ? 'This device is paired for aircraft controls. Other devices that open this address can only view.' : 'This device has view-only access.' }}</p>
             <p class="mt-2 text-sm text-muted-fg">Open Settings → Devices in FlightFabric on your PC to connect a phone or tablet.</p>
             <template v-if="phoneSetupUrl">
               <p id="system-phone-entry-url" class="my-3 break-all text-sm">{{ systemHost.remotePhoneEntryUrl }}</p>
@@ -380,4 +390,6 @@ onUnmounted(() => {
 
 <style scoped>
 .system-service-row { padding: 1rem 0; border-top: 1px solid rgb(var(--border) / .6); }
+.system-backend-errors { max-height: 12rem; overflow: auto; padding: .5rem; font-size: .6875rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.system-backend-errors:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
 </style>

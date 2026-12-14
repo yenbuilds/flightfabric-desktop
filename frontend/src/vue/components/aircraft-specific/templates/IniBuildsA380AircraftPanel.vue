@@ -1,9 +1,10 @@
 <script setup>
 import { computed } from 'vue';
-import { useAircraftPageSections } from '../aircraft-page-sections.js';
+import AircraftSectionRibbon from '../AircraftSectionRibbon.vue';
 import IniBuildsA380FcuTargets from './IniBuildsA380FcuTargets.vue';
 
 const props = defineProps({
+  profileKey: { type: String, default: '' },
   values: { type: Object, default: () => ({}) },
   unavailable: { type: Array, default: () => [] },
   sourceStatus: { type: String, default: 'awaiting-values' },
@@ -55,15 +56,11 @@ const apuIndicators = [
   ['systems.apuAvailable', 'Availability', 'AVAIL', 'NOT AVAILABLE'],
   ['systems.apuMasterFault', 'Fault', 'FAULT', 'CLEAR'],
 ];
-const sectionLinks = useAircraftPageSections([
-  ...sections.map(section => ({ id: `a380-${section.id}`, label: section.title })),
-  { id: 'a380-apu', label: 'APU' },
+const sectionLabels = { guidance: 'Guidance', surfaces: 'Flight controls', exterior: 'Exterior', cabin: 'Cabin', air: 'Air' };
+const pageSections = Object.freeze([
+  ...sections.map(section => Object.freeze({ id: section.id, label: sectionLabels[section.id], title: section.title })),
+  Object.freeze({ id: 'apu', label: 'APU', title: 'APU' }),
 ]);
-function scrollToSection(id) {
-  const target = document.getElementById(id);
-  target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  target?.focus?.({ preventScroll: true });
-}
 function value(fieldId) {
   return props.sourceStatus === 'connected' && !unavailableFields.value.has(fieldId)
     && Object.hasOwn(props.values, fieldId) ? props.values[fieldId] : null;
@@ -72,7 +69,7 @@ function reason(control) {
   if (!props.controlsEnabled) return props.controlsDisabledReason || 'Aircraft controls unavailable.';
   if (props.isActionPending(control.group)) return 'Command pending.';
   if (props.sourceStatus !== 'connected') return 'Waiting for live aircraft data.';
-  if (value(control.field) === null) return 'Live switch readback unavailable.';
+  if (value(control.field) === null) return 'Waiting for aircraft data.';
   if (!props.isCommandSupported(control.command)) return props.controlSetupRequired
     ? 'Requires MobiFlight Event Module setup.' : 'Compatible aircraft controls unavailable.';
   return '';
@@ -99,12 +96,12 @@ function requestMaster(on) {
 
 <template>
   <div class="space-y-5" data-aircraft-template="inibuilds-a380">
-    <nav class="sticky top-0 z-10 flex gap-1 overflow-x-auto rounded-lg border border-border bg-panel p-2 sm:static"
-      aria-label="iniBuilds A380 page sections" data-aircraft-section-ribbon data-mobile-aircraft-navigation="section-ribbon">
-      <button v-for="section in sectionLinks" :key="section.id" type="button"
-        class="min-h-11 shrink-0 rounded border border-border px-3 text-xs font-semibold text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-        @click="scrollToSection(section.targetId || section.id)">{{ section.label }}</button>
-    </nav>
+    <AircraftSectionRibbon
+      :sections="pageSections"
+      section-id-prefix="a380-"
+      aircraft-label="iniBuilds A380"
+      :memory-key="profileKey || 'bundled/msfs/inibuilds-a380-800-rr'"
+    />
     <section v-for="section in sections" :id="`a380-${section.id}`" :key="section.id" :aria-labelledby="`a380-${section.id}-title`"
       class="aircraft-mobile-navigable-section scroll-mt-20" tabindex="-1">
       <h3 :id="`a380-${section.id}-title`" class="dashboard-section-kicker">{{ section.title }}</h3>
@@ -158,5 +155,7 @@ function requestMaster(on) {
         </div>
       </dl>
     </section>
+    <!-- The shared radios card stays last, inside the page, so the section bar remains pinned over it. -->
+    <slot name="avionics" />
   </div>
 </template>

@@ -16,7 +16,7 @@ profiles:
     author: null
     authorAccount: null
     createdAt: 2024-12-20T00:00:00Z
-    updatedAt: 2026-08-12T00:00:00Z
+    updatedAt: 2026-12-11T00:00:00Z
     visibility: public
     extends: null
     abstract: false
@@ -70,7 +70,6 @@ profiles:
       throttle:
         type: servo
       engines:
-        count: 2
         type: unknown
     integration:
       matching:
@@ -97,6 +96,33 @@ profiles:
         autobrake: unavailable
         vref: unavailable
         stabilityScore: generic
+      controls:
+        backend: xplane
+        _comment: Unmatched X-Plane aircraft use only X-Plane's stock gear, one-notch flap and exterior light
+          commands. An add-on may replace or ignore a stock command, so each request reports delivery, not a
+          confirmed result. Named flap detents differ between aircraft and stay with specific profiles.
+        gear:
+          upAction: { type: command, name: sim/flight_controls/landing_gear_up, verification: untested }
+          downAction: { type: command, name: sim/flight_controls/landing_gear_down, verification: untested }
+        flaps:
+          incrementAction: { type: command, name: sim/flight_controls/flaps_down, verification: untested }
+          decrementAction: { type: command, name: sim/flight_controls/flaps_up, verification: untested }
+        lights:
+          nav:
+            onAction: { type: command, name: sim/lights/nav_lights_on, verification: untested }
+            offAction: { type: command, name: sim/lights/nav_lights_off, verification: untested }
+          beacon:
+            onAction: { type: command, name: sim/lights/beacon_lights_on, verification: untested }
+            offAction: { type: command, name: sim/lights/beacon_lights_off, verification: untested }
+          strobe:
+            onAction: { type: command, name: sim/lights/strobe_lights_on, verification: untested }
+            offAction: { type: command, name: sim/lights/strobe_lights_off, verification: untested }
+          landing:
+            onAction: { type: command, name: sim/lights/landing_lights_on, verification: untested }
+            offAction: { type: command, name: sim/lights/landing_lights_off, verification: untested }
+          taxi:
+            onAction: { type: command, name: sim/lights/taxi_lights_on, verification: untested }
+            offAction: { type: command, name: sim/lights/taxi_lights_off, verification: untested }
       presentation:
         lights:
           available:
@@ -113,8 +139,43 @@ profiles:
             taxi: TAXI
     meta:
       notes: Generic fallback profile for X-Plane. Shares permissive aircraft semantics with the MSFS generic
-        profile, but is keyed and distributed separately to avoid simulator collisions.
-      status: production
+        profile, but is keyed and distributed separately to avoid simulator collisions. Like the MSFS generic
+        key-event baseline, it offers gear, one-notch flaps and exterior lights through stock commands.
+      status: experimental
       platforms:
         - xplane12
-    provenance: {}
+    provenance:
+      sources:
+        - type: official-docs
+          name: X-Plane 12 Commands.txt (Resources/plugins)
+          url: https://developer.x-plane.com/datarefs/
+          authority: simulator-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-12-11
+          notes: Laminar Research ships the stock command list with the simulator. The names below were read from the
+            installed X-Plane 12 copy. Listing a stock name proves it exists; it does not prove a given aircraft
+            honours it. The stock Laminar 737-800 and A330-300 profiles already use the gear and flap names.
+          coveredNames:
+            - sim/flight_controls/landing_gear_up
+            - sim/flight_controls/landing_gear_down
+            - sim/flight_controls/flaps_down
+            - sim/flight_controls/flaps_up
+            - sim/lights/nav_lights_on
+            - sim/lights/nav_lights_off
+            - sim/lights/beacon_lights_on
+            - sim/lights/beacon_lights_off
+            - sim/lights/strobe_lights_on
+            - sim/lights/strobe_lights_off
+            - sim/lights/landing_lights_on
+            - sim/lights/landing_lights_off
+            - sim/lights/taxi_lights_on
+            - sim/lights/taxi_lights_off
+      verification:
+        status: unverified
+        lastVerified: null
+        knownIssues:
+          - The gear, flap and light commands have not been exercised in the running simulator. Aircraft with their
+            own systems scripts may replace or ignore a stock command; check the cockpit after each request.
+          - Fixed-gear aircraft and aircraft without flaps are still offered gear and flap requests, which have no
+            effect, as on the MSFS generic profile.

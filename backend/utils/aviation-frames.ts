@@ -39,6 +39,23 @@ export function normalizeHeadingDegrees(value: unknown): number | null {
   return ((numeric % 360) + 360) % 360;
 }
 
+export function isValidAttitudeDegrees(pitch: unknown, bank: unknown): boolean {
+  return typeof pitch === 'number' && Math.abs(pitch) <= 90
+    && typeof bank === 'number' && Math.abs(bank) <= 180;
+}
+
+export function normalizeLongitudeDelta(deltaDeg: number): number {
+  return ((deltaDeg % 360) + 540) % 360 - 180;
+}
+
+/** Mean of nearby coordinates, including a runway whose ends straddle 180°. */
+export function meanLongitudeDegrees(longitudes: readonly number[]): number | null {
+  if (longitudes.length === 0) return null;
+  const reference = longitudes[0];
+  const offset = longitudes.reduce((sum, lon) => sum + normalizeLongitudeDelta(lon - reference), 0);
+  return normalizeLongitudeDelta(reference + offset / longitudes.length);
+}
+
 export function deriveTrueBearingFromCoordinates(
   fromLatDeg: unknown,
   fromLonDeg: unknown,

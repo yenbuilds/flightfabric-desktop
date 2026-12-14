@@ -1,5 +1,10 @@
 # Voice recognition regression audio
 
+`heading-mode-managed-david.wav` is “set heading mode managed” spoken by Windows
+SAPI Microsoft David Desktop at rate 0, 16 kHz mono PCM16. The X-Plane desktop
+push-to-talk regression uses it to distinguish the ToLiss FCU push from a numeric
+heading change on either 737.
+
 ## Engage word hint — 5 November 2026
 
 The production vocabulary adds `ENGAGE :1.5`, preserving all existing hints and

@@ -32,6 +32,16 @@ export const useProfilesStore = defineStore('profiles', () => {
   const builtInProfiles = computed(() => installedProfiles.value.filter((profile) => (
     profile && profile.namespace === 'bundled'
   )));
+  const selectedSimulator = computed(() => {
+    const protocol = appSettings.settings?.simulator?.protocol;
+    if (protocol === 'KittyHawk') return 'msfs';
+    if (protocol === 'XPLANE_WEB') return 'xplane';
+    return null;
+  });
+  const selectableBuiltInProfiles = computed(() => selectedSimulator.value
+    ? builtInProfiles.value.filter(profile => profile.simulator === selectedSimulator.value
+      && profile.abstract !== true && profile.id !== 'generic')
+    : []);
   const aircraftProfileOverride = computed(() => normalizeProfileOverride(appSettings.settings?.aircraft?.profile || 'auto'));
   const aircraftProfileOverrideActive = computed(() => aircraftProfileOverride.value !== 'auto');
   const profileSelectionAvailable = computed(() => authorizationScope.value === 'full-control');
@@ -167,6 +177,8 @@ export const useProfilesStore = defineStore('profiles', () => {
     requestProfiles,
     resetAuthorizationScope,
     saveAircraftProfileOverride,
+    selectableBuiltInProfiles,
+    selectedSimulator,
     setAuthorizationScope,
     toastActionBound,
   };

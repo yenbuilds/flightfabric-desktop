@@ -142,10 +142,10 @@ async function runBrowser() {
 async function main() {
   fs.mkdirSync(OUTPUT, { recursive: true });
   const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-  const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft/aircraft-control-service.js'));
-  const loader = require(resolveBackendRuntimeFile('aircraft/aircraft-profile-loader.js'));
+  const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft/control/aircraft-control-service.js'));
+  const loader = require(resolveBackendRuntimeFile('aircraft/profiles/aircraft-profile-loader.js'));
   const capabilities = Object.fromEntries(['fbw-a32nx', 'fbw-a380x', 'fenix-a319', 'fenix-a320', 'fenix-a321'].map(id => {
-    loader.setActiveProfile(id);
+    assert.ok(loader.setActiveProfile(`bundled/msfs/${id}`), `Missing MSFS profile ${id}`);
     return [id, buildAircraftControlCapabilities(loader.getActiveProfile(), { profileRevision: 1,
       capabilities: { actionTypes: ['aircraft-integration'], integrationTransports: ['simconnect-sequence', 'mobiflight-calculator', 'lvar'] } })];
   }));

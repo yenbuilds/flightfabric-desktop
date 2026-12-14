@@ -1,4 +1,4 @@
-import { createAutotaxi } from './aircraft-autotaxi.js';
+import { createTaxiGround } from './aircraft-taxi-ground.js';
 import { createPushbackSession, type PushbackCommand } from '../autotaxi/pushback-session.js';
 import { createPushbackPreviews, type PreparedPushback } from '../autotaxi/pushback-preview.js';
 
@@ -36,13 +36,12 @@ export async function writeSimulatorTug(bridge: { sendEvent: (name: string, valu
 }
 
 export function createAircraftPushback(provider: Record<string, any>, profiles: Record<string, any>, now = Date.now) {
-  const ground = createAutotaxi(provider, profiles, now, { readOnly: true }).groundContext;
+  const ground = createTaxiGround(provider, profiles, now);
   const observation = { now, ...ground, capture: () => ({ ...ground.capture(), parked: ground.parked(), tug: ground.tug() }) };
   const previews = createPushbackPreviews(observation);
   let activePlan: PreparedPushback | null = null;
   let pendingPackets: { ids: number[]; at: number }[] = [];
   const session = createPushbackSession({ ...observation,
-    conflict: () => provider._autotaxi?.isActive() === true,
     async write(command, valid) {
       if (!valid()) throw new Error('Pushback aircraft or ownership changed.');
       const bridge = provider._lvarBridge || await provider._ensureControlWriteBridge?.();

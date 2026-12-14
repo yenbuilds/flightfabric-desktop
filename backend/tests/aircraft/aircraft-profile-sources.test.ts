@@ -5,7 +5,7 @@ import path from 'node:path';
 import {
   clearBundledProfileSourceCache, getBundledProfileSource,
   listBundledProfileSources, readBundledProfile,
-} from '../../aircraft/aircraft-profile-sources.js';
+} from '../../aircraft/profiles/aircraft-profile-sources.js';
 
 function withDefinitions(documents: Record<string, unknown>, run: (directory: string, root: string) => void): void {
   const scratch = path.resolve('.tmp');

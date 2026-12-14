@@ -101,7 +101,7 @@ function createVoiceRuntime({
   let shortcutRestore = null;
 
   function requirePttAttemptId(value) {
-    if (typeof value !== 'string' || !PTT_ATTEMPT_ID_RE.test(value)) throw new TypeError('Invalid push-to-talk attempt identifier');
+    if (typeof value !== 'string' || !PTT_ATTEMPT_ID_RE.test(value)) throw new TypeError('Invalid push to talk attempt identifier');
     return value;
   }
 
@@ -336,7 +336,7 @@ function createVoiceRuntime({
       onError: (error) => {
         if (hook !== ownedHook) return;
         cancelActiveSession();
-        shortcutError = error?.message || 'Push-to-talk helper stopped.';
+        shortcutError = error?.message || 'Push to talk helper stopped.';
         send('voice:push-to-talk', { type: 'error', error: shortcutError });
       },
     });
@@ -367,7 +367,7 @@ function createVoiceRuntime({
       try {
         hook = createHook();
       } catch (error) {
-        shortcutError = error?.message || 'Push-to-talk is unavailable.';
+        shortcutError = error?.message || 'Push to talk is unavailable.';
         return;
       }
     }
@@ -376,7 +376,7 @@ function createVoiceRuntime({
     try {
       await startingHook.setBinding({ accelerator: shortcut, ...(controllerEnabled ? { controller: controllerBinding } : {}) });
     } catch (error) {
-      if (hook === startingHook && !shortcutRecording) shortcutError = error?.message || 'Push-to-talk is unavailable.';
+      if (hook === startingHook && !shortcutRecording) shortcutError = error?.message || 'Push to talk is unavailable.';
     }
   }
 
@@ -427,7 +427,7 @@ function createVoiceRuntime({
             ...(controllerEnabled ? { controller: controllerBinding } : {}) });
           if (current()) {
             const info = request.candidate.getInfo();
-            if (!info.registered && info.helperState !== 'paused') throw new Error('Push-to-talk could not restart. Try again.');
+            if (!info.registered && info.helperState !== 'paused') throw new Error('Push to talk could not restart. Try again.');
             hook?.dispose(); hook = request.candidate; request.candidate = null;
             shortcutError = '';
           }
@@ -437,7 +437,7 @@ function createVoiceRuntime({
           if (request.candidate?.getInfo().helperState === 'failed') {
             hook?.dispose(); hook = request.candidate; request.candidate = null;
           }
-          shortcutError = error?.message || 'Push-to-talk could not restart. Try again.';
+          shortcutError = error?.message || 'Push to talk could not restart. Try again.';
         }
       } finally {
         request.candidate?.dispose();
@@ -493,7 +493,7 @@ function createVoiceRuntime({
           if (current()) {
             const info = request.candidate.getInfo();
             if (!info.registered && info.helperState !== 'paused') {
-              throw new Error('Push-to-talk could not restart. Try again.');
+              throw new Error('Push to talk could not restart. Try again.');
             }
             request.previous.dispose();
             hook = request.candidate;
@@ -510,7 +510,7 @@ function createVoiceRuntime({
             hook = request.candidate;
             request.candidate = null;
           }
-          shortcutError = error?.message || 'Push-to-talk could not restart. Try again.';
+          shortcutError = error?.message || 'Push to talk could not restart. Try again.';
         }
       } finally {
         request.candidate?.dispose();
@@ -544,7 +544,7 @@ function createVoiceRuntime({
       // Enabling needs a saved preference. Disabling must still close the
       // microphone and engine even when the preference cannot be persisted.
       if (value) throw error;
-      persistenceError = new Error('Voice control is off for this session, but the setting could not be saved. It may be enabled again after restarting FlightFabric.', { cause: error });
+      persistenceError = new Error('Voice control is off for this session, but the setting could not be saved. It turns back on when FlightFabric restarts.', { cause: error });
     }
     recognitionEnabled = value;
     return queueRuntimeTransition(async () => {
@@ -595,7 +595,7 @@ function createVoiceRuntime({
   }
 
   function requireControllerIntegration() {
-    if (!controllerEnabled) throw new Error('Controller push-to-talk is not enabled in this build.');
+    if (!controllerEnabled) throw new Error('Controller push to talk is not enabled in this build.');
     if (shuttingDown) throw new Error('Voice recognition is shutting down');
   }
 
@@ -624,7 +624,7 @@ function createVoiceRuntime({
           rollbackHook.dispose();
           if (hook === rollbackHook) {
             hook = null;
-            shortcutError = 'Push-to-talk could not restart. Turn voice off and on to retry.';
+            shortcutError = 'Push to talk could not restart. Turn voice off and on to retry.';
           }
         }
       }
@@ -774,7 +774,7 @@ function createVoiceRuntime({
       const pttAttemptId = options?.pttAttemptId === undefined ? null : requirePttAttemptId(options.pttAttemptId);
       const attempt = pttAttemptId ? inputAttempt : null;
       if (pttAttemptId && (!attempt || attempt.pttAttemptId !== pttAttemptId || attempt.hook !== hook || attempt.claimed)) {
-        throw new Error('Push-to-talk press is no longer active.');
+        throw new Error('Push to talk press is no longer active.');
       }
       let recognition;
       try {
@@ -828,7 +828,7 @@ function createVoiceRuntime({
           return runtimeInfo().pushToTalk;
         }
         if (shortcutRecording) throw new Error('Finish shortcut recording first.');
-        if (!hook && accelerator) throw new Error('Push-to-talk is unavailable');
+        if (!hook && accelerator) throw new Error('Push to talk is unavailable');
         const info = await savePushToTalkBinding({ accelerator });
         return info.pushToTalk;
       });

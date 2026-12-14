@@ -31,12 +31,10 @@ const REQUIRED_TAILWIND_MARKERS = [
 
 const STATIC_FILES = [
   'flight-phases.js',
-  'telemetry-ui.js',
 ];
 
 const STATIC_DIRS = [
   'assets',
-  'audio',
   // MSFS toolbar panel page, served by the backend at /toolbar/ and framed
   // by the simulator package. Plain script, so it is copied, not bundled.
   'toolbar',
@@ -89,6 +87,19 @@ function assertBundledIndexHtml() {
   const leakedEntryFiles = retiredEntryFiles.filter((entryFile) => html.includes(entryFile));
   if (leakedEntryFiles.length > 0) {
     throw new Error(`Built frontend index.html still references raw source entry files: ${leakedEntryFiles.join(', ')}`);
+  }
+
+  // The compiled Tailwind file must load on its own, before the bundled styles.
+  // If Vite bundles some other tailwind.css into main.css instead, the app
+  // silently loses every utility class that copy lacks.
+  const tailwindLink = html.search(/<link\b[^>]*\bhref=["']\/tailwind\.css["']/);
+  const mainCssLink = html.search(/<link\b[^>]*\bhref=["']\/main\.css["']/);
+  if (tailwindLink < 0 || mainCssLink < 0 || tailwindLink > mainCssLink) {
+    throw new Error('Built frontend index.html must link /tailwind.css before /main.css.');
+  }
+  const mainCss = fs.readFileSync(path.join(OUT_DIR, 'main.css'), 'utf8');
+  if (mainCss.includes('--tw-border-spacing-x')) {
+    throw new Error('main.css contains Tailwind base styles; Vite bundled a Tailwind file instead of linking the compiled /tailwind.css.');
   }
 }
 

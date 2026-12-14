@@ -31,7 +31,7 @@ const mobileSections = Object.freeze([
   Object.freeze({ id: 'fcu-autopilot', label: 'FCU', title: 'FCU & Autopilot' }),
   Object.freeze({ id: 'exterior-lights', label: 'Lights', title: 'Exterior Lights' }),
   Object.freeze({ id: 'flight-configuration', label: 'Controls', title: 'Flight Configuration' }),
-  Object.freeze({ id: 'systems', label: 'Systems', title: 'Four-Engine & System Status' }),
+  Object.freeze({ id: 'systems', label: 'Systems', title: 'Engines & Systems' }),
 ]);
 
 const selectorControls = Object.freeze([
@@ -338,7 +338,7 @@ function actionDisabledReason(control, actionId) {
   if (groupPending(control.groupId)) return 'Command in progress.';
   const globalReason = globalControlReason();
   if (globalReason) return globalReason;
-  if (!actionReadbackAvailable(control)) return 'Live aircraft readback unavailable.';
+  if (!actionReadbackAvailable(control)) return 'Waiting for aircraft data.';
   if (!actionSupported(actionId)) return 'Compatible aircraft control unavailable.';
   return 'Control temporarily unavailable.';
 }
@@ -358,7 +358,7 @@ function controlStatus(control) {
   if (groupPending(control.groupId)) return 'Command in progress.';
   const globalReason = globalControlReason();
   if (globalReason) return globalReason;
-  if (!actionReadbackAvailable(control)) return 'Live aircraft readback unavailable.';
+  if (!actionReadbackAvailable(control)) return 'Waiting for aircraft data.';
   if (actionIdsFor(control).some((actionId) => !actionSupported(actionId))) {
     return 'Compatible aircraft control unavailable.';
   }
@@ -400,7 +400,7 @@ function numericDisabledReason(control) {
   if (groupPending(control.groupId)) return 'Command in progress.';
   const globalReason = globalControlReason();
   if (globalReason) return globalReason;
-  if (numberValue(control.fieldId) === null) return 'Live target readback unavailable.';
+  if (numberValue(control.fieldId) === null) return 'Waiting for aircraft data.';
   if (numericModeIssue(control)) return numericModeIssue(control);
   if (!props.isCommandSupported(control.actionId)) return 'Compatible target control unavailable.';
   return 'Target control temporarily unavailable.';
@@ -508,9 +508,6 @@ function requestThrottleAction(actionId) {
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <h3 class="text-base font-semibold text-gray-100">FlyByWire A380X</h3>
-        <p class="mt-0.5 text-xs leading-relaxed text-gray-500">
-          Compact FCU, exterior-light and flight-configuration controls with live aircraft readback.
-        </p>
       </div>
       <div class="flex flex-wrap justify-end gap-1.5">
         <span class="rounded border border-surface-300 px-2 py-1 text-[9px] uppercase tracking-widest text-gray-400">{{ sourceStatus }}</span>
@@ -548,7 +545,7 @@ function requestThrottleAction(actionId) {
     </div>
 
     <p class="rounded-md border border-surface-200 bg-surface-50 px-3 py-2 text-[10px] leading-relaxed text-gray-400" aria-live="polite">
-      {{ pageStatus }} Set FCU targets in the matching SPD/MACH and HDG/V/S or TRK/FPA mode. AP2 and runway-turnoff lights remain read-only.
+      {{ pageStatus }} Set FCU targets in the matching SPD/MACH and HDG/V/S or TRK/FPA mode. AP2 and runway turnoff lights are read only.
     </p>
 
     <section id="fbw-a380x-section-fcu-autopilot" class="aircraft-mobile-navigable-section" tabindex="-1" data-a380-section="fcu-autopilot">
@@ -638,7 +635,7 @@ function requestThrottleAction(actionId) {
         </div>
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2 text-[10px] text-gray-300">
           A/THR STATUS <span class="float-right font-mono font-semibold">{{ statusText('flightGuidance.autothrustStatus') }}</span>
-          <div class="mt-1 text-[9px] text-gray-500">Aircraft-reported mode</div>
+          <div class="mt-1 text-[9px] text-gray-500">Mode reported by the aircraft</div>
         </div>
       </div>
     </section>
@@ -647,7 +644,7 @@ function requestThrottleAction(actionId) {
 
     <section id="fbw-a380x-section-exterior-lights" class="aircraft-mobile-navigable-section" tabindex="-1" data-a380-section="exterior-lights">
       <div class="dashboard-section-kicker">Exterior Lights</div>
-      <p class="mb-2 text-[10px] leading-relaxed text-gray-500">OFF and ON command lamp outputs. Airbus AUTO and multi-position selector modes remain in the cockpit.</p>
+      <p class="mb-2 text-[10px] leading-relaxed text-gray-500">OFF and ON only. Set Airbus AUTO and other selector positions in the cockpit.</p>
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <div
           v-for="control in lightControls"
@@ -778,7 +775,7 @@ function requestThrottleAction(actionId) {
     </section>
 
     <section id="fbw-a380x-section-systems" class="aircraft-mobile-navigable-section" tabindex="-1" data-a380-section="systems">
-      <div class="dashboard-section-kicker">Four-Engine &amp; System Snapshot</div>
+      <div class="dashboard-section-kicker">Engines &amp; Systems</div>
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div v-for="engine in engineCards" :key="engine.number" class="rounded-lg border border-surface-200 bg-surface-50 p-3" :data-a380-engine="engine.number">
           <div class="flex items-center justify-between text-[9px] uppercase tracking-widest text-gray-500">
@@ -788,13 +785,10 @@ function requestThrottleAction(actionId) {
           <div class="mt-1 font-mono text-lg font-semibold text-gray-100">{{ decimalText(engine.n1Id) }}%</div>
         </div>
       </div>
-      <div class="mt-2 grid grid-cols-2 gap-2 text-[10px] text-gray-300 sm:grid-cols-4">
+      <div class="mt-2 grid grid-cols-2 gap-2 text-[10px] text-gray-300 sm:grid-cols-5">
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">FUEL <span class="float-right font-semibold">{{ decimalText('systems.fuelTotalPct') }}%</span></div>
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">FUEL WT <span class="float-right font-semibold">{{ tonnesText('systems.fuelTotalWeightLbs') }} t</span></div>
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">GROSS WT <span class="float-right font-semibold">{{ tonnesText('systems.grossWeightLbs') }} t</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB ALT <span class="float-right font-semibold">{{ integerText('systems.cabinAltitudeFt') }} ft</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB V/S <span class="float-right font-semibold">{{ integerText('systems.cabinVerticalSpeedFpm') }} fpm</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">DELTA P <span class="float-right font-semibold">{{ decimalText('systems.cabinDeltaPressurePsi', 2) }} psi</span></div>
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">OAT <span class="float-right font-semibold">{{ decimalText('systems.outsideAirTemperatureC') }}&deg;C</span></div>
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">MACH <span class="float-right font-semibold">{{ decimalText('systems.mach', 3) }}</span></div>
       </div>

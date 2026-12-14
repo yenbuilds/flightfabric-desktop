@@ -4,7 +4,7 @@ import { computed } from 'vue';
 const props = defineProps({
   templateId: { type: String, required: true },
   title: { type: String, required: true },
-  subtitle: { type: String, required: true },
+  subtitle: { type: String, default: '' },
   guidanceLabel: { type: String, required: true },
   guidancePrefix: { type: String, required: true },
   modeIndicators: { type: Array, default: () => [] },
@@ -129,7 +129,7 @@ function tonnesText(id) {
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h3 class="text-base font-semibold text-gray-100">{{ title }}</h3>
-        <p class="text-xs text-gray-500">{{ subtitle }}</p>
+        <p v-if="subtitle" class="text-xs text-gray-500">{{ subtitle }}</p>
       </div>
       <div class="flex flex-wrap justify-end gap-1.5">
         <span class="rounded border border-surface-300 px-2 py-1 text-[9px] uppercase tracking-widest text-gray-400">{{ sourceStatus }}</span>
@@ -203,7 +203,7 @@ function tonnesText(id) {
     </section>
 
     <section>
-      <div class="dashboard-section-kicker">Engines, Fuel &amp; Pressurization</div>
+      <div class="dashboard-section-kicker">Engines &amp; Fuel</div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div
           v-for="engineNumber in engineNumbers"
@@ -225,9 +225,6 @@ function tonnesText(id) {
       </div>
       <div class="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-gray-300">
         <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">FUEL WT <span class="float-right font-semibold">{{ tonnesText('systems.fuelTotalWeightLbs') }} t</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB ALT <span class="float-right font-semibold">{{ integerText('systems.cabinAltitudeFt') }} ft</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB V/S <span class="float-right font-semibold">{{ integerText('systems.cabinVerticalSpeedFpm') }} fpm</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">DELTA P <span class="float-right font-semibold">{{ decimalText('systems.cabinDeltaPressurePsi', 2) }} psi</span></div>
       </div>
     </section>
 

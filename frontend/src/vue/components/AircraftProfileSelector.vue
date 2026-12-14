@@ -43,20 +43,17 @@ useDocumentEvent('keydown', event => {
   closeCorrection(true);
 });
 
-const selectableBuiltInProfiles = computed(() => profiles.builtInProfiles.filter((profile) => (
-  profile?.abstract !== true && profile?.id !== 'generic'
-)));
 const selectedOverrideKey = computed(() => {
   if (!profiles.aircraftProfileOverrideActive) return 'auto';
-  const selectedProfile = selectableBuiltInProfiles.value.find((profile) => profiles.isProfileOverrideSelected(profile));
+  const selectedProfile = profiles.selectableBuiltInProfiles.find((profile) => profiles.isProfileOverrideSelected(profile));
   return selectedProfile ? profileKey(selectedProfile) : profiles.aircraftProfileOverride;
 });
 const unmatchedOverrideActive = computed(() => (
   profiles.aircraftProfileOverrideActive
-  && !selectableBuiltInProfiles.value.some((profile) => profiles.isProfileOverrideSelected(profile))
+  && !profiles.selectableBuiltInProfiles.some((profile) => profiles.isProfileOverrideSelected(profile))
 ));
 const profileSelectionLabel = computed(() => {
-  if (profiles.aircraftProfileOverrideActive) return 'Manual override';
+  if (status.aircraftProfile.manualOverride) return 'Manual override';
   return String(status.aircraftProfile.profileId || '').toLowerCase() === 'generic'
     ? 'Standard controls'
     : 'Auto match';
@@ -172,9 +169,9 @@ onUnmounted(() => {
           <option v-if="unmatchedOverrideActive" :value="profiles.aircraftProfileOverride">
             Current override: {{ profiles.aircraftProfileOverride }}
           </option>
-          <optgroup v-if="selectableBuiltInProfiles.length" label="Built-in compatibility profiles">
+          <optgroup v-if="profiles.selectableBuiltInProfiles.length" label="Included compatibility profiles">
             <option
-              v-for="profile in selectableBuiltInProfiles"
+              v-for="profile in profiles.selectableBuiltInProfiles"
               :key="profileKey(profile)"
               :value="profileKey(profile)"
             >

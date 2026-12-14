@@ -30,27 +30,10 @@ const PACKAGED_VOICE_MODEL = path.join(
 const PACKAGED_PTT_HELPER = path.join(WIN_UNPACKED, 'resources', 'voice', 'ptt-hook.exe');
 const PACKAGED_VOICE_HOTWORDS = path.join(WIN_UNPACKED, 'resources', 'voice', 'hotwords.txt');
 const BACKEND_PACKAGE_LOCK = path.join(ROOT, 'backend', 'package-lock.json');
-const PACKAGED_STANDARD_CABIN_AUDIO = path.join(
-  WIN_UNPACKED,
-  'resources',
-  'frontend',
-  'audio',
-  'cabin',
-  'standard'
-);
-const REQUIRED_STANDARD_CABIN_AUDIO_FILES = [
-  'approach.wav',
-  'climb.wav',
-  'cruise.wav',
-  'descent-start.wav',
-  'pushback-start.wav',
-  'shortly-after-landing-rollout.wav',
-  'transition-to-above-10k-feet.wav',
-  'transition-to-below-10k-feet.wav',
-];
 const FORBIDDEN_BACKEND_PATHS = [
   ['telemetry-provider', 'mock-provider.js'],
   ['telemetry-provider', 'rust-simconnect-sidecar'],
+  ['cabin-announcements'],
 ];
 const INTENTIONALLY_OMITTED_RELATIVE_IMPORTS = new Set([
   // Packaged startup rejects --mock before provider creation. The source keeps
@@ -613,6 +596,15 @@ if (exists(WIN_UNPACKED, 'win-unpacked exists')) {
   const unpackedExe = findWinUnpackedExe();
   if (unpackedExe) {
     ok(`win-unpacked executable exists: ${unpackedExe}`);
+    const { productName, appId } = require('../../electron/package.json').build;
+    const manifest = childProcess.spawnSync(path.join(WIN_UNPACKED, unpackedExe), [
+      '-p', "JSON.stringify(require('./resources/app.asar/package.json').desktopIdentity)",
+    ], { cwd: WIN_UNPACKED, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', windowsHide: true, timeout: 15000 });
+    const title = fs.readFileSync(path.join(WIN_UNPACKED, 'resources', 'frontend', 'index.html'), 'utf8');
+    if (manifest.status === 0 && manifest.stdout.trim() === JSON.stringify({ productName, appId })
+        && title.includes(`<title>${productName}</title>`)) {
+      ok('packaged desktop identity and dashboard title match the installer');
+    } else fail(`packaged desktop identity or dashboard title differs from ${productName} (${appId})`);
   } else {
     fail('win-unpacked executable exists');
   }
@@ -640,7 +632,7 @@ if (exists(WIN_UNPACKED, 'win-unpacked exists')) {
     ok('verified Kokoro model, voices and pronunciation data bundled');
   } else fail('Kokoro runtime files missing');
   exists(path.join(WIN_UNPACKED, 'resources', 'legal', 'voice', 'eSpeak-NG-GPL-3.0.txt'), 'Kokoro pronunciation licence bundled');
-  if (exists(PACKAGED_PTT_HELPER, 'native push-to-talk helper bundled')) validatePackagedControllerHelper();
+  if (exists(PACKAGED_PTT_HELPER, 'native push to talk helper bundled')) validatePackagedControllerHelper();
   for (const relativePath of REQUIRED_PACKAGED_BACKEND_STARTUP_FILES) {
     exists(
       resolvePackagedBackendStartupFile(PACKAGED_BACKEND, relativePath),
@@ -650,12 +642,7 @@ if (exists(WIN_UNPACKED, 'win-unpacked exists')) {
   exists(path.join(WIN_UNPACKED, 'resources', 'backend', 'history-index', 'history-index-store.js'), 'history index runtime bundled');
   exists(RUST_SIDECAR_BINARY, 'Rust sidecar executable bundled');
   exists(path.join(WIN_UNPACKED, 'resources', 'frontend', 'index.html'), 'frontend index bundled');
-  for (const audioFile of REQUIRED_STANDARD_CABIN_AUDIO_FILES) {
-    exists(
-      path.join(PACKAGED_STANDARD_CABIN_AUDIO, audioFile),
-      `standard cabin audio bundled: ${audioFile}`
-    );
-  }
+  absent(path.join(WIN_UNPACKED, 'resources', 'frontend', 'audio'), 'retired cabin recordings absent');
   exists(path.join(WIN_UNPACKED, 'resources', 'shared', 'app-settings-shared.js'), 'shared runtime bundled');
   exists(path.join(WIN_UNPACKED, 'resources', 'backend', 'data-sync', 'data', 'ourairports', 'airports.csv'), 'airports.csv bundled');
   exists(path.join(WIN_UNPACKED, 'resources', 'backend', 'data-sync', 'data', 'ourairports', 'runways.csv'), 'runways.csv bundled');

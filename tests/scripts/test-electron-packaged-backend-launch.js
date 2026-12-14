@@ -215,6 +215,8 @@ async function runPackagedBackendLaunchProbe() {
           XDG_CONFIG_HOME: path.join(tempRoot, '.config'),
           OneDrive: path.join(tempRoot, 'OneDrive'),
           FLIGHT_FABRIC_SKIP_WINDOWS_KNOWN_DOCUMENTS: '1',
+          // This probe exercises the MSFS Rust sidecar and its parent-death cleanup.
+          SIMCONNECT_PROTOCOL: 'KittyHawk',
           ELECTRON_RUN_AS_NODE: '1',
           NODE_PATH: backendNodeModules,
         },

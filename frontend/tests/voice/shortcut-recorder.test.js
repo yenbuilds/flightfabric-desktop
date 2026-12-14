@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createShortcutRecorder, shortcutFromKeyboardEvent } from '../../src/voice/shortcut-recorder.js';
 
-test('shortcut recorder emits the native push-to-talk accelerator format', () => {
+test('shortcut recorder emits the native push to talk accelerator format', () => {
   assert.deepEqual(shortcutFromKeyboardEvent({
     key: 'm', code: 'KeyM', ctrlKey: true, altKey: false, shiftKey: true, metaKey: false,
   }), { accelerator: 'Control+Shift+M', reason: '' });

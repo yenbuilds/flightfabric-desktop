@@ -90,9 +90,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getBackendWsPort: () => ipcRenderer.invoke('backend-ws-port'),
   getBackendHttpPort: () => ipcRenderer.invoke('backend-http-port'),
   getBackendBootstrap: () => ipcRenderer.invoke('backend-bootstrap'),
-  setAutotaxiBackgroundActive: (active) => {
-    if (typeof active !== 'boolean') throw new TypeError('Invalid Autotaxi activity');
-    return ipcRenderer.invoke('autotaxi-background-set', active);
+  setTaxiBackgroundActive: (active) => {
+    if (typeof active !== 'boolean') throw new TypeError('Invalid taxi activity');
+    return ipcRenderer.invoke('taxi-background-set', active);
   },
   fetchSimbrief: (username) => ipcRenderer.invoke('simbrief-fetch', username),
 
@@ -235,6 +235,3 @@ contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
   version: process.env.npm_package_version || 'dev',
 });
-
-// Log preload completion
-console.log('[preload] API exposed to renderer');

@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
 const storagePaths = require(resolveBackendRuntimeFile('utils', 'storage-paths.js'));
+const { resolveFlightLogsDir } = require(resolveBackendRuntimeFile('utils', 'flight-logs-dir.js'));
 
 let passed = 0;
 let failed = 0;
@@ -39,16 +40,28 @@ function run() {
     USERPROFILE: tmpRoot,
     APPDATA: path.join(tmpRoot, 'AppData', 'Roaming'),
     XDG_CONFIG_HOME: path.join(tmpRoot, '.config'),
-    OneDrive: path.join(tmpRoot, 'OneDrive'),
+    FLIGHT_FABRIC_SKIP_WINDOWS_KNOWN_DOCUMENTS: '1',
   };
 
   try {
     console.log('\nStorage Path Tests\n');
 
-    test('settings path uses the Flight Fabric settings folder (the on-disk name is deliberately still two words)', () => {
-      const settingsPath = storagePaths.getSettingsFilePath(env);
-      assertTrue(settingsPath.includes('Flight Fabric'), 'settings path should include the Flight Fabric folder');
-      assertTrue(settingsPath.endsWith(path.join('Settings', 'settings.json')), 'settings path should end with Settings/settings.json');
+    test('the preview opens the existing FlightFabric settings and recording bundle', () => {
+      const stableRoot = path.join(storagePaths.getAppDataBaseDir(env), 'Flight Fabric');
+      const settings = path.join(stableRoot, 'Settings', 'settings.json');
+      const logs = path.join(tmpRoot, 'Documents', 'Flight Fabric', 'Flight Logs');
+      const bundle = '2026-05-21_17-11-36Z--01234567';
+      fs.mkdirSync(path.dirname(settings), { recursive: true });
+      fs.mkdirSync(path.join(logs, bundle), { recursive: true });
+      fs.writeFileSync(settings, JSON.stringify({ simulator: { protocol: 'KittyHawk' } }));
+      const csv = 'timestamp,latitude,longitude\n2026-05-21T17:11:36Z,-37.9747,145.0918\n';
+      fs.writeFileSync(path.join(logs, bundle, 'telemetry.csv'), csv);
+
+      assertEqual(storagePaths.resolveSettingsFilePath({ env }), settings, 'existing settings path');
+      assertEqual(JSON.parse(fs.readFileSync(settings, 'utf8')).simulator.protocol, 'KittyHawk', 'saved simulator');
+      const resolved = resolveFlightLogsDir({ env, createIfMissing: true });
+      assertEqual(resolved, logs, 'existing recording directory');
+      assertEqual(fs.readFileSync(path.join(resolved, bundle, 'telemetry.csv'), 'utf8'), csv, 'existing flight data');
     });
 
     test('retired aircraft profile directory APIs are not exposed', () => {
@@ -73,16 +86,16 @@ function run() {
       );
     });
 
-    test('cabin announcement audio dir uses the app-data tree', () => {
-      const cabinDir = storagePaths.getCabinAnnouncementAudioDir(env);
-      assertTrue(cabinDir.includes('Flight Fabric'), 'cabin announcement audio dir should include the Flight Fabric folder');
-      assertTrue(cabinDir.endsWith(path.join('Audio', 'Cabin')), 'cabin announcement audio dir should end with Audio/Cabin');
+    test('retired cabin audio directory is not part of the storage path API', () => {
+      assertEqual(typeof storagePaths.getCabinAnnouncementAudioDir, 'undefined', 'cabin announcement audio dir helper is retired');
+      assertEqual(typeof storagePaths.getAudioAssetsRootDir, 'undefined', 'audio assets root helper is retired');
     });
 
-    test('user identity file uses the app-data root', () => {
-      const userIdPath = storagePaths.getUserIdFilePath(env);
-      const expectedPath = path.join(storagePaths.getAppDataRoot(env), storagePaths.USER_ID_FILE_NAME);
-      assertEqual(userIdPath, expectedPath, 'user identity path');
+    test('retired user identity and logbook files are not part of the storage path API', () => {
+      assertEqual(typeof storagePaths.getUserIdFilePath, 'undefined', 'user identity path helper is retired');
+      assertEqual(typeof storagePaths.USER_ID_FILE_NAME, 'undefined', 'user identity file name is retired');
+      assertEqual(typeof storagePaths.getLogbookFilePath, 'undefined', 'logbook path helper is retired');
+      assertEqual(typeof storagePaths.LOGBOOK_FILE_NAME, 'undefined', 'logbook file name is retired');
     });
 
     test('app-data marker file uses the app-data root', () => {

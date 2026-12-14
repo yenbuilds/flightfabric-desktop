@@ -7,11 +7,13 @@ import {
   getAircraftControlCommandPendingKey,
 } from '../../aircraft/control-ui.js';
 
+// Key order is the Control library's section order: flying, configuration,
+// avionics, then exterior, cabin and remaining systems.
 export const AIRCRAFT_COMMAND_GROUP_LABELS = Object.freeze({
-  flightGuidance: 'Autopilot & flight guidance', surfaces: 'Gear, flaps & brakes',
-  navigation: 'Navigation displays', radios: 'Radios', surveillance: 'Transponder',
-  approach: 'Approach', baro: 'Altimeters', lights: 'Exterior lights', cabin: 'Cabin signs',
-  visibility: 'Wipers', systems: 'Aircraft systems', propulsion: 'Thrust',
+  flightGuidance: 'Autopilot & flight guidance', propulsion: 'Thrust', surfaces: 'Gear, flaps & brakes',
+  baro: 'Altimeters', approach: 'Approach', radios: 'Radios', surveillance: 'Transponder',
+  navigation: 'Navigation displays', lights: 'Exterior lights', cabin: 'Cabin signs',
+  visibility: 'Wipers', systems: 'Aircraft systems', warnings: 'Cockpit alerts',
 });
 
 export const { normalizeAircraftSearchText } = (typeof globalThis !== 'undefined' ? globalThis : window).FlightFabricAircraftSearch;
@@ -26,7 +28,7 @@ const DEFAULT_FEEDBACK = Object.freeze({
 
 const DEFAULT_AVAILABILITY = Object.freeze({
   enabled: false,
-  reason: 'Waiting for backend connection.',
+  reason: 'Connecting to FlightFabric.',
 });
 
 const DEFAULT_CONTROL_CAPABILITIES = Object.freeze({
@@ -113,6 +115,11 @@ function copyAircraftCommandCatalogue(rawCatalogue) {
       kind: descriptor.kind === 'preset' ? 'preset' : 'action',
       ...(Array.isArray(descriptor.brightnessFields) ? {
         brightnessFields: Object.freeze(descriptor.brightnessFields.filter(id => typeof id === 'string' && SAFE_COMMAND_ID_RE.test(id)).slice(0, 64)),
+      } : {}),
+      ...(Array.isArray(descriptor.switchFields) ? {
+        switchFields: Object.freeze(descriptor.switchFields.filter(field => typeof field?.fieldId === 'string'
+          && SAFE_COMMAND_ID_RE.test(field.fieldId) && typeof field.label === 'string' && field.label.trim())
+          .slice(0, 8).map(field => Object.freeze({ fieldId: field.fieldId, label: field.label.trim().slice(0, 60) }))),
       } : {}),
       ...(Array.isArray(descriptor.observations)
         ? { observations: descriptor.observations.slice(0, 4).map((observation) => ({ ...observation })) }
@@ -519,7 +526,7 @@ export const useAircraftControlsStore = defineStore('aircraftControls', {
       this.aircraftIntegration = cloneDefaults(DEFAULT_AIRCRAFT_INTEGRATION);
     },
 
-    prepareForAircraftChange(reason = 'Aircraft changed. Waiting for profile capabilities.') {
+    prepareForAircraftChange(reason = 'Aircraft changed. Loading controls.') {
       this.resetNavRadios();
       this.resetFeedback();
       this.resetPendingCommands();
@@ -528,7 +535,7 @@ export const useAircraftControlsStore = defineStore('aircraftControls', {
       this.aircraftIntegration = cloneDefaults(DEFAULT_AIRCRAFT_INTEGRATION);
       this.feedback.routeText = typeof reason === 'string' && reason.trim()
         ? reason.trim()
-        : 'Aircraft changed. Waiting for profile capabilities.';
+        : 'Aircraft changed. Loading controls.';
       this.feedback.profileText = 'Detecting active profile...';
     },
 

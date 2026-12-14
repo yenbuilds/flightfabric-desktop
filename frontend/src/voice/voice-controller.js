@@ -17,6 +17,7 @@ import {
   gearResultText,
   spoilerObservationFailureText,
   flightGuidanceObservationFailureText,
+  commandObservationFailureText,
 } from '../aircraft/command-result-presentation.js';
 import { createPushToTalkTone } from './push-to-talk-tone.js';
 import { answerAircraftStateQuery, canQueryAircraftState, stateQueryExamples } from './state-queries.js';
@@ -233,7 +234,7 @@ export function createVoiceControlController({
     const controller = voiceStore.runtime.controllerEnabled ? voiceStore.runtime.controller : null;
     if (controller?.binding) {
       const fallback = voiceStore.runtime.shortcut && voiceStore.runtime.shortcutRegistered
-        ? 'keyboard or on-screen push-to-talk' : 'on-screen push-to-talk';
+        ? 'your keyboard shortcut or the Hold to talk button' : 'the Hold to talk button';
       if (['waiting', 'release-required'].includes(controller.state)) {
         return `Release controller Button ${controller.binding.button}, then press it again to talk. You can also use ${fallback}.`;
       }
@@ -241,7 +242,7 @@ export function createVoiceControlController({
         return `Controller button unavailable. Check Voice settings, or use ${fallback}.`;
       }
       if (controller.state === 'ready') {
-        return `Hold Button ${controller.binding.button} on ${controller.binding.label}${voiceStore.runtime.shortcut ? ', your shortcut,' : ''} or the on-screen button to ${transcriptionOnly ? 'transcribe' : 'talk'}.`;
+        return `Hold Button ${controller.binding.button} on ${controller.binding.label}${voiceStore.runtime.shortcut ? ', your shortcut,' : ''} or the Hold to talk button to ${transcriptionOnly ? 'transcribe' : 'talk'}.`;
       }
     }
     if (voiceStore.runtime.shortcutRegistered === true) {
@@ -255,13 +256,13 @@ export function createVoiceControlController({
       ? voiceStore.runtime.shortcutError.trim().replace(/[.\s]+$/u, '')
       : '';
     if (!voiceStore.runtime.shortcut && !shortcutError) {
-      const choices = voiceStore.runtime.controllerEnabled ? 'a keyboard shortcut or controller button' : 'a push-to-talk shortcut';
-      return `Choose ${choices} in Voice settings, or use the on-screen button to ${transcriptionOnly ? 'transcribe' : 'speak'}.`;
+      const choices = voiceStore.runtime.controllerEnabled ? 'a keyboard shortcut or controller button' : 'a push to talk shortcut';
+      return `Choose ${choices} in Voice settings, or use the Hold to talk button to ${transcriptionOnly ? 'transcribe' : 'speak'}.`;
     }
     const unavailable = shortcutError
-      ? `Global push-to-talk unavailable: ${shortcutError}.`
-      : 'Global push-to-talk is unavailable.';
-    return `${unavailable} Use the on-screen button to ${transcriptionOnly ? 'transcribe' : 'speak'}.`;
+      ? `Global push to talk unavailable: ${shortcutError}.`
+      : 'Global push to talk is unavailable.';
+    return `${unavailable} Use the Hold to talk button to ${transcriptionOnly ? 'transcribe' : 'speak'}.`;
   }
 
   function refreshReadyState() {
@@ -315,7 +316,7 @@ export function createVoiceControlController({
     }
     if (voiceCommandCount() === 0 && !canQueryAircraftState(aircraftSpecificStore)) {
       resultHeld = false;
-      voiceStore.setState('blocked', 'This aircraft profile has no voice-enabled commands.');
+      voiceStore.setState('blocked', 'This aircraft profile has no voice commands.');
       return;
     }
     voiceStore.setState('ready', readyStatusText());
@@ -325,13 +326,6 @@ export function createVoiceControlController({
     if (pendingCommand !== command) return;
     pendingCommand = null;
     resultHeld = true;
-    const guidanceUnconfirmed = flightGuidanceObservationFailureText(result, command);
-    if (guidanceUnconfirmed) {
-      const detail = typeof result.error === 'string' && result.error.trim() ? ` ${result.error.trim()}` : '';
-      voiceStore.setState('error', `${guidanceUnconfirmed}${detail}`);
-      speakReadback(guidanceUnconfirmed);
-      return;
-    }
     const spoilerUnconfirmed = spoilerObservationFailureText(result, command);
     if (spoilerUnconfirmed) {
       const detail = typeof result.error === 'string' && result.error.trim() ? ` ${result.error.trim()}` : '';
@@ -359,6 +353,13 @@ export function createVoiceControlController({
       const status = baroResultText(result);
       voiceStore.setState(status.confirmed ? 'sent' : 'error', status.text);
       speakReadback(formatBaroReadback(result));
+      return;
+    }
+    const observationFailure = flightGuidanceObservationFailureText(result, command) || commandObservationFailureText(result);
+    if (observationFailure) {
+      const detail = typeof result.error === 'string' && result.error.trim() ? ` ${result.error.trim()}` : '';
+      voiceStore.setState('error', `${observationFailure}${detail}`);
+      speakReadback(observationFailure);
       return;
     }
     if (result.ok === true) {
@@ -449,9 +450,8 @@ export function createVoiceControlController({
     return true;
   }
 
-  async function begin(source = 'local', pttAttemptId = '', remote = null) {
-    if (source === 'remote' && (!remote || typeof remote.createCapture !== 'function'
-        || !/^[a-f0-9]{32}$/.test(remote.id) || voiceStore.runtime.mode === 'cloud')) return false;
+  async function begin(source = 'local', pttAttemptId = '') {
+    if (source !== 'local' && source !== 'global') return false;
     const input = { source, pttAttemptId: source === 'global' && typeof pttAttemptId === 'string' ? pttAttemptId : '' };
     const refuse = () => { retireGlobalAttempt(input); return false; };
     if (source === 'global' && !input.pttAttemptId) return false;
@@ -489,7 +489,6 @@ export function createVoiceControlController({
     const session = {
       generation: ++captureGeneration,
       source,
-      mobileVoiceSessionId: source === 'remote' ? remote.id : '',
       pttAttemptId: input.pttAttemptId,
       sessionId: '',
       mode: voiceStore.runtime.mode === 'cloud' ? 'cloud' : 'offline',
@@ -556,7 +555,7 @@ export function createVoiceControlController({
         try { await api.cancelRecognition(session.sessionId); } catch {}
         return false;
       }
-      const capture = (source === 'remote' ? remote.createCapture : createCapture)({
+      const capture = createCapture({
         deviceId: String(voiceStore.selectedInputDeviceId || ''),
         globalRef,
         onChunk({ sampleRate, samples, sequence }) {
@@ -586,7 +585,7 @@ export function createVoiceControlController({
       session.captureReady = true;
       voiceStore.setDeviceLabel(captureInfo.deviceLabel);
       voiceStore.setInputDevicesError?.('');
-      if (source !== 'remote') void refreshInputDevices();
+      void refreshInputDevices();
       if (session.releaseRequested) return finish();
       voiceStore.setState('listening', session.transcriptionOnly
         ? 'Listening… speak the complete phrase, then release to transcribe. Nothing will be sent.'
@@ -630,7 +629,7 @@ export function createVoiceControlController({
         // Keep the microphone open very briefly after key-up so samples already
         // moving through the OS and AudioWorklet are not cut off. This is a
         // fixed privacy-bounded tail, not silence synthesis or inferred speech.
-        if (releaseTailMs > 0 && session.source !== 'remote') {
+        if (releaseTailMs > 0) {
           await new Promise((resolve) => globalThis.setTimeout(resolve, releaseTailMs));
           if (active !== session) return false;
         }
@@ -645,7 +644,7 @@ export function createVoiceControlController({
         // Key-up alone cannot authorize a result during the tail or PCM flush.
         session.recognitionFinishRequested = true;
         const result = await api.finishRecognition(session.sessionId);
-        if (result?.finishing === false) throw new Error('Voice recognition stopped. Please try again.');
+        if (result?.finishing === false) throw new Error('Voice recognition stopped. Try again.');
         return true;
       } catch (error) {
         if (active !== session) return false;
@@ -695,8 +694,8 @@ export function createVoiceControlController({
       session.abort.abort();
       voiceStore.setSession('');
       voiceStore.setState('error', session.releaseRequested
-        ? 'Recognition ended before audio capture finished. Please try again. Nothing was executed.'
-        : 'Recognition ended before push-to-talk was released. Nothing was executed.');
+        ? 'Recognition ended before audio capture finished. Nothing was executed. Try again.'
+        : 'Recognition ended before push to talk was released. Nothing was executed.');
       retireGlobalAttempt(session);
       try { await session.capture?.cancel?.(); } catch {}
       return;
@@ -826,7 +825,6 @@ export function createVoiceControlController({
     };
     pendingCommand = command;
     const sent = aircraftControl.sendCommand(match.commandId, match.input, {
-      ...(session.mobileVoiceSessionId ? { mobileVoiceSessionId: session.mobileVoiceSessionId } : {}),
       pendingKey: `aircraft-command:${match.commandId}`,
       onResult: (result) => handleCommandResult(command, result),
     });
@@ -878,7 +876,7 @@ export function createVoiceControlController({
         return info.pushToTalk?.helperState === 'ready';
       } catch {
         if (isCurrent()) {
-          voiceStore.runtime.shortcutError = 'Push-to-talk could not restart. Try again.';
+          voiceStore.runtime.shortcutError = 'Push to talk could not restart. Try again.';
           refreshReadyState();
         }
         return false;
@@ -920,7 +918,7 @@ export function createVoiceControlController({
       return true;
     } catch (error) {
       if (disposed || request !== controllerActionRevision) return false;
-      voiceStore.setState('error', error?.message || 'Push-to-talk shortcut could not be changed.');
+      voiceStore.setState('error', error?.message || 'Push to talk shortcut could not be changed.');
       return false;
     }
   }
@@ -1123,7 +1121,7 @@ export function createVoiceControlController({
       else refreshReadyState();
     }
     else if (event.type === 'error') {
-      const message = event.error || 'Global push-to-talk stopped.';
+      const message = event.error || 'Global push to talk stopped.';
       applyPushToTalkInfo({
         controllerEnabled: voiceStore.runtime.controllerEnabled,
         controller: voiceStore.runtime.controller,
@@ -1305,9 +1303,6 @@ export function createVoiceControlController({
 
   return Object.freeze({
     begin,
-    beginRemote: (id, createRemoteCapture) => begin('remote', '', { id, createCapture: createRemoteCapture }),
-    finishRemote: id => active?.mobileVoiceSessionId === id ? finish() : Promise.resolve(false),
-    cancelRemote: id => active?.mobileVoiceSessionId === id ? cancel('remote-cancelled') : Promise.resolve(false),
     cancel,
     collectHints: () => [...collectVoiceHints(activeCatalogue()),
       ...(canQueryAircraftState(aircraftSpecificStore) ? stateQueryExamples(aircraftSpecificStore).map((text) => text.toUpperCase()) : []),

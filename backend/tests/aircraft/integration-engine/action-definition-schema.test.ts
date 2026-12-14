@@ -47,7 +47,7 @@ function rejects(action: unknown) {
 }
 
 test('full action schema accepts every existing integration recipe without mutating it', () => {
-  assert.equal(definitions.length, 18, 'all currently bundled integrations are covered');
+  assert.equal(definitions.length, 22, 'all currently bundled integrations are covered');
   for (const definition of definitions) {
     for (const action of Object.values(definition.actions)) {
       const before = JSON.stringify(action);

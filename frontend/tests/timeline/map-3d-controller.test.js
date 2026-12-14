@@ -6,6 +6,8 @@ import { useTimelineStore } from '../../src/vue/stores/timeline.js';
 import { initTimelinePage } from '../../src/timeline/bootstrap.js';
 import { createTimelineMap3dController } from '../../src/timeline/map-3d-controller.js';
 import { createTimelineMapViewSwitch } from '../../src/timeline/map-view-switch.js';
+import { createScrubber } from '../../src/timeline/scrubber.js';
+import { createPFD } from '../../src/timeline/pfd.js';
 import { getEventPosition } from '../../src/timeline/event-map-presentation.js';
 import {
   createFakeScene,
@@ -52,7 +54,9 @@ function createStore() {
   return store;
 }
 
-function createHarness({ visible = true, loaderFail = false, loadThree = null, filters = { violations: true, landing: true }, allowOnlineTiles = () => true } = {}) {
+// Terrain relief is currently off in the app; these checks keep its dormant
+// path covered. Pass `terrainRelief: null` for the shipped default.
+function createHarness({ visible = true, loaderFail = false, loadThree = null, filters = { violations: true, landing: true }, allowOnlineTiles = () => true, terrainRelief = true } = {}) {
   const windowRef = createFakeWindow();
   const store = createStore();
   const loader = createFakeThreeLoader({ fail: loaderFail });
@@ -82,6 +86,7 @@ function createHarness({ visible = true, loaderFail = false, loadThree = null, f
     updateProfileCursor: () => {},
     getTimelineScrubberStartMs: () => START_MS,
     allowOnlineTiles,
+    ...(terrainRelief === null ? {} : { terrainRelief }),
     getOptions: () => options,
     loadThree: loadThree || loader.loadThree,
     createScene: (sceneOptions) => {
@@ -329,6 +334,93 @@ test('an active 3D replay draws the track, lifts markers to their altitude and f
   assert.equal(scene.countCalls('fitToBounds'), fitCount + 1, 'Fit flight reframes on request');
 });
 
+test('replay terrain is drawn up to x2 and the ground turns flat at stronger height scales', async () => {
+  const harness = createHarness();
+  harness.controller.setActive(true);
+  await flushPromises();
+  // A short YMML taxi recording, as in the reported lumpy x5 replay.
+  const track = [396.4, 396.1, 396.6].map((altFt, i) => ({
+    timestampMs: START_MS + i * 40_000, lat: -37.670703 + i * 0.0002, lon: 144.846243, altFt,
+  }));
+  harness.controller.render({ flightId: 'ymml-taxi', track, events: [] });
+  const scene = harness.getScene();
+  assert.equal(harness.store.legend.terrainActive, true);
+  assert.ok(scene.state.terrain);
+
+  harness.options.verticalScale = 5;
+  harness.controller.applyOptions();
+  assert.equal(harness.store.legend.terrainActive, false, 'x5 would turn gentle real slopes into hills');
+  assert.equal(scene.state.terrain, null, 'no elevation displacement at x5');
+  assert.equal(harness.store.legend.groundPlaneFt, 350, 'the lowest recorded altitude becomes the flat ground');
+  assert.equal(harness.store.legend.verticalScale, 5, 'the track keeps the chosen exaggeration');
+
+  harness.options.verticalScale = 2;
+  harness.controller.applyOptions();
+  assert.equal(harness.store.legend.terrainActive, true, 'the saved Terrain choice returns at x2');
+  assert.ok(scene.state.terrain);
+});
+
+test('the shipped replay draws flat ground at the default x2 while terrain relief is off', async () => {
+  const harness = createHarness({ terrainRelief: null });
+  harness.controller.setActive(true);
+  await flushPromises();
+  const track = [396.4, 396.1, 396.6].map((altFt, i) => ({
+    timestampMs: START_MS + i * 40_000, lat: -37.670703 + i * 0.0002, lon: 144.846243, altFt,
+  }));
+  harness.controller.render({ flightId: 'ymml-taxi', track, events: [] });
+  const scene = harness.getScene();
+  assert.equal(harness.store.legend.verticalScale, 2);
+  assert.equal(harness.store.legend.terrainActive, false);
+  assert.equal(scene.state.terrain, null, 'no elevation tiles are requested');
+  assert.equal(harness.store.legend.groundPlaneFt, 350, 'the lowest recorded altitude is the flat ground');
+  assert.ok(scene.state.tiles.length > 0, 'map imagery is still draped on the flat ground');
+});
+
+test('a barometer adjustment moves the replay altimeter while the trail, aircraft and event marker stay level', async () => {
+  const harness = createHarness();
+  harness.controller.setActive(true);
+  await flushPromises();
+  const track = [10250, 10000].map((altFt, i) => ({
+    timestampMs: START_MS + i * 4000, lat: -37.9, lon: 145 + i * 0.0052, altPlaneFt: 10000, altFt,
+  }));
+  const event = { type: 'violation_start', timestampMs: START_MS, lat: track[0].lat, lon: track[0].lon };
+  const points = harness.controller.render({ flightId: 'level-flight', track, events: [event] });
+  const scene = harness.getScene();
+  assert.equal(scene.state.track.pathPositions[1], scene.state.track.pathPositions[4]);
+  const scrubber = createScrubber({
+    scrubberEl: {}, timelineStore: { setScrubberState() {} },
+    onScrub: point => harness.controller.setCursorPosition(point, { altFt: point.altFt }, false),
+  });
+  scrubber.setPoints(points);
+  scrubber.scrubToOffset(2000);
+  assert.equal(harness.orientation.at(-1)[4], 10125);
+  assert.equal(scene.state.aircraft.altitudeFt, 10000);
+  harness.controller.focusEvent(event);
+  assert.equal(harness.orientation.at(-1)[4], 10250);
+  assert.equal(scene.state.aircraft.altitudeFt, 10000);
+  assert.equal(scene.state.markers[0].y, scene.state.aircraft.y);
+  harness.controller.destroy();
+});
+
+test('the replay horizon and roll pointer follow the recorded bank through inverted flight', () => {
+  let state;
+  const pfd = createPFD({ documentRef: null, timelineStore: { setPfdState(value) { state = value; } } });
+  for (const bank of [89, 91, 180, -91, 0]) {
+    pfd.update({ pitchDeg: 2, rollDeg: bank });
+    assert.equal(state.rollDisplay, String(bank));
+    assert.equal(state.adiTransform, `rotate(${-bank}deg) translateY(8px)`);
+    assert.equal(state.rollPointerTransform, `translateX(-50%) rotate(${bank}deg)`);
+  }
+  const scrubber = createScrubber({
+    scrubberEl: {}, timelineStore: { setScrubberState() {} }, onScrub: point => pfd.update(point),
+  });
+  scrubber.setPoints([179, -179].map((rollDeg, i) => ({
+    timestampMs: START_MS + i * 100, lat: 47.45 - i * 0.00004, lon: -122.31, rollDeg, pitchDeg: 2,
+  })));
+  scrubber.scrubToOffset(50);
+  assert.equal(Math.abs(Number(state.rollDisplay)), 180, 'between these samples the glider is inverted');
+});
+
 test('the scrubber cursor drives the aircraft and the PFD, and clicking a marker jumps to its event', async () => {
   const harness = createHarness();
   harness.controller.setActive(true);
@@ -461,7 +553,7 @@ test('the view switch replays the timeline and cursor onto the view the user swi
   facade.applyMode();
   assert.deepEqual(calls['3d'], [['active', false]]);
   facade.render(buildTimeline());
-  facade.setCursorPosition({ lat: 40.35, lon: -74.5, timestampMs: START_MS + 5 }, { altFt: 28000 }, false);
+  facade.setCursorPosition({ lat: 40.35, lon: -74.5, mapAltFt: 27800, timestampMs: START_MS + 5 }, { altFt: 28000 }, false);
   assert.deepEqual(calls['2d'].map((call) => call[0]), ['invalidate', 'render', 'cursor']);
   assert.equal(calls['3d'].length, 1, 'the hidden view receives nothing');
 
@@ -469,6 +561,7 @@ test('the view switch replays the timeline and cursor onto the view the user swi
   facade.applyMode('3d');
   assert.deepEqual(calls['3d'].slice(1), [['active', true], ['render', 'flight-1'], ['cursor', 40.35, false]]);
   assert.equal(cursors['3d'].at(-1)?.timestampMs, START_MS + 5, 'the replayed cursor keeps its moment for lighting');
+  assert.equal(cursors['3d'].at(-1)?.mapAltFt, 27800, 'switching views keeps the geometric height');
   facade.focusEvent({ type: 'landing' });
   assert.deepEqual(calls['3d'].at(-1), ['focus', 'landing']);
   assert.equal(calls['2d'].filter((call) => call[0] === 'focus').length, 0);

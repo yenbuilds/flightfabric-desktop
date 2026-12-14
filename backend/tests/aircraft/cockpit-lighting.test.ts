@@ -1,13 +1,15 @@
 import assert = require('node:assert/strict');
 import test = require('node:test');
-import { cockpitLightingGroups } from '../../aircraft/aircraft-command-catalogue';
+import { cockpitLightingGroups } from '../../aircraft/control/aircraft-command-catalogue';
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 
-const loader = require('../../aircraft/aircraft-profile-loader');
+const loader = require('../../aircraft/profiles/aircraft-profile-loader');
 const { defaultAircraftIntegrationRegistry: registry, createAircraftIntegrationRegistry } = require('../../aircraft/integration-engine');
-const { buildAircraftControlCapabilities, executeAircraftCommand, resolveAircraftCommand } = require('../../aircraft/aircraft-control-service');
+const { buildAircraftControlCapabilities, executeAircraftCommand, resolveAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
 const capabilities = { simulator: 'msfs', actionTypes: ['aircraft-integration'],
   integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator'] };
+const xplaneCapabilities = { simulator: 'xplane', actionTypes: ['command', 'dataref', 'aircraft-integration'],
+  integrationTransports: ['xplane-command', 'xplane-dataref'] };
 const request = (target: string, value: unknown = 70) => ({ commandId: `configuration.lighting.${target}`, input: { value } });
 
 test('YAML lighting groups preserve the reviewed catalogue (original mappings plus ambient classification) and isolate callers', () => {
@@ -41,26 +43,99 @@ test('lighting presentation rejects missing and ambiguous action or field refere
   }
 });
 
+test('lighting switches preserve the reviewed baseline and reject unconfirmed or ambiguous positions', () => {
+  const expected = JSON.parse(require('node:fs').readFileSync(require('node:path').join(
+    process.cwd(), 'tests/fixtures/cockpit-lighting-switches-baseline.json'), 'utf8'));
+  for (const integration of registry.list()) {
+    assert.deepEqual(integration.presentation.cockpitLightingSwitches, expected[integration.id], integration.id);
+  }
+  for (const change of [
+    switches => { switches[0].fieldId = 'lighting.unregistered'; },
+    switches => { switches[0].fieldId = 'lighting.panelFloodPercent'; },
+    switches => { switches[0].positions[1].actionId = 'lighting.unregistered.dim'; },
+    switches => { switches[0].positions[1].actionId = 'lighting.panelFlood.set'; },
+    switches => { switches[0].positions[1].actionId = 'lighting.dome.bright'; },
+    switches => { switches[0].positions[1].value = 'bright'; },
+    switches => { switches[0].positions[0].from = 5; },
+    switches => { switches[0].positions[2].from = 25; },
+    switches => { switches[0].positions[1].from = 25.5; },
+    switches => { switches[0].positions.splice(1); },
+    switches => { switches.push(structuredClone(switches[0])); },
+    switches => { switches[0].unreviewed = true; },
+    (_switches, groups) => { for (const group of groups) delete group.ambient; },
+  ]) {
+    const integration = structuredClone(registry.getById('toliss-a320-family'));
+    change(integration.presentation.cockpitLightingSwitches, integration.presentation.cockpitLightingGroups);
+    assert.throws(() => createAircraftIntegrationRegistry([integration]), /lighting switches/i);
+  }
+});
+
+test('dome switches follow flood and all cockpit lights: OFF below 25%, DIM from 25%, BRIGHT from 75%', () => {
+  for (const [profileKey, simulatorCapabilities] of [
+    ['bundled/xplane/toliss-a320-family', xplaneCapabilities], ['bundled/msfs/fenix-a320', capabilities]] as const) {
+    const profile = loader.loadProfile(profileKey);
+    const options = { profile, capabilities: simulatorCapabilities };
+    const [dome] = registry.resolveForProfile(profileKey).presentation.cockpitLightingSwitches;
+    const domeActions = dome.positions.map(position => position.actionId);
+    for (const [value, expected] of [[0, 'off'], [24, 'off'], [25, 'dim'], [74, 'dim'], [75, 'bright'], [100, 'bright']] as const) {
+      for (const target of ['flood', 'all']) {
+        const resolved = resolveAircraftCommand(request(target, value), options);
+        assert.equal(resolved.ok, true, `${profileKey} ${target} ${value}`);
+        const last = resolved.controlRequests.at(-1);
+        assert.equal(last.actionId, dome.positions.find(position => position.value === expected).actionId, `${profileKey} ${target} ${value}`);
+        assert.equal(last.value, undefined, 'a switch position takes no percentage');
+        assert.equal(resolved.controlRequests.filter(item => domeActions.includes(item.actionId)).length, 1);
+      }
+      for (const target of ['cockpit', 'displays']) {
+        const resolved = resolveAircraftCommand(request(target, value), options);
+        assert.equal(resolved.ok, true);
+        assert.ok(resolved.controlRequests.every(item => !domeActions.includes(item.actionId)), `${target} leaves the dome alone`);
+      }
+    }
+    const inventory = buildAircraftControlCapabilities(profile, options).aircraftCommands.inventory;
+    for (const target of ['flood', 'all']) {
+      const entry = inventory.find(command => command.id === request(target).commandId);
+      assert.equal(entry.supported, true);
+      assert.ok(domeActions.every(actionId => entry.actionIds.includes(actionId)), 'every position is checked for a route');
+      assert.ok(!entry.brightnessFields.includes(dome.fieldId), 'a switch is not a percentage dimmer');
+      assert.match(entry.description, /Dome light OFF below 25%, DIM from 25%, BRIGHT from 75%/);
+    }
+    // Only the flood card reads the switch position back; the other cards leave it out.
+    for (const target of ['cockpit', 'flood', 'displays', 'all']) {
+      const entry = inventory.find(command => command.id === request(target).commandId);
+      assert.deepEqual(entry.switchFields, target === 'flood' ? [{ fieldId: dome.fieldId, label: 'Dome light' }] : undefined,
+        `${profileKey} ${target}`);
+    }
+  }
+});
+
 const coverage = [
   ...['pmdg-737', 'pmdg-737-600', 'pmdg-737-700', 'pmdg-737-900'].map(id => [id, 16, 8, 0]),
   ...['pmdg-777', 'pmdg-777-200er', 'pmdg-777-200lr', 'pmdg-777f'].map(id => [id, 17, 6, 0]),
   ...['fenix-a319', 'fenix-a320', 'fenix-a321'].map(id => [id, 16, 8, 4]),
   ['fbw-a32nx', 16, 8, 4], ['fbw-a380x', 18, 10, 4], ['headwind-a330', 14, 8, 2],
   ['inibuilds-a350-900', 15, 4, 8], ['inibuilds-a350-1000', 15, 4, 8],
-] as const;
+  ['xplane/toliss-a320-family', 14, 8, 2],
+].map(([id, ...counts]) => [String(id).includes('/') ? id : `msfs/${id}`, ...counts]) as [string, number, number, number][];
 
 test('independent brightness coverage includes every profile with declared lighting groups', () => {
   const profiles = registry.list().filter(integration => cockpitLightingGroups(integration.id).length)
-    .flatMap(integration => integration.trustedProfileKeys.map(key => key.replace('bundled/msfs/', '')));
+    .flatMap(integration => integration.trustedProfileKeys.map(key => key.replace('bundled/', '')));
   assert.deepEqual(profiles.sort(), coverage.map(([id]) => id).sort());
 });
 
 for (const [id, allCount, displayCount, ambientCount] of coverage) {
+  const simulatorCapabilities = id.startsWith('xplane/') ? xplaneCapabilities : capabilities;
   test(`${id}: panel, ambient and display presets preserve each other; only explicit all combines cockpit groups`, async () => {
-    const profile = loader.loadProfile(`bundled/msfs/${id}`);
-    const options = { profile, capabilities, profileRevision: 9 };
+    const profile = loader.loadProfile(`bundled/${id}`);
+    const options = { profile, capabilities: simulatorCapabilities, profileRevision: 9 };
     const integration = registry.resolveForProfile(profile._profileKey);
     const groups = cockpitLightingGroups(integration.id);
+    // Dome-style switches follow flood and all, moving only to the selected position.
+    const switches = integration.presentation.cockpitLightingSwitches || [];
+    const selected = (item, value: number) => item.positions.filter(position => value >= position.from).at(-1);
+    const switchWrites = (value: number) => switches.map(item => selected(item, value).actionId);
+    const switchState = Object.fromEntries(switches.map(item => [item.fieldId, 'unknown']));
     const catalogue = buildAircraftControlCapabilities(profile, options).aircraftCommands;
     const cockpit = catalogue.commands.find(c => c.id === request('cockpit').commandId).brightnessFields;
     const displays = catalogue.commands.find(c => c.id === request('displays').commandId).brightnessFields;
@@ -73,9 +148,15 @@ for (const [id, allCount, displayCount, ambientCount] of coverage) {
     assert.ok(displays.every(field => !cockpit.includes(field)), 'the preset groups must be disjoint');
     const state = Object.fromEntries(all.map(field => [field, 25]));
     const writes: string[] = [];
-    const provider = { aircraftControlCapabilities: capabilities,
+    const provider = { aircraftControlCapabilities: simulatorCapabilities,
       async executeAircraftControlAction(_action, { request: control }) {
         writes.push(control.actionId);
+        const item = switches.find(item => item.positions.some(position => position.actionId === control.actionId));
+        if (item) {
+          assert.equal(control.value, undefined, 'a switch position takes no percentage');
+          switchState[item.fieldId] = item.positions.find(position => position.actionId === control.actionId).value;
+          return { ok: true, code: 'executed' };
+        }
         const group = groups.find(group => group.actionId === control.actionId);
         assert.ok(group);
         const action = integration.actions[group.actionId];
@@ -99,29 +180,32 @@ for (const [id, allCount, displayCount, ambientCount] of coverage) {
     if (ambientCount) {
       writes.length = 0;
       assert.equal((await executeAircraftCommand(provider, request('flood', 0), options)).ok, true);
-      assert.deepEqual(writes, groups.filter(group => group.ambient).map(group => group.actionId));
+      assert.deepEqual(writes, [...groups.filter(group => group.ambient).map(group => group.actionId), ...switchWrites(0)]);
       for (const field of all) assert.equal(state[field], ambient.includes(field) ? 0 : displays.includes(field) ? 80 : 30, field);
+      for (const item of switches) assert.equal(switchState[item.fieldId], item.positions[0].value, `${item.label} follows flood lights off`);
       assert.equal((await executeAircraftCommand(provider, request('cockpit', 60), options)).ok, true);
       for (const field of ambient) assert.equal(state[field], 0, 'night-flight flood/task settings stay off');
+      for (const item of switches) assert.equal(switchState[item.fieldId], item.positions[0].value, 'panel backlighting leaves the switch alone');
     }
     writes.length = 0;
     assert.equal((await executeAircraftCommand(provider, request('all', 40), options)).ok, true);
-    assert.deepEqual(writes, groups.filter(group => !group.displays).map(group => group.actionId));
+    assert.deepEqual(writes, [...groups.filter(group => !group.displays).map(group => group.actionId), ...switchWrites(40)]);
     for (const field of all) assert.equal(state[field], displays.includes(field) ? 80 : 40, field);
+    for (const item of switches) assert.equal(switchState[item.fieldId], selected(item, 40).value, `${item.label} follows all cockpit lights`);
     for (const value of [-1, 101, 50.5, NaN, '', null]) {
       assert.equal(resolveAircraftCommand(request('displays', value), options).ok, false, String(value));
     }
     assert.equal(resolveAircraftCommand(request('displays'), { ...options,
-      capabilities: { ...capabilities, integrationTransports: [] } }).ok, false);
+      capabilities: { ...simulatorCapabilities, integrationTransports: [] } }).ok, false);
     assert.equal(resolveAircraftCommand({ ...request('displays'), profileKey: profile._profileKey, profileRevision: 8 },
       { ...options, requireProfileToken: true }).ok, false);
-    assert.equal(registry.resolveForProfile(`local/msfs/${id}`), null);
+    assert.equal(registry.resolveForProfile(`local/${id}`), null);
   });
 }
 
 for (const id of ['fbw-a32nx', 'fbw-a380x', 'headwind-a330', 'fenix-a320', 'inibuilds-a350-900', 'inibuilds-a350-1000']) {
   test(`${id}: real loader and provider dispatch and confirm every dimmer`, async () => {
-    loader.setActiveProfile(id);
+    loader.setActiveProfile(`bundled/msfs/${id}`);
     const profileKey = `bundled/msfs/${id}`;
     const integration = registry.resolveForProfile(profileKey);
     const config = loader.getLvarConfig().aircraftSpecific;
@@ -352,7 +436,7 @@ test('one lighting preset lock covers the whole recipe and releases after failur
 });
 
 test('PMDG 777 writes cockpit LVARs with SDK confirmation and can immediately set displays', async () => {
-  loader.setActiveProfile('pmdg-777');
+  loader.setActiveProfile('bundled/msfs/pmdg-777');
   const profileKey = 'bundled/msfs/pmdg-777';
   const config = loader.getLvarConfig().aircraftSpecific;
   const integration = registry.resolveForProfile(profileKey);

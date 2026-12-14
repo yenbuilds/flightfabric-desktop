@@ -129,14 +129,14 @@ const statusText = computed(() => {
   if (props.pending) return `Command sent. Confirming ${leverCountLabel.value} independently…`;
   if (props.sourceStatus !== 'connected') return `Waiting for live ${props.aircraftLabel} throttle data.`;
   if (!props.controlEnabled) return 'Aircraft control is unavailable in this browser session.';
-  if (!allReadbacksAvailable.value) return `Fresh readback from ${leverCountLabel.value} is required.`;
+  if (!allReadbacksAvailable.value) return `Waiting for ${leverCountLabel.value}.`;
   if (props.setupRequired) return 'MobiFlight Event Module setup is required for calibrated throttle detents.';
-  if (!FBW_THROTTLE_DETENTS.some(actionSupported)) return 'Compatible calibrated throttle transport unavailable.';
+  if (!FBW_THROTTLE_DETENTS.some(actionSupported)) return 'Not supported for this aircraft.';
   if (leversSplit.value) return `Levers are split. Tap a gate to align ${leverCountLabel.value}.`;
   return `Tap a gate to move ${leverCountLabel.value} together.`;
 });
 
-const footnote = 'Each tap uses this aircraft’s saved calibration, then verifies every lever independently. Reverse thrust and positions between gates are intentionally unavailable.';
+const footnote = 'Uses this aircraft’s saved calibration. Reverse thrust and positions between gates aren’t available.';
 </script>
 
 <template>

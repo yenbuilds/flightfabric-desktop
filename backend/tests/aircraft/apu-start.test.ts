@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { executeAircraftCommand, buildAircraftControlCapabilities } = require('../../aircraft/aircraft-control-service');
-const { resolveAircraftCommandConfiguration } = require('../../aircraft/aircraft-command-catalogue');
+const { executeAircraftCommand, buildAircraftControlCapabilities } = require('../../aircraft/control/aircraft-control-service');
+const { resolveAircraftCommandConfiguration } = require('../../aircraft/control/aircraft-command-catalogue');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 const { defaultAircraftIntegrationRegistry, createAircraftIntegrationRegistry } = require('../../aircraft/integration-engine');
 
@@ -289,9 +289,9 @@ test('fresh starting/running telemetry suppresses START; stale and missing obser
 });
 
 test('FBW START cannot report already active from an old field inside a current snapshot', async () => {
-  const loader = require('../../aircraft/aircraft-profile-loader');
+  const loader = require('../../aircraft/profiles/aircraft-profile-loader');
   for (const adapter of ['fbw-a32nx', 'fbw-a380x']) {
-    loader.setActiveProfile(adapter);
+    loader.setActiveProfile(`bundled/msfs/${adapter}`);
     const config = loader.getAircraftSpecificConfig();
     for (const fieldId of ['systems.apuAvailable', 'systems.apuStart']) for (const freshness of ['fresh', 'stale', 'missing']) {
       const h = harness(adapter, adapter, 'systems.apuStart.start');

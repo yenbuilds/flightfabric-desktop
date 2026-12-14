@@ -87,6 +87,7 @@ export const useSettingsUiStore = defineStore('settingsUi', {
     restartActionSaveRequired: false,
     restartActionBlocked: false,
     restartActionTitle: '',
+    simulatorSwitchError: '',
   }),
 
   getters: {
@@ -168,6 +169,17 @@ export const useSettingsUiStore = defineStore('settingsUi', {
       if (typeof this._onRestartAction !== 'function') return false;
       const result = await this._onRestartAction();
       return result !== false;
+    },
+
+    // Saves only the simulator choice, then restarts through the same owner.
+    async requestSimulatorSwitch(simulatorProtocol) {
+      if (typeof this._onRestartAction !== 'function') return false;
+      const result = await this._onRestartAction({ simulatorProtocol });
+      return result !== false;
+    },
+
+    clearSimulatorSwitchError() {
+      this.simulatorSwitchError = '';
     },
 
     clearLegalError() {
@@ -288,6 +300,9 @@ export const useSettingsUiStore = defineStore('settingsUi', {
       }
       if (Object.prototype.hasOwnProperty.call(payload, 'title')) {
         this.restartActionTitle = payload.title || '';
+      }
+      if (Object.prototype.hasOwnProperty.call(payload, 'simulatorSwitchError')) {
+        this.simulatorSwitchError = payload.simulatorSwitchError || '';
       }
     },
 

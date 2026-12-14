@@ -27,7 +27,7 @@ const { resolveBackendRuntimeFile } = require(resolveBackendRuntimePathsModule()
 
 const { runSimbridgeCore } = require(resolveBackendRuntimeFile('core', 'simbridge-core.js'));
 const eventBus = require(resolveBackendRuntimeFile('core', 'event-bus.js'));
-const profileLoader = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-loader.js'));
+const profileLoader = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js'));
 
 const TOUCHDOWN_AIRCRAFT = 'FlyByWire A32NX';
 const CHANGED_AIRCRAFT = 'Cessna 152 Asobo';

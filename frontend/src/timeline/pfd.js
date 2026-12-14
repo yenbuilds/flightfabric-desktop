@@ -1,3 +1,5 @@
+import { toFiniteNumber } from '../utils/number.js';
+
 const HDG_PPD = 3;
 const SPD_PPK = 2.5;
 const ALT_PPF = 0.04;
@@ -131,14 +133,14 @@ export function createPFD({
 
   function update(frame = {}) {
     init();
-    const headingDeg = Number(frame.headingDeg);
-    const pitchDeg = Number(frame.pitchDeg);
-    const rollDeg = Number(frame.rollDeg);
-    const iasKts = Number(frame.iasKts);
-    const altFt = Number(frame.altFt);
+    const headingDeg = toFiniteNumber(frame.headingDeg);
+    const pitchDeg = toFiniteNumber(frame.pitchDeg);
+    const rollDeg = toFiniteNumber(frame.rollDeg);
+    const iasKts = toFiniteNumber(frame.iasKts);
+    const altFt = toFiniteNumber(frame.altFt);
     const hasAny = Number.isFinite(headingDeg) || Number.isFinite(pitchDeg) || Number.isFinite(rollDeg);
     const pitch = Number.isFinite(pitchDeg) ? Math.max(-45, Math.min(45, pitchDeg)) : 0;
-    const roll = Number.isFinite(rollDeg) ? Math.max(-90, Math.min(90, rollDeg)) : 0;
+    const roll = Number.isFinite(rollDeg) ? rollDeg : 0;
     const overlayOpacity = hasAny ? '1' : '0.4';
     const headingDisplay = formatHeadingDisplay(headingDeg);
     const speedDisplay = Number.isFinite(iasKts) ? String(Math.round(iasKts)) : '---';
@@ -146,7 +148,7 @@ export function createPFD({
     const pitchDisplay = Number.isFinite(pitchDeg) ? String(Math.round(pitchDeg)) : '---';
     const rollDisplay = Number.isFinite(rollDeg) ? String(Math.round(rollDeg)) : '---';
     const adiTransform = `rotate(${-roll}deg) translateY(${pitch * 4}px)`;
-    const rollPointerTransform = `translateX(-50%) rotate(${Number.isFinite(rollDeg) ? rollDeg : 0}deg)`;
+    const rollPointerTransform = `translateX(-50%) rotate(${roll}deg)`;
 
     setStorePfdState({
       overlayOpacity,

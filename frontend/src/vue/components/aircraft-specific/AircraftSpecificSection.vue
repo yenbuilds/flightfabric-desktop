@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { resolveAircraftSpecificTemplate } from '../../aircraft-specific/template-registry.js';
+import { resolveAircraftSpecificTemplate, templateUsesSectionRibbon } from '../../aircraft-specific/template-registry.js';
 import { useAircraftControlsStore } from '../../stores/aircraft-controls.js';
 import { useAircraftSpecificStore } from '../../stores/aircraft-specific.js';
 
@@ -132,7 +132,7 @@ function isCommandPending(commandId) {
     v-if="aircraftSpecific.hasTemplate && templateComponent"
     id="aircraft-specific-section"
     class="flight-section-block ff-panel bg-surface-100 border border-surface-200 overflow-hidden"
-    :class="{ 'aircraft-specific-section--mobile-ribbon': ['fbw-a32nx', 'fbw-a380x', 'fenix-a32x', 'inibuilds-a350', 'pmdg-737', 'pmdg-777'].includes(aircraftSpecific.templateId) }"
+    :class="{ 'aircraft-specific-section--mobile-ribbon': templateUsesSectionRibbon(aircraftSpecific.templateId) }"
   >
     <div class="aircraft-connection-summary px-3 py-2 sm:px-4 border-b border-surface-200 flex flex-wrap items-center justify-between gap-2"
       :class="{ 'aircraft-connection-summary--healthy': healthyConnection && controlsVisible }">
@@ -156,9 +156,9 @@ function isCommandPending(commandId) {
           v-if="directLvarFallbackActive"
           class="px-2.5 py-1 rounded-full border border-cyan-500/35 bg-cyan-500/[0.08] text-[9px] font-semibold uppercase tracking-wider text-cyan-200"
           data-aircraft-control-mode="direct-lvar-fallback"
-          title="MobiFlight is not connected. Guarded aircraft controls are using the native SimConnect direct LVAR route."
+          title="MobiFlight isn’t connected. Controls use the simulator connection instead."
         >
-          Direct LVAR fallback
+          Without MobiFlight
         </div>
       </div>
     </div>

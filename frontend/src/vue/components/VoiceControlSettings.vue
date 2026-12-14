@@ -93,9 +93,9 @@ const shortcutDirty = computed(() => Boolean(shortcutDraft.value)
 const selectedInputMissing = computed(() => Boolean(voice.selectedInputDeviceId)
   && !voice.inputDevices.some((device) => device.deviceId === voice.selectedInputDeviceId));
 const unassignedShortcutHelp = computed(() => {
-  if (!voice.runtime.controllerEnabled) return 'No global shortcut is active. Set one to talk while MSFS is in front, or use the on-screen button on Aircraft.';
-  if (voice.runtime.controller.binding) return 'A keyboard shortcut is optional. Your controller button is configured; the on-screen button on Aircraft is also available.';
-  return 'Choose a keyboard shortcut or set a yoke or joystick button to talk while MSFS is in front. You can also use the on-screen button on Aircraft.';
+  if (!voice.runtime.controllerEnabled) return 'No global shortcut is active. Set one to talk while your simulator is in front, or use the Hold to talk button on Aircraft.';
+  if (voice.runtime.controller.binding) return 'A keyboard shortcut is optional. Your controller button is configured; the Hold to talk button on Aircraft also works.';
+  return 'Choose a keyboard shortcut or set a yoke or joystick button to talk while your simulator is in front. You can also use the Hold to talk button on Aircraft.';
 });
 
 watch(() => voice.runtime.shortcut, (value) => {
@@ -123,7 +123,7 @@ async function beginShortcutRecording() {
   shortcutPreparing.value = false;
   shortcutLease.value = started === true;
   shortcutRecording.value = started === true;
-  if (!started) shortcutError.value = 'Push-to-talk could not pause for shortcut setup. Try again.';
+  if (!started) shortcutError.value = 'Push to talk could not pause for shortcut setup. Try again.';
 }
 
 async function restoreShortcutFocus(origin) {
@@ -169,7 +169,7 @@ function captureShortcutRelease(event) {
 function applyCapturedShortcut(captured) {
   if (captured.reason === 'waiting-for-key') return;
   if (captured.reason === 'unsupported-key') {
-    shortcutError.value = 'That key cannot be used for push-to-talk. Try Caps Lock, a letter, number, F-key, or navigation key.';
+    shortcutError.value = 'That key cannot be used for push to talk. Try Caps Lock, a letter, a number, a function key or a navigation key.';
     return;
   }
 
@@ -249,7 +249,7 @@ async function backToAircraft() {
   if (!tabs.requestTabChange('autopilot')) return;
   voice.settingsReturnToAircraft = false;
   await nextTick();
-  [document.querySelector('[data-aircraft-voice-setup]'), document.querySelector('[data-aircraft-voice-control-trigger]'), document.querySelector('.aircraft-tools-toggle'),
+  [document.querySelector('[data-aircraft-voice-setup]'), document.querySelector('[data-aircraft-voice-control-trigger]'), document.querySelector('[data-aircraft-controls-trigger]'),
     document.getElementById('vue-main-root')]
     .find(element => element?.getClientRects().length && !element.closest('[inert]'))?.focus({ preventScroll: true });
 }
@@ -429,10 +429,10 @@ function toggleSpokenReadbacks(event) { voice.toggleSpokenReadbacks(event.curren
             </section>
           </div>
           <section aria-labelledby="voice-ptt-title" data-voice-ptt-settings>
-            <h4 id="voice-ptt-title" class="mb-3 text-base font-semibold text-fg">2. Set up push-to-talk</h4>
+            <h4 id="voice-ptt-title" class="mb-3 text-base font-semibold text-fg">2. Set up push to talk</h4>
             <p class="mb-3 text-xs text-muted-fg">Hold to speak. Release for a response.</p>
             <p id="voice-input-choices-help" class="mb-3 text-xs text-muted-fg">Existing bindings stay configured until you remove them.</p>
-            <div class="setup-input-choices" :class="{ 'setup-input-choices--two': inputChoices.length === 2 }" role="group" aria-label="Push-to-talk settings to view" aria-describedby="voice-input-choices-help">
+            <div class="setup-input-choices" :class="{ 'setup-input-choices--two': inputChoices.length === 2 }" role="group" aria-label="Push to talk settings to view" aria-describedby="voice-input-choices-help">
               <button v-for="choice in inputChoices" :key="choice.id" type="button" :data-voice-input-choice="choice.id" :aria-pressed="inputChoice === choice.id" :disabled="captureLocked || shortcutSetupBusy || shortcutDirty || shortcutSaving" @click="chooseInput(choice.id)">
                 <SetupIllustration :kind="choice.kind" /><span>{{ choice.label }}</span>
               </button>
@@ -465,21 +465,21 @@ function toggleSpokenReadbacks(event) { voice.toggleSpokenReadbacks(event.curren
                     :disabled="recognitionOff || captureLocked || shortcutSaving"
                     :aria-busy="shortcutPreparing ? 'true' : undefined"
                     :aria-label="shortcutPreparing
-                      ? 'Pausing push-to-talk before shortcut setup'
+                      ? 'Pausing push to talk before shortcut setup'
                       : shortcutRecording
-                      ? 'Press the new push-to-talk shortcut'
+                      ? 'Press the new push to talk shortcut'
                       : shortcutDirty
-                        ? `Unsaved push-to-talk shortcut: ${shortcutDraft}. Save shortcut to use it.`
+                        ? `Unsaved push to talk shortcut: ${shortcutDraft}. Save shortcut to use it.`
                       : shortcutDraft
-                        ? `Current push-to-talk shortcut: ${shortcutDraft}. Click to change.`
-                        : 'No global push-to-talk shortcut is set. Click to record one.'"
+                        ? `Current push to talk shortcut: ${shortcutDraft}. Click to change.`
+                        : 'No global push to talk shortcut is set. Click to record one.'"
                     aria-describedby="voice-ptt-shortcut-help voice-ptt-shortcut-foreground voice-ptt-shortcut-error"
                     @click="beginShortcutRecording"
                     @keydown="captureShortcut"
                     @keyup="captureShortcutRelease"
                   >
                     <KeyboardShortcutKeys v-if="!shortcutRecording && !shortcutPreparing && shortcutDraft" :shortcut="shortcutDraft" aria-hidden="true" />
-                    <span v-else>{{ shortcutPreparing ? 'Pausing push-to-talk…' : shortcutRecording ? 'Press shortcut…' : 'Set shortcut' }}</span>
+                    <span v-else>{{ shortcutPreparing ? 'Pausing push to talk…' : shortcutRecording ? 'Press shortcut…' : 'Set shortcut' }}</span>
                   </button>
                   <button
                     v-if="voice.runtime.shortcut && !shortcutDirty && !shortcutSetupBusy"
@@ -531,29 +531,29 @@ function toggleSpokenReadbacks(event) { voice.toggleSpokenReadbacks(event.curren
                     : recognitionOff
                     ? 'Enable voice control before setting a global shortcut.'
                     : shortcutPreparing
-                      ? 'Pausing push-to-talk before recording. You can cancel.'
+                      ? 'Pausing push to talk before recording. You can cancel.'
                     : shortcutRecording
-                    ? 'Push-to-talk is paused. Press a key or combination. For a modifier alone, press and release it. Escape cancels.'
+                    ? 'Push to talk is paused. Press a key or combination. For a modifier alone, press and release it. Escape cancels.'
                     : shortcutSaving
                       ? 'Saving shortcut…'
                     : shortcutDirty
                       ? shortcutLease
-                        ? 'Not saved yet. Push-to-talk is paused until you Save shortcut or Cancel.'
+                        ? 'Not saved yet. Push to talk is paused until you Save shortcut or Cancel.'
                         : 'Not saved yet. Click Save shortcut to use it.'
                     : shortcutUnchanged
                       ? shortcutLease
-                        ? 'This is already your saved shortcut. No changes to save. Push-to-talk is paused; click Cancel to finish.'
+                        ? 'This is already your saved shortcut. No changes to save. Push to talk is paused; click Cancel to finish.'
                         : 'This is already your saved shortcut. No changes to save.'
                     : shortcutDraft
                       ? 'Click the shortcut to record a new key or combination.'
                       : unassignedShortcutHelp }}
                 </p>
                 <p id="voice-ptt-shortcut-foreground" class="text-[11px] text-muted-fg">
-                  The shortcut also reaches the app in front. Choose a key or combination that is unassigned in MSFS and other apps.
+                  The shortcut also reaches the app in front. Choose a key or combination that is unassigned in your simulator and other apps.
                   {{ shortcutDraft.split('+').includes('CapsLock') ? 'Caps Lock also toggles capitalisation.' : '' }}
                 </p>
                 <p v-if="voice.runtime.shortcut" class="text-[11px] text-muted-fg">
-                  Removing this shortcut disables keyboard push-to-talk only.
+                  Removing this shortcut disables keyboard push to talk only.
                 </p>
                 <p v-if="shortcutError" id="voice-ptt-shortcut-error" class="text-[11px] text-warning" role="alert">
                   {{ shortcutError }}

@@ -28,11 +28,11 @@ test('device pairing requires a matching local approval before issuing an IP-bou
 
   const sessionId = pairing.claimApprovedRequest(created.request.id, '192.168.1.44');
   assert.ok(sessionId);
-  assert.equal(pairing.hasApprovedSession(sessionId, '192.168.1.44'), true);
-  assert.equal(pairing.hasApprovedSession(sessionId, '192.168.1.45'), false);
+  assert.equal(pairing.remainingSessionMs(sessionId, '192.168.1.44'), 12 * 60 * 60 * 1000);
+  assert.equal(pairing.remainingSessionMs(sessionId, '192.168.1.45'), 0);
 
   currentTime += 12 * 60 * 60 * 1000;
-  assert.equal(pairing.hasApprovedSession(sessionId, '192.168.1.44'), false);
+  assert.equal(pairing.remainingSessionMs(sessionId, '192.168.1.44'), 0);
 });
 
 test('device pairing expires unapproved requests and bounds pending requests per device', () => {

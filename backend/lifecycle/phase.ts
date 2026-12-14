@@ -90,7 +90,7 @@ type ProfileLoaderModule = {
 };
 
 const config = require('../core/config') as ConfigModule;
-const profileLoader = require('../aircraft/aircraft-profile-loader') as ProfileLoaderModule;
+const profileLoader = require('../aircraft/profiles/aircraft-profile-loader') as ProfileLoaderModule;
 const { PHASES } = require('./phases') as { PHASES: PhaseMap };
 
 const ICAO_CATEGORY_THRESHOLDS: Record<IcaoCategory, PhaseThresholds> = {

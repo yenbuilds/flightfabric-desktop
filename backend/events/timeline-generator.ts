@@ -2,6 +2,7 @@ const { deleteFlightCsv, recoverInterruptedBundleDeletes } = require('../flight-
 import { isRunwayGeometryScorable, RunwayExcursionFilter } from '../landing/runway-geometry-confidence';
 import { transientStallRows } from '../telemetry-provider/stall-warning-filter';
 import { buildTakeoffTimelineContext, extractRecordedTakeoff } from '../takeoff/takeoff-record';
+import type { SummaryRow } from '../flight-recording/read-flight-summary';
 /**
  * Timeline Generator - Reconstruct timelines from CSV flight logs
  *
@@ -71,7 +72,6 @@ const fs = require('fs');
 const path = require('path');
 const { isMainThread, Worker } = require('node:worker_threads') as typeof import('node:worker_threads');
 const { TextDecoder } = require('node:util') as typeof import('node:util');
-const flightTypeClassifier = require('../lifecycle/flight-type-classifier');
 const airportSearch = require('../landing/airport-search');
 const landingDistance = require('../landing/landing-distance');
 const { VIOLATION_RULE } = require('../../shared/violation-rules.js') as typeof import('../../shared/violation-rules.js');
@@ -116,11 +116,15 @@ const {
 } = require('../utils/aviation-frames') as AviationFramesModule;
 const {
   createFuelUsageRowSelector,
+  extractFuelTotalGal,
+  extractFuelTotalWeightLbs,
+  extractFuelWeightPerGal,
   hasFuelUsageAnchor,
   mergeTouchdownDistance,
   parseCSV,
   parseJsonObject,
   selectFuelUsageRows,
+  streamTimelineCsvRows,
   summarizeFuelUsage,
   toBooleanOrNull,
   toFiniteNumber,
@@ -129,9 +133,15 @@ const {
     push: (row: AnyRecord | null | undefined) => void;
     result: () => { firstFuelRow: AnyRecord | null; lastFuelRow: AnyRecord | null };
   };
+  extractFuelTotalGal: (row: CsvRow) => number | null;
+  extractFuelTotalWeightLbs: (row: CsvRow) => number | null;
+  extractFuelWeightPerGal: (row: CsvRow) => number | null;
   hasFuelUsageAnchor: (row: AnyRecord | null | undefined) => boolean;
   mergeTouchdownDistance: (existing: AnyRecord | null | undefined, incoming: AnyRecord | null | undefined) => AnyRecord | null;
   parseCSV: (filePath: string, options?: { sparseRows?: boolean }) => Promise<ParseCsvResult>;
+  streamTimelineCsvRows: (
+    filePath: string, options: { sparseRows: boolean }, onRow: (row: CsvRow) => string | void,
+  ) => Promise<Omit<ParseCsvResult, 'rows'>>;
   parseJsonObject: (value: unknown) => AnyRecord | null;
   selectFuelUsageRows: (rows: Array<AnyRecord | null | undefined>) => { firstFuelRow: AnyRecord | null; lastFuelRow: AnyRecord | null };
   summarizeFuelUsage: (
@@ -156,9 +166,13 @@ const { safeReplaceTextFileSync } = require('../utils/safe-fs.js') as {
     targetPath: string;
   }) => string;
 };
-const profileLoader = require('../aircraft/aircraft-profile-loader') as {
-  loadProfile: (id: unknown) => AnyRecord | null;
+const profileLoader = require('../aircraft/profiles/aircraft-profile-loader') as {
+  loadRecordedProfile: (id: unknown) => AnyRecord | null;
   getStabilityScoringCriteria: (profile?: AnyRecord | null) => AnyRecord | null;
+};
+const { recordedProfileLocator, simulatorFromRecordedSource } = require('../aircraft/profiles/aircraft-profile-identity') as {
+  recordedProfileLocator: (profileId: string, dataSource: unknown) => string;
+  simulatorFromRecordedSource: (dataSource: unknown) => 'msfs' | 'xplane' | null;
 };
 const { getCategoryThresholds } = require('../lifecycle/phase') as {
   getCategoryThresholds: (category: unknown) => AnyRecord;
@@ -273,7 +287,7 @@ const { readAircraftSpecificRowsForCsv } = require('../flight-recording/aircraft
 };
 const {
   defaultAircraftTimelineProjectionRegistry,
-} = require('../aircraft/aircraft-timeline-projections.js') as {
+} = require('../aircraft/state/aircraft-timeline-projections.js') as {
   defaultAircraftTimelineProjectionRegistry: {
     automationEventIsDuplicated: (_automationEvent: AnyRecord, _projections: AnyRecord[]) => boolean;
     createSession: () => {
@@ -299,7 +313,7 @@ const {
   readRecordingBundleStatusSync: (_csvPath: string, _options?: AnyRecord) => AnyRecord;
 };
 const {
-  buildCanonicalStabilityFrameFromCsvRow,
+  buildCanonicalStabilityFrameFromCsvRow: csvRowToStabilityFrame,
   downsampleTimedSamples,
   isTakeoffSettlingTouchdown,
   isTouchdownTransitionCandidate,
@@ -388,6 +402,7 @@ type CsvExactScanResult = {
   firstCoordRow: CsvRow | null;
   lastCoordRow: CsvRow | null;
   aircraftProfileId: string | null;
+  simulator: ReturnType<typeof simulatorFromRecordedSource>;
   rowCount: number;
   sampleCount: number;
   firstFuelRow: CsvRow | null;
@@ -416,6 +431,7 @@ type ListingMetadataColumnIndexes = {
   flightElapsedMs: number;
   aircraft: number;
   aircraftProfileId: number;
+  dataSource: number;
   lat: number;
   lon: number;
   flightId: number;
@@ -429,6 +445,9 @@ type GeneratedTimeline = {
   endTime: string | number | null;
   simDateTimeLocal: string | null;
   simDateTimeUtc: string | null;
+  // False for X-Plane, whose clock has no year: the recorded year is an
+  // estimate, so the date is shown without it.
+  simDateHasYear: boolean;
   durationMs: number;
   durationFormatted: string;
   aircraft: string;
@@ -449,8 +468,6 @@ type GeneratedTimeline = {
   eventCount?: number;
   sampleCount?: number;
   worstMoment?: AnyRecord | null;
-  flightType?: string;
-  flightClassification?: AnyRecord;
   automationSummary?: AnyRecord;
   aircraftTimelineProjections?: Record<string, AnyRecord>;
   analysisRescore?: {
@@ -527,7 +544,7 @@ const ALTITUDE_MARKERS = Object.freeze([
  */
 const CURRENT_ANALYSIS_RESCORE_CONTRACT = Object.freeze({
   id: 'flight-fabric-landing-analysis',
-  version: 8,
+  version: 12,
   scope: 'full-landing-analysis',
 } as const);
 const RESPAWN_GAP_MS = 30000;
@@ -591,7 +608,7 @@ const REPLAY_FLAP_PERCENT_MIN_CHANGE = 2;
 // Documentation note attached to high_sink_rate violations so the UI can distinguish
 // the FlightFabric stability rule from an aircraft GPWS "SINK RATE" aural callout,
 // which uses a height-versus-rate envelope not modeled here.
-const HIGH_SINK_RATE_NOTE = 'Internal approach-stability rule (not a GPWS callout). Triggered after vertical speed remains below the configured threshold during APPROACH/FINAL, and cleared only after recovery through a hysteresis margin. Real GPWS "SINK RATE" callouts use a height-vs-rate envelope and may not fire at the same moments.';
+const HIGH_SINK_RATE_NOTE = 'FlightFabric\'s own stability rule, not a GPWS callout. It triggers when your sink rate stays past the limit on approach or final, and clears once you have recovered with some margin. The real GPWS "SINK RATE" callout also looks at your height, so it can go off at a different time or not at all.';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CSV Parsing
@@ -618,7 +635,7 @@ function getReplayStabilityPolicyFromRow(
   const profileId = getReplayAircraftProfileId(row, fallback);
   let profile = null;
   try {
-    profile = profileLoader.loadProfile(profileId || 'generic');
+    profile = profileLoader.loadRecordedProfile(getReplayProfileLocator(row, fallback));
   } catch (_e) {}
   let profileCriteria = null;
   try {
@@ -661,11 +678,18 @@ function getReplayAircraftProfileId(
     || null;
 }
 
+function getReplayProfileLocator(row: CsvRow | null | undefined, fallback: AnyRecord | null = null): string {
+  return recordedProfileLocator(
+    getReplayAircraftProfileId(row, fallback) || 'generic',
+    row?.data_source || row?.dataSource || fallback?.data_source || fallback?.dataSource,
+  );
+}
+
 function getReplayGradeFromVs(
   row: CsvRow | null | undefined,
   fallback: AnyRecord | null = null,
 ): (vsFpm: number) => string | null {
-  const profileId = getReplayAircraftProfileId(row, fallback);
+  const profileId = getReplayProfileLocator(row, fallback);
   return (vsFpm: number) => _computeGradeFromVs(vsFpm, profileId);
 }
 
@@ -673,7 +697,7 @@ function getReplayImpactGradeFromVs(
   row: CsvRow | null | undefined,
   fallback: AnyRecord | null = null,
 ): (vsFpm: number) => string | null {
-  const profileId = getReplayAircraftProfileId(row, fallback);
+  const profileId = getReplayProfileLocator(row, fallback);
   return (vsFpm: number) => gradeLandingForProfile(vsFpm, profileId)?.grade ?? null;
 }
 
@@ -738,13 +762,14 @@ function resolveReplayLandingGrade(
     };
   }
 
+  const lookupId = getReplayProfileLocator(row, fallback);
   const currentGrade = recordedHeadline.vsFpm === null
     ? null
-    : _computeGradeFromVs(recordedHeadline.vsFpm, profileId);
+    : _computeGradeFromVs(recordedHeadline.vsFpm, lookupId);
   const available = recordedHeadline.vsFpm !== null && currentGrade !== null;
   const currentContext = available
     ? {
-        ...buildLandingRateScoringContext(profileId),
+        ...buildLandingRateScoringContext(lookupId),
         criteriaSource: 'current-rescore',
       }
     : null;
@@ -1049,24 +1074,37 @@ function formatReplayFlapLabel(value: unknown, label: unknown): string {
   return text;
 }
 
+type ReplayProfileCache = { key: string | null; profile: AnyRecord | null };
+
+function getCachedReplayProfile(
+  row: AnyRecord | null | undefined,
+  profileCache: ReplayProfileCache,
+): AnyRecord | null {
+  const profileId = getReplayAircraftProfileId(row);
+  if (!profileId) return null;
+  const dataSource = row?.data_source || row?.dataSource;
+  const cacheKey = `${dataSource || ''}:${profileId}`;
+  if (profileCache.key !== cacheKey) {
+    try {
+      profileCache.profile = profileLoader.loadRecordedProfile(recordedProfileLocator(profileId, dataSource));
+    } catch (_e) {
+      profileCache.profile = null;
+    }
+    profileCache.key = cacheKey;
+  }
+  return profileCache.profile;
+}
+
 function resolveReplayFlapState(
   row: AnyRecord | null | undefined,
-  profileCache: Map<string, AnyRecord | null>,
+  profileCache: ReplayProfileCache,
 ): ReplayFlapState | null {
-  const profileId = toNonEmptyString(row?.aircraft_profile_id || row?.aircraftProfileId);
+  const profileId = getReplayAircraftProfileId(row);
   const recordedNotch = toFiniteNumber(row?.flaps_notch ?? row?.flapsNotch);
   const recordedPercent = toFiniteNumber(row?.flaps_pct ?? row?.flapsPercent);
   if (!profileId || (recordedNotch === null && recordedPercent === null)) return null;
 
-  let profile = profileCache.get(profileId);
-  if (profile === undefined) {
-    try {
-      profile = profileLoader.loadProfile(profileId);
-    } catch (_e) {
-      profile = null;
-    }
-    profileCache.set(profileId, profile);
-  }
+  const profile = getCachedReplayProfile(row, profileCache);
   const recordedSource = toNonEmptyString(row?.flaps_source ?? row?.flapsSource)?.toLowerCase() || null;
   const reliability = toNonEmptyString(profile?.signalReliability?.flapsNotch) || 'generic';
   const flapDataQuality = toNonEmptyString(profile?.provenance?.dataQuality?.flaps)?.toLowerCase() || null;
@@ -1348,15 +1386,6 @@ function findActiveLandingEventIndex(events, activeLandingEvent, row, timestampM
   return index;
 }
 
-/**
- * Build the inputs `frameToSample` needs from a parsed CSV row. Lives here
- * (rather than inline in the row loop) so the approach-profile sample and the
- * stability-scorer sample share one place that knows the CSV column layout.
- */
-function csvRowToStabilityFrame(row, dtMs) {
-  return buildCanonicalStabilityFrameFromCsvRow(row, dtMs);
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Approach Profile Helpers
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1382,7 +1411,6 @@ function appendTrackPointIfDue(input: {
   const pitch = toFiniteNumber(row.pitch_deg);
   const bank = toFiniteNumber(row.bank_deg);
   const ias = toFiniteNumber(row.ias_kts);
-  const altMsl = toFiniteNumber(row.alt_msl_ft);
   const hasLast = !!lastTrackPoint;
   const deltaMs = hasLast ? (timestampMs - lastTrackPoint.timestampMs) : Number.POSITIVE_INFINITY;
   const dueByTime = deltaMs >= TRACK_POINT_MIN_GAP_MS;
@@ -1400,7 +1428,8 @@ function appendTrackPointIfDue(input: {
     pitchDeg: Number.isFinite(pitch) ? pitch : null,
     rollDeg: Number.isFinite(bank) ? bank : null,
     iasKts: Number.isFinite(ias) ? ias : null,
-    altFt: Number.isFinite(altMsl) ? altMsl : null,
+    altFt: toFiniteNumber(row.alt_indicated_ft) ?? toFiniteNumber(row.alt_msl_ft),
+    altPlaneFt: toFiniteNumber(row.alt_plane_ft),
   };
   timeline.track.push(point);
   return point;
@@ -1467,7 +1496,7 @@ function buildApproachProfileSample(
 
   return {
     raFt: toFiniteNumber(row.ra_ft),
-    altMslFt: toFiniteNumber(row.alt_msl_ft),
+    altMslFt: toFiniteNumber(row.alt_indicated_ft) ?? toFiniteNumber(row.alt_msl_ft),
     altCalibratedFt: toFiniteNumber(row.alt_calibrated_ft),
     altPlaneFt: toFiniteNumber(row.alt_plane_ft),
     pressureAltFt: toFiniteNumber(row.pressure_alt_ft),
@@ -2337,6 +2366,8 @@ function createInitialTimeline(csvPath: string, rows: CsvRow[]): GeneratedTimeli
   const firstRow = rows[0];
   const lastRow = rows[rows.length - 1];
   const simulatorStart = getSimulatorStartDateTimes(rows);
+  const recordedSource = rows.find((row) => row?.data_source || row?.dataSource);
+  const simDateHasYear = simulatorFromRecordedSource(recordedSource?.data_source || recordedSource?.dataSource) !== 'xplane';
   const startTimestampMs = getRowTimestampMs(firstRow);
   const endTimestampMs = getRowTimestampMs(lastRow);
   const durationMs = Number.isFinite(startTimestampMs) && Number.isFinite(endTimestampMs)
@@ -2362,6 +2393,7 @@ function createInitialTimeline(csvPath: string, rows: CsvRow[]): GeneratedTimeli
     endTime: lastRow.timestamp_utc || lastRow.ts || null,
     simDateTimeLocal: simulatorStart.local,
     simDateTimeUtc: simulatorStart.utc,
+    simDateHasYear,
     durationMs,
     durationFormatted: formatDuration(durationMs),
     aircraft: firstRow.aircraft || 'Unknown',
@@ -2793,34 +2825,99 @@ function attachRolloutLateralDiagnostics(
   }
 }
 
-/**
- * Read and validate the recording bundle before reconstructing its Timeline.
- */
+// Whole-flight summaries, rollout analysis and event alignment revisit these
+// fields. The event/scoring pass receives every original column for the current row.
+function projectReplayHistoryRow(row: CsvRow, previous: CsvRow): CsvRow {
+  const clock = getSimulatorDateTimes(row);
+  const history: Required<SummaryRow> & CsvRow = {
+    record_type: row.record_type,
+    ts: row.ts,
+    timestamp_ms: row.timestamp_ms,
+    timestamp_utc: row.timestamp_utc,
+    flight_elapsed_ms: row.flight_elapsed_ms,
+    sim_datetime_local: clock?.local,
+    sim_datetime_utc: clock?.utc,
+    aircraft_profile_id: row.aircraft_profile_id,
+    aircraftProfileId: row.aircraftProfileId,
+    data_source: row.data_source,
+    dataSource: row.dataSource,
+    phase: row.phase,
+    flight_phase_hint: row.flight_phase_hint,
+    sim_paused: row.sim_paused,
+    sim_in_menu: row.sim_in_menu,
+    on_ground: row.on_ground,
+    surface_valid: row.surface_valid,
+    surface_on_runway: row.surface_on_runway,
+    surface_class: row.surface_class,
+    lat_deg: row.lat_deg,
+    lon_deg: row.lon_deg,
+    alt_msl_ft: row.alt_msl_ft,
+    ra_ft: row.ra_ft,
+    gs_kts: row.gs_kts,
+    ias_kts: row.ias_kts,
+    hdg_true_deg: row.hdg_true_deg,
+    track_true_deg: row.track_true_deg,
+    bank_deg: row.bank_deg,
+    roll_rate_rad_s: row.roll_rate_rad_s,
+    g_force: row.g_force,
+    fuel_total_gal: extractFuelTotalGal(row),
+    fuel_total_weight_lbs: extractFuelTotalWeightLbs(row),
+    fuel_weight_per_gal: extractFuelWeightPerGal(row),
+    ap_master: row.ap_master,
+    ap_reliable: row.ap_reliable,
+    wind_speed_kts: row.wind_speed_kts,
+    gear_down_locked: row.gear_down_locked,
+    flaps_notch: row.flaps_notch,
+    flaps_pct: row.flaps_pct,
+    rule_id: row.rule_id,
+    label: row.label,
+    severity: row.severity,
+    duration_ms: row.duration_ms,
+  };
+  // CSV fields can be slices of a whole decoded read chunk. Own the text we
+  // retain, reusing repeated phase, aircraft and clock values across rows.
+  for (const key in history) {
+    const value = history[key];
+    if (typeof value === 'string') {
+      history[key] = previous[key] === value ? previous[key] : Buffer.from(value, 'utf8').toString('utf8');
+    }
+  }
+  return history;
+}
+
+/** Validate the bundle before feeding full rows to an isolated replay session. */
 async function processRecordingInProcess(csvPath: string, request: RecordingReadRequest): Promise<RecordingReadResult> {
-  const { headers, rows, fileSizeBytes: csvSizeBytes, sha256: csvSha256, error } = await parseCSV(
-    csvPath,
-    { sparseRows: true },
-  );
+  let firstCsvRow: CsvRow | undefined;
+  const historyRows: CsvRow[] = [];
+  const { headers, fileSizeBytes: csvSizeBytes, sha256: csvSha256, error } =
+    await streamTimelineCsvRows(csvPath, { sparseRows: true }, (row) => {
+      firstCsvRow ??= row;
+      if (!isRecordingManifestRow(row)) {
+        // The first telemetry row also supplies the flight and aircraft identity.
+        const previous = historyRows[historyRows.length - 1];
+        historyRows.push(previous ? projectReplayHistoryRow(row, previous) : row);
+      }
+    });
 
   if (error) {
     return { success: false, error };
   }
 
-  if (rows.length === 0) {
+  if (!firstCsvRow) {
     return { success: false, error: 'No data rows in CSV' };
   }
 
   const options: AnyRecord = { ...request.options };
-  const strictBundle = headers.includes('recording_session_id') || isRecordingManifestRow(rows[0]);
-  const bundleStatusRequired = rows[0]?.bundle_status_required === true
-    || rows[0]?.bundle_status_required === 1
-    || rows[0]?.bundle_status_required === '1';
+  const strictBundle = headers.includes('recording_session_id') || isRecordingManifestRow(firstCsvRow);
+  const bundleStatusRequired = firstCsvRow.bundle_status_required === true
+    || firstCsvRow.bundle_status_required === 1
+    || firstCsvRow.bundle_status_required === '1';
   const csvIdentity = {
-    flightId: String(rows[0]?.flight_id || ''),
-    flightStartIso: String(rows[0]?.flight_start_iso || ''),
-    recordingSessionId: rows[0]?.recording_session_id == null
+    flightId: String(firstCsvRow.flight_id || ''),
+    flightStartIso: String(firstCsvRow.flight_start_iso || ''),
+    recordingSessionId: firstCsvRow.recording_session_id == null
       ? null
-      : String(rows[0].recording_session_id),
+      : String(firstCsvRow.recording_session_id),
     strictBundle,
   };
   let automationSidecar = options.automationSidecar;
@@ -2851,7 +2948,7 @@ async function processRecordingInProcess(csvPath: string, request: RecordingRead
       return { success: false, error: 'Recording bundle is missing its committed aircraft-specific identity manifest.' };
     }
 
-    const csvManifest = rows[0];
+    const csvManifest = firstCsvRow;
     const expectedEnvelope = {
       flightId: String(csvManifest.flight_id || ''),
       recordingSessionId: String(csvManifest.recording_session_id || ''),
@@ -2956,15 +3053,25 @@ async function processRecordingInProcess(csvPath: string, request: RecordingRead
     options.aircraftTimelineProjections = aircraftTimelineProjections;
   }
 
-  const timelineRows = rows.filter((row) => (
-    String(row?.record_type || '').trim().toUpperCase() !== 'RECORDING_MANIFEST'
-  ));
-  if (timelineRows.length === 0) {
+  if (historyRows.length === 0) {
     return { success: false, error: 'CSV has no flight telemetry or event rows' };
   }
 
-  const result = generateTimelineFromRows(csvPath, timelineRows, options);
-  return result;
+  const replay = new TimelineReplaySession(csvPath, historyRows, options);
+  let rowIndex = 0;
+  const changed = 'CSV changed between Timeline validation and replay.';
+  const streamed = await streamTimelineCsvRows(csvPath, { sparseRows: true }, (row) => {
+    if (isRecordingManifestRow(row)) return;
+    if (rowIndex >= historyRows.length) return changed;
+    return replay.consumeRow(row, rowIndex++);
+  });
+  if (streamed.error) return { success: false, error: streamed.error };
+  // Both reads are pinned and hashed. A replacement or edit between opens
+  // must never publish a mix of validated history and different telemetry.
+  if (streamed.sha256 !== csvSha256 || streamed.fileSizeBytes !== csvSizeBytes || rowIndex !== historyRows.length) {
+    return { success: false, error: changed };
+  }
+  return replay.finish();
 }
 
 function timelineResult(result: RecordingReadResult): TimelineResult {
@@ -3061,7 +3168,7 @@ async function processRecordingIsolated(
   if (queuedTimelineWorkerCount >= MAX_QUEUED_TIMELINE_WORKERS) {
     return {
       success: false,
-      error: 'Timeline processing is already busy. Please retry after the current recording finishes.',
+      error: 'Timeline processing is already busy. Try again after the current recording finishes.',
     };
   }
 
@@ -3144,6 +3251,7 @@ function applyRolloutAnalysis(
         lat: toFiniteNumber(row.lat_deg),
         lon: toFiniteNumber(row.lon_deg),
         aircraftProfileId: row.aircraft_profile_id ?? null,
+        dataSource: row.data_source ?? row.dataSource,
       });
       if (rolloutRows.length >= ROLLOUT_ANALYSIS_LIMITS.maxSamples) break;
     }
@@ -3161,12 +3269,10 @@ function applyRolloutAnalysis(
       : event.runway?.threshold;
     const coordinatePrecisionDigits = inferCoordinatePrecisionDigits(rolloutRows);
     const configuredTaxiInMaxKts = toFiniteNumber(config.phaseThresholds?.taxiInMaxKts);
-    const profileId = event.aircraftProfileId
-      ?? rolloutRows.find((row) => row.aircraftProfileId)?.aircraftProfileId
-      ?? null;
+    const profileSample = rolloutRows.find((row) => row.aircraftProfileId) ?? rolloutRows[0];
     let replayProfile = null;
     try {
-      replayProfile = profileLoader.loadProfile(profileId || 'generic');
+      replayProfile = profileLoader.loadRecordedProfile(getReplayProfileLocator(event, profileSample));
     } catch (_error) {}
     if (scoringMode === 'current-preview' && !replayProfile) {
       setAnalysisRescoreMetric(event, 'rollout', {
@@ -3281,7 +3387,7 @@ class TimelineReplaySession {
   // Configuration changes settle within this replay and its recorded profiles.
   private lastReplayFlapState: ReplayFlapState | null = null;
   private pendingReplayFlapChange: PendingReplayFlapChange | null = null;
-  private readonly replayFlapProfileCache: Map<string, AnyRecord | null> = new Map<string, AnyRecord | null>();
+  private readonly replayProfileCache: ReplayProfileCache = { key: null, profile: null };
 
   // Open violation episodes emit paired start/end events.
   private readonly activeViolations: Map<string, ViolationState> = new Map<string, ViolationState>();
@@ -3300,17 +3406,17 @@ class TimelineReplaySession {
 
   constructor(
     private readonly csvPath: string,
-    private readonly rows: CsvRow[],
+    private readonly historyRows: CsvRow[],
     private readonly options: AnyRecord,
   ) {
-    this.firstRow = this.rows[0];
-    this.lastRow = this.rows[this.rows.length - 1];
+    this.firstRow = this.historyRows[0];
+    this.lastRow = this.historyRows[this.historyRows.length - 1];
     this.startTimestampMs = getRowTimestampMs(this.firstRow);
     this.analysisRescoreMode = this.options?.scoringMode === 'current-preview'
       ? 'current-preview'
       : 'recorded';
-    this.suppressedStallRows = this.analysisRescoreMode === 'current-preview' ? transientStallRows(this.rows) : new Set<CsvRow>();
-    this.generatedTimeline = createInitialTimeline(this.csvPath, this.rows);
+    this.suppressedStallRows = this.analysisRescoreMode === 'current-preview' ? transientStallRows(this.historyRows) : new Set<CsvRow>();
+    this.generatedTimeline = createInitialTimeline(this.csvPath, this.historyRows);
     this.generatedTimeline.analysisRescore = {
       mode: this.analysisRescoreMode,
       scope: CURRENT_ANALYSIS_RESCORE_CONTRACT.scope,
@@ -3325,17 +3431,11 @@ class TimelineReplaySession {
     this.stabilityScorer = new SimpleStabilityScorer();
   }
 
-  build(): TimelineResult {
-    for (let rowIndex = 0; rowIndex < this.rows.length; rowIndex++) {
-      if (this.generatedTimeline.events.length > MAX_GENERATED_TIMELINE_EVENTS) {
-        return {
-          success: false,
-          error: 'Timeline contains more events than FlightFabric can process safely.',
-        };
-      }
-      this.processRow(this.prepareRow(this.rows[rowIndex], rowIndex));
+  consumeRow(row: CsvRow, rowIndex: number): string | void {
+    if (this.generatedTimeline.events.length > MAX_GENERATED_TIMELINE_EVENTS) {
+      return 'Timeline contains more events than FlightFabric can process safely.';
     }
-    return this.finish();
+    this.processRow(this.prepareRow(row, rowIndex));
   }
 
   private prepareRow(row: CsvRow, rowIndex: number): ReplayRowContext {
@@ -3353,7 +3453,7 @@ class TimelineReplaySession {
         timestampMs,
         elapsedMs: elapsed,
         rowIndex,
-        rowCount: this.rows.length,
+        rowCount: this.historyRows.length,
         lastTrackPoint: this.lastTrackPoint,
       });
     }
@@ -3442,7 +3542,7 @@ class TimelineReplaySession {
     // Configuration changes are confirmed only after the destination has held
     // steady. This collapses lever travel and surface noise into one useful row.
     if (!pausedOrMenu && !this.flightEnded && (!recordType || recordType === 'SAMPLE')) {
-      const flapState = resolveReplayFlapState(row, this.replayFlapProfileCache);
+      const flapState = resolveReplayFlapState(row, this.replayProfileCache);
       if (flapState) {
         if (!this.lastReplayFlapState || this.lastReplayFlapState.profileKey !== flapState.profileKey ||
             this.lastReplayFlapState.kind !== flapState.kind) {
@@ -3942,7 +4042,7 @@ class TimelineReplaySession {
         });
       }
       // Stall events
-      else if (recordType === 'STALL' && !this.suppressedStallRows.has(row)) {
+      else if (recordType === 'STALL' && !this.suppressedStallRows.has(this.historyRows[rowIndex])) {
         this.generatedTimeline.events.push({
           type: 'violation_start',
           timestampMs,
@@ -3955,7 +4055,7 @@ class TimelineReplaySession {
             ias_kts: row.ias_kts,
           },
         });
-      } else if (recordType === 'STALL_END' && !this.suppressedStallRows.has(row)) {
+      } else if (recordType === 'STALL_END' && !this.suppressedStallRows.has(this.historyRows[rowIndex])) {
         this.generatedTimeline.events.push({
           type: 'violation_end',
           timestampMs,
@@ -4320,7 +4420,7 @@ class TimelineReplaySession {
     }
   }
 
-  private finish(): TimelineResult {
+  finish(): TimelineResult {
     // Close any remaining open violations at end of CSV
     const lastTs = getRowTimestampMs(this.lastRow);
     const lastElapsed = getRowElapsedMs(this.lastRow, this.startTimestampMs);
@@ -4341,18 +4441,18 @@ class TimelineReplaySession {
       };
     }
 
-    attachRolloutLateralDiagnostics(this.generatedTimeline, this.rows, this.analysisRescoreMode);
-    applyRolloutAnalysis(this.generatedTimeline, this.rows, this.analysisRescoreMode);
+    attachRolloutLateralDiagnostics(this.generatedTimeline, this.historyRows, this.analysisRescoreMode);
+    applyRolloutAnalysis(this.generatedTimeline, this.historyRows, this.analysisRescoreMode);
     const automationMergeError = mergeAutomationTimelineEvents(
       this.generatedTimeline,
-      this.rows,
+      this.historyRows,
       this.options,
       this.startTimestampMs,
     );
     if (automationMergeError) return { success: false, error: automationMergeError };
     mergeAircraftTimelineProjectionEvents(
       this.generatedTimeline,
-      this.rows,
+      this.historyRows,
       this.options,
       this.startTimestampMs,
     );
@@ -4360,7 +4460,7 @@ class TimelineReplaySession {
     // Sort events by timestamp (violations may have been inserted out of order)
     this.generatedTimeline.events = applyRecordedApproachAssessments(this.generatedTimeline.events, this.startTimestampMs);
     this.generatedTimeline.events.sort((a, b) => a.timestampMs - b.timestampMs);
-    attachSimulatorDateTimesToEvents(this.generatedTimeline.events, this.rows, this.startTimestampMs);
+    attachSimulatorDateTimesToEvents(this.generatedTimeline.events, this.historyRows, this.startTimestampMs);
     finalizeAnalysisRescore(this.generatedTimeline, this.analysisRescoreMode);
 
     // Compute summary stats
@@ -4370,7 +4470,7 @@ class TimelineReplaySession {
       getRowElapsedMs(this.lastRow, this.startTimestampMs) - getRowElapsedMs(this.firstRow, this.startTimestampMs),
     );
     this.generatedTimeline.durationFormatted = formatDuration(this.generatedTimeline.durationMs);
-    this.generatedTimeline.sampleCount = this.rows.reduce((count, row) => {
+    this.generatedTimeline.sampleCount = this.historyRows.reduce((count, row) => {
       const recordType = String(row?.record_type || 'SAMPLE').trim().toUpperCase() || 'SAMPLE';
       return recordType === 'SAMPLE' ? count + 1 : count;
     }, 0);
@@ -4378,34 +4478,12 @@ class TimelineReplaySession {
     // Find worst moment (most violations in a 30-second window)
     this.generatedTimeline.worstMoment = findWorstMoment(this.generatedTimeline.events);
 
-    // ═══════════════════════════════════════════════════════════════════════
-    // Retrospective Flight Type Classification
-    // ═══════════════════════════════════════════════════════════════════════
-    // Classify based on altitude, landing count, and timing patterns.
-    // This enables pattern work detection for GA training flights.
-    const flightClassification = flightTypeClassifier.classifyFlight(this.rows, {
-      wowKey: 'on_ground',  // CSV uses 'on_ground' not 'wow'
-      raKey: 'ra_ft',
-      tsKey: 'ts',
-    });
-
-    this.generatedTimeline.flightType = flightClassification.flightType;
-    this.generatedTimeline.flightClassification = {
-      type: flightClassification.flightType,
-      confidence: flightClassification.confidence,
-      isPatternWork: flightClassification.isPatternWork,
-      landingCount: flightClassification.landingCount,
-      circuitCount: flightClassification.circuitCount,
-      maxAltAglFt: flightClassification.maxAltAglFt,
-      avgTimeBetweenLandingsMs: flightClassification.avgTimeBetweenLandingsMs,
-    };
-
     // Attach flight summary (violations, envelope stats) to each landing event so
     // that the landing detail card shows identical data whether viewed live or when
     // revisiting from the logbook. Computed from the rows already in memory —
     // no extra disk I/O.
     try {
-      const flightSummary = computeFlightSummaryFromRows(this.rows);
+      const flightSummary = computeFlightSummaryFromRows(this.historyRows);
       if (flightSummary) {
         removeRetiredSpoilerViolationSummaries(flightSummary);
         for (const event of this.generatedTimeline.events) {
@@ -4429,7 +4507,12 @@ class TimelineReplaySession {
 }
 
 function generateTimelineFromRows(csvPath: string, rows: CsvRow[], options: AnyRecord = {}): TimelineResult {
-  return new TimelineReplaySession(csvPath, rows, options).build();
+  const replay = new TimelineReplaySession(csvPath, rows, options);
+  for (let index = 0; index < rows.length; index++) {
+    const error = replay.consumeRow(rows[index], index);
+    if (error) return { success: false, error };
+  }
+  return replay.finish();
 }
 
 /**
@@ -4801,7 +4884,7 @@ async function generateMissing(): Promise<GenerateMissingResult> {
 // Auto-start can leave tiny CSV fragments if the lifecycle gate opens and then
 // immediately ends. Keep them on disk, but don't promote them to timeline items.
 const MIN_LISTED_FLIGHT_SAMPLE_COUNT = 5;
-const FLIGHT_LIST_METADATA_CACHE_VERSION = 9;
+const FLIGHT_LIST_METADATA_CACHE_VERSION = 10;
 const FLIGHT_LIST_METADATA_CACHE_FILE = 'timeline-flight-list-cache.json';
 const LISTED_FLIGHT_TIMESTAMP_COLUMNS = ['timestamp_utc', 'ts'];
 const LISTED_FLIGHT_TELEMETRY_COLUMNS = [
@@ -4973,6 +5056,7 @@ function createEmptyCsvExactScanResult(): CsvExactScanResult {
     firstCoordRow: null,
     lastCoordRow: null,
     aircraftProfileId: null,
+    simulator: null,
     rowCount: 0,
     sampleCount: 0,
     firstFuelRow: null,
@@ -5015,6 +5099,7 @@ function getListingMetadataColumnIndexes(headers: string[]): ListingMetadataColu
     flightElapsedMs: findFirstHeaderIndex(headers, ['flight_elapsed_ms', 'flightElapsedMs']),
     aircraft: findFirstHeaderIndex(headers, ['aircraft']),
     aircraftProfileId: findFirstHeaderIndex(headers, ['aircraft_profile_id', 'aircraftProfileId']),
+    dataSource: findFirstHeaderIndex(headers, ['data_source', 'dataSource']),
     lat: findFirstHeaderIndex(headers, ['lat_deg']),
     lon: findFirstHeaderIndex(headers, ['lon_deg']),
     flightId: findFirstHeaderIndex(headers, ['flight_id']),
@@ -5085,6 +5170,7 @@ function countCsvRowsExact(filePath: string): CsvExactScanResult {
   let firstCoordRow: CsvRow | null = null;
   let lastCoordRow: CsvRow | null = null;
   let aircraftProfileId: string | null = null;
+  let simulator: CsvExactScanResult['simulator'] = null;
   const fuelSelector = createFuelUsageRowSelector();
   let previousCoord: Coordinate | null = null;
   let totalDistanceFt = 0;
@@ -5140,6 +5226,8 @@ function countCsvRowsExact(filePath: string): CsvExactScanResult {
     if (recordType === 'SAMPLE') sampleCount++;
 
     if (listingColumnIndexes) {
+      // Repeated source values are blank in compact CSVs.
+      simulator ??= simulatorFromRecordedSource(getCsvCell(values, listingColumnIndexes.dataSource));
       const metadataRow = buildListingMetadataScanRow(values, listingColumnIndexes);
       if (!isRecordingManifestRow(metadataRow)) {
         firstRow ||= metadataRow;
@@ -5255,6 +5343,7 @@ function countCsvRowsExact(filePath: string): CsvExactScanResult {
       firstCoordRow,
       lastCoordRow,
       aircraftProfileId,
+      simulator,
       rowCount,
       sampleCount,
       firstFuelRow,
@@ -5297,6 +5386,7 @@ function buildListedCsvFlight(filePath: string, fileName: string, stat: AnyRecor
       firstCoordRow,
       lastCoordRow,
       aircraftProfileId,
+      simulator,
       firstFuelRow,
       lastFuelRow,
       distanceNm,
@@ -5370,6 +5460,7 @@ function buildListedCsvFlight(filePath: string, fileName: string, stat: AnyRecor
           ? firstCoordRow.aircraft.trim()
           : null),
       aircraftProfileId: aircraftProfileId || getReplayAircraftProfileId(firstRow, firstCoordRow),
+      simulator,
       route,
       displayRouteLabel,
       departureAirport: departureAirport ? { icao: departureAirport.icao, name: departureAirport.name } : null,

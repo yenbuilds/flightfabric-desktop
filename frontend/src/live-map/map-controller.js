@@ -71,6 +71,9 @@ export function createLiveMapController({
   let lastPosition = null;
   let lastTrackPoint = null;
   let autoFollow = true;
+  // The marker stays at the last known position and dims while no live
+  // simulator telemetry is arriving.
+  let aircraftLive = true;
   let suppressFollowPause = false;
   let sampleCount = 0;
   let hasRestoredMapView = false;
@@ -237,11 +240,32 @@ export function createLiveMapController({
           iconAnchor: [20, 20],
         }),
       }).addTo(liveMap);
+      applyCursorLiveState();
     } else {
       liveCursor.setLatLng([lat, lon]);
     }
 
     applyCursorHeading(hdg);
+  }
+
+  function applyCursorLiveState() {
+    const glyph = liveCursor?.getElement()?.querySelector('.live-plane-glyph');
+    if (glyph) glyph.style.opacity = aircraftLive ? '1' : '0.3';
+  }
+
+  function setAircraftLive(live) {
+    aircraftLive = live === true;
+    applyCursorLiveState();
+  }
+
+  // A new flight recording starts a new trail. The aircraft, its heading and
+  // the map view stay as they are; the next position begins the trail.
+  function resetTrack() {
+    trackSegments.length = 0;
+    trackSegments.push([]);
+    pendingTrackPoints = [];
+    lastTrackPoint = null;
+    if (liveMap && isLiveMapVisible()) renderTrack();
   }
 
   function renderTrack() {
@@ -676,8 +700,6 @@ export function createLiveMapController({
   }
 
   function handleWsClose() {
-    const glyph = liveCursor?.getElement()?.querySelector('.live-plane-glyph');
-    if (glyph) glyph.style.opacity = '0.3';
     liveMapStore.setFollowStatus('no-data');
   }
 
@@ -685,8 +707,6 @@ export function createLiveMapController({
     // A WebSocket reconnect is a transport event, not a new flight. Keep the
     // breadcrumb history so a brief backend/UI connection interruption does
     // not make the beginning of the live trail disappear.
-    const glyph = liveCursor?.getElement()?.querySelector('.live-plane-glyph');
-    if (glyph) glyph.style.opacity = '1';
     syncFollowUiState();
   }
 
@@ -741,8 +761,10 @@ export function createLiveMapController({
     handleWsClose,
     handleWsOpen,
     invalidateSizeStaggered,
+    resetTrack,
     restoreFollowMode,
     resumeFollowAndCenter,
+    setAircraftLive,
     syncFollowUiState,
   };
 }

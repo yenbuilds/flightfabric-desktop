@@ -372,25 +372,6 @@ function findSuitableAirports(lat: number, lon: number, options: SearchOptions =
 }
 
 /**
- * Get a caller-supplied minimum runway length.
- *
- * ICAO approach category and wake-turbulence category do not encode landing
- * performance. Do not infer runway suitability from aircraftCategory: callers
- * must provide an explicit performance-derived value when they have one.
- * 
- * @param {Object} [aircraftOrProfile] - Aircraft profile object
- * @returns {number} Minimum runway length in feet
- */
-function getMinRunwayForAircraft(
-  aircraftOrProfile: { minRunwayLengthFt?: number | null; aircraftCategory?: string } | null | undefined,
-): number {
-  const requestedLength = Number(aircraftOrProfile?.minRunwayLengthFt);
-  return Number.isFinite(requestedLength) && requestedLength >= 1000 && requestedLength <= 20000
-    ? Math.round(requestedLength)
-    : 6000;
-}
-
-/**
  * Check if data is loaded
  * @returns {boolean}
  */
@@ -431,37 +412,6 @@ function findAirportByIcao(icao: string | null | undefined): AirportRecord | nul
   return airports.get(code) || airportsByIcao.get(code) || null;
 }
 
-/**
- * Estimate flight time using a caller-supplied cruise speed when available.
- * ICAO category is intentionally ignored because it is not a cruise-performance
- * classification.
- * 
- * @param {number} distanceNm - Distance in nautical miles
- * @param {Object} [aircraftOrProfile] - Aircraft profile object
- * @returns {Object} Time estimate
- */
-function estimateFlightTime(
-  distanceNm: number,
-  aircraftOrProfile?: { cruiseSpeedKts?: number | null; aircraftCategory?: string } | null,
-): { cruiseSpeedKts: number; flightTimeHours: number; hours: number; minutes: number; formatted: string } {
-  const requestedSpeed = Number(aircraftOrProfile?.cruiseSpeedKts);
-  const cruiseSpeedKts = Number.isFinite(requestedSpeed) && requestedSpeed >= 40 && requestedSpeed <= 700
-    ? requestedSpeed
-    : 450;
-  
-  const flightTimeHours = distanceNm / cruiseSpeedKts;
-  const hours = Math.floor(flightTimeHours);
-  const minutes = Math.round((flightTimeHours - hours) * 60);
-  
-  return {
-    cruiseSpeedKts,
-    flightTimeHours,
-    hours,
-    minutes,
-    formatted: hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`,
-  };
-}
-
 // -----------------------------------------------------------------------------
 // Exports
 // -----------------------------------------------------------------------------
@@ -477,8 +427,6 @@ module.exports = {
   findAirportByIcao,
   
   // Helpers
-  getMinRunwayForAircraft,
-  estimateFlightTime,
   bearingDeg,
 };
 

@@ -1,3 +1,20 @@
+const selectorObservationErrors = [
+  'aircraft_integration_readback_timeout', 'aircraft_integration_selector_readback_timeout',
+  'stale_profile', 'sdk_transport_unavailable',
+];
+
+function commandObservationInterrupted(result, additionalCodes = []) {
+  return result.ok === false && result.executionStarted === true
+    && (result.code === 'observation_interrupted'
+      || (result.transportAcknowledged === true && result.confirmed === null)
+      || additionalCodes.includes(result.code));
+}
+
+export function commandObservationFailureText(result) {
+  if (Number(result.stepCount) > 1 || !commandObservationInterrupted(result)) return null;
+  return 'Command not confirmed. Check the cockpit.';
+}
+
 // A successful write is not necessarily a confirmed flap selection. Keep
 // button and voice feedback on the same result contract for every aircraft.
 export function flapResultText(result = {}, request = result.command || result.request || {}) {
@@ -21,10 +38,7 @@ export function flapResultText(result = {}, request = result.command || result.r
       : { outcome: 'sent', text: 'Flap command sent. Check the cockpit.' };
   }
 
-  if (result.executionStarted === true && [
-    'aircraft_integration_readback_timeout', 'aircraft_integration_selector_readback_timeout',
-    'observation_interrupted', 'stale_profile', 'sdk_transport_unavailable',
-  ].includes(result.code)) {
+  if (commandObservationInterrupted(result, selectorObservationErrors)) {
     return { outcome: 'unconfirmed', text: 'Flap selection not confirmed. Check the cockpit.' };
   }
   return { outcome: 'failed', text: 'Flap command failed. Check the cockpit.' };
@@ -64,10 +78,7 @@ export function gearResultText(result = {}, request = result.command || result.r
 
   // Dispatch may have started before a rejected acknowledgement. Only known
   // observation failures become unconfirmed; transport rejections stay failed.
-  if (result.executionStarted === true && [
-    'aircraft_integration_readback_timeout', 'aircraft_integration_selector_readback_timeout',
-    'observation_interrupted', 'stale_profile', 'sdk_transport_unavailable',
-  ].includes(result.code)) return unconfirmed;
+  if (commandObservationInterrupted(result, selectorObservationErrors)) return unconfirmed;
   return { outcome: 'failed', text: 'Gear command failed. Check the cockpit.' };
 }
 
@@ -83,18 +94,12 @@ export function spoilerObservationFailureText(result = {}, request = result.comm
     && /^(?:flightControls\.speedbrake|controls\.(?:speedbrake|spoilers|spoilersArmed))\.(?:arm|disarm|armed|stowed|retracted|quarter|half|threeQuarter|full|set|on|off)$/.test(request.actionId || request.target || ''))) {
     return null;
   }
-  if (result.ok !== false || result.executionStarted !== true || ![
-    'aircraft_integration_readback_timeout', 'aircraft_integration_selector_readback_timeout',
-    'observation_interrupted', 'stale_profile', 'sdk_transport_unavailable',
-  ].includes(result.code)) return null;
+  if (!commandObservationInterrupted(result, selectorObservationErrors)) return null;
   return 'Spoiler selection not confirmed. Check the cockpit.';
 }
 
 export function flightGuidanceObservationFailureText(result = {}, request = result.command || result.request || {}) {
-  if (result.ok !== false || result.executionStarted !== true || ![
-    'aircraft_integration_readback_timeout', 'observation_interrupted',
-    'stale_profile', 'sdk_transport_unavailable',
-  ].includes(result.code)) return null;
+  if (!commandObservationInterrupted(result, ['aircraft_integration_readback_timeout', 'stale_profile', 'sdk_transport_unavailable'])) return null;
 
   const commandId = request.commandId || result.commandId;
   const mode = commandId

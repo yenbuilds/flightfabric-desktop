@@ -115,6 +115,27 @@ if (process.argv[2] === '--download-child') {
     });
   }
 
+  test('the Windows installer helper cleans its tracked temporary directory on exit', async () => {
+    const scratchRoot = getRepoScratchPath('build-dependency-tests');
+    await fs.mkdir(scratchRoot, { recursive: true });
+    const scratch = await fs.mkdtemp(path.join(scratchRoot, 'installer-'));
+    try {
+      const helper = electronRequire.resolve('electron-winstaller/lib/temp-utils');
+      const { stdout } = await execFileAsync(process.execPath, ['-e', `
+        const { createTempDir } = require(process.argv[1]);
+        createTempDir({ dir: process.argv[2], prefix: 'flight[1]-' }).then(dir => {
+          require('node:fs').writeFileSync(require('node:path').join(dir, 'fixture.txt'), 'test');
+          console.log(dir);
+        });
+      `, helper, scratch], { windowsHide: true });
+      assert.equal(path.dirname(stdout.trim()), scratch);
+      assert.deepEqual(await fs.readdir(scratch), []);
+    } finally {
+      assert.equal(path.dirname(scratch), scratchRoot);
+      await fs.rm(scratch, { recursive: true, force: true });
+    }
+  });
+
   test('Electron builder downloads through its proxy, honors NO_PROXY and checks hashes', { timeout: 20000 }, async () => {
     const requests = { proxy: [], direct: [] };
     const respond = (route) => (request, response) => {

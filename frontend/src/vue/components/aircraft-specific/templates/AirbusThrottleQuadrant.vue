@@ -242,7 +242,7 @@ function readoutClass(lever) {
       aria-live="polite"
     >{{ statusText }}</p>
     <details v-if="footnote" class="airbus-throttle-help">
-      <summary>How it works</summary>
+      <summary class="ff-disclosure">How it works</summary>
       <p>{{ footnote }}</p>
     </details>
   </section>

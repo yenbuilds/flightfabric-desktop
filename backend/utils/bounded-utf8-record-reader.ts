@@ -18,6 +18,9 @@ type StreamUtf8RecordsOptions = {
   maxBytes: number;
   maxRecordChars: number;
   mode: RecordMode;
+  // An append-only writer commits newline-terminated records. A captured byte
+  // length can include part of its next record, even part of a UTF-8 character.
+  appendOnlyPrefixBytes?: number;
   onRecord: (_record: string, _metadata: RecordMetadata) => void;
 };
 
@@ -44,7 +47,7 @@ function createReadError(code: string, message: string): NodeJS.ErrnoException {
  * leaves syntax policy to the CSV parser; its only job is finding safe logical
  * record boundaries.
  */
-async function streamUtf8Records(
+export async function streamUtf8Records(
   options: StreamUtf8RecordsOptions,
 ): Promise<StreamUtf8RecordsResult> {
   const {
@@ -57,7 +60,11 @@ async function streamUtf8Records(
     onRecord,
   } = options;
 
-  if (expectedStat.size > BigInt(maxBytes)) {
+  const prefixBytes = options.appendOnlyPrefixBytes;
+  if (prefixBytes !== undefined && (!Number.isSafeInteger(prefixBytes) || prefixBytes < 0)) {
+    throw createReadError('FF_INVALID_PREFIX', `${label} has an invalid snapshot size`);
+  }
+  if ((prefixBytes === undefined ? expectedStat.size : BigInt(prefixBytes)) > BigInt(maxBytes)) {
     throw createReadError('FF_FILE_TOO_LARGE', `${label} exceeds its safe read limit`);
   }
 
@@ -144,11 +151,14 @@ async function streamUtf8Records(
     ) {
       throw createReadError('FF_FILE_CHANGED_ON_OPEN', `${label} changed while it was being opened`);
     }
-    if (openedStat.size > BigInt(maxBytes)) {
+    if (prefixBytes === undefined && openedStat.size > BigInt(maxBytes)) {
       throw createReadError('FF_FILE_TOO_LARGE', `${label} exceeds its safe read limit`);
     }
 
-    const expectedBytes = Number(openedStat.size);
+    const expectedBytes = prefixBytes ?? Number(openedStat.size);
+    if (openedStat.size < BigInt(expectedBytes)) {
+      throw createReadError('FF_FILE_CHANGED_ON_OPEN', `${label} is shorter than its flushed snapshot`);
+    }
     while (position < expectedBytes) {
       const requested = Math.min(buffer.length, expectedBytes - position);
       const { bytesRead } = await handle.read(buffer, 0, requested, position);
@@ -167,25 +177,27 @@ async function streamUtf8Records(
       consume(decoded);
     }
 
-    let decodedTail: string;
-    try {
-      decodedTail = decoder.decode();
-    } catch {
-      throw createReadError('FF_INVALID_UTF8', `${label} contains invalid UTF-8`);
+    if (prefixBytes === undefined) {
+      let decodedTail: string;
+      try {
+        decodedTail = decoder.decode();
+      } catch {
+        throw createReadError('FF_INVALID_UTF8', `${label} contains invalid UTF-8`);
+      }
+      consume(decodedTail);
     }
-    consume(decodedTail);
 
     const finalStat = await handle.stat({ bigint: true });
     if (
       finalStat.dev !== openedStat.dev
       || finalStat.ino !== openedStat.ino
-      || finalStat.size !== openedStat.size
+      || (prefixBytes === undefined ? finalStat.size !== openedStat.size : finalStat.size < BigInt(expectedBytes))
       || position !== expectedBytes
     ) {
       throw createReadError('FF_FILE_CHANGED_DURING_READ', `${label} changed while it was being read`);
     }
 
-    if (recordChars > 0) emit(false);
+    if (prefixBytes === undefined && recordChars > 0) emit(false);
 
     return {
       fileSizeBytes: position,
@@ -196,9 +208,3 @@ async function streamUtf8Records(
     await handle.close();
   }
 }
-
-module.exports = {
-  streamUtf8Records,
-};
-
-export {};

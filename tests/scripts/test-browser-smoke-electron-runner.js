@@ -204,19 +204,23 @@ async function assertUsableLayout(windowRef, label, selectors) {
   );
 }
 
-async function assertSimbriefLayout(windowRef) {
+async function fetchFixtureBriefing(windowRef) {
   await waitFor(
     windowRef,
     "document.querySelector('.desktop-tab[data-tab=\"dispatch\"]')",
     'desktop SimBrief tab button',
   );
-  await click(windowRef, "document.querySelector('.desktop-tab[data-tab=\"dispatch\"]')", 'SimBrief tab for layout');
+  await click(windowRef, "document.querySelector('.desktop-tab[data-tab=\"dispatch\"]')", 'SimBrief tab');
+  await click(windowRef, "document.getElementById('sb-fetch-btn')", 'fetch the fixture OFP');
   await waitFor(
     windowRef,
     "document.getElementById('tab-dispatch')?.classList.contains('active') && document.getElementById('sb-result-panel') && !document.getElementById('sb-result-panel').classList.contains('hidden')",
     'SimBrief active OFP layout targets',
   );
+}
 
+async function assertSimbriefLayout(windowRef) {
+  await fetchFixtureBriefing(windowRef);
   await assertUsableLayout(windowRef, 'SimBrief tab', [
     '#tab-dispatch.active',
     '#tab-dispatch .simbrief-fetch-row',
@@ -315,6 +319,27 @@ async function assertCompactFlightLayout(windowRef) {
       'Desktop flight telemetry cards should not stretch into billboard tiles',
     );
   }
+
+  for (const width of [viewportWidth, 390]) {
+    await setContentSizeAndWait(windowRef, width, viewportHeight, 'Flight engine cards');
+    const visible = await evaluate(windowRef, `(async () => {
+      const flight = document.getElementById('vue-app-root').__vue_app__.config.globalProperties.$pinia._s.get('flight');
+      const previous = { ...flight.telemetry.engines };
+      const counts = [];
+      try {
+        for (const count of [1, 0, 2]) {
+          flight.updateEngineDisplay({ count, eng1Text: '67%', eng2Text: '0%' });
+          await Promise.resolve();
+          counts.push([...document.querySelectorAll('#engines-grid .flight-engine-card')]
+            .filter(element => element.getBoundingClientRect().width > 0).length);
+          if (!document.getElementById('oat-value').getBoundingClientRect().width) throw new Error('OAT disappeared');
+        }
+      } finally { flight.telemetry.engines = previous; }
+      return counts;
+    })()`);
+    assert.deepEqual(visible, [1, 0, 2], `Flight engine counts after changing aircraft at ${width}px`);
+  }
+  await setContentSizeAndWait(windowRef, viewportWidth, viewportHeight, 'Flight desktop restore');
 }
 
 async function assertLeafletRuntime(windowRef) {
@@ -494,7 +519,6 @@ async function assertHeaderLayout(windowRef) {
         viewportWidth: window.innerWidth,
         pageWidth,
         rows,
-        hasPaIndicator: Boolean(document.getElementById('pa-indicator')),
         phoneSetup: {
           visible: Boolean(phoneSetupButton && phoneSetupButton.getClientRects().length > 0),
           left: phoneSetupRect?.left || 0,
@@ -516,7 +540,6 @@ async function assertHeaderLayout(windowRef) {
     })();`,
   );
 
-  assert.equal(result.hasPaIndicator, false, 'Header should not render a PA indicator');
   assert.deepEqual(
     result.rows.filter((row) => row.missing).map((row) => row.selector),
     [],
@@ -785,7 +808,7 @@ async function runSettingsSmoke(windowRef) {
   );
   await waitFor(
     windowRef,
-    "document.getElementById('setting-cabin-announcements-enabled')?.checked === true",
+    "document.getElementById('setting-remote-access')?.checked === true",
     'initial settings payload',
   );
   await waitFor(
@@ -822,7 +845,7 @@ async function runSettingsSmoke(windowRef) {
     "document.getElementById('tab-settings')?.classList.contains('active')",
     'Settings tab re-activation',
   );
-  await setInputValue(windowRef, 'setting-cabin-announcements-style', 'concise');
+  await click(windowRef, "document.getElementById('setting-recording-auto-start')", 'automatic recording preference');
   await waitFor(
     windowRef,
     "document.getElementById('settings-save-btn')?.disabled === false",
@@ -882,10 +905,9 @@ async function assertAircraftSearchSmoke(windowRef) {
     'PMDG 777 page and Aircraft search input',
   );
 
-  // The guide and catalogue share a disclosure; voice has a direct launcher.
-  await click(windowRef, "document.querySelector('.aircraft-tools-toggle')", 'Aircraft Tools');
+  // Control library and voice each have a direct launcher.
   await waitFor(windowRef, `(() => {
-    const guide = document.querySelector('[data-aircraft-integration-guide-trigger]');
+    const guide = document.querySelector('[data-aircraft-controls-trigger]');
     const voice = document.querySelector('[data-aircraft-voice-control-trigger]');
     return [guide, voice].every(element => {
       const rect = element?.getBoundingClientRect();
@@ -898,7 +920,7 @@ async function assertAircraftSearchSmoke(windowRef) {
     const launcher = document.querySelector('.aircraft-find__launcher');
     const panel = document.getElementById('aircraft-find-panel');
     const content = document.querySelector('.aircraft-tab-search-content');
-    const guide = document.querySelector('[data-aircraft-integration-guide-trigger]');
+    const guide = document.querySelector('[data-aircraft-controls-trigger]');
     const voice = document.querySelector('[data-aircraft-voice-control-trigger]');
     if (!bar || !launcher || !panel || !content || !guide || !voice) return { missing: true };
     const barRect = bar.getBoundingClientRect();
@@ -924,21 +946,22 @@ async function assertAircraftSearchSmoke(windowRef) {
   assert.equal(collapsedSearch.panelDisplay, 'none', 'Aircraft search panel should start collapsed');
   assert.notEqual(collapsedSearch.launcherDisplay, 'none', 'Aircraft search launcher should remain discoverable');
   assert.ok(collapsedSearch.verticalOffset <= 8, 'Aircraft search should remain within the centered page-tools row');
-  assert.ok(collapsedSearch.guideHeight >= 44 && collapsedSearch.voiceHeight >= 44, 'the integration guide and direct voice launcher stay touch sized');
+  assert.ok(collapsedSearch.guideHeight >= 44 && collapsedSearch.voiceHeight >= 44, 'Control library and the direct voice launcher stay touch sized');
 
   await click(
     windowRef,
-    "document.querySelector('[data-aircraft-integration-guide-trigger]')",
-    'Aircraft integration guide before search shortcut check',
+    "document.querySelector('[data-aircraft-controls-trigger]')",
+    'Control library before search shortcut check',
   );
   await waitFor(
     windowRef,
-    "document.querySelector('[data-aircraft-integration-cheatsheet-modal] [role=\"dialog\"][aria-modal=\"true\"]')",
-    'Aircraft integration modal before search shortcut check',
+    "document.querySelector('[data-aircraft-controls-modal] [role=\"dialog\"][aria-modal=\"true\"]')",
+    'Control library modal before search shortcut check',
   );
   const modalShortcut = await evaluate(windowRef, `(() => {
-    const dialog = document.querySelector('[data-aircraft-integration-cheatsheet-modal] [role="dialog"]');
-    const input = dialog?.querySelector('input[type="search"]');
+    const dialog = document.querySelector('[data-aircraft-controls-modal] [role="dialog"]');
+    // The fixture may advertise no commands; the library then shows only its close control.
+    const input = dialog?.querySelector('input[type="search"]') || dialog?.querySelector('button');
     if (!dialog || !input) return { missing: true };
     input.focus();
     const event = new KeyboardEvent('keydown', {
@@ -955,19 +978,19 @@ async function assertAircraftSearchSmoke(windowRef) {
     searchExpanded: Boolean(document.querySelector('.aircraft-find--expanded')),
     focusStayedInDialog: Boolean(document.activeElement?.closest?.('[role="dialog"][aria-modal="true"]')),
   }))();`);
-  assert.equal(modalShortcut.missing, false, 'integration modal should expose its own search input');
+  assert.equal(modalShortcut.missing, false, 'Control library should expose a focusable control');
   assert.equal(modalShortcut.defaultPrevented, false, 'Aircraft page search should not claim Ctrl+F from an open modal');
   assert.equal(modalShortcutOutcome.searchExpanded, false, 'Ctrl+F in a modal should not expand the background Aircraft search');
   assert.equal(modalShortcutOutcome.focusStayedInDialog, true, 'Ctrl+F in a modal should preserve modal focus containment');
   await click(
     windowRef,
-    "document.querySelector('[aria-label=\"Close aircraft integration cheatsheet\"]')",
-    'close Aircraft integration guide after search shortcut check',
+    "document.querySelector('[aria-label=\"Close aircraft controls\"]')",
+    'close Control library after search shortcut check',
   );
   await waitFor(
     windowRef,
-    "!document.querySelector('[data-aircraft-integration-cheatsheet-modal]')",
-    'closed Aircraft integration modal after search shortcut check',
+    "!document.querySelector('[data-aircraft-controls-modal]')",
+    'closed Control library after search shortcut check',
   );
 
   await evaluate(windowRef, `(() => {
@@ -1154,6 +1177,7 @@ async function assertAircraftSearchSmoke(windowRef) {
       ribbonRight: ribbonRect.right,
       ribbonPosition: getComputedStyle(ribbon.parentElement).position,
       desktopChoicesDisplay: getComputedStyle(ribbon.querySelector('.aircraft-desktop-section-choices')).display,
+      firstSectionLabel: ribbon.querySelector('.aircraft-desktop-section-choices button')?.textContent.trim(),
       buttonSizes: buttons.map((button) => {
         const rect = button.getBoundingClientRect();
         return { width: rect.width, height: rect.height };
@@ -1179,7 +1203,8 @@ async function assertAircraftSearchSmoke(windowRef) {
   assert.equal(mobileNavigation.desktopChoicesDisplay, 'none', 'desktop section choices should yield to the three phone ribbon controls');
   assert.equal(mobileNavigation.ribbonPosition, 'sticky', 'PMDG 777 section ribbon should remain reachable while scrolling');
   assert.equal(mobileNavigation.destinationCount, 10, 'PMDG 777 ribbon should map to ten stable destinations');
-  assert.equal(mobileNavigation.currentLabel, 'Pushback & taxi', 'PMDG 777 cockpit ribbon should initialize at the first visible cockpit section');
+  assert.ok(mobileNavigation.firstSectionLabel, 'the cockpit has navigable sections');
+  assert.equal(mobileNavigation.currentLabel, mobileNavigation.firstSectionLabel, 'PMDG 777 cockpit ribbon should initialize at the first visible cockpit section');
   assert.ok(mobileNavigation.headerHeight > 0 && mobileNavigation.headerHeight <= 112, 'phone header should remain compact');
   assert.equal(mobileNavigation.footerHeight, 0, 'desktop status footer should not consume phone viewport space');
   assert.equal(mobileNavigation.destinationProgressDisplay, 'none', 'phone header should omit the tall destination progress row');
@@ -1194,7 +1219,7 @@ async function assertAircraftSearchSmoke(windowRef) {
   await setContentSizeAndWait(windowRef, viewportWidth, viewportHeight, 'Aircraft blurred-search focus desktop');
   await waitFor(windowRef, "getComputedStyle(document.querySelector('.aircraft-find')).display !== 'none'", 'visible collapsed Aircraft search before blur cleanup');
   const collapsedLauncherBlurred = await evaluate(windowRef, `(() => {
-    const guide = document.querySelector('[data-aircraft-integration-guide-trigger]');
+    const guide = document.querySelector('[data-aircraft-controls-trigger]');
     const launcher = document.querySelector('.aircraft-find__launcher');
     guide?.focus({ preventScroll: true });
     launcher?.focus({ preventScroll: true });
@@ -1220,12 +1245,12 @@ async function assertAircraftSearchSmoke(windowRef) {
   await setContentSizeAndWait(windowRef, viewportWidth, viewportHeight, 'Aircraft collapsed-search focus desktop');
   await waitFor(windowRef, "getComputedStyle(document.querySelector('.aircraft-find')).display !== 'none'", 'visible collapsed Aircraft search before focus transfer');
   const collapsedLauncherFocused = await evaluate(windowRef, `(() => {
-    document.querySelector('[data-aircraft-integration-guide-trigger]')?.focus({ preventScroll: true });
+    document.querySelector('[data-aircraft-controls-trigger]')?.focus({ preventScroll: true });
     const launcher = document.querySelector('.aircraft-find__launcher');
     launcher?.focus({ preventScroll: true });
     launcher?.dispatchEvent(new FocusEvent('focusin', {
       bubbles: true,
-      relatedTarget: document.querySelector('[data-aircraft-integration-guide-trigger]'),
+      relatedTarget: document.querySelector('[data-aircraft-controls-trigger]'),
     }));
     return document.activeElement?.classList.contains('aircraft-find__launcher') === true;
   })();`);
@@ -1261,7 +1286,7 @@ async function assertAircraftSearchSmoke(windowRef) {
     const rect = dialog?.getBoundingClientRect();
     return {
       choiceCount: choices.length,
-      taxiChoices: choices.filter(choice => choice.textContent.includes('Autotaxi')).length,
+      taxiChoices: choices.filter(choice => choice.textContent.includes('Pushback & taxi')).length,
       taxiPanels: document.querySelectorAll('[data-aircraft-autotaxi-section]').length,
       taxiExperimental: /Experimental/.test(document.querySelector('[data-aircraft-autotaxi-section]')?.textContent || ''),
       top: rect?.top || 0,
@@ -1271,7 +1296,7 @@ async function assertAircraftSearchSmoke(windowRef) {
   })();`);
   assert.equal(mobileChooser.choiceCount, 11, 'PMDG 777 cockpit chooser should expose Taxi and every aircraft section');
   assert.equal(mobileChooser.taxiChoices, 1, 'Taxi has one chooser entry');
-  assert.equal(mobileChooser.taxiPanels, 1, 'the production build exposes one shared Autotaxi panel');
+  assert.equal(mobileChooser.taxiPanels, 1, 'the production build exposes one shared taxi panel');
   assert.equal(mobileChooser.taxiExperimental, true, 'the production build keeps the Experimental label');
   assert.equal(mobileChooser.undersizedChoices, 0, 'PMDG 777 chooser rows should remain touch friendly');
   assert.ok(mobileChooser.top >= -2 && mobileChooser.bottom <= 846, 'PMDG 777 chooser should fit the phone viewport');
@@ -1430,9 +1455,8 @@ async function assertAircraftSearchSmoke(windowRef) {
   })();`);
   const mobileToolsCollapsed = await evaluate(windowRef, `(() => {
     const tools = document.querySelector('.aircraft-page-tools');
-    const guide = document.querySelector('[data-aircraft-integration-guide-trigger]');
+    const guide = document.querySelector('[data-aircraft-controls-trigger]');
     const voice = document.querySelector('[data-aircraft-voice-control-trigger]');
-    const secondary = document.querySelector('.aircraft-tools-toggle');
     const launcher = document.querySelector('.aircraft-find__launcher');
     const preset = document.querySelector('[data-aircraft-presets-section]');
     const cards = [...document.querySelectorAll('[data-aircraft-quick-actions] [data-aircraft-preset]')];
@@ -1447,7 +1471,6 @@ async function assertAircraftSearchSmoke(windowRef) {
       pageWidth: Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0),
       voiceHeight: voice.getBoundingClientRect().height,
       compactMediaMatches: matchMedia('(max-width: 1100px), (max-height: 500px) and (pointer: coarse)').matches,
-      secondary: rect(secondary),
       tools: rect(tools),
       guide: rect(guide),
       launcher: rect(launcher),
@@ -1459,9 +1482,9 @@ async function assertAircraftSearchSmoke(windowRef) {
     };
   })();`);
   assert.equal(mobileToolsCollapsed.missing, false, 'generic Aircraft mobile tools should render');
-  assert.ok(mobileToolsCollapsed.voiceHeight >= 44, 'voice phrases remain directly visible with Tools closed on phone');
-  assert.equal(mobileToolsCollapsed.guide.height, 0, `the secondary integration guide should share the closed Tools disclosure: ${JSON.stringify(mobileToolsCollapsed)}`);
-  assert.ok(mobileToolsCollapsed.secondary.width >= 44 && mobileToolsCollapsed.secondary.height >= 44, 'phone Tools should have a discoverable touch-sized launcher');
+  assert.ok(mobileToolsCollapsed.voiceHeight >= 44, 'voice phrases remain directly visible on phone');
+  assert.ok(mobileToolsCollapsed.guide.width >= 44 && mobileToolsCollapsed.guide.height >= 44, `phone Control library should have a direct touch-sized launcher: ${JSON.stringify(mobileToolsCollapsed)}`);
+  assert.equal(await evaluate(windowRef, "document.querySelectorAll('.aircraft-tools-toggle, #aircraft-secondary-tools-panel').length"), 0, 'a single remaining tool should not hide behind a Tools disclosure');
   assert.ok(mobileToolsCollapsed.tools.height >= 44 && mobileToolsCollapsed.tools.height <= 112, 'phone actions should fit in at most two compact touch rows');
   assert.ok(mobileToolsCollapsed.launcher.width >= 44 && mobileToolsCollapsed.launcher.height >= 44, 'mobile Aircraft search launcher should remain touch sized');
   assert.ok(mobileToolsCollapsed.preset.width >= mobileToolsCollapsed.tools.width * 0.98, 'mobile Aircraft preset should own a full row');
@@ -1484,7 +1507,7 @@ async function assertAircraftSearchSmoke(windowRef) {
     const actions = document.querySelector('.aircraft-page-tool-actions');
     const search = document.querySelector('.aircraft-find--expanded');
     const panel = document.getElementById('aircraft-find-panel');
-    const guide = document.querySelector('[data-aircraft-integration-guide-trigger]');
+    const guide = document.querySelector('[data-aircraft-controls-trigger]');
     const voice = document.querySelector('[data-aircraft-voice-control-trigger]');
     const preset = document.querySelector('[data-aircraft-presets-section]');
     if (!tools || !actions || !search || !panel || !guide || !voice || !preset) return { missing: true };
@@ -1633,6 +1656,7 @@ async function assertLiveMapFollowControl(windowRef) {
   if (attachedDebugger) windowRef.webContents.debugger.attach('1.3');
   await windowRef.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
   for (const [width, height] of [[viewportWidth, viewportHeight], [390, 844], [320, 700], [700, 390]]) {
+    await windowRef.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: width <= 760, maxTouchPoints: 5 });
     await setContentSizeAndWait(windowRef, width, height, 'Live Map follow control');
     // Initial centering briefly suppresses zoomstart from pausing follow. This
     // checks the on-map recovery action, so retry a real enabled zoom until the
@@ -1716,13 +1740,22 @@ async function assertLiveMapFollowControl(windowRef) {
           return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
         })()`);
         if (width <= 760) {
+          const touchAtButton = windowRef.webContents.executeJavaScript(`new Promise(resolve => {
+            const signal = AbortSignal.timeout(3000);
+            signal.addEventListener('abort', () => resolve(false), { once: true });
+            document.addEventListener('touchstart', event => {
+              resolve(event.isTrusted && document.getElementById('live-map-center-btn').contains(event.target));
+            }, { capture: true, once: true, passive: true, signal });
+          })`);
+          await windowRef.webContents.capturePage();
           await windowRef.webContents.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...point, id: 1 }] });
           await windowRef.webContents.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          assert.equal(await touchAtButton, true, `native touch reached the Follow button at ${width}px`);
         } else {
           windowRef.webContents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
           windowRef.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
         }
-        await waitFor(windowRef, "document.getElementById('live-map-center-btn')?.textContent.trim() === 'Center'", 'pointer activation resumes 3D follow', 3000);
+        await waitFor(windowRef, "document.getElementById('live-map-center-btn')?.textContent.trim() === 'Center'", `pointer activation resumes 3D follow at ${width}px`, 3000);
       }
     }
     await click(windowRef, "document.getElementById('live-map-view-2d')", 'Restore 2D live map');
@@ -1734,6 +1767,7 @@ async function assertLiveMapFollowControl(windowRef) {
     await waitFor(windowRef, "document.getElementById('live-map-follow-status')?.textContent.trim() === 'Following' && document.getElementById('live-map-center-btn')?.textContent.trim() === 'Center'", 'keyboard activation resumes follow', 3000);
   }
   await setContentSizeAndWait(windowRef, viewportWidth, viewportHeight, 'Live Map desktop restore');
+  await windowRef.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: false });
   await windowRef.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false });
   if (attachedDebugger) windowRef.webContents.debugger.detach();
   windowRef.webContents.setBackgroundThrottling(backgroundThrottling);
@@ -1777,21 +1811,29 @@ async function runLiveMapSmoke(windowRef) {
     'Live Map route inputs visibility',
   );
 
-  await setInputValue(windowRef, 'live-map-target-icao', 'KBOS');
+  await waitFor(windowRef, "document.getElementById('dest-progress-label')?.textContent === 'From CYHZ RWY 23 -> To KBOS'",
+    'fetched dispatch before selecting a different airport');
+  await evaluate(windowRef, `(() => {
+    const input = document.getElementById('live-map-target-icao');
+    input.focus();
+    input.select();
+  })()`);
+  await windowRef.webContents.insertText('XBI0003');
+  await waitFor(windowRef, "document.getElementById('live-map-target-icao')?.value === 'XBI0003'", 'full scenery identifier');
   await click(windowRef, "document.getElementById('live-map-target-set-btn')", 'Live Map Set Target button');
   await waitFor(
     windowRef,
-    "document.getElementById('live-map-target-status')?.textContent.includes('Target set: KBOS')",
+    "document.getElementById('live-map-target-status')?.textContent.includes('Target set: XBI0003')",
     'Live Map target status',
   );
   await waitFor(
     windowRef,
-    "document.getElementById('live-map-target-primary')?.textContent.includes('KBOS')",
+    "document.getElementById('live-map-target-primary')?.textContent.includes('XBI0003')",
     'Live Map target overlay',
   );
   await waitFor(
     windowRef,
-    "!document.getElementById('dest-progress-wrap')?.classList.contains('hidden') && document.getElementById('dest-progress-label')?.textContent.includes('To KBOS')",
+    "!document.getElementById('dest-progress-wrap')?.classList.contains('hidden') && document.getElementById('dest-progress-label')?.textContent.includes('To XBI0003')",
     'Live Map destination progress bar',
   );
 
@@ -1804,7 +1846,7 @@ async function runLiveMapSmoke(windowRef) {
   );
   await waitFor(
     windowRef,
-    "document.getElementById('dest-progress-label')?.textContent.includes('From KPHL -> To KBOS')",
+    "document.getElementById('dest-progress-label')?.textContent.includes('From KPHL -> To XBI0003')",
     'Live Map route progress label',
   );
 
@@ -1920,7 +1962,8 @@ async function runTimelineSmoke(windowRef) {
     'Timeline landing row shows scoped touchdown-rate grade, failed approach, and bounce',
   );
   await assertTimelineEventLayout(windowRef);
-  await click(windowRef, "document.querySelector('.timeline-flight-details > summary')", 'Flight details');
+  await click(windowRef, "document.getElementById('timeline-open-flight-details-btn')", 'Flight details');
+  await waitFor(windowRef, "document.getElementById('timeline-flight-details-modal')?.getAttribute('role') === 'dialog'", 'Flight details dialog');
   assert.ok(await evaluate(windowRef, "document.getElementById('timeline-open-analysis-rescore-btn').textContent.includes('Compare scoring rules')"), 'comparison action explains its purpose');
   await click(windowRef, "document.getElementById('timeline-open-analysis-rescore-btn')", 'Timeline scoring comparison button');
   await waitFor(
@@ -1939,7 +1982,8 @@ async function runTimelineSmoke(windowRef) {
     "!document.getElementById('timeline-analysis-rescore-modal')",
     'closed Timeline scoring review modal',
   );
-  await click(windowRef, "document.querySelector('.timeline-flight-details > summary')", 'Collapse flight details');
+  await click(windowRef, "document.getElementById('timeline-flight-details-close')", 'Flight details close button');
+  await waitFor(windowRef, "!document.getElementById('timeline-flight-details-modal')", 'closed Flight details dialog');
   await waitFor(windowRef, "document.querySelector('#timeline-map .timeline-event-marker-icon')", 'replay event marker');
   await click(windowRef, "document.querySelector('#timeline-map .timeline-event-marker-icon')", 'desktop replay event marker');
   await waitFor(windowRef, "document.querySelector('.timeline-event.selected[aria-expanded=\"false\"]') && document.activeElement?.classList.contains('timeline-event') && !document.getElementById('timeline-detail')", 'map marker locates the event without expanding details');
@@ -2134,40 +2178,6 @@ async function runFixedNavigationSmoke(windowRef) {
   assert.deepEqual(result.mobile, ['livemap', 'autopilot', 'dispatch', 'timeline']);
 }
 
-async function assertSamplingDebugLayout(windowRef) {
-  await waitFor(windowRef, "document.getElementById('sampling-band')?.textContent.includes('VRE HIGH 10 Hz')", 'live sampling diagnostics');
-  for (const width of [1440, 390, 320]) {
-    await setContentSizeAndWait(windowRef, width, 900, 'sampling diagnostics');
-    assert.equal(await evaluate(windowRef, "Boolean(document.querySelector('#app-header #sampling-indicator'))"), false, 'sampling must not consume header space');
-    await evaluate(windowRef, "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'D', ctrlKey: true, shiftKey: true, bubbles: true }));");
-    await waitFor(windowRef, "document.getElementById('debug-modal').getClientRects().length > 0", 'open Telemetry Debug');
-    const layout = await evaluate(windowRef, `(() => {
-      const pill = document.getElementById('sampling-pill');
-      const rect = pill.getBoundingClientRect();
-      return { inDebug: Boolean(pill.closest('#debug-modal')), left: rect.left, right: rect.right, height: rect.height };
-    })()`);
-    assert.ok(layout.inDebug && layout.height > 0 && layout.left >= 0 && layout.right <= width, `sampling pill fits Debug at ${width}px`);
-    await click(windowRef, "document.querySelector('#sampling-indicator .app-tooltip-anchor')", 'sampling details');
-    await waitFor(windowRef, "document.getElementById('sampling-rate')?.closest('[role=tooltip]')?.getClientRects().length > 0", 'sampling detail tooltip');
-    await waitFor(windowRef, `(() => {
-      const rect = document.getElementById('sampling-rate').closest('[role=tooltip]').getBoundingClientRect();
-      return rect.left >= 0 && rect.right <= innerWidth + 1;
-    })()`, 'sampling tooltip position');
-    const tooltip = await evaluate(windowRef, `(() => {
-      const el = document.getElementById('sampling-rate').closest('[role=tooltip]');
-      const rect = el.getBoundingClientRect(); return { text: el.textContent, left: rect.left, right: rect.right };
-    })()`);
-    assert.match(tooltip.text, /ground proximity/);
-    assert.ok(tooltip.left >= 0 && tooltip.right <= width + 1, `sampling details fit at ${width}px`);
-    await evaluate(windowRef, "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));");
-    await waitFor(windowRef, "document.getElementById('sampling-rate').closest('[role=tooltip]').getClientRects().length === 0", 'closed sampling tooltip');
-    await evaluate(windowRef, "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));");
-    await waitFor(windowRef, "document.getElementById('debug-modal').getClientRects().length === 0", 'closed Telemetry Debug');
-  }
-  await setContentSizeAndWait(windowRef, viewportWidth, viewportHeight, 'sampling check restore');
-  console.log('[browser-smoke] VRE sampling is in Debug, with working details at 1440/390/320px');
-}
-
 async function assertJoystickReleaseHoldLayout(windowRef) {
   // This browser has no Electron preload. Simulate desktop capability for this
   // isolated UI check; never register a native shortcut or access audio.
@@ -2176,7 +2186,7 @@ async function assertJoystickReleaseHoldLayout(windowRef) {
     window.__ffVoiceKeycapOriginal = { bridgeAvailable: voice.bridgeAvailable, runtime: { ...voice.runtime }, status: voice.status, statusText: voice.statusText };
     voice.setBridgeAvailable(true);
     voice.applyRuntimeInfo({ available: true, enabled: true, pushToTalk: { accelerator: 'Control+Shift+Space', registered: true } });
-    voice.setState('ready', 'Ready for push-to-talk.');
+    voice.setState('ready', 'Ready for push to talk.');
   })()`);
   await click(windowRef, "document.querySelector('.desktop-tab[data-tab=\"autopilot\"]')", 'Aircraft voice settings');
   await waitFor(windowRef, "document.querySelector('[data-aircraft-voice-control-trigger]')", 'voice launcher');
@@ -2233,8 +2243,8 @@ async function assertJoystickReleaseHoldLayout(windowRef) {
   await click(windowRef, "document.querySelector('[data-aircraft-voice-control-trigger]')", 'remote voice control');
   await waitFor(windowRef, "document.getElementById('aircraft-voice-control-modal')", 'remote voice information');
   assert.equal(await evaluate(windowRef, "Boolean(document.querySelector('[data-voice-settings-link]'))"), false, 'remote browsers must not offer a dead link to local settings');
-  assert.match(await evaluate(windowRef, "document.getElementById('aircraft-voice-control-description').textContent"), /simulator PC/);
-  await click(windowRef, "document.querySelector('[aria-label=\"Close voice phrases\"]')", 'close remote voice information');
+  assert.match(await evaluate(windowRef, "document.getElementById('aircraft-voice-control-description').textContent"), /voice control on your PC/i);
+  await click(windowRef, "document.querySelector('[aria-label=\"Close voice commands\"]')", 'close remote voice information');
   await selectFlightView(windowRef, 'flight');
   console.log('[browser-smoke] Joystick setup is absent; normal and long shortcut keycaps fit at 1440/390/320px');
 }
@@ -2388,19 +2398,58 @@ async function runSmoke(windowRef) {
     // The real connection opens before its scope acknowledgement, unlike the
     // pre-authorized workbench fixture. Exercise both initial load and reconnect.
     await waitFor(windowRef, authorized, 'initial SimBrief session authorization');
-    await waitFor(windowRef, `${stores}.get('simbrief').plan?.destination === 'KBOS'`, 'restored briefing');
-    await selectFlightView(windowRef, 'livemap');
-    await waitFor(windowRef, `document.getElementById('live-map-target-primary').textContent.startsWith('KBOS - ')`, 'restored map route');
+    const emptyRoute = `${stores}.get('simbrief').plan === null && !${stores}.get('liveMap').originInput && !${stores}.get('liveMap').targetInput && document.getElementById('dest-progress-wrap').classList.contains('hidden') && localStorage.getItem('ff_flightPlan') === null`;
+    await waitFor(windowRef, emptyRoute, 'old-version briefing and progress strip removed at startup');
     await click(windowRef, "document.querySelector('.desktop-tab[data-tab=\"dispatch\"]')", 'SimBrief tab');
     await click(windowRef, "document.getElementById('sb-fetch-btn')", 'fetch the newer OFP through HTTP');
     await waitFor(windowRef, "document.getElementById('sb-dest').textContent === 'KJFK'", 'new SimBrief destination');
     await selectFlightView(windowRef, 'livemap');
     await waitFor(windowRef, `document.getElementById('live-map-target-primary').textContent.startsWith('KJFK - ')`, 'map follows the newly fetched OFP');
     assert.equal(await evaluate(windowRef, "document.getElementById('dest-progress-label').textContent"), 'From CYHZ RWY 23 -> To KJFK RWY 22L');
+    if (scope === 'full-control') {
+      await click(windowRef, "document.querySelector('.live-map-route-details > summary')", 'open route fields');
+      await setInputValue(windowRef, 'live-map-target-icao', 'KJKF');
+      await click(windowRef, "document.getElementById('live-map-target-set-btn')", 'look up a mistyped destination');
+      await waitFor(windowRef, "document.getElementById('live-map-target-status').textContent.includes('Unknown fixture airport: KJKF')", 'rejected destination');
+      assert.equal(await evaluate(windowRef, "document.getElementById('dest-progress-label').textContent"), 'From CYHZ RWY 23 -> To KJFK RWY 22L');
+      await click(windowRef, "document.querySelector('.desktop-tab[data-tab=\"dispatch\"]')", 'return to SimBrief');
+      await click(windowRef, "document.getElementById('sb-fetch-btn')", 'fetch the same briefing again');
+      await selectFlightView(windowRef, 'livemap');
+      await waitFor(windowRef, "document.getElementById('live-map-target-icao').value === 'KJFK'", 'restored planned destination');
+    }
     console.log('[smoke-control] disconnect-now');
     await waitFor(windowRef, `${stores}.get('status').websocket === 'disconnected'`, 'SimBrief socket disconnect');
     await waitFor(windowRef, authorized, 'SimBrief reconnect authorization');
     await waitFor(windowRef, `${stores}.get('liveMap').targetInput === 'KJFK' && ${stores}.get('liveMap').originInput === 'CYHZ'`, 'new route after reconnect');
+    await click(windowRef, "document.querySelector('.desktop-tab[data-tab=\"dispatch\"]')", 'SimBrief tab');
+    if (scope === 'full-control') {
+      // Interrupt delivery on the current page. The HTTP import still succeeds
+      // and the backend holds New York until the reloaded page publishes Boston.
+      await evaluate(windowRef, `(() => {
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function (data) {
+          if (JSON.parse(data).type === 'flightPlan') { this.close(); return; }
+          return send.call(this, data);
+        };
+      })()`);
+      await setInputValue(windowRef, 'sb-username-input', 'fixture-boston');
+      await click(windowRef, "document.getElementById('sb-fetch-btn')", 'fetch the revised Boston briefing');
+      await waitFor(windowRef, "document.getElementById('sb-dest').textContent === 'KBOS'", 'Boston imported before delivery');
+      await windowRef.loadURL(windowRef.webContents.getURL());
+      await waitFor(windowRef, authorized, 'reloaded desktop authorization');
+      await waitFor(windowRef, `${stores}.get('simbrief').plan?.destination === 'KBOS' && ${stores}.get('liveMap').targetInput === 'KBOS'`, 'recovered Boston briefing and map');
+      await click(windowRef, "document.querySelector('.desktop-tab[data-tab=\"dispatch\"]')", 'SimBrief after reload');
+      await setInputValue(windowRef, 'sb-username-input', 'fixture-dispatch');
+    }
+    await click(windowRef, "document.getElementById('sb-clear-btn')", 'clear the briefing and map');
+    await waitFor(windowRef, emptyRoute, 'Clear removes both airports and the entire header strip');
+    await click(windowRef, "document.getElementById('sb-fetch-btn')", 'fetch after Clear');
+    await waitFor(windowRef, `document.getElementById('dest-progress-label').textContent.includes('KJFK')`, 'new import restores route progress');
+    console.log('[smoke-control] restart-backend');
+    await waitFor(windowRef, `${stores}.get('status').websocket === 'disconnected'`, 'backend restart disconnect');
+    await waitFor(windowRef, authorized, 'new backend session');
+    await waitFor(windowRef, emptyRoute, 'an open window drops the flight on restart');
+    assert.equal(await evaluate(windowRef, "document.getElementById('sb-username-input').value"), 'fixture-dispatch');
     return;
   }
   await waitFor(
@@ -2418,6 +2467,7 @@ async function runSmoke(windowRef) {
     return;
   }
   if (process.env.FF_BROWSER_SMOKE_LIVE_MAP_ONLY === '1') {
+    await fetchFixtureBriefing(windowRef);
     await runLiveMapSmoke(windowRef);
     return;
   }
@@ -2427,7 +2477,6 @@ async function runSmoke(windowRef) {
     return;
   }
   await assertHeaderLayout(windowRef);
-  await assertSamplingDebugLayout(windowRef);
   await assertJoystickReleaseHoldLayout(windowRef);
   if (headerOnly) { await assertMobileShellLayout(windowRef); return; }
   if (process.env.FF_BROWSER_SMOKE_TIMELINE_ONLY === '1') {

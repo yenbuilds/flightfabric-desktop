@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 
 const {
   resolveLoadedProfile,
-} = require('../../aircraft/aircraft-profile-resolution.js') as {
+} = require('../../aircraft/profiles/aircraft-profile-loader.js') as {
   resolveLoadedProfile: (params: Record<string, any>) => { resolved: Record<string, any>; finalized: Record<string, any> } | null;
 };
 

@@ -9,7 +9,7 @@ import { angle, bearing, distance, localPosition, project, type Point } from '..
 import type { TaxiAirport } from '../../autotaxi/session.js';
 import type { PushbackCommand } from '../../autotaxi/pushback-session.js';
 import { createAircraftPushback, tugHeading, writeSimulatorTug } from '../../telemetry-provider/aircraft-pushback.js';
-import { createAutotaxi } from '../../telemetry-provider/aircraft-autotaxi.js';
+import { createTaxiGround } from '../../telemetry-provider/aircraft-taxi-ground.js';
 
 const { createMsfsFacilitiesGeometryProvider } = require('../../landing/msfs-facilities-geometry-provider.js');
 
@@ -90,6 +90,24 @@ test('recorded YMML dead-end stand uses a bounded reverse S-turn onto the onward
   assert.throws(() => planPushback(blocked.airport, { x: 0, z: 0 }, blocked.heading, recorded.runway, recorded.dimensions), /No simple/);
 });
 
+test('recorded YMML Gate E5 departures end at the start of every runway, not at an intersection', () => {
+  // Gate E 5 from the same 25 October capture (its parking list is not in the fixture).
+  // Reported 13 December 2026: the runway 27 route ended at the intersection
+  // hold 632 m from the threshold. Runways 16 and 34 ended at intersections too.
+  const runways: { id: string; reciprocal: string; threshold: { lat: number; lon: number } }[] = recorded.airport.runways;
+  assert.deepEqual(runways.map(r => r.id).sort(), ['09', '16', '27', '34']);
+  for (const runway of runways) {
+    const airport: TaxiAirport = { ...recorded.airport, threshold: runway.threshold, reciprocal: runway.reciprocal };
+    const threshold = localPosition(runway.threshold.lat, runway.threshold.lon, airport.origin);
+    const plan = planPushback(airport, { x: 256.871, z: 293.235 }, 172.28, runway.id, { wheelbaseM: 15.6, lengthM: 39.5 });
+    const route = plan.taxiRoute;
+    assert.deepEqual([route.departureEnd, route.startFound], [true, true], runway.id);
+    assert.ok(route.entryM <= 20, `runway ${runway.id} entry ${route.entryM} m`);
+    assert.ok(distance(route.holdShort, threshold) < 150, `runway ${runway.id} hold at the start`);
+    assert.equal(route.runwayTravelM, 0);
+  }
+});
+
 test('missing, distant and runway-crossing pushback geometry never produces a guessed direction', () => {
   const incomplete = airport(); incomplete.graph.complete = false;
   assert.throws(() => planPushback(incomplete, { x:0,z:0 },0,'09',dim), /Complete/);
@@ -101,12 +119,12 @@ test('missing, distant and runway-crossing pushback geometry never produces a gu
 });
 
 function fixture() {
-  let now = 10000, live = true, conflict = false, revision = 1, pose = { x:0,z:0,headingDeg:0,speedKts:0 }, parked = false;
+  let now = 10000, live = true, revision = 1, pose = { x:0,z:0,headingDeg:0,speedKts:0 }, parked = false;
   const identity = {}, owner = {}, writes: {heading: number|null; speed:number}[] = [];
   let tugState = 3;
-  const deps = { now: () => now, dimensions: () => dim, airport: async () => airport(), conflict: () => conflict,
+  const deps = { now: () => now, dimensions: () => dim, airport: async () => airport(),
     capture: () => ({...pose,lat:pose.z/6371000*180/Math.PI,lon:pose.x/6371000*180/Math.PI,
-      timeMs:now,ready:true,guidanceReady:live,guidanceReason:'No fresh ground position.',profileKey:'fixture',profileRevision:revision,generation:identity,parked,
+      timeMs:now,guidanceReady:live,guidanceReason:'No fresh ground position.',profileKey:'fixture',profileRevision:revision,generation:identity,parked,
       tug: {state:tugState,forwardSpeedFps: -pose.speedKts / 0.592484}}),
     write: async (command: PushbackCommand, valid:()=>boolean) => {
       assert.equal(valid(),true);
@@ -117,7 +135,7 @@ function fixture() {
   const session = createPushbackSession(deps);
   const request = { operation:'start',icao:'TEST',runway:'09',profileKey:'fixture',profileRevision:1 };
   return { session,deps,owner,writes,request, step: (p?: Partial<typeof pose>, ms=250) => {now+=ms; if(p) pose={...pose,...p};},
-    stale:()=>{live=false;}, changeAircraft:()=>{revision++;}, brake:()=>{parked=true;}, conflict:()=>{conflict=true;} };
+    stale:()=>{live=false;}, changeAircraft:()=>{revision++;}, brake:()=>{parked=true;} };
 }
 
 test('heading-servo pushback finishes aligned in both directions across slow responses and rotated scenery', async () => {
@@ -282,7 +300,7 @@ test('one click pushes to the route, confirms stopped, then hands back without a
 });
 
 test('stop, stale telemetry, parking brake, lost owner, overspeed and excessive deviation all stop pushback', async () => {
-  for(const change of ['stop','stale','brake','lease','speed','deviation','conflict']) {
+  for(const change of ['stop','stale','brake','lease','speed','deviation']) {
     const f=fixture();
     try {
       await f.session.request(f.request,f.owner);
@@ -292,7 +310,6 @@ test('stop, stale telemetry, parking brake, lost owner, overspeed and excessive 
       if(change==='lease') {f.step(undefined,3100);await f.session.request({operation:'status'},{});}
       if(change==='speed') f.step({speedKts:6});
       if(change==='deviation') f.step({x:20});
-      if(change==='conflict') f.conflict();
       await f.session.tick();
       assert.equal(f.writes.at(-1)?.speed,0,change);
       const count=f.writes.length; f.step(); await f.session.tick();
@@ -324,11 +341,11 @@ test('pushback readiness and exact unsigned heading values are independent of au
   await f.session.dispose();
 });
 
-test('tug dimensions do not require an Autotaxi adapter or engine telemetry', () => {
-  const context = createAutotaxi({ _lastDetectedAircraftTitle: 'aircraft.cfg' }, { getActiveProfileId: () => 'unsupported' }, Date.now,
-    { readOnly: true, resolveModel: () => ({ ok: true, ...dim, maxSteeringDeg: 60, wheelTrackM: 8, noseOffsetM: 12,
-      identity: 'test', fingerprint: 'test', sourceFiles: [] }) }).groundContext;
-  assert.deepEqual(context.dimensions(), dim);
+test('tug dimensions come from the installed aircraft, not its profile or engine telemetry', () => {
+  const ground = createTaxiGround({ _lastDetectedAircraftTitle: 'aircraft.cfg' }, { getActiveProfileId: () => 'unsupported' }, Date.now,
+    { resolveModel: () => ({ ok: true, ...dim, maxSteeringDeg: 60, wheelTrackM: 8, noseOffsetM: 12,
+      identity: 'test', fingerprint: 'test', sourceFiles: [] }) });
+  assert.deepEqual(ground.dimensions(), dim);
 });
 
 test('a failed motion command sends an idempotent stop, and a failed stop remains a fault', async () => {
@@ -369,8 +386,8 @@ test('Stop invalidates an in-flight write before waiting for its completion', as
   } finally { await f.session.dispose(); }
 });
 
-test('delayed tug writes recheck ground data, brake, conflict, speed and pose at the transport boundary', async () => {
-  for (const change of ['stale', 'brake', 'conflict', 'speed', 'position', 'heading', 'age']) {
+test('delayed tug writes recheck ground data, brake, speed and pose at the transport boundary', async () => {
+  for (const change of ['stale', 'brake', 'speed', 'position', 'heading', 'age']) {
     const f = fixture(); let resume!: () => void;
     f.deps.write = async (command, valid) => {
       const heading = command.kind === 'steer' ? command.headingDeg : null, speed = command.kind === 'stop' ? 0 : -4.55;
@@ -384,7 +401,6 @@ test('delayed tug writes recheck ground data, brake, conflict, speed and pose at
       const start = f.session.request(f.request, f.owner); await Promise.resolve();
       if (change === 'stale') f.stale();
       if (change === 'brake') f.brake();
-      if (change === 'conflict') f.conflict();
       if (change === 'speed') f.step({ speedKts: 6 });
       if (change === 'position') f.step({ x: 15 });
       if (change === 'heading') f.step({ headingDeg: 90 });
@@ -409,17 +425,17 @@ test('repeated Stop requests cannot postpone stopped-confirmation timeout', asyn
 });
 
 test('a newly opened viewer receives completed pushback and onward guidance while the aircraft taxis', async () => {
-  const f = fixture(), groundModule = require('../../telemetry-provider/aircraft-autotaxi.js');
-  const original = groundModule.createAutotaxi;
+  const f = fixture(), groundModule = require('../../telemetry-provider/aircraft-taxi-ground.js');
+  const original = groundModule.createTaxiGround;
   let loads = 0;
   let tugState = 3;
-  groundModule.createAutotaxi = () => ({ groundContext: { ...f.deps, parked: () => false, tug: () => ({state:tugState,forwardSpeedFps:-f.deps.capture().speedKts/0.592484}),
-    airport: async () => { loads++; return airport(); } } });
+  groundModule.createTaxiGround = () => ({ ...f.deps, parked: () => false, tug: () => ({state:tugState,forwardSpeedFps:-f.deps.capture().speedKts/0.592484}),
+    airport: async () => { loads++; return airport(); } });
   const session = createAircraftPushback({ _lvarBridge: { startPushback: async () => { tugState=0; return {ok:true}; }, sendEvent: async (name) => {
     if (name === 'TUG_DISABLE') {f.step({ speedKts: 0 });tugState=3;}
     return { ok: true };
   } } }, {}, f.deps.now);
-  groundModule.createAutotaxi = original;
+  groundModule.createTaxiGround = original;
   try {
     const message = { ...f.request, operation: 'preview' };
     const preview = await session.preview(message, f.owner, () => true);
@@ -433,7 +449,7 @@ test('a newly opened viewer receives completed pushback and onward guidance whil
     assert.equal(reopened.pushbackPreview!.id, preview.pushbackPreview!.id);
     assert.deepEqual(reopened.preview, preview.preview); assert.equal(loads, 1);
     f.changeAircraft(); await assert.rejects(async () => session.preview(message, {}, () => true), /Stop on the ground|Aircraft changed/);
-  } finally { groundModule.createAutotaxi = original; await session.dispose(); await f.session.dispose(); }
+  } finally { groundModule.createTaxiGround = original; await session.dispose(); await f.session.dispose(); }
 });
 
 test('simulator transport starts exactly once, steers without speed writes and guards activation after disable', async () => {
@@ -538,17 +554,17 @@ test('stop confirmation waits through coasting and requires the simulator tug to
 });
 
 test('a late SimConnect mapping exception stops pushback despite a successful transport ACK', async () => {
-  const f=fixture(), groundModule=require('../../telemetry-provider/aircraft-autotaxi.js'), original=groundModule.createAutotaxi;
+  const f=fixture(), groundModule=require('../../telemetry-provider/aircraft-taxi-ground.js'), original=groundModule.createTaxiGround;
   let tugState=3, rejected=false;
   const commands:string[]=[];
-  groundModule.createAutotaxi=()=>({groundContext:{...f.deps,parked:()=>false,
-    tug:()=>({state:tugState,forwardSpeedFps:0})}});
+  groundModule.createTaxiGround=()=>({...f.deps,parked:()=>false,
+    tug:()=>({state:tugState,forwardSpeedFps:0})});
   const session=createAircraftPushback({_lvarBridge:{
     startPushback:async()=>{commands.push('start');tugState=0;return {ok:true,sendIds:[41,42]};},
     sendEvent:async(name:string)=>{commands.push(name);if(name==='TUG_DISABLE')tugState=3;return {ok:true};},
     findRecentSimConnectException:(ids:number[])=>rejected&&ids.includes(41)?{exception:7,sendId:41}:null,
   }},{},f.deps.now);
-  groundModule.createAutotaxi=original;
+  groundModule.createTaxiGround=original;
   try {
     const preview=await session.preview({...f.request,operation:'preview'},f.owner,()=>true);
     await session.request({...f.request,previewId:preview.pushbackPreview!.id},f.owner,()=>true);
@@ -556,7 +572,7 @@ test('a late SimConnect mapping exception stops pushback despite a successful tr
     assert.match(session.state().error!,/simulator rejected/);
     assert.deepEqual(commands,['TUG_DISABLE','start','TUG_DISABLE']);
     f.step();await session.tick();assert.equal(session.state().status,'stopped');
-  } finally {groundModule.createAutotaxi=original;await session.dispose();await f.session.dispose();}
+  } finally {groundModule.createTaxiGround=original;await session.dispose();await f.session.dispose();}
 });
 
 test('a rejected moving recapture retains same-frame live guidance without reloading scenery', async () => {

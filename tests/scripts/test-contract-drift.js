@@ -565,11 +565,13 @@ test('aircraft-specific JSONL follows the canonical projector and CSV recording 
     'startup must reserve one immutable bundle path before all three writers, validate every member, then atomically commit ownership',
   );
   assert(
-    coreSource.includes('recordingBundleGuard.flushActiveBundle().then((flushed) => {')
+    coreSource.includes("flightCsvWriter.writeEvent('LANDING',")
+      && coreSource.includes('...buildLandingCsvEventData(payload,')
+      && /\brecordingBundleGuard\.flushActiveBundle\b/.test(coreSource)
       && !coreSource.includes('renameActiveRecordingBundle')
       && !coreSource.includes('aircraftSpecificJsonlRecorder.updateRoute(')
       && !coreSource.includes('automationJsonlRecorder.updateRoute('),
-    'active bundle basenames must remain immutable; landing route data is flushed in-row without multi-file renames',
+    'the landing must use the bundle flush and record its route in the LANDING row while keeping the original filenames',
   );
   assert(
     coreSource.includes('aircraftSpecificJsonlRecorder.endFlight(aircraftSpecificEndContext)')
@@ -654,6 +656,13 @@ test('simbridge-core VRE evaluation helper keeps the live VRE input contract in 
     'flapsNotch',
     'spoilerState',
     'wow',
+    // Frozen-telemetry evidence.
+    'lat',
+    'lon',
+    'altMslFt',
+    'heading',
+    'paused',
+    'inMenu',
   ];
 
   const missing = required.filter((key) => !keys.has(key));
@@ -719,11 +728,11 @@ test('VRE replay harness only uses evaluator-recognized input keys', () => {
 
 test('simbridge-core only uses VRE result fields returned by the evaluator', () => {
   const evaluatorSource = stripCommentsPreserveLines(read('backend/events/vre-evaluator.js'));
-  const resultKeys = getObjectLiteralKeysFromSource(
-    evaluatorSource,
-    /return\s*\{([\s\S]*?)\n\s*\};/,
-    'VRE evaluator result object'
-  );
+  // Every evaluation result (the live one and the frozen-telemetry hold) must
+  // carry the fields the core reads.
+  const resultBlocks = [...evaluatorSource.matchAll(/return\s*\{\s*shouldSample\b[\s\S]*?\n\s*\};/g)]
+    .map((match) => match[0]);
+  assert(resultBlocks.length >= 2, `expected the live and frozen VRE result objects, found ${resultBlocks.length}`);
 
   const coreSource = stripCommentsPreserveLines(read('backend/core/simbridge-core.js'));
   const used = new Set();
@@ -731,8 +740,15 @@ test('simbridge-core only uses VRE result fields returned by the evaluator', () 
     used.add(match[1]);
   }
 
-  const missing = [...used].filter((key) => !resultKeys.has(key));
-  assert(missing.length === 0, `simbridge-core reads missing vreResult keys: ${missing.join(', ')}`);
+  resultBlocks.forEach((block, index) => {
+    const resultKeys = getObjectLiteralKeysFromSource(
+      block,
+      /return\s*\{([\s\S]*?)\n\s*\};/,
+      `VRE evaluator result object ${index + 1}`
+    );
+    const missing = [...used].filter((key) => !resultKeys.has(key));
+    assert(missing.length === 0, `simbridge-core reads missing vreResult keys: ${missing.join(', ')}`);
+  });
 });
 
 test('timeline UI labels cover generator event and marker types', () => {

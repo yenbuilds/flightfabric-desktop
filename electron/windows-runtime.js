@@ -89,7 +89,7 @@ async function ensureWindowsRuntime({
   const { response } = await dialog.showMessageBox({
     type: 'warning', title: 'FlightFabric needs a Microsoft runtime',
     message: 'Install the Microsoft Visual C++ x64 runtime to start FlightFabric.',
-    detail: 'This component supports the simulator connection and voice controls. Windows may ask for administrator permission. Your computer will not restart automatically.',
+    detail: 'This component supports the simulator connection and voice controls. Windows asks for administrator permission. Your computer will not restart automatically.',
     buttons: ['Install Microsoft runtime', 'Quit FlightFabric'], defaultId: 0, cancelId: 1,
   });
   if (response !== 0) return false;

@@ -74,7 +74,8 @@ module.exports = async function checkPushbackE2E({ win, evaluate, ready, settled
   assert.deepEqual(data.writes.slice(-1), [{ name: 'TUG_DISABLE', value: 0 }]);
   assert.equal(data.writes.filter(write => write.name === 'TOGGLE_PUSHBACK').length, 1);
   assert.equal(data.writes.some(write => /TUG_SPEED/.test(write.name)), false);
-  assert.equal(data.requests.some(m => m.type === 'autotaxi' && m.operation === 'start'), false, 'completion never starts Autotaxi');
+  assert.equal(data.requests.filter(m => m.type === 'requestTaxiGuidance' && !m.pushback).every(m => ['status', 'preview', 'parkings'].includes(m.operation)), true,
+    'the handover to manual taxi only reads guidance');
   const completedObserver = await fixture({ fixture: 'observer' });
   assert.equal(completedObserver.pushbackPreview.phase, 'complete', 'toolbar observer retains completed guidance');
   assert.equal(await settled(`return document.querySelector('#aircraft-page-autotaxi > div > p').textContent;`,

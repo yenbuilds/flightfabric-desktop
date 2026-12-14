@@ -1,7 +1,6 @@
 const signalListeners = {
   appSettings: new Set(),
   appSettingsSaved: new Set(),
-  debugFrame: new Set(),
   landingReceived: new Set(),
   takeoffReceived: new Set(),
   telemetryReset: new Set(),
@@ -46,7 +45,6 @@ function emitSignal(signalName, payload) {
 
 export const subscribeAppSettings = (handler) => subscribeSignal('appSettings', handler);
 export const subscribeAppSettingsSaved = (handler) => subscribeSignal('appSettingsSaved', handler);
-export const subscribeDebugFrame = (handler) => subscribeSignal('debugFrame', handler);
 export const subscribeLandingReceived = (handler) => subscribeSignal('landingReceived', handler);
 export const subscribeTakeoffReceived = (handler) => subscribeSignal('takeoffReceived', handler);
 export const subscribeTelemetryReset = (handler) => subscribeSignal('telemetryReset', handler);
@@ -61,7 +59,6 @@ export const subscribeWsOpen = (handler) => subscribeSignal('wsOpen', handler);
 
 export const emitAppSettings = (detail) => emitSignal('appSettings', detail);
 export const emitAppSettingsSaved = (detail) => emitSignal('appSettingsSaved', detail);
-export const emitDebugFrame = (detail) => emitSignal('debugFrame', detail);
 export const emitLandingReceived = (detail) => emitSignal('landingReceived', detail);
 export const emitTakeoffReceived = (detail) => emitSignal('takeoffReceived', detail);
 export const emitTelemetryReset = (detail) => emitSignal('telemetryReset', detail);

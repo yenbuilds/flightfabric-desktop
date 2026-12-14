@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
 
 <template>
   <details ref="panel" class="pmdg-sdk-setup mb-4" :open="expanded" @toggle="expanded = $event.target.open" data-pmdg-sdk-setup>
-    <summary class="pmdg-sdk-summary ff-touch-target" @click="allowAutoExpand = false">
+    <summary class="pmdg-sdk-summary ff-disclosure ff-touch-target" @click="allowAutoExpand = false">
       <strong>PMDG connection</strong><span :class="{ 'text-success': sdkConnected, 'text-warning': state === 'setup', 'text-muted-fg': !sdkConnected && state !== 'setup' }">{{ summary }}</span>
     </summary>
     <div class="pmdg-sdk-content">
@@ -177,7 +177,7 @@ onBeforeUnmount(() => {
         <p>Data broadcast: <strong>{{ labels[selected.settings.data] || labels.unknown }}</strong></p>
         <p v-if="!selected.canReveal" class="text-muted-fg">Location unverified. Use “Choose options file” or the manual steps below.</p>
         <details class="text-muted-fg">
-          <summary class="ff-touch-target">File location</summary>
+          <summary class="ff-disclosure ff-touch-target">File location</summary>
           <code class="pmdg-sdk-path">{{ selected.path }}</code>
         </details>
       </div>
@@ -204,10 +204,10 @@ onBeforeUnmount(() => {
         <li><strong>Save, then restart MSFS and load the aircraft.</strong><p class="text-muted-fg">Keep the <code>.ini</code> extension and a blank line at the end. FlightFabric will show “Connected” when live data arrives.</p></li>
       </ol>
       <details class="pmdg-sdk-manual text-muted-fg">
-        <summary class="ff-touch-target">Find the file manually</summary>
+        <summary class="ff-disclosure ff-touch-target">Find the file manually</summary>
         <p>For Steam, start at <code>%APPDATA%\Microsoft Flight Simulator 2024</code> or <code>%APPDATA%\Microsoft Flight Simulator</code>. For Microsoft Store, use <code>%LOCALAPPDATA%\Packages\Microsoft.Limitless_8wekyb3d8bbwe\LocalState</code> (2024) or <code>%LOCALAPPDATA%\Packages\Microsoft.FlightSimulator_8wekyb3d8bbwe\LocalState</code> (2020).</p>
         <p>In MSFS 2024, look under <code>WASM\MSFS2024\pmdg-aircraft-…\work</code> (or <code>WASM\MSFS2020</code> for a 2020 aircraft). In MSFS 2020, use <code>packages\pmdg-aircraft-…\work</code>.</p>
-        <p>If Microsoft Store moved the data to another drive, the folder may be under <code>WpSystem</code> on that drive. Choose the options INI inside this aircraft’s <code>work</code> folder. FlightFabric only reads its settings.</p>
+        <p>If Microsoft Store moved the data to another drive, look under <code>WpSystem</code> on that drive. Choose the options INI inside this aircraft’s <code>work</code> folder. FlightFabric only reads its settings.</p>
       </details>
     </div>
   </details>

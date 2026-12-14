@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft/aircraft-control-service.js'));
+const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft/control/aircraft-control-service.js'));
 const { normalizeComFrequencyMhz } = require(resolveBackendRuntimeFile('utils/radio-frequency.js'));
 const catalogue = buildAircraftControlCapabilities({ id: 'fbw-a32nx', simulator: 'msfs', _profileKey: 'bundled/msfs/fbw-a32nx',
   integration: { aircraftSpecific: { adapter: 'fbw-a32nx' }, controls: { genericFallback: false } } }, {
@@ -40,7 +40,7 @@ test('backend and UI agree on every COM channel designator in both spacing modes
 });
 
 test('A380 production catalogue routes all six radio voice intents without enabling COM3', async () => {
-  const loader = require(resolveBackendRuntimeFile('aircraft/aircraft-profile-loader.js'));
+  const loader = require(resolveBackendRuntimeFile('aircraft/profiles/aircraft-profile-loader.js'));
   const profile = loader.loadProfile('bundled/msfs/inibuilds-a380-800-rr');
   const commands = buildAircraftControlCapabilities(profile, { profileRevision: 1,
     capabilities: { actionTypes: ['aircraft-integration'], integrationTransports: ['simconnect-sequence'] },

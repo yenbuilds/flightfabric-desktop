@@ -74,20 +74,6 @@
       "conversion": "none"
     },
     {
-      "name": "SPOILERS LEFT POSITION",
-      "sdkNativeUnit": "percent over 100 or position",
-      "ourRequestedUnit": "percent",
-      "conversion": "simconnect",
-      "notes": "SDK allows Percent Over 100 or Position; the provider requests percent to compare left/right roll spoiler activity."
-    },
-    {
-      "name": "SPOILERS RIGHT POSITION",
-      "sdkNativeUnit": "percent over 100 or position",
-      "ourRequestedUnit": "percent",
-      "conversion": "simconnect",
-      "notes": "SDK allows Percent Over 100 or Position; the provider requests percent to compare left/right roll spoiler activity."
-    },
-    {
       "name": "GEAR HANDLE POSITION",
       "sdkNativeUnit": "percent over 100",
       "ourRequestedUnit": "bool",
@@ -197,24 +183,6 @@
       "conversion": "none"
     },
     {
-      "name": "KOHLSMAN SETTING MB",
-      "sdkNativeUnit": "millibars",
-      "ourRequestedUnit": "millibars",
-      "conversion": "none"
-    },
-    {
-      "name": "KOHLSMAN SETTING MB EX1",
-      "sdkNativeUnit": "millibars",
-      "ourRequestedUnit": "millibars",
-      "conversion": "none"
-    },
-    {
-      "name": "KOHLSMAN SETTING STD",
-      "sdkNativeUnit": "bool",
-      "ourRequestedUnit": "bool",
-      "conversion": "none"
-    },
-    {
       "name": "PLANE PITCH DEGREES",
       "sdkNativeUnit": "radians",
       "ourRequestedUnit": "degrees",
@@ -305,18 +273,6 @@
       "conversion": "none"
     },
     {
-      "name": "AMBIENT IN CLOUD",
-      "sdkNativeUnit": "bool",
-      "ourRequestedUnit": "bool",
-      "conversion": "none"
-    },
-    {
-      "name": "DENSITY ALTITUDE",
-      "sdkNativeUnit": "feet",
-      "ourRequestedUnit": "feet",
-      "conversion": "none"
-    },
-    {
       "name": "G FORCE",
       "sdkNativeUnit": "GForce",
       "ourRequestedUnit": "GForce",
@@ -328,46 +284,6 @@
       "ourRequestedUnit": "knots",
       "conversion": "none",
       "notes": "Native is kias; requested knots is equivalent for our Vref/category inference."
-    },
-    {
-      "name": "DESIGN SPEED VS1",
-      "sdkNativeUnit": "kias",
-      "ourRequestedUnit": "knots",
-      "conversion": "none",
-      "notes": "Native is kias; requested knots is equivalent for fallback aircraft-category inference."
-    },
-    {
-      "name": "INCIDENCE ALPHA",
-      "sdkNativeUnit": "radians",
-      "ourRequestedUnit": "degrees",
-      "conversion": "simconnect",
-      "notes": "SDK native unit is radians; SimConnect converts to degrees for frame.fdm."
-    },
-    {
-      "name": "INCIDENCE BETA",
-      "sdkNativeUnit": "radians",
-      "ourRequestedUnit": "degrees",
-      "conversion": "simconnect",
-      "notes": "SDK native unit is radians; SimConnect converts to degrees for frame.fdm."
-    },
-    {
-      "name": "ACCELERATION BODY X",
-      "sdkNativeUnit": "feet per second squared",
-      "ourRequestedUnit": "feet per second squared",
-      "conversion": "none"
-    },
-    {
-      "name": "ACCELERATION BODY Z",
-      "sdkNativeUnit": "feet per second squared",
-      "ourRequestedUnit": "feet per second squared",
-      "conversion": "none"
-    },
-    {
-      "name": "ROTATION VELOCITY BODY X",
-      "sdkNativeUnit": "radians per second",
-      "ourRequestedUnit": "radians per second",
-      "conversion": "none",
-      "notes": "Individual SDK rows are mislabeled in the docs; STRUCT BODY ROTATION VELOCITY documents radians per second."
     },
     {
       "name": "ROTATION VELOCITY BODY Y",
@@ -396,12 +312,6 @@
       "conversion": "none"
     },
     {
-      "name": "AIRSPEED TRUE",
-      "sdkNativeUnit": "knots",
-      "ourRequestedUnit": "knots",
-      "conversion": "none"
-    },
-    {
       "name": "AIRSPEED MACH",
       "sdkNativeUnit": "mach",
       "ourRequestedUnit": "mach",
@@ -426,12 +336,6 @@
       "ourRequestedUnit": "enum",
       "conversion": "none",
       "notes": "Loaded aircraft engine kind; verified against the MSFS 2024 engine-variable reference on 2026-09-21."
-    },
-    {
-      "name": "TURB ENG N2",
-      "sdkNativeUnit": "percent",
-      "ourRequestedUnit": "percent",
-      "conversion": "none"
     },
     {
       "name": "GENERAL ENG THROTTLE LEVER POSITION",
@@ -542,12 +446,6 @@
       "conversion": "none"
     },
     {
-      "name": "ZULU DAY OF WEEK",
-      "sdkNativeUnit": "number",
-      "ourRequestedUnit": "number",
-      "conversion": "none"
-    },
-    {
       "name": "ZULU DAY OF MONTH",
       "sdkNativeUnit": "number",
       "ourRequestedUnit": "number",
@@ -560,39 +458,15 @@
       "conversion": "none"
     },
     {
-      "name": "ZULU DAY OF YEAR",
-      "sdkNativeUnit": "number",
-      "ourRequestedUnit": "number",
-      "conversion": "none"
-    },
-    {
       "name": "ZULU YEAR",
       "sdkNativeUnit": "number",
       "ourRequestedUnit": "number",
       "conversion": "none"
     },
     {
-      "name": "ZULU SUNRISE TIME",
-      "sdkNativeUnit": "seconds",
-      "ourRequestedUnit": "seconds",
-      "conversion": "none"
-    },
-    {
-      "name": "ZULU SUNSET TIME",
-      "sdkNativeUnit": "seconds",
-      "ourRequestedUnit": "seconds",
-      "conversion": "none"
-    },
-    {
       "name": "LOCAL TIME",
       "sdkNativeUnit": "seconds",
       "ourRequestedUnit": "seconds",
-      "conversion": "none"
-    },
-    {
-      "name": "LOCAL DAY OF WEEK",
-      "sdkNativeUnit": "number",
-      "ourRequestedUnit": "number",
       "conversion": "none"
     },
     {
@@ -608,21 +482,9 @@
       "conversion": "none"
     },
     {
-      "name": "LOCAL DAY OF YEAR",
-      "sdkNativeUnit": "number",
-      "ourRequestedUnit": "number",
-      "conversion": "none"
-    },
-    {
       "name": "LOCAL YEAR",
       "sdkNativeUnit": "number",
       "ourRequestedUnit": "number",
-      "conversion": "none"
-    },
-    {
-      "name": "TIME ZONE OFFSET",
-      "sdkNativeUnit": "seconds",
-      "ourRequestedUnit": "seconds",
       "conversion": "none"
     },
     {
@@ -732,49 +594,6 @@
       "name": "RUDDER PEDAL POSITION",
       "sdkNativeUnit": "position",
       "ourRequestedUnit": "position",
-      "conversion": "none"
-    },
-    {
-      "name": "TOTAL AIR TEMPERATURE",
-      "sdkNativeUnit": "celsius",
-      "ourRequestedUnit": "celsius",
-      "conversion": "none"
-    },
-    {
-      "name": "AMBIENT PRESSURE",
-      "sdkNativeUnit": "inches of mercury",
-      "ourRequestedUnit": "millibars",
-      "conversion": "simconnect",
-      "notes": "SDK detailed docs list inHg; the provider requests millibars and relies on SimConnect conversion."
-    },
-    {
-      "name": "PRESSURIZATION CABIN ALTITUDE",
-      "sdkNativeUnit": "feet",
-      "ourRequestedUnit": "feet",
-      "conversion": "none"
-    },
-    {
-      "name": "PRESSURIZATION CABIN ALTITUDE RATE",
-      "sdkNativeUnit": "feet per second",
-      "ourRequestedUnit": "feet per second",
-      "conversion": "none"
-    },
-    {
-      "name": "PRESSURIZATION PRESSURE DIFFERENTIAL",
-      "sdkNativeUnit": "psf",
-      "ourRequestedUnit": "psf",
-      "conversion": "none"
-    },
-    {
-      "name": "AMBIENT VISIBILITY",
-      "sdkNativeUnit": "meters",
-      "ourRequestedUnit": "meters",
-      "conversion": "none"
-    },
-    {
-      "name": "SEA LEVEL PRESSURE",
-      "sdkNativeUnit": "millibars",
-      "ourRequestedUnit": "millibars",
       "conversion": "none"
     },
     {

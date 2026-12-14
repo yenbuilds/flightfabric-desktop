@@ -302,8 +302,8 @@ async function main() {
   const { createWsServer } = require('../../dist/backend/core/ws-bootstrap');
   const { toolbarPresetToken } = require('../../dist/backend/core/toolbar-presets');
   const { isClientMessageAuthorized } = require('../../dist/backend/core/client-message-authorization');
-  const loader = require('../../dist/backend/aircraft/aircraft-profile-loader');
-  const { buildAircraftControlCapabilities } = require('../../dist/backend/aircraft/aircraft-control-service');
+  const loader = require('../../dist/backend/aircraft/profiles/aircraft-profile-loader');
+  const { buildAircraftControlCapabilities } = require('../../dist/backend/aircraft/control/aircraft-control-service');
   const presentation = require('../../shared/aircraft-presets');
   const requests = [];
   const taxiRequests = [], taxiScenes = new WeakMap(), departurePlans = new WeakMap(), pushbackRequests = [];
@@ -345,7 +345,7 @@ async function main() {
     if (plan) socket.send(JSON.stringify(plan));
   }
   select('pmdg-737');
-  const wss = createWsServer({ wsPort: 0, wsAuthToken: sessionToken, Debug: { log() {} }, tlog() {}, onClientConnected: replay,
+  const wss = createWsServer({ wsPort: 0, wsAuthToken: sessionToken, Debug: { log() {} }, onClientConnected: replay,
     onClientMessage(socket, message) {
       if (message.type === 'requestState') replay(socket);
       if (message.type === 'pushback') {

@@ -228,8 +228,11 @@ test('Facilities scoring, CSV, timeline and logbook preserve their snapshot acro
     // Isolate geometry/scoring serialization with the legacy CSV envelope.
     // Current manifest/companion/completion integrity has its own bundle suite.
     const columns = getV1Columns().filter(column => column !== 'recording_session_id');
+    // The recording writer stamps the row's clock; this test builds the row itself
+    // and uses the time of the update that finalized the landing.
     const row = buildRow({ ...buildLandingCsvEventData(payload!, 'facilities-flow'),
-      _recordType: 'LANDING', flightId: 'facilities-flow', flightElapsedMs: 420000 });
+      _recordType: 'LANDING', flightId: 'facilities-flow', flightElapsedMs: 420000,
+      timestampMs: t0 + 120000, timestampIso: new Date(t0 + 120000).toISOString() });
     const escape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const content = `${columns.join(',')}\n${columns.map(column => escape(row[column])).join(',')}\n`;
     const csvPath = path.join(scratch, 'telemetry.csv');
@@ -375,7 +378,10 @@ for (const operation of ['landing', 'takeoff'] as const) {
     t.mock.method(runwayDatabase, 'findRunwayByPosition', () => { fallbackLookups += 1; return portable; });
     t.mock.method(runwayDatabase, 'getRunway', () => { fallbackLookups += 1; return portable; });
     const finals: RecordData[] = [];
-    const onFinal = (payload: RecordData) => finals.push(payload);
+    // Scenario time of the frame being processed, noted when the result is emitted.
+    let frameAtMs = t0;
+    const finalizedAtMs: number[] = [];
+    const onFinal = (payload: RecordData) => { finals.push(payload); finalizedAtMs.push(frameAtMs); };
     eventBus.on(`${operation}:final`, onFinal);
     try {
       // Prefilled capacity fixture representing prior use, not 32 airports flown
@@ -437,7 +443,8 @@ for (const operation of ['landing', 'takeoff'] as const) {
         telemetry._data = { lat: frame.simconnect.lat, lon: frame.simconnect.lon, ra: raFt };
         if (step === 0) telemetry._startMsfsFacilitiesWarmup();
         else t.mock.timers.tick(dtSeconds * 1000);
-        runner.update(frame, () => {}, { nowEpochMs: t0 + seconds * 1000,
+        frameAtMs = t0 + seconds * 1000;
+        runner.update(frame, () => {}, { nowEpochMs: frameAtMs,
           nowIso: new Date(t0 + seconds * 1000).toISOString(),
           flightStartEpochMs: t0 - 300000, flightStartIso: new Date(t0 - 300000).toISOString() }, ctx);
       }
@@ -452,9 +459,8 @@ for (const operation of ['landing', 'takeoff'] as const) {
       assert.equal(finals[0].runway, '36');
       assert.equal(finals[0].runway_width_ft, 150);
       assert.equal(fallbackLookups, 0, 'current Facilities geometry remains authoritative at delayed finalization');
-      const scoredAtMs = operation === 'landing' ? finals[0].timestamp_ms : finals[0].scored_timestamp_ms;
       const captureAtMs = operation === 'landing' ? t0 + 20000 : finals[0].timestamp_ms;
-      assert.ok(scoredAtMs >= captureAtMs + 4000,
+      assert.ok(finalizedAtMs[0] >= captureAtMs + 4000,
         'the assertion must cover delayed finalization, not immediate geometry selection');
     } finally {
       eventBus.off(`${operation}:final`, onFinal);

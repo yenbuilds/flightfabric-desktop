@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasValidGuardedDisplayEntryRecipe } from '../../aircraft/guarded-display-entry-contract.js';
-import { readDisplayEntryPage } from '../../aircraft/guarded-display-entry.js';
+import { hasValidGuardedDisplayEntryRecipe } from '../../aircraft/recipes/guarded-display-entry-contract.js';
+import { readDisplayEntryPage } from '../../aircraft/recipes/guarded-display-entry.js';
 const { defaultAircraftIntegrationRegistry } = require('../../aircraft/integration-engine');
 const action = () => defaultAircraftIntegrationRegistry.getById('fbw-a32nx').actions['approach.minimums.radio'];
 

@@ -124,12 +124,21 @@ var FlightFabricToolbarPresets = (() => {
             "configuration.lighting.all": "All cockpit lights"
           }[id] || "Lighting";
         }
+        function brightnessPosition2(values) {
+          if (!Array.isArray(values) || !values.length) return null;
+          var total = 0;
+          for (var index = 0; index < values.length; index += 1) total += values[index];
+          return Math.round(total / values.length);
+        }
+        function switchPosition2(value) {
+          return typeof value === "string" && value ? value.toUpperCase() : "Unavailable";
+        }
         function readbackFields(commands) {
           var fields = SOURCE_FIELDS.slice();
           (commands || []).filter(function(command) {
             return command && command.kind === "preset";
           }).forEach(function(command) {
-            fields = fields.concat(command.brightnessFields || [], (command.observations || []).map(function(entry) {
+            fields = fields.concat(command.brightnessFields || [], (command.observations || []).concat(command.switchFields || []).map(function(entry) {
               return entry.fieldId;
             }));
           });
@@ -137,7 +146,14 @@ var FlightFabricToolbarPresets = (() => {
             return typeof id === "string" && /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$/.test(id);
           }).slice(0, 192);
         }
-        var api = Object.freeze({ groups, numberValue, brightnessLabel: brightnessLabel2, readbackFields });
+        var api = Object.freeze({
+          groups,
+          numberValue,
+          brightnessLabel: brightnessLabel2,
+          brightnessPosition: brightnessPosition2,
+          switchPosition: switchPosition2,
+          readbackFields
+        });
         if (typeof module === "object" && module.exports) module.exports = api;
         root.FlightFabricPresets = api;
       })(typeof globalThis !== "undefined" ? globalThis : window);
@@ -220,7 +236,7 @@ var FlightFabricToolbarPresets = (() => {
 
   // frontend/src/aircraft/preset-presentation.js
   var import_aircraft_presets = __toESM(require_aircraft_presets(), 1);
-  var { groups: presetGroups, numberValue: presetNumberValue, brightnessLabel } = (typeof globalThis !== "undefined" ? globalThis : window).FlightFabricPresets;
+  var { groups: presetGroups, numberValue: presetNumberValue, brightnessLabel, brightnessPosition, switchPosition } = (typeof globalThis !== "undefined" ? globalThis : window).FlightFabricPresets;
 
   // frontend/src/aircraft/toolbar-presets.js
   function createPresetPanel({ document, send, setTimeout, clearTimeout, now = Date.now, formatText = String }) {
@@ -232,6 +248,7 @@ var FlightFabricToolbarPresets = (() => {
     let context = "", catalogue = {}, snapshot = null, connection = {}, rows = [], pending = null;
     let tick = null, sequence = 0, signature = "", enabled = false;
     const drafts = /* @__PURE__ */ Object.create(null), feedback = /* @__PURE__ */ Object.create(null);
+    const edited = /* @__PURE__ */ Object.create(null), settle = /* @__PURE__ */ Object.create(null);
     function node(tag, className, text) {
       const result = document.createElement(tag);
       result.className = className || "";
@@ -251,13 +268,37 @@ var FlightFabricToolbarPresets = (() => {
       snapshot = null;
       pending = null;
       element.open = false;
-      Object.keys(drafts).forEach((key) => delete drafts[key]);
-      Object.keys(feedback).forEach((key) => delete feedback[key]);
+      [drafts, feedback, edited, settle].forEach((map) => Object.keys(map).forEach((key) => delete map[key]));
     }
     function loseConnection() {
       snapshot = null;
-      if (pending) feedback[pending.id] = { text: "Connection lost. Outcome unknown; check the cockpit before applying again.", tone: "warn" };
+      if (pending) {
+        feedback[pending.id] = { text: "Connection lost. Outcome unknown; check the cockpit before applying again.", tone: "warn" };
+        delete settle[pending.id];
+      }
       pending = null;
+    }
+    function release(command) {
+      const fields = command.brightnessFields || [];
+      rows.forEach(({ command: other }) => {
+        if (other.id !== command.id && !(other.brightnessFields || []).some((field) => fields.includes(field))) return;
+        delete edited[other.id];
+        delete settle[other.id];
+      });
+    }
+    function followReading(command, range, input) {
+      if (edited[command.id]) return;
+      const live = brightnessPosition(brightnessValues(command));
+      let held = settle[command.id];
+      if (held && !(pending && pending.id === command.id) && (live === held.value || held.until <= now())) {
+        delete settle[command.id];
+        held = null;
+      }
+      const next = held && live !== held.value ? held.value : live;
+      if (next === null || String(next) === String(drafts[command.id])) return;
+      drafts[command.id] = String(next);
+      range.value = drafts[command.id];
+      input.value = drafts[command.id];
     }
     function statusReason(command) {
       if (!connection.connected) return "Waiting for FlightFabric.";
@@ -285,10 +326,14 @@ var FlightFabricToolbarPresets = (() => {
     function apply(command) {
       if (!enabled || statusReason(command)) return false;
       const requestId = "toolbar-preset-" + now() + "-" + ++sequence;
+      const input = command.input.kind === "number" ? { value: presetNumberValue(command, drafts[command.id]) } : {};
+      if (command.brightnessFields) {
+        release(command);
+        settle[command.id] = { value: input.value, until: 0 };
+      }
       pending = { id: command.id, requestId, context, at: now() };
       delete feedback[command.id];
       refresh();
-      const input = command.input.kind === "number" ? { value: presetNumberValue(command, drafts[command.id]) } : {};
       if (!send({
         type: "executeAircraftCommand",
         commandId: command.id,
@@ -334,6 +379,7 @@ var FlightFabricToolbarPresets = (() => {
           range.addEventListener("input", () => {
             drafts[command.id] = range.value;
             input.value = range.value;
+            edited[command.id] = true;
             refresh();
           });
           item.appendChild(range);
@@ -349,7 +395,10 @@ var FlightFabricToolbarPresets = (() => {
         input.setAttribute("aria-label", (brightness ? lightingLabel(command) : command.label) + " value");
         input.addEventListener("input", () => {
           drafts[command.id] = input.value;
-          if (range) range.value = input.value;
+          if (range) {
+            range.value = input.value;
+            edited[command.id] = true;
+          }
           refresh();
         });
         actions.appendChild(input);
@@ -432,9 +481,11 @@ var FlightFabricToolbarPresets = (() => {
     function refresh() {
       if (pending && now() - pending.at > 12e4) {
         feedback[pending.id] = { text: "No result received. Check the cockpit before applying again.", tone: "warn" };
+        delete settle[pending.id];
         pending = null;
       }
       rows.forEach(({ command, button, input, range, target, reason, result, observed }) => {
+        if (range) followReading(command, range, input);
         const why = statusReason(command), busy = pending && pending.id === command.id;
         button.disabled = !enabled || Boolean(why);
         button.textContent = busy ? command.id === "configuration.apu.start" ? "Requesting..." : "Applying..." : command.id === "configuration.apu.start" ? "Start" : range ? "Set" : input ? "Set both" : "Apply";
@@ -450,7 +501,7 @@ var FlightFabricToolbarPresets = (() => {
         let observation = "";
         if (range) {
           const values = brightnessValues(command);
-          observation = "Observed: " + (!values ? "Unavailable" : values.every((value) => value === values[0]) ? values[0] + "%" : "Mixed");
+          observation = "Observed: " + (!values ? "Unavailable" : values.every((value) => value === values[0]) ? values[0] + "%" : "Mixed") + (command.switchFields || []).map((field) => " \xB7 " + field.label + " " + switchPosition(snapshot ? freshAircraftValue(snapshot, field.fieldId, now()) : null)).join("");
         } else if (command.id === "configuration.apu.start") {
           const value = presetObservation(command, snapshot, now());
           observation = value ? value.label : "APU status unknown";
@@ -503,6 +554,7 @@ var FlightFabricToolbarPresets = (() => {
         const partial = Number(message.completedStepCount) > 0 || message.executionStarted === true;
         const text = message.ok ? message.code === "sent_unconfirmed" ? "Request sent. Check the cockpit; the setting is not confirmed." : "Preset applied." : partial ? "Preset stopped after some changes" + (message.failedStepLabel ? " at " + message.failedStepLabel : "") + ". Check the cockpit before trying again." : "Preset could not be applied" + (message.failedStepLabel ? " at " + message.failedStepLabel : "") + ". Check aircraft readiness and try again.";
         feedback[pending.id] = { text, tone: message.ok && message.code !== "sent_unconfirmed" ? "good" : "warn" };
+        if (settle[pending.id]) settle[pending.id] = { value: settle[pending.id].value, until: now() + 2e3 };
         pending = null;
         if (enabled) refresh();
       }

@@ -1,9 +1,11 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppTooltip from './AppTooltip.vue';
-import AircraftArtwork from './AircraftArtwork.vue';
 import CountryFlag from './CountryFlag.vue';
 import { getAuthorizationScope, sendWs } from '../../../app-shared.js';
+import { containDialogFocus } from '../../ui/dialog-focus.js';
+import { useBodyClass } from '../composables/useBodyClass.js';
+import { useDocumentEvent } from '../composables/useDocumentEvent.js';
 import {
   subscribeLandingReceived,
   subscribeTakeoffReceived,
@@ -31,7 +33,46 @@ const status = useStatusStore();
 const tabs = useTabsStore();
 const timeline = useTimelineStore();
 const isDesktopLayout = ref(getInitialDesktopLayout());
-const logbookPanelExpanded = ref(false);
+const mounted = ref(false);
+const historyOpen = ref(false);
+const historyToggle = ref(null);
+const historyDialog = ref(null);
+const historyContent = ref(null);
+// The dialog is teleported to <body>, outside the Logbook tab, so it closes
+// itself when that tab is hidden or saved history becomes unavailable.
+const historyAvailable = computed(() => tabs.activeTabId === 'timeline' && timeline.listStatus !== 'restricted');
+
+useBodyClass(() => historyOpen.value, 'ff-dialog-open');
+useDocumentEvent('keydown', (event) => {
+  if (!historyOpen.value || event.defaultPrevented) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeHistory();
+    return;
+  }
+  containDialogFocus(event, historyDialog.value);
+});
+
+watch(historyAvailable, (available) => {
+  if (!available) closeHistory();
+});
+
+// The closed dialog stays rendered, so each opening returns to the summary at
+// the top. Focus starts on the scrolling body so Page Down and the arrow keys
+// scroll the history at once. View history is the only opener; return to it
+// explicitly because a tap or scripted click does not focus a button in every
+// browser.
+watch(historyOpen, async (isOpen) => {
+  if (typeof document === 'undefined') return;
+  await nextTick();
+  if (isOpen !== historyOpen.value) return;
+  if (isOpen) {
+    if (historyContent.value) historyContent.value.scrollTop = 0;
+    historyContent.value?.focus?.({ preventScroll: true });
+  } else if (historyAvailable.value) {
+    historyToggle.value?.focus?.({ preventScroll: true });
+  }
+});
 
 const GRADE_COLORS = {
   PERFECT: '#22c55e',
@@ -115,9 +156,9 @@ const STABILITY_BREAKDOWN_LABELS = {
   localizer_ok: 'Localizer',
   glidepath_below_ok: 'Path rate steep',
   glidepath_above_ok: 'Path rate shallow',
-  thrust_ok: 'Throttle movement',
-  thrust_not_idle_ok: 'Idle-thrust proxy',
-  thrust_stable_ok: 'Throttle movement',
+  thrust_ok: 'Thrust changes',
+  thrust_not_idle_ok: 'Idle thrust (retired)',
+  thrust_stable_ok: 'Thrust changes',
   pitch_ok: 'Pitch',
   bank_ok: 'Bank',
   lateral_offset_ok: 'Lateral offset',
@@ -127,10 +168,13 @@ const RETIRED_STABILITY_FAILURES = new Set(['spoilers_moved_after_gate']);
 
 let desktopMediaQuery = null;
 let cleanupLogbookRuntime = null;
+// The history tables need about 740px. Narrower dialogs show cards, so a table
+// never scrolls sideways and its header can stay at the top of the dialog body.
+const DESKTOP_LAYOUT_QUERY = '(min-width: 800px)';
 
 function getInitialDesktopLayout() {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
-  return window.matchMedia('(min-width: 640px)').matches;
+  return window.matchMedia(DESKTOP_LAYOUT_QUERY).matches;
 }
 
 function syncDesktopLayout(event = null) {
@@ -139,6 +183,7 @@ function syncDesktopLayout(event = null) {
 }
 
 onMounted(() => {
+  mounted.value = true;
   cleanupLogbookRuntime = initLogbookRuntime({
     logbookStore: logbook,
     timelineStore: timeline,
@@ -154,7 +199,7 @@ onMounted(() => {
   });
 
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-  desktopMediaQuery = window.matchMedia('(min-width: 640px)');
+  desktopMediaQuery = window.matchMedia(DESKTOP_LAYOUT_QUERY);
   syncDesktopLayout(desktopMediaQuery);
   if (typeof desktopMediaQuery.addEventListener === 'function') {
     desktopMediaQuery.addEventListener('change', syncDesktopLayout);
@@ -194,8 +239,11 @@ const indexedDetailsUnavailable = computed(() => (
 
 const subtitle = computed(() => {
   const total = knownLandingCount.value;
-  return total
-    ? `${total} landing${total !== 1 ? 's' : ''} recorded`
+  if (total) return `${total} landing${total !== 1 ? 's' : ''} recorded`;
+  // Only this row shows until View history opens, so state an empty history
+  // once it has loaded and no index scan is still looking for landings.
+  return logbook.lastUpdatedAt && !logbook.historyIndexBusy
+    ? 'No landings recorded yet'
     : 'All scored landings across sessions';
 });
 
@@ -343,8 +391,26 @@ function requestRefresh() {
   logbook.request();
 }
 
-function toggleLogbookPanel() {
-  logbookPanelExpanded.value = !logbookPanelExpanded.value;
+function openHistory() {
+  if (historyAvailable.value) historyOpen.value = true;
+}
+
+function closeHistory() {
+  historyOpen.value = false;
+}
+
+// A backdrop click closes only when the press began on the backdrop, so a text
+// selection or scrollbar drag released outside the dialog keeps it open.
+let backdropPressed = false;
+
+function onBackdropPointerDown(event) {
+  backdropPressed = event.target === event.currentTarget;
+}
+
+function onBackdropClick(event) {
+  const pressed = backdropPressed;
+  backdropPressed = false;
+  if (pressed && event.target === event.currentTarget) closeHistory();
 }
 
 function formatDate(iso) {
@@ -608,9 +674,9 @@ function stableClass(entry) {
 
 function stableDesktopClass(entry) {
   const tone = stabilityBadge(entry).tone;
-  if (tone === 'stable') return 'text-[10px] text-green-400 font-medium';
-  if (tone === 'marginal' || tone === 'unstable') return 'text-[10px] font-medium px-1 rounded';
-  return 'text-gray-600 text-[10px]';
+  if (tone === 'stable') return 'text-xs text-green-400 font-medium';
+  if (tone === 'marginal' || tone === 'unstable') return 'text-xs font-medium px-1 rounded';
+  return 'text-gray-600 text-xs';
 }
 
 function stableDesktopStyle(entry) {
@@ -887,27 +953,44 @@ function trendStabilityText(row) {
 </script>
 
 <template>
-  <div class="logbook-panel overflow-hidden" :class="{ 'is-collapsed': !logbookPanelExpanded }">
-    <div class="logbook-history-header p-3 sm:p-4 border-b border-surface-200 flex items-center justify-between gap-3 flex-wrap">
+  <div class="logbook-panel overflow-hidden">
+    <div class="logbook-history-header flex items-center justify-between flex-wrap">
       <div class="logbook-history-heading">
-        <h2 class="text-sm font-semibold text-gray-200">Scored landings</h2>
-        <div class="text-xs text-gray-500 mt-0.5">{{ subtitle }}</div>
+        <h2 class="text-base font-semibold text-gray-200">Scored landings</h2>
+        <div class="text-sm text-muted-fg">{{ subtitle }}</div>
       </div>
-      <div class="flex items-center gap-2">
-        <AppTooltip :content="logbookPanelExpanded ? 'Collapse scored landings' : 'Expand scored landings'">
-          <button
-            id="logbook-panel-toggle"
-            type="button"
-            class="ff-button-secondary logbook-expand-button"
-            :aria-expanded="logbookPanelExpanded ? 'true' : 'false'"
-            aria-controls="logbook-panel-body"
-            :aria-label="logbookPanelExpanded ? 'Collapse scored landings' : 'Expand scored landings'"
-            @click="toggleLogbookPanel"
-          >
-            <span>{{ logbookPanelExpanded ? 'Hide history' : 'View history' }}</span>
-            <svg class="logbook-expand-chevron" :class="{ 'is-expanded': logbookPanelExpanded }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-          </button>
-        </AppTooltip>
+      <button
+        id="logbook-panel-toggle"
+        ref="historyToggle"
+        type="button"
+        class="ff-button-secondary"
+        aria-haspopup="dialog"
+        aria-label="View history of scored landings"
+        @click="openHistory"
+      >
+        View history
+      </button>
+    </div>
+
+    <Teleport to="body" :disabled="!mounted">
+    <div
+      v-show="historyOpen"
+      id="logbook-history-modal"
+      ref="historyDialog"
+      class="logbook-history-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="logbook-history-title"
+      tabindex="-1"
+      @pointerdown="onBackdropPointerDown"
+      @click="onBackdropClick"
+    >
+    <section class="logbook-history-modal-shell">
+    <header class="logbook-history-modal-header">
+      <div class="min-w-0">
+        <h2 id="logbook-history-title" class="logbook-history-modal-title">Scored landings</h2>
+      </div>
+      <div class="flex shrink-0 items-center gap-2">
         <button
           id="logbook-refresh-btn"
           type="button"
@@ -916,42 +999,51 @@ function trendStabilityText(row) {
         >
           Refresh
         </button>
+        <button
+          id="logbook-history-close"
+          type="button"
+          class="ff-button-secondary"
+          aria-label="Close scored landings"
+          @click="closeHistory"
+        >
+          Close
+        </button>
       </div>
-    </div>
+    </header>
 
-    <div id="logbook-panel-body" v-show="logbookPanelExpanded">
-    <div class="logbook-stat-grid px-3 sm:px-4 py-3 border-b border-surface-200 grid grid-cols-3 sm:grid-cols-6 gap-2 sm:gap-3 text-center">
+    <div id="logbook-panel-body" ref="historyContent" class="logbook-history-modal-content" tabindex="-1">
+    <div class="logbook-stat-grid px-3 sm:px-4 py-3 border-b border-surface-200 grid grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 text-center">
       <div>
-        <div class="text-[10px] uppercase tracking-widest text-gray-500 mb-0.5">Landings</div>
+        <div class="text-xs uppercase tracking-widest text-gray-500 mb-0.5">Landings</div>
         <div class="text-lg font-semibold text-gray-200 tabular-nums">{{ knownLandingCount }}</div>
       </div>
       <div>
-        <div class="text-[10px] uppercase tracking-widest text-gray-500 mb-0.5">Perfect touchdown rates</div>
+        <div class="text-xs uppercase tracking-widest text-gray-500 mb-0.5">Perfect touchdown rates</div>
         <div class="text-lg font-semibold tabular-nums" style="color:#22c55e">{{ indexedDetailsUnavailable ? '--' : (gradeCounts.PERFECT || 0) }}</div>
       </div>
       <div>
-        <div class="text-[10px] uppercase tracking-widest text-gray-500 mb-0.5">Avg touchdown rate</div>
+        <div class="text-xs uppercase tracking-widest text-gray-500 mb-0.5">Avg touchdown rate</div>
         <div class="text-lg font-semibold text-gray-200 tabular-nums">
           {{ logbook.stats.avgVsFpm != null ? `${logbook.stats.avgVsFpm} fpm` : '--' }}
         </div>
       </div>
       <div>
-        <div class="text-[10px] uppercase tracking-widest text-gray-500 mb-0.5">Long TDZ</div>
+        <div class="text-xs uppercase tracking-widest text-gray-500 mb-0.5">Long TDZ</div>
         <div class="text-lg font-semibold tabular-nums" style="color:#f97316">{{ indexedDetailsUnavailable ? '--' : longLandingCount }}</div>
       </div>
       <div>
-        <div class="text-[10px] uppercase tracking-widest text-gray-500 mb-0.5">Airports</div>
+        <div class="text-xs uppercase tracking-widest text-gray-500 mb-0.5">Airports</div>
         <div class="text-lg font-semibold text-gray-200 tabular-nums">{{ indexedDetailsUnavailable ? '--' : (logbook.stats.airports || 0) }}</div>
       </div>
       <div>
-        <div class="text-[10px] uppercase tracking-widest text-gray-500 mb-0.5">Aircraft</div>
+        <div class="text-xs uppercase tracking-widest text-gray-500 mb-0.5">Aircraft</div>
         <div class="text-lg font-semibold text-gray-200 tabular-nums">{{ indexedDetailsUnavailable ? '--' : (logbook.stats.aircraft || 0) }}</div>
       </div>
     </div>
 
     <div v-if="hasEntries" class="px-3 sm:px-4 pt-3 pb-2 border-b border-surface-200">
       <div class="logbook-grade-header">
-        <span class="text-[10px] uppercase tracking-widest text-gray-500">Touchdown rate grade breakdown</span>
+        <span class="text-xs uppercase tracking-widest text-gray-500">Touchdown rate grade breakdown</span>
         <div class="logbook-grade-meta">
           <span v-if="bestInlineText" class="logbook-grade-best">{{ bestInlineText }}</span>
           <span v-if="butterStreak">{{ butterStreak }}</span>
@@ -981,33 +1073,33 @@ function trendStabilityText(row) {
     </div>
 
     <div v-if="hasTrendGroups" id="logbook-trends" class="px-3 sm:px-4 py-3 border-b border-surface-200">
-      <div class="text-[10px] uppercase tracking-widest text-gray-500 mb-2">Recent Trends</div>
+      <div class="text-xs uppercase tracking-widest text-gray-500 mb-2">Recent Trends</div>
       <div class="grid gap-3 lg:grid-cols-3">
         <section
           v-for="group in trendGroups"
           :key="group.key"
           class="rounded border border-surface-200/60 bg-surface-50/30 px-3 py-2"
         >
-          <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-gray-500">{{ group.label }}</div>
+          <div class="mb-1.5 text-xs font-semibold uppercase tracking-widest text-gray-500">{{ group.label }}</div>
           <div class="space-y-1.5">
             <div
               v-for="row in group.rows.slice(0, 3)"
               :key="row.key"
-              class="flex items-center justify-between gap-3 text-xs"
+              class="flex items-center justify-between gap-3 text-sm"
             >
               <div class="min-w-0">
                 <AppTooltip :content="row.label" anchor-class="min-w-0" anchor-tag="div">
                   <div class="truncate text-gray-200">{{ row.label }}</div>
                 </AppTooltip>
-                <div class="text-[10px] text-gray-600">
+                <div class="text-xs text-muted-fg">
                   {{ row.count }} landings
-                  <span v-if="row.avgVsFpm != null">&middot; avg {{ row.avgVsFpm }} fpm</span>
-                  <span v-if="row.avgStabilityScore != null">&middot; avg approach score {{ row.avgStabilityScore }}%</span>
+                  <span v-if="row.avgVsFpm != null"> &middot; avg {{ row.avgVsFpm }} fpm</span>
+                  <span v-if="row.avgStabilityScore != null"> &middot; avg approach score {{ row.avgStabilityScore }}%</span>
                 </div>
               </div>
               <div class="shrink-0 text-right">
-                <div v-if="hasTrendVs(row.trendVs)" class="text-[10px]" :class="trendTone(row.trendVs)">TD rate {{ trendLabel(row.trendVs) }}</div>
-                <div v-if="trendStabilityText(row)" class="text-[10px] text-gray-600">{{ trendStabilityText(row) }}</div>
+                <div v-if="hasTrendVs(row.trendVs)" class="text-xs" :class="trendTone(row.trendVs)">TD rate {{ trendLabel(row.trendVs) }}</div>
+                <div v-if="trendStabilityText(row)" class="text-xs text-muted-fg">{{ trendStabilityText(row) }}</div>
               </div>
             </div>
           </div>
@@ -1028,12 +1120,12 @@ function trendStabilityText(row) {
       id="logbook-stability-verdict-explanation"
       class="logbook-scoring-note"
     >
-      <summary>How approach verdicts work</summary>
+      <summary class="ff-disclosure">How approach verdicts work</summary>
       <p>
-      Verdicts use each flight's recorded rules. With current scoring, amber cautions or quality checks below target make an approach Marginal. Red violations, configuration failures or substantial quality losses make it Unstable. The percentage describes average approach quality; a high score can still accompany an Unstable verdict. Older flights retain their original checks until rescored.
+      Verdicts use the rules saved with each flight. With current scoring, an amber caution or a check below its target makes an approach Marginal. A red violation, a config problem or a big drop in quality makes it Unstable. The percentage is your average approach quality, so a high score can still come with an Unstable verdict. Older flights keep their original checks until you rescore them.
       </p>
       <p>
-        When all cautions recovered and no other quality check failed, the summary shows the score and the recorded findings. The detailed assessment keeps the original verdict; recovered cautions do not mean every stabilized-approach criterion was met.
+        When every caution recovered and nothing else failed, the summary shows the score and what was found. The full breakdown still keeps the original verdict, because recovered cautions don't mean every stable approach check was met.
       </p>
     </details>
 
@@ -1046,23 +1138,18 @@ function trendStabilityText(row) {
       >
         <div class="logbook-mobile-card__top">
           <div class="logbook-aircraft-cell min-w-0">
-            <AircraftArtwork
-              class="logbook-aircraft-thumb"
-              :profile-id="entry.aircraftProfileId || entry.aircraft_profile_id || ''"
-              :aircraft-name="entry.aircraft || ''"
-            />
             <div class="min-w-0">
               <div class="logbook-mobile-card__date">{{ formatDate(entry.timestamp) }}</div>
               <div class="logbook-mobile-card__title" :title="entry.aircraft">{{ shortAircraft(entry.aircraft) }}</div>
               <div class="logbook-mobile-card__meta logbook-airport">
                 <CountryFlag :country="entry.country" />
                 <span>{{ entry.icao || '--' }}</span>
-                <span v-if="entry.runway" style="color:#64748b">{{ entry.runway }}</span>
+                <span v-if="entry.runway">{{ entry.runway }}</span>
               </div>
             </div>
           </div>
           <div>
-            <span class="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded" :style="entryGradePillStyle(entry)">
+            <span class="inline-block text-xs font-semibold px-1.5 py-0.5 rounded" :style="entryGradePillStyle(entry)">
               TD RATE {{ touchdownGradeLabel(entry) }}
             </span>
           </div>
@@ -1077,7 +1164,7 @@ function trendStabilityText(row) {
             <AppTooltip :content="touchdownTooltip(entry)" :disabled="!touchdownTooltip(entry)">
               <span class="inline-flex flex-col">
                 <span class="logbook-mobile-card__stat-value" :style="{ color: landingPresentation(entry).verdict.touchdown.color }">{{ touchdownLabel(entry) }}</span>
-                <span v-if="touchdownSubLabel(entry)" class="text-[9px] font-normal opacity-75 leading-tight">{{ touchdownSubLabel(entry) }}</span>
+                <span v-if="touchdownSubLabel(entry)" class="text-xs font-normal opacity-75 leading-tight">{{ touchdownSubLabel(entry) }}</span>
               </span>
             </AppTooltip>
           </div>
@@ -1086,7 +1173,7 @@ function trendStabilityText(row) {
             <AppTooltip :content="stableTooltip(entry)" :disabled="!stableTooltip(entry)">
               <span class="inline-flex max-w-full flex-col">
                 <span :class="stableClass(entry)">{{ stableLabel(entry) }}</span>
-                <span v-if="stabilityCauseText(entry)" class="mt-0.5 text-[9px] font-normal leading-tight text-gray-500">{{ stabilityCauseText(entry) }}</span>
+                <span v-if="stabilityCauseText(entry)" class="mt-0.5 text-xs font-normal leading-tight text-gray-500">{{ stabilityCauseText(entry) }}</span>
               </span>
             </AppTooltip>
           </div>
@@ -1098,11 +1185,11 @@ function trendStabilityText(row) {
       </article>
     </div>
 
-    <div v-if="hasEntries && isDesktopLayout" class="logbook-desktop-table overflow-x-auto">
-      <table class="w-full text-xs">
+    <div v-if="hasEntries && isDesktopLayout" class="logbook-desktop-table">
+      <table class="w-full text-[13px]">
         <caption class="sr-only">Recorded landing results, newest first. Dates use this device’s local time.</caption>
         <thead>
-          <tr class="text-[10px] uppercase tracking-widest text-gray-500 border-b border-surface-200 bg-surface-50/40">
+          <tr class="text-xs uppercase tracking-widest text-gray-500 border-b border-surface-200 bg-surface-50/40">
             <th class="px-3 py-2 text-left font-medium">Date</th>
             <th class="px-3 py-2 text-left font-medium">Aircraft · Airport</th>
             <th class="px-3 py-2 text-right font-medium">Touchdown Rate</th>
@@ -1118,37 +1205,32 @@ function trendStabilityText(row) {
             :key="entry.id || `${entry.timestamp}-${entry.vsFpm}`"
             class="transition-colors hover:bg-surface-50/20"
           >
-            <td class="pl-2 pr-3 py-2.5 whitespace-nowrap text-xs text-gray-400 font-mono">{{ formatDate(entry.timestamp) }}</td>
-            <td class="px-3 py-2.5 text-xs">
+            <td class="pl-2 pr-3 py-2.5 whitespace-nowrap text-[13px] text-gray-400 font-mono">{{ formatDate(entry.timestamp) }}</td>
+            <td class="px-3 py-2.5 text-[13px]">
               <div class="logbook-aircraft-cell">
-                <AircraftArtwork
-                  class="logbook-aircraft-thumb logbook-aircraft-thumb--desktop"
-                  :profile-id="entry.aircraftProfileId || entry.aircraft_profile_id || ''"
-                  :aircraft-name="entry.aircraft || ''"
-                />
                 <AppTooltip :content="entry.aircraft || ''" :disabled="!entry.aircraft" anchor-class="min-w-0 flex-1" anchor-tag="div">
                   <div class="min-w-0">
                     <div class="truncate text-gray-200">{{ shortAircraft(entry.aircraft) }}</div>
-                    <div class="mt-0.5 text-[10px] text-gray-500 font-mono logbook-airport">
+                    <div class="mt-0.5 text-xs text-gray-500 font-mono logbook-airport">
                       <CountryFlag :country="entry.country" />
                       <span>{{ entry.icao || '--' }}</span>
-                      <span v-if="entry.runway" class="text-gray-600">{{ entry.runway }}</span>
+                      <span v-if="entry.runway">{{ entry.runway }}</span>
                     </div>
                   </div>
                 </AppTooltip>
               </div>
             </td>
-            <td class="px-3 py-2.5 whitespace-nowrap text-xs text-right font-mono font-semibold" :style="{ color: gradeColor(entry.grade) }">
+            <td class="px-3 py-2.5 whitespace-nowrap text-[13px] text-right font-mono font-semibold" :style="{ color: gradeColor(entry.grade) }">
               {{ num(entry.vsFpm) }} fpm
             </td>
             <td class="px-3 py-2.5 whitespace-nowrap text-center">
-              <span class="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded" :style="entryGradePillStyle(entry)">
+              <span class="inline-block text-xs font-semibold px-1.5 py-0.5 rounded" :style="entryGradePillStyle(entry)">
                 {{ touchdownGradeLabel(entry) }}
               </span>
             </td>
             <td class="px-3 py-2.5 whitespace-nowrap text-center">
               <AppTooltip :content="touchdownTooltip(entry)" :disabled="!touchdownTooltip(entry)">
-                <span class="inline-flex flex-col items-center text-[10px] font-semibold px-1.5 py-0.5 rounded leading-tight" :style="touchdownStyle(entry)">
+                <span class="inline-flex flex-col items-center text-xs font-semibold px-1.5 py-0.5 rounded leading-tight" :style="touchdownStyle(entry)">
                   <span>{{ touchdownLabel(entry) }}</span>
                   <span v-if="touchdownSubLabel(entry)" class="font-normal opacity-75">{{ touchdownSubLabel(entry) }}</span>
                 </span>
@@ -1158,11 +1240,11 @@ function trendStabilityText(row) {
               <AppTooltip :content="stableTooltip(entry)" :disabled="!stableTooltip(entry)">
                 <span class="inline-flex flex-col items-center">
                   <span :class="stableDesktopClass(entry)" :style="stableDesktopStyle(entry)">{{ stabilityBadge(entry).shortLabel }}</span>
-                  <span v-if="stabilityCauseText(entry)" class="mt-0.5 text-[9px] font-normal leading-tight text-gray-500">{{ stabilityCauseText(entry) }}</span>
+                  <span v-if="stabilityCauseText(entry)" class="mt-0.5 text-xs font-normal leading-tight text-gray-500">{{ stabilityCauseText(entry) }}</span>
                 </span>
               </AppTooltip>
             </td>
-            <td class="px-3 py-2.5 whitespace-nowrap text-center text-[10px] font-semibold text-gray-300">
+            <td class="px-3 py-2.5 whitespace-nowrap text-center text-xs font-semibold text-gray-300">
               {{ bounceLabel(entry) }}
             </td>
           </tr>
@@ -1173,7 +1255,7 @@ function trendStabilityText(row) {
     <section v-if="TAKEOFF_SCORING_ENABLED && hasTakeoffs" id="logbook-takeoffs" class="border-t border-surface-200" aria-labelledby="logbook-takeoffs-title">
       <div class="px-3 sm:px-4 py-3 border-b border-surface-200/60">
         <h3 id="logbook-takeoffs-title" class="text-sm font-semibold text-gray-200">Recorded takeoffs</h3>
-        <div id="logbook-takeoffs-subtitle" class="text-xs text-gray-500 mt-0.5">{{ takeoffSubtitle }}</div>
+        <div id="logbook-takeoffs-subtitle" class="text-sm text-muted-fg mt-0.5">{{ takeoffSubtitle }}</div>
       </div>
 
       <div v-if="!isDesktopLayout" class="logbook-mobile-list">
@@ -1185,23 +1267,18 @@ function trendStabilityText(row) {
         >
           <div class="logbook-mobile-card__top">
             <div class="logbook-aircraft-cell min-w-0">
-              <AircraftArtwork
-                class="logbook-aircraft-thumb"
-                :profile-id="entry.aircraftProfileId || ''"
-                :aircraft-name="entry.aircraft || ''"
-              />
               <div class="min-w-0">
                 <div class="logbook-mobile-card__date">{{ formatDate(entry.timestamp) }}</div>
                 <div class="logbook-mobile-card__title" :title="entry.aircraft">{{ shortAircraft(entry.aircraft) }}</div>
                 <div class="logbook-mobile-card__meta logbook-airport">
                   <CountryFlag :country="entry.country" />
                   <span>{{ entry.icao || '--' }}</span>
-                  <span v-if="entry.runway" style="color:#64748b">{{ entry.runway }}</span>
+                  <span v-if="entry.runway">{{ entry.runway }}</span>
                 </div>
               </div>
             </div>
             <div>
-              <span class="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded" :style="takeoffGradePillStyle(entry)">
+              <span class="inline-block text-xs font-semibold px-1.5 py-0.5 rounded" :style="takeoffGradePillStyle(entry)">
                 RWY {{ takeoffGradeLabel(entry) }}
               </span>
             </div>
@@ -1211,39 +1288,39 @@ function trendStabilityText(row) {
               <span class="logbook-mobile-card__stat-label">Runway left</span>
               <span class="inline-flex flex-col">
                 <span class="logbook-mobile-card__stat-value" :style="{ color: takeoffGradeColor(entry.runwayUseGrade) }">{{ takeoffRemainingLabel(entry) }}</span>
-                <span v-if="takeoffRemainingSubLabel(entry)" class="text-[9px] font-normal opacity-75 leading-tight">{{ takeoffRemainingSubLabel(entry) }}</span>
+                <span v-if="takeoffRemainingSubLabel(entry)" class="text-xs font-normal opacity-75 leading-tight">{{ takeoffRemainingSubLabel(entry) }}</span>
               </span>
             </div>
             <div>
               <span class="logbook-mobile-card__stat-label">{{ Number(entry.hopCount) > 0 ? 'Distance to final liftoff' : 'Ground roll' }}</span>
               <span class="inline-flex flex-col">
                 <span class="logbook-mobile-card__stat-value">{{ takeoffRollLabel(entry) }}</span>
-                <span v-if="takeoffRollSubLabel(entry)" class="text-[9px] font-normal opacity-75 leading-tight">{{ takeoffRollSubLabel(entry) }}</span>
+                <span v-if="takeoffRollSubLabel(entry)" class="text-xs font-normal opacity-75 leading-tight">{{ takeoffRollSubLabel(entry) }}</span>
               </span>
             </div>
             <div>
               <span class="logbook-mobile-card__stat-label">{{ ['baro', 'plane'].includes(entry.analysis?.screenHeight?.heightSource) ? 'Height gained' : 'Screen height' }}</span>
               <span class="inline-flex flex-col">
                 <span class="logbook-mobile-card__stat-value" :style="{ color: takeoffScreenColor(entry) || undefined }">{{ takeoffScreenLabel(entry) }}</span>
-                <span v-if="takeoffScreenSubLabel(entry)" class="text-[9px] font-normal opacity-75 leading-tight">{{ takeoffScreenSubLabel(entry) }}</span>
+                <span v-if="takeoffScreenSubLabel(entry)" class="text-xs font-normal opacity-75 leading-tight">{{ takeoffScreenSubLabel(entry) }}</span>
               </span>
             </div>
             <div>
               <span class="logbook-mobile-card__stat-label">Liftoff</span>
               <span class="inline-flex flex-col">
                 <span class="logbook-mobile-card__stat-value">{{ takeoffLiftoffLabel(entry) }}</span>
-                <span v-if="takeoffLiftoffSubLabel(entry)" class="text-[9px] font-normal leading-tight" :class="takeoffFindingTone(entry)">{{ takeoffLiftoffSubLabel(entry) }}</span>
+                <span v-if="takeoffLiftoffSubLabel(entry)" class="text-xs font-normal leading-tight" :class="takeoffFindingTone(entry)">{{ takeoffLiftoffSubLabel(entry) }}</span>
               </span>
             </div>
           </div>
         </article>
       </div>
 
-      <div v-else class="logbook-desktop-table overflow-x-auto">
-        <table class="w-full text-xs">
+      <div v-else class="logbook-desktop-table">
+        <table class="w-full text-[13px]">
           <caption class="sr-only">Recorded takeoff results, newest first. Dates use this device’s local time.</caption>
           <thead>
-            <tr class="text-[10px] uppercase tracking-widest text-gray-500 border-b border-surface-200 bg-surface-50/40">
+            <tr class="text-xs uppercase tracking-widest text-gray-500 border-b border-surface-200 bg-surface-50/40">
               <th class="px-3 py-2 text-left font-medium">Date</th>
               <th class="px-3 py-2 text-left font-medium">Aircraft · Airport</th>
               <th class="px-3 py-2 text-center font-medium">Runway Left</th>
@@ -1260,52 +1337,47 @@ function trendStabilityText(row) {
               class="transition-colors hover:bg-surface-50/20"
               data-logbook-takeoff-row
             >
-              <td class="pl-2 pr-3 py-2.5 whitespace-nowrap text-xs text-gray-400 font-mono">{{ formatDate(entry.timestamp) }}</td>
-              <td class="px-3 py-2.5 text-xs">
+              <td class="pl-2 pr-3 py-2.5 whitespace-nowrap text-[13px] text-gray-400 font-mono">{{ formatDate(entry.timestamp) }}</td>
+              <td class="px-3 py-2.5 text-[13px]">
                 <div class="logbook-aircraft-cell">
-                  <AircraftArtwork
-                    class="logbook-aircraft-thumb logbook-aircraft-thumb--desktop"
-                    :profile-id="entry.aircraftProfileId || ''"
-                    :aircraft-name="entry.aircraft || ''"
-                  />
                   <AppTooltip :content="entry.aircraft || ''" :disabled="!entry.aircraft" anchor-class="min-w-0 flex-1" anchor-tag="div">
                     <div class="min-w-0">
                       <div class="truncate text-gray-200">{{ shortAircraft(entry.aircraft) }}</div>
-                      <div class="mt-0.5 text-[10px] text-gray-500 font-mono logbook-airport">
+                      <div class="mt-0.5 text-xs text-gray-500 font-mono logbook-airport">
                         <CountryFlag :country="entry.country" />
                         <span>{{ entry.icao || '--' }}</span>
-                        <span v-if="entry.runway" class="text-gray-600">{{ entry.runway }}</span>
+                        <span v-if="entry.runway">{{ entry.runway }}</span>
                       </div>
                     </div>
                   </AppTooltip>
                 </div>
               </td>
               <td class="px-3 py-2.5 whitespace-nowrap text-center">
-                <span class="inline-flex flex-col items-center text-[10px] font-semibold leading-tight" :style="{ color: takeoffGradeColor(entry.runwayUseGrade) }">
+                <span class="inline-flex flex-col items-center text-xs font-semibold leading-tight" :style="{ color: takeoffGradeColor(entry.runwayUseGrade) }">
                   <span>{{ takeoffRemainingLabel(entry) }}</span>
                   <span v-if="takeoffRemainingSubLabel(entry)" class="font-normal opacity-75">{{ takeoffRemainingSubLabel(entry) }}</span>
                 </span>
               </td>
               <td class="px-3 py-2.5 whitespace-nowrap text-center">
                 <AppTooltip :content="entry.runwayUseZone || ''" :disabled="!entry.runwayUseZone">
-                  <span class="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded" :style="takeoffGradePillStyle(entry)">
+                  <span class="inline-block text-xs font-semibold px-1.5 py-0.5 rounded" :style="takeoffGradePillStyle(entry)">
                     {{ takeoffGradeLabel(entry) }}
                   </span>
                 </AppTooltip>
               </td>
-              <td class="px-3 py-2.5 whitespace-nowrap text-center text-[10px] font-semibold text-gray-300">
+              <td class="px-3 py-2.5 whitespace-nowrap text-center text-xs font-semibold text-gray-300">
                 <span class="inline-flex flex-col items-center leading-tight">
                   <span>{{ takeoffRollLabel(entry) }}</span>
                   <span v-if="takeoffRollSubLabel(entry)" class="font-normal text-gray-500">{{ takeoffRollSubLabel(entry) }}</span>
                 </span>
               </td>
-              <td class="px-3 py-2.5 whitespace-nowrap text-center text-[10px] font-semibold text-gray-300">
+              <td class="px-3 py-2.5 whitespace-nowrap text-center text-xs font-semibold text-gray-300">
                 <span class="inline-flex flex-col items-center leading-tight" :style="{ color: takeoffScreenColor(entry) || undefined }">
                   <span>{{ takeoffScreenLabel(entry) }}</span>
                   <span v-if="takeoffScreenSubLabel(entry)" class="font-normal text-gray-500">{{ takeoffScreenSubLabel(entry) }}</span>
                 </span>
               </td>
-              <td class="px-3 py-2.5 whitespace-nowrap text-center text-[10px] font-semibold text-gray-300">
+              <td class="px-3 py-2.5 whitespace-nowrap text-center text-xs font-semibold text-gray-300">
                 <span class="inline-flex flex-col items-center leading-tight">
                   <span>{{ takeoffLiftoffLabel(entry) }}</span>
                   <span v-if="takeoffLiftoffSubLabel(entry)" class="font-normal" :class="takeoffFindingTone(entry)">{{ takeoffLiftoffSubLabel(entry) }}</span>
@@ -1317,5 +1389,8 @@ function trendStabilityText(row) {
       </div>
     </section>
     </div>
+    </section>
+    </div>
+    </Teleport>
   </div>
 </template>

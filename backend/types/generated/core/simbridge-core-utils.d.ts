@@ -33,50 +33,20 @@ type FrameLike = UnknownRecord & {
     engines?: UnknownRecord | null;
     throttle?: UnknownRecord | null;
     fdm?: FdmLike | null;
-    yoke?: {
-        x?: number | null;
-        y?: number | null;
-    } | null;
     simconnect?: SimconnectLike;
     lat?: number | null;
     lon?: number | null;
     gforce?: number | null;
-    brake?: number | null;
     assists?: unknown;
     surface?: {
-        raw?: unknown;
         name?: unknown;
         class?: unknown;
-        runwayLike?: unknown;
         onRunway?: unknown;
-        onGround?: unknown;
         valid?: unknown;
     } | null;
     simTime?: {
-        zuluSec?: unknown;
-        localSec?: unknown;
-        zuluHms?: unknown;
-        localHms?: unknown;
-        zuluDate?: unknown;
-        localDate?: unknown;
         zuluIso?: unknown;
         localIso?: unknown;
-        zuluYear?: unknown;
-        zuluMonth?: unknown;
-        zuluDay?: unknown;
-        zuluDayOfYear?: unknown;
-        zuluDayOfWeek?: unknown;
-        localYear?: unknown;
-        localMonth?: unknown;
-        localDay?: unknown;
-        localDayOfYear?: unknown;
-        localDayOfWeek?: unknown;
-        timezoneOffsetSec?: unknown;
-        absoluteSec?: unknown;
-        timeOfDay?: unknown;
-        zuluSunriseSec?: unknown;
-        zuluSunsetSec?: unknown;
-        source?: unknown;
         valid?: unknown;
     } | null;
     ilsGsDeviation?: unknown;
@@ -112,28 +82,21 @@ type AircraftSpecificProfileLike = {
 } | null | undefined;
 type BuildVreEnrichedFrameParams = {
     frame: FrameLike;
-    userId?: string | null;
-    sessionId?: string | null;
     nowEpochMs: number;
     timestampIso: string;
     flightId?: string | null;
     flightStartIso?: string | null;
     flightStartEpochMs?: number | null;
-    sampleRateHz?: number | null;
-    escalationReason?: string | null;
     phase?: string | null;
-    stability?: string | null;
     iasKnots?: number | null;
     gs?: number | null;
     vsFeetPerMin?: number | null;
     altMslFt?: number | null;
     raFeet?: number | null;
     xwind?: number | null;
-    trend?: number | null;
     headingData: HeadingData;
     pitchDeg?: number | null;
     bankDeg?: number | null;
-    maxPitchBankDeg?: number;
     windSpeed?: number | null;
     windDir?: number | null;
     gearDownLocked?: boolean | null;
@@ -142,15 +105,11 @@ type BuildVreEnrichedFrameParams = {
     flapsSource?: string | null;
     spoilerPct?: number | null;
     spoilerState?: string | null;
-    spoilerSource?: string | null;
-    spoilerAvailable?: boolean | null;
-    brakePct?: number | null;
     thr1Pct?: number | null;
     thr2Pct?: number | null;
     thr3Pct?: number | null;
     thr4Pct?: number | null;
     profileId?: string | null;
-    signalReliability?: unknown;
     dataSource?: string | null;
     aircraftName?: string | null;
     fdm?: FdmLike | null;
@@ -263,7 +222,7 @@ export declare function advanceDebouncedChangeState({ value, lastValue, pendingV
     nextPendingValue: unknown;
     nextPendingTicks: number;
 };
-export declare function buildVreEvaluationFrame({ frame, vsFeetPerMin, raFeet, pitchRateDeg, bankRateDeg, gs, gearDownLocked, flapsNotch, spoilerState, wow, pitch, bank, phase, }: {
+export declare function buildVreEvaluationFrame({ frame, vsFeetPerMin, raFeet, pitchRateDeg, bankRateDeg, gs, gearDownLocked, flapsNotch, spoilerState, wow, pitch, bank, phase, altMslFt, heading, simInMenu, }: {
     frame: FrameLike;
     vsFeetPerMin?: number | null;
     raFeet?: number | null;
@@ -277,6 +236,10 @@ export declare function buildVreEvaluationFrame({ frame, vsFeetPerMin, raFeet, p
     pitch?: number | null;
     bank?: number | null;
     phase?: string | null;
+    altMslFt?: number | null;
+    heading?: number | null;
+    /** The published sim-state menu flag (the app's "sim is in menus" state). */
+    simInMenu?: boolean | null;
 }): UnknownRecord;
 /** Absolute CSV sample-rate ceiling, independent of evaluator or poll settings. */
 export declare const MAX_VRE_CSV_SAMPLE_RATE_HZ = 10;
@@ -296,13 +259,12 @@ export declare function resolveVreSamplingRate(targetRateHz: unknown, pollRateMs
  * the hard ceiling effective even if evaluator cadence regresses in the future.
  */
 export declare function isVreCsvSampleDue(nowEpochMs: unknown, lastWriteAttemptTs: unknown, intervalMs: unknown): boolean;
-export declare function deriveOverallSignalReliability(profileReliability: SignalReliabilityMap | null | undefined, keySignals?: string[]): string;
 export declare function normalizePitchBankDegrees({ pitch, bank, }: {
     pitch?: number | null;
     bank?: number | null;
 }): {
-    pitchDeg: number;
-    bankDeg: number;
+    pitchDeg: number | null;
+    bankDeg: number | null;
 };
 export declare function extractThrottlePercents(throttleSnapshot: UnknownRecord | null | undefined): {
     thr1Pct: number | null;
@@ -310,7 +272,6 @@ export declare function extractThrottlePercents(throttleSnapshot: UnknownRecord 
     thr3Pct: number | null;
     thr4Pct: number | null;
 };
-export declare function computeBrakePct(frame: FrameLike | null | undefined): number | null;
 export declare function extractActivityFields(frame: FrameLike | null | undefined): UnknownRecord | null;
 export declare function countActiveTelemetryFields(currentFrame: UnknownRecord | null | undefined, previousFrame: UnknownRecord | null | undefined, { defaultThreshold, gpsChangeThreshold, altitudeChangeThresholdFt, headingChangeThresholdDeg, }?: {
     defaultThreshold?: number;
@@ -318,5 +279,5 @@ export declare function countActiveTelemetryFields(currentFrame: UnknownRecord |
     altitudeChangeThresholdFt?: number;
     headingChangeThresholdDeg?: number;
 }): number;
-export declare function buildVreEnrichedFrame({ frame, userId, sessionId, nowEpochMs, timestampIso, flightId, flightStartIso, flightStartEpochMs, sampleRateHz, escalationReason, phase, stability, iasKnots, gs, vsFeetPerMin, altMslFt, raFeet, xwind, trend, headingData, pitchDeg, bankDeg, maxPitchBankDeg, windSpeed, windDir, gearDownLocked, flapsNotch, flaps, flapsSource, spoilerPct, spoilerState, spoilerSource, spoilerAvailable, brakePct, thr1Pct, thr2Pct, thr3Pct, thr4Pct, profileId, signalReliability, dataSource, aircraftName, fdm, autopilotReliability, elapsedMs, }: BuildVreEnrichedFrameParams): UnknownRecord;
+export declare function buildVreEnrichedFrame({ frame, nowEpochMs, timestampIso, flightId, flightStartIso, flightStartEpochMs, phase, iasKnots, gs, vsFeetPerMin, altMslFt, raFeet, xwind, headingData, pitchDeg, bankDeg, windSpeed, windDir, gearDownLocked, flapsNotch, flaps, flapsSource, spoilerPct, spoilerState, thr1Pct, thr2Pct, thr3Pct, thr4Pct, profileId, dataSource, aircraftName, fdm, autopilotReliability, elapsedMs, }: BuildVreEnrichedFrameParams): UnknownRecord;
 export {};

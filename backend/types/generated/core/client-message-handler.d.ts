@@ -14,6 +14,10 @@ export type ClientMessageContext = {
     lastSimState?: Record<string, unknown> | null;
     getSimState?: () => Record<string, unknown> | null;
     getPhase?: () => string | null;
+    getAirportGeometryLookupContext?: () => {
+        dataSource?: string | null;
+        simulator?: string | null;
+    };
     flightCsvWriter?: {
         isRecording: () => boolean;
         getStats: () => ClientRecordingStats | null;
@@ -49,14 +53,12 @@ export type ClientMessageContext = {
     clearOriginTarget?: () => void;
     replayMessages?: ReadonlyArray<Record<string, unknown>>;
     provider?: {
+        getLiveControlSignal?: () => AbortSignal;
         requestCdu?: (message: AnyRecord, canWrite: () => boolean) => AnyRecord | Promise<AnyRecord>;
         requestPushback?: ClientProviderRequest;
         requestTaxiGuidance?: ClientProviderRequest;
-        requestAutotaxi?: ClientProviderRequest;
     };
     broadcast?: (message: AnyRecord) => void;
-    getCabinAnnouncementsConfig?: () => AnyRecord | null;
-    reconfigureCabinAnnouncements?: (settings: AnyRecord) => unknown;
     timeNow?: () => number;
     Debug?: DebugLike;
 };

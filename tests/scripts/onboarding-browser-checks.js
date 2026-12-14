@@ -192,6 +192,22 @@ module.exports = async function checkOnboarding({ win, evaluate, capture, wait, 
   await checkSetupNavigation();
   if (process.env.FF_ONBOARDING_NAVIGATION_ONLY === '1') return;
 
+  for (const [width, height] of [[1440, 900], [320, 700]]) {
+    await load('simulator=xplane&firstVoicePreference=1&toolbar=1', width, height);
+    const touch = width === 320;
+    assert.equal(await evaluate("return document.querySelectorAll('.onboarding-progress li').length;"), 2);
+    assert.equal(await evaluate('return workbenchTest.toolbar.setupTask;'), null,
+      'X-Plane setup offers no MSFS toolbar task even on a PC with MSFS installed');
+    await click(next, touch);
+    assert.equal(await evaluate(`return document.querySelector(${JSON.stringify(next)}).textContent.trim();`), 'Save and finish');
+    await click(manual, touch);
+    await click(next, touch);
+    await evaluate('await workbenchTest.completeSetupSave();');
+    assert.equal(await isOpen(), false, 'recording finishes X-Plane setup');
+    assert.deepEqual(await evaluate('return [workbenchTest.settings.settings.simulator.protocol, workbenchTest.settings.settings.recording.autoStart, workbenchTest.toolbarFixture.writes];'),
+      ['XPLANE_WEB', false, []]);
+  }
+
   async function assertSavedSettings(voiceEnabled, autoStart) {
     await wait(80); // Let the completion handoff finish focusing Voice settings.
     await evaluate("workbenchTest.whatsNew.dismiss(); await workbenchTest.open('settings');");
@@ -756,18 +772,19 @@ module.exports = async function checkOnboarding({ win, evaluate, capture, wait, 
       await load('completed=1&toolbar=1', width, 900);
       await evaluate("workbenchTest.whatsNew.dismiss(); await workbenchTest.open('settings');");
       await click('#setting-recording-auto-start');
-      await click('#setting-update-checks');
+      await click('#setting-online-map-tiles');
       assert(await evaluate('return document.getElementById("settings-show-intro").disabled;'));
       assert.match(await evaluate('return document.getElementById("settings-intro-help").textContent;'), /Save or discard/);
       await click('#settings-show-intro');
       await evaluate('workbenchTest.settingsUi.introOpen=true; await workbenchTest.nextTick();');
       assert.equal(await isOpen(), false, 'dirty Settings cannot enter the intro through either entry path');
-      assert.deepEqual(await evaluate('return [workbenchTest.settingsEditor.recordingAutoStart, workbenchTest.settingsEditor.updateChecks, workbenchTest.setupFixture.requests.length];'), [false, false, 0], 'refusal preserves the exact draft and writes nothing');
+      assert.deepEqual(await evaluate('return [workbenchTest.settingsEditor.recordingAutoStart, workbenchTest.settingsEditor.onlineMapTiles, workbenchTest.setupFixture.requests.length];'), [false, true, 0], 'refusal preserves the exact draft and writes nothing');
       await capture(`replay-draft-${width}-${resolveDraft}`);
       if (resolveDraft === 'save') {
         await click('#settings-pending-save-btn');
         const request = await evaluate("return workbenchTest.sent.filter(message=>message.type==='saveAppSettings').at(-1);");
         assert.equal(request.settings.recording.autoStart, false);
+        assert.equal(request.settings.network.onlineMapTiles, true);
         await evaluate('workbenchTest.settingsUi.introOpen=true; await workbenchTest.nextTick();');
         assert.equal(await isOpen(), false, 'replay waits for save confirmation');
         await evaluate(`await workbenchTest.completeSetupSave(false, {requestId:${JSON.stringify(request.requestId)}});`);
@@ -793,7 +810,7 @@ module.exports = async function checkOnboarding({ win, evaluate, capture, wait, 
       await click(next);
       await evaluate('await workbenchTest.completeSetupSave();');
       await assertSavedSettings(false, false);
-      assert.equal(await evaluate('return workbenchTest.settingsEditor.updateChecks;'), resolveDraft !== 'save', 'intro preserves the unrelated saved preference');
+      assert.equal(await evaluate('return workbenchTest.settingsEditor.onlineMapTiles;'), resolveDraft === 'save', 'intro preserves the unrelated saved preference');
     }
   }
 

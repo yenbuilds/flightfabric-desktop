@@ -10,7 +10,7 @@ const analysis = {
   rollDurationBasis: 'simulator',
   screenHeight: { reached: true, elapsedS: 4, timeBasis: 'simulator' },
   rotation: { rateDegS: 2.5, timeBasis: 'capture' },
-  flags: [{ code: 'heading_deviation', label: 'Runway-heading deviation during the roll', severity: 'caution' }],
+  flags: [{ code: 'heading_deviation', label: 'Heading drifted from the runway during the roll', severity: 'caution' }],
 };
 
 function payload(overrides: Record<string, unknown> = {}): Record<string, any> {

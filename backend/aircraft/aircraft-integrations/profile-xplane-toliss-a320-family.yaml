@@ -1,7 +1,6 @@
 # FlightFabric aircraft definition.
 # Schema version 1; preserves existing data, ordering, inheritance and verification limits.
 # Profile-only document: bundled/xplane/toliss-a320-family.
-# Existing profile metadata, mappings and inherited settings are unchanged.
 
 schemaVersion: 1
 profiles:
@@ -16,14 +15,13 @@ profiles:
     author: null
     authorAccount: null
     createdAt: 2026-06-09T00:00:00Z
-    updatedAt: 2026-06-09T00:00:00Z
+    updatedAt: 2026-12-06T15:22:26Z
     visibility: public
     extends: null
     abstract: false
     aircraft:
       category: C
-      _commentFlaps: "No flap detents are configured: this X-Plane profile is for identity and conservative analysis
-        only. Add detents after vendor documentation or in-sim verification."
+      _commentFlaps: Flap lever detents still need aircraft-specific documentation or an in-sim check.
       stability:
         speedBand:
           belowVrefKts: 5
@@ -56,6 +54,7 @@ profiles:
         xplane:
           acfFileNames:
             - a320.acf
+            - a320_stddef.acf
             - a320ceo.acf
             - a320neo.acf
             - tolissa320.acf
@@ -72,11 +71,19 @@ profiles:
             - toliss a320neo
             - toliss-a320
             - toliss-a320neo
+      aircraftSpecific:
+        adapter: toliss-a320-family
       telemetry:
         preferred: xplane-web
-        _comment: Uses only the built-in X-Plane Web API telemetry provider. No aircraft-specific dataref or command
-          mapping is active.
         lights: {}
+      controls:
+        backend: xplane
+        xplaneIdentity:
+          icao: A20N
+          acfPathPattern: '(?:^|/)ToLiss[ _-]*A320(?:[ _-]*neo)?(?:[ _-][^/]*)?/a320(?:_StdDef)?\.acf$'
+        autopilot:
+          actions:
+            flightDirectorToggle: { type: command, name: toliss_airbus/fd1_push, verification: partial }
       presentation:
         visualSupport: basic
     meta:
@@ -84,10 +91,65 @@ profiles:
       platforms:
         - xplane12
       status: experimental
-      notes: Conservative X-Plane test profile for ToLiss A320-family identity and basic aircraft category handling.
-        No custom X-Plane datarefs or commands are active.
+      notes: A320-family identity and basic aircraft category handling. Cockpit controls come from the
+        toliss-a320-family integration, which confirms each control by reading the aircraft back. They apply
+        to the X-Plane 12 A320neo in the ToLiss installation directory with a reported A20N code.
     provenance:
       sources:
+        - type: official-docs
+          name: ToLiss A320neo Simulation Manual V1.3.2, sections 2.7.1 through 2.7.3
+          url: https://toliss.com/pages/a320-neo
+          authority: aircraft-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-12-06
+          notes: The V1.3.3 aircraft includes manuals/ToLiss_AirbusA320_SimulationManual.pdf.
+            Pages 13 and 16–17 identify all 21 button bindings, including FCU push and pull, both flight directors,
+            captain sidestick disconnect, parking brake, alerts and the captain’s navigation display.
+          coveredNames:
+            - toliss_airbus/ap1_push
+            - toliss_airbus/ap2_push
+            - toliss_airbus/ap_disc_left_stick
+            - toliss_airbus/fd1_push
+            - toliss_airbus/fd2_push
+            - toliss_airbus/spd_pull
+            - toliss_airbus/spd_push
+            - AirbusFBW/PullHDGSel
+            - AirbusFBW/PushHDGSel
+            - AirbusFBW/PullAltitude
+            - AirbusFBW/PushAltitude
+            - AirbusFBW/PullVSSel
+            - toliss_airbus/vs_push
+            - toliss_airbus/park_brake_toggle
+            - sim/annunciator/clear_master_warning
+            - sim/annunciator/clear_master_caution
+            - sim/annunciator/clear_master_accept
+            - sim/instruments/map_zoom_out
+            - sim/instruments/map_zoom_in
+            - sim/instruments/EFIS_mode_up
+            - sim/instruments/EFIS_mode_dn
+        - type: manual-testing
+          name: FlightFabric parked and airborne ToLiss A320neo checks
+          authority: operator
+          access: vendor-install
+          retrievedAt: 2026-12-06
+          recordedEvidence:
+            document: docs/XPLANE-ADAPTER-DESIGN.md
+            aircraftTitle: ToLiss A320neo V1.3.3
+            configurationPath: Aircraft/ToLissA320_V1p3p3/a320_StdDef.acf
+            simulatorVersion: X-Plane 12.4.4-r2
+            results:
+              - ToLiss A320neo parked cockpit check, 6 December 2026
+              - ToLiss A320neo airborne cockpit check, 6 December 2026
+          notes: Independent cockpit readings on revision 822f6a02 showed both flight directors, the captain’s
+            navigation display, AP engagement and disconnect, speed selection and the FCU knob responses.
+            Heading and altitude knob movement was observed with no active waypoint.
+        - type: forum
+          name: ToLiss developer on A320neo and CEO identification
+          url: https://forums.x-plane.org/forums/topic/341486-issue-with-acars-merlin-not-recognizing-toliss-a320-ceoneo-variants/
+          retrievedAt: 2026-11-22
+          notes: The developer confirms the engine variants share an aircraft file. The plugin updates
+            sim/aircraft/view/acf_ICAO and the operator can override it in the MCDU.
         - type: official-docs
           name: ToLiss A320 NEO product page
           url: https://toliss.com/pages/a320-neo
@@ -101,10 +163,12 @@ profiles:
           notes: Documents the ToLiss A320 CEO add-on to the A320neo base package, supporting this narrow A320-family
             profile identity.
       verification:
-        status: unverified
-        lastVerified: null
+        status: partial
+        lastVerified: 2026-12-06
         knownIssues:
-          - No custom X-Plane datarefs or commands are mapped.
+          - Managed NAV and climb capture on an active route, parking brake operation and illuminated alert
+            buttons still need cockpit checks.
+          - The CEO expansion and numeric selector writes have no accepted control mappings.
           - Flap detents are intentionally absent pending vendor documentation or in-sim verification.
           - Runtime .acf filenames may vary; matching includes common A320 and ToLiss A320-family filename and
             identity aliases only.

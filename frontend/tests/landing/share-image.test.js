@@ -174,7 +174,7 @@ test('long text is cut with an ellipsis and tags that do not fit are left off', 
 test('the footer never lets the confidence reason and the origin line run into each other', () => {
   const card = landingCardFor({ final: true, vs: -300, grade: 'Firm', color: '#f59e0b', icao: 'YSSY', runway: '34L' });
   card.debrief.confidenceText = 'Low';
-  card.debrief.confidenceReason = 'No stability data, No touchdown position, Runway geometry unverified, Runway condition inferred, and more besides';
+  card.debrief.confidenceReason = 'No stability data, No touchdown position, Runway geometry unverified, Runway condition estimated, and more besides';
   const model = buildLandingShareModel({ landingCard: card, versionText: 'v0.9.9-alpha.12+build.2026.09.19' });
   const { ctx, calls } = createFakeContext();
   paintLandingShareCard(ctx, model);

@@ -14,7 +14,7 @@ const systemHost = useSystemHostStore();
 const settingsFilePath = computed(() => (
   appSettings.settingsFile
   || appSettings.storage?.settingsFile
-  || '.../Flight Fabric/Settings/settings.json'
+  || 'Settings file location unavailable'
 ));
 </script>
 
@@ -23,7 +23,7 @@ const settingsFilePath = computed(() => (
     <div class="min-w-0">
       <div id="settings-status" :class="settingsForm.statusClass" role="status" aria-live="polite">{{ settingsForm.statusMessage }}</div>
       <details class="settings-file-details">
-        <summary>Settings file location</summary>
+        <summary class="ff-disclosure">Settings file location</summary>
         <AppTooltip :content="settingsFilePath" placement="top-start" anchor-tag="div">
           <div
             id="settings-file-path"

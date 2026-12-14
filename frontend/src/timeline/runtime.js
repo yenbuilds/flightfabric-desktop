@@ -22,19 +22,19 @@ export function createTimelineRuntime({
   let initialized = false;
   let pendingTimelineListRequestCount = 0;
   let timelineListRetryCount = 0;
-  let timelineListRetryTimer = null;
+  let timelineListRetry = null;
 
   function hasFullControl() {
     return typeof getAuthorizationScope !== 'function'
       || getAuthorizationScope() === 'full-control';
   }
 
-  function requestTimelineList() {
+  function requestTimelineList(options) {
     if (!hasFullControl()) {
       timelineStore.markListRestricted?.();
       return false;
     }
-    return timelineStore.requestList();
+    return timelineStore.requestList(options);
   }
 
   function scheduleTrackedTimeout(callback, delayMs = 0) {
@@ -50,10 +50,10 @@ export function createTimelineRuntime({
   }
 
   function clearTimelineListRetry({ resetCount = true } = {}) {
-    if (timelineListRetryTimer != null) {
-      windowRef.clearTimeout?.(timelineListRetryTimer);
-      pendingRequestTimers.delete(timelineListRetryTimer);
-      timelineListRetryTimer = null;
+    if (timelineListRetry) {
+      windowRef.clearTimeout?.(timelineListRetry.timerId);
+      pendingRequestTimers.delete(timelineListRetry.timerId);
+      timelineListRetry = null;
     }
     if (resetCount) timelineListRetryCount = 0;
   }
@@ -64,7 +64,12 @@ export function createTimelineRuntime({
   }
 
   function scheduleTimelineListRetry(msg) {
-    if (!isCurrentTimelineListMessage(msg) || timelineListRetryTimer != null) return;
+    if (!isCurrentTimelineListMessage(msg)) return;
+    const requestId = timelineStore.timelineListRequestId;
+    if (timelineListRetry) {
+      if (timelineListRetry.requestId === requestId) return;
+      clearTimelineListRetry();
+    }
     if (timelineListRetryCount >= TIMELINE_LIST_TRANSIENT_RETRY_LIMIT) {
       timelineStore.failList?.(TIMELINE_LIST_NOT_READY_MESSAGE);
       timelineListRetryCount = 0;
@@ -80,9 +85,21 @@ export function createTimelineRuntime({
       baseDelay * (2 ** timelineListRetryCount),
     );
     timelineListRetryCount += 1;
-    timelineListRetryTimer = scheduleTrackedTimeout(() => {
-      timelineListRetryTimer = null;
-      requestTimelineList();
+    const retry = { requestId, timerId: null };
+    timelineListRetry = retry;
+    retry.timerId = scheduleTrackedTimeout(() => {
+      if (timelineListRetry !== retry) return;
+      timelineListRetry = null;
+      if (requestId !== timelineStore.timelineListRequestId) {
+        timelineListRetryCount = 0;
+        return;
+      }
+      requestTimelineList(timelineStore.listStatus === 'refreshing'
+        ? { indexRefresh: 'retry' }
+        : {
+          offset: timelineStore.timelineListRequestOffset,
+          indexOnly: timelineStore.timelineListRequestIndexOnly === true,
+        });
     }, delayMs);
   }
 
@@ -282,6 +299,20 @@ export function createTimelineRuntime({
         { immediate: true },
       );
       cleanupFns.push(stopWatch);
+      // Search, sort and Show more read the history index without checking
+      // the Flight Logs folder, so check it once when a recording finishes
+      // while Recent flights is open. Opening the tab later checks it anyway.
+      // A dropped connection also clears the recording state; reconnecting
+      // reloads the list, and a request now would only mark it restricted.
+      const stopRecordingWatch = watch(
+        () => statusStore.recordingActive === true,
+        (active, wasActive) => {
+          if (!wasActive || active || statusStore.websocket !== 'ready') return;
+          if (tabsStore && tabsStore.activeTabId !== 'timeline') return;
+          scheduleTimelineListRequest(500);
+        },
+      );
+      cleanupFns.push(stopRecordingWatch);
     }
     if (tabsStore) {
       const stopWatch = watch(

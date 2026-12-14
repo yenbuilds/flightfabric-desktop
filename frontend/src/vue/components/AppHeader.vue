@@ -108,7 +108,7 @@ async function openRecordingView(tabId, close) {
                 <span id="assists-count" class="rounded-full bg-warning px-1.5 py-0.5 text-[10px] font-bold text-gray-950">{{ status.activeAssistCount }}</span>
               </div>
               <template #content>
-                <div class="mb-2 text-xs font-semibold text-warning">Warning: Non-Realistic Settings Detected:</div>
+                <div class="mb-2 text-xs font-semibold text-warning">Unrealistic settings are on:</div>
                 <ul id="assists-list" class="space-y-0.5 text-xs text-gray-300">
                   <template v-for="category in status.activeAssistCategories" :key="category.key">
                     <li class="mt-2 text-[10px] uppercase tracking-wide text-muted-fg first:mt-0">{{ category.label }}</li>

@@ -29,6 +29,8 @@ const previousEnv = {
 process.env.HOME = tempRoot;
 process.env.USERPROFILE = tempRoot;
 process.env.APPDATA = tempAppData;
+// The default-profile fixtures below exercise MSFS. XP cases select their provider explicitly.
+process.env.SIMCONNECT_PROTOCOL = 'KittyHawk';
 process.env.XDG_CONFIG_HOME = tempXdgConfig;
 delete process.env.HOMEDRIVE;
 delete process.env.HOMEPATH;
@@ -141,6 +143,7 @@ const VENDOR_SPECIFIC_MATCH_TOKENS = new Map([
   ['pmdg-777-200er', ['pmdg']],
   ['pmdg-777-200lr', ['pmdg']],
   ['pmdg-777f', ['pmdg']],
+  ['synaptic-a220', ['synaptic']],
   ['tfdi-md-11', ['tfdi']],
   ['virtualcol-a220', ['virtualcol']],
 ]);
@@ -183,10 +186,10 @@ function matchingHasXplaneIdentity(matching = {}) {
 }
 
 // Load the module
-const loader = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-loader.js'));
-const controlService = require(resolveBackendRuntimeFile('aircraft', 'aircraft-control-service.js'));
-const profileModel = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-model.js'));
-const profileRegistry = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-registry.js'));
+const loader = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+const controlService = require(resolveBackendRuntimeFile('aircraft', 'control', 'aircraft-control-service.js'));
+const profileModel = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-model.js'));
+const profileRegistry = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-registry.js'));
 const { defaultAircraftIntegrationRegistry } = require(resolveBackendRuntimeFile('aircraft', 'integration-engine', 'index.js'));
 const storagePaths = require(resolveBackendRuntimeFile('utils', 'storage-paths.js'));
 const retiredProfilesRootDir = path.join(storagePaths.getAppDataRoot(), 'Profiles');
@@ -217,16 +220,16 @@ test('Profile JSON size budget is exported', Number.isFinite(loader.MAX_PROFILE_
 test('Loading profile modules does not create a retired AppData Profiles folder', !fs.existsSync(retiredProfilesRootDir));
 
 section('Complete YAML Profile Migration Parity');
-const yamlProfileBaseline = require('../fixtures/aircraft-yaml-catalogue-baseline.json').profiles;
-const { readBundledProfile } = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-sources.js'));
+const { readBundledProfile } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-sources.js'));
 const { orderedDefinitionFingerprint } = require('../helpers/ordered-definition-fingerprint');
-const { projectPreSurfaceCorrectionProfile } = require('../helpers/pre-execution-catalogue-projection');
+const { projectPreSurfaceCorrectionProfile, reviewedProfileFingerprints } = require('../helpers/pre-execution-catalogue-projection');
 const { createHash } = require('node:crypto');
-test('All 51 YAML profile keys preserve the existing discovery order',
-  JSON.stringify(loader.listProfiles().map(profile => profile.qualifiedId)) === JSON.stringify(Object.keys(yamlProfileBaseline)));
-for (const [profileKey, expected] of Object.entries(yamlProfileBaseline)) {
+test('All reviewed YAML profile keys preserve the original JSON filename discovery order',
+  JSON.stringify(loader.listProfiles().map(profile => `${profile.qualifiedId}.json`))
+    === JSON.stringify(Object.keys(reviewedProfileFingerprints).map(key => `${key}.json`).sort()));
+for (const [profileKey, expected] of Object.entries(reviewedProfileFingerprints)) {
   const raw = readBundledProfile(profileKey);
-  test(`${profileKey}: raw profile data and ordering match the pre-migration source`,
+  test(`${profileKey}: raw profile data and ordering match the reviewed source`,
     createHash('sha256').update(JSON.stringify(projectPreSurfaceCorrectionProfile(raw))).digest('hex') === expected.rawSha256);
   const resolved = loader.exportProfile(profileKey, { flatten: true });
   test(`${profileKey}: inherited JSON export preserves every value and own property`,
@@ -840,6 +843,13 @@ test('Detects PMDG 777 from title', detected777?.id === 'pmdg-777');
 const detectedUnknown = loader.detectProfile('Some Random Aircraft XYZ');
 test('Falls back to generic for unknown', detectedUnknown?.id === 'generic');
 
+test('Detects the Synaptic A220-300 from a vendor-branded title',
+  loader.detectProfile('Synaptic Airbus A220-300')?.id === 'synaptic-a220');
+test('Detects a livery from the Synaptic A220 SimObject directory',
+  loader.detectProfile('Air Baltic A220-300', { hint: 'SimObjects/Airplanes/Synaptic_A220/liveries/inibuilds/Livery/livery.cfg' })?.id === 'synaptic-a220');
+test('Keeps an unbranded A220 generic and the Virtualcol A220 on its own profile',
+  loader.detectProfile('Airbus A220-300')?.id === 'generic' && loader.detectProfile('Virtualcol A220-300')?.id === 'virtualcol-a220');
+
 const detectedBoeing = loader.detectProfile('Boeing 777-200LR');
 test('Does not detect PMDG 777 from generic Boeing title alone', detectedBoeing?.id !== 'pmdg-777');
 
@@ -1337,6 +1347,25 @@ function detectFromStructuredA32xAircraftCfg(lines, relativeDirectory = '') {
     fs.unlinkSync(cfgPath);
     loader.clearCache();
   }
+}
+
+{
+  const cfgDirectory = path.join(cfgFallbackDir, 'reinstalled-aircraft');
+  const cfgPath = path.join(cfgDirectory, 'aircraft.cfg');
+  fs.mkdirSync(cfgDirectory, { recursive: true });
+  loader.clearCache();
+  const before = loader.detectProfile('Unknown repaint', { hint: cfgPath });
+  for (let index = 0; index < 32; index++) {
+    loader.detectProfile('Unknown repaint', { hint: path.join(cfgFallbackDir, `other-${index}`, 'aircraft.cfg') });
+  }
+  fs.writeFileSync(cfgPath, [
+    '[GENERAL]', 'icao_type_designator = "B748"', '[FLTSIM.0]', 'title = "Asobo_B747_8i"',
+    'ui_type = "747-8i"', 'ui_createdby = "Asobo Studio"', 'isairtraffic = 0', 'isuserselectable = 1',
+  ].join('\n'));
+  const after = loader.detectProfile('Unknown repaint', { hint: cfgPath });
+  test('Old aircraft.cfg cache misses are evicted and reinstalled aircraft can be detected',
+    before?.id !== 'workingtitle-747-8' && after?.id === 'workingtitle-747-8');
+  loader.clearCache();
 }
 
 const detectedMicrosoft747FromCfgMetadata = detectFromStructuredA32xAircraftCfg([
@@ -1916,6 +1945,15 @@ const detectedLaminar737 = loader.detectProfile(null, {
 test('Detects bundled X-Plane Laminar 737-800 from default acf path', detectedLaminar737?.id === 'laminar-737-800');
 test('Laminar 737-800 has X-Plane 737 flap detents', JSON.stringify(detectedLaminar737?.flaps?.notches?.map((notch) => notch.value)) === '[0,1,2,5,10,15,25,30,40]');
 
+const detectedLaminarA330 = loader.detectProfile('Airbus long range widebody twin', {
+  xplane: { acfPath: 'Aircraft/Laminar Research/Airbus A330-300/A330.acf', icao: 'A333' },
+});
+test('The stock flyable A330-300 file identifies the aircraft even with its generic simulator description',
+  detectedLaminarA330?._qualifiedId === 'bundled/xplane/laminar-a330-300');
+test('Other A330 files keep the generic profile despite the shared ICAO and aircraft name',
+  ['Aircraft/Laminar Research/Airbus A330-300/A330_AI.acf', 'Aircraft/Other/A330.acf'].every(acfPath =>
+    loader.detectProfile('Airbus A330-300', { xplane: { acfPath, icao: 'A333' } })?._qualifiedId === 'bundled/xplane/generic'));
+
 const detectedTolissA320 = loader.detectProfile(null, {
   xplane: {
     acfFileName: 'A320neo.acf',
@@ -1942,7 +1980,7 @@ const autoActive = loader.getActiveProfile();
 test('setActiveProfileFromTitle auto-detects', autoActive?.id === 'fbw-a32nx');
 
 try {
-  const runtimeLoaderPath = resolveBackendRuntimeFile('aircraft', 'aircraft-profile-loader.js');
+  const runtimeLoaderPath = resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js');
   execFileSync(process.execPath, ['-e', `
     const assert = require('assert');
     const loader = require(${JSON.stringify(runtimeLoaderPath)});
@@ -2175,11 +2213,11 @@ test('FlyByWire A32NX aircraft-specific reads stay within the sidecar subscripti
 loader.setActiveProfile('inibuilds-a320neo-v2');
 const microsoftIniBuildsA320neoV2Config = loader.getLvarConfig();
 test(
-  'Microsoft / iniBuilds A320neo V2 activates the shared trusted 55-field compact page',
+  'Microsoft / iniBuilds A320neo V2 activates the shared trusted 52-field compact page',
   microsoftIniBuildsA320neoV2Config?.aircraftSpecific?.templateId === 'microsoft-inibuilds-a32x' &&
     microsoftIniBuildsA320neoV2Config?.aircraftSpecific?.integrationId === 'microsoft-inibuilds-a32x' &&
     microsoftIniBuildsA320neoV2Config?.aircraftSpecific?.profileKey === 'bundled/msfs/inibuilds-a320neo-v2' &&
-    microsoftIniBuildsA320neoV2Config?.aircraftSpecific?.fields?.length === 55 &&
+    microsoftIniBuildsA320neoV2Config?.aircraftSpecific?.fields?.length === 52 &&
     microsoftIniBuildsA320neoV2Config.aircraftSpecific.fields.some(field => (
       field.id === 'fcu.altitudeFt' &&
       field.source?.type === 'simvar' &&
@@ -2195,11 +2233,11 @@ test(
 loader.setActiveProfile('inibuilds-a321lr');
 const microsoftIniBuildsA321lrConfig = loader.getLvarConfig();
 test(
-  'Microsoft / iniBuilds A321LR reuses the shared trusted 55-field compact page under its exact profile key',
+  'Microsoft / iniBuilds A321LR reuses the shared trusted 52-field compact page under its exact profile key',
   microsoftIniBuildsA321lrConfig?.aircraftSpecific?.templateId === 'microsoft-inibuilds-a32x' &&
     microsoftIniBuildsA321lrConfig?.aircraftSpecific?.integrationId === 'microsoft-inibuilds-a32x' &&
     microsoftIniBuildsA321lrConfig?.aircraftSpecific?.profileKey === 'bundled/msfs/inibuilds-a321lr' &&
-    microsoftIniBuildsA321lrConfig?.aircraftSpecific?.fields?.length === 55 &&
+    microsoftIniBuildsA321lrConfig?.aircraftSpecific?.fields?.length === 52 &&
     microsoftIniBuildsA321lrConfig.aircraftSpecific.fields.some(field => (
       field.id === 'fcu.altitudeFt' &&
       field.source?.type === 'simvar' &&
@@ -2372,7 +2410,7 @@ test(
   iniA330Config?.aircraftSpecific?.templateId === 'inibuilds-a330' &&
     iniA330Config?.aircraftSpecific?.integrationId === 'inibuilds-a330' &&
     iniA330Config?.aircraftSpecific?.profileKey === 'bundled/msfs/inibuilds-a330' &&
-    iniA330Config?.aircraftSpecific?.fields?.length === 45 &&
+    iniA330Config?.aircraftSpecific?.fields?.length === 42 &&
     iniA330Config.aircraftSpecific.fields.some(field => (
       field.id === 'flightGuidance.altitudeFt' &&
       field.source?.type === 'simvar' &&
@@ -2387,7 +2425,12 @@ test(
       field.id === 'controls.spoilersArmed' &&
       field.source?.type === 'simvar'
     )) &&
-    iniA330Config.aircraftSpecific.fields.some(field => field.id === 'systems.cabinDeltaPressurePsi')
+    iniA330Config.aircraftSpecific.fields.some(field => (
+      field.id === 'systems.outsideAirTemperatureC' &&
+      field.source?.type === 'simvar' &&
+      field.source?.path === 'fdm.oatC'
+    )) &&
+    !iniA330Config.aircraftSpecific.fields.some(field => field.id === 'systems.cabinDeltaPressurePsi')
 );
 const iniA330Integration = defaultAircraftIntegrationRegistry.resolveIntegration('inibuilds-a330', {
   profileKey: 'bundled/msfs/inibuilds-a330',
@@ -2548,7 +2591,7 @@ test(
   microsoftMaxConfig?.aircraftSpecific?.templateId === 'microsoft-737-max-8' &&
     microsoftMaxConfig?.aircraftSpecific?.integrationId === 'microsoft-737-max-8' &&
     microsoftMaxConfig?.aircraftSpecific?.profileKey === 'bundled/msfs/microsoft-737-max-8' &&
-    microsoftMaxConfig?.aircraftSpecific?.fields?.length === 46 &&
+    microsoftMaxConfig?.aircraftSpecific?.fields?.length === 43 &&
     microsoftMaxConfig.aircraftSpecific.fields.some(field => (
       field.id === 'mcp.altitudeFt' &&
       field.source?.type === 'lvar' &&
@@ -2651,7 +2694,7 @@ test(
   microsoft747Config?.aircraftSpecific?.templateId === 'workingtitle-747-8' &&
     microsoft747Config?.aircraftSpecific?.integrationId === 'workingtitle-747-8' &&
     microsoft747Config?.aircraftSpecific?.profileKey === 'bundled/msfs/workingtitle-747-8' &&
-    microsoft747Config?.aircraftSpecific?.fields?.length === 48 &&
+    microsoft747Config?.aircraftSpecific?.fields?.length === 45 &&
     microsoft747Config.aircraftSpecific.fields.some(field => (
       field.id === 'systems.engine4N1' &&
       field.source?.type === 'simvar' &&
@@ -2685,7 +2728,7 @@ test(
   microsoft787Config?.aircraftSpecific?.templateId === 'asobo-787' &&
     microsoft787Config?.aircraftSpecific?.integrationId === 'asobo-787' &&
     microsoft787Config?.aircraftSpecific?.profileKey === 'bundled/msfs/asobo-787' &&
-    microsoft787Config?.aircraftSpecific?.fields?.length === 44 &&
+    microsoft787Config?.aircraftSpecific?.fields?.length === 41 &&
     microsoft787Config.aircraftSpecific.fields.some(field => (
       field.id === 'mcp.altitudeFt' &&
       field.source?.type === 'simvar' &&
@@ -2725,7 +2768,7 @@ test(
   microsoftA310Config?.aircraftSpecific?.templateId === 'inibuilds-a310' &&
     microsoftA310Config?.aircraftSpecific?.integrationId === 'inibuilds-a310' &&
     microsoftA310Config?.aircraftSpecific?.profileKey === 'bundled/msfs/inibuilds-a310' &&
-    microsoftA310Config?.aircraftSpecific?.fields?.length === 42 &&
+    microsoftA310Config?.aircraftSpecific?.fields?.length === 39 &&
     microsoftA310Config.aircraftSpecific.fields.some(field => (
       field.id === 'fcp.altitudeFt' &&
       field.source?.type === 'simvar' &&
@@ -2778,7 +2821,7 @@ test(
   tristarLvars?.aircraftSpecific?.templateId === 'inibuilds-tristar' &&
     tristarLvars?.aircraftSpecific?.integrationId === 'inibuilds-tristar' &&
     tristarLvars?.aircraftSpecific?.profileKey === 'bundled/msfs/inibuilds-tristar' &&
-    tristarLvars?.aircraftSpecific?.fields?.length === 41 &&
+    tristarLvars?.aircraftSpecific?.fields?.length === 38 &&
     tristarLvars.aircraftSpecific.fields.some(field => (
       field.id === 'systems.engine3N1' &&
       field.source?.type === 'simvar' &&
@@ -2857,7 +2900,7 @@ test(
   atrLvars?.aircraftSpecific?.templateId === 'microsoft-atr-72-600' &&
     atrLvars?.aircraftSpecific?.integrationId === 'microsoft-atr-72-600' &&
     atrLvars?.aircraftSpecific?.profileKey === 'bundled/msfs/microsoft-atr-72-600' &&
-    atrLvars?.aircraftSpecific?.fields?.length === 34 &&
+    atrLvars?.aircraftSpecific?.fields?.length === 31 &&
     atrLvars.aircraftSpecific.fields.some(field => (
       field.id === 'fgcp.altitudeFt' &&
       field.source?.type === 'simvar' &&
@@ -2899,11 +2942,11 @@ test(
   ifly737Max8Lvars?.subscriptions?.length === 0
 );
 test(
-  'iFly 737 MAX 8 activates its exact trusted 41-field standard-SimVar page',
+  'iFly 737 MAX 8 activates its exact trusted 38-field standard-SimVar page',
   ifly737Max8Lvars?.aircraftSpecific?.templateId === 'ifly-737-max-8' &&
     ifly737Max8Lvars?.aircraftSpecific?.integrationId === 'ifly-737-max-8' &&
     ifly737Max8Lvars?.aircraftSpecific?.profileKey === 'bundled/msfs/ifly-737-max-8' &&
-    ifly737Max8Lvars?.aircraftSpecific?.fields?.length === 41 &&
+    ifly737Max8Lvars?.aircraftSpecific?.fields?.length === 38 &&
     ifly737Max8Lvars.aircraftSpecific.fields.some(field => (
       field.id === 'mcp.altitudeFt' &&
       field.source?.type === 'simvar' &&
@@ -2974,7 +3017,7 @@ test(
   a380Lvars?.aircraftSpecific?.templateId === 'fbw-a380x' &&
     a380Lvars?.aircraftSpecific?.integrationId === 'fbw-a380x' &&
     a380Lvars?.aircraftSpecific?.profileKey === 'bundled/msfs/fbw-a380x' &&
-    a380Lvars?.aircraftSpecific?.fields?.length === 78 &&
+    a380Lvars?.aircraftSpecific?.fields?.length === 75 &&
     a380Lvars.aircraftSpecific.fields.some(field => (
       field.id === 'propulsion.throttleLever4Angle' &&
       field.source?.type === 'lvar' &&
@@ -3165,7 +3208,7 @@ test(
   md11Lvars?.aircraftSpecific?.templateId === 'tfdi-md-11' &&
     md11Lvars?.aircraftSpecific?.integrationId === 'tfdi-md-11' &&
     md11Lvars?.aircraftSpecific?.profileKey === 'bundled/msfs/tfdi-md-11' &&
-    md11Lvars?.aircraftSpecific?.fields?.length === 63 &&
+    md11Lvars?.aircraftSpecific?.fields?.length === 60 &&
     md11Lvars.aircraftSpecific.fields.some(field => (
       field.id === 'afs.apState' &&
       field.source?.type === 'lvar' &&

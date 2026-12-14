@@ -23,8 +23,6 @@ export const useTabsStore = defineStore('tabs', () => {
   const routeTabs = resolveTabs();
   const desktopPrimaryTabs = computed(() => routeTabs.desktopPrimary);
   const desktopSecondaryTabs = computed(() => routeTabs.desktopSecondary);
-  const mobilePrimaryTabs = computed(() => routeTabs.mobilePrimary);
-  const mobileMoreTabs = computed(() => routeTabs.mobileMore);
   const navigation = resolveNavigation();
   const desktopNavigationPrimaryTabs = computed(() => navigation.desktopPrimary);
   const desktopNavigationSecondaryTabs = computed(() => navigation.desktopSecondary);
@@ -136,8 +134,6 @@ export const useTabsStore = defineStore('tabs', () => {
     beginSectionTransition,
     desktopPrimaryTabs,
     desktopSecondaryTabs,
-    mobileMoreTabs,
-    mobilePrimaryTabs,
     clearPullRefresh,
     clearSectionTransition,
     closeMoreSheet,

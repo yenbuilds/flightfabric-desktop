@@ -1,7 +1,7 @@
 # FlightFabric aircraft definition.
 # Schema version 1; preserves existing data, ordering, inheritance and verification limits.
 
-# Shared presentation: ../aircraft-command-catalogue.ts
+# Shared presentation: ../control/aircraft-command-catalogue.ts
 # These helper notes retain their stated aircraft and verification scope.
 # Explicit aircraft contracts, not generic MSFS potentiometer guesses. FBW
 # indices come from each aircraft's Flight Deck API. Headwind was separately
@@ -72,6 +72,30 @@ integration:
         fields:
           - lighting.upperDisplayPercent
           - lighting.lowerDisplayPercent
+  commands:
+    defaults: generic
+    bindings:
+      lights.landing.set:
+        choices:
+          'true':
+            - { label: Landing lights ON, action: lights.individual.landing.on }
+          'false':
+            - { label: Landing lights OFF, action: lights.individual.landing.off }
+      lights.taxi.set:
+        description: Nose taxi light only; runway turnoff lights are controlled separately.
+        choices:
+          'true':
+            - { label: Taxi light ON, action: lights.individual.taxi.on }
+          'false':
+            - { label: Taxi light OFF, action: lights.individual.taxi.off }
+      lights.runwayTurnoff.set:
+        choices:
+          'true':
+            - { label: Runway turnoff lights ON, action: lights.individual.runwayTurnoff.on }
+          'false':
+            - { label: Runway turnoff lights OFF, action: lights.individual.runwayTurnoff.off }
+      lights.strobeMode.set:
+        choices: { off: lights.strobe.off, auto: lights.strobe.auto, on: lights.strobe.on }
   fields:
     # Observed state: sources and decoders retain their original order.
 

@@ -1,28 +1,5 @@
 export const DEFAULT_TAB_ID = 'livemap';
 
-const TAB_ORDER = Object.freeze([
-  'livemap',
-  'flight',
-  'autopilot',
-  'dispatch',
-  'timeline',
-  'settings',
-  'system',
-]);
-
-// Reachable from the footer, the mobile More sheet or in-app actions rather
-// than the primary navigation.
-const CONTEXTUAL_TAB_IDS = Object.freeze([
-  'landing',
-  'lvars',
-]);
-
-export const VALID_TAB_IDS = new Set([
-  ...TAB_ORDER,
-  ...CONTEXTUAL_TAB_IDS,
-]);
-
-// Stable route order also owns the existing 1..7 keyboard shortcuts.
 const DESKTOP_TABS = Object.freeze([
   { id: 'livemap', label: 'Live', icon: 'livemap' },
   { id: 'flight', label: 'Overview', icon: 'flight' },
@@ -31,6 +8,17 @@ const DESKTOP_TABS = Object.freeze([
   { id: 'timeline', label: 'Logbook', icon: 'timeline' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
   { id: 'system', label: 'System', icon: 'system' },
+]);
+
+// Reachable from the footer, the mobile More sheet or in-app actions rather
+// than the primary navigation.
+const CONTEXTUAL_TAB_IDS = Object.freeze([
+  'landing',
+]);
+
+export const VALID_TAB_IDS = new Set([
+  ...DESKTOP_TABS.map(tab => tab.id),
+  ...CONTEXTUAL_TAB_IDS,
 ]);
 
 const MOBILE_PRIMARY_TABS = Object.freeze([
@@ -51,8 +39,7 @@ export function resolveTabs() {
   };
 }
 
-// Map and Overview retain their route IDs and number shortcuts, but share one
-// primary navigation destination. The inner Flight switch selects the view.
+// Map and Overview share one Flight entry. The inner switch selects the route.
 export function navigationTabId(tabId) {
   return tabId === 'flight' ? 'livemap' : tabId;
 }

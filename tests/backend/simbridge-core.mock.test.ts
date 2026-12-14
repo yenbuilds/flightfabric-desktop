@@ -17,6 +17,8 @@ const os = require('os');
 const { spawn } = require('child_process');
 const path = require('path');
 
+// The child providers emit SimConnect aircraft titles and MSFS facility data.
+process.env.SIMCONNECT_PROTOCOL = 'KittyHawk';
 const runnerPath = path.join(__dirname, '..', 'support', 'simbridge-mock-runner.js');
 const landingAircraftChangeRunnerPath = path.join(
   __dirname,
@@ -97,9 +99,9 @@ test('simbridge-core: provider shutdown starts despite a hanging earlier compone
         calls.push('telemetry provider');
       },
     },
-    cabinAnnouncementsHandle: {
+    updateCheckerHandle: {
       stop: () => {
-        calls.push('cabin announcements');
+        calls.push('update checker');
         return hangingStop;
       },
     },
@@ -114,7 +116,7 @@ test('simbridge-core: provider shutdown starts despite a hanging earlier compone
   });
 
   await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.ok(calls.includes('cabin announcements'), 'the deliberately hanging component should have started');
+  assert.ok(calls.includes('update checker'), 'the deliberately hanging component should have started');
   assert.ok(calls.includes('telemetry provider'), 'provider.stop() must start without awaiting the hanging component');
   assert.ok(!calls.includes('servers'), 'server close should wait for primary cleanup tasks');
 
@@ -138,7 +140,7 @@ test('simbridge-core: shutdown waits all work, always closes servers, and aggreg
         return gatedProvider;
       },
     },
-    cabinAnnouncementsHandle: {
+    updateCheckerHandle: {
       stop: () => {
         calls.push('failing component');
         throw new Error('component exploded');
@@ -179,20 +181,23 @@ test('simbridge-core: shutdown waits all work, always closes servers, and aggreg
 
 test('simbridge-core: provider lifecycle and profile detection smoke test', async (_t) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-simbridge-core-mock-'));
+  const isolatedEnv = {
+    ...process.env, HOME: tempRoot, USERPROFILE: tempRoot,
+    APPDATA: path.join(tempRoot, 'AppData', 'Roaming'), LOCALAPPDATA: path.join(tempRoot, 'AppData', 'Local'),
+    XDG_CONFIG_HOME: path.join(tempRoot, '.config'), OneDrive: path.join(tempRoot, 'OneDrive'),
+    FLIGHT_FABRIC_SKIP_WINDOWS_KNOWN_DOCUMENTS: '1',
+  };
+  const paths = require('../../backend/utils/storage-paths');
+  const originFile = paths.getOriginTargetFilePath(isolatedEnv);
+  const destinationFile = paths.getDestinationTargetFilePath(isolatedEnv);
+  fs.mkdirSync(path.dirname(originFile), { recursive: true });
+  fs.writeFileSync(originFile, JSON.stringify({ icao: 'YMML', lat: -37.6733, lon: 144.8433 }));
+  fs.writeFileSync(destinationFile, JSON.stringify({ icao: 'YBAS', lat: -23.8067, lon: 133.9022 }));
 
   // Spawn child node process to run the runner script
   const node = process.execPath;
   const cp = spawn(node, [runnerPath], {
-    env: {
-      ...process.env,
-      HOME: tempRoot,
-      USERPROFILE: tempRoot,
-      APPDATA: path.join(tempRoot, 'AppData', 'Roaming'),
-      LOCALAPPDATA: path.join(tempRoot, 'AppData', 'Local'),
-      XDG_CONFIG_HOME: path.join(tempRoot, '.config'),
-      OneDrive: path.join(tempRoot, 'OneDrive'),
-      FLIGHT_FABRIC_SKIP_WINDOWS_KNOWN_DOCUMENTS: '1',
-    },
+    env: isolatedEnv,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
@@ -222,6 +227,8 @@ test('simbridge-core: provider lifecycle and profile detection smoke test', asyn
         resolve(code);
       });
     });
+    assert.equal(fs.existsSync(originFile), false, 'startup removes the legacy origin');
+    assert.equal(fs.existsSync(destinationFile), false, 'startup removes the legacy destination');
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
@@ -346,19 +353,33 @@ test('simbridge-core: aircraft change during accepted rollout waits for frozen l
   assert.doesNotMatch(outStr, /TEST:runner_error/);
 });
 
-for (const mode of ['automatic', 'manual']) {
-  test(`simbridge-core: recording-only sample preparation resumes after ${mode} start and restart`, async () => {
+for (const [mode, runner, description] of [
+  ['automatic', 'simbridge-recording-sampling-runner.js', 'recording-only sample preparation resumes after automatic start and restart'],
+  ['manual', 'simbridge-recording-sampling-runner.js', 'recording-only sample preparation resumes after manual start and restart'],
+  ['parked', 'simbridge-parked-recording-runner.js', 'parked shutdown requires 60 live seconds after replay or pause'],
+  ['pushback', 'simbridge-parked-recording-runner.js', 'an engines-off pushback stays one flight until the shutdown after engine start'],
+  ['tow', 'simbridge-parked-recording-runner.js', 'an engines-off tow without an engine start ends after ten minutes parked'],
+  ['xplane-pause', 'simbridge-frozen-sampling-runner.js', 'an X-Plane pause on short final records at 1 Hz until the values move'],
+  ['msfs-menu', 'simbridge-frozen-sampling-runner.js', 'an MSFS menu freeze on short final records at 1 Hz until the values move'],
+  ['msfs-change', 'simbridge-msfs-aircraft-change-runner.js', 'a late MSFS title confirms a change from a title-only aircraft'],
+  ['msfs-same', 'simbridge-msfs-aircraft-change-runner.js', 'a late MSFS file and matching title keep the original flight'],
+  ['msfs-path-first', 'simbridge-msfs-aircraft-change-runner.js', 'an MSFS file used as the initial frame label can acquire its title'],
+  ['msfs-livery', 'simbridge-msfs-aircraft-change-runner.js', 'an explicit MSFS title with a slash can confirm an aircraft change'],
+]) {
+  test(`simbridge-core: ${description}`, async () => {
     const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-core-recording-sampling-'));
-    const child = spawn(process.execPath, [path.join(__dirname, '../support/simbridge-recording-sampling-runner.js'), mode], {
+    const child = spawn(process.execPath, [path.join(__dirname, '../support', runner), mode], {
       env: { ...process.env, HOME: tempRoot, USERPROFILE: tempRoot,
         APPDATA: path.join(tempRoot, 'AppData/Roaming'), LOCALAPPDATA: path.join(tempRoot, 'AppData/Local'),
         XDG_CONFIG_HOME: path.join(tempRoot, '.config'), OneDrive: path.join(tempRoot, 'OneDrive'),
         ONEDRIVE: path.join(tempRoot, 'OneDrive'), OneDriveConsumer: path.join(tempRoot, 'OneDrive'),
         OneDriveCommercial: path.join(tempRoot, 'OneDrive'),
         FLIGHT_FABRIC_SKIP_WINDOWS_KNOWN_DOCUMENTS: '1',
-        RECORDING_AUTO_START: mode === 'automatic' ? '1' : '0',
+        RECORDING_AUTO_START: mode === 'manual' ? '0' : '1',
         FLIGHT_START_REQUIRE_MOVEMENT: '0', FLIGHT_START_REQUIRE_TELEMETRY_ACTIVITY: '0',
-        FLIGHT_END_PARKED_ENGINES_OFF_ENABLE: '0', UPDATE_CHECKS_ENABLED: '0' },
+        FLIGHT_END_PARKED_ENGINES_OFF_ENABLE: ['parked', 'pushback', 'tow'].includes(mode) ? '1' : '0',
+        FLIGHT_END_PARKED_ENGINES_OFF_MS: '60000',
+        UPDATE_CHECKS_ENABLED: '0' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';

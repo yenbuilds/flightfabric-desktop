@@ -34,7 +34,7 @@ const mobileSections = Object.freeze([
   Object.freeze({ id: 'ground-engines', label: 'Config', title: 'Configuration & Engine Controls' }),
   Object.freeze({ id: 'surveillance', label: 'Radio', title: 'Radio & Surveillance' }),
   Object.freeze({ id: 'switching-displays', label: 'Displays', title: 'Switching & Displays' }),
-  Object.freeze({ id: 'light-readback', label: 'Readback', title: 'Exterior Light Readback' }),
+  Object.freeze({ id: 'light-readback', label: 'Light status', title: 'Exterior light status' }),
   Object.freeze({ id: 'status', label: 'Status', title: 'Aircraft System Status' }),
 ]);
 
@@ -527,7 +527,7 @@ function actionDisabledReason(control, actionId) {
     return aircraftControls.availability.reason || 'Aircraft control is unavailable in this browser session.';
   }
   if (controlValue(control) === null) return 'Current aircraft state unavailable.';
-  if (!actionSupported(actionId)) return 'Compatible write transport unavailable.';
+  if (!actionSupported(actionId)) return 'Not supported for this aircraft.';
   return 'Control temporarily unavailable.';
 }
 
@@ -559,7 +559,7 @@ function controlStatus(control) {
     if (controlValue(control) === 'auto') {
       return value('lights.strobeAuto') === true
         ? `AUTO armed. ${enabledStatus}`
-        : 'Waiting for the live AUTO-mode flag.';
+        : 'Waiting for the live AUTO mode flag.';
     }
     return enabledStatus;
   }
@@ -619,7 +619,6 @@ function alignmentText() {
     <div class="flex flex-wrap items-baseline justify-between gap-2">
       <div>
         <h3 class="text-base font-semibold text-gray-100">FlyByWire Airbus A32NX</h3>
-        <p class="text-xs text-gray-500">Live cockpit controls and aircraft status.</p>
       </div>
       <span class="text-[10px] uppercase tracking-widest text-gray-500">{{ sourceStatus }}</span>
     </div>
@@ -733,10 +732,10 @@ function alignmentText() {
     </div>
 
     <div id="fbw-a32nx-section-light-readback" class="aircraft-mobile-navigable-section" tabindex="-1">
-      <div class="dashboard-section-kicker">Exterior Light Readback</div>
+      <div class="dashboard-section-kicker">Exterior Light Status</div>
       <p class="mb-2 text-[10px] leading-relaxed text-gray-500">
         Strobe enabled state does not confirm visible flashes. AUTO can suppress flashes on the ground.
-        Landing-light selector and illuminated-circuit states are tracked independently.
+        Landing light switches and lit circuits are tracked separately.
       </p>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div

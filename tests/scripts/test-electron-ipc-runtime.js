@@ -23,7 +23,7 @@ async function runElectronProbe() {
   const { app, BrowserWindow, ipcMain, session } = require('electron');
   const { isTrustedIpcSender } = require(path.join(ROOT, 'electron', 'ipc-sender-policy'));
   const { installSessionPermissionPolicy } = require(path.join(ROOT, 'electron', 'session-permission-policy'));
-  const { setAutotaxiBackgroundActivity } = require(path.join(ROOT, 'electron', 'main-window-state'));
+  const { setTaxiBackgroundActivity } = require(path.join(ROOT, 'electron', 'main-window-state'));
   const resultPath = process.env.FF_IPC_RUNTIME_RESULT;
   const launcherHtmlPath = process.env.FF_IPC_RUNTIME_LAUNCHER;
   const windows = [];
@@ -126,11 +126,11 @@ async function runElectronProbe() {
     }
     ipcMain.handle('backend-status', () => ({ status: 'stopped' }));
     ipcMain.handle('http-status', () => ({ status: 'running', port }));
-    ipcMain.handle('autotaxi-background-set', (event, active) => {
+    ipcMain.handle('taxi-background-set', (event, active) => {
       if (!isTrustedIpcSender({ event, mainWebContents: trustedWindow.webContents, isFrontendAppUrl, launcherHtmlPath })) {
         throw new Error('Untrusted Electron IPC sender');
       }
-      return setAutotaxiBackgroundActivity(event.sender, active);
+      return setTaxiBackgroundActivity(event.sender, active);
     });
 
     const controllerMethods = {
@@ -292,10 +292,10 @@ async function runElectronProbe() {
     assert.deepEqual(await trustedWindow.webContents.executeJavaScript("window.electronAPI.pmdgSdk.chooseFile('pmdg-737', 'pmdg-737')"), { canceled: true });
     assert.equal(pmdgPickerCalls, 1);
     await assert.rejects(() => trustedWindow.webContents.executeJavaScript("window.electronAPI.pmdgSdk.getStatus('../arbitrary')"));
-    await trustedWindow.webContents.executeJavaScript('window.electronAPI.setAutotaxiBackgroundActive(true)');
+    await trustedWindow.webContents.executeJavaScript('window.electronAPI.setTaxiBackgroundActive(true)');
     assert.equal(trustedWindow.webContents.getBackgroundThrottling(), false);
-    await assert.rejects(() => trustedWindow.webContents.executeJavaScript('window.electronAPI.setAutotaxiBackgroundActive("true")'));
-    await trustedWindow.webContents.executeJavaScript('window.electronAPI.setAutotaxiBackgroundActive(false)');
+    await assert.rejects(() => trustedWindow.webContents.executeJavaScript('window.electronAPI.setTaxiBackgroundActive("true")'));
+    await trustedWindow.webContents.executeJavaScript('window.electronAPI.setTaxiBackgroundActive(false)');
     assert.equal(trustedWindow.webContents.getBackgroundThrottling(), true);
     assert.equal(
       await trustedWindow.webContents.executeJavaScript(
@@ -378,7 +378,7 @@ async function runElectronProbe() {
     const otherWindow = new BrowserWindow(windowOptions);
     windows.push(otherWindow);
     await otherWindow.loadURL(trustedUrl);
-    await assert.rejects(() => otherWindow.webContents.executeJavaScript('window.electronAPI.setAutotaxiBackgroundActive(true)'));
+    await assert.rejects(() => otherWindow.webContents.executeJavaScript('window.electronAPI.setTaxiBackgroundActive(true)'));
     await expectRejectedDecision(otherWindow.webContents);
     assert.equal(await queryPermission(otherWindow.webContents, 'clipboard-write'), 'denied');
 

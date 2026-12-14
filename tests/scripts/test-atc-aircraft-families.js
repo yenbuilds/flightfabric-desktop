@@ -1,11 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
-const loader = require(runtime('aircraft/aircraft-profile-loader.js'));
-const { buildAircraftControlCapabilities, resolveAircraftCommand } = require(runtime('aircraft/aircraft-control-service.js'));
+const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
+const { buildAircraftControlCapabilities, resolveAircraftCommand } = require(runtime('aircraft/control/aircraft-control-service.js'));
 const { SimConnectTelemetryProvider } = require(runtime('telemetry-provider/simconnect-telemetry-provider.js'));
 const { LvarSidecarBridge } = require(runtime('telemetry-provider/lvar-sidecar-bridge.js'));
-const { buildAircraftSpecificState } = require(runtime('aircraft/aircraft-specific-state.js'));
+const { buildAircraftSpecificState } = require(runtime('aircraft/state/aircraft-specific-state.js'));
 const capabilities = { actionTypes: ['aircraft-integration'], integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator'] };
 const families = {
   'pmdg-737': ['pmdg-737', 'pmdg-737-600', 'pmdg-737-700', 'pmdg-737-900'],
@@ -17,7 +17,8 @@ const families = {
 test('all thirteen exact family profiles expose only their supported ATC/EFIS voice commands', async () => {
   const { interpretAircraftVoiceCommand: interpret } = await import('../../frontend/src/voice/command-interpreter.js');
   for (const [family, profiles] of Object.entries(families)) for (const profileId of profiles) {
-    loader.setActiveProfile(profileId); const profile = loader.getActiveProfile();
+    const profile = loader.setActiveProfile(`bundled/msfs/${profileId}`);
+    assert.ok(profile, `Missing MSFS profile ${profileId}`);
     const catalogue = buildAircraftControlCapabilities(profile, { capabilities }).aircraftCommands;
     const cases = [
       ['captain range one hundred sixty', 'navigation.captain.range', '160'],
@@ -47,7 +48,8 @@ test('all thirteen exact family profiles expose only their supported ATC/EFIS vo
 });
 
 function harness(profileId, initial) {
-  loader.setActiveProfile(profileId); const config = loader.getAircraftSpecificConfig();
+  assert.ok(loader.setActiveProfile(`bundled/msfs/${profileId}`), `Missing MSFS profile ${profileId}`);
+  const config = loader.getAircraftSpecificConfig();
   const provider = new SimConnectTelemetryProvider(); provider._connected = true; provider._simRunning = true;
   let current = true;
   provider._getActiveAircraftIntegrationConfig = () => current ? config : null;
@@ -144,7 +146,8 @@ test('Fenix LS pulses the correct side and confirms its own fresh output without
 });
 
 test('SDK query observations remain live for unchanged ClientData and retire with its generation', () => {
-  loader.setActiveProfile('pmdg-777'); const config = loader.getAircraftSpecificConfig();
+  assert.ok(loader.setActiveProfile('bundled/msfs/pmdg-777'), 'Missing PMDG 777 profile');
+  const config = loader.getAircraftSpecificConfig();
   const now = Date.now(), field = 'flightGuidance.altitudeFt';
   const sdk = { adapterId: 'clientdata-manifest', status: 'running', snapshotSequence: 12,
     updatedAt: new Date(now - 60000).toISOString(), normalized: { automation: { ap: { selected: { altitudeFt: 12000 } } } } };

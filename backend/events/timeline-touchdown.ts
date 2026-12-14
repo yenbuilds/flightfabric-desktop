@@ -57,7 +57,10 @@ function buildReplayLandingEvent(input: {
     flareExclusionDistanceFt,
   } = input;
 
-  const runway = findRunwayByPosition(eventCoordinates.lat, eventCoordinates.lon, 2, row.hdg_true_deg);
+  const runway = findRunwayByPosition(eventCoordinates.lat, eventCoordinates.lon, 2, row.hdg_true_deg, {
+    dataSource: row.data_source ?? row.dataSource,
+    offline: true,
+  });
   const replayCrosswindKts = computeCrosswind(
     toFiniteNumber(row.wind_speed_kts),
     toFiniteNumber(row.wind_dir_deg),

@@ -1,6 +1,5 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue';
-import AircraftArtwork from './AircraftArtwork.vue';
 import TimelineDetailPanel from './TimelineDetailPanel.vue';
 import { useTimelineStore } from '../stores/timeline.js';
 import { INSPECTOR_FILTER_OPTIONS } from '../../timeline/constants.js';
@@ -88,7 +87,7 @@ const timelineAircraftName = computed(() => {
           <div class="text-xs sm:text-sm font-semibold">Flight events</div>
           <div id="timeline-flight-id" class="text-[10px] sm:text-xs text-gray-500">
             <template v-if="recordingStartTime">
-              <span class="block">Recording start (real-world local)</span>
+              <span class="block">PC start</span>
               <time :datetime="timeline.loadedTimelineRecordingStartTime">{{ recordingStartTime }}</time>
             </template>
             <template v-else-if="!timeline.timelineLoading && !timeline.inspectorRouteVisible && timeline.loadedTimelineFlightId">
@@ -108,16 +107,10 @@ const timelineAircraftName = computed(() => {
           </div>
         </div>
       </div>
-      <AircraftArtwork
-        v-if="!timeline.timelineLoading && timeline.loadedTimelineFlightLabel"
-        class="timeline-inspector-aircraft-art"
-        :profile-id="timeline.loadedTimelineAircraftProfileId"
-        :aircraft-name="timelineAircraftName"
-      />
     </div>
 
     <details v-if="timeline.inspectorAllRows.length" class="border-b border-surface-200 px-4 text-xs">
-      <summary class="flex flex-wrap min-h-[44px] cursor-pointer items-center gap-2 py-2 text-gray-400 hover:text-gray-200">
+      <summary class="ff-disclosure flex flex-wrap min-h-[44px] items-center gap-2 py-2 text-gray-400 hover:text-gray-200">
         <svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4h16v3l-6 6v6l-4 2v-8L4 7z" />
         </svg>

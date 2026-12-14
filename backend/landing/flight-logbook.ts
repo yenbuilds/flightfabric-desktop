@@ -2,6 +2,7 @@
 
 const fs = require('fs') as typeof import('fs');
 const path = require('path') as typeof import('path');
+import { deserialize, serialize } from 'node:v8';
 import type { TakeoffLogEntry } from '../takeoff/takeoff-record';
 const { extractRecordedTakeoff } = require('../takeoff/takeoff-record') as typeof import('../takeoff/takeoff-record');
 const { getBundleFromCsvPath, listBundleCsvPaths } = require('../flight-recording/recording-bundle-layout') as {
@@ -15,30 +16,6 @@ const {
     valid: boolean;
     document: GenericRecord | null;
   };
-};
-const timeSource = require('../core/time-source.js') as {
-  now: () => number;
-};
-const {
-  ensureDirExists,
-  getAppDataRoot,
-  LOGBOOK_FILE_NAME,
-  resolveLogbookFilePath,
-} = require('../utils/storage-paths.js') as {
-  ensureDirExists: (dirPath: string) => string | null | undefined;
-  getAppDataRoot: () => string;
-  LOGBOOK_FILE_NAME: string;
-  resolveLogbookFilePath: () => string;
-};
-const { safeReplaceTextFileSync } = require('../utils/safe-fs.js') as {
-  safeReplaceTextFileSync: (_options: {
-    allowedBasenames?: string[];
-    allowedExtensions?: string[];
-    data: string;
-    operation: string;
-    rootDir: string;
-    targetPath: string;
-  }) => string;
 };
 const { getCsvRowWidthError, isTextCsvColumn } = require('../utils/csv.js') as {
   getCsvRowWidthError: (_headers: unknown[], _values: unknown[], _rowNumber: number) => string | null;
@@ -161,11 +138,6 @@ type LandingEntry = {
   gsKts: number | null;
 };
 
-type LogbookState = {
-  entries: LandingEntry[];
-  version: number;
-};
-
 type GroupTrendSummary = {
   key: string;
   label: string;
@@ -180,8 +152,10 @@ type GroupTrendSummary = {
 };
 
 type FlightRecords = { landings: LandingEntry[]; takeoffs: TakeoffLogEntry[] };
-type FileLandingCacheEntry = FlightRecords & {
+type FileLandingCacheEntry = {
+  records: Buffer;
   mtimeMs: number;
+  sizeBytes: number;
   strictBundle: boolean;
   bundleFingerprint: string | null;
 };
@@ -237,6 +211,7 @@ type HistoryBounceState = {
 
 const LOGBOOK_CSV_READ_CONCURRENCY = 3;
 const MAX_LANDINGS_FILE_CACHE_ENTRIES = 200;
+const MAX_CACHED_RECORD_BYTES = 256 * 1024;
 const MAX_LOGBOOK_CSV_BYTES = 200 * 1024 * 1024;
 const HISTORY_TOUCHDOWN_REARM_MS = 6000;
 const HISTORY_BOUNCE_POST_IMPACT_CONFIRMATION_MS = 1000;
@@ -245,8 +220,6 @@ const COMPACT_REPEAT_COLUMNS = [
   'aircraft_profile_id',
 ];
 
-const APP_DATA_DIR = getAppDataRoot();
-const LOGBOOK_FILE = resolveLogbookFilePath();
 const landingsFileCache = new Map<string, FileLandingCacheEntry>();
 
 function landingKeyFromSampleIndex(value: unknown): string | null {
@@ -268,8 +241,9 @@ function canReuseLandingCache(
   entry: FileLandingCacheEntry | undefined,
   filePath: string,
   mtimeMs: number,
+  sizeBytes: number,
 ): boolean {
-  if (!entry || entry.mtimeMs !== mtimeMs) return false;
+  if (!entry || entry.mtimeMs !== mtimeMs || entry.sizeBytes !== sizeBytes) return false;
   if (!entry.strictBundle) return true;
   const fingerprint = getBundleFingerprint(filePath);
   return fingerprint !== null && fingerprint === entry.bundleFingerprint;
@@ -289,59 +263,46 @@ function pruneStaleLandingsFileCache(activeFilePaths: string[]): void {
   }
 }
 
-function pruneExcessLandingsFileCache(sortedFilePaths: string[]): void {
-  if (landingsFileCache.size <= MAX_LANDINGS_FILE_CACHE_ENTRIES) return;
-
-  const keepKeys = new Set(
-    sortedFilePaths
-      .slice(0, MAX_LANDINGS_FILE_CACHE_ENTRIES)
-      .map(normalizeCachePath)
-  );
-
-  for (const cacheKey of landingsFileCache.keys()) {
-    if (!keepKeys.has(cacheKey)) {
-      landingsFileCache.delete(cacheKey);
+// A projection can contain variable-size rollout or rescore data. Check its
+// shape before encoding, so an unusually large result costs no second copy.
+function encodeCachedRecords(records: FlightRecords): Buffer | null {
+  let remaining = MAX_CACHED_RECORD_BYTES;
+  function fits(value: unknown, depth: number): boolean {
+    remaining -= 16 + (typeof value === 'string' ? 2 * value.length : 0);
+    if (remaining < 0 || depth > 32) return false;
+    if (!value || typeof value !== 'object') return true;
+    for (const key in value) {
+      remaining -= 2 * key.length;
+      if (!fits((value as GenericRecord)[key], depth + 1)) return false;
     }
+    return true;
   }
+  if (!fits(records, 0)) return null;
+  const encoded = serialize(records);
+  return encoded.length <= MAX_CACHED_RECORD_BYTES ? encoded : null;
 }
 
-function ensureDir(): void {
-  ensureDirExists(APP_DATA_DIR);
-  ensureDirExists(path.dirname(LOGBOOK_FILE));
-}
-
-function readLogbook(): LogbookState {
-  let raw: string;
-  try {
-    raw = fs.readFileSync(LOGBOOK_FILE, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
-      return { version: 1, entries: [] };
+function cacheFlightRecords(key: string, records: FlightRecords, metadata: Omit<FileLandingCacheEntry, 'records'>): void {
+  // The history index reads files independently. Keep the newest recordings
+  // regardless of which caller inserts them or which concurrent read finishes first.
+  let oldestKey: string | null = null;
+  if (!landingsFileCache.has(key) && landingsFileCache.size >= MAX_LANDINGS_FILE_CACHE_ENTRIES) {
+    let oldestMtime = metadata.mtimeMs;
+    for (const [candidate, cached] of landingsFileCache) {
+      if (cached.mtimeMs < oldestMtime) {
+        oldestKey = candidate;
+        oldestMtime = cached.mtimeMs;
+      }
     }
-    throw error;
+    if (oldestKey === null) return;
   }
-
-  const data = JSON.parse(raw) as Partial<LogbookState>;
-  if (!data || !Array.isArray(data.entries)) {
-    throw new Error('Logbook file has an invalid structure');
+  const encoded = encodeCachedRecords(records);
+  if (!encoded) {
+    landingsFileCache.delete(key);
+    return;
   }
-  return {
-    version: Number(data.version) || 1,
-    entries: data.entries as LandingEntry[],
-  };
-}
-
-function writeLogbook(data: LogbookState): void {
-  ensureDir();
-  const json = JSON.stringify(data, null, 2);
-  safeReplaceTextFileSync({
-    allowedBasenames: [LOGBOOK_FILE_NAME],
-    allowedExtensions: ['.json'],
-    data: json,
-    operation: 'writeLogbook',
-    rootDir: APP_DATA_DIR,
-    targetPath: LOGBOOK_FILE,
-  });
+  if (oldestKey !== null) landingsFileCache.delete(oldestKey);
+  landingsFileCache.set(key, { ...metadata, records: encoded });
 }
 
 function toNum(value: unknown): number | null {
@@ -752,111 +713,6 @@ function buildAssistSummary(source: GenericRecord): GenericRecord | null {
   return Object.values(summary).some((value) => value !== null) ? summary : null;
 }
 
-function extractEntry(payload: GenericRecord | null | undefined): LandingEntry | null {
-  if (!payload) return null;
-
-  const { gradeLandingForRecordedProfile } = require('./landing.js') as {
-    gradeLandingForRecordedProfile: (vsFpm: number, profileId: unknown) => GenericRecord | null;
-  };
-  const aircraftProfileId = toText(payload.aircraft_profile_id ?? payload.aircraftProfileId);
-  const headline = resolveLandingRateHeadline(
-    payload,
-    (vsFpm) => toText(gradeLandingForRecordedProfile(vsFpm, aircraftProfileId)?.grade),
-  );
-  const payloadTimestampMs = toNum(payload.timestamp_ms);
-  const stability = buildStabilityResult(payload);
-  const timestamp =
-    typeof payload.timestamp_utc === 'string' && payload.timestamp_utc
-      ? payload.timestamp_utc
-      : payloadTimestampMs != null
-        ? new Date(payloadTimestampMs).toISOString()
-        : new Date().toISOString();
-
-  return {
-    id: `${timestamp}-${Math.random().toString(36).slice(2, 8)}`,
-    timestamp,
-    timestampMs: payloadTimestampMs ?? timeSource.now(),
-    aircraft: payload.aircraft || null,
-    aircraftProfileId,
-    assists: buildAssistSummary(payload),
-    icao: payload.icao || null,
-    runway: toText(payload.runway),
-    approachType: payload.approach_type || null,
-    vsFpm: headline.vsFpm,
-    iasKts: toNum(payload.ias_kts),
-    gsKts: toNum(payload.gs_kts),
-    grade: headline.grade,
-    landingKey: landingKeyFromSampleIndex(payload.sample_index ?? payload.sampleIndex),
-    recordedGrade: headline.grade,
-    gradeSource: 'recorded',
-    analysisRescore: null,
-    landingRateContext: parseBreakdownObject(
-      payload.landing_rate_context ?? payload.landingRateContext,
-    ),
-    gforce: toNum(payload.gforce),
-    pitchDeg: normalizeLandingAttitudeDeg(payload, payload.pitch_deg ?? payload.pitchDeg),
-    bankDeg: normalizeLandingAttitudeDeg(payload, payload.bank_deg ?? payload.bankDeg),
-    windSpeedKts: toNum(payload.wind_speed_kts),
-    windDirDeg: toNum(payload.wind_dir_deg),
-    xwindKts: toNum(payload.xwind_kts),
-    touchdownDistanceFt: toNum(payload.touchdown_distance_ft),
-    touchdownDistanceGrade: payload.touchdown_distance_grade || null,
-    touchdownDistanceScore: toNum(payload.touchdown_distance_score),
-    tdzEndFt: toNum(payload.touchdown_zone_end_ft),
-    lateralOffsetFt: toNum(payload.lateral_offset_ft),
-    lateralOffsetGrade: payload.lateral_offset_grade || null,
-    lateralOffsetScore: toNum(payload.lateral_offset_score),
-    lateralOffsetSide: payload.lateral_offset_side || null,
-    bounceCount: toNum(payload.bounce_count),
-    bounceGrade: payload.bounce_grade || null,
-    stabilityScore: stability.score,
-    stabilityVerdict: stability.verdict,
-    stabilityGateFailures: stability.gateFailures,
-    stabilityBreakdown: stability.breakdown,
-    stabilityContext: parseBreakdownObject(
-      payload.ultimate_stability_context
-      ?? payload.stabilityContext
-      ?? payload.ultimateStability?.scoringContext,
-    ),
-    gateStable: stability.gateStable,
-    runwayExcursion: toBool(payload.runway_excursion) === true
-      || isLegacyRunwayExcursionGrade(payload.grade),
-    rolloutAnalysis: parseBreakdownObject(payload.rollout_analysis ?? payload.rolloutAnalysis),
-    shortLanding: toBool(payload.short_landing) ?? false,
-    runwayCondition: payload.runway_condition || null,
-    runwayConditionSource: payload.runway_condition_source || null,
-    runwayConditionConfident: toBool(payload.runway_condition_confident),
-    runwayGeometrySource: payload.runway_geometry_source || null,
-    runwayGeometryProviderChain: payload.runway_geometry_provider_chain || null,
-    runwayGeometryFallbackReason: payload.runway_geometry_fallback_reason || null,
-    runwayGeometryDiagnostics: parseBreakdownObject(payload.runway_geometry_diagnostics),
-    runwayHeadingTrueDeg: toNum(payload.runway_heading_true_deg),
-    runwayLengthFt: toNum(payload.runway_length_ft),
-    runwayPhysicalLengthFt: toNum(payload.runway_physical_length_ft),
-    runwayThresholdLat: toNum(payload.runway_threshold_lat),
-    runwayThresholdLon: toNum(payload.runway_threshold_lon),
-    runwayPhysicalThresholdLat: toNum(payload.runway_physical_threshold_lat),
-    runwayPhysicalThresholdLon: toNum(payload.runway_physical_threshold_lon),
-    runwayDisplacedThresholdFt: toNum(payload.runway_displaced_threshold_ft),
-    runwayWidthFt: toNum(payload.runway_width_ft),
-    surfaceName: payload.surface_name || null,
-  };
-}
-
-function addEntry(payload: GenericRecord | null | undefined): LandingEntry | null {
-  const entry = extractEntry(payload);
-  if (!entry) return null;
-
-  const logbook = readLogbook();
-  logbook.entries.unshift(entry);
-  writeLogbook(logbook);
-  return entry;
-}
-
-function getEntries(): LandingEntry[] {
-  return readLogbook().entries;
-}
-
 function linearSlope(values: Array<number | null | undefined>): number | null {
   const valid = values.filter((value): value is number => value !== null && value !== undefined && Number.isFinite(value));
   const length = valid.length;
@@ -955,24 +811,22 @@ function computeGroupTrendRows(
     .slice(0, limit);
 }
 
-function clearAll(): void {
-  writeLogbook({ version: 1, entries: [] });
-}
-
-function parseLandingsFromContent(
-  content: string,
+function parseLandingsFromContent<T extends string | Buffer>(
+  content: T,
   filePath: string,
   parseCsvLine: (line: string, options?: { trimValues?: boolean }) => string[],
   gradeLandingForRecordedProfile: (vsFpm: number, profileId: unknown) => GenericRecord | null,
-  splitCsvLines: (content: string, options?: { trimAndDropEmpty?: boolean }) => string[],
+  splitCsvLines: (content: T, options?: { trimAndDropEmpty?: boolean }) => Iterable<string>,
   gradeLandingForImpactProfile: (vsFpm: number, profileId: unknown) => GenericRecord | null
     = gradeLandingForRecordedProfile,
   takeoffs?: TakeoffLogEntry[],
 ): LandingEntry[] {
-  const lines = splitCsvLines(content, { trimAndDropEmpty: true });
-  if (lines.length < 2) return [];
+  const lines = splitCsvLines(content, { trimAndDropEmpty: true })[Symbol.iterator]();
+  const header = lines.next();
+  let next = lines.next();
+  if (header.done || next.done) return [];
 
-  const headers = lines[0].split(',').map((header) => header.trim());
+  const headers = (header.value as string).split(',').map((field) => field.trim());
   const recordTypeIndex = headers.indexOf('record_type');
   if (recordTypeIndex === -1) {
     throw new Error('Logbook CSV is missing the record_type column');
@@ -985,8 +839,8 @@ function parseLandingsFromContent(
     bundleName: getBundleFromCsvPath(filePath)?.bundleName || path.basename(filePath),
   };
 
-  for (let index = 1; index < lines.length; index += 1) {
-    const line = lines[index];
+  for (let index = 1; !next.done; index += 1, next = lines.next()) {
+    const line = next.value;
     const values = parseCsvLine(line, { trimValues: true });
     if (!values) {
       throw new Error(`Logbook CSV row ${index + 1} could not be parsed`);
@@ -1323,9 +1177,9 @@ function applySavedFlightAnalysis(
 }
 
 async function getFlightRecordsFromCsvFile(filePath: string, options: CsvFileReadOptions = {}): Promise<FlightRecords> {
-  const { parseCsvLine, splitCsvLines } = require('../utils/csv.js') as {
+  const { parseCsvLine, iterateCsvLines } = require('../utils/csv.js') as {
     parseCsvLine: (line: string, options?: { trimValues?: boolean }) => string[];
-    splitCsvLines: (content: string, options?: { trimAndDropEmpty?: boolean }) => string[];
+    iterateCsvLines: (content: Buffer, options?: { trimAndDropEmpty?: boolean }) => Iterable<string>;
   };
   const { gradeLandingForProfile, gradeLandingForRecordedProfile } = require('./landing.js') as {
     gradeLandingForProfile: (vsFpm: number, profileId: unknown) => GenericRecord | null;
@@ -1352,14 +1206,19 @@ async function getFlightRecordsFromCsvFile(filePath: string, options: CsvFileRea
     const mtimeMs = Number.isFinite(Number(options.mtimeMs)) ? Number(options.mtimeMs) : stat.mtimeMs;
     const cacheKey = normalizeCachePath(filePath);
     const cached = landingsFileCache.get(cacheKey);
-    if (!options.bypassCache && !options.ignoreAnalysisRescore && canReuseLandingCache(cached, filePath, mtimeMs)) {
-      return { landings: cached.landings.slice(), takeoffs: cached.takeoffs.slice() };
+    if (!options.bypassCache && !options.ignoreAnalysisRescore && canReuseLandingCache(cached, filePath, mtimeMs, stat.size)) {
+      return deserialize(cached.records) as FlightRecords;
     }
 
-    // Passing the already-verified FileHandle preserves the inode pin while
-    // retaining the shared asynchronous read path used by cache/concurrency
-    // instrumentation.
-    const fileBuffer = await fs.promises.readFile(fileHandle);
+    // Verify and parse the same bytes from the pinned file. Size the allocation
+    // from the checked snapshot even if the recorder appends during the read.
+    const fileBuffer = Buffer.allocUnsafe(stat.size);
+    for (let offset = 0; offset < fileBuffer.length;) {
+      const length = Math.min(1024 * 1024, fileBuffer.length - offset);
+      const { bytesRead } = await fileHandle.read(fileBuffer, offset, length, offset);
+      if (!bytesRead) throw new Error('Logbook CSV changed while being read');
+      offset += bytesRead;
+    }
     const completion = await verifyRecordingBundleStatusWithCsvBuffer(filePath, fileBuffer);
     if (completion.required && !completion.healthy) {
       landingsFileCache.delete(cacheKey);
@@ -1370,14 +1229,13 @@ async function getFlightRecordsFromCsvFile(filePath: string, options: CsvFileRea
       landingsFileCache.delete(cacheKey);
       return { landings: [], takeoffs: [] };
     }
-    const content = fileBuffer.toString('utf8');
     const takeoffs: TakeoffLogEntry[] = [];
     const recordedLandings = parseLandingsFromContent(
-      content,
+      fileBuffer,
       filePath,
       parseCsvLine,
       gradeLandingForRecordedProfile,
-      splitCsvLines,
+      iterateCsvLines,
       gradeLandingForProfile,
       takeoffs,
     );
@@ -1385,10 +1243,9 @@ async function getFlightRecordsFromCsvFile(filePath: string, options: CsvFileRea
       ? recordedLandings
       : applySavedFlightAnalysis(filePath, recordedLandings);
     if (!options.ignoreAnalysisRescore) {
-      landingsFileCache.set(cacheKey, {
+      cacheFlightRecords(cacheKey, { landings: fileLandings, takeoffs }, {
         mtimeMs,
-        landings: fileLandings,
-        takeoffs,
+        sizeBytes: stat.size,
         strictBundle: completion.strictBundle,
         bundleFingerprint,
       });
@@ -1419,13 +1276,14 @@ async function getFlightRecordsFromCSVs(options: CsvLogbookOptions = {}): Promis
   const csvFilePaths = csvFiles.map(({ filePath }) => filePath);
   pruneStaleLandingsFileCache(csvFilePaths);
 
-  for (const { filePath, mtimeMs } of csvFiles) {
+  for (const { filePath, mtimeMs, sizeBytes } of csvFiles) {
     const cacheKey = normalizeCachePath(filePath);
     const cached = landingsFileCache.get(cacheKey);
     const shouldBypassCache = bypassCachePaths.has(cacheKey);
-    if (!shouldBypassCache && canReuseLandingCache(cached, filePath, mtimeMs)) {
-      allLandings.push(...cached.landings);
-      allTakeoffs.push(...cached.takeoffs);
+    if (!shouldBypassCache && canReuseLandingCache(cached, filePath, mtimeMs, sizeBytes)) {
+      const records = deserialize(cached.records) as FlightRecords;
+      allLandings.push(...records.landings);
+      allTakeoffs.push(...records.takeoffs);
     } else {
       misses.push({ filePath, mtimeMs });
     }
@@ -1451,7 +1309,6 @@ async function getFlightRecordsFromCSVs(options: CsvLogbookOptions = {}): Promis
     await Promise.all(workers);
   }
 
-  pruneExcessLandingsFileCache(csvFilePaths);
   allLandings.sort((left, right) => (right.timestampMs ?? 0) - (left.timestampMs ?? 0));
   allTakeoffs.sort((left, right) => (right.timestampMs ?? 0) - (left.timestampMs ?? 0));
   return { landings: allLandings, takeoffs: allTakeoffs };
@@ -1539,11 +1396,7 @@ function computeStatsFromEntries(entries: LandingEntry[]): GenericRecord {
 const flightLogbookApi = {
   getFlightRecordsFromCsvFile,
   getFlightRecordsFromCSVs,
-  LOGBOOK_FILE,
-  addEntry,
-  clearAll,
   computeStatsFromEntries,
-  getEntries,
   getLandingsFromCsvFile,
   getLandingsFromCSVs,
   listLogbookCsvFiles,

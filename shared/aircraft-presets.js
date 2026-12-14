@@ -37,14 +37,28 @@
     return { 'configuration.lighting.cockpit': 'Cockpit lighting', 'configuration.lighting.flood': 'Flood and task lights',
       'configuration.lighting.displays': 'All flight displays', 'configuration.lighting.all': 'All cockpit lights' }[id] || 'Lighting';
   }
+  // Where a brightness slider rests: the shared reading, or the rounded mean
+  // when the dimmers differ (the readout still says Mixed).
+  function brightnessPosition(values) {
+    if (!Array.isArray(values) || !values.length) return null;
+    var total = 0;
+    for (var index = 0; index < values.length; index += 1) total += values[index];
+    return Math.round(total / values.length);
+  }
+  // A multi-position switch a preset sets, such as a dome light, reads as its position: OFF, DIM or BRIGHT.
+  function switchPosition(value) {
+    return typeof value === 'string' && value ? value.toUpperCase() : 'Unavailable';
+  }
   function readbackFields(commands) {
     var fields = SOURCE_FIELDS.slice();
     (commands || []).filter(function (command) { return command && command.kind === 'preset'; }).forEach(function (command) {
-      fields = fields.concat(command.brightnessFields || [], (command.observations || []).map(function (entry) { return entry.fieldId; }));
+      fields = fields.concat(command.brightnessFields || [], (command.observations || []).concat(command.switchFields || [])
+        .map(function (entry) { return entry.fieldId; }));
     });
     return Array.from(new Set(fields)).filter(function (id) { return typeof id === 'string' && /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$/.test(id); }).slice(0, 192);
   }
-  var api = Object.freeze({ groups: groups, numberValue: numberValue, brightnessLabel: brightnessLabel, readbackFields: readbackFields });
+  var api = Object.freeze({ groups: groups, numberValue: numberValue, brightnessLabel: brightnessLabel,
+    brightnessPosition: brightnessPosition, switchPosition: switchPosition, readbackFields: readbackFields });
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FlightFabricPresets = api;
 // @ts-expect-error Legacy Coherent has window; the Node typecheck has no DOM globals.

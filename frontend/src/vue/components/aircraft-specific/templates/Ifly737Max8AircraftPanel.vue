@@ -171,7 +171,6 @@ function requestGenericCommand(command) {
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h3 class="text-base font-semibold text-gray-100">iFly Boeing 737 MAX 8</h3>
-        <p class="text-xs text-gray-500">A compact MCP, configuration, and systems view with guarded standard surface controls.</p>
       </div>
       <div class="flex flex-wrap justify-end gap-1.5">
         <span class="rounded border border-surface-300 px-2 py-1 text-[9px] uppercase tracking-widest text-gray-400">Standard mirrors {{ simvarStatus }}</span>
@@ -208,7 +207,7 @@ function requestGenericCommand(command) {
         </div>
       </div>
       <p class="mt-2 text-[10px] leading-relaxed text-gray-500">
-        MCP and AFDS status may not match the cockpit.
+        MCP and AFDS status comes from standard simulator variables, not the iFly panel itself.
       </p>
     </section>
 
@@ -306,11 +305,6 @@ function requestGenericCommand(command) {
           <div class="text-[9px] uppercase tracking-widest text-gray-500">OAT / MACH</div>
           <div class="mt-1 font-mono text-lg font-semibold text-gray-100">{{ decimalText('systems.outsideAirTemperatureC') }}<span class="text-xs text-gray-500"> C</span> / {{ decimalText('systems.mach', 3) }}</div>
         </div>
-      </div>
-      <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[10px] text-gray-300">
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB ALT <span class="float-right font-semibold">{{ integerText('systems.cabinAltitudeFt') }} ft</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">CAB V/S <span class="float-right font-semibold">{{ integerText('systems.cabinVerticalSpeedFpm') }} fpm</span></div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2">DELTA P <span class="float-right font-semibold">{{ decimalText('systems.cabinDeltaPressurePsi', 2) }} psi</span></div>
       </div>
     </section>
 

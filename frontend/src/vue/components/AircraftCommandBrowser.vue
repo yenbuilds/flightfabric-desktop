@@ -4,7 +4,6 @@ import { AIRCRAFT_COMMAND_GROUP_LABELS, useAircraftControlsStore } from '../stor
 import { aircraftCommandInput, aircraftCommandValueLabel } from '../../aircraft/command-input.js';
 
 const props = defineProps({
-  embedded: { type: Boolean, default: false },
   revealRequest: { type: Object, default: null },
 });
 const controls = useAircraftControlsStore();
@@ -24,12 +23,24 @@ watch(context, () => {
   search.value = ''; group.value = ''; error.value = ''; sending.value = false;
 });
 const groupNames = AIRCRAFT_COMMAND_GROUP_LABELS;
+// Groups follow the label table's cockpit order; unlisted groups follow alphabetically.
+const GROUP_ORDER = Object.keys(AIRCRAFT_COMMAND_GROUP_LABELS);
+const groupRank = id => (GROUP_ORDER.includes(id) ? GROUP_ORDER.indexOf(id) : GROUP_ORDER.length);
+const compareGroups = (a, b) => groupRank(a) - groupRank(b) || (groupNames[a] || a).localeCompare(groupNames[b] || b);
 // Presets have dedicated controls on the aircraft page. Every other advertised command has a
 // usable editor here, even when a family's handcrafted panel lacks that editor.
 const commands = computed(() => controls.findAircraftCommands('', { includePresets: false }));
-const groups = computed(() => [...new Set(commands.value.map(command => command.group))]
-  .sort((a, b) => (groupNames[a] || a).localeCompare(groupNames[b] || b)));
+const groups = computed(() => [...new Set(commands.value.map(command => command.group))].sort(compareGroups));
 const filtered = computed(() => controls.findAircraftCommands(search.value, { includePresets: false, group: group.value }));
+const sections = computed(() => {
+  const byGroup = new Map();
+  for (const command of filtered.value) {
+    if (!byGroup.has(command.group)) byGroup.set(command.group, []);
+    byGroup.get(command.group).push(command);
+  }
+  return [...byGroup.keys()].sort(compareGroups)
+    .map(id => ({ id, label: groupNames[id] || id, commands: byGroup.get(id) }));
+});
 watch([() => props.revealRequest, () => controls.aircraftCommandCatalogue], async ([request, catalogue]) => {
   const revision = ++revealRevision;
   clearTimeout(highlightTimer);
@@ -44,7 +55,7 @@ watch([() => props.revealRequest, () => controls.aircraftCommandCatalogue], asyn
     .find(element => element.dataset.commandEditor === request.commandId);
   if (!editor) return;
   highlightedId.value = request.commandId;
-  editor.querySelector('h3')?.focus({ preventScroll: true });
+  editor.querySelector('[data-command-title]')?.focus({ preventScroll: true });
   editor.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   highlightTimer = setTimeout(() => { if (revision === revealRevision) highlightedId.value = ''; }, 1600);
 }, { immediate: true });
@@ -73,8 +84,7 @@ async function apply(command, input = value(command)) {
 </script>
 
 <template>
-  <component :is="embedded ? 'div' : 'details'" ref="browserRoot" v-if="commands.length" :class="embedded ? '' : 'ff-panel rounded-xl border border-surface-200 bg-surface-100 p-3 sm:p-4'" data-aircraft-command-browser>
-    <summary v-if="!embedded" class="min-h-12 cursor-pointer text-sm font-semibold text-gray-100">Aircraft controls <span class="font-normal text-gray-400">({{ commands.length }})</span></summary>
+  <div ref="browserRoot" v-if="commands.length" data-aircraft-command-browser>
     <div class="mb-3 flex flex-col gap-2 sm:flex-row">
       <input ref="searchInput" v-model="search" type="search" aria-label="Search aircraft controls" placeholder="Search controls or voice commands"
         class="min-h-12 min-w-0 flex-1 rounded border border-surface-300 bg-surface-50 px-3 text-base text-gray-100 sm:text-sm" />
@@ -95,40 +105,64 @@ async function apply(command, input = value(command)) {
       <h3>No matching controls</h3>
       <p>Try another control name or choose a different category.</p>
     </div>
-    <div class="grid gap-3 lg:grid-cols-2">
-      <form v-for="command in filtered" :key="`${context}:${command.id}`" class="min-w-0 rounded-lg border border-surface-300 p-3"
-        :data-command-editor="command.id" :data-command-highlight="highlightedId === command.id || undefined" @submit.prevent="apply(command)">
-        <h3 tabindex="-1" class="text-sm font-semibold text-gray-100">{{ command.label }}</h3>
-        <p v-if="command.description" class="mt-1 text-xs leading-relaxed text-gray-400">{{ command.description }}</p>
-        <div v-if="command.input.kind === 'boolean'" class="mt-3 flex gap-2">
-          <button v-for="state in [true, false]" :key="String(state)" type="button" :disabled="disabled(command)"
-            :aria-label="`${command.label} ${state ? 'on' : 'off'}`" :data-command-value="String(state)"
-            class="min-h-12 flex-1 rounded border border-cyan-400/50 bg-cyan-400/10 px-3 text-xs font-semibold text-cyan-100 disabled:opacity-45"
-            @click="apply(command, { value: state })">{{ state ? 'On' : 'Off' }}</button>
-        </div>
-        <div v-else class="mt-3 flex gap-2">
-          <input v-if="command.input.kind === 'number'" v-model="drafts[command.id]" type="text" :inputmode="command.input.min < 0 ? 'text' : 'decimal'"
-            :aria-label="`${command.label} target`" :placeholder="`${command.input.min}–${command.input.max} ${unit(command)}`" :disabled="disabled(command)"
-            class="min-h-12 min-w-0 flex-1 rounded border border-surface-300 bg-surface-50 px-3 font-mono text-base text-gray-100 sm:text-sm" />
-          <select v-else-if="command.input.kind === 'enum'" v-model="drafts[command.id]" :aria-label="`${command.label} target`" :disabled="disabled(command)"
-            class="min-h-12 min-w-0 flex-1 rounded border border-surface-300 bg-surface-50 px-3 text-base text-gray-100 sm:text-sm">
-            <option :value="undefined" disabled>Select setting</option>
-            <option v-for="setting in command.input.values" :key="setting" :value="setting">{{ aircraftCommandValueLabel(setting).toUpperCase() }}</option>
-          </select>
-          <button type="submit" :aria-label="`Apply ${command.label}`" :disabled="disabled(command) || value(command) === null"
-            class="min-h-12 rounded border border-cyan-400/50 bg-cyan-400/10 px-4 text-xs font-semibold text-cyan-100 disabled:opacity-45">{{ command.input.kind === 'none' ? 'Execute' : 'Set' }}</button>
-        </div>
-        <p v-if="command.input.kind === 'number'" class="mt-2 text-xs text-gray-400">{{ command.input.min }}–{{ command.input.max }} {{ unit(command) }}; increments of {{ command.input.step }}.</p>
-        <p v-if="phrase(command)" class="aircraft-command-voice-hint">Say “{{ phrase(command) }}”</p>
-      </form>
-    </div>
-  </component>
+    <section v-for="section in sections" :key="section.id" class="aircraft-command-group"
+      :aria-labelledby="`aircraft-command-group-${section.id}`" :data-aircraft-command-group="section.id">
+      <h3 :id="`aircraft-command-group-${section.id}`" class="aircraft-command-group__title">
+        {{ section.label }} <span class="aircraft-command-group__count">{{ section.commands.length }}</span>
+      </h3>
+      <div class="aircraft-command-list">
+        <form v-for="command in section.commands" :key="`${context}:${command.id}`" class="aircraft-command-row"
+          :data-command-editor="command.id" :data-command-highlight="highlightedId === command.id || undefined" @submit.prevent="apply(command)">
+          <div class="min-w-0">
+            <h4 tabindex="-1" data-command-title class="text-sm font-semibold text-gray-100">{{ command.label }}</h4>
+            <p v-if="command.description" class="mt-0.5 text-xs leading-relaxed text-gray-400">{{ command.description }}</p>
+            <p v-if="phrase(command)" class="aircraft-command-voice-hint">Say “{{ phrase(command) }}”</p>
+          </div>
+          <div class="aircraft-command-row__control">
+            <div v-if="command.input.kind === 'boolean'" class="flex gap-2">
+              <button v-for="state in [true, false]" :key="String(state)" type="button" :disabled="disabled(command)"
+                :aria-label="`${command.label} ${state ? 'on' : 'off'}`" :data-command-value="String(state)"
+                class="min-h-12 flex-1 rounded border border-cyan-400/50 bg-cyan-400/10 px-3 text-xs font-semibold text-cyan-100 disabled:opacity-45"
+                @click="apply(command, { value: state })">{{ state ? 'On' : 'Off' }}</button>
+            </div>
+            <div v-else class="flex justify-end gap-2">
+              <input v-if="command.input.kind === 'number'" v-model="drafts[command.id]" type="text" :inputmode="command.input.min < 0 ? 'text' : 'decimal'"
+                :aria-label="`${command.label} target`" :placeholder="`${command.input.min}–${command.input.max} ${unit(command)}`" :disabled="disabled(command)"
+                class="min-h-12 min-w-0 flex-1 rounded border border-surface-300 bg-surface-50 px-3 font-mono text-base text-gray-100 sm:text-sm" />
+              <select v-else-if="command.input.kind === 'enum'" v-model="drafts[command.id]" :aria-label="`${command.label} target`" :disabled="disabled(command)"
+                class="min-h-12 min-w-0 flex-1 rounded border border-surface-300 bg-surface-50 px-3 text-base text-gray-100 sm:text-sm">
+                <option :value="undefined" disabled>Select setting</option>
+                <option v-for="setting in command.input.values" :key="setting" :value="setting">{{ aircraftCommandValueLabel(setting).toUpperCase() }}</option>
+              </select>
+              <button type="submit" :aria-label="`Apply ${command.label}`" :disabled="disabled(command) || value(command) === null"
+                class="min-h-12 rounded border border-cyan-400/50 bg-cyan-400/10 px-4 text-xs font-semibold text-cyan-100 disabled:opacity-45">{{ command.input.kind === 'none' ? 'Execute' : 'Set' }}</button>
+            </div>
+            <p v-if="command.input.kind === 'number'" class="mt-1.5 text-xs text-gray-400">{{ command.input.min }}–{{ command.input.max }} {{ unit(command) }}; increments of {{ command.input.step }}.</p>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
   <p v-else role="status" class="text-sm text-muted-fg">No controls are available in the current aircraft catalogue.</p>
 </template>
 
 <style scoped>
-[data-command-highlight] { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
-[data-command-editor] h3:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 3px; }
+.aircraft-command-results { margin-bottom: 0.75rem; }
+.aircraft-command-group + .aircraft-command-group { margin-top: 1.25rem; }
+.aircraft-command-group__title { display: flex; align-items: baseline; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.875rem; font-weight: 600; color: rgb(var(--foreground)); }
+.aircraft-command-group__count { font-size: 0.75rem; font-weight: 400; font-variant-numeric: tabular-nums; color: rgb(var(--muted-foreground)); }
+.aircraft-command-list { border: 1px solid rgb(var(--border) / 0.5); border-radius: 0.5rem; background: rgb(var(--background) / 0.22); }
+/* minmax(0, …) and min-width: 0 let inputs shrink on 320px phones instead of clipping Set. */
+.aircraft-command-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem 1.25rem; padding: 0.75rem 0.875rem; }
+.aircraft-command-row__control { min-width: 0; }
+.aircraft-command-row + .aircraft-command-row { border-top: 1px solid rgb(var(--border) / 0.4); }
+.aircraft-command-voice-hint { margin-top: 0.25rem; font-size: 0.75rem; line-height: 1.5; overflow-wrap: anywhere; color: rgb(var(--muted-foreground)); }
+.aircraft-command-row button:disabled { box-shadow: none; filter: saturate(0.2); }
+@media (min-width: 640px) {
+  .aircraft-command-row { grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem); align-items: center; }
+}
+[data-command-highlight] { outline: 2px solid rgb(var(--primary)); outline-offset: -2px; }
+[data-command-title]:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 3px; }
 /* Keep touch targets above the shared mobile form minimum. */
 [data-aircraft-command-browser] :is(input, select, button) {
   min-height: 48px !important;

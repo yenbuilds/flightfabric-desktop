@@ -82,11 +82,9 @@ export type {
   // Debug
   DebugEntry,
   DebugMessage,
-  ThrottleMessage,
   RatesMessage,
   // System
   ConnectedMessage,
-  AutotaxiStateMessage,
   // Union
   TelemetryMessage,
 } from './messages';
@@ -97,7 +95,6 @@ export { type TelemetryState, createInitialState } from './state';
 // Commands (client → server)
 export type {
   BaseCommand,
-  AutotaxiCommand,
   TaxiGuidanceCommand,
   PushbackCommand,
   TelemetryCommand,

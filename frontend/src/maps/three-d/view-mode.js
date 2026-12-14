@@ -9,7 +9,7 @@ const DEFAULT_MAP_VIEW_MODE = '2d';
 export const CAMERA_MODES = Object.freeze({
   chase: Object.freeze({ key: 'chase', label: 'Chase', hint: 'Camera stays behind the aircraft' }),
   orbit: Object.freeze({ key: 'orbit', label: 'Orbit', hint: 'Camera keeps its bearing while following' }),
-  top: Object.freeze({ key: 'top', label: 'Top-down', hint: 'North-up view from above' }),
+  top: Object.freeze({ key: 'top', label: 'Overhead', hint: 'North up, seen from above' }),
 });
 export const CAMERA_MODE_KEYS = Object.freeze(Object.keys(CAMERA_MODES));
 const DEFAULT_CAMERA_MODE = 'chase';
@@ -23,6 +23,15 @@ const DEFAULT_LIGHTING_MODE = 'time';
 
 export const VERTICAL_SCALE_OPTIONS = Object.freeze([1, 2, 3, 5]);
 const DEFAULT_VERTICAL_SCALE = 2;
+// Terrain shares the track's vertical scale so a taxiing aircraft stays on
+// the ground. Stronger exaggeration turns gentle real slopes and building
+// bumps in the elevation data into hills (x5 makes a 10 m rise 50 m), so the
+// ground is drawn flat above this scale.
+export const TERRAIN_MAX_VERTICAL_SCALE = 2;
+// Terrain relief is currently switched off: both 3D maps draw flat ground at
+// the lowest recorded altitude and settings hide the Terrain choice. The
+// saved choice and the x2 limit above apply again when this is re-enabled.
+export const TERRAIN_RELIEF_ENABLED = false;
 
 export function normalizeMapViewMode(value, fallback = DEFAULT_MAP_VIEW_MODE) {
   return MAP_VIEW_MODES.includes(value) ? value : fallback;
@@ -39,6 +48,10 @@ export function normalizeLightingMode(value, fallback = DEFAULT_LIGHTING_MODE) {
 export function normalizeVerticalScale(value, fallback = DEFAULT_VERTICAL_SCALE) {
   const numeric = Number(value);
   return VERTICAL_SCALE_OPTIONS.includes(numeric) ? numeric : fallback;
+}
+
+export function terrainAllowedAtVerticalScale(value) {
+  return normalizeVerticalScale(value) <= TERRAIN_MAX_VERTICAL_SCALE;
 }
 
 export function defaultMap3dOptions() {

@@ -139,8 +139,8 @@ test('ICAO too short (2 chars) returns null', () => {
   assertNull(sanitizeTarget({ icao: 'YS', lat: -33.9461, lon: 151.1772 }), '2-char ICAO');
 });
 
-test('ICAO too long (5+ chars) returns null', () => {
-  assertNull(sanitizeTarget({ icao: 'YSSYY', lat: -33.9461, lon: 151.1772 }), '5-char ICAO');
+test('airport codes longer than seven characters return null', () => {
+  assertNull(sanitizeTarget({ icao: 'XBI00030', lat: 64.57278, lon: -21.89804 }), '8-character airport code');
 });
 
 test('ICAO with special chars returns null', () => {

@@ -1,7 +1,6 @@
 # FlightFabric aircraft definition.
 # Schema version 1; preserves existing data, ordering, inheritance and verification limits.
 # Profile-only document: bundled/xplane/laminar-737-800.
-# Existing profile metadata, mappings and inherited settings are unchanged.
 
 schemaVersion: 1
 profiles:
@@ -16,34 +15,42 @@ profiles:
     author: null
     authorAccount: null
     createdAt: 2026-06-19T00:00:00Z
-    updatedAt: 2026-06-19T00:00:00Z
+    updatedAt: 2026-12-09T12:00:00Z
     visibility: public
     extends: null
     abstract: false
     aircraft:
       category: D
-      _commentFlaps: X-Plane flap_handle_deploy_ratio reports normalized handle travel. These 737 labels map the
-        nine Boeing handle detents across that 0-1 range so raw 0.875 displays as Flaps 30, not 88%.
+      _commentFlaps: The stock B738.systems script maps flap_handle_request_ratio to these nine lever positions.
       flaps:
         notches:
           - value: 0
             label: UP
+            handleRatio: 0
           - value: 1
             label: "1"
+            handleRatio: 0.125
           - value: 2
             label: "2"
+            handleRatio: 0.25
           - value: 5
             label: "5"
+            handleRatio: 0.375
           - value: 10
             label: "10"
+            handleRatio: 0.5
           - value: 15
             label: "15"
+            handleRatio: 0.625
           - value: 25
             label: "25"
+            handleRatio: 0.75
           - value: 30
             label: "30"
+            handleRatio: 0.875
           - value: 40
             label: "40"
+            handleRatio: 1
         landingNotches:
           - 30
           - 40
@@ -78,23 +85,136 @@ profiles:
             - laminar-737-800
             - laminar-b738
             - boeing-737-800
+      aircraftSpecific:
+        adapter: laminar-737-800
       telemetry:
         preferred: xplane-web
+        parkingBrakeSource: valve
         _comment: Uses built-in X-Plane Web API telemetry. The profile maps normalized flap handle ratio to display
           labels; it does not use a separate notch dataref.
         lights: {}
+      controls:
+        backend: xplane
+        _comment: Gear and flap routes for the stock Laminar 737-800. Cockpit controls come from the laminar-737-800 integration.
+        gear:
+          upAction:
+            type: command
+            name: sim/flight_controls/landing_gear_up
+            verification: untested
+          downAction:
+            type: command
+            name: sim/flight_controls/landing_gear_down
+            verification: untested
+          toggleAction:
+            type: command
+            name: sim/flight_controls/landing_gear_toggle
+            verification: untested
+        flaps:
+          setAction: { type: dataref, name: sim/cockpit2/controls/flap_handle_request_ratio, valueType: float, verification: untested }
+          notchMapping: { "0": 0, "1": 0.125, "2": 0.25, "5": 0.375, "10": 0.5, "15": 0.625, "25": 0.75, "30": 0.875, "40": 1 }
+          incrementAction:
+            type: command
+            name: sim/flight_controls/flaps_down
+            verification: untested
+          decrementAction:
+            type: command
+            name: sim/flight_controls/flaps_up
+            verification: untested
       presentation:
         visualSupport: basic
     meta:
       developer: Laminar Research
       platforms:
         - xplane12
-      status: production
+      status: experimental
       notes: Default X-Plane Boeing 737-800 profile. X-Plane's public Web API documentation uses the Laminar 737-800
         acf path as its aircraft example. Flap display maps the normalized handle travel ratio to standard 737
-        handle labels.
+        handle labels. Cockpit controls come from the laminar-737-800 integration, which confirms each control by
+        reading the aircraft back. Gear and flaps use the profile routes below.
     provenance:
       sources:
+        - type: official-docs
+          name: Laminar stock 737-800 mode control panel button assignments, X-Plane 12.4.4-r2
+          url: https://developer.x-plane.com/article/obj8-file-format-specification/
+          authority: aircraft-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-12-06
+          notes: The stock cockpit's published input bindings identify LNAV, VNAV, LVL CHG, SPEED, CMD B and the first officer's flight director. Laminar's FMS manual describes the stock 737 LNAV and VNAV buttons on page 37. Each request presses one button or operates the indicated switch.
+          coveredNames:
+            - laminar/B738/autopilot/lnav_press
+            - laminar/B738/autopilot/vnav_press
+            - laminar/B738/autopilot/lvl_chg_press
+            - laminar/B738/autopilot/speed_press
+            - laminar/B738/autopilot/cmd_b_press
+            - sim/autopilot/fdir2_command_bars_toggle
+        - type: official-docs
+          name: Laminar 737-800 pilot operating manual and stock controller bindings
+          url: https://x-plane.com/manuals/737_Pilot_Operating_Manual.pdf
+          authority: aircraft-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-12-06
+          notes: The handbook identifies the flap lever stops and the captain's navigation display selectors. In 12.4.4-r2 the published b738_vrconfig.txt bindings identify the captain's EFIS mode commands and map range axis. The SDK lists the range commands and the writable normalized flap handle. A named flap selection writes one of the nine handle positions already identified by the aircraft profile.
+          coveredNames:
+            - sim/cockpit2/controls/flap_handle_request_ratio
+            - sim/instruments/EFIS_mode_up
+            - sim/instruments/EFIS_mode_dn
+            - sim/instruments/map_zoom_out
+            - sim/instruments/map_zoom_in
+        - type: official-docs
+          name: X-Plane 12 Commands.txt and DataRefs.txt (Resources/plugins)
+          url: https://developer.x-plane.com/datarefs/
+          authority: simulator-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-11-22
+          notes: Laminar Research ships the complete stock command and dataref lists with the simulator. The names below
+            and the writable flags of the autopilot dial and parking brake datarefs were read from the installed X-Plane
+            12.4.3 copies. Listing a stock name proves it exists; it does not prove a given add-on honours it.
+          coveredNames:
+            - sim/cockpit2/controls/flap_handle_request_ratio
+            - sim/flight_controls/landing_gear_up
+            - sim/flight_controls/landing_gear_down
+            - sim/flight_controls/landing_gear_toggle
+            - sim/flight_controls/flaps_down
+            - sim/flight_controls/flaps_up
+            - sim/lights/nav_lights_on
+            - sim/lights/nav_lights_off
+            - sim/lights/beacon_lights_on
+            - sim/lights/beacon_lights_off
+            - sim/lights/strobe_lights_on
+            - sim/lights/strobe_lights_off
+            - sim/lights/landing_lights_off
+            - sim/autopilot/servos_off_any
+            - sim/autopilot/fdir_command_bars_toggle
+            - sim/cockpit2/controls/park_brake_valve
+            - sim/cockpit2/autopilot/heading_dial_deg_mag_pilot
+            - sim/cockpit2/autopilot/altitude_dial_ft
+            - sim/cockpit2/autopilot/airspeed_dial_kts
+            - sim/cockpit2/autopilot/vvi_dial_fpm
+        - type: official-docs
+          name: Laminar Research 737-800 operating manual, installed cockpit object and XLua scripts
+          url: https://x-plane.com/manuals/737_Pilot_Operating_Manual.pdf
+          authority: aircraft-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-11-22
+          notes: The manual identifies the aircraft and its cockpit. In the installed aircraft, B738.lighting registers
+            the all-landing-lights switch and sets all four light circuits.
+            objects/b738_cockpit.obj binds the captain's flight director and the six MCP buttons below.
+            The HDG SEL handler calls sim/autopilot/heading to select the dialled heading.
+            B738.glareshield implements the button handlers, including CMD channel selection.
+            B738.systems animates the parking brake handle from park_brake_valve, which also drives B738.annunciators.
+            B738.systems pairs each flap handle request ratio with its lever label. The cockpit object defines the same nine stops.
+          coveredNames:
+            - laminar/B738/spring_switch/landing_lights_all
+            - laminar/B738/autopilot/cmd_a_press
+            - laminar/B738/autopilot/hdg_sel_press
+            - laminar/B738/autopilot/alt_hld_press
+            - laminar/B738/autopilot/vs_press
+            - laminar/B738/autopilot/vorloc_press
+            - laminar/B738/autopilot/app_press
         - type: official-docs
           name: X-Plane local Web API
           url: https://developer.x-plane.com/article/x-plane-web-api/
@@ -106,3 +226,7 @@ profiles:
         lastVerified: null
         knownIssues:
           - Flap label mapping remains pending in-sim verification against each Laminar 737 detent.
+          - The gear and flap routes have not been exercised in the running simulator. Check the gear lever or flap
+            lever after each request.
+          - QNH is set in inches only; hPa targets and Mach targets are not mapped.
+          - Laminar's 737 pilot operating manual marks the N1 button unsupported on page 51. FlightFabric omits this control pending evidence for a working version.

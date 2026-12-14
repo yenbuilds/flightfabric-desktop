@@ -7,7 +7,7 @@
  * - computeCrosswind: crosswind calculation from wind/heading
  * - decodeSurfaceType: runway surface type mapping
  * - decodeGearState: gear position decode from raw values
- * - decodeWOW/decodeLights: telemetry bit/boolean decoders
+ * - decodeLights: telemetry bit decoder
  *
  * Run: node tests/scripts/test-helpers.js
  */
@@ -234,25 +234,6 @@ test('decodeGearState: locked bits partially set', () => {
     gearDownLocked: 0  // 0 = not all legs confirmed >= 99%
   });
   assertEqual(gear.locked, false, 'Not fully locked');
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// decodeWOW tests (weight on wheels)
-// ─────────────────────────────────────────────────────────────────────────────
-
-test('decodeWOW: 0 returns false (airborne)', () => {
-  const wow = helpers.decodeWOW(0);
-  assertEqual(wow, false, 'Airborne');
-});
-
-test('decodeWOW: 1 returns true (on ground)', () => {
-  const wow = helpers.decodeWOW(1);
-  assertEqual(wow, true, 'On ground');
-});
-
-test('decodeWOW: any positive returns true', () => {
-  assertEqual(helpers.decodeWOW(100), true, 'Large value');
-  assertEqual(helpers.decodeWOW(0.5), true, 'Fractional');
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

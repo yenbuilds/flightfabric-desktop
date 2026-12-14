@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * test-gear-spoilers.js
- * Tests for backend/aircraft/spoilers.js
+ * Tests for backend/aircraft/state/spoilers.js
  *
  * Tests derive expected values from:
  * - SimConnect provides 0-100 percent for gear/flaps/spoilers (per frame contract)
@@ -12,7 +12,7 @@
  * Run: node tests/scripts/test-gear-spoilers.js
  */
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-const spoilers = require(resolveBackendRuntimeFile('aircraft', 'spoilers.js'));
+const spoilers = require(resolveBackendRuntimeFile('aircraft', 'state', 'spoilers.js'));
 
 let passed = 0;
 let failed = 0;

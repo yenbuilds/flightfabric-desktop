@@ -3,6 +3,9 @@ import { adapterIdSchema, logicalIdSchema, strictObject } from './definition-yam
 const primitive = { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] };
 const unit = { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9 _./:+%()-]{0,47}(?![\\s\\S])' };
 const primitiveValues = { type: 'array', minItems: 1, maxItems: 64, uniqueItems: true, items: primitive };
+/** X-Plane dataref and command names: slash-separated plugin paths. */
+export const XPLANE_NAME_SCHEMA = { type: 'string', maxLength: 160, pattern: '^[A-Za-z0-9_]+(?:/[A-Za-z0-9_.-]+){1,8}(?![\\s\\S])' };
+export const XPLANE_INDEX_SCHEMA = { type: 'integer', minimum: 0, maximum: 4095 };
 
 /** Existing read contracts; source selection and decoding stay in the shared runtime. */
 export const fieldDefinitionSchema = strictObject({
@@ -29,6 +32,7 @@ export const fieldDefinitionSchema = strictObject({
         }),
         strictObject({ type: { const: 'input-event' },
           name: { type: 'string', pattern: '^[A-Za-z0-9_:.]{1,63}(?![\\s\\S])' } }),
+        strictObject({ type: { const: 'xplane-dataref' }, name: XPLANE_NAME_SCHEMA, index: XPLANE_INDEX_SCHEMA }, ['type', 'name']),
       ] },
       decode: { oneOf: [
         strictObject({ type: { const: 'squawk-bco16' } }),

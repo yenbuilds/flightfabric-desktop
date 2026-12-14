@@ -85,8 +85,7 @@
 
 .timeline-flight-row-layout,
 .timeline-flight-open,
-.timeline-flight-actions,
-.timeline-flight-replay-hint {
+.timeline-flight-actions {
   display: flex;
   align-items: center;
 }
@@ -162,15 +161,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.timeline-flight-replay-hint {
-  gap: 0.35rem;
-  flex-shrink: 0;
-  color: rgb(var(--primary));
-  font-size: 0.75rem;
-}
-
 .timeline-flight-actions { gap: 0.4rem; }
-.timeline-flight-info,
 .timeline-flight-delete {
   display: grid;
   place-items: center;
@@ -179,8 +170,6 @@
   border-radius: 0.5rem;
   color: rgb(var(--muted-foreground));
 }
-
-.timeline-flight-info:hover { background: rgb(var(--panel-elevated) / 0.6); color: rgb(var(--foreground)); }
 .timeline-flight-delete:hover { background: rgb(var(--danger) / 0.1); color: rgb(var(--danger)); }
 .timeline-flight-landing { font-size: 0.75rem; }
 
@@ -199,12 +188,9 @@
 .ff-empty-state h3 { color: rgb(var(--foreground)); font-size: 0.9375rem; font-weight: 600; }
 .ff-empty-state p { max-width: 42ch; color: rgb(var(--muted-foreground)); font-size: 0.8125rem; line-height: 1.65; }
 
-.logbook-expand-button { display: inline-flex; align-items: center; gap: 0.6rem; }
-.logbook-expand-chevron { transition: transform 160ms ease; }
-.logbook-expand-chevron.is-expanded { transform: rotate(180deg); }
 .logbook-stat-grid > div { display: flex; flex-direction: column; justify-content: space-between; gap: 0.4rem; padding: 0.5rem; }
 .logbook-stat-grid > div > div:first-child {
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   line-height: 1.45;
   text-transform: none;
   letter-spacing: 0;
@@ -212,11 +198,10 @@
 }
 
 .logbook-scoring-note { border-bottom: 1px solid rgb(var(--border) / 0.4); padding: 0 1rem; }
-.logbook-scoring-note summary { min-height: 2.75rem; align-content: center; cursor: pointer; font-size: 0.75rem; color: rgb(var(--muted-foreground)); }
-.logbook-scoring-note p { max-width: 100ch; margin: 0 0 1rem; font-size: 0.75rem; line-height: 1.65; color: rgb(var(--muted-foreground)); }
-.logbook-desktop-table { scrollbar-gutter: stable; }
-.logbook-desktop-table thead { position: sticky; top: 0; z-index: 1; background: rgb(var(--panel)); }
-.logbook-desktop-table th { padding-block: 0.8rem; font-size: 0.6875rem; letter-spacing: 0; text-transform: none; color: rgb(var(--muted-foreground)); }
+.logbook-scoring-note summary { min-height: 2.75rem; align-content: center; cursor: pointer; font-size: 0.8125rem; color: rgb(var(--muted-foreground)); }
+.logbook-scoring-note p { max-width: 100ch; margin: 0 0 1rem; font-size: 0.8125rem; line-height: 1.65; color: rgb(var(--muted-foreground)); }
+.logbook-desktop-table thead { background: rgb(var(--panel)); }
+.logbook-desktop-table th { padding-block: 0.8rem; font-size: 0.75rem; letter-spacing: 0; text-transform: none; color: rgb(var(--muted-foreground)); }
 .logbook-desktop-table td { padding-block: 0.9rem; border-bottom: 1px solid rgb(var(--border) / 0.3); }
 .logbook-desktop-table .logbook-aircraft-cell { max-width: 16rem; }
 .logbook-mobile-card__title { overflow-wrap: anywhere; }
@@ -234,18 +219,6 @@
 .simbrief-shell .simbrief-details-hint { text-align: right; }
 .simbrief-shell .simbrief-kpi-cell { box-shadow: none; }
 
-.aircraft-command-results { margin-bottom: 0.75rem; }
-[data-aircraft-command-browser] [data-command-editor] {
-  display: flex;
-  flex-direction: column;
-  border-color: rgb(var(--border) / 0.5);
-  background: rgb(var(--background) / 0.22);
-  padding: 1rem;
-}
-
-[data-aircraft-command-browser] [data-command-editor] > div { margin-top: auto; padding-top: 0.9rem; }
-.aircraft-command-voice-hint { margin-top: 0.8rem; padding-top: 0.7rem; border-top: 1px solid rgb(var(--border) / 0.35); font-size: 0.75rem; line-height: 1.5; overflow-wrap: anywhere; color: rgb(var(--muted-foreground)); }
-[data-aircraft-command-browser] [data-command-editor] button:disabled { box-shadow: none; filter: saturate(0.2); }
 
 .app-tooltip { font-size: 0.75rem; line-height: 1.6; border-radius: 0.5rem; box-shadow: 0 8px 24px rgb(0 0 0 / 0.28); }
 .timeline-event.selected { box-shadow: inset 2px 0 0 rgb(var(--primary)); }
@@ -259,14 +232,14 @@
   .timeline-flight-open { flex-basis: 100%; gap: 0.65rem; }
   .timeline-flight-actions { justify-content: flex-end; width: 100%; border-top: 1px solid rgb(var(--border) / 0.25); padding-top: 0.35rem; }
   .timeline-flight-actions .app-tooltip-anchor:first-child { margin-right: auto; }
-  .timeline-flight-replay-hint span { display: none; }
   .timeline-flight-list { max-height: 65vh; }
   .logbook-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .logbook-mobile-card__top { flex-wrap: wrap; gap: 0.65rem; }
   .logbook-mobile-card__top > .logbook-aircraft-cell { flex: 1 1 100%; }
   .logbook-mobile-card__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .simbrief-shell .simbrief-details summary { flex-wrap: wrap; }
-  .simbrief-shell .simbrief-details-hint { text-align: left; }
+  .simbrief-shell .simbrief-details summary::after { order: 1; margin-left: auto; }
+  .simbrief-shell .simbrief-details-hint { order: 2; flex-basis: 100%; margin-left: 0; text-align: left; }
 }
 
 @media (max-width: 980px) {
@@ -299,7 +272,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .logbook-expand-chevron, .timeline-flight-row { transition: none; }
+  .timeline-flight-row { transition: none; }
 }
 
 .page-intro h2 {
@@ -505,14 +478,6 @@ input[type="checkbox"] {
   box-shadow: none;
 }
 
-#flight-live-shell #cabin-alt-card.border-red-500 {
-  border-color: rgb(var(--danger));
-}
-
-#flight-live-shell #cabin-alt-card.border-amber-500 {
-  border-color: rgb(var(--warning));
-}
-
 #flight-systems-grid .telemetry-value {
   font-size: clamp(0.9375rem, 1.7vw, 1.375rem) !important;
 }
@@ -542,9 +507,10 @@ input[type="checkbox"] {
   gap: 0.625rem;
 }
 
+/* Two columns so OAT, the only environment card, matches a twin's engine card width. */
 .flight-environment-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.625rem;
 }
 
@@ -668,23 +634,6 @@ input[type="checkbox"] {
   background: transparent !important;
   border: 0;
   box-shadow: none;
-}
-
-.settings-form-shell {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.settings-form-head {
-  padding: 0 0 0.75rem;
-  border: 0;
-}
-
-.settings-form-heading {
-  color: rgb(var(--muted-foreground));
-  font-size: 0.8125rem;
-  font-weight: 600;
 }
 
 .settings-page .settings-panel-grid {
@@ -918,14 +867,6 @@ input[type="checkbox"] {
 @media (max-width: 360px) {
   #flight-live-shell .telemetry-card-primary .telemetry-value {
     font-size: 1.55rem !important;
-  }
-
-  .flight-environment-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .flight-environment-grid #oat-card {
-    grid-column: 1 / -1;
   }
 
   .qg-item > div:last-child {

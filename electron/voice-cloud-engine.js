@@ -67,7 +67,7 @@ function createVoiceCloudEngine({ loadContract, getApiKey, getSelection = () => 
     session.timer = setTimeout(() => {
       if (active !== session || session.finishing) return;
       clear(session);
-      emit({ type: 'error', sessionId, code: 'CAPTURE_TIMEOUT', message: 'Voice capture exceeded ten seconds. Please try a shorter request.' });
+      emit({ type: 'error', sessionId, code: 'CAPTURE_TIMEOUT', message: 'Voice capture exceeded ten seconds. Try a shorter request.' });
     }, 11000);
     active = session;
     return { sessionId, sampleRate: 24000, timeoutMs: 10000, selection };
@@ -86,7 +86,7 @@ function createVoiceCloudEngine({ loadContract, getApiKey, getSelection = () => 
         || (session.sampleRate && session.sampleRate !== sampleRate)
         || !(samples instanceof Float32Array) || !samples.length || samples.length > 8192) throw new Error('Invalid cloud voice audio.');
     if (session.frames + samples.length > sampleRate * 10) {
-      throw Object.assign(new Error('Voice capture exceeded ten seconds. Please try a shorter request.'), { code: 'CAPTURE_TIMEOUT' });
+      throw Object.assign(new Error('Voice capture exceeded ten seconds. Try a shorter request.'), { code: 'CAPTURE_TIMEOUT' });
     }
     for (const value of samples) {
       if (!Number.isFinite(value) || value < -1 || value > 1) throw new Error('Invalid cloud voice audio samples.');
@@ -107,7 +107,7 @@ function createVoiceCloudEngine({ loadContract, getApiKey, getSelection = () => 
     session.timer = setTimeout(() => {
       if (active !== session) return;
       clear(session);
-      emit({ type: 'error', sessionId, code: 'CLOUD_TIMEOUT', message: 'Cloud voice timed out. Nothing was executed. Please try again.' });
+      emit({ type: 'error', sessionId, code: 'CLOUD_TIMEOUT', message: 'Cloud voice timed out. Nothing was executed. Try again.' });
     }, resultTimeoutMs);
     void (async () => {
       try {
@@ -133,8 +133,8 @@ function createVoiceCloudEngine({ loadContract, getApiKey, getSelection = () => 
           CLOUD_QUOTA: `${session.provider.label} usage limit reached. Check your API quota or try again later.`,
           CLOUD_CONNECTION: 'Cloud voice could not connect. Check your connection or select Offline voice.',
           CLOUD_REQUEST: `${session.provider.label} rejected the voice request. Check your key and model access in Voice settings.`,
-          CLOUD_INVALID: 'Cloud voice returned an invalid or incomplete proposal. Nothing was executed. Please try again.',
-          CLOUD_TIMEOUT: 'Cloud voice timed out. Nothing was executed. Please try again.',
+          CLOUD_INVALID: 'Cloud voice returned an invalid or incomplete reply. Nothing was executed. Try again.',
+          CLOUD_TIMEOUT: 'Cloud voice timed out. Nothing was executed. Try again.',
         };
         const code = Object.hasOwn(messages, error?.code) ? error.code : 'CLOUD_FAILED';
         emit({ type: 'error', sessionId, code,

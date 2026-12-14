@@ -6,7 +6,6 @@ export function createTelemetryWarnings({
   flightStore = null,
 } = {}) {
   let fuelWarningTimeout = null;
-  let cabinWarningTimeout = null;
 
   function getStorageItem(key) {
     const storageRef = localStorageRef || (typeof localStorage !== 'undefined' ? localStorage : null);
@@ -63,27 +62,7 @@ export function createTelemetryWarnings({
     }
   }
 
-  function showCabinAltitudeWarning(msg = {}) {
-    flightStore?.updateCabinAltitudeWarning?.(msg);
-
-    if (msg.active) {
-      if (msg.severity === 'critical') {
-        console.log(`\u26A0\uFE0F CRITICAL: Cabin altitude ${msg.cabinAltFt} ft - hypoxia risk!`);
-
-        clearTimeoutRef(cabinWarningTimeout);
-        cabinWarningTimeout = setTimeoutRef(() => {
-          flightStore?.hideCabinAltitudeBanner?.();
-        }, 10000);
-      } else {
-        console.log(`\u26A0\uFE0F Cabin altitude warning: ${msg.cabinAltFt} ft`);
-      }
-    } else {
-      clearTimeoutRef(cabinWarningTimeout);
-    }
-  }
-
   return {
-    showCabinAltitudeWarning,
     showDiskWarning,
     showFuelExhaustedWarning,
     showUpdateBanner,

@@ -32,11 +32,10 @@ const descriptions = {
   livemap: 'Live position, route and map', flight: 'Flight instruments and aircraft state',
   autopilot: 'Cockpit controls, presets and CDU', dispatch: 'Flight plan, fuel and briefing',
   timeline: 'Saved flights, replay and landing review', settings: 'Preferences and integrations',
-  system: 'Connection, devices and services', landing: 'Most recent takeoff and landing assessment',
-  lvars: 'Aircraft variable inspector',
-  'toolbar-panel': 'Install, update or repair the in-sim toolbar',
-  'voice-settings': 'Settings for microphone, push-to-talk and spoken feedback',
-  'voice-control': 'Aircraft tool with phrase examples and an on-screen talk button',
+  system: 'Connection, devices and services',
+  'toolbar-panel': 'Install, update or repair the MSFS toolbar',
+  'voice-settings': 'Settings for microphone, push to talk and spoken feedback',
+  'voice-control': 'Aircraft tool with example phrases and a talk button',
   'phone-setup': 'Connect devices with a QR code or pairing code',
 };
 const searchKeywords = {
@@ -46,14 +45,13 @@ const searchKeywords = {
   'phone-setup': ['phone', 'tablet', 'pairing', 'setup'],
 };
 const destinations = computed(() => [
-  ...[...tabs.desktopPrimaryTabs, ...tabs.desktopSecondaryTabs].map((tab, index) => ({ ...tab, shortcut: String(index + 1) })),
+  ...tabs.desktopPrimaryTabs,
+  ...tabs.desktopSecondaryTabs,
   ...(canSetUpPhone.value ? [{ id: 'setup', label: 'Setup', icon: 'setup', description: settingsUi.introBlockedReason || 'Revisit voice control, recording and the MSFS toolbar' }] : []),
   ...(toolbarPanel.available ? [{ id: 'toolbar-panel', tabId: 'settings', label: 'MSFS 2024 toolbar panel', icon: 'settings' }] : []),
   ...(voice.bridgeAvailable ? [{ id: 'voice-settings', tabId: 'settings', label: voice.setupReminder?.action || 'Voice settings', icon: 'settings' }] : []),
   { id: 'voice-control', tabId: 'autopilot', label: voice.bridgeAvailable ? 'Voice commands' : 'Voice phrases', icon: 'voice' },
   { id: 'phone-setup', tabId: canSetUpPhone.value ? 'settings' : 'system', label: canSetUpPhone.value ? 'Connect a phone or tablet' : 'Phone or tablet connection', icon: 'system' },
-  { id: 'landing', label: 'Takeoff and landing', icon: 'landing' },
-  { id: 'lvars', label: 'LVAR inspector', icon: 'system' },
 ]);
 const results = computed(() => {
   const terms = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -157,10 +155,12 @@ useDocumentEvent('keydown', event => {
     containDialogFocus(event, panel.value);
     return;
   }
-  if (event.repeat || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || String(event.key).toLowerCase() !== 'k') return;
+  if (event.repeat || event.altKey || event.shiftKey) return;
+  const commandKey = event.ctrlKey || event.metaKey;
+  if (!commandKey || String(event.key).toLowerCase() !== 'k') return;
   const dialogOpen = [...document.querySelectorAll('[aria-modal="true"], dialog[open]')].some(element => element.getClientRects().length);
   if (dialogOpen || event.target?.isContentEditable
-    || event.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="slider"], [role="spinbutton"], [role="menu"], [data-cdu-modal]')) return;
+    || event.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="slider"], [role="spinbutton"], [role="dialog"], [role="alertdialog"], [role="menu"], [data-cdu-modal]')) return;
   event.preventDefault();
   shell.openNavigator();
 });
@@ -182,7 +182,9 @@ useDocumentEvent('keydown', event => {
         </div>
         <div id="app-navigator-results" class="app-navigator-results" role="listbox" aria-label="Views and tools">
           <div v-for="(tab, index) in results" :key="tab.id" class="app-navigator-result" :class="{ selected: index === selected }" role="presentation" @pointermove="$event.pointerType === 'mouse' && (selected = index)">
-            <button :id="'navigator-result-' + tab.id" type="button" role="option" :aria-selected="index === selected" :aria-disabled="tab.id === 'setup' && settingsUi.introBlockedReason ? true : undefined" tabindex="-1" @mousedown.prevent @click="navigate(tab)"><TabIcon :kind="tab.icon" /><span><strong>{{ tab.label }}</strong><small>{{ tab.description || descriptions[tab.id] }}</small></span><kbd v-if="tab.shortcut" aria-hidden="true">{{ tab.shortcut }}</kbd></button>
+            <button :id="'navigator-result-' + tab.id" type="button" role="option" :aria-selected="index === selected" :aria-disabled="tab.id === 'setup' && settingsUi.introBlockedReason ? true : undefined" tabindex="-1" @mousedown.prevent @click="navigate(tab)">
+              <TabIcon :kind="tab.icon" /><span><strong>{{ tab.label }}</strong><small>{{ tab.description || descriptions[tab.id] }}</small></span>
+            </button>
           </div>
         </div>
         <p v-if="!results.length" class="app-navigator-empty" role="status">No matching views. Try aircraft, briefing, or settings.</p>

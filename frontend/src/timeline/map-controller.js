@@ -1,4 +1,5 @@
 import { getEventAttitudeDeg, normalizeTimelineTrackPoints } from './track-points.js';
+import { toFiniteNumber } from '../utils/number.js';
 import { getTimelineEventMarkerVisual } from './event-map-presentation.js';
 import { buildPlaneIconHtml, normalizeHeadingDeg } from '../live-map/plane-icon.js';
 import { unwrapLatLngPath, unwrapLongitudeNear } from '../live-map/geo.js';
@@ -679,30 +680,17 @@ export function createTimelineMapController({
   }
 
   function setCursorPosition(pos, attitude = {}, shouldPan = true) {
-    const headingDeg = Number(attitude?.headingDeg);
-    const pitchDeg = Number(attitude?.pitchDeg);
-    const rollDeg = Number(attitude?.rollDeg);
-    const iasKts = Number(attitude?.iasKts);
-    const altFt = Number(attitude?.altFt);
-
-    updateOrientationWidget(
-      Number.isFinite(headingDeg) ? headingDeg : null,
-      Number.isFinite(pitchDeg) ? pitchDeg : null,
-      Number.isFinite(rollDeg) ? rollDeg : null,
-      Number.isFinite(iasKts) ? iasKts : null,
-      Number.isFinite(altFt) ? altFt : null,
-    );
+    const headingDeg = toFiniteNumber(attitude?.headingDeg);
+    const pitchDeg = toFiniteNumber(attitude?.pitchDeg);
+    const rollDeg = toFiniteNumber(attitude?.rollDeg);
+    const iasKts = toFiniteNumber(attitude?.iasKts);
+    const altFt = toFiniteNumber(attitude?.altFt);
+    updateOrientationWidget(headingDeg, pitchDeg, rollDeg, iasKts, altFt);
 
     if (pos) {
       lastCursorState = {
-        pos: { lat: pos.lat, lon: pos.lon, timestampMs: Number.isFinite(Number(pos.timestampMs)) ? Number(pos.timestampMs) : null },
-        attitude: {
-          headingDeg: Number.isFinite(headingDeg) ? headingDeg : null,
-          pitchDeg: Number.isFinite(pitchDeg) ? pitchDeg : null,
-          rollDeg: Number.isFinite(rollDeg) ? rollDeg : null,
-          iasKts: Number.isFinite(iasKts) ? iasKts : null,
-          altFt: Number.isFinite(altFt) ? altFt : null,
-        },
+        pos: { lat: pos.lat, lon: pos.lon, mapAltFt: pos.mapAltFt, timestampMs: toFiniteNumber(pos.timestampMs) },
+        attitude: { headingDeg, pitchDeg, rollDeg, iasKts, altFt },
       };
     }
 
@@ -763,18 +751,13 @@ export function createTimelineMapController({
     const pos = nearestTrackPoint || eventPos;
 
     const attitude = getEventAttitude(event);
-    const headingDeg = Number(nearestTrackPoint?.hdgTrueDeg ?? attitude.headingDeg);
-    const pitchDeg = Number(nearestTrackPoint?.pitchDeg ?? attitude.pitchDeg);
-    const rollDeg = Number(nearestTrackPoint?.rollDeg ?? attitude.rollDeg);
-    const iasKts = Number(nearestTrackPoint?.iasKts ?? event?.ias_kts);
-    const altFt = Number(nearestTrackPoint?.altFt ?? event?.alt_msl_ft ?? event?.alt_ft);
     resumeFollow();
-    setCursorPosition(pos, {
-      headingDeg: Number.isFinite(headingDeg) ? headingDeg : null,
-      pitchDeg: Number.isFinite(pitchDeg) ? pitchDeg : null,
-      rollDeg: Number.isFinite(rollDeg) ? rollDeg : null,
-      iasKts: Number.isFinite(iasKts) ? iasKts : null,
-      altFt: Number.isFinite(altFt) ? altFt : null,
+    setCursorPosition(pos && { ...pos, mapAltFt: nearestTrackPoint?.mapAltFt ?? toFiniteNumber(event?.alt_plane_ft) }, {
+      headingDeg: nearestTrackPoint?.hdgTrueDeg ?? attitude.headingDeg,
+      pitchDeg: nearestTrackPoint?.pitchDeg ?? attitude.pitchDeg,
+      rollDeg: nearestTrackPoint?.rollDeg ?? attitude.rollDeg,
+      iasKts: nearestTrackPoint?.iasKts ?? event?.ias_kts,
+      altFt: nearestTrackPoint?.altFt ?? event?.alt_indicated_ft ?? event?.alt_msl_ft ?? event?.alt_ft,
     }, true);
 
     const eventTs = Number(event?.timestampMs);

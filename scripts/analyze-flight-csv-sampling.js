@@ -84,7 +84,9 @@ function analyzeCsv(filePath) {
   const iEsc = idx('escalation_reason');
   const iMono = idx('timestamp_monotonic');
 
-  if (iType < 0 || iRate < 0 || iPhase < 0 || iEsc < 0 || iMono < 0) {
+  // sample_rate_hz and escalation_reason exist only in recordings made before
+  // 13 December 2026; cadence is measured from the row timestamps either way.
+  if (iType < 0 || iPhase < 0 || iMono < 0) {
     throw new Error(`CSV missing required columns: ${filePath}`);
   }
 
@@ -109,9 +111,9 @@ function analyzeCsv(filePath) {
     }
 
     sampleRows++;
-    increment(rateCounts, cols[iRate]);
+    if (iRate >= 0) increment(rateCounts, cols[iRate]);
     increment(phaseCounts, cols[iPhase]);
-    increment(escalationCounts, cols[iEsc]);
+    if (iEsc >= 0) increment(escalationCounts, cols[iEsc]);
 
     const mono = Number((cols[iMono] || '').trim());
     if (Number.isFinite(mono)) {
@@ -157,9 +159,11 @@ function formatOne(result) {
   lines.push(`Rows: total=${result.totalRows}, sample=${result.sampleRows}, events=${result.eventRows}`);
   lines.push(`Cadence: avgDt=${fmt(result.avgSampleDtMs)} ms, estHz=${fmt(result.estSampleHz)}`);
 
-  lines.push('Top sample_rate_hz:');
-  for (const item of result.topSampleRates) {
-    lines.push(`  - ${item.name}: ${item.count}`);
+  if (result.topSampleRates.length > 0) {
+    lines.push('Top sample_rate_hz:');
+    for (const item of result.topSampleRates) {
+      lines.push(`  - ${item.name}: ${item.count}`);
+    }
   }
 
   lines.push('Top phases:');
@@ -167,9 +171,11 @@ function formatOne(result) {
     lines.push(`  - ${item.name}: ${item.count}`);
   }
 
-  lines.push('Top escalations:');
-  for (const item of result.topEscalations) {
-    lines.push(`  - ${item.name}: ${item.count}`);
+  if (result.topEscalations.length > 0) {
+    lines.push('Top escalations:');
+    for (const item of result.topEscalations) {
+      lines.push(`  - ${item.name}: ${item.count}`);
+    }
   }
 
   return lines.join('\n');

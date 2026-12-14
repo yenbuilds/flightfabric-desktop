@@ -47,6 +47,13 @@ function isGeneralAviationProfile(profile: AnyRecord | null | undefined): boolea
   return String(profile?.aircraft?.category || '').trim().toUpperCase() === 'A';
 }
 
+// Thrust changes are judged on N1, which only describes thrust on a jet. A
+// profile that names another engine type, or none, gets no thrust score.
+function isJetProfile(profile: AnyRecord | null | undefined): boolean {
+  const engineType = profile?.aircraft?.engines?.type ?? profile?.engines?.type;
+  return String(engineType || '').trim().toLowerCase() === 'jet';
+}
+
 function resolveStabilityPolicy({
   profile,
   commonCriteria,
@@ -57,17 +64,18 @@ function resolveStabilityPolicy({
   profileCriteria?: AnyRecord | null;
 }): StabilityPolicyResolution {
   const common = commonCriteria && typeof commonCriteria === 'object' ? commonCriteria : {};
+  const thrustAssessed = isJetProfile(profile);
   if (isGeneralAviationProfile(profile) && profileCriteria && typeof profileCriteria === 'object') {
     return {
       ...GA_STABILITY_POLICY,
-      criteria: { ...common, ...profileCriteria, assessmentVersion: 4 },
+      criteria: { ...common, ...profileCriteria, assessmentVersion: 4, thrustAssessed },
       profileCriteriaApplied: true,
     };
   }
 
   return {
     ...TRANSPORT_STABILITY_POLICY,
-    criteria: { ...common, assessmentVersion: 4 },
+    criteria: { ...common, assessmentVersion: 4, thrustAssessed },
     profileCriteriaApplied: false,
   };
 }

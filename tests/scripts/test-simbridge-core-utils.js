@@ -3,15 +3,15 @@
  * test-simbridge-core-utils.js
  *
  * Unit tests for simbridge-core-utils.js, focusing on:
- *  - mergeFdmData: verifies the 9 fields that were missing before the fix
- *    (mach, aoaDeg, sideslipDeg, trackTrueDeg, gForceLateral,
- *     gForceLongitudinal, elevTrimPct, gsDeviationDots, locDeviationDots)
- *    are now passed through from frameFdm and that scFdm values take
- *    precedence over frameFdm values.
- *  - buildVreEnrichedFrame: verifies that the above fields are sourced from
- *    the correct locations (frame.fdm for the 6 frame-level fields;
- *    fdm parameter for elevTrimPct; frame.ilsGsDeviation /
- *    frame.ilsLocDeviation for the deviation paths).
+ *  - mergeFdmData: verifies the fields that were missing before the fix
+ *    (mach, gsDeviationDots,
+ *    locDeviationDots) are passed through from frameFdm and that scFdm
+ *    values take precedence over frameFdm values. Side and fore-aft g were
+ *    retired on 2026-12-13 and must no longer be merged.
+ *  - buildVreEnrichedFrame: verifies that the recorded fields among them are
+ *    sourced from the correct locations (frame.ilsGsDeviation /
+ *    frame.ilsLocDeviation for the deviation paths), and that Mach and the
+ *    two retired g axes are not handed to the recorder.
  *
  * Run: node tests/scripts/test-simbridge-core-utils.js
  */
@@ -24,9 +24,7 @@ const {
   buildEnginesBroadcastData,
   buildVreEnrichedFrame,
   buildVreEvaluationFrame,
-  computeBrakePct,
   computeGearBroadcastState,
-  deriveOverallSignalReliability,
   extractThrottlePercents,
   getProfileEngineCount,
   mergeFdmData,
@@ -64,32 +62,20 @@ function test(name, fn) {
 // Minimal base objects reused across tests
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** A minimal frameFdm that sets only the 9 previously-missing fields. */
+/** A minimal frameFdm with the merged fields these tests exercise. */
 function makeFrameFdm(overrides = {}) {
   return {
     mach: 0.82,
-    aoaDeg: 3.1,
-    sideslipDeg: -0.4,
-    trackTrueDeg: 275.0,
-    gForceLateral: 0.02,
-    gForceLongitudinal: -0.1,
-    elevTrimPct: 2.5,
     gsDeviationDots: -0.3,
     locDeviationDots: 0.1,
     // Other fields that mergeFdmData expects (set to null/false so prefer() returns undefined)
-    tasKts: null, aileronPct: null, elevatorPct: null, rudderPct: null,
     yokeXPct: null, yokeYPct: null, rudderPedalPct: null,
-    pitchRateRadS: null, rollRateRadS: null, yawRateRadS: null,
-    oatC: null, tatC: null, pressureMb: null, seaLevelPressureMb: null,
-    visibilityM: null, precipRateMm: null, precipState: null,
-    inCloud: null, surfaceCondition: null, densityAltFt: null,
-    cabinAltFt: null, cabinAltRateFpm: null, cabinDeltaPPsi: null,
-    cabinAltTargetFt: null, cabinDumpSwitch: null,
+    rollRateRadS: null, yawRateRadS: null,
+    oatC: null,
+    precipRateMm: null, precipState: null,
+    surfaceCondition: null,
     eng1N1: null, eng2N1: null, eng3N1: null, eng4N1: null,
-    eng1N2: null, eng2N2: null, eng3N2: null, eng4N2: null,
-    eng1EgtC: null, eng2EgtC: null, eng3EgtC: null, eng4EgtC: null,
-    eng1FfPph: null, eng2FfPph: null, eng3FfPph: null, eng4FfPph: null,
-    fuelTotalGal: null, grossWeightLbs: null, cgPct: null,
+    fuelTotalGal: null, grossWeightLbs: null,
     apMaster: null, apAltHold: null, apHdgHold: null, apNavHold: null,
     apApprHold: null, apVsHold: null, apFlcHold: null, apSpeedHold: null,
     apFdActive: null, athrActive: null, athrArmed: null,
@@ -118,7 +104,6 @@ function makeEnriched({ frameFdmFields = {}, mergedFdmFields = {}, frameFields =
 
   return buildVreEnrichedFrame({
     frame, fdm,
-    userId: 'u1', sessionId: 's1',
     nowEpochMs: 1700000000000,
     timestampIso: '2024-01-01T00:00:00.000Z',
     flightId: 'f1',
@@ -127,15 +112,14 @@ function makeEnriched({ frameFdmFields = {}, mergedFdmFields = {}, frameFields =
     sampleRateHz: 2,
     escalationReason: null,
     phase: 'CRUISE',
-    stability: 'STABLE',
     iasKnots: 250, gs: 255, vsFeetPerMin: 0,
-    altMslFt: 35000, raFeet: 35000, xwind: 5, trend: 0,
+    altMslFt: 35000, raFeet: 35000, xwind: 5,
     headingData: { hdgTrueDeg: 275, hdgMagDeg: 268, magvarDeg: 7 },
-    pitchDeg: 2.5, bankDeg: 0, maxPitchBankDeg: 90,
+    pitchDeg: 2.5, bankDeg: 0,
     windSpeed: 30, windDir: 270, gearDownLocked: false,
     flapsNotch: 0, flaps: 0, spoilerPct: null, spoilerState: null,
-    brakePct: null, thr1Pct: 75, thr2Pct: 75, thr3Pct: null, thr4Pct: null,
-    profileId: 'generic', signalReliability: 'generic',
+    thr1Pct: 75, thr2Pct: 75, thr3Pct: null, thr4Pct: null,
+    profileId: 'generic',
     dataSource: 'simconnect', aircraftName: 'Test Aircraft',
     elapsedMs: 3600000,
   });
@@ -151,29 +135,32 @@ test('mach: passes through from frameFdm', () => {
   const result = mergeFdmData(makeFrameFdm({ mach: 0.79 }), {});
   assert(result.mach === 0.79, `expected 0.79, got ${result.mach}`);
 });
-test('aoaDeg: passes through from frameFdm', () => {
-  const result = mergeFdmData(makeFrameFdm({ aoaDeg: 5.5 }), {});
-  assert(result.aoaDeg === 5.5, `expected 5.5, got ${result.aoaDeg}`);
+test('side and fore-aft g are no longer merged', () => {
+  const result = mergeFdmData(makeFrameFdm({ gForceLateral: 0.05, gForceLongitudinal: -0.12 }), {});
+  assert(!('gForceLateral' in result), 'gForceLateral was retired');
+  assert(!('gForceLongitudinal' in result), 'gForceLongitudinal was retired');
 });
-test('sideslipDeg: passes through from frameFdm', () => {
-  const result = mergeFdmData(makeFrameFdm({ sideslipDeg: -2.1 }), {});
-  assert(result.sideslipDeg === -2.1, `expected -2.1, got ${result.sideslipDeg}`);
+test('altimeter setting, air pressure, pitch rate and in-cloud are no longer merged', () => {
+  const retired = {
+    pitchRateRadS: 0.01, pressureMb: 1008.5, seaLevelPressureMb: 1013.2, inCloud: true,
+    kohlsmanSettingMb: 1013.25, kohlsmanTunedMb: 1007.8, kohlsmanStd: true,
+  };
+  const result = mergeFdmData(makeFrameFdm(retired), { ...retired });
+  for (const key of Object.keys(retired)) {
+    assert(!(key in result), `${key} was retired`);
+  }
+  assert(result.mach === 0.82, 'live Mach is still merged');
 });
-test('trackTrueDeg: passes through from frameFdm', () => {
-  const result = mergeFdmData(makeFrameFdm({ trackTrueDeg: 180.0 }), {});
-  assert(result.trackTrueDeg === 180.0, `expected 180.0, got ${result.trackTrueDeg}`);
-});
-test('gForceLateral: passes through from frameFdm', () => {
-  const result = mergeFdmData(makeFrameFdm({ gForceLateral: 0.05 }), {});
-  assert(result.gForceLateral === 0.05, `expected 0.05, got ${result.gForceLateral}`);
-});
-test('gForceLongitudinal: passes through from frameFdm', () => {
-  const result = mergeFdmData(makeFrameFdm({ gForceLongitudinal: -0.12 }), {});
-  assert(result.gForceLongitudinal === -0.12, `expected -0.12, got ${result.gForceLongitudinal}`);
-});
-test('elevTrimPct: passes through from frameFdm', () => {
-  const result = mergeFdmData(makeFrameFdm({ elevTrimPct: 4.0 }), {});
-  assert(result.elevTrimPct === 4.0, `expected 4.0, got ${result.elevTrimPct}`);
+test('fields with no reader are no longer merged', () => {
+  const retired = {
+    tasKts: 280, aoaDeg: 5.5, sideslipDeg: -2.1, trackTrueDeg: 180, elevTrimPct: 4,
+    aileronPct: 1, elevatorPct: -1, rudderPct: 2, tatC: 8, visibilityM: 8000, densityAltFt: 3200,
+    cgPct: 24.5, eng1N2: 88, eng1EgtC: 650, eng1FfPph: 5100,
+  };
+  const result = mergeFdmData(makeFrameFdm(retired), { fdm: { ...retired } });
+  for (const key of Object.keys(retired)) {
+    assert(!(key in result), `${key} was retired`);
+  }
 });
 test('gsDeviationDots: passes through from frameFdm', () => {
   const result = mergeFdmData(makeFrameFdm({ gsDeviationDots: -0.75 }), {});
@@ -205,11 +192,6 @@ test('mach: scFdm overrides frameFdm', () => {
   const result = mergeFdmData(makeFrameFdm({ mach: 0.79 }), sc);
   assert(result.mach === 0.85, `expected 0.85 (scFdm), got ${result.mach}`);
 });
-test('aoaDeg: scFdm overrides frameFdm', () => {
-  const sc = { fdm: { aoaDeg: 7.0 } };
-  const result = mergeFdmData(makeFrameFdm({ aoaDeg: 3.1 }), sc);
-  assert(result.aoaDeg === 7.0, `expected 7.0 (scFdm), got ${result.aoaDeg}`);
-});
 
 console.log('\nmergeFdmData: null frameFdm yields null fields (no crash)');
 
@@ -217,7 +199,6 @@ test('null frameFdm does not throw', () => {
   const result = mergeFdmData(null, {});
   assert(result !== null, 'expected non-null result');
   assert(result.mach == null, `expected null mach, got ${result.mach}`);
-  assert(result.aoaDeg == null, `expected null aoaDeg, got ${result.aoaDeg}`);
   assert(result.gsDeviationDots == null, `expected null gsDeviationDots, got ${result.gsDeviationDots}`);
 });
 
@@ -227,77 +208,20 @@ test('null frameFdm does not throw', () => {
 
 console.log('\nbuildVreEnrichedFrame: fields sourced from frame.fdm');
 
-test('mach: populated from frame.fdm.mach', () => {
-  const ef = makeEnriched({ frameFdmFields: { mach: 0.78 } });
-  assert(ef.mach === 0.78, `expected 0.78, got ${ef.mach}`);
-});
-test('mach: undefined when frame.fdm.mach absent', () => {
-  const ef = makeEnriched({ frameFdmFields: {} });
-  assert(ef.mach === undefined, `expected undefined, got ${ef.mach}`);
-});
-test('aoa: populated from frame.fdm.aoaDeg (not frame.aoa)', () => {
-  const ef = makeEnriched({ frameFdmFields: { aoaDeg: 6.1 } });
-  assert(ef.aoa === 6.1, `expected 6.1, got ${ef.aoa}`);
-});
-test('aoa: top-level frame.aoa is NOT used', () => {
-  // The legacy top-level frame.aoa path must no longer be read.
-  const frame = {
-    wow: false, lat: 0, lon: 0, gforce: 1.0,
-    aoa: 99.9, // stale top-level — should be ignored
-    fdm: {},
-    surface: { raw: 1, name: 'Asphalt', class: 'hard' },
-    simTime: { zuluSec: 0, localSec: 0 },
-    simconnect: {},
-    assists: { slewActive: false, anyAssistActive: false },
-  };
-  const fdm = mergeFdmData(makeFrameFdm(), {});
-  const ef = buildVreEnrichedFrame({
-    frame, fdm,
-    userId: 'u1', sessionId: 's1',
-    nowEpochMs: 1700000000000,
-    timestampIso: '2024-01-01T00:00:00.000Z',
-    flightId: 'f1', flightStartIso: '2024-01-01T00:00:00.000Z',
-    flightStartEpochMs: 1699996400000, sampleRateHz: 2, escalationReason: null,
-    phase: 'CRUISE', stability: 'STABLE', iasKnots: 250, gs: 255, vsFeetPerMin: 0,
-    altMslFt: 35000, raFeet: 35000, xwind: 5, trend: 0,
-    headingData: { hdgTrueDeg: 275, hdgMagDeg: 268, magvarDeg: 7 },
-    pitchDeg: 2.5, bankDeg: 0, maxPitchBankDeg: 90,
-    windSpeed: 30, windDir: 270, gearDownLocked: false,
-    flapsNotch: 0, flaps: 0, spoilerPct: null, spoilerState: null,
-    brakePct: null, thr1Pct: 75, thr2Pct: 75, thr3Pct: null, thr4Pct: null,
-    profileId: 'generic', signalReliability: 'generic',
-    dataSource: 'simconnect', aircraftName: 'Test Aircraft', elapsedMs: 3600000,
-  });
-  // frame.fdm is empty, so ef.aoa must be undefined, not 99.9
-  assert(ef.aoa === undefined, `expected undefined (frame.aoa must not be read), got ${ef.aoa}`);
-});
-test('sideslip: populated from frame.fdm.sideslipDeg', () => {
-  const ef = makeEnriched({ frameFdmFields: { sideslipDeg: -2.5 } });
-  assert(ef.sideslip === -2.5, `expected -2.5, got ${ef.sideslip}`);
-});
-test('trackTrue: populated from frame.fdm.trackTrueDeg', () => {
-  const ef = makeEnriched({ frameFdmFields: { trackTrueDeg: 183.0 } });
-  assert(ef.trackTrue === 183.0, `expected 183.0, got ${ef.trackTrue}`);
-});
-test('gForceLateral: populated from frame.fdm.gForceLateral', () => {
-  const ef = makeEnriched({ frameFdmFields: { gForceLateral: 0.07 } });
-  assert(ef.gForceLateral === 0.07, `expected 0.07, got ${ef.gForceLateral}`);
-});
-test('gForceLongitudinal: populated from frame.fdm.gForceLongitudinal', () => {
-  const ef = makeEnriched({ frameFdmFields: { gForceLongitudinal: -0.15 } });
-  assert(ef.gForceLongitudinal === -0.15, `expected -0.15, got ${ef.gForceLongitudinal}`);
+test('Mach and the two side g values are not handed to the recorder', () => {
+  const ef = makeEnriched({ frameFdmFields: { mach: 0.78, gForceLateral: 0.07, gForceLongitudinal: -0.15 } });
+  for (const key of ['mach', 'gForceLateral', 'gForceLongitudinal']) {
+    assert(!(key in ef), `${key} was retired from recordings`);
+  }
 });
 
-test('surface booleans are preserved for CSV sample rows', () => {
+test('surface fields are preserved for CSV sample rows', () => {
   const row = makeEnriched({
     frameFdmFields: {},
   });
-  assert(row.surfaceRaw === 1, `surfaceRaw mismatch: ${row.surfaceRaw}`);
   assert(row.surfaceName === 'Asphalt', `surfaceName mismatch: ${row.surfaceName}`);
   assert(row.surfaceClass === 'hard', `surfaceClass mismatch: ${row.surfaceClass}`);
-  assert(row.surfaceRunwayLike === true, `surfaceRunwayLike mismatch: ${row.surfaceRunwayLike}`);
   assert(row.surfaceOnRunway === false, `surfaceOnRunway mismatch: ${row.surfaceOnRunway}`);
-  assert(row.surfaceOnGround === true, `surfaceOnGround mismatch: ${row.surfaceOnGround}`);
   assert(row.surfaceValid === true, `surfaceValid mismatch: ${row.surfaceValid}`);
 });
 
@@ -307,46 +231,6 @@ test('sim pause and menu flags are preserved for CSV sample rows', () => {
   });
   assert(row.paused === true, `paused mismatch: ${row.paused}`);
   assert(row.inMenu === true, `inMenu mismatch: ${row.inMenu}`);
-});
-
-console.log('\nbuildVreEnrichedFrame: elevTrimPct from merged fdm parameter');
-
-test('elevTrimPct: populated from merged fdm.elevTrimPct', () => {
-  const ef = makeEnriched({ mergedFdmFields: { elevTrimPct: 3.2 } });
-  assert(ef.elevTrimPct === 3.2, `expected 3.2, got ${ef.elevTrimPct}`);
-});
-test('elevTrimPct: frame.trim.elevator is NOT the source on enriched frame', () => {
-  // The legacy frame.trim.elevator path is not used by buildVreEnrichedFrame;
-  // it must no longer be read directly. elevTrimPct now comes from fdm.elevTrimPct.
-  const frame = {
-    wow: false, lat: 0, lon: 0, gforce: 1.0,
-    trim: { elevator: 88.8 }, // stale top-level path — must not be used
-    fdm: {},
-    surface: { raw: 1, name: 'Asphalt', class: 'hard' },
-    simTime: { zuluSec: 0, localSec: 0 },
-    simconnect: {},
-    assists: { slewActive: false, anyAssistActive: false },
-  };
-  const fdm = mergeFdmData(makeFrameFdm({ elevTrimPct: null }), {});
-  const ef = buildVreEnrichedFrame({
-    frame, fdm,
-    userId: 'u1', sessionId: 's1',
-    nowEpochMs: 1700000000000,
-    timestampIso: '2024-01-01T00:00:00.000Z',
-    flightId: 'f1', flightStartIso: '2024-01-01T00:00:00.000Z',
-    flightStartEpochMs: 1699996400000, sampleRateHz: 2, escalationReason: null,
-    phase: 'CRUISE', stability: 'STABLE', iasKnots: 250, gs: 255, vsFeetPerMin: 0,
-    altMslFt: 35000, raFeet: 35000, xwind: 5, trend: 0,
-    headingData: { hdgTrueDeg: 275, hdgMagDeg: 268, magvarDeg: 7 },
-    pitchDeg: 2.5, bankDeg: 0, maxPitchBankDeg: 90,
-    windSpeed: 30, windDir: 270, gearDownLocked: false,
-    flapsNotch: 0, flaps: 0, spoilerPct: null, spoilerState: null,
-    brakePct: null, thr1Pct: 75, thr2Pct: 75, thr3Pct: null, thr4Pct: null,
-    profileId: 'generic', signalReliability: 'generic',
-    dataSource: 'simconnect', aircraftName: 'Test Aircraft', elapsedMs: 3600000,
-  });
-  // fdm.elevTrimPct is null, so ef.elevTrimPct must be null (not 88.8 from frame.trim.elevator)
-  assert(ef.elevTrimPct == null, `expected null (frame.trim.elevator must not be read), got ${ef.elevTrimPct}`);
 });
 
 console.log('\nbuildVreEnrichedFrame: ILS deviation paths');
@@ -364,19 +248,18 @@ test('gsDeviation: populated from frame.ilsGsDeviation (WASM sidecar path)', () 
   const fdm = mergeFdmData(makeFrameFdm(), {});
   const ef = buildVreEnrichedFrame({
     frame, fdm,
-    userId: 'u1', sessionId: 's1',
     nowEpochMs: 1700000000000,
     timestampIso: '2024-01-01T00:00:00.000Z',
     flightId: 'f1', flightStartIso: '2024-01-01T00:00:00.000Z',
     flightStartEpochMs: 1699996400000, sampleRateHz: 2, escalationReason: null,
-    phase: 'APPROACH', stability: 'STABLE', iasKnots: 145, gs: 148, vsFeetPerMin: -700,
-    altMslFt: 2000, raFeet: 1900, xwind: 5, trend: -1,
+    phase: 'APPROACH', iasKnots: 145, gs: 148, vsFeetPerMin: -700,
+    altMslFt: 2000, raFeet: 1900, xwind: 5,
     headingData: { hdgTrueDeg: 270, hdgMagDeg: 265, magvarDeg: 5 },
-    pitchDeg: -3, bankDeg: 0, maxPitchBankDeg: 90,
+    pitchDeg: -3, bankDeg: 0,
     windSpeed: 12, windDir: 270, gearDownLocked: true,
     flapsNotch: 3, flaps: 75, spoilerPct: 0, spoilerState: 'ARMED',
-    brakePct: 0, thr1Pct: 55, thr2Pct: 55, thr3Pct: null, thr4Pct: null,
-    profileId: 'generic', signalReliability: 'generic',
+    thr1Pct: 55, thr2Pct: 55, thr3Pct: null, thr4Pct: null,
+    profileId: 'generic',
     dataSource: 'simconnect', aircraftName: 'Test Aircraft', elapsedMs: 100000,
   });
   assert(ef.gsDeviation === 0.4, `expected 0.4, got ${ef.gsDeviation}`);
@@ -394,19 +277,18 @@ test('locDeviation: populated from frame.ilsLocDeviation (WASM sidecar path)', (
   const fdm = mergeFdmData(makeFrameFdm(), {});
   const ef = buildVreEnrichedFrame({
     frame, fdm,
-    userId: 'u1', sessionId: 's1',
     nowEpochMs: 1700000000000,
     timestampIso: '2024-01-01T00:00:00.000Z',
     flightId: 'f1', flightStartIso: '2024-01-01T00:00:00.000Z',
     flightStartEpochMs: 1699996400000, sampleRateHz: 2, escalationReason: null,
-    phase: 'APPROACH', stability: 'STABLE', iasKnots: 145, gs: 148, vsFeetPerMin: -700,
-    altMslFt: 2000, raFeet: 1900, xwind: 5, trend: -1,
+    phase: 'APPROACH', iasKnots: 145, gs: 148, vsFeetPerMin: -700,
+    altMslFt: 2000, raFeet: 1900, xwind: 5,
     headingData: { hdgTrueDeg: 270, hdgMagDeg: 265, magvarDeg: 5 },
-    pitchDeg: -3, bankDeg: 0, maxPitchBankDeg: 90,
+    pitchDeg: -3, bankDeg: 0,
     windSpeed: 12, windDir: 270, gearDownLocked: true,
     flapsNotch: 3, flaps: 75, spoilerPct: 0, spoilerState: 'ARMED',
-    brakePct: 0, thr1Pct: 55, thr2Pct: 55, thr3Pct: null, thr4Pct: null,
-    profileId: 'generic', signalReliability: 'generic',
+    thr1Pct: 55, thr2Pct: 55, thr3Pct: null, thr4Pct: null,
+    profileId: 'generic',
     dataSource: 'simconnect', aircraftName: 'Test Aircraft', elapsedMs: 100000,
   });
   assert(ef.locDeviation === -0.2, `expected -0.2, got ${ef.locDeviation}`);
@@ -533,6 +415,16 @@ test('computeGearBroadcastState: derives down/up/transit and changed flags', () 
   });
   assert(handleFallback.payload.gearState === 'DOWN', `expected handle-down fallback to report DOWN, got ${handleFallback.payload.gearState}`);
   assert(handleFallback.payload.changed === true, 'expected handle-down fallback to flag a state change');
+
+  const missing = computeGearBroadcastState({
+    gear: { gearState: 'UNKNOWN', parkingBrake: null }, previousGearState: 'DOWN', previousParkingBrake: true,
+  });
+  assert(missing.payload.gearState === 'UNKNOWN' && !missing.payload.changed, 'missing gear telemetry is not a position change');
+  assert(!missing.payload.parkingBrakeChanged, 'losing parking-brake readback is not a release');
+  const restored = computeGearBroadcastState({
+    gear: { gearState: 'DOWN', parkingBrake: true }, previousGearState: missing.nextGearState, previousParkingBrake: missing.nextParkingBrake,
+  });
+  assert(!restored.payload.changed && !restored.payload.parkingBrakeChanged, 'restoring the same readbacks should not duplicate history events');
 });
 
 test('advanceDebouncedChangeState: requires consecutive ticks before committing a change', () => {
@@ -592,17 +484,27 @@ test('buildVreEvaluationFrame: normalizes VRE evaluator input shape', () => {
   assert(Math.abs(result.yawRate - 90) < 0.0001, `expected yaw rate 90 deg/s, got ${result.yawRate}`);
   assert(result.wow === false, `expected wow false, got ${result.wow}`);
   assert(result.phase === 'APPROACH', `expected APPROACH phase, got ${result.phase}`);
+  assert(result.lat === null && result.lon === null, 'missing position must stay null so the frozen check stays off');
+  assert(result.paused === false && result.inMenu === false, 'absent pause and menu reports must read as false');
 });
 
-test('deriveOverallSignalReliability: reports the least reliable key signal', () => {
-  const result = deriveOverallSignalReliability({
-    ias: 'authoritative',
-    vs: 'generic',
-    ra: 'unavailable',
-    heading: 'authoritative',
-    flapsNotch: 'authoritative',
+test('buildVreEvaluationFrame: passes frozen-telemetry evidence to the evaluator', () => {
+  const result = buildVreEvaluationFrame({
+    frame: { lat: -26.6, lon: 153.09, paused: true },
+    vsFeetPerMin: -700,
+    raFeet: 38,
+    gs: 140,
+    wow: false,
+    pitch: 2.5,
+    bank: 0.2,
+    altMslFt: 58,
+    heading: 0.4,
+    simInMenu: true,
   });
-  assert(result === 'unavailable', `expected unavailable, got ${result}`);
+  assert(result.lat === -26.6 && result.lon === 153.09, 'expected the frame position');
+  assert(result.altMslFt === 58 && result.heading === 0.4, 'expected altitude and heading');
+  assert(result.paused === true, 'expected the simulator pause report');
+  assert(result.inMenu === true, 'expected the published menu state');
 });
 
 test('normalizePitchBankDegrees: converts radians and preserves degree-like values', () => {
@@ -615,7 +517,7 @@ test('normalizePitchBankDegrees: converts radians and preserves degree-like valu
   assert(degrees.bankDeg === -18, `expected bank -18 deg, got ${degrees.bankDeg}`);
 });
 
-test('extractThrottlePercents and computeBrakePct: derive CSV scalar fields', () => {
+test('extractThrottlePercents: derives CSV scalar fields', () => {
   const throttle = extractThrottlePercents({
     eng1Pct: 63,
     eng2Pct: 64,
@@ -626,10 +528,6 @@ test('extractThrottlePercents and computeBrakePct: derive CSV scalar fields', ()
   assert(throttle.thr2Pct === 64, `expected thr2 64, got ${throttle.thr2Pct}`);
   assert(throttle.thr3Pct === null, `expected thr3 null, got ${throttle.thr3Pct}`);
   assert(throttle.thr4Pct === null, `expected thr4 null, got ${throttle.thr4Pct}`);
-
-  assert(computeBrakePct({ brake: 0 }) === null, 'expected zero brake to remain null');
-  assert(computeBrakePct({ brake: 0.5 }) === 50, 'expected normalized brake to scale to percent');
-  assert(Math.abs(computeBrakePct({ brake: 16383.5 }) - 50) < 0.0001, 'expected raw brake to scale to percent');
 });
 
 console.log('\nCurrent approach stability sample gate');
@@ -804,13 +702,13 @@ test('approach stability profile, policy, and criteria are immutable snapshots',
 
   profile.id = 'changed-after-capture';
   profile.aircraft.category = 'D';
-  profile.aircraft.engines.count = 4;
+  profile.aircraft.engines.type = 'jet';
   commonCriteria.passPct = 1;
   profileCriteria.speedPlusKts = 99;
 
   assert(snapshot.profile.id === 'test-ga', 'captured profile identity must not follow later active-profile mutation');
   assert(snapshot.profile.aircraft.category === 'A', 'captured aircraft category must remain attempt-scoped');
-  assert(snapshot.engineCount === 2, 'fallback engine count must remain paired with the captured scorer profile');
+  assert(snapshot.criteria.thrustAssessed === false, 'thrust stays unassessed for the captured non-jet profile');
   assert(snapshot.policy.id === 'ga-profile-v4', 'captured GA policy must remain explicit');
   assert(snapshot.policy.profileCriteriaApplied === true, 'GA profile criteria should be captured as applied');
   assert(snapshot.criteria.gateRaFt === 500, 'captured profile gate must remain unchanged');
@@ -829,7 +727,7 @@ test('recorded-profile stability fallback never consults the currently selected 
     'recorded-a380': {
       id: 'recorded-a380',
       name: 'Recorded A380',
-      aircraft: { category: 'D', engines: { count: 4 } },
+      aircraft: { category: 'D', engines: { count: 4, type: 'jet' } },
       signalReliability: { stabilityScore: 'profile' },
     },
     generic: {
@@ -858,7 +756,7 @@ test('recorded-profile stability fallback never consults the currently selected 
     commonCriteria: { gateRaFt: 1000, speedPlusKts: 10 },
   });
   assert(recorded.profile.id === 'recorded-a380', 'explicit recorded profile must win over selected generic profile');
-  assert(recorded.engineCount === 4, 'recorded scorer snapshot must retain its fallback engine count');
+  assert(recorded.criteria.thrustAssessed === true, 'recorded jet profile keeps its thrust check');
   assert(recorded.policy.id === 'transport-v4', 'recorded transport policy should be captured');
   assert(recorded.criteria.speedPlusKts === 10, 'transport policy should retain the common criteria');
   assert(activeProfileReads === 0, 'recorded-profile resolution must not read active profile state');
@@ -917,6 +815,22 @@ test('provider data-source changes republish command capabilities only when avai
 
   relay({ type: 'dataSources', sources: [{ id: 'pmdg-sdk', connected: true, detail: 'updated' }] });
   assert(!Object.hasOwn(broadcasts[3], 'controlCapabilities'), 'source detail changes should not repeat an unchanged catalogue');
+  assert(!Object.hasOwn(broadcasts[3], 'simulator'), 'a relay without a simulator owner should not invent one');
+});
+
+test('provider data-source broadcasts name the running simulator on every relay path', () => {
+  const broadcasts = [];
+  const relay = createProviderBroadcastRelay({
+    broadcast(message) { broadcasts.push(message); },
+    getActiveProfile: () => null,
+    getSimulator: () => 'xplane',
+  });
+  relay({ type: 'dataSources', sources: [] });
+  relay({ type: 'dataSources', sources: [{ type: 'xplane', connected: true }] });
+  relay({ type: 'flightTime', elapsed: '00:01:00' });
+  assert(broadcasts[0].simulator === 'xplane', 'capability refreshes should carry the simulator');
+  assert(broadcasts[1].simulator === 'xplane', 'source-only changes should carry the simulator');
+  assert(!Object.hasOwn(broadcasts[2], 'simulator'), 'other provider messages should pass through unchanged');
 });
 
 console.log('\n════════════════════════════════════════════════════════════');

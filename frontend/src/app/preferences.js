@@ -1,6 +1,5 @@
 const FUEL_UNITS = Object.freeze(['gal', 'lbs', 'kg']);
 const FUEL_UNIT_LS_KEY = 'ff-fuel-unit';
-const BRANDING_LS_KEY = 'ff-show-branding';
 const LBS_TO_KG = 0.453592;
 
 function readFuelUnit(storage) {
@@ -9,15 +8,6 @@ function readFuelUnit(storage) {
     return FUEL_UNITS.includes(unit) ? unit : 'gal';
   } catch {
     return 'gal';
-  }
-}
-
-function readShowBranding(storage) {
-  try {
-    const value = storage.getItem(BRANDING_LS_KEY);
-    return value === 'false' ? false : true;
-  } catch {
-    return true;
   }
 }
 
@@ -43,7 +33,6 @@ export function createAppPreferences({
   let currentFuelUnit = readFuelUnit(storage);
   let lastFuelGal = null;
   let lastFuelWeightLbs = null;
-  let currentShowBranding = readShowBranding(storage);
 
   function syncStore(partialState) {
     if (!preferencesStore || typeof preferencesStore.hydrate !== 'function') return;
@@ -52,7 +41,6 @@ export function createAppPreferences({
 
   syncStore({
     fuelUnit: currentFuelUnit,
-    showBranding: currentShowBranding,
   });
 
   function convertFuel(gal, weightLbs) {
@@ -106,17 +94,10 @@ export function createAppPreferences({
     }
   }
 
-  function applyShowBranding(show) {
-    currentShowBranding = show !== false;
-    writeStorage(storage, BRANDING_LS_KEY, String(currentShowBranding));
-    syncStore({ showBranding: currentShowBranding });
-  }
-
   function syncToBackend() {
     const send = getWsSend();
     if (typeof send === 'function') {
       send({ type: 'fuelUnit', unit: currentFuelUnit });
-      send({ type: 'showBranding', show: currentShowBranding });
     }
   }
 
@@ -127,7 +108,6 @@ export function createAppPreferences({
   renderFuelValue();
 
   return {
-    applyShowBranding,
     applySyncedFuelUnit,
     cycleFuelUnit,
     setFuelGallons: setFuelTelemetry,

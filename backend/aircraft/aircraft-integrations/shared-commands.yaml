@@ -1,0 +1,2167 @@
+# FlightFabric aircraft commands.
+#
+# commands: every command the app, voice control and toolbar can use, in
+#   catalogue order. label and input are required; group defaults to the first
+#   part of the id and kind to action. input is none, boolean, number (min, max,
+#   step, units) or enum (values, optional aliases). A new speech hint also needs
+#   a line in electron/resources/voice/hotwords.txt.
+# genericBindings: simulator-generic requests for aircraft without their own
+#   binding for a command.
+#
+# Aircraft bind commands in integration.commands of their own definition file;
+# without that section an aircraft uses defaults: generic with an empty list.
+#   defaults: none     the aircraft's list is its whole command set
+#   defaults: generic  start from genericBindings, add bindings derived from the
+#                      profile's action ids, then apply the aircraft's list
+# Binding forms, there and in genericBindings:
+#   generic                             the shared generic binding (aircraft files)
+#   lights.beacon.on                    one action of the aircraft
+#   { action: x.y.set, value: 2 }       an action with a fixed value
+#   { control: lights, operation: set, target: nav }   a generic request
+#   choices: { 'true': ..., 'false': ... }   a request or a step list per value
+#   steps: [ { label: ..., action: ..., settleMs: 400 } ]   run in order
+#   { sameAs: other.command }           the binding of another command in the list
+# A single request or step list passes the command's value on when the command
+# takes input. Optional keys: input (the aircraft's own values or range, of the
+# same kind), description (step bindings) and observations (fields shown with
+# the command).
+
+schemaVersion: 1
+commands:
+  lights.wing.set:
+    label: Wing lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - wing lights {value}
+        - set wing lights {value}
+      hints: [ WING LIGHTS ]
+  lights.logo.set:
+    label: Logo lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - logo lights {value}
+        - set logo lights {value}
+      hints: [ LOGO LIGHTS ]
+  lights.wheelWell.set:
+    label: Wheel well lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - wheel well lights {value}
+        - set wheel well lights {value}
+      hints: [ WHEEL WELL LIGHTS ]
+  flightGuidance.flightDirector.set:
+    label: Flight director
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - flight director {value}
+        - set flight director {value}
+      hints: [ FLIGHT DIRECTOR ]
+  flightGuidance.autothrottleArm.set:
+    label: Autothrottle arm
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - autothrottle arm {value}
+        - set autothrottle arm {value}
+      hints: [ AUTOTHROTTLE ARM ]
+  flightGuidance.navHold.set:
+    label: NAV hold
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - nav hold {value}
+        - set nav hold {value}
+      hints: [ NAV HOLD ]
+  flightGuidance.metricAltitude.set:
+    label: Metric altitude
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - metric altitude {value}
+        - set metric altitude {value}
+      hints: [ METRIC ALTITUDE ]
+  systems.ramAir.set:
+    label: Ram air
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - ram air {value}
+        - set ram air {value}
+      hints: [ RAM AIR ]
+  systems.apuMaster.set:
+    label: APU master
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - apu master {value}
+        - set apu master {value}
+      hints: [ APU MASTER ]
+  systems.apuGenerator.set:
+    label: APU generator
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - apu generator {value}
+        - set apu generator {value}
+      hints: [ APU GENERATOR ]
+  systems.externalPower.set:
+    label: External power
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - external power {value}
+        - set external power {value}
+      hints: [ EXTERNAL POWER ]
+  systems.brakeFan.set:
+    label: Brake fans
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - brake fans {value}
+        - set brake fans {value}
+      hints: [ BRAKE FANS ]
+  surfaces.yawDamper.set:
+    label: Yaw damper
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - yaw damper {value}
+        - set yaw damper {value}
+      hints: [ YAW DAMPER ]
+  cabin.seatBelts.set:
+    label: Seat belts
+    input: { kind: enum, values: [ off, auto, on ] }
+    speech:
+      patterns:
+        - seat belts {value}
+        - set seat belts {value}
+        - seatbelts {value}
+        - set seatbelts {value}
+        - seat belt signs {value}
+        - set seat belt signs {value}
+      hints: [ SEAT BELTS, SEATBELTS, SEAT BELT SIGNS ]
+  cabin.noSmoking.set:
+    label: No smoking signs
+    input: { kind: enum, values: [ off, auto, on ] }
+    speech:
+      patterns:
+        - no smoking {value}
+        - set no smoking {value}
+        - no smoking signs {value}
+        - set no smoking signs {value}
+      hints: [ NO SMOKING, NO SMOKING SIGNS ]
+  cabin.noMobile.set:
+    label: No mobile signs
+    input: { kind: enum, values: [ off, auto, on ] }
+    speech:
+      patterns:
+        - no mobile signs {value}
+        - set no mobile signs {value}
+      hints: [ NO MOBILE SIGNS ]
+  cabin.emergencyExit.set:
+    label: Emergency lights
+    input: { kind: enum, values: [ off, arm, on ] }
+    speech:
+      patterns:
+        - emergency lights {value}
+        - set emergency lights {value}
+        - emergency exit lights {value}
+        - set emergency exit lights {value}
+      hints: [ EMERGENCY LIGHTS, EMERGENCY EXIT LIGHTS ]
+  lights.logoMode.set:
+    label: Logo light mode
+    input: { kind: enum, values: [ off, auto, on ] }
+    speech:
+      patterns:
+        - logo light mode {value}
+        - set logo light mode {value}
+      hints: [ LOGO LIGHT MODE ]
+  lights.positionMode.set:
+    label: Position lights
+    input: { kind: enum, values: [ off, steady, strobe ] }
+    speech:
+      patterns:
+        - position lights {value}
+        - set position lights {value}
+      hints: [ POSITION LIGHTS ]
+  systems.apuBleed.set:
+    label: APU bleed
+    input: { kind: enum, values: [ off, on, auto ] }
+    speech:
+      patterns:
+        - apu bleed {value}
+        - set apu bleed {value}
+      hints: [ APU BLEED ]
+  systems.wingAntiIce.set:
+    label: Wing anti ice
+    input: { kind: enum, values: [ off, auto, on ] }
+    speech:
+      patterns:
+        - wing anti ice {value}
+        - set wing anti ice {value}
+      hints: [ WING ANTI ICE ]
+  systems.probeHeat.set:
+    label: Probe heat
+    input: { kind: enum, values: [ auto, on ] }
+    speech:
+      patterns:
+        - probe heat {value}
+        - set probe heat {value}
+        - probe window heat {value}
+        - set probe window heat {value}
+      hints: [ PROBE HEAT, PROBE WINDOW HEAT ]
+  systems.crossBleed.set:
+    label: Cross bleed
+    input: { kind: enum, values: [ closed, auto, open ] }
+    speech:
+      patterns:
+        - cross bleed {value}
+        - set cross bleed {value}
+        - crossbleed {value}
+        - set crossbleed {value}
+      hints: [ CROSS BLEED, CROSSBLEED ]
+  systems.packFlow.set:
+    label: Pack flow
+    input: { kind: enum, values: [ low, normal, high, manual ] }
+    speech:
+      patterns:
+        - pack flow {value}
+        - set pack flow {value}
+      hints: [ PACK FLOW ]
+  systems.engineBleed3.set:
+    label: Engine 3 bleed
+    input: { kind: enum, values: [ off, on ] }
+    speech:
+      patterns:
+        - engine three bleed {value}
+        - set engine three bleed {value}
+        - engine 3 bleed {value}
+        - set engine 3 bleed {value}
+      hints: [ ENGINE THREE BLEED, ENGINE 3 BLEED ]
+  systems.engineBleed4.set:
+    label: Engine 4 bleed
+    input: { kind: enum, values: [ off, on ] }
+    speech:
+      patterns:
+        - engine four bleed {value}
+        - set engine four bleed {value}
+        - engine 4 bleed {value}
+        - set engine 4 bleed {value}
+      hints: [ ENGINE FOUR BLEED, ENGINE 4 BLEED ]
+  visibility.captain.wiper:
+    label: Captain wiper
+    input: { kind: enum, values: [ off, intermittent, low, high, slow, fast ] }
+    speech:
+      patterns:
+        - captain wiper {value}
+        - set captain wiper {value}
+      hints: [ CAPTAIN WIPER ]
+  navigation.captain.mode:
+    label: Captain ND mode
+    input: { kind: enum, values: [ ils, vor, nav, arc, plan, approach, map ] }
+    speech:
+      patterns:
+        - captain nd mode {value}
+        - set captain nd mode {value}
+        - captain navigation display mode {value}
+        - set captain navigation display mode {value}
+      hints: [ CAPTAIN ND MODE, CAPTAIN NAVIGATION DISPLAY MODE ]
+  navigation.captain.terrain:
+    label: Captain terrain display
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - captain terrain {value}
+        - set captain terrain {value}
+        - captain terrain display {value}
+        - set captain terrain display {value}
+      hints: [ CAPTAIN TERRAIN, CAPTAIN TERRAIN DISPLAY ]
+  flightGuidance.course.captain:
+    label: Captain course
+    input: { kind: number, min: 0, max: 359, step: 1, units: degrees }
+    speech:
+      patterns:
+        - captain course {value}
+        - set captain course {value}
+      hints: [ CAPTAIN COURSE ]
+  flightGuidance.captain.verticalView:
+    label: Captain vertical view
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - captain vertical view {value}
+        - set captain vertical view {value}
+      hints: [ CAPTAIN VERTICAL VIEW ]
+  visibility.firstOfficer.wiper:
+    label: First officer wiper
+    input: { kind: enum, values: [ off, intermittent, low, high, slow, fast ] }
+    speech:
+      patterns:
+        - first officer wiper {value}
+        - set first officer wiper {value}
+      hints: [ FIRST OFFICER WIPER ]
+  navigation.firstOfficer.mode:
+    label: First officer ND mode
+    input: { kind: enum, values: [ ils, vor, nav, arc, plan, approach, map ] }
+    speech:
+      patterns:
+        - first officer nd mode {value}
+        - set first officer nd mode {value}
+        - first officer navigation display mode {value}
+        - set first officer navigation display mode {value}
+      hints: [ FIRST OFFICER ND MODE, FIRST OFFICER NAVIGATION DISPLAY MODE ]
+  navigation.firstOfficer.terrain:
+    label: First officer terrain display
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - first officer terrain {value}
+        - set first officer terrain {value}
+        - first officer terrain display {value}
+        - set first officer terrain display {value}
+      hints: [ FIRST OFFICER TERRAIN, FIRST OFFICER TERRAIN DISPLAY ]
+  flightGuidance.course.firstOfficer:
+    label: First officer course
+    input: { kind: number, min: 0, max: 359, step: 1, units: degrees }
+    speech:
+      patterns:
+        - first officer course {value}
+        - set first officer course {value}
+      hints: [ FIRST OFFICER COURSE ]
+  flightGuidance.firstOfficer.verticalView:
+    label: First officer vertical view
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - first officer vertical view {value}
+        - set first officer vertical view {value}
+      hints: [ FIRST OFFICER VERTICAL VIEW ]
+  systems.engineAntiIce1.set:
+    label: Engine 1 anti ice
+    input: { kind: enum, values: [ off, auto, on ] }
+    speech:
+      patterns:
+        - engine one anti ice {value}
+        - set engine one anti ice {value}
+        - engine 1 anti ice {value}
+        - set engine 1 anti ice {value}
+      hints: [ ENGINE ONE ANTI ICE, ENGINE 1 ANTI ICE ]
+  systems.engineBleed1.set:
+    label: Engine 1 bleed
+    input: { kind: enum, values: [ off, auto, on ] }
+    speech:
+      patterns:
+        - engine one bleed {value}
+        - set engine one bleed {value}
+        - engine 1 bleed {value}
+        - set engine 1 bleed {value}
+      hints: [ ENGINE ONE BLEED, ENGINE 1 BLEED ]
+  systems.pack1.set:
+    label: Pack 1
+    input: { kind: enum, values: [ off, auto, on, high ] }
+    speech:
+      patterns:
+        - pack one {value}
+        - set pack one {value}
+        - pack 1 {value}
+        - set pack 1 {value}
+      hints: [ PACK ONE, PACK 1 ]
+  systems.battery1.set:
+    label: Battery 1
+    input: { kind: enum, values: [ off, auto, on ] }
+    speech:
+      patterns:
+        - battery one {value}
+        - set battery one {value}
+        - battery 1 {value}
+        - set battery 1 {value}
+      hints: [ BATTERY ONE, BATTERY 1 ]
+  systems.engineAntiIce2.set:
+    label: Engine 2 anti ice
+    input: { kind: enum, values: [ off, auto, on ] }
+    speech:
+      patterns:
+        - engine two anti ice {value}
+        - set engine two anti ice {value}
+        - engine 2 anti ice {value}
+        - set engine 2 anti ice {value}
+      hints: [ ENGINE TWO ANTI ICE, ENGINE 2 ANTI ICE ]
+  systems.engineBleed2.set:
+    label: Engine 2 bleed
+    input: { kind: enum, values: [ off, auto, on ] }
+    speech:
+      patterns:
+        - engine two bleed {value}
+        - set engine two bleed {value}
+        - engine 2 bleed {value}
+        - set engine 2 bleed {value}
+      hints: [ ENGINE TWO BLEED, ENGINE 2 BLEED ]
+  systems.pack2.set:
+    label: Pack 2
+    input: { kind: enum, values: [ off, auto, on, high ] }
+    speech:
+      patterns:
+        - pack two {value}
+        - set pack two {value}
+        - pack 2 {value}
+        - set pack 2 {value}
+      hints: [ PACK TWO, PACK 2 ]
+  systems.battery2.set:
+    label: Battery 2
+    input: { kind: enum, values: [ off, auto, on ] }
+    speech:
+      patterns:
+        - battery two {value}
+        - set battery two {value}
+        - battery 2 {value}
+        - set battery 2 {value}
+      hints: [ BATTERY TWO, BATTERY 2 ]
+  flightGuidance.speed.engage:
+    label: MCP speed
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage mcp speed
+        - mcp speed
+        - engage speed mode
+        - speed mode
+        - engage speed
+      hints: [ MCP SPEED ]
+  flightGuidance.n1.engage:
+    label: N1 mode
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage n one
+        - n one
+        - engage n1
+        - n1
+      hints: [ N1 MODE ]
+  approach.minimums.baro:
+    label: BARO minimums
+    description: Requires local FlyByWire SimBridge and active PERF APPR on the captain MCDU with an empty scratchpad. The MCDU clears the other minimums type.
+    input: { kind: number, min: 0, max: 39000, step: 1, units: feet }
+    speech:
+      patterns:
+        - set baro minimums {value}
+        - baro minimums {value}
+        - set baro minimums to {value}
+        - captain baro minimums {value}
+      hints: [ BARO MINIMUMS ]
+  approach.minimums.radio:
+    label: RADIO minimums
+    description: Requires local FlyByWire SimBridge and active PERF APPR on the captain MCDU with an empty scratchpad. The MCDU clears the other minimums type.
+    input: { kind: number, min: 0, max: 5000, step: 1, units: feet }
+    speech:
+      patterns:
+        - set radio minimums {value}
+        - radio minimums {value}
+        - set radio minimums to {value}
+        - captain radio minimums {value}
+      hints: [ RADIO MINIMUMS ]
+  surveillance.squawk.set:
+    label: Squawk
+    input: { kind: number, min: 0, max: 7777, step: 1, units: squawk }
+    speech:
+      patterns:
+        - squawk {value}
+        - set squawk {value}
+        - set squawk to {value}
+        - transponder code {value}
+      hints: [ SQUAWK, TRANSPONDER CODE ]
+  surveillance.ident.activate:
+    label: IDENT
+    input: { kind: none }
+    speech:
+      patterns:
+        - ident
+        - squawk ident
+        - transponder ident
+      hints: [ IDENT, SQUAWK IDENT ]
+  approach.captain.minimumsMode:
+    label: Captain minimums reference
+    description: Selects the EFIS minimums reference. Enter the numeric minimums in the cockpit.
+    input: { kind: enum, values: [ baro, radio ] }
+    speech:
+      patterns:
+        - captain minimums {value}
+        - set captain minimums {value}
+        - captain minimums reference {value}
+      hints: [ CAPTAIN MINIMUMS ]
+  approach.captain.radioMinimums:
+    label: Captain radio minimums
+    description: Requires RADIO reference. Linked aircraft settings may update both sides.
+    input: { kind: number, min: 0, max: 1000, step: 10, units: feet }
+    speech:
+      patterns:
+        - set captain radio minimums {value}
+        - captain radio minimums {value}
+      hints: [ CAPTAIN RADIO MINIMUMS ]
+  navigation.captain.range:
+    label: Captain ND range
+    input: { kind: enum, values: [ '10', '20', '40', '80', '160', '320' ] }
+    speech:
+      patterns:
+        - captain range {value}
+        - set captain range {value}
+        - captain nd range {value}
+      hints: [ CAPTAIN RANGE ]
+  navigation.captain.ls:
+    label: Captain LS
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - captain ls {value}
+        - set captain ls {value}
+        - captain l s {value}
+        - captain landing system {value}
+      hints: [ CAPTAIN LS ]
+  approach.firstOfficer.minimumsMode:
+    label: First officer minimums reference
+    description: Selects the EFIS minimums reference. Enter the numeric minimums in the cockpit.
+    input: { kind: enum, values: [ baro, radio ] }
+    speech:
+      patterns:
+        - first officer minimums {value}
+        - set first officer minimums {value}
+        - first officer minimums reference {value}
+      hints: [ FIRST OFFICER MINIMUMS ]
+  approach.firstOfficer.radioMinimums:
+    label: First officer radio minimums
+    description: Requires RADIO reference. Linked aircraft settings may update both sides.
+    input: { kind: number, min: 0, max: 1000, step: 10, units: feet }
+    speech:
+      patterns:
+        - set first officer radio minimums {value}
+        - first officer radio minimums {value}
+      hints: [ FIRST OFFICER RADIO MINIMUMS ]
+  navigation.firstOfficer.range:
+    label: First officer ND range
+    input: { kind: enum, values: [ '10', '20', '40', '80', '160', '320' ] }
+    speech:
+      patterns:
+        - first officer range {value}
+        - set first officer range {value}
+        - first officer nd range {value}
+      hints: [ FIRST OFFICER RANGE ]
+  navigation.firstOfficer.ls:
+    label: First officer LS
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - first officer ls {value}
+        - set first officer ls {value}
+        - first officer l s {value}
+        - first officer landing system {value}
+      hints: [ FIRST OFFICER LS ]
+  baro.captain.qnhHpa:
+    label: Captain QNH (hPa)
+    input: { kind: number, min: 948, max: 1084, step: 1, units: hpa }
+    speech:
+      patterns:
+        - captain qnh {value}
+        - set captain qnh {value}
+        - set captain qnh to {value}
+        - captain altimeter {value}
+        - set captain altimeter to {value}
+      hints: [ CAPTAIN QNH ]
+  baro.captain.qnhInHg:
+    label: Captain QNH (inHg)
+    input: { kind: number, min: 27.99, max: 32.01, step: 0.01, units: inhg }
+    speech:
+      patterns:
+        - captain qnh {value}
+        - set captain qnh {value}
+        - set captain qnh to {value}
+        - captain altimeter {value}
+        - set captain altimeter to {value}
+      hints: [ CAPTAIN QNH ]
+  baro.captain.std:
+    label: Captain standard pressure
+    input: { kind: none }
+    speech:
+      patterns:
+        - captain standard pressure
+        - set captain standard pressure
+        - captain altimeter standard
+        - set captain altimeter standard
+        - set captain altimeter to standard
+        - set captain baro standard
+        - set captain baro to standard
+        - captain baro standard
+      hints: [ SET BARO STANDARD, STANDARD PRESSURE ]
+  baro.firstOfficer.qnhHpa:
+    label: First officer QNH (hPa)
+    input: { kind: number, min: 948, max: 1084, step: 1, units: hpa }
+    speech:
+      patterns:
+        - first officer qnh {value}
+        - set first officer qnh {value}
+        - set first officer qnh to {value}
+        - first officer altimeter {value}
+        - set first officer altimeter to {value}
+      hints: [ FIRST OFFICER QNH ]
+  baro.firstOfficer.qnhInHg:
+    label: First officer QNH (inHg)
+    input: { kind: number, min: 27.99, max: 32.01, step: 0.01, units: inhg }
+    speech:
+      patterns:
+        - first officer qnh {value}
+        - set first officer qnh {value}
+        - set first officer qnh to {value}
+        - first officer altimeter {value}
+        - set first officer altimeter to {value}
+      hints: [ FIRST OFFICER QNH ]
+  baro.firstOfficer.std:
+    label: First officer standard pressure
+    input: { kind: none }
+    speech:
+      patterns:
+        - first officer standard pressure
+        - set first officer standard pressure
+        - first officer altimeter standard
+        - set first officer altimeter standard
+        - set first officer altimeter to standard
+        - set first officer baro standard
+        - set first officer baro to standard
+        - first officer baro standard
+      hints: [ SET BARO STANDARD, STANDARD PRESSURE ]
+  baro.both.qnhHpa:
+    label: Both QNH (hPa)
+    input: { kind: number, min: 948, max: 1084, step: 1, units: hpa }
+    speech:
+      patterns:
+        - both qnh {value}
+        - set both qnh {value}
+        - set both qnh to {value}
+        - both altimeters {value}
+        - set both altimeters to {value}
+      hints: [ BOTH QNH ]
+  baro.both.qnhInHg:
+    label: Both QNH (inHg)
+    input: { kind: number, min: 27.99, max: 32.01, step: 0.01, units: inhg }
+    speech:
+      patterns:
+        - both qnh {value}
+        - set both qnh {value}
+        - set both qnh to {value}
+        - both altimeters {value}
+        - set both altimeters to {value}
+      hints: [ BOTH QNH ]
+  baro.both.std:
+    label: Both standard pressure
+    input: { kind: none }
+    speech:
+      patterns:
+        - both standard pressure
+        - set both standard pressure
+        - both altimeters standard
+        - set both altimeters standard
+        - set both altimeters to standard
+        - set both baro standard
+        - set both baro to standard
+        - both baro standard
+        - set baro standard
+        - set baro to standard
+        - baro standard
+        - set standard pressure
+        - set altimeters standard
+        - set altimeters to standard
+      hints: [ SET BARO STANDARD, STANDARD PRESSURE ]
+  radios.com1.setStandby:
+    label: COM 1 standby frequency
+    input: { kind: number, min: 118, max: 136.99, step: 0.005, units: com-megahertz }
+    speech:
+      patterns:
+        - com one standby {value}
+        - set com one standby {value}
+        - set com one standby to {value}
+        - tune com one standby {value}
+        - com 1 standby {value}
+        - set com 1 standby {value}
+        - set com 1 standby to {value}
+        - tune com 1 standby {value}
+        - vhf one standby {value}
+        - set vhf one standby {value}
+        - set vhf one standby to {value}
+        - tune vhf one standby {value}
+        - vhf 1 standby {value}
+        - set vhf 1 standby {value}
+        - set vhf 1 standby to {value}
+        - tune vhf 1 standby {value}
+      hints: [ COM ONE STANDBY ]
+  radios.com1.swap:
+    label: COM 1 active / standby swap
+    input: { kind: none }
+    speech:
+      patterns:
+        - swap com one
+        - com one swap
+        - swap com 1
+        - com 1 swap
+        - swap vhf one
+        - vhf one swap
+        - swap vhf 1
+        - vhf 1 swap
+      hints: [ SWAP COM ONE ]
+  radios.com1.switchTo:
+    label: COM 1 active frequency
+    description: Tune standby, confirm it, then swap once and confirm active.
+    input: { kind: number, min: 118, max: 136.99, step: 0.005, units: com-megahertz }
+    speech:
+      patterns:
+        - switch com one to {value}
+        - switch com 1 to {value}
+        - switch vhf one to {value}
+        - switch vhf 1 to {value}
+      hints: [ SWITCH COM ONE ]
+  radios.com2.setStandby:
+    label: COM 2 standby frequency
+    input: { kind: number, min: 118, max: 136.99, step: 0.005, units: com-megahertz }
+    speech:
+      patterns:
+        - com two standby {value}
+        - set com two standby {value}
+        - set com two standby to {value}
+        - tune com two standby {value}
+        - com 2 standby {value}
+        - set com 2 standby {value}
+        - set com 2 standby to {value}
+        - tune com 2 standby {value}
+        - vhf two standby {value}
+        - set vhf two standby {value}
+        - set vhf two standby to {value}
+        - tune vhf two standby {value}
+        - vhf 2 standby {value}
+        - set vhf 2 standby {value}
+        - set vhf 2 standby to {value}
+        - tune vhf 2 standby {value}
+      hints: [ COM TWO STANDBY ]
+  radios.com2.swap:
+    label: COM 2 active / standby swap
+    input: { kind: none }
+    speech:
+      patterns:
+        - swap com two
+        - com two swap
+        - swap com 2
+        - com 2 swap
+        - swap vhf two
+        - vhf two swap
+        - swap vhf 2
+        - vhf 2 swap
+      hints: [ SWAP COM TWO ]
+  radios.com2.switchTo:
+    label: COM 2 active frequency
+    description: Tune standby, confirm it, then swap once and confirm active.
+    input: { kind: number, min: 118, max: 136.99, step: 0.005, units: com-megahertz }
+    speech:
+      patterns:
+        - switch com two to {value}
+        - switch com 2 to {value}
+        - switch vhf two to {value}
+        - switch vhf 2 to {value}
+      hints: [ SWITCH COM TWO ]
+  flightGuidance.heading.set:
+    label: Selected heading
+    input: { kind: number, min: 0, max: 359, step: 1, units: degrees }
+    speech:
+      patterns:
+        - set heading {value}
+        - heading {value}
+      hints: [ HEADING ]
+  flightGuidance.course.setBoth:
+    label: Captain + FO course windows
+    group: presets
+    kind: preset
+    description: Set both MCP course windows to the same course.
+    input: { kind: number, min: 0, max: 359, step: 1, units: degrees }
+    speech:
+      patterns:
+        - set course {value}
+        - set courses {value}
+        - set both course {value}
+        - set both courses {value}
+        - set course windows {value}
+        - set both course windows {value}
+      example: set courses two seven zero
+      hints: [ SET COURSE, SET COURSES, COURSE WINDOWS ]
+  flightGuidance.altitude.set:
+    label: Selected altitude
+    input: { kind: number, min: 0, max: 60000, step: 100, units: feet }
+    speech:
+      patterns:
+        - set altitude {value}
+        - altitude {value}
+        - set flight level {value}
+        - flight level {value}
+      hints: [ ALTITUDE, FLIGHT LEVEL ]
+  flightGuidance.speed.set:
+    label: Selected speed
+    input: { kind: number, min: 0, max: 999, step: 1, units: knots }
+    speech:
+      patterns:
+        - set speed {value}
+        - speed {value}
+      hints: [ SPEED ]
+  flightGuidance.mach.set:
+    label: Selected Mach
+    input: { kind: number, min: 0.4, max: 0.99, step: 0.01, units: mach }
+    speech:
+      patterns:
+        - set mach {value}
+        - mach {value}
+      hints: [ MACH ]
+  flightGuidance.verticalSpeed.set:
+    label: Selected vertical speed
+    input: { kind: number, min: -9900, max: 9900, step: 100, units: feet-per-minute }
+    speech:
+      patterns:
+        - set vertical speed {value}
+        - vertical speed {value}
+      hints: [ VERTICAL SPEED ]
+  flightGuidance.flightPathAngle.set:
+    label: Selected flight path angle
+    input: { kind: number, min: -9.9, max: 9.9, step: 0.1, units: degrees }
+    speech:
+      patterns:
+        - set flight path angle {value}
+        - flight path angle {value}
+        - set fpa {value}
+        - fpa {value}
+        - set f p a {value}
+        - f p a {value}
+      hints: [ FLIGHT PATH ANGLE, F P A ]
+  flightGuidance.autopilot.set:
+    label: Autopilot master
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - autopilot {value}
+      hints: [ AUTOPILOT ]
+  flightGuidance.autopilot1.press:
+    label: Press autopilot 1
+    input: { kind: none }
+    speech:
+      patterns:
+        - press autopilot one
+        - press auto pilot one
+        - press AP one
+      hints: [ PRESS AUTOPILOT 1 ]
+  flightGuidance.autopilot2.press:
+    label: Press autopilot 2
+    input: { kind: none }
+    speech:
+      patterns:
+        - press autopilot two
+        - press auto pilot two
+        - press AP two
+      hints: [ PRESS AUTOPILOT 2 ]
+  flightGuidance.autopilot.disconnect:
+    label: Disconnect autopilot
+    input: { kind: none }
+    speech:
+      patterns:
+        - disconnect autopilot
+        - autopilot off
+      hints: [ DISCONNECT AUTOPILOT ]
+  flightGuidance.autothrust.toggle:
+    label: Toggle autothrust
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle autothrust
+        - press autothrust
+        - press auto thrust
+      hints: [ TOGGLE AUTOTHRUST ]
+  flightGuidance.flightDirectorFirstOfficer.toggle:
+    label: Toggle first officer flight director
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle first officer flight director
+        - toggle right flight director
+      hints: [ TOGGLE FIRST OFFICER FLIGHT DIRECTOR ]
+  flightGuidance.verticalSelector.push:
+    label: Push vertical speed knob
+    input: { kind: none }
+    speech:
+      patterns:
+        - push the vertical speed knob
+        - push vertical speed knob
+        - vertical speed knob in
+      hints: [ PUSH VERTICAL SPEED KNOB ]
+  flightGuidance.verticalSelector.pull:
+    label: Pull vertical speed knob
+    input: { kind: none }
+    speech:
+      patterns:
+        - pull the vertical speed knob
+        - pull vertical speed knob
+        - vertical speed knob out
+      hints: [ PULL VERTICAL SPEED KNOB ]
+  flightGuidance.speedWindow.increase:
+    label: Increase speed window
+    input: { kind: none }
+    speech:
+      patterns:
+        - increase speed window
+        - increase selected speed one step
+      hints: [ INCREASE SPEED WINDOW ]
+  flightGuidance.speedWindow.decrease:
+    label: Decrease speed window
+    input: { kind: none }
+    speech:
+      patterns:
+        - decrease speed window
+        - decrease selected speed one step
+      hints: [ DECREASE SPEED WINDOW ]
+  flightGuidance.speedIntervention.press:
+    label: Press speed intervention
+    input: { kind: none }
+    speech:
+      patterns:
+        - press speed intervention
+        - speed intervention
+      hints: [ PRESS SPEED INTERVENTION ]
+  flightGuidance.altitudeIntervention.press:
+    label: Press altitude intervention
+    input: { kind: none }
+    speech:
+      patterns:
+        - press altitude intervention
+        - altitude intervention
+      hints: [ PRESS ALTITUDE INTERVENTION ]
+  surfaces.parkingBrake.toggle:
+    label: Toggle parking brake
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle parking brake
+      hints: [ TOGGLE PARKING BRAKE ]
+  surfaces.autobrake.stepUp:
+    label: Autobrake selector up one step
+    input: { kind: none }
+    speech:
+      patterns:
+        - autobrake up one step
+        - auto brake up one step
+        - autobrake selector up
+        - auto brake selector up
+        - autobrake up
+        - auto brake up
+      hints: [ AUTOBRAKE SELECTOR UP ONE STEP ]
+  surfaces.autobrake.stepDown:
+    label: Autobrake selector down one step
+    input: { kind: none }
+    speech:
+      patterns:
+        - autobrake down one step
+        - auto brake down one step
+        - autobrake selector down
+        - auto brake selector down
+        - autobrake down
+        - auto brake down
+      hints: [ AUTOBRAKE SELECTOR DOWN ONE STEP ]
+  warnings.masterWarning.press:
+    label: Acknowledge master warning
+    input: { kind: none }
+    speech:
+      patterns:
+        - press the master warning
+        - press the master warning button
+        - acknowledge master warning
+        - press master warning
+      hints: [ ACKNOWLEDGE MASTER WARNING ]
+  warnings.masterCaution.press:
+    label: Acknowledge master caution
+    input: { kind: none }
+    speech:
+      patterns:
+        - press the master caution
+        - press the master caution button
+        - acknowledge master caution
+        - press master caution
+      hints: [ ACKNOWLEDGE MASTER CAUTION ]
+  warnings.ecamClear.press:
+    label: Press ECAM clear
+    input: { kind: none }
+    speech:
+      patterns:
+        - press ECAM clear
+      hints: [ PRESS ECAM CLEAR ]
+  navigation.captain.rangeIncrease:
+    label: Increase captain display range
+    input: { kind: none }
+    speech:
+      patterns:
+        - increase captain display range
+        - increase captain range
+      hints: [ INCREASE CAPTAIN DISPLAY RANGE ]
+  navigation.captain.rangeDecrease:
+    label: Decrease captain display range
+    input: { kind: none }
+    speech:
+      patterns:
+        - decrease captain display range
+        - decrease captain range
+      hints: [ DECREASE CAPTAIN DISPLAY RANGE ]
+  navigation.captain.modeIncrease:
+    label: Increase captain display mode
+    input: { kind: none }
+    speech:
+      patterns:
+        - increase captain display mode
+      hints: [ INCREASE CAPTAIN DISPLAY MODE ]
+  navigation.captain.modeDecrease:
+    label: Decrease captain display mode
+    input: { kind: none }
+    speech:
+      patterns:
+        - decrease captain display mode
+      hints: [ DECREASE CAPTAIN DISPLAY MODE ]
+  navigation.firstOfficer.rangeIncrease:
+    label: Increase first officer display range
+    input: { kind: none }
+    speech:
+      patterns:
+        - increase first officer display range
+        - increase first officer range
+      hints: [ INCREASE FIRST OFFICER DISPLAY RANGE ]
+  navigation.firstOfficer.rangeDecrease:
+    label: Decrease first officer display range
+    input: { kind: none }
+    speech:
+      patterns:
+        - decrease first officer display range
+        - decrease first officer range
+      hints: [ DECREASE FIRST OFFICER DISPLAY RANGE ]
+  navigation.firstOfficer.modeIncrease:
+    label: Increase first officer display mode
+    input: { kind: none }
+    speech:
+      patterns:
+        - increase first officer display mode
+      hints: [ INCREASE FIRST OFFICER DISPLAY MODE ]
+  navigation.firstOfficer.modeDecrease:
+    label: Decrease first officer display mode
+    input: { kind: none }
+    speech:
+      patterns:
+        - decrease first officer display mode
+      hints: [ DECREASE FIRST OFFICER DISPLAY MODE ]
+  flightGuidance.autopilot1.engage:
+    label: Autopilot 1
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage autopilot one
+        - engage auto pilot one
+        - engage autopilot left
+        - engage auto pilot left
+        - engage left autopilot
+        - engage left auto pilot
+        - command a
+      hints: [ AUTOPILOT LEFT, AUTO PILOT LEFT, COMMAND A ]
+  flightGuidance.autopilot2.engage:
+    label: Autopilot 2
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage autopilot two
+        - engage auto pilot two
+        - engage autopilot right
+        - engage auto pilot right
+        - engage right autopilot
+        - engage right auto pilot
+      hints: [ AUTOPILOT RIGHT, AUTO PILOT RIGHT ]
+  flightGuidance.flightDirectorCaptain.set:
+    label: Captain flight director
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - captain flight director {value}
+        - '{value} captain flight director'
+        - left flight director {value}
+        - '{value} left flight director'
+        - flight director left {value}
+      hints: [ CAPTAIN FLIGHT DIRECTOR ]
+  flightGuidance.flightDirectorFirstOfficer.set:
+    label: First Officer flight director
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - first officer flight director {value}
+        - '{value} first officer flight director'
+        - right flight director {value}
+        - '{value} right flight director'
+        - flight director right {value}
+      hints: [ FIRST OFFICER FLIGHT DIRECTOR ]
+  flightGuidance.autothrottleArmLeft.set:
+    label: Left autothrottle arm
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - left autothrottle arm {value}
+        - '{value} left autothrottle arm'
+        - left auto throttle arm {value}
+        - '{value} left auto throttle arm'
+      hints: [ LEFT AUTOTHROTTLE ARM ]
+  flightGuidance.autothrottleArmRight.set:
+    label: Right autothrottle arm
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - right autothrottle arm {value}
+        - '{value} right autothrottle arm'
+        - right auto throttle arm {value}
+        - '{value} right auto throttle arm'
+      hints: [ RIGHT AUTOTHROTTLE ARM ]
+  flightGuidance.lnav.engage:
+    label: LNAV
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage lnav
+        - lnav
+        - engage l nav
+        - l nav
+        - engage l n a b
+        - l n a b
+      hints: [ L NAV, L N A B ]
+  flightGuidance.vnav.engage:
+    label: VNAV
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage vnav
+        - vnav
+        - engage v nav
+        - v nav
+      hints: [ V NAV ]
+  flightGuidance.headingHold.engage:
+    label: Heading hold
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage heading hold
+        - heading hold
+      hints: [ HEADING HOLD ]
+  flightGuidance.autoflight.request:
+    label: AUTOFLIGHT
+    description: Presses the cockpit mode button once. Check the FMA for arming or engagement before repeating.
+    input: { kind: none }
+    speech:
+      patterns:
+        - autoflight
+        - auto flight
+        - press autoflight
+      hints: [ AUTOFLIGHT ]
+  flightGuidance.fmsSpeed.request:
+    label: FMS speed
+    description: Presses the cockpit mode button once. Check the FMA for arming or engagement before repeating.
+    input: { kind: none }
+    speech:
+      patterns:
+        - fms speed
+        - f m s speed
+        - press fms speed
+      hints: [ FMS SPEED ]
+  flightGuidance.navigation.request:
+    label: NAV
+    description: Presses the cockpit mode button once. Check the FMA for arming or engagement before repeating.
+    input: { kind: none }
+    speech:
+      patterns:
+        - nav mode
+        - press nav
+        - engage nav
+      hints: [ NAV ]
+  flightGuidance.profile.request:
+    label: PROF
+    description: Presses the cockpit mode button once. Check the FMA for arming or engagement before repeating.
+    input: { kind: none }
+    speech:
+      patterns:
+        - prof
+        - profile mode
+        - press prof
+      hints: [ PROF ]
+  flightGuidance.headingReference.set:
+    label: Heading reference
+    input: { kind: enum, values: [ hdg, trk ] }
+    speech:
+      patterns:
+        - set heading reference {value}
+        - heading reference {value}
+      hints: [ HEADING REFERENCE, H D G, T R K ]
+  flightGuidance.verticalReference.set:
+    label: Vertical reference
+    input: { kind: enum, values: [ vs, fpa ] }
+    speech:
+      patterns:
+        - set vertical reference {value}
+        - vertical reference {value}
+      hints: [ VERTICAL REFERENCE, V S, F P A ]
+  flightGuidance.autopilot1.set:
+    label: Autopilot 1
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - autopilot one {value}
+        - '{value} autopilot one'
+        - ap one {value}
+        - '{value} ap one'
+      hints: [ AUTOPILOT ONE ]
+  flightGuidance.autopilot2.set:
+    label: Autopilot 2
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - autopilot two {value}
+        - '{value} autopilot two'
+        - ap two {value}
+        - '{value} ap two'
+      hints: [ AUTOPILOT TWO ]
+  flightGuidance.autothrust.set:
+    label: Autothrust
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - autothrust {value}
+        - '{value} autothrust'
+        - a thrust {value}
+        - '{value} a thrust'
+      hints: [ AUTOTHRUST ]
+  flightGuidance.expedite.set:
+    label: Expedite mode
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - expedite {value}
+        - '{value} expedite'
+      hints: [ EXPEDITE ]
+  flightGuidance.speedMode.set:
+    label: Speed guidance mode
+    input: { kind: enum, values: [ selected, managed ] }
+    speech:
+      patterns:
+        - set speed mode {value}
+        - speed mode {value}
+      hints: [ SPEED MODE ]
+  flightGuidance.headingMode.set:
+    label: Heading guidance mode
+    input: { kind: enum, values: [ selected, managed ] }
+    speech:
+      patterns:
+        - set heading mode {value}
+        - heading mode {value}
+      hints: [ HEADING MODE ]
+  flightGuidance.altitudeMode.set:
+    label: Altitude guidance mode
+    input: { kind: enum, values: [ selected, managed ] }
+    speech:
+      patterns:
+        - set altitude mode {value}
+        - altitude mode {value}
+      hints: [ ALTITUDE MODE ]
+  flightGuidance.altitudeHundred.set:
+    label: Selected altitude (100-foot mode)
+    description: Set the FCU altitude while its increment selector is in the 100-foot position.
+    input: { kind: number, min: 0, max: 49000, step: 100, units: feet }
+    speech:
+      patterns:
+        - set altitude {value} in hundreds
+        - altitude {value} in hundreds
+        - set flight level {value} in hundreds
+        - flight level {value} in hundreds
+      hints: [ ALTITUDE IN HUNDREDS, FLIGHT LEVEL IN HUNDREDS ]
+  flightGuidance.altitudeThousand.set:
+    label: Selected altitude (1,000-foot mode)
+    description: Set the FCU altitude while its increment selector is in the 1,000-foot position.
+    input: { kind: number, min: 0, max: 49000, step: 1000, units: feet }
+    speech:
+      patterns:
+        - set altitude {value} in thousands
+        - altitude {value} in thousands
+        - set flight level {value} in thousands
+        - flight level {value} in thousands
+      hints: [ ALTITUDE IN THOUSANDS, FLIGHT LEVEL IN THOUSANDS ]
+  flightGuidance.autopilot.toggle:
+    label: Autopilot master
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle autopilot master
+      hints: [ AUTOPILOT MASTER ]
+  flightGuidance.autothrottle.toggle:
+    label: Autothrottle
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle autothrottle
+      hints: [ AUTOTHROTTLE ]
+  flightGuidance.flightDirector.toggle:
+    label: Flight director
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle flight director
+      hints: [ FLIGHT DIRECTOR ]
+  flightGuidance.machHold.toggle:
+    label: Mach hold
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle mach hold
+      hints: [ MACH HOLD ]
+  flightGuidance.headingHold.toggle:
+    label: Heading hold
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle heading hold
+      hints: [ HEADING HOLD ]
+  flightGuidance.altitudeHold.toggle:
+    label: Altitude hold
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle altitude hold
+      hints: [ ALTITUDE HOLD ]
+  flightGuidance.verticalSpeedHold.toggle:
+    label: Vertical speed mode
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle vertical speed mode
+      hints: [ VERTICAL SPEED MODE ]
+  flightGuidance.localizer.toggle:
+    label: Localizer mode
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle localizer mode
+      hints: [ LOCALIZER MODE ]
+  flightGuidance.approach.toggle:
+    label: Approach mode
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle approach mode
+      hints: [ APPROACH MODE ]
+  flightGuidance.nav1.toggle:
+    label: VOR/NAV 1
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle vor/nav 1
+      hints: [ VOR/NAV 1 ]
+  flightGuidance.ins.toggle:
+    label: INS navigation
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle ins navigation
+      hints: [ INS NAVIGATION ]
+  flightGuidance.backcourse.toggle:
+    label: Back course
+    input: { kind: none }
+    speech:
+      patterns:
+        - toggle back course
+      hints: [ BACK COURSE ]
+  flightGuidance.headingSelect.engage:
+    label: Heading select
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage heading select
+        - heading select
+        - engage heading selected
+        - heading selected
+      hints: [ HEADING SELECT ]
+  flightGuidance.altitudeHold.engage:
+    label: Altitude hold
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage altitude hold
+        - altitude hold
+      hints: [ ALTITUDE HOLD ]
+  flightGuidance.verticalSpeed.engage:
+    label: Vertical speed mode
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage vertical speed mode
+        - engage vertical speed
+        - vertical speed
+        - vertical speed mode
+      hints: [ VERTICAL SPEED ]
+  flightGuidance.flightLevelChange.engage:
+    label: Level change
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage level change
+        - level change
+        - engage flight level change
+        - flight level change
+        - engage flch
+        - flch
+        - engage f l c h
+        - f l c h
+      hints: [ LEVEL CHANGE ]
+  flightGuidance.localizer.engage:
+    label: VOR/LOC
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage vor/loc
+        - engage localizer
+        - localizer
+        - engage loc
+        - loc
+        - engage vor loc
+        - vor loc
+        - arm localizer
+        - arm loc
+        - arm vor loc
+      hints: [ VOR LOCALIZER ]
+  flightGuidance.approach.engage:
+    label: Approach mode
+    input: { kind: none }
+    speech:
+      patterns:
+        - engage approach mode
+        - engage approach
+        - approach
+        - approach mode
+        - engage app
+        - app
+        - arm approach
+        - arm approach mode
+        - arm app
+      hints: [ APPROACH ]
+  flightGuidance.speedHold.set:
+    label: Speed hold
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - speed hold {value}
+        - set speed hold {value}
+      hints: [ SPEED HOLD ]
+  flightGuidance.headingHold.set:
+    label: Heading hold
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - heading hold {value}
+      hints: [ HEADING HOLD ]
+  flightGuidance.altitudeHold.set:
+    label: Altitude hold
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - altitude hold {value}
+      hints: [ ALTITUDE HOLD ]
+  flightGuidance.verticalSpeedHold.set:
+    label: Vertical speed mode
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - vertical speed mode {value}
+      hints: [ VERTICAL SPEED ]
+  flightGuidance.flightLevelChange.set:
+    label: Flight level change
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - flight level change {value}
+      hints: [ FLIGHT LEVEL CHANGE ]
+  flightGuidance.localizer.set:
+    label: Localizer mode
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - localizer {value}
+        - loc {value}
+      hints: [ LOCALIZER, LOC ]
+  flightGuidance.approach.set:
+    label: Approach mode
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - approach mode {value}
+        - approach {value}
+        - app {value}
+      hints: [ APPROACH, APP ]
+  surfaces.gear.set:
+    label: Landing gear
+    input: { kind: enum, values: [ up, down ] }
+    speech:
+      patterns:
+        - gear {value}
+        - landing gear {value}
+      hints: [ LANDING GEAR ]
+  surfaces.flaps.adjust:
+    label: Flaps one detent
+    input: { kind: enum, values: [ increase, decrease ] }
+    speech:
+      patterns:
+        - flaps {value} one
+        - flaps one detent {value}
+      hints: [ FLAPS ]
+  surfaces.flaps.set:
+    label: Flap detent
+    input: { kind: enum, values: [ up, '1', '2', '5', '10', '15', '25', '30', '40' ] }
+    speech:
+      patterns:
+        - set flaps {value}
+        - flaps {value}
+      hints: [ FLAPS ]
+  surfaces.parkingBrake.set:
+    label: Parking brake
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - parking brake {value}
+        - '{value} parking brake'
+      hints: [ PARKING BRAKE ]
+  surfaces.autobrake.set:
+    label: Autobrake
+    input: { kind: enum, values: [ rto, off, disarm, '1', '2', max ] }
+    speech:
+      patterns:
+        - set autobrake {value}
+        - autobrake {value}
+        - set auto brake {value}
+        - auto brake {value}
+        - set otto brake {value}
+        - otto brake {value}
+      hints: [ AUTOBRAKE, R T O ]
+  surfaces.autobrakeArmed.set:
+    label: Landing autobrake armed
+    description: Arm or disarm landing autobrake. Configure the arrival runway and BTV exit in the cockpit first.
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - landing autobrake {value}
+        - arm autobrake
+        - disarm autobrake
+        - arm btv
+        - disarm btv
+      fixedInputs: { arm autobrake: { value: true }, disarm autobrake: { value: false }, arm btv: { value: true }, disarm btv: { value: false } }
+      hints: [ LANDING AUTOBRAKE, B T V ]
+  surfaces.spoilers.set:
+    label: Spoilers
+    input: { kind: enum, values: [ retracted, full ] }
+    speech:
+      patterns:
+        - spoilers {value}
+        - set spoilers {value}
+        - speedbrake {value}
+        - set speedbrake {value}
+        - '{value} speedbrake'
+        - speed brake {value}
+        - set speed brake {value}
+        - '{value} speed brake'
+      hints: [ SPOILERS, SPEEDBRAKE, SPEED BRAKE ]
+  surfaces.spoilersArmed.set:
+    label: Ground spoilers
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - ground spoilers {value}
+        - '{value} ground spoilers'
+        - '{value} spoilers'
+        - speed brake {value}
+        - '{value} speed brake'
+        - speedbrake {value}
+        - '{value} speedbrake'
+      hints: [ GROUND SPOILERS, SPOILERS, SPEED BRAKE ]
+  radios.nav1.setStandby:
+    label: NAV 1 standby frequency
+    input: { kind: number, min: 108, max: 117.95, step: 0.05, units: megahertz }
+    speech:
+      patterns:
+        - set nav one standby {value}
+        - set nav one standby to {value}
+        - tune nav one standby {value}
+        - nav one standby {value}
+        - set nav 1 standby {value}
+        - set nav 1 standby to {value}
+        - tune nav 1 standby {value}
+        - nav 1 standby {value}
+        - set nav radio one standby {value}
+        - set nav radio one standby to {value}
+        - tune nav radio one standby {value}
+        - nav radio one standby {value}
+        - set nav radio 1 standby {value}
+        - set nav radio 1 standby to {value}
+        - tune nav radio 1 standby {value}
+        - nav radio 1 standby {value}
+      hints: [ NAV ONE STANDBY ]
+  radios.nav1.swap:
+    label: NAV 1 active / standby swap
+    input: { kind: none }
+    speech:
+      patterns:
+        - swap nav one
+        - nav one swap
+        - swap nav 1
+        - nav 1 swap
+        - swap nav radio one
+        - nav radio one swap
+        - swap nav radio 1
+        - nav radio 1 swap
+      hints: [ SWAP NAV ONE ]
+  radios.nav2.setStandby:
+    label: NAV 2 standby frequency
+    input: { kind: number, min: 108, max: 117.95, step: 0.05, units: megahertz }
+    speech:
+      patterns:
+        - set nav two standby {value}
+        - set nav two standby to {value}
+        - tune nav two standby {value}
+        - nav two standby {value}
+        - set nav 2 standby {value}
+        - set nav 2 standby to {value}
+        - tune nav 2 standby {value}
+        - nav 2 standby {value}
+        - set nav radio two standby {value}
+        - set nav radio two standby to {value}
+        - tune nav radio two standby {value}
+        - nav radio two standby {value}
+        - set nav radio 2 standby {value}
+        - set nav radio 2 standby to {value}
+        - tune nav radio 2 standby {value}
+        - nav radio 2 standby {value}
+      hints: [ NAV TWO STANDBY ]
+  radios.nav2.swap:
+    label: NAV 2 active / standby swap
+    input: { kind: none }
+    speech:
+      patterns:
+        - swap nav two
+        - nav two swap
+        - swap nav 2
+        - nav 2 swap
+        - swap nav radio two
+        - nav radio two swap
+        - swap nav radio 2
+        - nav radio 2 swap
+      hints: [ SWAP NAV TWO ]
+  radios.nav.setBothActive:
+    label: NAV 1 + NAV 2 active frequency
+    group: presets
+    kind: preset
+    description: Set both active NAV radios to the same frequency.
+    input: { kind: number, min: 108, max: 117.95, step: 0.05, units: megahertz }
+    speech:
+      patterns:
+        - set nav radios {value}
+        - set both nav radios {value}
+        - tune nav radios {value}
+      example: set nav radios one one zero decimal three
+      hints: [ SET NAV RADIOS, NAV RADIOS ]
+  configuration.lighting.cockpit:
+    label: Cockpit lighting
+    group: presets
+    kind: preset
+    description: Set panel, flood and background lighting without changing flight display brightness.
+    input: { kind: number, min: 0, max: 100, step: 1, units: percent }
+    speech:
+      patterns:
+        - set cockpit lighting {value}
+        - set cockpit lights {value}
+      example: cockpit lights fifty percent
+      hints: [ SET COCKPIT LIGHTING, COCKPIT LIGHTS ]
+  configuration.lighting.flood:
+    label: Flood and task lights
+    group: presets
+    kind: preset
+    description: Set the mapped flood, dome, map and task lights without changing panel backlighting or flight displays.
+    input: { kind: number, min: 0, max: 100, step: 1, units: percent }
+    speech:
+      patterns:
+        - set flood lighting {value}
+        - set flood lights {value}
+        - set cockpit flood lights {value}
+      example: flood lights zero percent
+      hints: [ SET FLOOD LIGHTS, FLOOD LIGHTING ]
+  configuration.lighting.all:
+    label: All cockpit lights
+    group: presets
+    kind: preset
+    description: Set panel backlighting and flood/task lighting together, leaving flight display brightness as it is.
+    input: { kind: number, min: 0, max: 100, step: 1, units: percent }
+    speech:
+      patterns:
+        - set all cockpit lights {value}
+        - set all cockpit lighting {value}
+      example: all cockpit lights fifty percent
+      hints: [ SET ALL COCKPIT LIGHTS ]
+  configuration.lighting.displays:
+    label: Flight displays
+    group: presets
+    kind: preset
+    description: Set all flight display dimmers without changing panel, flood or background lighting.
+    input: { kind: number, min: 0, max: 100, step: 1, units: percent }
+    speech:
+      patterns:
+        - set display brightness {value}
+        - set flight displays {value}
+        - set all displays {value}
+        - set all screens {value}
+        - set cockpit screens {value}
+        - set pfd brightness {value}
+        - set all pfds {value}
+        - set displays {value}
+        - set screens {value}
+      example: displays seventy five percent
+      hints: [ SET DISPLAY BRIGHTNESS, SET ALL SCREENS, SET ALL PFDS ]
+  configuration.apu.start:
+    label: Start APU
+    group: presets
+    kind: preset
+    input: { kind: none }
+    speech:
+      patterns:
+        - start apu
+        - start the apu
+        - apu start
+        - start a p u
+        - start the a p u
+        - a p u start
+        - start auxiliary power unit
+        - start the auxiliary power unit
+      hints: [ START APU, A P U, AUXILIARY POWER UNIT ]
+  configuration.lights.takeoff:
+    label: Takeoff lights
+    group: presets
+    kind: preset
+    description: Apply the reviewed takeoff light configuration for the active aircraft.
+    input: { kind: none }
+    speech:
+      patterns:
+        - set lights for takeoff
+        - set lights for take off
+        - set lights for a takeoff
+        - set lights for a take off
+        - set takeoff lights
+        - set take off lights
+        - takeoff lights
+        - take off lights
+        - let's hit it
+      hints: [ TAKEOFF LIGHTS, LIGHTS FOR TAKEOFF ]
+  configuration.lights.afterTakeoff:
+    label: After takeoff lights
+    group: presets
+    kind: preset
+    description: Apply the reviewed after takeoff light configuration for the active aircraft. Strobes and navigation lights stay as set.
+    input: { kind: none }
+    speech:
+      patterns:
+        - set lights after takeoff
+        - set lights after take off
+        - lights after takeoff
+        - lights after take off
+        - set after takeoff lights
+        - set after take off lights
+        - after takeoff lights
+        - after take off lights
+        - set lights for climb
+        - set climb lights
+        - climb lights
+      hints: [ AFTER TAKEOFF LIGHTS, LIGHTS AFTER TAKEOFF, CLIMB LIGHTS ]
+  configuration.lights.landing:
+    label: Lights for landing
+    group: presets
+    kind: preset
+    description: Apply the reviewed landing light configuration for the active aircraft.
+    input: { kind: none }
+    speech:
+      patterns:
+        - set lights for landing
+        - set lights for a landing
+        - lights for landing
+        - set lights for approach
+        - lights for approach
+        - set landing light configuration
+      hints: [ LIGHTS FOR LANDING, LIGHTS FOR APPROACH ]
+  configuration.lights.afterLanding:
+    label: After landing lights
+    group: presets
+    kind: preset
+    description: Apply the reviewed after landing light configuration for the active aircraft once clear of the runway. This is also the ground taxi configuration.
+    input: { kind: none }
+    speech:
+      patterns:
+        - set lights after landing
+        - lights after landing
+        - set after landing lights
+        - after landing lights
+        - set lights for taxi in
+        - set lights for taxi
+      hints: [ AFTER LANDING LIGHTS, LIGHTS AFTER LANDING ]
+  propulsion.throttleDetent.set:
+    label: Throttle detent
+    input: { kind: enum, values: [ idle, climb, flex, toga ] }
+    speech:
+      patterns:
+        - set throttles {value}
+        - throttles {value}
+        - set throttle detent {value}
+      hints: [ THROTTLES, THROTTLE DETENT, IDLE, CLIMB, FLEX, TOGA ]
+  lights.strobeMode.set:
+    label: Strobe lights
+    input: { kind: enum, values: [ off, auto, on ] }
+    speech:
+      patterns:
+        - strobe lights {value}
+        - set strobe lights {value}
+        - turn {value} strobe lights
+        - switch strobe lights {value}
+        - strobe light {value}
+        - set strobe light {value}
+        - turn {value} strobe light
+        - switch strobe light {value}
+      hints: [ STROBE LIGHTS ]
+  lights.navLogoMode.set:
+    label: Navigation and logo lights
+    input: { kind: enum, values: [ off, nav, logo ] }
+    speech:
+      patterns:
+        - nav logo lights {value}
+        - navigation logo lights {value}
+      hints: [ NAV LOGO LIGHTS, NAVIGATION LOGO LIGHTS ]
+  lights.noseMode.set:
+    label: Nose light
+    input: { kind: enum, values: [ off, taxi, takeoff ] }
+    speech:
+      patterns:
+        - nose light {value}
+        - nose lights {value}
+      hints: [ NOSE LIGHT ]
+  lights.nav.set:
+    label: Nav lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - nav lights {value}
+        - set nav lights {value}
+        - turn {value} nav lights
+        - switch nav lights {value}
+        - nav light {value}
+        - set nav light {value}
+        - turn {value} nav light
+        - switch nav light {value}
+      hints: [ NAV LIGHTS ]
+  lights.beacon.set:
+    label: Beacon lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - beacon lights {value}
+        - set beacon lights {value}
+        - turn {value} beacon lights
+        - switch beacon lights {value}
+        - beacon light {value}
+        - set beacon light {value}
+        - turn {value} beacon light
+        - switch beacon light {value}
+      hints: [ BEACON LIGHTS ]
+  lights.strobe.set:
+    label: Strobe lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - strobe lights {value}
+        - set strobe lights {value}
+        - turn {value} strobe lights
+        - switch strobe lights {value}
+        - strobe light {value}
+        - set strobe light {value}
+        - turn {value} strobe light
+        - switch strobe light {value}
+      hints: [ STROBE LIGHTS ]
+  lights.landing.set:
+    label: Landing lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - landing lights {value}
+        - set landing lights {value}
+        - turn {value} landing lights
+        - switch landing lights {value}
+        - landing light {value}
+        - set landing light {value}
+        - turn {value} landing light
+        - switch landing light {value}
+        - set landing lights
+        - set landing light
+      fixedInputs: { set landing lights: { value: true }, set landing light: { value: true } }
+      hints: [ LANDING LIGHTS ]
+  lights.taxi.set:
+    label: Taxi lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - taxi lights {value}
+        - set taxi lights {value}
+        - turn {value} taxi lights
+        - switch taxi lights {value}
+        - taxi light {value}
+        - set taxi light {value}
+        - turn {value} taxi light
+        - switch taxi light {value}
+        - set taxi lights
+        - set taxi light
+      fixedInputs: { set taxi lights: { value: true }, set taxi light: { value: true } }
+      hints: [ TAXI LIGHTS ]
+  lights.runwayTurnoff.set:
+    label: Runway turnoff lights
+    description: Aircraft runway turnoff lights. “Runway lights” is a short voice alias for these lights.
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - runway turnoff lights {value}
+        - set runway turnoff lights {value}
+        - turn {value} runway turnoff lights
+        - switch runway turnoff lights {value}
+        - runway turnoff light {value}
+        - set runway turnoff light {value}
+        - turn {value} runway turnoff light
+        - switch runway turnoff light {value}
+        - runway turn off lights {value}
+        - set runway turn off lights {value}
+        - turn {value} runway turn off lights
+        - switch runway turn off lights {value}
+        - runway turn off light {value}
+        - set runway turn off light {value}
+        - turn {value} runway turn off light
+        - switch runway turn off light {value}
+        - turnoff lights {value}
+        - set turnoff lights {value}
+        - turn {value} turnoff lights
+        - switch turnoff lights {value}
+        - turnoff light {value}
+        - set turnoff light {value}
+        - turn {value} turnoff light
+        - switch turnoff light {value}
+        - turn off lights {value}
+        - set turn off lights {value}
+        - turn {value} turn off lights
+        - switch turn off lights {value}
+        - turn off light {value}
+        - set turn off light {value}
+        - turn {value} turn off light
+        - switch turn off light {value}
+        - runway lights {value}
+        - set runway lights {value}
+        - turn {value} runway lights
+        - switch runway lights {value}
+        - runway light {value}
+        - set runway light {value}
+        - turn {value} runway light
+        - switch runway light {value}
+        - set runway turnoff lights
+        - set runway turnoff light
+        - set runway turn off lights
+        - set runway turn off light
+      fixedInputs: { set runway turnoff lights: { value: true }, set runway turnoff light: { value: true }, set runway turn off lights: { value: true }, set runway turn off light: { value: true } }
+      hints: [ RUNWAY TURNOFF LIGHTS ]
+  lights.landingLeft.set:
+    label: Left landing lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - left landing lights {value}
+        - set left landing lights {value}
+        - turn {value} left landing lights
+        - switch left landing lights {value}
+        - left landing light {value}
+        - set left landing light {value}
+        - turn {value} left landing light
+        - switch left landing light {value}
+      hints: [ LEFT LANDING LIGHTS ]
+  lights.landingRight.set:
+    label: Right landing lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - right landing lights {value}
+        - set right landing lights {value}
+        - turn {value} right landing lights
+        - switch right landing lights {value}
+        - right landing light {value}
+        - set right landing light {value}
+        - turn {value} right landing light
+        - switch right landing light {value}
+      hints: [ RIGHT LANDING LIGHTS ]
+  lights.landingNose.set:
+    label: Nose landing lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - nose landing lights {value}
+        - set nose landing lights {value}
+        - turn {value} nose landing lights
+        - switch nose landing lights {value}
+        - nose landing light {value}
+        - set nose landing light {value}
+        - turn {value} nose landing light
+        - switch nose landing light {value}
+      hints: [ NOSE LANDING LIGHTS ]
+  lights.turnoffLeft.set:
+    label: Left runway turnoff lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - left runway turnoff lights {value}
+        - set left runway turnoff lights {value}
+        - turn {value} left runway turnoff lights
+        - switch left runway turnoff lights {value}
+        - left runway turnoff light {value}
+        - set left runway turnoff light {value}
+        - turn {value} left runway turnoff light
+        - switch left runway turnoff light {value}
+        - left runway turn off lights {value}
+        - set left runway turn off lights {value}
+        - turn {value} left runway turn off lights
+        - switch left runway turn off lights {value}
+        - left runway turn off light {value}
+        - set left runway turn off light {value}
+        - turn {value} left runway turn off light
+        - switch left runway turn off light {value}
+        - left turnoff lights {value}
+        - set left turnoff lights {value}
+        - turn {value} left turnoff lights
+        - switch left turnoff lights {value}
+        - left turnoff light {value}
+        - set left turnoff light {value}
+        - turn {value} left turnoff light
+        - switch left turnoff light {value}
+        - left turn off lights {value}
+        - set left turn off lights {value}
+        - turn {value} left turn off lights
+        - switch left turn off lights {value}
+        - left turn off light {value}
+        - set left turn off light {value}
+        - turn {value} left turn off light
+        - switch left turn off light {value}
+      hints: [ LEFT RUNWAY TURNOFF LIGHTS ]
+  lights.turnoffRight.set:
+    label: Right runway turnoff lights
+    input: { kind: boolean }
+    speech:
+      patterns:
+        - right runway turnoff lights {value}
+        - set right runway turnoff lights {value}
+        - turn {value} right runway turnoff lights
+        - switch right runway turnoff lights {value}
+        - right runway turnoff light {value}
+        - set right runway turnoff light {value}
+        - turn {value} right runway turnoff light
+        - switch right runway turnoff light {value}
+        - right runway turn off lights {value}
+        - set right runway turn off lights {value}
+        - turn {value} right runway turn off lights
+        - switch right runway turn off lights {value}
+        - right runway turn off light {value}
+        - set right runway turn off light {value}
+        - turn {value} right runway turn off light
+        - switch right runway turn off light {value}
+        - right turnoff lights {value}
+        - set right turnoff lights {value}
+        - turn {value} right turnoff lights
+        - switch right turnoff lights {value}
+        - right turnoff light {value}
+        - set right turnoff light {value}
+        - turn {value} right turnoff light
+        - switch right turnoff light {value}
+        - right turn off lights {value}
+        - set right turn off lights {value}
+        - turn {value} right turn off lights
+        - switch right turn off lights {value}
+        - right turn off light {value}
+        - set right turn off light {value}
+        - turn {value} right turn off light
+        - switch right turn off light {value}
+      hints: [ RIGHT RUNWAY TURNOFF LIGHTS ]
+genericBindings:
+  radios.nav1.setStandby: { control: radios, operation: setStandby, target: nav1 }
+  radios.nav1.swap: { control: radios, operation: swap, target: nav1 }
+  radios.nav2.setStandby: { control: radios, operation: setStandby, target: nav2 }
+  radios.nav2.swap: { control: radios, operation: swap, target: nav2 }
+  flightGuidance.heading.set: { control: autopilot, operation: set, target: heading }
+  flightGuidance.altitude.set: { control: autopilot, operation: set, target: altitude }
+  flightGuidance.speed.set: { control: autopilot, operation: set, target: speed }
+  flightGuidance.verticalSpeed.set: { control: autopilot, operation: set, target: verticalSpeed }
+  flightGuidance.autopilot.set: { control: autopilot, operation: set, target: master }
+  flightGuidance.autopilot.toggle: { control: autopilot, operation: toggle, target: master }
+  flightGuidance.autothrottle.toggle: { control: autopilot, operation: toggle, target: autothrottle }
+  flightGuidance.flightDirector.toggle: { control: autopilot, operation: toggle, target: flightDirector }
+  flightGuidance.machHold.toggle: { control: autopilot, operation: toggle, target: machHold }
+  flightGuidance.headingSelect.engage: { control: autopilot, operation: set, target: headingSelect, value: true }
+  flightGuidance.headingHold.toggle: { control: autopilot, operation: toggle, target: headingHold }
+  flightGuidance.altitudeHold.toggle: { control: autopilot, operation: toggle, target: altitudeHold }
+  flightGuidance.verticalSpeedHold.toggle: { control: autopilot, operation: toggle, target: verticalSpeedHold }
+  flightGuidance.localizer.toggle: { control: autopilot, operation: toggle, target: loc }
+  flightGuidance.approach.toggle: { control: autopilot, operation: toggle, target: app }
+  flightGuidance.nav1.toggle: { control: autopilot, operation: toggle, target: nav1 }
+  flightGuidance.ins.toggle: { control: autopilot, operation: toggle, target: ins }
+  flightGuidance.backcourse.toggle: { control: autopilot, operation: toggle, target: backcourse }
+  flightGuidance.speedHold.set: { control: autopilot, operation: set, target: speedHold }
+  flightGuidance.headingHold.set: { control: autopilot, operation: set, target: headingHold }
+  flightGuidance.altitudeHold.set: { control: autopilot, operation: set, target: altitudeHold }
+  flightGuidance.verticalSpeedHold.set: { control: autopilot, operation: set, target: verticalSpeedHold }
+  flightGuidance.flightLevelChange.set: { control: autopilot, operation: set, target: flightLevelChange }
+  flightGuidance.localizer.set: { control: autopilot, operation: set, target: loc }
+  flightGuidance.approach.set: { control: autopilot, operation: set, target: app }
+  surfaces.gear.set:
+    choices:
+      up: { control: gear, operation: up }
+      down: { control: gear, operation: down }
+  surfaces.flaps.adjust:
+    choices:
+      increase: { control: flaps, operation: increment }
+      decrease: { control: flaps, operation: decrement }
+  surfaces.parkingBrake.set: { control: parkingBrake, operation: set }
+  surfaces.spoilers.set:
+    choices:
+      retracted: { control: spoilers, operation: set, value: 0 }
+      full: { control: spoilers, operation: set, value: 16383 }
+  surfaces.spoilersArmed.set:
+    choices:
+      'false': { control: spoilers, operation: disarm }
+      'true': { control: spoilers, operation: arm }
+  configuration.lights.takeoff:
+    description: Landing ON · Taxi ON · Strobe ON
+    steps:
+      - { label: Landing lights ON, control: lights, operation: set, target: landing, value: true }
+      - { label: Taxi lights ON, control: lights, operation: set, target: taxi, value: true }
+      - { label: Strobe lights ON, control: lights, operation: set, target: strobe, value: true }
+  configuration.lights.afterTakeoff:
+    description: Landing OFF · Taxi OFF
+    steps:
+      - { label: Landing lights OFF, control: lights, operation: set, target: landing, value: false }
+      - { label: Taxi lights OFF, control: lights, operation: set, target: taxi, value: false }
+  configuration.lights.landing: { sameAs: configuration.lights.takeoff }
+  configuration.lights.afterLanding:
+    description: Strobe OFF · Landing OFF · Taxi ON
+    steps:
+      - { label: Strobe lights OFF, control: lights, operation: set, target: strobe, value: false }
+      - { label: Landing lights OFF, control: lights, operation: set, target: landing, value: false }
+      - { label: Taxi lights ON, control: lights, operation: set, target: taxi, value: true }
+  lights.nav.set: { control: lights, operation: set, target: nav }
+  lights.beacon.set: { control: lights, operation: set, target: beacon }
+  lights.strobe.set: { control: lights, operation: set, target: strobe }
+  lights.landing.set: { control: lights, operation: set, target: landing }
+  lights.taxi.set: { control: lights, operation: set, target: taxi }

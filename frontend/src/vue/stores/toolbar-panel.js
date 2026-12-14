@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { useAppSettingsStore } from './app-settings.js';
 import { readStorageValue, writeStorageValue } from '../../app/browser-environment.js';
 
 const SETUP_DISMISSED_KEY = 'ff_toolbar_setup_dismissed_v1';
@@ -77,11 +78,12 @@ export const useToolbarPanelStore = defineStore('toolbarPanel', {
 
   getters: {
     available: (state) => state.actionBound,
+    appliesToSimulator: () => useAppSettingsStore().settings?.simulator?.protocol === 'KittyHawk',
     rows: (state) => state.installs.map((entry) => normalizeInstallRow(entry)),
     hasFoundInstall: (state) => state.installs.some((entry) => entry && entry.found === true),
     busy: (state) => state.loading || Boolean(state.busyInstallId),
     setupTask() {
-      if (!this.available || !this.hasLoaded || !this.hasFoundInstall) return null;
+      if (!this.appliesToSimulator || !this.available || !this.hasLoaded || !this.hasFoundInstall) return null;
       if (this.error || this.sourceError) return {
         kind: 'error', title: 'Check your toolbar', action: 'Review setup',
         detail: 'FlightFabric could not confirm the toolbar setup. Open it to review the details.',

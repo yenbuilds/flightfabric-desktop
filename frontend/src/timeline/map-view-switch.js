@@ -4,6 +4,8 @@
 // timeline and cursor onto a view when the user switches to it, so the
 // aircraft appears at the scrubber position rather than at the start.
 
+import { toFiniteNumber } from '../utils/number.js';
+
 export function createTimelineMapViewSwitch({
   controllers = {},
   getMode = () => '2d',
@@ -68,11 +70,14 @@ export function createTimelineMapViewSwitch({
 
   function rememberCursor(pos, attitude) {
     if (!pos) return null;
-    const timestampMs = Number(pos.timestampMs);
+    const position = { lat: pos.lat, lon: pos.lon };
+    const timestampMs = toFiniteNumber(pos.timestampMs);
+    if (timestampMs !== null) position.timestampMs = timestampMs;
+    if (pos.mapAltFt != null) position.mapAltFt = pos.mapAltFt;
     return {
       // The moment matters as well as the place: the 3D view lights the
       // scene for the simulator clock at the cursor.
-      pos: Number.isFinite(timestampMs) ? { lat: pos.lat, lon: pos.lon, timestampMs } : { lat: pos.lat, lon: pos.lon },
+      pos: position,
       attitude: { ...(attitude || {}) },
     };
   }

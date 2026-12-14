@@ -24,11 +24,9 @@ async function runBrowser() {
   try {
     await window.loadURL(process.env.FF_COMMAND_BROWSER_URL);
     for (let attempt = 0; attempt < 100; attempt++) {
-      if (await evaluate('return Boolean(window.commandTest && document.querySelector("details"));')) break;
+      if (await evaluate('return Boolean(window.commandTest && document.querySelector("[data-aircraft-command-browser]"));')) break;
       await wait(50);
     }
-    assert.equal(await evaluate('return document.querySelector("details").open;'), false);
-    await evaluate('document.querySelector("summary").click(); await commandTest.settle();');
     for (const id of ['pmdg-737', 'fbw-a380x', 'inibuilds-a350-900']) {
       await evaluate(`await commandTest.profile(${JSON.stringify(id)});`);
       for (const width of [320, 390, 1200]) {
@@ -38,6 +36,9 @@ async function runBrowser() {
           editors: document.querySelectorAll('[data-command-editor]').length };`);
         assert.equal(layout.overflow, false, `${id} at ${width}`);
         assert.ok(layout.editors >= 25); assert.ok(layout.heights.every(height => height >= 48));
+        const groups = await evaluate(`return [...document.querySelectorAll('[data-aircraft-command-group]')].map(el => el.dataset.aircraftCommandGroup);`);
+        assert.equal(groups[0], 'flightGuidance', `${id}: sections start with flight guidance, not the alphabet`);
+        assert.equal(new Set(groups).size, groups.length, `${id}: each cockpit group has one section`);
         fs.writeFileSync(path.join(OUTPUT, `${id}-${width}.png`), (await window.webContents.capturePage()).toPNG());
       }
     }
@@ -87,8 +88,8 @@ async function runBrowser() {
 async function main() {
   fs.mkdirSync(OUTPUT, { recursive: true });
   const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
-  const loader = require(runtime('aircraft/aircraft-profile-loader.js'));
-  const { buildAircraftControlCapabilities } = require(runtime('aircraft/aircraft-control-service.js'));
+  const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
+  const { buildAircraftControlCapabilities } = require(runtime('aircraft/control/aircraft-control-service.js'));
   const profiles = Object.fromEntries(['pmdg-737', 'pmdg-777', 'fbw-a380x', 'inibuilds-a350-900', 'inibuilds-a330'].map(id =>
     [id, buildAircraftControlCapabilities(loader.loadProfile(`bundled/msfs/${id}`), { profileRevision: 1,
       capabilities: { actionTypes: ['aircraft-integration'], integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator'] } })]));

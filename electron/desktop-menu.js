@@ -1,13 +1,13 @@
 'use strict';
 
-function createDesktopMenuTemplate({ hasTray, isDev, hideWindow, quit, showWindow, resetPlacement, showAbout, openReleases }) {
+function createDesktopMenuTemplate({ productName = 'FlightFabric', hasTray, isDev, hideWindow, quit, showWindow, resetPlacement, showAbout, openReleases }) {
   return [
     {
       label: '&File',
       submenu: [
         ...(hasTray ? [{ label: 'Hide to Tray', click: hideWindow }] : [{ role: 'close' }]),
         { type: 'separator' },
-        { label: 'Quit FlightFabric', click: quit },
+        { label: `Quit ${productName}`, click: quit },
       ],
     },
     {
@@ -28,7 +28,7 @@ function createDesktopMenuTemplate({ hasTray, isDev, hideWindow, quit, showWindo
     {
       label: '&Window',
       submenu: [
-        { role: 'minimize' }, { label: 'Show FlightFabric', click: showWindow },
+        { role: 'minimize' }, { label: `Show ${productName}`, click: showWindow },
         { type: 'separator' }, { label: 'Reset Window Position', click: resetPlacement },
       ],
     },
@@ -36,7 +36,7 @@ function createDesktopMenuTemplate({ hasTray, isDev, hideWindow, quit, showWindo
       label: '&Help',
       submenu: [
         { label: 'Release Notes', click: openReleases },
-        { type: 'separator' }, { label: 'About FlightFabric', click: showAbout },
+        { type: 'separator' }, { label: `About ${productName}`, click: showAbout },
       ],
     },
   ];

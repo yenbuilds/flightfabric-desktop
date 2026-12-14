@@ -39,9 +39,10 @@
         "core/simbridge.ts",
         "core/types.ts",
         "tests/**/*.test.ts",
-        "aircraft/aircraft-profile-registry.ts",
+        "aircraft/profiles/aircraft-profile-registry.ts",
         "events/timeline-generation-worker.ts",
-        "flight-recording/csv-line-writer-worker.ts"
+        "flight-recording/csv-line-writer-worker.ts",
+        "history-index/history-index-scan-worker.ts"
       ],
       "project": [
         "**/*.ts",
@@ -74,13 +75,11 @@
         "src/landing/mock-runtime.js",
         "tests/**/*.test.js",
         "flight-phases.js",
-        "telemetry-ui.js",
         "toolbar/toolbar.js",
         "toolbar/presets.js",
         "toolbar/taxi.js",
         "src/aircraft/toolbar-presets.js",
-        "src/aircraft/toolbar-taxi.js",
-        "widgets-compact/widget-theme-bootstrap.js"
+        "src/aircraft/toolbar-taxi.js"
       ],
       "project": [
         "**/*.{js,vue}"

@@ -9,6 +9,7 @@ type GeneratedTimeline = {
     endTime: string | number | null;
     simDateTimeLocal: string | null;
     simDateTimeUtc: string | null;
+    simDateHasYear: boolean;
     durationMs: number;
     durationFormatted: string;
     aircraft: string;
@@ -29,8 +30,6 @@ type GeneratedTimeline = {
     eventCount?: number;
     sampleCount?: number;
     worstMoment?: AnyRecord | null;
-    flightType?: string;
-    flightClassification?: AnyRecord;
     automationSummary?: AnyRecord;
     aircraftTimelineProjections?: Record<string, AnyRecord>;
     analysisRescore?: {

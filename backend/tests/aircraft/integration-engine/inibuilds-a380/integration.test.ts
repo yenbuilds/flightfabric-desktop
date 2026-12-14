@@ -5,8 +5,8 @@ const { INIBUILDS_A380_INTEGRATION: integration, INIBUILDS_A380_PROFILE_KEY: pro
 };
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const loader = require('../../../../aircraft/aircraft-profile-loader');
-const { buildAircraftControlCapabilities, resolveAircraftCommand } = require('../../../../aircraft/aircraft-control-service');
+const loader = require('../../../../aircraft/profiles/aircraft-profile-loader');
+const { buildAircraftControlCapabilities, resolveAircraftCommand } = require('../../../../aircraft/control/aircraft-control-service');
 
 const path = 'SimObjects\\Airplanes\\inibuilds-a380\\presets\\inibuilds\\a380-800_rr_basic\\config\\aircraft.CFG';
 const profile = loader.loadProfile(profileKey);
@@ -106,7 +106,7 @@ test('A380 catalogue exposes verified lighting choices and a delayed APU preset,
   assert.deepEqual(commands['lights.noseMode.set'].input.values, ['off', 'taxi', 'takeoff']);
   assert.ok(commands['configuration.apu.start']);
   assert.deepEqual(commands['flightGuidance.speed.set'].input, { kind: 'number', min: 100, max: 350, step: 1, units: 'knots' });
-  const { resolveAircraftCommandConfiguration } = require('../../../../aircraft/aircraft-command-catalogue');
+  const { resolveAircraftCommandConfiguration } = require('../../../../aircraft/control/aircraft-command-catalogue');
   const preset = resolveAircraftCommandConfiguration(profile).bindings.find(binding => binding.commandId === 'configuration.apu.start');
   assert.equal(preset.steps[0].settleMs, 5000);
   assert.equal(preset.observations.find(item => item.fieldId === 'systems.apuAvailable').inhibitsRequest, true);

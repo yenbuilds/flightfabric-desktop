@@ -1,6 +1,5 @@
 <script setup>
 import { computed, ref } from 'vue';
-import AircraftArtwork from './AircraftArtwork.vue';
 import LandingSummaryWatermark from './LandingSummaryWatermark.vue';
 import { useTakeoffStore } from '../stores/takeoff.js';
 import { useStatusStore } from '../stores/status.js';
@@ -13,8 +12,6 @@ const aircraftName = computed(() => {
   const name = String(status.aircraftProfile.aircraftName || status.aircraftProfile.aircraftTitle || '').trim();
   return name && name !== '--' ? name : 'Aircraft';
 });
-const aircraftProfileId = computed(() => String(status.aircraftProfile.profileId || '').trim());
-const aircraftProfileKey = computed(() => String(status.aircraftProfile.profileKey || '').trim());
 const aircraftContext = computed(() => {
   const profileName = String(status.aircraftProfile.profileName || '').trim();
   return profileName && profileName !== aircraftName.value ? profileName : 'Current aircraft';
@@ -22,7 +19,7 @@ const aircraftContext = computed(() => {
 
 const accordionButtonClass = 'group flex w-full cursor-pointer items-center justify-between gap-3 bg-surface-200/60 px-4 py-3.5 text-sm font-medium text-gray-200 transition-colors hover:bg-surface-300 hover:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent';
 const accordionIndicatorClass = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-surface-300 bg-surface-100 text-gray-300 transition-colors group-hover:border-gray-500 group-hover:text-gray-100';
-const detailedMetricClass = 'landing-detail-metric text-center';
+const detailedMetricClass = 'landing-detail-metric';
 
 function detailedMetricAttentionLevel(...toneClasses) {
   const tones = toneClasses.filter(Boolean).join(' ');
@@ -70,7 +67,7 @@ const detailedAttention = computed(() => {
       <span
         class="landing-waiting-status-text"
         style="font-family:'B612 Mono',monospace;"
-      >{{ takeoff.pending ? 'Measuring climb-out' : 'SimConnect monitoring' }}</span>
+      >{{ takeoff.pending ? 'Measuring climb' : 'Monitoring' }}</span>
     </div>
   </div>
 
@@ -90,14 +87,6 @@ const detailedAttention = computed(() => {
           <div class="landing-aircraft-hero__name">{{ aircraftName }}</div>
           <div class="landing-aircraft-hero__context">{{ aircraftContext }}</div>
         </div>
-        <AircraftArtwork
-          class="landing-aircraft-hero__art"
-          :profile-id="aircraftProfileId"
-          :profile-key="aircraftProfileKey"
-          :aircraft-name="aircraftName"
-          variant="hero"
-          loading="eager"
-        />
         <div class="landing-aircraft-hero__airport">
           <div class="text-[10px] text-gray-500 uppercase tracking-widest mb-1">Airport / Runway</div>
           <div class="flex items-baseline justify-end gap-2 text-sm font-semibold tabular text-gray-200" style="font-family:'B612 Mono', monospace;">
@@ -309,7 +298,7 @@ const detailedAttention = computed(() => {
               data-detail-metric="liftoff-settle"
               :data-attention="detailedMetricAttentionLevel(takeoff.takeoffCard.liftoff.hopTone, takeoff.takeoffCard.liftoff.hopDetailTone)"
             >
-              <div class="text-[11px] text-gray-500 mb-0.5">Settle-backs</div>
+              <div class="text-[11px] text-gray-500 mb-0.5">Settled back</div>
               <div class="text-[9px] text-gray-600 -mt-0.5 mb-0.5">Ground contacts after liftoff</div>
               <div id="takeoff-hops" class="text-xl font-semibold tabular" :class="takeoff.takeoffCard.liftoff.hopTone">{{ takeoff.takeoffCard.liftoff.hopText }}</div>
               <div id="takeoff-hops-grade" class="text-xs mt-0.5" :class="takeoff.takeoffCard.liftoff.hopDetailTone">{{ takeoff.takeoffCard.liftoff.hopDetailText }}</div>
@@ -364,50 +353,5 @@ const detailedAttention = computed(() => {
   .landing-aircraft-hero {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .landing-aircraft-hero__copy {
-    max-width: 100%;
-  }
-}
-.landing-detail-metric {
-  position: relative;
-  min-width: 0;
-  min-height: 5.75rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid transparent;
-  border-radius: 0.5rem;
-}
-
-.landing-detail-metric--warning {
-  border-color: rgb(245 158 11 / 0.4);
-  background: linear-gradient(135deg, rgb(245 158 11 / 0.1), rgb(245 158 11 / 0.025));
-  box-shadow: inset 3px 0 0 rgb(245 158 11 / 0.75);
-}
-
-.landing-detail-metric--danger {
-  border-color: rgb(239 68 68 / 0.48);
-  background: linear-gradient(135deg, rgb(239 68 68 / 0.12), rgb(239 68 68 / 0.025));
-  box-shadow: inset 3px 0 0 rgb(239 68 68 / 0.85);
-}
-
-.landing-detail-metric--warning::after,
-.landing-detail-metric--danger::after {
-  position: absolute;
-  top: 0.55rem;
-  right: 0.55rem;
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 9999px;
-  content: '';
-}
-
-.landing-detail-metric--warning::after {
-  background: rgb(251 191 36);
-  box-shadow: 0 0 0.55rem rgb(245 158 11 / 0.5);
-}
-
-.landing-detail-metric--danger::after {
-  background: rgb(248 113 113);
-  box-shadow: 0 0 0.65rem rgb(239 68 68 / 0.58);
 }
 </style>

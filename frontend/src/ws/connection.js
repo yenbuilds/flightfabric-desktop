@@ -24,6 +24,8 @@ export function createConnection({
   let aircraftControlToken = params.get('aircraftControlToken') || '';
   let authorizationScope = 'read-only';
   let authorizationAcknowledged = false;
+  // Retries run every few seconds while the backend is unreachable; warn once per outage.
+  let bootstrapWarned = false;
 
   function getExplicitWsPort() {
     const value = Number(params.get('wsPort') || params.get('port') || params.get('ws'));
@@ -105,9 +107,7 @@ export function createConnection({
   }
 
   function getWsUrl() {
-    const url = getWsBaseUrl();
-    console.log('[WS] URL resolved:', { hostname: windowRef.location.hostname, url, protocol: windowRef.location.protocol });
-    return url;
+    return getWsBaseUrl();
   }
 
   function getSocketUrl() {
@@ -231,6 +231,12 @@ export function createConnection({
     }, reconnectDelay);
   }
 
+  function warnBootstrapFailure(...args) {
+    if (bootstrapWarned) return;
+    bootstrapWarned = true;
+    console.warn(...args);
+  }
+
   async function resolveWsAuthToken(isCurrentAttempt = () => true, signal) {
     // Electron already provides a sender-validated main-process proxy. Prefer
     // that path so browser-origin bootstrap requests never need session
@@ -255,7 +261,7 @@ export function createConnection({
         }
       } catch (err) {
         if (!isCurrentAttempt()) return '';
-        console.warn('[WS] Failed to resolve websocket auth token through Electron:', err?.message || err);
+        warnBootstrapFailure('[WS] Failed to resolve websocket auth token through Electron:', err?.message || err);
       }
       // The renderer is served on a different origin from the backend, so its
       // HTTP fallbacks cannot acquire desktop session secrets. During service
@@ -285,7 +291,7 @@ export function createConnection({
           return wsAuthToken;
         } catch (err) {
           if (!isCurrentAttempt()) return '';
-          console.warn('[WS] Failed to resolve websocket auth token from:', candidate.base, err?.message || err);
+          warnBootstrapFailure('[WS] Failed to resolve websocket auth token from:', candidate.base, err?.message || err);
         }
       }
     }
@@ -359,6 +365,7 @@ export function createConnection({
       socket.onopen = () => {
         if (!isCurrentSocket()) return;
         finishAttempt();
+        bootstrapWarned = false;
         clearTimeout(reconnectTimer);
         onOpen({ ws, send });
       };

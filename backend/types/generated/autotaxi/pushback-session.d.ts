@@ -21,7 +21,6 @@ export type PushbackDependencies = {
     } | null;
     airport: (icao: string, runway: string) => Promise<TaxiAirport>;
     write: (command: PushbackCommand, valid: () => boolean) => Promise<void>;
-    conflict: () => boolean;
 };
 /** One explicit start, one owner heartbeat, no automatic resume. Commands use
  * the simulator tug only: no throttle, parking-brake, slew or position writes. */

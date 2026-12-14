@@ -27,6 +27,7 @@ const savedNetwork = computed(() => appSettings.settings?.network || {});
 const networkChanged = computed(() => settings.remoteAccess !== (savedNetwork.value.remoteAccess === true)
   || settings.remoteAircraftControl !== (savedNetwork.value.remoteAircraftControl !== false));
 const copied = ref(false);
+const phoneEntryUrl = computed(() => host.remotePhoneEntryUrl);
 const copyError = ref('');
 let copyTimer = null, revision = 0;
 const needsRestart = computed(() => host.remoteAccessEnabled !== null && (
@@ -45,13 +46,13 @@ function retire() {
   copyError.value = '';
 }
 async function copyAddress() {
-  if (!shareReady.value || !host.remotePhoneEntryUrl) return;
+  if (!shareReady.value || !phoneEntryUrl.value) return;
   const owner = revision;
-  const address = host.remotePhoneEntryUrl;
+  const address = phoneEntryUrl.value;
   copyError.value = '';
   try {
     await navigator.clipboard.writeText(address);
-    if (owner !== revision || !active.value || address !== host.remotePhoneEntryUrl) return;
+    if (owner !== revision || !active.value || address !== phoneEntryUrl.value) return;
     copied.value = true;
     clearTimeout(copyTimer);
     copyTimer = setTimeout(() => { copied.value = false; }, 1800);
@@ -63,6 +64,7 @@ function restart() {
   if (canManage.value && !settingsUi.restartActionDisabled) return settingsUi.requestRestart();
 }
 watch(active, retire, { immediate: true, flush: 'sync' });
+watch(phoneEntryUrl, retire, { flush: 'sync' });
 onUnmounted(retire);
 </script>
 
@@ -88,7 +90,6 @@ onUnmounted(retire);
         <span>Allow aircraft controls on paired devices</span>
       </label>
       <p v-if="!settings.remoteAccess" id="phone-control-access-reason" class="phone-setup-copy">Enable phone and tablet access above to use paired controls.</p>
-      <p class="phone-setup-copy">Paired devices can’t access your settings or recordings.</p>
       <div v-if="networkChanged || needsRestart" class="phone-setup-next" data-phone-restart-step>
         <p class="phone-setup-copy">{{ networkChanged ? 'Save and restart to apply your choices. Other unsaved Settings changes will also be saved.' : 'Your choices are saved. Restart FlightFabric to apply them, then return here.' }}</p>
         <button v-if="settingsUi.restartActionAvailable" type="button" class="ff-button-primary"
@@ -106,7 +107,7 @@ onUnmounted(retire);
 
     <template v-if="shareReady">
       <div class="phone-setup-scan">
-        <RemoteBrowserQr id="phone-setup-qr" :value="host.remotePhoneEntryUrl" label="Scan to connect your phone to FlightFabric" />
+        <RemoteBrowserQr id="phone-setup-qr" :value="phoneEntryUrl" label="Scan to connect your phone to FlightFabric" />
         <div class="phone-setup-scan-copy">
           <h4>Scan with your phone’s camera</h4>
           <p class="phone-setup-copy">No app needed.</p>
@@ -115,7 +116,7 @@ onUnmounted(retire);
       <div class="phone-setup-manual">
         <p class="phone-setup-copy">Or enter this address:</p>
         <div class="phone-setup-address-row">
-          <p id="phone-setup-address" class="phone-setup-address">{{ host.remotePhoneEntryUrl }}</p>
+          <p id="phone-setup-address" class="phone-setup-address">{{ phoneEntryUrl }}</p>
           <button type="button" class="ff-button-secondary" data-phone-copy @click="copyAddress">{{ copied ? 'Address copied' : 'Copy address' }}</button>
         </div>
         <p v-if="copyError" class="phone-setup-copy" role="status">{{ copyError }}</p>
@@ -127,7 +128,7 @@ onUnmounted(retire);
       </div>
     </template>
     <p v-else-if="status.websocket !== 'ready' || host.remoteAccessEnabled === null" class="phone-setup-copy" role="status">Waiting for FlightFabric to connect. Your setup will continue here.</p>
-    <p v-else-if="host.remoteAccessEnabled === true && !networkChanged && !needsRestart" class="phone-setup-copy" role="status">No home-network address is available. Connect your PC to your home network.</p>
+    <p v-else-if="host.remoteAccessEnabled === true && !networkChanged && !needsRestart" class="phone-setup-copy" role="status">No home network address found. Connect your PC to your home network.</p>
   </section>
 </template>
 

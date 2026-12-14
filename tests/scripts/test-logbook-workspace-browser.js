@@ -16,6 +16,8 @@ async function browser() {
   app.commandLine.appendSwitch('disable-gpu');
   app.commandLine.appendSwitch('disable-gpu-compositing');
   app.commandLine.appendSwitch('disable-gpu-sandbox');
+  // Keyboard scrolling lands at once, without frames from the hidden window.
+  app.commandLine.appendSwitch('disable-smooth-scrolling');
   await app.whenReady();
   const win = new BrowserWindow({ show: false, width: 1920, height: 1000,
     webPreferences: { contextIsolation: true, sandbox: false, nodeIntegration: false, backgroundThrottling: false } });
@@ -34,10 +36,49 @@ async function browser() {
         const toggle=document.getElementById('logbook-panel-toggle'), r=toggle.getBoundingClientRect();
         const summary=document.getElementById('vue-logbook-root').getBoundingClientRect();
         const workspace=document.querySelector('.logbook-workspace').getBoundingClientRect();
-        return { visible:r.top>=0 && r.bottom<=innerHeight, above:summary.bottom<=workspace.top, height:summary.height, collapsed:toggle.getAttribute('aria-expanded')==='false', count:document.querySelectorAll('#logbook-panel-toggle').length };`);
-      assert(history.visible && history.above && history.collapsed && history.count===1, `${width}x${height}: scored landings are discoverable before scrolling: ${JSON.stringify(history)}`);
+        const count=document.querySelector('.logbook-history-heading > div');
+        return { visible:r.top>=0 && r.bottom<=innerHeight, above:summary.bottom<=workspace.top, height:summary.height,
+          closed:toggle.getAttribute('aria-haspopup')==='dialog' && !document.getElementById('logbook-history-modal').checkVisibility(),
+          oneRow:Math.abs(r.top-summary.top)<summary.height/2, countText:count.textContent, countSize:parseFloat(getComputedStyle(count).fontSize),
+          count:document.querySelectorAll('#logbook-panel-toggle').length };`);
+      assert(history.visible && history.above && history.closed && history.count===1, `${width}x${height}: scored landings are discoverable before scrolling: ${JSON.stringify(history)}`);
+      assert(history.oneRow && history.countText==='47 landings recorded' && history.countSize>=14, `${width}x${height}: the landing count is readable beside View history: ${JSON.stringify(history)}`);
       if (width>1100) assert(history.height<=52, `${width}: collapsed history stays a compact row`);
       fs.writeFileSync(path.join(OUTPUT, `history-visible-${width}.png`), (await win.webContents.capturePage()).toPNG());
+    }
+    for (const [width, height] of [[1440,900], [1101,700], [700,600], [390,844]]) {
+      win.setContentSize(width, height);
+      await win.webContents.capturePage();
+      await wait(100);
+      await evaluate("window.scrollTo(0,0); document.getElementById('logbook-panel-toggle').click(); await logbookTest.settle(); await logbookTest.settle();");
+      await win.webContents.capturePage(); await wait(80);
+      const dialog = await evaluate(`const modal=document.getElementById('logbook-history-modal'), shell=modal.querySelector('.logbook-history-modal-shell').getBoundingClientRect();
+        const content=modal.querySelector('.logbook-history-modal-content'), sizes=[];
+        const walker=document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) { const el=walker.currentNode.parentElement; if (walker.currentNode.textContent.trim() && el.checkVisibility()) sizes.push(parseFloat(getComputedStyle(el).fontSize)); }
+        return { fits:shell.left>=0 && shell.top>=0 && shell.right<=innerWidth && shell.bottom<=innerHeight,
+          fullscreen:shell.width>=innerWidth-1 && shell.height>=innerHeight-1, scrolls:content.scrollHeight>content.clientHeight,
+          pageOverflow:document.documentElement.scrollWidth>innerWidth, smallestText:Math.min(...sizes),
+          nestedScrollers:[...content.querySelectorAll('*')].filter(el=>/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight>el.clientHeight+1).length,
+          sideways:content.scrollWidth>content.clientWidth+1,
+          landings:modal.querySelectorAll(innerWidth>=800 ? 'tbody tr' : '.logbook-mobile-card').length,
+          actions:[...modal.querySelectorAll('.logbook-history-modal-header button')].map(button=>({ id:button.id, height:button.getBoundingClientRect().height })) };`);
+      assert(dialog.fits && !dialog.pageOverflow && dialog.scrolls && dialog.landings===47, `${width}x${height}: all scored landings scroll inside the dialog, not the page: ${JSON.stringify(dialog)}`);
+      assert.equal(dialog.nestedScrollers, 0, `${width}x${height}: the dialog body is the only vertical scroller`);
+      assert.equal(dialog.sideways, false, `${width}x${height}: history fits the dialog width; narrower dialogs use cards`);
+      if (width>=800) {
+        const header = await evaluate(`const content=document.querySelector('.logbook-history-modal-content'), table=content.querySelector('.logbook-desktop-table');
+          content.scrollTop += table.getBoundingClientRect().top - content.getBoundingClientRect().top + 400;
+          const top=content.querySelector('.logbook-desktop-table thead').getBoundingClientRect().top - content.getBoundingClientRect().top;
+          return { top, scrolled:table.getBoundingClientRect().top < content.getBoundingClientRect().top };`);
+        assert(header.scrolled && Math.abs(header.top)<=1, `${width}x${height}: landing column headings stay visible while rows scroll: ${JSON.stringify(header)}`);
+      }
+      assert.deepEqual(dialog.actions.map(action=>action.id), ['logbook-refresh-btn', 'logbook-history-close'], 'Refresh and Close sit in the dialog header');
+      assert(dialog.smallestText>=12, `${width}x${height}: history text stays at least 12px: ${dialog.smallestText}`);
+      if (width<=760) assert(dialog.fullscreen && dialog.actions.every(action=>action.height>=44), `${width}: phone history fills the screen with touch-sized actions: ${JSON.stringify(dialog)}`);
+      fs.writeFileSync(path.join(OUTPUT, `history-dialog-${width}.png`), (await win.webContents.capturePage()).toPNG());
+      await evaluate("document.getElementById('logbook-history-close').click(); await logbookTest.settle(); await logbookTest.settle();");
+      assert(await evaluate("return !document.getElementById('logbook-history-modal').checkVisibility() && document.activeElement.id==='logbook-panel-toggle';"), `${width}: Close returns focus to View history`);
     }
     for (const [width, fontSize] of [[1920,16], [1255,16], [1101,16], [800,16], [390,16], [320,16], [320,20]]) {
       win.setContentSize(width, 1000);
@@ -45,9 +86,17 @@ async function browser() {
       await wait(150);
       const list = await evaluate(`const search=document.querySelector('.logbook-flight-search input');
         const rows=[...document.querySelectorAll('.timeline-flight-row')];
+        const labels=rows.map(row=>row.querySelector('.timeline-flight-simulator'));
         const clip=document.querySelector('.timeline-flight-list').getBoundingClientRect();
         const rect=search.getBoundingClientRect();
         return {overflow:document.documentElement.scrollWidth>innerWidth,
+          simulatorLabels:labels.slice(0,3).map(label=>label?.textContent ?? null),
+          simulatorsFit:labels.filter(Boolean).every(label=>{
+            const sim=label.getBoundingClientRect(), date=label.previousElementSibling.getBoundingClientRect();
+            const button=label.closest('button').getBoundingClientRect();
+            return sim.width>0 && date.right<=sim.left && sim.right<=button.right && sim.top<date.bottom && date.top<sim.bottom;
+          }),
+          simulatorsAnnounced:labels.filter(Boolean).every(label=>label.closest('button').getAttribute('aria-label').includes(label.textContent)),
           searchVisible:rect.height>=40 && rect.top>=0 && rect.bottom<innerHeight,
           filtersClosed:document.querySelector('.logbook-filter-toggle').getAttribute('aria-expanded')==='false',
           heights:rows.map(el=>el.getBoundingClientRect().height),
@@ -55,6 +104,9 @@ async function browser() {
           optionsSize:document.querySelector('.timeline-flight-more summary').getBoundingClientRect().height,
           storageClosed:!document.querySelector('.logbook-storage').open};`);
       assert.equal(list.overflow, false, `${width}/${fontSize}: list has no horizontal overflow`);
+      assert.deepEqual(list.simulatorLabels, ['MSFS', 'X-Plane', null]);
+      assert(list.simulatorsFit && list.simulatorsAnnounced, `${width}/${fontSize}: simulator labels fit beside the date and appear in the replay action's accessible name`);
+      assert.equal(list.heights[0], list.heights[2], `${width}/${fontSize}: the simulator label preserves row height`);
       assert(list.searchVisible && list.filtersClosed, `${width}/${fontSize}: search is visible with secondary filters closed`);
       assert(list.heights.every(height=>height<=fontSize*7), `${width}/${fontSize}: long and missing flight labels keep compact rows: ${JSON.stringify(list.heights)}`);
       if (width>1100) assert(list.fullyVisible>=5, `${width}: at least five complete flights fit beside the review`);
@@ -113,9 +165,9 @@ async function browser() {
       ['2026-07-06T06:41:19.904Z', '2026-07-06 16:41 UTC+10:00'],
     ]) {
       await evaluate(`logbookTest.loadFlight({ flightId: ${JSON.stringify(iso)}, recordingStartIso: ${JSON.stringify(iso)} }); await logbookTest.settle();`);
-      assert.equal(await evaluate("return document.getElementById('timeline-mobile-viewer-recording-time').textContent;"), expected, 'recording time uses the viewer timezone and daylight-saving offset at the recorded date');
+      assert.equal(await evaluate("logbookTest.timeline.openFlightDetailsModal(); await logbookTest.settle(); const text=document.getElementById('timeline-mobile-viewer-recording-time').textContent; logbookTest.timeline.closeFlightDetailsModal(); await logbookTest.settle(); return text;"), expected, 'recording time uses the viewer timezone and daylight-saving offset at the recorded date');
       assert.equal(await evaluate("return document.querySelector('#timeline-flight-id time').textContent;"), expected, 'a recording without a route shows the same real-world local clock in Flight events');
-      assert.match(await evaluate("return document.getElementById('timeline-flight-id').textContent;"), /Recording start \(real-world local\)/, 'the event header labels the clock explicitly');
+      assert.match(await evaluate("return document.getElementById('timeline-flight-id').textContent;"), /PC start/, 'the event header labels the clock explicitly');
     }
     for (const width of [1440, 320]) {
       win.setContentSize(width, 1000); await win.webContents.capturePage(); await wait(100);
@@ -125,39 +177,93 @@ async function browser() {
     win.setContentSize(1255, 1000);
     await evaluate('logbookTest.loadFlight(); await logbookTest.settle();');
     win.webContents.debugger.detach();
-    assert.match(await evaluate("return document.getElementById('timeline-mobile-viewer-flight-times').textContent;"), /Sim start local[\s\S]*Sim start UTC[\s\S]*Recording start \(real-world local\)/, 'header distinguishes the simulator clock from the viewer clock');
+    assert.match(await evaluate("logbookTest.timeline.openFlightDetailsModal(); await logbookTest.settle(); const text=document.getElementById('timeline-mobile-viewer-flight-times').textContent; logbookTest.timeline.closeFlightDetailsModal(); await logbookTest.settle(); return text;"), /Sim start local[\s\S]*Sim start UTC[\s\S]*PC start/, 'flight details distinguish the simulator clock from the viewer clock');
     assert.equal(await evaluate("return getComputedStyle(document.getElementById('timeline-scrubber-wrap')).display;"), 'none', 'scrubber stays hidden until replay points are available');
     await evaluate("logbookTest.timeline.setScrubberState({visible:true, disabled:false, min:0, max:5400000, step:1000, value:240000, currentLabel:'4:00', endLabel:'1:30:00'}); await logbookTest.settle();");
-    await evaluate("window.retainedReplay=document.querySelector('#timeline-map'); document.getElementById('logbook-panel-toggle').focus();");
+    await evaluate("window.retainedReplay=document.querySelector('#timeline-map'); window.pageBeforeHistory=JSON.stringify([document.documentElement.scrollHeight, document.querySelector('.logbook-workspace').getBoundingClientRect().top]); document.getElementById('logbook-panel-toggle').focus();");
     win.webContents.sendInputEvent({ type:'keyDown', keyCode:'Return' });
     win.webContents.sendInputEvent({ type:'char', keyCode:'Return' });
     win.webContents.sendInputEvent({ type:'keyUp', keyCode:'Return' });
     await wait(100);
-    assert(await evaluate("return document.getElementById('logbook-panel-toggle').getAttribute('aria-expanded')==='true' && document.getElementById('logbook-panel-body').getBoundingClientRect().height>0;"), 'View history expands scored landings using the keyboard');
-    await evaluate("document.getElementById('logbook-panel-toggle').click(); await logbookTest.settle();");
+    assert.deepEqual(await evaluate(`const modal=document.getElementById('logbook-history-modal');
+      return { open:modal.checkVisibility(), modal:modal.getAttribute('aria-modal'), focus:document.activeElement.id,
+        pageUnchanged:JSON.stringify([document.documentElement.scrollHeight, document.querySelector('.logbook-workspace').getBoundingClientRect().top])===pageBeforeHistory };`),
+      { open:true, modal:'true', focus:'logbook-panel-body', pageUnchanged:true }, 'View history opens a keyboard-focused dialog without moving or growing the page');
+    win.webContents.sendInputEvent({ type:'keyDown', keyCode:'PageDown' });
+    win.webContents.sendInputEvent({ type:'keyUp', keyCode:'PageDown' });
+    await win.webContents.capturePage(); await wait(100);
+    assert(await evaluate("return document.querySelector('.logbook-history-modal-content').scrollTop>0;"), 'Page Down scrolls the history as soon as it opens');
+    win.setContentSize(1000, 1000); await win.webContents.capturePage(); await wait(200);
+    assert.deepEqual(await evaluate(`return { reviewModal:document.querySelector('.timeline-split').getAttribute('aria-modal'),
+      focusInHistory:document.getElementById('logbook-history-modal').contains(document.activeElement) };`),
+      { reviewModal:'true', focusInHistory:true }, 'narrowing the window turns the review into a dialog without taking focus from history above it');
+    win.setContentSize(1255, 1000); await win.webContents.capturePage(); await wait(200);
+    for (const shiftKey of [false, true]) {
+      await evaluate(`const focusable=[...document.querySelectorAll('#logbook-history-modal :is(button, summary, [tabindex]:not([tabindex="-1"]))')].filter(el=>el.tabIndex>=0 && el.getClientRects().length>0);
+        focusable[${shiftKey ? 0 : 'focusable.length-1'}].focus();`);
+      win.webContents.sendInputEvent({ type:'keyDown', keyCode:'Tab', modifiers:shiftKey ? ['shift'] : [] });
+      win.webContents.sendInputEvent({ type:'keyUp', keyCode:'Tab', modifiers:shiftKey ? ['shift'] : [] });
+      await wait(60);
+      assert(await evaluate("return document.getElementById('logbook-history-modal').contains(document.activeElement);"), `${shiftKey ? 'Shift+Tab' : 'Tab'} keeps focus inside the history dialog`);
+    }
+    win.webContents.sendInputEvent({ type:'keyDown', keyCode:'Escape' });
+    win.webContents.sendInputEvent({ type:'keyUp', keyCode:'Escape' });
+    await wait(80);
+    assert(await evaluate("return !document.getElementById('logbook-history-modal').checkVisibility() && document.activeElement.id==='logbook-panel-toggle' && !document.body.classList.contains('ff-dialog-open');"), 'Escape closes history and returns focus to View history');
     assert(await evaluate("return document.querySelector('#timeline-map')===retainedReplay && logbookTest.timeline.loadedTimelineFlightId==='RECORDED-0';"), 'opening and closing history preserves the selected flight and replay surface');
+    await evaluate("document.getElementById('logbook-panel-toggle').click(); await logbookTest.settle(); logbookTest.tabs.setActiveTab('flight'); await logbookTest.settle(); await logbookTest.settle(); logbookTest.tabs.setActiveTab('timeline'); await logbookTest.settle();");
+    assert(await evaluate("return !document.getElementById('logbook-history-modal').checkVisibility() && !document.body.classList.contains('ff-dialog-open');"), 'leaving Logbook closes the history dialog rather than leaving it over another page');
+    const indexing = await evaluate(`
+      const { timeline, setIndexStatus, settle, requests } = logbookTest;
+      const row = document.querySelector('.timeline-flight-open[aria-current="true"]');
+      const map = document.getElementById('timeline-map');
+      document.getElementById('timeline-event-event-0').click();
+      await settle();
+      const detail = document.getElementById('timeline-detail-close');
+      detail.focus();
+      const replayRequests = requests(), firstPage = timeline.timelineListRequestId;
+      setIndexStatus({ phase: 'indexing', busy: true, generation: 0, completedFiles: 18, totalFiles: 30 });
+      for (let i = 0; i < 100 && timeline.timelineListRequestId === firstPage; i++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      const polledPage = timeline.timelineListRequestId;
+      setIndexStatus({ phase: 'complete', busy: false, generation: 1 });
+      await settle();
+      await settle();
+      return { polled: polledPage > firstPage, completed: timeline.timelineListRequestId > polledPage,
+        sameRow: row === document.querySelector('.timeline-flight-open[aria-current="true"]'),
+        sameMap: map === document.getElementById('timeline-map'), sameDetail: document.activeElement === detail,
+        extraReplayRequests: requests() - replayRequests };
+    `);
+    assert.deepEqual(indexing, { polled: true, completed: true, sameRow: true, sameMap: true, sameDetail: true, extraReplayRequests: 0 },
+      'indexing updates the list while keeping the selected row, map and focused event detail in place');
+    await evaluate("document.getElementById('timeline-detail-close').click(); await logbookTest.settle();");
     await evaluate('logbookTest.timeline.analysisRescore.applied=true; await logbookTest.settle();');
     for (const width of [1920, 1440, 1255, 1101, 1100, 800, 390, 320]) {
       win.setContentSize(width, 1000);
       await wait(180);
       if (width === 1440 || width === 320) {
-        assert(await evaluate("return !document.querySelector('.timeline-flight-details').open && document.querySelector('.timeline-summary-alerts').checkVisibility();"), 'secondary details start collapsed while flight warnings stay visible');
-        await evaluate("document.querySelector('.timeline-flight-details > summary').focus();");
+        assert(await evaluate("return !document.getElementById('timeline-flight-details-modal') && document.querySelector('.timeline-summary-alerts').checkVisibility();"), 'flight details start closed while flight warnings stay visible');
+        await evaluate("document.getElementById('timeline-open-flight-details-btn').focus();");
         for (const type of ['keyDown', 'char', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode: 'Return' });
         await wait(80);
-        assert(await evaluate("return document.querySelector('.timeline-flight-details').open && document.getElementById('timeline-mobile-viewer-recording-time').checkVisibility();"), 'keyboard expands the complete labelled flight clocks');
-        assert(await evaluate("return document.documentElement.scrollWidth<=innerWidth && document.querySelector('#timeline-events').getBoundingClientRect().height>100;"), 'expanded flight details leave usable event space');
+        assert(await evaluate("const modal=document.getElementById('timeline-flight-details-modal'); return modal?.getAttribute('aria-modal')==='true' && modal.contains(document.activeElement) && document.getElementById('timeline-mobile-viewer-recording-time').checkVisibility();"), 'keyboard opens the complete labelled flight clocks in a dialog');
+        assert(await evaluate("const shell=document.querySelector('#timeline-flight-details-modal section').getBoundingClientRect(); return document.documentElement.scrollWidth<=innerWidth && shell.left>=0 && shell.right<=innerWidth && shell.top>=0 && shell.bottom<=innerHeight && shell.height<innerHeight/2;"), 'flight details stay a small dialog inside the window');
+        assert(await evaluate("return document.getElementById('timeline-open-analysis-rescore-btn').textContent.includes('Compare scoring rules');"), 'saved scoring does not change the comparison action label');
         fs.writeFileSync(path.join(OUTPUT, `flight-details-${width}.png`), (await win.webContents.capturePage()).toPNG());
         await evaluate("document.getElementById('timeline-open-analysis-rescore-btn').focus();");
         for (const type of ['keyDown', 'char', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode: 'Return' });
         await wait(80);
-        assert(await evaluate("return logbookTest.timeline.analysisRescoreModalOpen && document.getElementById('timeline-analysis-rescore-modal').contains(document.activeElement);"), 'scoring comparison remains reachable inside flight details');
+        assert(await evaluate("const comparison=document.getElementById('timeline-analysis-rescore-modal'); return logbookTest.timeline.analysisRescoreModalOpen && comparison.contains(document.activeElement) && comparison.contains(document.elementFromPoint(innerWidth/2, innerHeight/2));"), 'scoring comparison opens above flight details');
         for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode: 'Escape' });
         await wait(80);
-        assert(await evaluate("return !logbookTest.timeline.analysisRescoreModalOpen && document.activeElement.id==='timeline-open-analysis-rescore-btn';"), 'comparison closes back to its visible action');
-        await evaluate("document.querySelector('.timeline-flight-details > summary').focus();");
-        for (const type of ['keyDown', 'char', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode: 'Return' });
+        assert(await evaluate("return !logbookTest.timeline.analysisRescoreModalOpen && logbookTest.timeline.flightDetailsModalOpen && document.activeElement.id==='timeline-open-analysis-rescore-btn';"), 'comparison closes back to its visible action in flight details');
+        for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode: 'Tab' });
         await wait(80);
+        assert(await evaluate("return document.activeElement.id==='timeline-flight-details-close';"), 'Tab stays inside flight details');
+        for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode: 'Escape' });
+        await wait(80);
+        assert(await evaluate("return !document.getElementById('timeline-flight-details-modal') && document.activeElement.id==='timeline-open-flight-details-btn' && logbookTest.timeline.timelineMobileViewerOpen;"), 'Escape closes flight details back to its button and keeps the review open');
       }
       const state = await evaluate(`const viewer = document.querySelector('.timeline-split'); const list = document.querySelector('#vue-timeline-flights-root');
         return { overflow: document.documentElement.scrollWidth > innerWidth, modal: viewer.getAttribute('aria-modal'),
@@ -172,7 +278,7 @@ async function browser() {
       assert.equal(state.overflow, false, `${width}: no horizontal overflow`);
       assert.deepEqual(state.duplicates, [], `${width}: unique runtime IDs`);
       assert.equal(state.selected, 'RECORDED-0', `${width}: rotation retains selected flight`);
-      assert(await evaluate("return document.getElementById('timeline-open-analysis-rescore-btn').textContent.includes('Compare scoring rules') && document.getElementById('timeline-analysis-rescore-applied-badge').textContent==='Scoring saved';"), 'saved scoring is visible without changing the comparison action label');
+      assert(await evaluate("return document.getElementById('timeline-open-flight-details-btn').checkVisibility() && document.getElementById('timeline-analysis-rescore-applied-badge').textContent==='Scoring saved';"), 'saved scoring is visible beside the flight details button');
       assert.equal(state.search, 'YSSY', `${width}: review and resizing retain flight search`);
       assert(state.eventsVisible, `${width}: events have usable space`);
       assert(state.summaryWidth >= (width > 1100 ? state.viewerWidth : state.contentWidth) - 2, `${width}: summary fills the available review width without collapsing measurements`);
@@ -318,11 +424,12 @@ async function browser() {
     await evaluate("document.querySelector('.logbook-load-error button').click(); await logbookTest.settle();");
     assert.equal(await evaluate('return logbookTest.timeline.loadedTimelineFlightId;'), 'RECORDED-1', 'Retry loads the requested recording after reconnect');
     assert.equal(await evaluate("return document.querySelector('.logbook-load-error');"), null, 'successful retry removes the failure state');
-    await evaluate('logbookTest.restricted(); await logbookTest.settle();');
+    await evaluate("document.getElementById('logbook-panel-toggle').click(); await logbookTest.settle(); logbookTest.restricted(); await logbookTest.settle(); await logbookTest.settle();");
     assert.equal(await evaluate("return getComputedStyle(document.querySelector('.timeline-split')).display;"), 'none', 'restricted clients cannot see retained history');
+    assert.equal(await evaluate("return document.getElementById('logbook-history-modal').checkVisibility() || document.body.classList.contains('ff-dialog-open');"), false, 'revoked history access closes an open scored-landings dialog');
     assert.equal(await evaluate("return document.body.classList.contains('timeline-viewer-modal-open');"), false, 'revoked history access releases the hidden review focus/scroll lock');
     assert.equal(await evaluate("return document.querySelector('.timeline-flight-open');"), null, 'restricted clients are not offered recording actions');
-    console.log('Logbook workspace passed: visible search, combined filters/sort/clear, compact rows, keyboard flight options, guarded delete/landing actions, storage access, desktop adjacency, 320–1920px layouts, short landscape and enlarged-text scrolling, expanded filters, event details, retained selection, disconnect/retry, unique IDs and restricted access.');
+    console.log('Logbook workspace passed: scored-landings dialog (keyboard, focus, phone, tab change, restricted access), visible search, combined filters/sort/clear, compact rows, keyboard flight options, guarded delete/landing actions, storage access, desktop adjacency, 320–1920px layouts, short landscape and enlarged-text scrolling, expanded filters, event details, retained selection, disconnect/retry, unique IDs and restricted access.');
     app.exit(0);
   } catch (error) {
     console.error(error);
@@ -348,7 +455,7 @@ async function main() {
       });
       vite.middlewares.use('/fixture.css', (_req, res) => { res.setHeader('Content-Type', 'text/css'); res.end(css); });
       vite.middlewares.use('/logbook-test', (_req, res) => { res.setHeader('Content-Type', 'text/html');
-        res.end('<!doctype html><html class="dark"><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/fixture.css"><script src="/shared/app-settings-shared.js"></script><style>body{margin:0;padding:16px;background:rgb(var(--background));color:rgb(var(--foreground));font-family:system-ui}#app{min-width:0}</style></head><body class="ff-app-shell"><div id="app"></div><script type="module" src="/tests/fixtures/logbook-workspace-browser.js"></script></body></html>'); });
+        res.end('<!doctype html><html class="dark"><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/fixture.css"><script src="/shared/app-settings-shared.js"></script><style>body{margin:0;padding:16px;background:rgb(var(--background));color:rgb(var(--foreground));font-family:system-ui}#app{min-width:0;height:100%}</style></head><body class="ff-app-shell"><div id="app"></div><script type="module" src="/tests/fixtures/logbook-workspace-browser.js"></script></body></html>'); });
     } }], resolve: { alias: { vue: path.join(ROOT, 'frontend/node_modules/vue/dist/vue.runtime.esm-bundler.js'), pinia: path.join(ROOT, 'frontend/node_modules/pinia/dist/pinia.mjs') } },
     server: { host: '127.0.0.1', port: 0, watch: null } });
   await server.listen();

@@ -4,7 +4,6 @@ import TabIcon from './TabIcon.vue';
 import SupportLink from './SupportLink.vue';
 import ToolbarPanelSetupTask from './ToolbarPanelSetupTask.vue';
 import VoiceControlSetupTask from './VoiceControlSetupTask.vue';
-import { navigationTabId } from '../tab-config.js';
 import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
 import { useShellStore } from '../stores/shell.js';
 import { useTabsStore } from '../stores/tabs.js';
@@ -21,10 +20,8 @@ const systemHost = useSystemHostStore();
 const settingsUi = useSettingsUiStore();
 const canSetUpPhone = computed(() => systemHost.isElectron || profiles.authorizationScope === 'full-control');
 const groups = computed(() => {
-  const routes = [...tabs.desktopPrimaryTabs, ...tabs.desktopSecondaryTabs];
-  const withShortcuts = tab => ({ ...tab, shortcuts: routes.flatMap((route, index) => navigationTabId(route.id) === tab.id ? [String(index + 1)] : []) });
-  const primary = tabs.desktopNavigationPrimaryTabs.map(withShortcuts);
-  const secondary = tabs.desktopNavigationSecondaryTabs.map(withShortcuts);
+  const primary = tabs.desktopNavigationPrimaryTabs;
+  const secondary = tabs.desktopNavigationSecondaryTabs;
   const utility = tab => ['settings', 'system'].includes(tab.id);
   return [
     { id: 'aircraft', label: 'Aircraft', tabs: primary.filter(tab => tab.id === 'autopilot') },
@@ -56,7 +53,7 @@ const groups = computed(() => {
         <p class="sidebar-group-label">{{ group.label }}</p>
         <template v-if="group.id === 'utilities' && canSetUpPhone">
           <button class="desktop-tab" data-setup-navigation type="button" aria-label="Setup" aria-haspopup="dialog"
-            :disabled="Boolean(settingsUi.introBlockedReason)" :title="settingsUi.introBlockedReason || 'Setup — revisit the introduction'"
+            :disabled="Boolean(settingsUi.introBlockedReason)" :title="settingsUi.introBlockedReason || 'Go through setup again'"
             :aria-describedby="settingsUi.introBlockedReason ? 'sidebar-setup-help' : undefined" @click="openSetup(tabs, settingsUi)">
             <TabIcon kind="setup" />
             <span class="sidebar-label">Setup</span>
@@ -72,11 +69,10 @@ const groups = computed(() => {
         <button v-for="tab in group.tabs" :key="tab.id" class="desktop-tab" :class="{ active: tabs.activeNavigationTabId === tab.id }" :data-tab="tab.id"
           :aria-label="tab.id === 'autopilot' && aircraftSpecific.controlsSetupRequired ? tab.label + ', setup required' : tab.label"
           :aria-current="tabs.activeNavigationTabId === tab.id ? 'page' : undefined" :aria-controls="tab.id === 'livemap' ? 'tab-livemap tab-flight' : 'tab-' + tab.id"
-          :aria-keyshortcuts="tab.shortcuts.join(' ')" :title="tab.label + ' (' + tab.shortcuts.join(' / ') + ')'" type="button" @click="tabs.requestNavigationTabChange(tab.id)">
+          :title="tab.label" type="button" @click="tabs.requestNavigationTabChange(tab.id)">
           <TabIcon :kind="tab.icon" />
           <span class="sidebar-label">{{ tab.label }}</span>
           <span v-if="tab.id === 'autopilot' && aircraftSpecific.controlsSetupRequired" class="sidebar-attention" data-aircraft-setup-indicator title="Aircraft controls require setup" aria-hidden="true"></span>
-          <kbd class="desktop-tab-keycap sidebar-label" aria-hidden="true">{{ tab.shortcuts.join(' / ') }}</kbd>
         </button>
         <VoiceControlSetupTask v-if="group.id === 'aircraft'" />
       </div>

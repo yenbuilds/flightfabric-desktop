@@ -102,7 +102,6 @@ const LIVE_REPLAY_TYPES = new Set([
   'heading',
   'iast',
   'xwind',
-  'throttle',
   'rates',
   'lights',
   'gear',
@@ -116,7 +115,6 @@ const LIVE_REPLAY_TYPES = new Set([
   'flightTime',
   'simTime',
   'assists',
-  'vreSampling',
   'runwayContext',
   'fuel',
   'environment',
@@ -150,13 +148,11 @@ const REPLAY_MESSAGE_ORDER = [
   'flaps',
   'spoilers',
   'engines',
-  'throttle',
   'surface',
   'position',
   'controls',
   'iast',
   'rates',
-  'vreSampling',
   'runwayContext',
   'takeoff',
 ];
@@ -242,7 +238,7 @@ export function getReplayMessages(runtimeState: AnyRecord, subscriptions?: Reado
     .map((type) => latestMessages[type])
     .filter((message) => message && typeof message === 'object');
   // Send one authoritative replacement after the aircraft and flight replay.
-  // Opt-in only: reconnecting desktop/overlay clients must not replay alerts.
+  // Opt-in only: reconnecting desktop clients must not replay alerts.
   if (subscriptions?.has('toolbarFlightHistory')) messages.push(sanitizeToolbarFlightHistory(getToolbarHistory(runtimeState)));
   return messages;
 }

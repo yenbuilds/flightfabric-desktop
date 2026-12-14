@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { getMinRunwayForAircraft, estimateFlightTime, findSuitableAirports } = require('../../landing/airport-search');
+const { findSuitableAirports } = require('../../landing/airport-search');
 
 // Real coordinates at Sydney's airport reference point, using the bundled
 // OurAirports data also exercised by airport-country.test.ts. Bankstown is
@@ -106,16 +106,4 @@ test('airport search sorts by distance before applying the requested limit', () 
   const limited = findSuitableAirports(SYDNEY_LAT, SYDNEY_LON, { ...options, limit: 2 });
   assert.deepEqual(limited, airports.slice(0, 2));
   assert.deepEqual(limited.map((airport: { icao: string }) => airport.icao), ['YSSY', 'YSBK']);
-});
-
-test('airport suitability does not infer runway performance from ICAO category', () => {
-  assert.equal(getMinRunwayForAircraft({ aircraftCategory: 'A' }), 6000);
-  assert.equal(getMinRunwayForAircraft({ aircraftCategory: 'D' }), 6000);
-  assert.equal(getMinRunwayForAircraft({ minRunwayLengthFt: 5275, aircraftCategory: 'D' }), 5275);
-});
-
-test('flight-time estimate does not infer cruise speed from ICAO category', () => {
-  assert.equal(estimateFlightTime(900, { aircraftCategory: 'A' }).cruiseSpeedKts, 450);
-  assert.equal(estimateFlightTime(900, { aircraftCategory: 'D' }).cruiseSpeedKts, 450);
-  assert.equal(estimateFlightTime(900, { cruiseSpeedKts: 300 }).cruiseSpeedKts, 300);
 });

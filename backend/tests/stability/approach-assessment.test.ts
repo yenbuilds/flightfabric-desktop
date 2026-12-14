@@ -32,8 +32,9 @@ function score(samples, extra = {}) {
 
 test('v4 transport policy is identical across airliner categories and profiles', () => {
   const policies = ['pmdg-737', 'pmdg-777', 'fenix-a32x', 'fbw-a32nx', 'fbw-a380x'].map((id, index) =>
-    resolveStabilityPolicy({ profile: { id, aircraft: { category: index < 3 ? 'C' : 'D' } }, commonCriteria: getStabilityCriteria(), profileCriteria: { vsMinFpm: -9999 } }));
+    resolveStabilityPolicy({ profile: { id, aircraft: { category: index < 3 ? 'C' : 'D', engines: { type: 'jet' } } }, commonCriteria: getStabilityCriteria(), profileCriteria: { vsMinFpm: -9999 } }));
   for (const policy of policies) { assert.equal(policy.id, 'transport-v4'); assert.deepEqual(policy.criteria, policies[0].criteria); }
+  assert.equal(policies[0].criteria.thrustAssessed, true);
 });
 
 test('steady approach is 100 and stable at every supported sample cadence', () => {
@@ -57,6 +58,50 @@ test('gate uses AAL, ignores terrain/phase and excludes preparation above it', (
   const result = score(samplesAt(100, t => ({ raFt: 3000 - t * 10, phase: 'DESCENT', vsFpm: t < 8 ? -2000 : -743.4 })));
   assert.equal(result.reference.altitudeSource, 'plane'); assert.equal(result.score, 100);
   assert.equal(result.assessment.window.startMs, START + 10000); assert.equal(result.assessment.episodes.length, 0);
+});
+
+test('MSFS, X-Plane and CSV replay use the same indicated AAL gate when geometric altitude is unavailable', async () => {
+  const airportElevationFt = 5200;
+  const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
+  const { XPlaneTelemetryProvider } = require('../../telemetry-provider/xplane-telemetry-provider');
+  const msfs = new SimConnectTelemetryProvider();
+  const xplane = new XPlaneTelemetryProvider();
+  msfs._connected = true;
+  msfs._systemState.sim = 1;
+  xplane._connected = true;
+  const msfsScorer = new SimpleStabilityScorer();
+  const xplaneScorer = new SimpleStabilityScorer();
+  const replay = new SimpleStabilityScorer();
+  for (let seconds = 0; seconds <= 115; seconds++) {
+    const heightFt = 1400 - 12 * seconds;
+    const radioFt = heightFt - Math.min(300, heightFt / 2);
+    const indicatedFt = airportElevationFt + heightFt + 200;
+    const pressureFt = airportElevationFt + heightFt + 400;
+    const ts = START + seconds * 1000;
+    msfs._data = { ra: radioFt, ias: 136, gs: 138, vs: -12, altMsl: indicatedFt, pressureAlt: pressureFt, userInput: true };
+    xplane._data = { raFt: radioFt, iasKts: 136, gsMs: 138 * 1852 / 3600, verticalVelocityMs: -12 * 0.3048,
+      altIndicatedFt: indicatedFt, pressureAltFt: pressureFt, paused: 0, inReplay: 0 };
+    msfsScorer.addSample(frameToSample({ ...await msfs.nextFrame(), timestampMs: ts, dtMs: 1000 }));
+    xplaneScorer.addSample(frameToSample({ ...await xplane.nextFrame(), timestampMs: ts, dtMs: 1000 }));
+    replay.addSample(frameToSample(buildCanonicalStabilityFrameFromCsvRow({
+      ts, ra_ft: radioFt, ias_kts: 136, gs_kts: 138, vs_fpm: -720,
+      alt_indicated_ft: indicatedFt, pressure_alt_ft: pressureFt,
+    }, 1000)));
+  }
+  for (const scorer of [msfsScorer, xplaneScorer, replay]) {
+    const result = scorer.getScore(airportElevationFt, { criteria });
+    assert.equal(result.reference.altitudeSource, 'indicated');
+    assert.equal(result.assessment.window.startMs, START + 50000);
+  }
+});
+
+test('indicated altitude preserves measured zero and legacy recordings, and stays absent with pressure alone', () => {
+  const frame = { ra: 30, ias: 136, vs: -200, alt_msl: 0 };
+  assert.equal(frameToSample({ ...frame, fdm: { altIndicatedFt: 0 } }).altMslFt, 0);
+  assert.equal(frameToSample({ ...frame, fdm: { pressureAltFt: 400 } }).altMslFt, null);
+  assert.equal(buildCanonicalStabilityFrameFromCsvRow({ alt_indicated_ft: '0' }, 1000).altMslFt, 0);
+  assert.equal(buildCanonicalStabilityFrameFromCsvRow({ alt_msl_ft: '5800' }, 1000).altMslFt, 5800);
+  assert.equal(buildCanonicalStabilityFrameFromCsvRow({ pressure_alt_ft: 400 }, 1000).altMslFt, null);
 });
 
 test('short moderate sink and path deviation share one amber episode and one contribution', () => {
@@ -109,6 +154,43 @@ test('missing or sparse approach data does not produce an inflated score', () =>
   assert.equal(missing.assessment.groups.alignment.score, null);
 });
 
+// A jet on final with the pilot chasing speed: N1 swings 8 points either side
+// of 55% every 5 s, so it changes by up to 9.4 points in one second.
+const huntingThrust = t => ({ thrustPct: 55 + 8 * Math.sin(2 * Math.PI * t / 5) });
+const policyCriteria = (engines?: Record<string, unknown>) => resolveStabilityPolicy({
+  profile: { id: 'test', aircraft: { category: 'C', engines } }, commonCriteria: getStabilityCriteria(),
+}).criteria;
+
+test('thrust is judged at 5 points of N1 per second', () => {
+  assert.equal(getStabilityCriteria().thrustStableMaxPctPerSec, 5);
+  const jet = { criteria: policyCriteria({ type: 'jet', count: 2 }) };
+  // 55% to 67% N1 over 3 s (4 points a second) is inside the limit.
+  const gentle = score(samplesAt(100, t => ({ thrustPct: 55 + 4 * Math.min(3, Math.max(0, t - 40)) })), jet);
+  assert.equal(gentle.breakdown.thrust_ok, 100);
+  const hunting = score(samplesAt(100, huntingThrust), jet);
+  assert.ok(hunting.breakdown.thrust_ok < 80, `hunting thrust scored ${hunting.breakdown.thrust_ok}`);
+  assert.ok(hunting.gateFailures.includes('thrust_unstable_after_gate'));
+  assert.equal(hunting.coverage.totalMetrics, 6);
+});
+
+test('thrust is not marked unless the profile says jet', () => {
+  const jetScore = score(samplesAt(100, huntingThrust), { criteria: policyCriteria({ type: 'jet' }) }).score;
+  for (const engines of [{ type: 'turboprop', count: 2 }, { type: 'piston', count: 1 }, { count: 2 }, undefined]) {
+    const criteria = policyCriteria(engines);
+    assert.equal(criteria.thrustAssessed, false);
+    const result = score(samplesAt(100, huntingThrust), { criteria });
+    assert.equal(result.breakdown.thrust_ok, null);
+    assert.equal(result.assessment.metrics.thrust_ok.notScoredReason, 'engine_type_not_jet');
+    assert.equal(result.assessment.groups.thrust.score, null);
+    assert.equal(result.assessment.groups.thrust.effectiveWeightPct, 0);
+    assert.ok(!result.gateFailures.includes('thrust_unstable_after_gate'));
+    assert.equal(result.score, 100, 'the other groups carry the whole score');
+    assert.ok(result.score > jetScore);
+    assert.equal(result.coverage.totalMetrics, 5, 'thrust is not counted as missing data');
+    assert.equal(result.coverage.scoredMetrics, score(samplesAt(100), { criteria: policyCriteria({ type: 'jet' }) }).coverage.scoredMetrics - 1);
+  }
+});
+
 test('configuration failures retain hard score caps', () => {
   const result = score(samplesAt(100, () => ({ gearDownLocked: 0 })));
   assert.equal(result.verdict, 'unstable'); assert.ok(result.score <= 60);
@@ -127,7 +209,7 @@ test('live and CSV-normalized telemetry produce the same v4 result', () => {
   const replay = live.map(s => frameToSample(buildCanonicalStabilityFrameFromCsvRow({
     timestamp_utc: new Date(s.timestampMs).toISOString(), ra_ft: s.raFt, alt_plane_ft: s.altPlaneFt,
     ias_kts: s.iasKts, vs_fpm: s.vsFpm, gs_kts: s.gsKts, gear_down_locked: 1, flaps_pct: 40,
-    pitch_deg: 3, bank_deg: 0, thr1_pct: 40, thr2_pct: 40, on_ground: 0,
+    pitch_deg: 3, bank_deg: 0, eng1_n1_pct: 40, eng2_n1_pct: 40, eng3_n1_pct: 0, eng4_n1_pct: 0, on_ground: 0,
     ap_reliable: 1, athr_reliable: 1, athr_active: 1, ap_speed_target_kts: s.selectedSpeedKts,
   }, s.dtMs)));
   const a = score(live), b = score(replay);

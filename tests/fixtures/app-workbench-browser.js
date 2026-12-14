@@ -77,18 +77,22 @@ setActivePinia(pinia);
 const tabs = useTabsStore(), status = useStatusStore(), flight = useFlightStore();
 const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore();
 const settings = useAppSettingsStore(), timeline = useTimelineStore(), simbrief = useSimbriefStore();
-const settingsValue = window.FlightFabricAppSettings.normalizeAppSettings({ onboarding: { completed: query.get('onboarding') !== '1' }, network: { onlineMapTiles: false }, cabinAnnouncements: { enabled: false } });
+const settingsValue = window.FlightFabricAppSettings.normalizeAppSettings({
+  simulator: { protocol: query.get('simulator') === 'xplane' ? 'XPLANE_WEB' : 'KittyHawk' },
+  onboarding: { completed: query.get('onboarding') !== '1' },
+  network: { onlineMapTiles: false },
+});
 const setupFixture = { requests: [], voiceWrites: [], voiceSaveOk: true, mutateVoiceOnFailure: false,
   deferVoiceSave: false, finishVoiceSave: null, reconnects: 0, restarts: 0,
   authorizationDelivered: query.get('delayAuthorization') !== '1' && !disconnected, settingsDelivered: false };
-const phoneFixture = { active: false, controls: true, requests: [], approvals: [], holdApproval: false, voiceEnabled: false, voiceActions: [] };
+const phoneFixture = { active: false, controls: true, requests: [], approvals: [], holdApproval: false, voiceRequests: 0 };
 if (query.get('phoneSetup') === '1') window.electronAPI = {
   ...window.electronAPI,
   getBackendStatus: async () => ({ status: 'running' }),
   getSettings: async () => ({ settings: { remoteAccess: settingsValue.network.remoteAccess } }),
   getNetworkInfo: async () => ({ ips: ['192.168.1.42'], httpPort: 8100, wsPort: 8099 }),
   getBackendBootstrap: async () => ({ ok: true, body: {
-    wsAuthToken: 'fixture-mobile-voice-only',
+    wsAuthToken: 'fixture-desktop-token',
     remoteAccessEnabled: phoneFixture.active,
     aircraftControlToken: phoneFixture.active && phoneFixture.controls ? 'fixture-private-phone-token' : '',
   } }),
@@ -98,13 +102,8 @@ if (query.get('phoneSetup') === '1') {
   const originalFetch = window.fetch.bind(window);
   window.fetch = (input, options) => {
     if (new URL(String(input), location.href).pathname !== '/api/mobile-voice') return originalFetch(input, options);
-    if (options?.body) phoneFixture.voiceActions.push(options.body);
-    if (options?.body === 'enable') phoneFixture.voiceEnabled = true;
-    if (options?.body === 'disable') phoneFixture.voiceEnabled = false;
-    return Promise.resolve(new Response(JSON.stringify({ enabled: phoneFixture.voiceEnabled,
-      urls: phoneFixture.voiceEnabled ? ['https://192.168.1.42:8101/phone'] : [],
-      fingerprint: Array(32).fill('AA').join(':'),
-    }), { headers: { 'Content-Type': 'application/json' } }));
+    phoneFixture.voiceRequests++;
+    return Promise.resolve(Response.json({ enabled: false }, { status: 410 }));
   };
 }
 function deliverAuthorization(nextScope = scope, pairing = 'not-requested') {
@@ -255,7 +254,8 @@ status.ingestMessage({ type: 'aircraftProfile', profile: { id: 'pmdg-737', name:
 status.ingestMessage({ type: 'phase', value: 'CRUISE' });
 status.ingestMessage({ type: 'flightTime', elapsedHms: '00:48:12' });
 status.ingestMessage({ type: 'flightRecording', status: 'recording', fileName: 'telemetry.csv', sizeBytes: 862208 });
-status.ingestMessage({ type: 'dataSources', primary: { name: 'SimConnect', connected: true } });
+status.ingestMessage({ type: 'dataSources', simulator: settingsValue.simulator.protocol === 'XPLANE_WEB' ? 'xplane' : 'msfs',
+  primary: { name: 'SimConnect', connected: true } });
 status.bindHeaderActions({ onStartRecordingManual: () => false, onEndFlightManual: () => false });
 flight.setFlightState(disconnected ? 'disconnected' : 'live');
 function publishTelemetry() {
@@ -273,7 +273,7 @@ function publishTelemetry() {
     { type: 'flaps', value: { notch: 0, percent: 0 } }, { type: 'spoilers', value: { state: 'DOWN' } },
     { type: 'lights', data: { nav: true, beacon: true, strobe: true, landing: false, taxi: false } },
     { type: 'engines', data: { count: 2, eng1Text: 'N1 88.2%', eng2Text: 'N1 88.5%' } },
-    { type: 'environment', oatC: -45, cabinAltFt: 6200, cabinAltRateFpm: 0 },
+    { type: 'environment', oatC: -45 },
   ]) { flight.ingestMessage(message); emitWsMessageReceived(message); emitWsMessage(message); }
 }
 const app = createApp(AppShell).use(pinia);

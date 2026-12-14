@@ -122,7 +122,7 @@ test('legacy phone microphone preference survives unrelated writes but cannot en
 });
 
 test('bundled manual profile resolves; retired Local/Community profile copies remain untouched and excluded', () => {
-  const loader = require(runtime('aircraft', 'aircraft-profile-loader.js'));
+  const loader = require(runtime('aircraft', 'profiles', 'aircraft-profile-loader.js'));
   const paths = ['Local', 'Community'].map(namespace => path.join(storage.getAppDataRoot(process.env), 'Profiles', 'Aircraft', namespace, 'msfs', 'fbw-a32nx.json'));
   for (const file of paths) {
     fs.mkdirSync(path.dirname(file), { recursive: true });

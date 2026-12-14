@@ -29,6 +29,154 @@ integration:
     - bundled/msfs/tfdi-md-11
   presentation:
     templateId: tfdi-md-11
+  commands:
+    defaults: none
+    bindings:
+      surfaces.flaps.set:
+        input: { kind: enum, values: [ up, '0', takeoff, '28', '35', '50' ] }
+        choices:
+          '0': { action: controls.flaps.set, value: 1 }
+          '28': { action: controls.flaps.set, value: 3 }
+          '35': { action: controls.flaps.set, value: 4 }
+          '50': { action: controls.flaps.set, value: 5 }
+          up: { action: controls.flaps.set, value: 0 }
+          takeoff: { action: controls.flaps.set, value: 2 }
+      surfaces.spoilersArmed.set:
+        choices: { 'false': controls.spoilers.disarm, 'true': controls.spoilers.arm }
+      surfaces.spoilers.set:
+        description: Disarm automatic spoilers, then select the manual handle position.
+        input: { kind: enum, values: [ retracted, one-third, two-thirds, full ] }
+        choices:
+          retracted:
+            - { label: Disarm automatic spoilers, action: controls.spoilers.disarm, settleMs: 400 }
+            - { label: Spoilers retracted, action: controls.spoilers.set, value: 0 }
+          one-third:
+            - { label: Disarm automatic spoilers, action: controls.spoilers.disarm, settleMs: 400 }
+            - { label: Spoilers one-third, action: controls.spoilers.set, value: 1 }
+          two-thirds:
+            - { label: Disarm automatic spoilers, action: controls.spoilers.disarm, settleMs: 400 }
+            - { label: Spoilers two-thirds, action: controls.spoilers.set, value: 2 }
+          full:
+            - { label: Disarm automatic spoilers, action: controls.spoilers.disarm, settleMs: 400 }
+            - { label: Spoilers full, action: controls.spoilers.set, value: 3 }
+      surfaces.autobrake.set:
+        input: { kind: enum, values: [ rto, off, min, med, max ] }
+        choices:
+          rto: { action: controls.autobrake.set, value: 0 }
+          off: { action: controls.autobrake.set, value: 1 }
+          min: { action: controls.autobrake.set, value: 2 }
+          med: { action: controls.autobrake.set, value: 3 }
+          max: { action: controls.autobrake.set, value: 4 }
+      flightGuidance.autoflight.request: flightGuidance.autoflight.request
+      flightGuidance.fmsSpeed.request: flightGuidance.fmsSpeed.request
+      flightGuidance.navigation.request: flightGuidance.navigation.request
+      flightGuidance.profile.request: flightGuidance.profile.request
+      flightGuidance.approach.engage: flightGuidance.approach.request
+      surfaces.gear.set: generic
+    # MD-11 lights share a CEVENT mailbox and a post-confirmation cooldown. Each phase step keeps
+    # the idempotent, readback-confirmed action and settles past the 400 ms cooldown.
+      configuration.lights.takeoff:
+        description: Landing L/R ON · Turnoffs L/R ON · Nose LAND · Strobe ON · Navigation ON
+        steps:
+          - { label: Left landing light ON, action: lights.landingLeft.set, value: 2, settleMs: 400 }
+          - { label: Right landing light ON, action: lights.landingRight.set, value: 2, settleMs: 400 }
+          - { label: Left runway turnoff ON, action: lights.turnoffLeft.on, settleMs: 400 }
+          - { label: Right runway turnoff ON, action: lights.turnoffRight.on, settleMs: 400 }
+          - { label: Nose light LAND, action: lights.nose.set, value: 2, settleMs: 400 }
+          - { label: Strobe ON, action: lights.strobe.on, settleMs: 400 }
+          - { label: Navigation ON, action: lights.nav.on, settleMs: 400 }
+      configuration.lights.afterTakeoff:
+        description: Landing L/R RETRACT · Turnoffs L/R OFF · Nose OFF; strobe and navigation stay as set.
+        steps:
+          - { label: Left landing light RETRACT, action: lights.landingLeft.set, value: 0, settleMs: 400 }
+          - { label: Right landing light RETRACT, action: lights.landingRight.set, value: 0, settleMs: 400 }
+          - { label: Left runway turnoff OFF, action: lights.turnoffLeft.off, settleMs: 400 }
+          - { label: Right runway turnoff OFF, action: lights.turnoffRight.off, settleMs: 400 }
+          - { label: Nose light OFF, action: lights.nose.set, value: 0, settleMs: 400 }
+      configuration.lights.landing: { sameAs: configuration.lights.takeoff }
+      configuration.lights.afterLanding:
+        description: 'Once clear of the runway: Strobe OFF · Landing L/R RETRACT · Nose TAXI · Turnoffs L/R ON'
+        steps:
+          - { label: Strobe OFF, action: lights.strobe.off, settleMs: 400 }
+          - { label: Left landing light RETRACT, action: lights.landingLeft.set, value: 0, settleMs: 400 }
+          - { label: Right landing light RETRACT, action: lights.landingRight.set, value: 0, settleMs: 400 }
+          - { label: Nose light TAXI, action: lights.nose.set, value: 1, settleMs: 400 }
+          - { label: Left runway turnoff ON, action: lights.turnoffLeft.on, settleMs: 400 }
+          - { label: Right runway turnoff ON, action: lights.turnoffRight.on, settleMs: 400 }
+      flightGuidance.speed.set:
+        action: flightGuidance.speed.set
+        input: { kind: number, min: 100, max: 399, step: 1, units: knots }
+      flightGuidance.heading.set: flightGuidance.heading.set
+      flightGuidance.altitude.set:
+        action: flightGuidance.altitude.set
+        input: { kind: number, min: 0, max: 50000, step: 100, units: feet }
+      lights.nav.set:
+        choices: { 'false': lights.nav.off, 'true': lights.nav.on }
+      lights.beacon.set:
+        choices: { 'false': lights.beacon.off, 'true': lights.beacon.on }
+      lights.strobe.set:
+        choices: { 'false': lights.strobe.off, 'true': lights.strobe.on }
+      lights.logo.set:
+        choices: { 'false': lights.logo.off, 'true': lights.logo.on }
+      lights.turnoffLeft.set:
+        choices: { 'false': lights.turnoffLeft.off, 'true': lights.turnoffLeft.on }
+      lights.turnoffRight.set:
+        choices: { 'false': lights.turnoffRight.off, 'true': lights.turnoffRight.on }
+      lights.landingLeft.set:
+        choices:
+          'false': { action: lights.landingLeft.set, value: 0 }
+          'true': { action: lights.landingLeft.set, value: 2 }
+      lights.landingRight.set:
+        choices:
+          'false': { action: lights.landingRight.set, value: 0 }
+          'true': { action: lights.landingRight.set, value: 2 }
+      lights.taxi.set:
+        choices:
+          'false': { action: lights.nose.set, value: 0 }
+          'true': { action: lights.nose.set, value: 1 }
+      lights.noseMode.set:
+        input: { kind: enum, values: [ off, taxi, land ] }
+        choices:
+          off: { action: lights.nose.set, value: 0 }
+          taxi: { action: lights.nose.set, value: 1 }
+          land: { action: lights.nose.set, value: 2 }
+      cabin.seatBelts.set:
+        choices:
+          off: { action: cabin.seatBelts.set, value: 0 }
+          auto: { action: cabin.seatBelts.set, value: 1 }
+          on: { action: cabin.seatBelts.set, value: 2 }
+      cabin.noSmoking.set:
+        choices:
+          off: { action: cabin.noSmoking.set, value: 0 }
+          auto: { action: cabin.noSmoking.set, value: 1 }
+          on: { action: cabin.noSmoking.set, value: 2 }
+      baro.captain.qnhInHg:
+        action: baro.captain.inHg.set
+        input: { kind: number, min: 28, max: 31, step: 0.01, units: inhg }
+      baro.firstOfficer.qnhInHg:
+        action: baro.firstOfficer.inHg.set
+        input: { kind: number, min: 28, max: 31, step: 0.01, units: inhg }
+      approach.captain.radioMinimums: approach.captain.minimums.set
+      approach.firstOfficer.radioMinimums: approach.firstOfficer.minimums.set
+    # Both sides use the MD-11's shared CEVENT channel and 400 ms cooldown.
+      lights.landing.set:
+        description: Both fuselage landing lights; OFF retracts both. Nose light is separate.
+        choices:
+          'false':
+            - { label: Left landing OFF, action: lights.landingLeft.set, value: 0, settleMs: 400 }
+            - { label: Right landing OFF, action: lights.landingRight.set, value: 0, settleMs: 400 }
+          'true':
+            - { label: Left landing ON, action: lights.landingLeft.set, value: 2, settleMs: 400 }
+            - { label: Right landing ON, action: lights.landingRight.set, value: 2, settleMs: 400 }
+      lights.runwayTurnoff.set:
+        description: Both runway turnoff lights.
+        choices:
+          'false':
+            - { label: Left runway turnoff OFF, action: lights.turnoffLeft.off, settleMs: 400 }
+            - { label: Right runway turnoff OFF, action: lights.turnoffRight.off, settleMs: 400 }
+          'true':
+            - { label: Left runway turnoff ON, action: lights.turnoffLeft.on, settleMs: 400 }
+            - { label: Right runway turnoff ON, action: lights.turnoffRight.on, settleMs: 400 }
   fields:
     # Observed state: sources and decoders retain their original order.
 
@@ -668,36 +816,6 @@ integration:
           decode:
             type: number
             precision: 0
-    systems.cabinAltitudeFt:
-      id: systems.cabinAltitudeFt
-      sources:
-        - route:
-            type: simvar
-            name: PRESSURIZATION CABIN ALTITUDE
-            unit: Feet
-          decode:
-            type: number
-            precision: 0
-    systems.cabinVerticalSpeedFpm:
-      id: systems.cabinVerticalSpeedFpm
-      sources:
-        - route:
-            type: simvar
-            name: PRESSURIZATION CABIN ALTITUDE RATE
-            unit: Feet per minute
-          decode:
-            type: number
-            precision: 0
-    systems.cabinDeltaPressurePsi:
-      id: systems.cabinDeltaPressurePsi
-      sources:
-        - route:
-            type: simvar
-            name: PRESSURIZATION PRESSURE DIFFERENTIAL
-            unit: PSI
-          decode:
-            type: number
-            precision: 2
     systems.outsideAirTemperatureC:
       id: systems.outsideAirTemperatureC
       sources:

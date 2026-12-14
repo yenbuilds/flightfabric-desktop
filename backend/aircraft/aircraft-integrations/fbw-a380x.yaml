@@ -29,7 +29,7 @@
 # This manifest enumerates every allowed write. The confirmed executor selects
 # the necessary mode/unit writes from fresh observations; it never blindly pushes.
 
-# Shared presentation: ../aircraft-command-catalogue.ts
+# Shared presentation: ../control/aircraft-command-catalogue.ts
 # These helper notes retain their stated aircraft and verification scope.
 # Explicit aircraft contracts, not generic MSFS potentiometer guesses. FBW
 # indices come from each aircraft's Flight Deck API. Headwind was separately
@@ -109,6 +109,137 @@ integration:
         fields:
           - lighting.upperDisplayPercent
           - lighting.lowerDisplayPercent
+  commands:
+    defaults: none
+    bindings:
+      baro.captain.std: baro.captain.std
+      baro.firstOfficer.std: baro.firstOfficer.std
+      baro.both.std: baro.both.std
+      radios.nav1.setStandby: generic
+      radios.nav1.swap: generic
+      radios.nav2.setStandby: generic
+      radios.nav2.swap: generic
+      flightGuidance.autopilot.set: generic
+      flightGuidance.autopilot.toggle: generic
+      flightGuidance.autothrottle.toggle: generic
+      flightGuidance.flightDirector.toggle: generic
+      flightGuidance.machHold.toggle: generic
+      flightGuidance.headingSelect.engage: generic
+      flightGuidance.headingHold.toggle: generic
+      flightGuidance.altitudeHold.toggle: generic
+      flightGuidance.verticalSpeedHold.toggle: generic
+      flightGuidance.localizer.toggle: generic
+      flightGuidance.approach.toggle: generic
+      flightGuidance.nav1.toggle: generic
+      flightGuidance.ins.toggle: generic
+      flightGuidance.backcourse.toggle: generic
+      flightGuidance.speedHold.set: generic
+      flightGuidance.headingHold.set: generic
+      flightGuidance.altitudeHold.set: generic
+      flightGuidance.verticalSpeedHold.set: generic
+      flightGuidance.flightLevelChange.set: generic
+      flightGuidance.localizer.set:
+        choices: { 'false': flightGuidance.localizer.off, 'true': flightGuidance.localizer.on }
+      flightGuidance.approach.set:
+        choices: { 'false': flightGuidance.approach.off, 'true': flightGuidance.approach.on }
+    # Uses the routes already on the aircraft panel: generic requests are disabled for this
+    # aircraft, so generic bindings would hide these commands.
+      surfaces.gear.set:
+        choices: { up: controls.gear.up, down: controls.gear.down }
+      surfaces.flaps.adjust:
+        choices: { increase: controls.flaps.increase, decrease: controls.flaps.decrease }
+      surfaces.parkingBrake.set:
+        choices: { 'false': controls.parkingBrake.released, 'true': controls.parkingBrake.set }
+      surfaces.spoilers.set:
+        input: { kind: enum, values: [ retracted, half, full ] }
+        choices:
+          retracted: { action: controls.spoilers.set, value: 0 }
+          half: { action: controls.spoilers.set, value: 0.5 }
+          full: { action: controls.spoilers.set, value: 1 }
+      surfaces.spoilersArmed.set:
+        choices: { 'false': controls.spoilersArmed.off, 'true': controls.spoilersArmed.on }
+      lights.nav.set:
+        choices: { 'false': lights.nav.off, 'true': lights.nav.on }
+      lights.beacon.set:
+        choices: { 'false': lights.beacon.off, 'true': lights.beacon.on }
+      lights.strobe.set:
+        choices: { 'false': lights.strobe.off, 'true': lights.strobe.on }
+      lights.landing.set:
+        choices:
+          'true':
+            - { label: Landing lights ON, action: lights.individual.landing.on }
+          'false':
+            - { label: Landing lights OFF, action: lights.individual.landing.off }
+      lights.taxi.set:
+        description: Nose taxi light only; runway turnoff lights are controlled separately.
+        choices:
+          'true':
+            - { label: Taxi lights ON, action: lights.individual.taxi.on }
+          'false':
+            - { label: Taxi lights OFF, action: lights.individual.taxi.off }
+      configuration.lights.takeoff:
+        description: Landing ON · Taxi ON · Strobe ON · Navigation ON
+        steps:
+          - { label: Landing lights ON, action: lights.landing.on }
+          - { label: Taxi lights ON, action: lights.taxi.on }
+          - { label: Strobe lights ON, action: lights.strobe.on }
+          - { label: Navigation lights ON, action: lights.nav.on }
+      configuration.lights.afterTakeoff:
+        description: Landing OFF · Taxi OFF
+        steps:
+          - { label: Landing lights OFF, action: lights.landing.off }
+          - { label: Taxi lights OFF, action: lights.taxi.off }
+      configuration.lights.landing: { sameAs: configuration.lights.takeoff }
+      configuration.lights.afterLanding:
+        description: Strobe OFF · Landing OFF · Taxi ON
+        steps:
+          - { label: Strobe lights OFF, action: lights.strobe.off }
+          - { label: Landing lights OFF, action: lights.landing.off }
+          - { label: Taxi lights ON, action: lights.taxi.on }
+    # FCU setters use the A380X custom events, shared by page and voice.
+      flightGuidance.speed.set:
+        action: flightGuidance.speed.set
+        input: { kind: number, min: 100, max: 399, step: 1, units: knots }
+      flightGuidance.mach.set: flightGuidance.mach.set
+      flightGuidance.heading.set: flightGuidance.heading.set
+      flightGuidance.altitude.set:
+        action: flightGuidance.altitude.set
+        input: { kind: number, min: 100, max: 49000, step: 100, units: feet }
+      flightGuidance.verticalSpeed.set:
+        action: flightGuidance.verticalSpeed.set
+        input: { kind: number, min: -6000, max: 6000, step: 100, units: feet-per-minute }
+      flightGuidance.flightPathAngle.set: flightGuidance.flightPathAngle.set
+    # The APU master action already waits inside its own route (a delay operation); the description
+    # only states that pause.
+      configuration.apu.start:
+        description: APU master ON, allow 3 seconds to settle, then request START. Requires aircraft electrical power.
+        steps:
+          - { label: APU master ON, action: systems.apuMaster.on }
+          - { label: APU START, action: systems.apuStart.start }
+        observations:
+          - { fieldId: systems.apuMasterFault, expectedValue: true, label: APU fault }
+          - { fieldId: systems.apuAvailable, expectedValue: true, label: APU available, inhibitsRequest: true }
+          - { fieldId: systems.apuStart, expectedValue: true, label: APU starting, inhibitsRequest: true }
+      lights.runwayTurnoff.set:
+        choices:
+          'true':
+            - { label: Runway turnoff lights ON, action: lights.individual.runwayTurnoff.on }
+          'false':
+            - { label: Runway turnoff lights OFF, action: lights.individual.runwayTurnoff.off }
+      lights.wing.set:
+        choices: { 'false': lights.wing.off, 'true': lights.wing.on }
+      lights.logo.set:
+        choices: { 'false': lights.logo.off, 'true': lights.logo.on }
+      flightGuidance.autopilot1.set:
+        choices: { 'false': flightGuidance.ap1.off, 'true': flightGuidance.ap1.on }
+      flightGuidance.autothrust.set:
+        choices: { 'false': flightGuidance.autothrust.off, 'true': flightGuidance.autothrust.on }
+      propulsion.throttleDetent.set:
+        choices:
+          idle: propulsion.throttle.idle
+          climb: propulsion.throttle.climb
+          flex: propulsion.throttle.flexMct
+          toga: propulsion.throttle.toga
   fields:
     # Observed state: sources and decoders retain their original order.
 
@@ -755,36 +886,6 @@ integration:
           decode:
             type: number
             precision: 0
-    systems.cabinAltitudeFt:
-      id: systems.cabinAltitudeFt
-      sources:
-        - route:
-            type: simvar
-            name: PRESSURIZATION CABIN ALTITUDE
-            unit: Feet
-          decode:
-            type: number
-            precision: 0
-    systems.cabinVerticalSpeedFpm:
-      id: systems.cabinVerticalSpeedFpm
-      sources:
-        - route:
-            type: simvar
-            name: PRESSURIZATION CABIN ALTITUDE RATE
-            unit: Feet per minute
-          decode:
-            type: number
-            precision: 0
-    systems.cabinDeltaPressurePsi:
-      id: systems.cabinDeltaPressurePsi
-      sources:
-        - route:
-            type: simvar
-            name: PRESSURIZATION PRESSURE DIFFERENTIAL
-            unit: PSI
-          decode:
-            type: number
-            precision: 2
     systems.outsideAirTemperatureC:
       id: systems.outsideAirTemperatureC
       sources:

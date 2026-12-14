@@ -51,13 +51,13 @@
 
 /**
  * @typedef {Object} LightState
- * @property {boolean} nav - Navigation lights
- * @property {boolean} beacon - Beacon light
- * @property {boolean} landing - Landing lights
- * @property {boolean} taxi - Taxi lights
- * @property {boolean} strobe - Strobe lights
- * @property {boolean} [logo] - Logo light (if available)
- * @property {boolean} [wing] - Wing inspection lights (if available)
+ * @property {boolean|null} nav - Navigation lights
+ * @property {boolean|null} beacon - Beacon light
+ * @property {boolean|null} landing - Landing lights
+ * @property {boolean|null} taxi - Taxi lights
+ * @property {boolean|null} strobe - Strobe lights
+ * @property {boolean|null} [logo] - Logo light (if available)
+ * @property {boolean|null} [wing] - Wing inspection lights (if available)
  * @property {boolean|null} [turnoff] - Runway turnoff lights; present on SDK path, null when unavailable
  * @property {boolean|null} [panel] - Panel lights; present on SDK path, null when unavailable
  * @property {boolean|null} [recog] - Recognition lights; present on SDK path, null when unavailable
@@ -93,7 +93,6 @@
  * @typedef {Object} LandingEvent
  * @property {number|null} vs_fpm - Touchdown vertical speed in fpm (negative = descent), or null when conventional V/S cannot support a trustworthy rate
  * @property {'PERFECT'|'GOOD'|'FIRM'|'HARD'|'VERY HARD'|null} grade - Landing quality grade, or null when the rate is unavailable
- * @property {'lime'|'deepskyblue'|'gold'|'orange'|'red'|null} _ui_color - Grade colour for UI rendering
  * @property {number|null} gforce - Measured peak normal load factor at touchdown, or null when unavailable
  * @property {number|null} ias_kts - Indicated airspeed at touchdown in knots
  * @property {number|null} gs_kts - Ground speed at touchdown in knots
@@ -136,7 +135,7 @@
  * @property {Object} [spoilers] - Spoilers state
  * @property {number} [lat] - Latitude in degrees
  * @property {number} [lon] - Longitude in degrees
- * @property {number} [heading] - Heading in degrees
+ * @property {number|null} [heading] - True heading in degrees when available
  * @property {number} [pitch] - Pitch angle in radians
  * @property {number} [bank] - Bank angle in radians
  * @property {DisplayUnits} [display] - Pre-converted display units (IAS in kts, VS in fpm, etc.)
@@ -379,23 +378,11 @@
  */
 
 /**
- * Flight-time estimate returned by airport-search.js.
- * @typedef {Object} FlightTimeEstimate
- * @property {number} cruiseSpeedKts - Assumed cruise speed in knots
- * @property {number} flightTimeHours - Estimated enroute time in decimal hours
- * @property {number} hours - Whole-hour component of the estimate
- * @property {number} minutes - Minute component of the estimate
- * @property {string} formatted - Human-readable estimate string
- */
-
-/**
  * Storage-path summary included in app settings/state messages.
  * @typedef {Object} AppStorageSummary
  * @property {string} appDataDir - Root app-data directory
  * @property {string} settingsFile - User settings file path
  * @property {string} bundledAircraftProfilesDir - Built-in aircraft profiles directory
- * @property {string} cabinAnnouncementAudioDir - Cabin announcement audio directory
- * @property {string} logbookFile - Logbook JSON file path
  * @property {string} destinationTargetFile - Destination target file path
  * @property {string} originTargetFile - Origin target file path
  * @property {string|null} flightLogsDir - Flight logs directory
@@ -430,13 +417,6 @@
  */
 
 /**
- * @typedef {Object} AppSettingsCabinAnnouncements
- * @property {boolean} enabled - Whether cabin announcements are enabled
- * @property {string} style - Cabin announcement style id
- * @property {number} startupGraceMs - Startup/reset grace period before phase announcements can play
- */
-
-/**
  * @typedef {Object} AppSettingsStabilityCriteria
  * @property {number} gateRaFt - Stability gate radio altitude in feet
  * @property {number} speedMinusKts - Allowed speed drift below gate-captured IAS
@@ -447,7 +427,7 @@
  * @property {number} glidepathVsDeltaMaxFpm - Allowed sink-rate delta from glidepath proxy
  * @property {number} speedTrendMaxKtsPerSec - Allowed absolute IAS trend in knots per second
  * @property {number} thrustIdleMinPct - Minimum thrust percentage considered above idle
- * @property {number} thrustStableMaxPctPerSec - Allowed thrust movement in percentage points per second
+ * @property {number} thrustChangeMaxPctPerSec - Allowed change in engine N1 in percentage points per second
  * @property {number} pitchMinDeg - Minimum pitch angle in degrees
  * @property {number} pitchMaxDeg - Maximum pitch angle in degrees
  * @property {number} bankMaxDeg - Maximum absolute bank angle in degrees
@@ -471,7 +451,6 @@
  * @property {AppSettingsSimulator} simulator - Simulator settings
  * @property {AppSettingsNetwork} network - Network settings
  * @property {AppSettingsRecording} recording - Flight recording settings
- * @property {AppSettingsCabinAnnouncements} cabinAnnouncements - Cabin announcement settings
  * @property {AppSettingsDebrief} debrief - Debrief and landing criteria settings
  */
 
@@ -498,20 +477,13 @@
  */
 
 /**
- * Named preview/debug item in the data-sources panel.
+ * Named preview item for a data source.
  * @typedef {Object} DataSourcePreviewItem
  * @property {string} key - Canonical variable key
  * @property {string|null} expression - Original source expression, if any
  * @property {number|string|null} value - Current preview value
  * @property {boolean} live - Whether a live value is currently present
  * @property {string|null} sourcePath - Source profile path for the subscription
- */
-
-/**
- * Debug-watch summary for a secondary data source.
- * @typedef {Object} DataSourceDebugWatch
- * @property {number} count - Number of configured debug subscriptions
- * @property {DataSourcePreviewItem[]} items - Preview/debug watch items
  */
 
 /**
@@ -547,12 +519,12 @@
  * @property {number} [subscriptionCount] - Subscription count, when applicable
  * @property {number} [liveValueCount] - Live value count, when applicable
  * @property {number} [profileSubscriptionCount] - Profile subscription count for LVAR sidecar
- * @property {DataSourceDebugWatch} [debugWatch] - Debug-watch summary for LVAR sidecar
  */
 
 /**
  * Data-sources message sent to the UI.
  * @typedef {Object} DataSourcesMessage
+ * @property {('msfs'|'xplane'|null)} simulator - Simulator the running backend serves
  * @property {DataSourcePrimary} primary - Primary telemetry source
  * @property {SecondaryDataSource[]} secondary - Secondary/enrichment sources
  * @property {(DataSourcePrimary|SecondaryDataSource)[]} sources - Flat ordered source list for UI display
@@ -612,6 +584,7 @@
  * Destination-target message.
  * @typedef {Object} DestinationTargetMessage
  * @property {TargetLocation|null} target - Selected destination target
+ * @property {string} [requestId] - Echoed for a correlated snapshot request
  * @property {string} [error] - Error string when the request fails
  */
 
@@ -619,6 +592,7 @@
  * Origin-target message.
  * @typedef {Object} OriginTargetMessage
  * @property {TargetLocation|null} target - Selected origin target
+ * @property {string} [requestId] - Echoed for a correlated snapshot request
  * @property {string} [error] - Error string when the request fails
  */
 
@@ -639,12 +613,6 @@
  * Fuel-unit preference relay message.
  * @typedef {Object} FuelUnitMessage
  * @property {'gal'|'lbs'|'kg'} unit - Selected fuel unit
- */
-
-/**
- * Branding visibility relay message.
- * @typedef {Object} ShowBrandingMessage
- * @property {boolean} show - Whether branding should be shown
  */
 
 /**

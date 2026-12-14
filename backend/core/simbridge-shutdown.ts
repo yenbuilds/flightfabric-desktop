@@ -10,7 +10,6 @@ type ShutdownSequenceOptions = {
   finalizationTask?: (() => Promise<unknown> | unknown) | null;
   provider?: unknown;
   historyIndexHandle?: unknown;
-  cabinAnnouncementsHandle?: unknown;
   updateCheckerHandle?: unknown;
   stopHandle: StopHandle;
   closeServersTask?: (() => Promise<unknown> | unknown) | null;
@@ -61,7 +60,6 @@ export async function runSimbridgeShutdownSequence({
   finalizationTask,
   provider,
   historyIndexHandle,
-  cabinAnnouncementsHandle,
   updateCheckerHandle,
   stopHandle,
   closeServersTask,
@@ -76,7 +74,6 @@ export async function runSimbridgeShutdownSequence({
   const tasks = [
     { label: 'telemetry provider stop', run: () => stopHandle(provider, 'telemetry provider', 3000) },
     { label: 'history index stop', run: stopHistoryIndex },
-    { label: 'cabin announcements stop', run: () => stopHandle(cabinAnnouncementsHandle, 'cabin announcements') },
     { label: 'update checker stop', run: () => stopHandle(updateCheckerHandle, 'update checker') },
     {
       label: 'flight finalization',

@@ -54,6 +54,6 @@ async function install(installId) {
         <template v-if="!toolbar.error && !toolbar.sourceError"> {{ toolbar.restartNotice }}</template>
       </p>
     </template>
-    <p class="onboarding-note">After installing, load a flight and open <strong>FlightFabric</strong> from the in-flight toolbar. Keep the desktop app running.</p>
+    <p class="onboarding-note">After installing, load a flight and open <strong>FlightFabric</strong> from the MSFS toolbar. Keep the desktop app running.</p>
   </section>
 </template>

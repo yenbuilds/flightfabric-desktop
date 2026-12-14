@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 const { TFDI_MD_11_INTEGRATION: integration, TFDI_MD_11_PROFILE_KEY: profileKey } = require('../../aircraft/integration-engine');
-const { decodeAircraftSpecificValue } = require('../../aircraft/aircraft-specific-state');
+const { decodeAircraftSpecificValue } = require('../../aircraft/state/aircraft-specific-state');
 
 function fixture(options: any = {}) {
   const provider = new SimConnectTelemetryProvider();
@@ -134,7 +134,7 @@ test('MD-11 flap targets stop after one unconfirmed or wrong-direction detent an
 });
 
 test('MD-11 flap steps wait for a fresh settled latch instead of confirming an animated takeoff range', async () => {
-  const loader = require('../../aircraft/aircraft-profile-loader'); loader.setActiveProfile(profileKey);
+  const loader = require('../../aircraft/profiles/aircraft-profile-loader'); loader.setActiveProfile(profileKey);
   const config = loader.getAircraftSpecificConfig();
   assert.ok(config.confirmationFields.some(field => field.id === 'controls.flapsSettled'));
   const provider = new SimConnectTelemetryProvider(); provider._connected = true;
@@ -202,8 +202,8 @@ test('MD-11 spoiler arming needs RET and repeat arm/disarm requests send no togg
 });
 
 test('MD-11 canonical spoiler deployment waits for disarm confirmation before moving the handle', async () => {
-  const loader = require('../../aircraft/aircraft-profile-loader');
-  const { executeAircraftCommand } = require('../../aircraft/aircraft-control-service');
+  const loader = require('../../aircraft/profiles/aircraft-profile-loader');
+  const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
   for (const noReadback of [false, true]) {
     const f = fixture({ noReadback }); f.values['controls.spoilersArmed'] = true;
     const result = await executeAircraftCommand({ executeAircraftControlAction: (_action, options) =>
@@ -296,9 +296,9 @@ test('MD-11 radio minimums confirm each wheel step and reject BARO or stale refe
   }
 });
 test('MD-11 overview uses the same fresh switch fields and rejects stale or unpowered readings', () => {
-  const { resolveLightingOverlay } = require('../../aircraft/lighting-overlay');
+  const { resolveLightingOverlay } = require('../../aircraft/control/integration-behavior');
   const resolveTfdiMd11Lights = (snapshot, now) => resolveLightingOverlay(snapshot, 'tfdi-md-11', now);
-  const loader = require('../../aircraft/aircraft-profile-loader');
+  const loader = require('../../aircraft/profiles/aircraft-profile-loader');
   loader.setActiveProfile(profileKey);
   const config = loader.getAircraftSpecificConfig();
   const now = Date.now(), values = {}, valueUpdatedAt = {};
@@ -316,8 +316,8 @@ test('MD-11 overview uses the same fresh switch fields and rejects stale or unpo
   assert.equal(resolveTfdiMd11Lights(snapshot, now), null);
 });
 test('MD-11 paired light commands complete both sides despite the shared CEVENT cooldown', async () => {
-  const loader = require('../../aircraft/aircraft-profile-loader');
-  const { executeAircraftCommand } = require('../../aircraft/aircraft-control-service');
+  const loader = require('../../aircraft/profiles/aircraft-profile-loader');
+  const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
   const previous = process.env.FF_CONTROL_EVIDENCE;
   process.env.FF_CONTROL_EVIDENCE = '0';
   try {
@@ -374,8 +374,8 @@ test('MD-11 overlapping CEVENT requests reject the second and profile changes st
 });
 
 test('MD-11 lighting presets confirm each side, retain untouched lights and repeat without toggling', async () => {
-  const loader = require('../../aircraft/aircraft-profile-loader');
-  const { executeAircraftCommand } = require('../../aircraft/aircraft-control-service');
+  const loader = require('../../aircraft/profiles/aircraft-profile-loader');
+  const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
   const f = fixture(), previous = process.env.FF_CONTROL_EVIDENCE;
   f.values['lights.nav'] = false;
   f.values['lights.turnoffLeft'] = true;
@@ -409,8 +409,8 @@ test('MD-11 lighting presets confirm each side, retain untouched lights and repe
 });
 
 test('MD-11 lighting preset reports partial progress and stops on lost power or readback', async () => {
-  const loader = require('../../aircraft/aircraft-profile-loader');
-  const { executeAircraftCommand } = require('../../aircraft/aircraft-control-service');
+  const loader = require('../../aircraft/profiles/aircraft-profile-loader');
+  const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
   const previous = process.env.FF_CONTROL_EVIDENCE; process.env.FF_CONTROL_EVIDENCE = '0';
   try {
     for (const options of [
@@ -432,8 +432,8 @@ test('MD-11 lighting preset reports partial progress and stops on lost power or 
   } finally { if (previous === undefined) delete process.env.FF_CONTROL_EVIDENCE; else process.env.FF_CONTROL_EVIDENCE = previous; }
 });
 test('MD-11 preset blocks overlapping light requests and stops between steps when the caller disconnects', async () => {
-  const loader = require('../../aircraft/aircraft-profile-loader');
-  const { executeAircraftCommand } = require('../../aircraft/aircraft-control-service');
+  const loader = require('../../aircraft/profiles/aircraft-profile-loader');
+  const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
   const f = fixture(), previous = process.env.FF_CONTROL_EVIDENCE;
   process.env.FF_CONTROL_EVIDENCE = '0';
   let connected = true, signalFirst;

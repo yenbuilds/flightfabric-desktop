@@ -2,6 +2,7 @@
 // Minimal WebSocket bootstrap helper for the core runtime.
 
 const WebSocket = require('ws');
+const { randomUUID } = require('node:crypto') as typeof import('node:crypto');
 const net = require('net') as typeof import('net');
 const { MSG } = require('./message-types');
 const {
@@ -49,22 +50,28 @@ export const SUBSCRIBABLE_MESSAGE_TYPES: ReadonlyArray<string> = Object.freeze([
   MSG.DESTINATION_TARGET,
   MSG.ORIGIN_TARGET,
   MSG.FUEL_UNIT,
-  MSG.SHOW_BRANDING,
   MSG.UPDATE_AVAILABLE,
   MSG.SUPPORT_GOAL,
   MSG.ULTIMATE_STABILITY_SCORE,
   MSG.ENVELOPE_STATUS,
   MSG.FLIGHT_VIOLATION,
-  MSG.CABIN_ANNOUNCEMENT,
   MSG.CALLOUT,
   MSG.OVERSPEED,
   MSG.STALL,
   MSG.FUEL_EXHAUSTED,
-  MSG.CABIN_ALTITUDE_WARNING,
   MSG.DISK_WARNING,
   MSG.APP_SETTINGS,
 ]);
-const SUBSCRIBABLE_MESSAGE_TYPE_SET: ReadonlySet<string> = new Set(SUBSCRIBABLE_MESSAGE_TYPES);
+// Retired message types that are never sent again. A subscription that still
+// names one is accepted, so existing custom clients keep connecting.
+const RETIRED_SUBSCRIBABLE_MESSAGE_TYPES: readonly string[] = Object.freeze([
+  'cabinAltitudeWarning', // cabin pressurization retired 2026-12-13
+  'showBranding', // OBS widget branding relay retired 2026-12-13
+]);
+const SUBSCRIBABLE_MESSAGE_TYPE_SET: ReadonlySet<string> = new Set([
+  ...SUBSCRIBABLE_MESSAGE_TYPES,
+  ...RETIRED_SUBSCRIBABLE_MESSAGE_TYPES,
+]);
 const MAX_SUBSCRIPTION_TYPES = 64;
 const SERIALIZED_TYPE_PREFIX = /^\{"type":"([^"\\]{1,64})"/;
 
@@ -72,7 +79,6 @@ type DebugLike = {
   log: (scope: string, message: string, extra?: Record<string, unknown>) => void;
 };
 
-type LoggerFn = (...args: unknown[]) => void;
 type WsSocketLike = {
   on: (eventName: string, handler: (...args: any[]) => void | Promise<void>) => void;
   send?: (payload: string, ...args: any[]) => void;
@@ -92,6 +98,7 @@ type RequestLike = import('http').IncomingMessage & {
   __ffWsMeta?: {
     isPrivilegedClient: boolean;
     isAircraftControlClient: boolean;
+    remainingPairingMs?: () => number;
     isToolbarPresetClient: boolean;
     aircraftControlPairingStatus: AircraftControlPairingStatus;
     origin: string | null;
@@ -241,7 +248,6 @@ export function createWsServer({
   aircraftControlToken = '',
   devicePairing = null,
   Debug,
-  tlog,
   onClientConnected,
   onClientMessage,
   onFatalError,
@@ -252,15 +258,15 @@ export function createWsServer({
   wsAuthToken?: string;
   aircraftControlToken?: string;
   devicePairing?: {
-    hasApprovedSession: (sessionId: unknown, remoteAddress: string | null | undefined) => boolean;
+    remainingSessionMs: (sessionId: unknown, remoteAddress: string | null | undefined) => number;
   } | null;
   Debug: DebugLike;
-  tlog: LoggerFn;
   onClientConnected: ClientConnectedHandler;
   onClientMessage: ClientMessageHandler;
   onFatalError?: (error: Error) => void;
 }): unknown {
   const wsBindAddress = remoteAccessEnable ? '0.0.0.0' : '127.0.0.1';
+  const backendInstanceId = randomUUID();
   const wss = new WebSocket.Server({
     host: wsBindAddress,
     port: wsPort,
@@ -280,8 +286,7 @@ export function createWsServer({
       const token = extractTokenFromRequestUrl(info.req?.url, 'token');
       const requestedAircraftControlToken = extractTokenFromRequestUrl(info.req?.url, 'aircraftControlToken');
       const cookies = parseCookieHeader(info.req?.headers?.cookie);
-      const devicePairingSessionId = ((info.req.socket as import('tls').TLSSocket).encrypted === true
-        ? cookies['__Secure-ff_voice_pair'] : cookies.ff_aircraft_pair) || '';
+      const devicePairingSessionId = cookies.ff_aircraft_pair || '';
       const subscribedTypes = parseSubscriptionParameter(info.req?.url);
       const hasValidToken = Boolean(wsAuthToken) && token === wsAuthToken;
       const remoteAddress = info.req?.socket?.remoteAddress || null;
@@ -291,19 +296,15 @@ export function createWsServer({
       const hasToolbarPresetScope = trustedOrigin && isLoopbackHost(requestHost)
         && isLoopbackHost(String(remoteAddress || '').replace(/^::ffff:/, ''))
         && Boolean(wsAuthToken) && requestedPresetToken === toolbarPresetToken(wsAuthToken);
-      const hasPairedDeviceSession = remoteAccessEnable
-        && remoteAircraftControlEnable
-        && trustedOrigin
-        && Boolean(devicePairingSessionId)
-        && devicePairing?.hasApprovedSession(devicePairingSessionId, remoteAddress) === true;
+      const hasControlToken = Boolean(aircraftControlToken) && requestedAircraftControlToken === aircraftControlToken;
+      const remainingPairingMs = devicePairing && devicePairingSessionId
+        ? () => devicePairing.remainingSessionMs(devicePairingSessionId, remoteAddress)
+        : undefined;
       const hasAircraftControlScope = remoteAccessEnable
         && remoteAircraftControlEnable
         && trustedOrigin
         && isPrivateOrLoopbackRemoteAddress(remoteAddress)
-        && (
-          hasPairedDeviceSession
-          || (Boolean(aircraftControlToken) && requestedAircraftControlToken === aircraftControlToken)
-        );
+        && (hasControlToken || (remainingPairingMs?.() ?? 0) > 0);
       const aircraftControlPairingStatus: AircraftControlPairingStatus = !requestedAircraftControlToken && !devicePairingSessionId
         ? 'not-requested'
         : (hasAircraftControlScope
@@ -333,6 +334,7 @@ export function createWsServer({
         info.req.__ffWsMeta = {
           isPrivilegedClient: hasValidToken && !hasToolbarPresetScope,
           isAircraftControlClient: hasAircraftControlScope && !hasToolbarPresetScope,
+          remainingPairingMs: hasAircraftControlScope && !hasControlToken && !hasValidToken && !hasToolbarPresetScope ? remainingPairingMs : undefined,
           isToolbarPresetClient: hasToolbarPresetScope,
           aircraftControlPairingStatus,
           origin: origin || null,
@@ -384,6 +386,27 @@ export function createWsServer({
     ws.__ffAircraftControlPairingStatus = req?.__ffWsMeta?.aircraftControlPairingStatus || 'not-requested';
     ws.__ffSubscribedTypes = req?.__ffWsMeta?.subscribedTypes || null;
 
+    // All command checks (including queued writes) and outbound projections read
+    // this flag. Check a cookie grant at use time even if the expiry timer runs late.
+    const remainingPairingMs = req?.__ffWsMeta?.remainingPairingMs;
+    if (remainingPairingMs) {
+      Object.defineProperty(ws, '__ffAircraftControlClient', { get: () => remainingPairingMs() > 0 });
+      let timer: ReturnType<typeof setTimeout>;
+      const updateScope = () => {
+        const remaining = remainingPairingMs();
+        if (remaining > 0) {
+          timer = setTimeout(updateScope, remaining);
+          timer.unref();
+        } else {
+          ws.__ffAircraftControlPairingStatus = 'expired';
+          ws.send?.(JSON.stringify({ type: MSG.AUTHORIZATION_SCOPE, scope: 'read-only', aircraftControlPairingStatus: 'expired' }));
+        }
+      };
+      timer = setTimeout(updateScope, remainingPairingMs());
+      timer.unref();
+      ws.on('close', () => clearTimeout(timer));
+    }
+
     // Install the outbound boundary before connection-time state is sent.
     // This covers direct replies, reconnect snapshots, cached replay, and the
     // shared broadcaster without relying on every producer to remember the
@@ -422,6 +445,7 @@ export function createWsServer({
 
     ws.send?.(JSON.stringify({
       type: MSG.AUTHORIZATION_SCOPE,
+      backendInstanceId,
       scope: ws.__ffPrivilegedClient === true
         ? 'full-control'
         : (ws.__ffAircraftControlClient === true ? 'aircraft-control' : (ws.__ffToolbarPresetClient === true ? 'toolbar-presets' : 'read-only')),
@@ -453,7 +477,9 @@ export function createWsServer({
       }
 
       try {
-        tlog('[simbridge]', 'WS message received', {
+        // Debug only: the app, toolbar and phones send several messages a
+        // second, which buried every other line in the recovery launcher.
+        Debug.log('ws', 'Message received', {
           type: typeof msg.type === 'string' ? msg.type.slice(0, 128) : null,
           payloadBytes: Buffer.byteLength(rawPayload, 'utf8'),
           privileged: ws.__ffPrivilegedClient === true,

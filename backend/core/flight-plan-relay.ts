@@ -9,6 +9,38 @@
 
 type AnyRecord = Record<string, unknown>;
 
+const routeLegs = ['origin', 'destination'] as const;
+type RouteLeg = typeof routeLegs[number];
+
+// A newly opened panel receives the dispatch and the saved map targets in
+// separate messages. Tell it which selections the user owns for this dispatch.
+export function createFlightPlanRelay(initialPlan: AnyRecord) {
+  let plan = initialPlan;
+  const overrides = new Set<RouteLeg>();
+
+  function snapshot(): AnyRecord {
+    return overrides.size ? { ...plan, mapTargetOverrides: [...overrides] } : plan;
+  }
+
+  function update(next: AnyRecord): AnyRecord {
+    if (next.cleared || (next.generatedAt != null && plan.generatedAt != null && next.generatedAt !== plan.generatedAt)) {
+      overrides.clear();
+    }
+    for (const leg of routeLegs) {
+      if (plan[leg] !== next[leg]) overrides.delete(leg);
+    }
+    plan = next;
+    return snapshot();
+  }
+
+  function selectTarget(leg: RouteLeg, icao: string | null): void {
+    if (plan[leg] && plan[leg] !== icao) overrides.add(leg);
+    else overrides.delete(leg);
+  }
+
+  return { snapshot, update, selectTarget };
+}
+
 const MAX_NAVLOG_FIXES = 250;
 
 function hasOwn(target: unknown, key: string): boolean {
@@ -27,10 +59,16 @@ function finiteNumber(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+// Map targets and dispatch share the same airport identifier on the wire.
+export function normalizeRouteAirportCode(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const code = value.trim().toUpperCase();
+  return /^[A-Z0-9]{3,7}$/.test(code) ? code : null;
+}
+
 function icaoCode(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const code = value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-  return code.length >= 3 ? code : null;
+  return normalizeRouteAirportCode(value.replace(/[^a-z0-9]/gi, ''));
 }
 
 function runwayIdent(value: unknown): string | null {

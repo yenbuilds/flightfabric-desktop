@@ -105,7 +105,7 @@ async function send(id, operation) {
           :aria-label="`Cancel ${receiver.label} frequency edit`" @click="cancelEdit(receiver.id)">Cancel edit</button>
         <p :id="`${receiver.id}-radio-status`" class="nav-radio__status" role="status">
           {{ busy(receiver.id) ? 'Sending…' : controls.navRadios[receiver.id].standbyMhz == null || controls.navRadios[receiver.id].activeMhz == null
-            ? 'Waiting for frequency readback.' : controls.availability.enabled !== true ? controls.availability.reason
+            ? 'Waiting for radio data.' : controls.availability.enabled !== true ? controls.availability.reason
               : edited(receiver.id) ? 'Set standby or cancel your edit before swapping.' : 'Swap exchanges active and standby.' }}
         </p>
       </form>

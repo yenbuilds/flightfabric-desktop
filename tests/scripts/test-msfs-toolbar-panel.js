@@ -639,8 +639,8 @@ test('voice reference CLI reads current source without rebuilding absent or stal
   for (const file of [
     'scripts/build-toolbar-voice-reference.mjs', 'scripts/typescript-source-loader.js', 'scripts/backend-runtime-paths.js',
     'frontend/package.json', 'frontend/toolbar/voice-reference.json',
-    'backend/aircraft/aircraft-profile-sources.ts', 'backend/aircraft/aircraft-definition-files.json',
-    'backend/aircraft/aircraft-definition-catalogue.ts',
+    'backend/aircraft/profiles/aircraft-profile-sources.ts', 'backend/aircraft/aircraft-definition-files.json',
+    'backend/aircraft/integration-engine/definition-files.ts',
     'backend/aircraft/integration-engine/definition-yaml.ts',
   ]) copy(file);
   for (const file of require('../../backend/aircraft/aircraft-definition-files.json')) {
@@ -657,7 +657,7 @@ test('voice reference CLI reads current source without rebuilding absent or stal
   assert.equal(fs.existsSync(path.join(fixture, 'dist')), false, 'cold check does not create a runtime');
 
   const distMarkers = [
-    'dist/backend/core/simbridge-core.js', 'dist/backend/aircraft/aircraft-profile-sources.js',
+    'dist/backend/core/simbridge-core.js', 'dist/backend/aircraft/profiles/aircraft-profile-sources.js',
     'dist/backend/telemetry-provider/' + (process.platform === 'win32' ? 'ff-rust-simconnect-sidecar.exe' : 'ff-rust-simconnect-sidecar'),
     'dist/shared/flight-phases.js', 'dist/shared/app-settings-shared.js', 'dist/frontend/marker.txt',
   ];
@@ -678,7 +678,7 @@ test('voice reference CLI reads current source without rebuilding absent or stal
   assert.equal(Object.hasOwn(reference.aircraftQueries, 'bundled/msfs/fenix-a319'), false, 'current YAML controls the generated catalogue');
   assert.ok(Object.hasOwn(reference.aircraftQueries, 'bundled/msfs/fenix-a320'));
 
-  fs.unlinkSync(path.join(fixture, 'backend/aircraft/aircraft-profile-sources.ts'));
+  fs.unlinkSync(path.join(fixture, 'backend/aircraft/profiles/aircraft-profile-sources.ts'));
   const missingSource = run('--check');
   assert.equal(missingSource.status, 1);
   assert.match(missingSource.stderr, /ENOENT.*aircraft-profile-sources\.ts/s, 'stale dist cannot fill a missing source');

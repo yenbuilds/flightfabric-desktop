@@ -653,12 +653,74 @@ test('toolbar separates panel and flood targets and preserves group-specific ava
   runtime.api.receive({ ...runtime.snapshot, values: { ...runtime.snapshot.values, 'lighting.flood': 50 },
     valueUpdatedAt: { ...runtime.snapshot.valueUpdatedAt, 'lighting.flood': runtime.snapshot.updatedAt } });
   assert.equal(runtime.row(flood).querySelector('button').disabled, false);
+  assert.deepEqual([cockpit.id, flood, all].map(id => runtime.row(id).querySelector('.preset-value').value), ['25', '50', '38'],
+    'each target follows its own reading; differing dimmers rest at their rounded mean');
   runtime.submit(flood);
   runtime.submit(cockpit.id);
   runtime.submit(all);
   assert.equal(runtime.commands().length, 1, 'overlapping lighting presets stay blocked');
   assert.equal(runtime.commands()[0].commandId, flood);
-  assert.deepEqual(runtime.commands()[0].input, { value: 0 });
+  assert.deepEqual(runtime.commands()[0].input, { value: 50 });
+});
+
+test('toolbar brightness targets follow the cockpit until moved and hold a sent value until it reads back', () => {
+  const runtime = presetFixture();
+  const id = 'configuration.lighting.cockpit';
+  const reading = value => {
+    const at = new Date().toISOString();
+    runtime.api.receive({ ...runtime.snapshot, updatedAt: at, values: { ...runtime.snapshot.values, 'lighting.panel': value },
+      valueUpdatedAt: { ...runtime.snapshot.valueUpdatedAt, 'lighting.panel': at } });
+  };
+  const shown = () => ['.preset-range', '.preset-value'].map(selector => runtime.row(id).querySelector(selector).value);
+  assert.deepEqual(shown(), ['25', '25'], 'the slider starts at the live reading, not a fixed default');
+  reading(60);
+  assert.deepEqual(shown(), ['60', '60'], 'a knob turned in the cockpit moves the slider');
+  const range = runtime.row(id).querySelector('.preset-range');
+  range.value = '20'; range.fire('input');
+  reading(70);
+  assert.deepEqual(shown(), ['20', '20'], 'a moved slider keeps the pilot target');
+  runtime.submit(id);
+  const sent = runtime.commands().at(-1);
+  assert.deepEqual(sent.input, { value: 20 });
+  reading(45);
+  assert.deepEqual(shown(), ['20', '20'], 'the sent target stays shown while it applies');
+  runtime.api.receive({ type: 'aircraftCommandResult', requestId: sent.requestId, ok: true, code: 'executed' });
+  reading(70);
+  assert.deepEqual(shown(), ['20', '20'], 'a late reading cannot snap the slider back');
+  reading(20);
+  reading(35);
+  assert.deepEqual(shown(), ['35', '35'], 'once read back, the slider follows the cockpit again');
+  const input = runtime.row(id).querySelector('.preset-value');
+  input.value = '90'; input.fire('input');
+  reading(40);
+  assert.deepEqual(shown(), ['90', '90'], 'a typed target also holds');
+});
+
+test('toolbar flood row reads the dome switch position back only while it is fresh', () => {
+  const runtime = presetFixture();
+  const catalogue = runtime.profile.controlCapabilities.aircraftCommands;
+  const cockpit = catalogue.commands.find(c => c.id === 'configuration.lighting.cockpit');
+  const flood = 'configuration.lighting.flood';
+  catalogue.commands.push({ ...cockpit, id: flood, brightnessFields: ['lighting.flood'],
+    switchFields: [{ fieldId: 'lighting.dome', label: 'Dome light' }] });
+  runtime.api.receive(runtime.profile);
+  const observed = id => runtime.row(id).querySelector('.preset-observed').textContent;
+  const reading = (dome, { age = 0, unavailable = [] } = {}) => {
+    const at = new Date().toISOString();
+    runtime.api.receive({ ...runtime.snapshot, updatedAt: at, unavailable,
+      values: { ...runtime.snapshot.values, 'lighting.flood': 40, 'lighting.dome': dome },
+      valueUpdatedAt: { ...runtime.snapshot.valueUpdatedAt, 'lighting.flood': at,
+        'lighting.dome': new Date(Date.now() - age).toISOString() } });
+  };
+  reading('dim');
+  assert.equal(observed(flood), 'Observed: 40% | Dome light DIM');
+  reading('bright');
+  assert.equal(observed(flood), 'Observed: 40% | Dome light BRIGHT');
+  assert.doesNotMatch(observed(cockpit.id), /Dome/, 'other rows leave the switch out');
+  reading('dim', { age: 10000 });
+  assert.equal(observed(flood), 'Observed: 40% | Dome light Unavailable', 'a stale switch reading is not shown');
+  reading('dim', { unavailable: ['lighting.dome'] });
+  assert.equal(observed(flood), 'Observed: 40% | Dome light Unavailable');
 });
 
 test('toolbar presets match catalogue classification, grouping and validated numeric targets', () => {
@@ -1097,7 +1159,7 @@ for (const packageVersion of ['0.9.8', '0.10.0']) {
     runtime.sockets[0].onopen();
     assert.equal(runtime.api.state.appVersion, '0.9.9', 'the desktop version comes from bootstrap');
     const expected = 'Toolbar update needed. Installed package ' + packageVersion + '; FlightFabric 0.9.9. '
-      + 'A version mismatch may cause toolbar compatibility problems. Close MSFS, then open FlightFabric desktop > Settings > MSFS toolbar panel '
+      + 'A version mismatch can break the toolbar. Close MSFS, then open FlightFabric desktop > Settings > MSFS toolbar panel '
       + 'and choose Update or Reinstall. Restart MSFS afterward.';
     assert.equal(notice.textContent, expected);
     assert.equal(notice.classList.contains('hidden'), false);
@@ -1294,7 +1356,7 @@ test('toolbar voice status updates preserve the searchable command catalogue', (
   input.value = 'taxi'; input.fire('input');
   const count = runtime.nodes.length;
   runtime.api.receive({ type: 'voiceStatus', status: 'listening', statusText: 'Listening now' });
-  assert.equal(voice.querySelector('input'), input, 'the focused input is not detached by push-to-talk');
+  assert.equal(voice.querySelector('input'), input, 'the focused input is not detached by push to talk');
   assert.equal(input.value, 'taxi');
   assert.match(voice.text(), /Listening now/);
   assert.ok(runtime.nodes.length - count < 20, 'a status update only rebuilds its small status card');
@@ -1474,13 +1536,13 @@ test('toolbar history keeps critical takeoff findings and qualifications beside 
   runtime.api.receive(aircraftProfile());
   runtime.api.receive({ type: 'toolbarFlightHistory', aircraft: { profileKey: 'bundled/msfs/pmdg-737', title: 'PMDG 737-800' },
     flightId: 'flight-a', takeoff: scoredTakeoff({ grade: 'Outstanding', score: 100, assessment: 'critical',
-      flags: [{ code: 'heading_deviation', label: 'Major runway-heading deviation during the roll', severity: 'warning' }],
+      flags: [{ code: 'heading_deviation', label: 'Big heading change from the runway during the roll', severity: 'warning' }],
       runwayUse: { remainingFt: 3000, verified: false }, screenHeight: { heightFt: 35, reached: false }, finalizeReason: 'telemetry_gap' }), cautions: [] });
   const rendered = runtime.api.takeoffCard().text();
   assert.match(rendered, /Outstanding/);
-  assert.match(rendered, /Major runway-heading deviation/);
+  assert.match(rendered, /Big heading change from the runway/);
   assert.match(rendered, /geometry unverified/);
-  assert.match(rendered, /Climb-out incomplete/);
+  assert.match(rendered, /Climb not fully recorded/);
   assert.match(rendered, /Telemetry gap/);
 });
 
@@ -1583,7 +1645,7 @@ test('toolbar describes a continued attempt and shows each recorded finding once
     screenHeight: { heightFt: 35, reached: false }, finalizeReason: 'telemetry_gap',
     flags: [
       { code: 'settled_after_liftoff', severity: 'caution', label: 'Settled back onto the runway 2 times after lifting off' },
-      { code: 'climb_incomplete', severity: 'caution', label: 'Climb-out measurement incomplete; screen height not observed' },
+      { code: 'climb_incomplete', severity: 'caution', label: 'Climb not fully recorded: screen height not seen' },
       { code: 'lateral_offset', severity: 'warning', label: 'Ground contact outside the runway reference edge' },
     ],
   }));
@@ -1594,9 +1656,9 @@ test('toolbar describes a continued attempt and shows each recorded finding once
   assert.match(rendered, /Distance includes airborne intervals before settling back/);
   assert.doesNotMatch(rendered, /Ground roll/);
   assert.equal((rendered.match(/Settled back/g) || []).length, 1);
-  assert.equal((rendered.match(/screen height not observed/g) || []).length, 1);
+  assert.equal((rendered.match(/screen height not seen/g) || []).length, 1);
   assert.match(rendered, /Ground contact outside the runway reference edge/);
-  assert.match(rendered, /Telemetry gap during climb-out/);
+  assert.match(rendered, /Telemetry gap during the climb/);
 });
 
 test('toolbar preserves the strongest recorded assessment when lesser or blank findings remain', () => {
@@ -1638,11 +1700,11 @@ test('toolbar distinguishes a reached height with unknown position from an unobs
   const reached = runtime.api.takeoffCard().text();
   assert.match(reached, /Reached \| At 35 ft radio height/);
   assert.match(reached, /Runway position at height crossing unavailable/);
-  assert.doesNotMatch(reached, /Climb-out incomplete|Not observed/);
+  assert.doesNotMatch(reached, /Climb not fully recorded|Not observed/);
   runtime.api.receive(scoredTakeoff({ screenHeight: { heightFt: 35, reached: false, remainingFt: null } }));
   const incomplete = runtime.api.takeoffCard().text();
   assert.match(incomplete, /Not observed \| At 35 ft/);
-  assert.match(incomplete, /Climb-out incomplete/);
+  assert.match(incomplete, /Climb not fully recorded/);
   assert.doesNotMatch(incomplete, /position at height crossing unavailable|Reached/);
   runtime.api.receive(scoredTakeoff({ screenHeight: {} }));
   assert.match(runtime.api.takeoffCard().text(), /-- \| Screen height/);

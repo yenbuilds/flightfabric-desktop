@@ -225,14 +225,6 @@ select:disabled {
   --mobile-bottom-nav-clearance: calc(4.75rem + max(0.75rem, env(safe-area-inset-bottom, 0px)));
 }
 
-.scrollbar-hide {
-  scrollbar-width: none;
-}
-
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
-}
-
 #vue-app-root {
   display: contents;
 }
@@ -437,30 +429,6 @@ select:disabled {
   color: rgb(var(--muted-foreground));
 }
 
-.app-prompt-link {
-  margin-left: 0.25rem;
-  color: rgb(var(--primary));
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-/* Supporter goal: a thin, honest progress line shown only for the month the
-   manifest describes. */
-.support-goal-track {
-  height: 0.3rem;
-  margin-top: 0.35rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgb(var(--panel-elevated) / 0.8);
-}
-
-.support-goal-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: rgb(var(--primary) / 0.8);
-}
-
-
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .app-prompt {
     right: max(0.75rem, env(safe-area-inset-right, 0px));
@@ -521,9 +489,7 @@ select:disabled {
   #map-filter-toggle,
   #msfs-detect-btn,
   #profile-import-btn,
-  #profile-refresh-btn,
-  .profile-row-actions > button,
-  .profile-tools-trigger {
+  #profile-refresh-btn {
     min-height: 2.75rem !important;
   }
 
@@ -609,11 +575,6 @@ select:disabled {
 .flight-summary-card,
 .page-intro,
 .settings-panel,
-.profiles-library-section,
-.profiles-group,
-.profiles-intent-card,
-.profiles-subtab-bar,
-.profile-row,
 #timeline-card,
 #timeline-map-card,
 .logbook-panel,
@@ -630,7 +591,6 @@ select:disabled {
 .card-hover,
 .flight-summary-card,
 .settings-panel,
-.profiles-library-section,
 #timeline-card,
 #timeline-map-card,
 .landing-gradient {
@@ -833,7 +793,6 @@ select:disabled {
 .dashboard-section-kicker,
 .telemetry-label,
 .flight-card-caption,
-.profiles-subsection-title,
 .simbrief-kicker,
 .simbrief-metric-label {
   color: rgb(var(--muted-foreground)) !important;
@@ -1009,7 +968,8 @@ body.sim-in-menu .menu-overlay {
   color: rgb(var(--danger));
 }
 
-.timeline-analysis-modal-backdrop {
+.timeline-analysis-modal-backdrop,
+.logbook-history-modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 240;
@@ -1019,7 +979,8 @@ body.sim-in-menu .menu-overlay {
   background: rgba(0, 0, 0, 0.72);
 }
 
-.timeline-analysis-modal-shell {
+.timeline-analysis-modal-shell,
+.logbook-history-modal-shell {
   display: flex;
   flex-direction: column;
   width: min(64rem, 100%);
@@ -1031,7 +992,8 @@ body.sim-in-menu .menu-overlay {
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.62);
 }
 
-.timeline-analysis-modal-header {
+.timeline-analysis-modal-header,
+.logbook-history-modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1051,7 +1013,8 @@ body.sim-in-menu .menu-overlay {
 }
 
 .timeline-analysis-modal-title,
-.timeline-detail-drawer-title {
+.timeline-detail-drawer-title,
+.logbook-history-modal-title {
   overflow: hidden;
   color: rgb(var(--foreground));
   font-size: 0.95rem;
@@ -1084,6 +1047,30 @@ body.sim-in-menu .menu-overlay {
   padding: 1rem;
 }
 
+/* Scored landing history: wide enough for its table, with sections running
+   edge to edge inside one scrolling body. */
+.logbook-history-modal-shell {
+  width: min(80rem, 100%);
+  max-height: 90dvh;
+}
+
+.logbook-history-modal-content {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The body takes focus on opening so the keyboard scrolls it; keep its ring
+   inside the dialog edge. */
+.logbook-history-modal-content:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Enlarged text on the narrowest phones wraps the title beside its actions. */
+.logbook-history-modal-title {
+  white-space: normal;
+}
+
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .landing-modal-backdrop {
     padding: 0;
@@ -1105,11 +1092,13 @@ body.sim-in-menu .menu-overlay {
     flex: 1 1 auto;
   }
 
-  .timeline-analysis-modal-backdrop {
+  .timeline-analysis-modal-backdrop,
+  .logbook-history-modal-backdrop {
     padding: 0;
   }
 
-  .timeline-analysis-modal-shell {
+  .timeline-analysis-modal-shell,
+  .logbook-history-modal-shell {
     width: 100vw;
     height: 100dvh;
     max-height: none;
@@ -1120,6 +1109,14 @@ body.sim-in-menu .menu-overlay {
   .timeline-analysis-modal-content {
     flex: 1 1 auto;
     padding: 0.85rem;
+  }
+
+  .logbook-history-modal-content {
+    flex: 1 1 auto;
+  }
+
+  .logbook-history-modal-header button {
+    min-height: 2.75rem;
   }
 }
 
@@ -1526,8 +1523,7 @@ body.sim-in-menu .menu-overlay {
   text-transform: uppercase;
 }
 
-.live-map-meta-value,
-.live-map-meta-copy {
+.live-map-meta-value {
   color: rgb(var(--gray-200));
   font-size: 0.76rem;
   line-height: 1.42;
@@ -1536,10 +1532,6 @@ body.sim-in-menu .menu-overlay {
 .live-map-meta-value {
   margin-top: 0 !important;
   font-family: var(--ff-font-mono);
-}
-
-.live-map-meta-block {
-  margin-top: 0 !important;
 }
 
 .live-map-route-inputs {
@@ -2323,26 +2315,11 @@ body.sim-in-menu .menu-overlay {
   display: none !important;
 }
 
-.settings-form-shell {
-  border: 1px solid rgb(var(--border) / 0.72);
-  border-radius: 8px;
-  background: rgb(var(--card) / 0.94);
-  box-shadow: var(--ff-shadow-soft);
-}
-
-.settings-form-head,
-.settings-action-bar,
-.profiles-library-header,
-.profiles-subsection-head {
+.settings-action-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-}
-
-.settings-form-head {
-  border-bottom: 1px solid rgb(var(--border) / 0.64);
-  padding: 1rem 1.1rem;
 }
 
 .settings-panel-grid {
@@ -2371,58 +2348,6 @@ body.sim-in-menu .menu-overlay {
   margin-bottom: 1rem;
 }
 
-.settings-panel-collapsible {
-  padding-top: 0;
-}
-
-.settings-panel-summary {
-  margin: 0 -1rem 1rem;
-  padding: 1rem;
-  cursor: pointer;
-  list-style: none;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  border-radius: 0.75rem;
-  transition: background 160ms ease, border-color 160ms ease;
-}
-
-.settings-panel-summary:hover {
-  background: rgb(var(--surface-200) / 0.42);
-}
-
-.settings-panel-summary::-webkit-details-marker {
-  display: none;
-}
-
-.settings-panel-summary-icon {
-  color: rgb(var(--muted-foreground));
-  font-size: 1rem;
-  transition: transform 160ms ease, color 160ms ease;
-}
-
-.settings-panel-collapsible[open] .settings-panel-summary-icon {
-  transform: rotate(180deg);
-  color: rgb(var(--foreground));
-}
-
-.settings-panel-summary-hint {
-  border: 1px solid rgb(var(--border) / 0.7);
-  border-radius: 999px;
-  color: rgb(var(--muted-foreground));
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  padding: 0.12rem 0.45rem;
-  text-transform: uppercase;
-}
-
-.settings-panel-summary-copy {
-  color: rgb(var(--muted-foreground));
-  font-size: 0.78rem;
-  line-height: 1.5;
-  margin: -0.35rem 0 1rem;
-}
-
 .settings-panel-title-row,
 .settings-label-row,
 .settings-toggle-head {
@@ -2431,24 +2356,18 @@ body.sim-in-menu .menu-overlay {
   gap: 0.5rem;
 }
 
-.settings-panel-title,
-.profiles-library-title {
+.settings-panel-title {
   color: rgb(var(--foreground));
   font-weight: 750;
 }
 
-.settings-grid-2,
-.settings-grid-3 {
+.settings-grid-2 {
   display: grid;
   gap: 1rem;
 }
 
 .settings-grid-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.settings-grid-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 @media (min-width: 901px) {
@@ -2459,8 +2378,7 @@ body.sim-in-menu .menu-overlay {
 
 @media (max-width: 900px) {
   .settings-panel-grid,
-  .settings-grid-2,
-  .settings-grid-3 {
+  .settings-grid-2 {
     grid-template-columns: 1fr;
   }
 }
@@ -2476,19 +2394,6 @@ body.sim-in-menu .menu-overlay {
   color: rgb(var(--muted-foreground));
   font-size: 0.68rem;
   font-weight: 800;
-}
-
-.settings-warning-card {
-  border: 1px solid rgb(var(--warning) / 0.36);
-  background: rgb(var(--warning) / 0.1);
-}
-
-.settings-warning-title {
-  color: rgb(var(--warning));
-}
-
-.settings-warning-copy {
-  color: rgb(var(--gray-300));
 }
 
 .settings-action-bar {
@@ -2547,237 +2452,6 @@ body.sim-in-menu .menu-overlay {
   }
 }
 
-.profiles-subtab-shell,
-.profiles-library,
-.profiles-library-section,
-.profiles-subsection {
-  display: grid;
-  gap: 0;
-}
-
-.profiles-library-section {
-  overflow: hidden;
-}
-
-.profiles-library-header {
-  padding: 1rem;
-  border-bottom: 1px solid rgb(var(--border) / 0.68);
-  background: linear-gradient(180deg, rgb(var(--card) / 0.94), rgb(var(--panel-subtle) / 0.82));
-}
-
-.profiles-library-copy,
-.profiles-subsection-copy {
-  color: rgb(var(--muted-foreground));
-  font-size: 0.82rem;
-  line-height: 1.45;
-}
-
-.profiles-subsection {
-  border-top: 1px solid rgb(var(--border) / 0.58);
-}
-
-.profiles-subsection:first-of-type {
-  border-top: 0;
-}
-
-.profiles-subsection-head {
-  padding: 0.9rem 1rem 0.65rem;
-}
-
-.profiles-subsection-title,
-.profiles-group-label {
-  font-family: var(--ff-font-mono);
-  text-transform: uppercase;
-}
-
-.profiles-subsection-title {
-  color: rgb(var(--primary));
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-}
-
-.profiles-list-stack {
-  display: grid;
-  gap: 0.8rem;
-  padding: 0.85rem 1rem 1rem;
-}
-
-.profile-override-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-width: 0;
-  padding: 0.72rem 0.78rem;
-  border: 1px solid rgb(var(--border) / 0.58);
-  background: rgb(var(--panel-subtle) / 0.66);
-}
-
-.profile-override-bar--auto {
-  border-color: rgb(var(--success) / 0.58);
-  background:
-    linear-gradient(90deg, rgb(var(--success) / 0.14), rgb(var(--primary) / 0.08)),
-    rgb(var(--panel-subtle) / 0.76);
-  box-shadow: inset 3px 0 0 rgb(var(--success));
-}
-
-.profile-override-bar--active {
-  border-color: rgb(var(--warning) / 0.46);
-  background:
-    linear-gradient(90deg, rgb(var(--warning) / 0.12), rgb(var(--panel-subtle) / 0.7)),
-    rgb(var(--panel-subtle) / 0.76);
-  box-shadow: inset 3px 0 0 rgb(var(--warning));
-}
-
-.profile-override-content {
-  min-width: 0;
-}
-
-.profile-override-kicker {
-  color: rgb(var(--muted-foreground));
-  font-family: var(--ff-font-mono);
-  font-size: 0.62rem;
-  font-weight: 820;
-  letter-spacing: 0.15em;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-
-.profile-override-status-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.36rem;
-}
-
-.profile-override-status-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.45rem;
-  padding: 0.16rem 0.5rem;
-  border: 1px solid rgb(var(--border) / 0.5);
-  border-radius: 999px;
-  font-size: 0.68rem;
-  font-weight: 820;
-  line-height: 1.1;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.profile-override-status-badge--auto {
-  border-color: rgb(var(--success) / 0.48);
-  background: rgb(var(--success) / 0.16);
-  color: rgb(var(--success));
-}
-
-.profile-override-status-badge--manual {
-  border-color: rgb(var(--warning) / 0.5);
-  background: rgb(var(--warning) / 0.14);
-  color: rgb(var(--warning));
-}
-
-.profile-override-current {
-  margin-top: 0.32rem;
-  color: rgb(var(--foreground));
-  font-family: var(--ff-font-mono);
-  font-size: 0.76rem;
-  font-weight: 720;
-  overflow-wrap: anywhere;
-}
-
-.profile-override-clear-btn {
-  flex: 0 0 auto;
-  min-height: 2rem;
-  padding: 0.34rem 0.62rem;
-  border: 1px solid rgb(var(--warning) / 0.32);
-  background: rgb(var(--warning) / 0.1);
-  color: rgb(var(--warning));
-  font-size: 0.75rem;
-  font-weight: 720;
-  line-height: 1;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
-}
-
-.profile-override-clear-btn:hover,
-.profile-override-clear-btn:focus-visible {
-  border-color: rgb(var(--warning) / 0.58);
-  background: rgb(var(--warning) / 0.18);
-  color: rgb(var(--foreground));
-}
-
-.profiles-workflow-card {
-  margin: 0 1rem 1rem;
-}
-
-.profiles-group {
-  display: grid;
-  align-content: start;
-  gap: 0.6rem;
-  min-width: 0;
-  padding: 0.8rem;
-  background: rgb(var(--panel-subtle) / 0.8) !important;
-}
-
-.profiles-group-label {
-  color: rgb(var(--muted-foreground));
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-}
-
-.profiles-group-label--warm {
-  color: rgb(var(--warning));
-}
-
-.profiles-group-label--accent {
-  color: rgb(var(--primary));
-}
-
-.profile-row {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.55rem;
-  min-width: 0;
-  padding: 0.72rem 0.78rem;
-  background: rgb(var(--card) / 0.74) !important;
-}
-
-.profile-row-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem 0.45rem;
-  min-width: 0;
-}
-
-.profile-row-title {
-  min-width: 0;
-  color: rgb(var(--foreground));
-  font-size: 0.86rem;
-  font-weight: 680;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-.profile-row-main > span {
-  margin-left: 0 !important;
-  border-radius: 6px !important;
-  font-family: var(--ff-font-mono);
-  font-size: 0.62rem !important;
-  font-weight: 760;
-  line-height: 1.2;
-}
-
-.profile-row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.profile-row-actions > button,
 #profile-import-btn,
 #profile-refresh-btn {
   border-radius: 7px !important;
@@ -2785,163 +2459,6 @@ body.sim-in-menu .menu-overlay {
   font-size: 0.68rem !important;
   font-weight: 760;
   letter-spacing: 0.02em;
-}
-
-.profile-row-actions > button {
-  padding: 0.32rem 0.5rem !important;
-}
-
-.profile-tools-menu {
-  position: relative;
-  flex: 0 0 auto;
-}
-
-.profile-tools-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.28rem;
-  min-height: 1.55rem;
-  min-width: 4.5rem;
-  padding: 0.32rem 0.56rem;
-  border: 1px solid rgb(var(--border) / 0.72);
-  border-radius: 7px;
-  background: rgb(var(--panel-elevated) / 0.58);
-  color: rgb(var(--muted-foreground));
-  cursor: pointer;
-  font-family: var(--ff-font-mono);
-  font-size: 0.68rem;
-  font-weight: 760;
-  letter-spacing: 0.02em;
-  line-height: 1;
-  list-style: none;
-  user-select: none;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
-
-.profile-tools-trigger::-webkit-details-marker {
-  display: none;
-}
-
-.profile-tools-menu[open] .profile-tools-trigger,
-.profile-tools-trigger:hover {
-  border-color: rgb(var(--primary) / 0.34);
-  background: rgb(var(--primary) / 0.12);
-  color: rgb(var(--foreground));
-}
-
-.profile-tools-menu[open] .profile-tools-trigger span {
-  transform: rotate(180deg);
-}
-
-.profile-tools-trigger span {
-  display: inline-block;
-  transition: transform 0.16s ease;
-}
-
-.profile-tools-panel {
-  position: absolute;
-  top: calc(100% + 0.35rem);
-  right: 0;
-  z-index: 60;
-  display: grid;
-  gap: 0.12rem;
-  min-width: 10.8rem;
-  padding: 0.35rem;
-  border: 1px solid rgb(var(--border) / 0.76);
-  border-radius: 8px;
-  background: rgb(var(--panel) / 0.98);
-  box-shadow: 0 18px 42px rgb(0 0 0 / 0.36);
-}
-
-.profile-tools-item {
-  width: 100%;
-  padding: 0.45rem 0.55rem;
-  border-radius: 6px;
-  color: rgb(var(--foreground) / 0.86);
-  font-family: var(--ff-font-mono);
-  font-size: 0.68rem;
-  font-weight: 720;
-  line-height: 1.15;
-  text-align: left;
-  transition: background 0.14s ease, color 0.14s ease;
-}
-
-.profile-tools-item:hover {
-  background: rgb(var(--panel-elevated) / 0.78);
-  color: rgb(var(--foreground));
-}
-
-.profile-tools-item:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.profile-tools-item--warm {
-  color: rgb(var(--warning));
-}
-
-.profile-tools-item--danger {
-  color: rgb(var(--destructive));
-}
-
-.profile-tools-item--warm:hover {
-  background: rgb(var(--warning) / 0.12);
-}
-
-.profile-tools-item--danger:hover {
-  background: rgb(var(--destructive) / 0.14);
-}
-
-@media (min-width: 860px) {
-  .profiles-list-stack--split {
-    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-    align-items: start;
-  }
-
-  .profiles-list-stack--split .profile-override-bar {
-    grid-column: 1 / -1;
-  }
-
-  .profiles-list-stack--split .profiles-group {
-    max-height: clamp(22rem, 58vh, 38rem);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
-  }
-
-  .profiles-list-stack--split .profiles-group-label {
-    position: sticky;
-    top: -0.8rem;
-    z-index: 2;
-    margin: -0.8rem -0.8rem 0;
-    padding: 0.8rem 0.8rem 0.35rem;
-    border-bottom: 1px solid rgb(var(--border) / 0.5);
-    background: rgb(var(--panel) / 0.98);
-  }
-
-  .profile-row {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .profile-row-actions {
-    flex: 0 0 auto;
-    justify-content: flex-end;
-  }
-}
-
-@media (max-width: 640px) {
-  .profiles-library-header,
-  .profiles-subsection-head {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .profiles-list-stack {
-    padding-inline: 0.75rem;
-  }
 }
 
 .logbook-grade-header,
@@ -2961,7 +2478,7 @@ body.sim-in-menu .menu-overlay {
 .logbook-grade-meta,
 .logbook-grade-legend {
   color: rgb(var(--muted-foreground));
-  font-size: 0.7rem;
+  font-size: 0.8125rem;
 }
 
 .logbook-grade-legend {
@@ -2976,77 +2493,6 @@ body.sim-in-menu .menu-overlay {
 .logbook-grade-legend-count {
   color: rgb(var(--foreground));
   font-family: var(--ff-font-mono);
-}
-
-.aircraft-artwork {
-  position: relative;
-  display: block;
-  flex: 0 0 auto;
-  overflow: hidden;
-  pointer-events: none;
-  user-select: none;
-  contain: layout paint;
-}
-
-.aircraft-artwork__image {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center;
-}
-
-.aircraft-artwork--thumbnail {
-  aspect-ratio: 3 / 2;
-}
-
-/* Thumbnails sit in lists beside other aircraft, so each is drawn at its relative
-   real length (--aircraft-artwork-scale, from the visual manifest) instead of
-   edge to edge. The origin sits on the shared belly line of the catalog renders
-   so smaller types read as smaller, not further away. The hero stays full-bleed. */
-.aircraft-artwork--thumbnail .aircraft-artwork__image {
-  transform: scale(var(--aircraft-artwork-scale, 1));
-  transform-origin: 50% 67%;
-}
-
-.aircraft-artwork--placeholder {
-  pointer-events: auto;
-}
-
-.aircraft-artwork__placeholder {
-  display: flex;
-  height: 100%;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 0.2rem;
-  padding: 0.25rem;
-  color: rgb(var(--muted-foreground));
-}
-
-.aircraft-artwork__placeholder-icon {
-  width: auto;
-  max-width: 100%;
-  height: 100%;
-  min-height: 0;
-}
-
-.aircraft-artwork__placeholder-badge {
-  fill: rgb(var(--card));
-}
-
-.aircraft-artwork__placeholder-label {
-  display: none;
-  flex-shrink: 0;
-  max-width: 100%;
-  font-size: 0.6rem;
-  line-height: 1.2;
-  text-align: center;
-}
-
-.aircraft-artwork--hero .aircraft-artwork__placeholder-label,
-.timeline-inspector-aircraft-art .aircraft-artwork__placeholder-label {
-  display: block;
 }
 
 .landing-aircraft-hero {
@@ -3064,10 +2510,6 @@ body.sim-in-menu .menu-overlay {
     rgb(var(--card));
 }
 
-.landing-aircraft-hero--debrief {
-  min-height: 9rem;
-}
-
 .landing-aircraft-hero::after {
   position: absolute;
   inset: 0;
@@ -3082,7 +2524,6 @@ body.sim-in-menu .menu-overlay {
   z-index: 2;
   align-self: center;
   min-width: 0;
-  max-width: 58%;
   padding: 1rem 1.1rem;
 }
 
@@ -3109,49 +2550,6 @@ body.sim-in-menu .menu-overlay {
   white-space: nowrap;
 }
 
-.landing-aircraft-hero__art {
-  position: absolute;
-  z-index: 0;
-  top: 0;
-  right: 5.5rem;
-  width: min(52%, 31rem);
-  height: 100%;
-  opacity: 0.58;
-  filter: contrast(0.94) brightness(0.9);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 24%, #000 92%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 24%, #000 92%, transparent 100%);
-}
-
-.landing-aircraft-hero--debrief .landing-aircraft-hero__art {
-  width: min(58%, 36rem);
-  opacity: 0.68;
-}
-
-.landing-aircraft-hero:has(.aircraft-artwork--placeholder) {
-  grid-template-columns: minmax(0, 1fr) minmax(5rem, 30%);
-}
-
-.landing-aircraft-hero:has(.aircraft-artwork--placeholder) .landing-aircraft-hero__copy {
-  max-width: 100%;
-}
-
-.landing-aircraft-hero:has(.aircraft-artwork--placeholder) .landing-aircraft-hero__airport {
-  grid-column: 1 / -1;
-}
-
-.landing-aircraft-hero__art.aircraft-artwork--placeholder {
-  position: static;
-  align-self: center;
-  justify-self: center;
-  width: 100%;
-  max-width: 9rem;
-  height: 5rem;
-  opacity: 1;
-  filter: none;
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-
 .landing-aircraft-hero__airport {
   position: relative;
   z-index: 2;
@@ -3163,7 +2561,22 @@ body.sim-in-menu .menu-overlay {
   background: rgb(var(--card) / 0.78);
   padding: 0.45rem 0.6rem;
   text-align: right;
-  backdrop-filter: blur(7px);
+}
+
+/* Landing and takeoff Detailed Metrics tiles. A flagged tile gets a straight
+   accent edge; its coloured value carries the rest of the signal. */
+.landing-detail-metric {
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid transparent;
+}
+
+.landing-detail-metric--warning {
+  border-left-color: rgb(var(--warning));
+}
+
+.landing-detail-metric--danger {
+  border-left-color: rgb(var(--danger));
 }
 
 .logbook-aircraft-cell {
@@ -3171,47 +2584,6 @@ body.sim-in-menu .menu-overlay {
   min-width: 0;
   align-items: center;
   gap: 0.65rem;
-}
-
-.logbook-aircraft-thumb,
-.timeline-aircraft-thumb {
-  width: 4.25rem;
-  border: 1px solid rgb(var(--border) / 0.5);
-  border-radius: 7px;
-  background: rgb(var(--panel-elevated) / 0.48);
-}
-
-.logbook-aircraft-thumb .aircraft-artwork__image,
-.timeline-aircraft-thumb .aircraft-artwork__image {
-  padding: 0.18rem;
-  opacity: 0.9;
-}
-
-.logbook-aircraft-thumb--desktop {
-  width: 3.75rem;
-}
-
-.timeline-aircraft-thumb {
-  width: 4.75rem;
-}
-
-.timeline-inspector-aircraft-art {
-  width: 8rem;
-  aspect-ratio: 3 / 2;
-  opacity: 0.72;
-}
-
-.timeline-mobile-aircraft-thumb {
-  width: 4rem;
-  aspect-ratio: 3 / 2;
-  border: 1px solid rgb(var(--border) / 0.5);
-  border-radius: 7px;
-  background: rgb(var(--panel-elevated) / 0.44);
-}
-
-.timeline-mobile-aircraft-thumb .aircraft-artwork__image {
-  padding: 0.12rem;
-  opacity: 0.9;
 }
 
 .logbook-mobile-list {
@@ -3244,14 +2616,7 @@ body.sim-in-menu .menu-overlay {
 
 @media (max-width: 420px) {
   .landing-aircraft-hero__copy {
-    max-width: 72%;
     padding-inline: 0.8rem;
-  }
-
-  .landing-aircraft-hero__art {
-    right: -8%;
-    width: 72%;
-    opacity: 0.42;
   }
 
   .landing-aircraft-hero__airport {
@@ -3259,26 +2624,8 @@ body.sim-in-menu .menu-overlay {
     padding: 0.35rem 0.45rem;
   }
 
-  .logbook-aircraft-thumb {
-    width: 3.4rem;
-  }
-
-  .timeline-aircraft-thumb {
-    width: 3.25rem;
-  }
-
-  .timeline-mobile-aircraft-thumb {
-    width: 3.25rem;
-  }
-
   .logbook-mobile-card__stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (forced-colors: active) {
-  .aircraft-artwork:not(.aircraft-artwork--placeholder) {
-    display: none !important;
   }
 }
 
@@ -3286,7 +2633,7 @@ body.sim-in-menu .menu-overlay {
 .logbook-mobile-card__stat-label,
 .logbook-mobile-card__meta {
   color: rgb(var(--muted-foreground));
-  font-size: 0.72rem;
+  font-size: 0.8125rem;
 }
 
 .logbook-mobile-card__title,
@@ -3366,101 +2713,6 @@ body.sim-in-menu .menu-overlay {
   font-size: 0.84rem;
 }
 
-.debug-panel {
-  font-family: var(--ff-font-mono);
-  font-size: 0.72rem;
-}
-
-.debug-source-header {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  border: 1px solid rgb(var(--border) / 0.7);
-  border-radius: 8px;
-  background: rgb(var(--panel));
-  padding: 0.45rem 0.6rem;
-}
-
-.debug-source-dot {
-  width: 0.65rem;
-  height: 0.65rem;
-  border-radius: 999px;
-  background: rgb(var(--muted-foreground));
-}
-
-.debug-source-dot.simconnect {
-  background: rgb(87 196 255);
-}
-
-.debug-source-dot.lvar {
-  background: rgb(var(--warning));
-}
-
-.debug-source-dot.derived {
-  background: rgb(var(--muted-foreground));
-}
-
-.debug-var-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
-  gap: 0.45rem;
-}
-
-.debug-var-row {
-  display: grid;
-  grid-template-columns: minmax(8rem, 0.9fr) minmax(0, 1fr) 3.5rem;
-  gap: 0.5rem;
-  align-items: center;
-  border: 1px solid rgb(var(--border) / 0.6);
-  border-radius: 7px;
-  background: rgb(var(--panel));
-  padding: 0.45rem 0.55rem;
-}
-
-.debug-var-row.updated {
-  border-color: rgb(var(--primary) / 0.4);
-}
-
-.debug-var-row.stale {
-  opacity: 0.42;
-}
-
-.debug-var-name {
-  overflow: hidden;
-  color: rgb(var(--gray-300));
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.debug-var-value {
-  overflow: hidden;
-  color: rgb(var(--primary));
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.debug-var-value.null,
-.debug-var-age {
-  color: rgb(var(--gray-600));
-}
-
-.debug-var-value.bool-false {
-  color: rgb(var(--danger));
-}
-
-.debug-var-age {
-  text-align: right;
-}
-
-.debug-section.collapsed .debug-var-grid {
-  display: none;
-}
-
-body.debug-modal-open {
-  overflow: hidden;
-}
-
 .leaflet-container {
   background:
     radial-gradient(circle at 35% 42%, rgb(var(--primary) / 0.08), transparent 24%),
@@ -3507,15 +2759,13 @@ body.debug-modal-open {
 }
 
 .timeline-plane-icon,
-.live-plane-icon,
-.remote-plane-icon {
+.live-plane-icon {
   border: none;
   background: transparent;
 }
 
 .timeline-plane-glyph,
-.live-plane-glyph,
-.remote-plane-glyph {
+.live-plane-glyph {
   display: grid;
   place-items: center;
   color: rgb(var(--primary));
@@ -3523,13 +2773,8 @@ body.debug-modal-open {
   transform-origin: center center;
 }
 
-.remote-plane-glyph {
-  color: rgb(var(--warning));
-}
-
 .timeline-plane-glyph .plane-glyph-svg,
-.live-plane-glyph .plane-glyph-svg,
-.remote-plane-glyph .plane-glyph-svg {
+.live-plane-glyph .plane-glyph-svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -3549,55 +2794,6 @@ body.debug-modal-open {
   border-radius: 999px;
   background: rgb(var(--primary));
   box-shadow: 0 0 0 4px rgb(var(--primary) / 0.14), 0 0 16px rgb(var(--primary) / 0.4);
-}
-
-.remote-fuel-meter {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-width: 8rem;
-  margin-top: 0.2rem;
-  white-space: nowrap;
-}
-
-.remote-fuel-track {
-  position: relative;
-  display: inline-block;
-  flex: 0 0 3.6rem;
-  height: 0.45rem;
-  overflow: hidden;
-  border: 1px solid rgb(var(--success) / 0.35);
-  border-radius: 999px;
-  background: rgb(var(--background) / 0.86);
-}
-
-.remote-fuel-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0;
-  border-radius: inherit;
-  background: linear-gradient(90deg, rgb(var(--success)), rgb(87 196 255));
-}
-
-.remote-fuel-track[data-tone="warn"] {
-  border-color: rgb(var(--warning) / 0.5);
-}
-
-.remote-fuel-track[data-tone="warn"] .remote-fuel-fill {
-  background: linear-gradient(90deg, rgb(var(--warning)), #facc15);
-}
-
-.remote-fuel-track[data-tone="critical"] {
-  border-color: rgb(var(--danger) / 0.55);
-}
-
-.remote-fuel-track[data-tone="critical"] .remote-fuel-fill {
-  background: linear-gradient(90deg, rgb(var(--danger)), #f97316);
-}
-
-.remote-fuel-label {
-  color: rgb(var(--foreground));
-  font-size: 0.72rem;
 }
 
 .map-filter-cb {
@@ -3625,7 +2821,6 @@ body.ff-app-shell.timeline-viewer-modal-open {
 .simbrief-shell,
 .timeline-section-stack,
 .flight-live-shell,
-.profiles-library,
 .settings-panel-grid {
   min-width: 0;
 }
@@ -3648,11 +2843,6 @@ body.ff-app-shell.timeline-viewer-modal-open {
 .flight-summary-card,
 .page-intro,
 .settings-panel,
-.profiles-library-section,
-.profiles-group,
-.profiles-intent-card,
-.profiles-subtab-bar,
-.profile-row,
 #timeline-card,
 #timeline-map-card,
 .logbook-panel {
@@ -3662,19 +2852,10 @@ body.ff-app-shell.timeline-viewer-modal-open {
   box-shadow: var(--ff-shadow-soft);
 }
 
-.profiles-group {
-  background: rgb(var(--panel-subtle) / 0.82) !important;
-}
-
-.profile-row,
 .logbook-mobile-card,
 .live-map-meta-card,
 .simbrief-kpi-cell {
   background: rgb(var(--card) / 0.78) !important;
-}
-
-.profile-row:hover {
-  background: rgb(var(--panel-elevated) / 0.5) !important;
 }
 
 .card-hover::before,
@@ -3691,14 +2872,6 @@ body.ff-app-shell.timeline-viewer-modal-open {
   transform: none;
   border-color: rgb(var(--primary) / 0.32) !important;
   box-shadow: var(--ff-shadow-card);
-}
-
-.system-status-wrap {
-  min-width: 0;
-}
-
-.system-status-wrap {
-  flex-wrap: wrap;
 }
 
 .flight-state-panel {
@@ -3839,8 +3012,6 @@ body.ff-app-shell.timeline-viewer-modal-open {
 
 .timeline-card-header,
 .timeline-map-header,
-.profiles-library-header,
-.profiles-subsection-head,
 .logbook-grade-header,
 .settings-action-bar,
 .live-map-panel-head {
@@ -3857,42 +3028,21 @@ body.ff-app-shell.timeline-viewer-modal-open {
   min-width: 0;
 }
 
-.profiles-subtab-shell,
-.profiles-library,
-.profiles-subtab-panel {
-  width: 100%;
-  min-width: 0;
-}
-
-.profiles-subtab-bar {
-  overflow-x: auto;
-}
-
-.profiles-subtab-btn {
-  min-width: min(17rem, 78vw);
-}
-
-.profile-row {
-  min-width: 0;
-}
-
+/* The history dialog body is the only scroller. Narrower dialogs show cards
+   instead of a table, so the column headings can stay at its top. */
 .logbook-desktop-table {
   width: 100%;
   max-width: 100%;
-  max-height: min(32rem, 60vh);
-  overflow-y: auto;
+}
+
+.logbook-desktop-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 .logbook-mobile-list {
   width: 100%;
-}
-
-.pfd-layout,
-.pfd-display-shell,
-.pfd-screen,
-.pfd-tape,
-.pfd-instrument-stack {
-  min-width: 0;
 }
 
 .timeline-altitude-profile-empty.hidden {
@@ -3923,8 +3073,6 @@ body.ff-app-shell.timeline-viewer-modal-open {
     padding: 0.75rem !important;
   }
 
-  .profiles-library-header,
-  .profiles-subsection-head,
   .logbook-grade-header,
   .timeline-card-header,
   .timeline-map-header {
@@ -4085,10 +3233,6 @@ body.ff-app-shell.timeline-viewer-modal-open {
 }
 
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
-  .timeline-inspector-aircraft-art {
-    display: none;
-  }
-
   .timeline-split.timeline-mobile-viewer-open {
     inset: 0;
     grid-template-columns: minmax(0, 1fr);

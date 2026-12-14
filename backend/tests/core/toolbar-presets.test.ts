@@ -19,17 +19,20 @@ test('preset readback keeps only required fields and preserves freshness at a bo
   const stream = createToolbarPresetStream(() => now);
   const catalogue = { profileKey: 'test', profileRevision: 1, commands: [
     { id: 'configuration.lighting.cockpit', kind: 'preset', brightnessFields: ['lighting.dimmer'] },
+    { id: 'configuration.lighting.flood', kind: 'preset', brightnessFields: ['lighting.flood'],
+      switchFields: [{ fieldId: 'lighting.dome', label: 'Dome light' }] },
     { id: 'configuration.apu.start', kind: 'preset', observations: [{ fieldId: 'electrical.apuAvailable' }] },
   ] };
   stream(JSON.stringify({ type: 'aircraftProfile', controlCapabilities: { aircraftCommands: catalogue } }));
   const source = { type: 'aircraftSpecificState', profileKey: 'test', profileRevision: 1,
     available: true, sourceStatus: { overall: 'connected' }, updatedAt: '2026-09-25T00:00:00.000Z',
-    values: { 'lighting.dimmer': 50, 'electrical.apuAvailable': true, 'unrelated.field': 'secret' },
+    values: { 'lighting.dimmer': 50, 'lighting.dome': 'dim', 'electrical.apuAvailable': true, 'unrelated.field': 'secret' },
     valueUpdatedAt: { 'lighting.dimmer': '2026-09-24T23:59:59.000Z' }, unavailable: [] };
   const payload = JSON.stringify(source);
   const first = JSON.parse(stream(payload));
   assert.equal(first.type, 'toolbarPresetState');
-  assert.deepEqual(first.values, { 'lighting.dimmer': 50, 'electrical.apuAvailable': true });
+  assert.deepEqual(first.values, { 'lighting.dimmer': 50, 'lighting.dome': 'dim', 'electrical.apuAvailable': true });
+  assert.ok(first.unavailable.includes('lighting.flood'), 'a declared field without a value reads as unavailable');
   assert.equal(first.updatedAt, source.updatedAt);
   assert.equal(first.valueUpdatedAt['lighting.dimmer'], source.valueUpdatedAt['lighting.dimmer']);
   assert.equal(stream(payload), payload, 'intervening per-tick messages remain unsubscribed');

@@ -190,7 +190,7 @@ test('native SimVar confirmation requires a newer field sample, not an unrelated
 // Use bundled fields and the production decoder/subscription keys. These tests
 // verify request semantics; they do not establish live aircraft response.
 function mappedFixture(key, initial, options: any = {}) {
-  const loader = require('../../aircraft/aircraft-profile-loader');
+  const loader = require('../../aircraft/profiles/aircraft-profile-loader');
   loader.setActiveProfile(key);
   const config = loader.getAircraftSpecificConfig();
   const provider = new SimConnectTelemetryProvider(); provider._connected = true; provider._simRunning = true;

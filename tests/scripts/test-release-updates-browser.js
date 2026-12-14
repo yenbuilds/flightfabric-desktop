@@ -26,7 +26,7 @@ async function browser() {
   const server = http.createServer((req, res) => {
     if (req.url === '/download/windows/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(renderDownloadPage(release, enabled ? updates : null));
+      res.end(renderDownloadPage(release, enabled ? updates : null, 'https://ko-fi.com/fixture'));
       return;
     }
     const pathname = new URL(req.url, 'http://localhost').pathname;
@@ -58,9 +58,16 @@ async function browser() {
     webPreferences: { session: testSession, contextIsolation: true, nodeIntegration: false, sandbox: false } });
   const evaluate = code => win.webContents.executeJavaScript(`(async () => { ${code} })()`, true);
   const load = async () => { await win.loadURL(`${origin}/download/windows/`); await wait(150); };
+  const clickDownload = async () => {
+    const before = downloads;
+    await evaluate(`document.querySelector('a.button--primary').click(); return true;`);
+    for (let count = 0; count < 100 && downloads === before; count++) await wait(30);
+    return downloads - before;
+  };
   try {
     await load();
-    assert.ok(downloads >= 1, 'automatic installer download still starts before optional signup');
+    assert.equal(downloads, 0, 'opening the download page does not start the installer download');
+    assert.equal(await clickDownload(), 1, 'the download button starts the installer download');
     for (const width of [1440, 390, 320]) {
       win.setContentSize(width, width > 600 ? 1250 : 1500);
       await wait(100);
@@ -96,7 +103,8 @@ async function browser() {
     enabled = false;
     await load();
     assert.equal(await evaluate('return document.querySelectorAll("form, input[type=email]").length;'), 0, 'disabled signup collects no address');
-    assert.ok(downloads >= 2, 'disabled signup preserves automatic installer download');
+    assert.equal(downloads, 1, 'reopening the page does not start another download');
+    assert.equal(await clickDownload(), 1, 'disabled signup leaves the download button working');
     console.log('PASS disabled signup leaves downloading independent');
   } finally {
     win.destroy();

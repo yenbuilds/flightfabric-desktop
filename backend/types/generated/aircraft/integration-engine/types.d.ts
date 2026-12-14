@@ -1,8 +1,9 @@
-import type { IntegrationBehavior } from '../integration-behavior.js';
+import type { IntegrationBehavior } from './behavior-schema.js';
 import type { IntegrationCatalogue } from '../integration-engine/catalogue-schema.js';
-import type { LightingPresetGroup } from '../integration-engine/cockpit-lighting-schema.js';
-import type { GuardedDisplayEntryRecipe } from '../guarded-display-entry-contract.js';
-import type { StagedControlRecipe } from '../staged-control-contract.js';
+import type { IntegrationCommands } from './command-schema.js';
+import type { LightingPresetGroup, LightingPresetSwitch } from '../integration-engine/cockpit-lighting-schema.js';
+import type { GuardedDisplayEntryRecipe } from '../recipes/guarded-display-entry-contract.js';
+import type { StagedControlRecipe } from '../recipes/staged-control-contract.js';
 export type AircraftIntegrationPrimitive = string | number | boolean;
 export type AircraftIntegrationDecoder = Readonly<{
     type: 'squawk-bco16';
@@ -42,6 +43,11 @@ export type AircraftIntegrationReadRoute = Readonly<{
     type: 'sdk';
     adapter: string;
     path: string;
+} | {
+    /** X-Plane Web API dataref; index selects one element of an array dataref. */
+    type: 'xplane-dataref';
+    name: string;
+    index?: number;
 }>;
 export type AircraftIntegrationFieldSource = Readonly<{
     decode: AircraftIntegrationDecoder;
@@ -309,13 +315,84 @@ export type SdkActionRoute = Readonly<{
     confirmation?: never;
     readback: AircraftIntegrationReadback;
 }>);
+type ObservedRoute = Readonly<{
+    confirmation?: never;
+    readback: AircraftIntegrationReadback;
+    readbacks?: never;
+} | {
+    confirmation?: never;
+    readback?: never;
+    readbacks: readonly AircraftIntegrationReadback[];
+}>;
+/**
+ * Bring a selector into the state a route requires before it moves, such as
+ * the altitude increment or a dashed window's first touch. It runs only when
+ * a fresh readback differs from its expected value, and must then confirm.
+ */
+export type XPlaneRoutePreparation = Readonly<{
+    readback: AircraftIntegrationReadback & Readonly<{
+        expectedValue: AircraftIntegrationPrimitive;
+    }>;
+} & ({
+    command: string;
+    dataref?: never;
+} | {
+    command?: never;
+    dataref: string;
+    index?: number;
+    value: number;
+})>;
+export type XPlaneCommandActionRoute = Readonly<{
+    id: string;
+    transport: 'xplane-command';
+}> & ((Readonly<{
+    command: string;
+    mode?: 'single';
+    /**
+     * Hold the button this long, in milliseconds. Some aircraft scan a
+     * push-button once a frame and miss a press that starts and ends at once.
+     */
+    holdMs?: number;
+}> & (RequestAcknowledgement | ObservedRoute)) | Readonly<{
+    /** Readback-paced knob commands toward a bounded numeric target. */
+    mode: 'step-to-target';
+    increaseCommand: string;
+    decreaseCommand: string;
+    maxSteps: number;
+    /** Commands sent in one batch before the readback is checked. */
+    maxBatchSteps?: number;
+    circular?: true;
+    prepare?: XPlaneRoutePreparation;
+    readback: AircraftIntegrationReadback;
+    readbacks?: never;
+}>);
+export type XPlaneDatarefActionRoute = Readonly<{
+    id: string;
+    transport: 'xplane-dataref';
+    dataref: string;
+    index?: number;
+}> & Readonly<{
+    value: number;
+    inputValue?: never;
+    prepare?: never;
+} | {
+    value?: never;
+    inputValue: Readonly<{
+        source: 'input';
+        scale?: number;
+        offset?: number;
+        round?: 'nearest';
+    }>;
+    /** A switch the aircraft needs before it takes the written value exactly. */
+    prepare?: XPlaneRoutePreparation;
+}> & ObservedRoute;
 export type AircraftIntegrationActionRoute = Readonly<{
     id: string;
     transport: 'simbridge-mcdu';
     target: 'baro' | 'radio';
     displayEntry: GuardedDisplayEntryRecipe;
     readback?: never;
-}> | MobiFlightCalculatorActionRoute | InputEventActionRoute | LvarActionRoute | SimConnectSequenceActionRoute | SdkActionRoute;
+}> | MobiFlightCalculatorActionRoute | InputEventActionRoute | LvarActionRoute | SimConnectSequenceActionRoute | SdkActionRoute | XPlaneCommandActionRoute | XPlaneDatarefActionRoute;
 export type AircraftIntegrationTransport = AircraftIntegrationActionRoute['transport'];
 /** Opaque selection safe to pass between backend orchestration layers. */
 export type AircraftIntegrationRouteSelection = Readonly<{
@@ -348,6 +425,8 @@ export type AircraftIntegrationAction = Readonly<{
 export type AircraftIntegrationDefinition = Readonly<{
     behavior?: IntegrationBehavior;
     catalogue?: IntegrationCatalogue;
+    /** Command bindings to this integration's actions; see shared-commands.yaml. */
+    commands?: IntegrationCommands;
     actions: Readonly<Record<string, AircraftIntegrationAction>>;
     aircraft: Readonly<{
         family: string;
@@ -358,6 +437,7 @@ export type AircraftIntegrationDefinition = Readonly<{
     presentation: Readonly<{
         templateId: string;
         cockpitLightingGroups?: readonly LightingPresetGroup[];
+        cockpitLightingSwitches?: readonly LightingPresetSwitch[];
     }>;
     /** Exact profile keys allowed to activate this trusted executable mapping. */
     trustedProfileKeys: readonly string[];

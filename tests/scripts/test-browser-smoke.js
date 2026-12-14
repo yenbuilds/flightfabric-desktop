@@ -9,6 +9,7 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 const { WebSocketServer } = require('ws');
+const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const FRONTEND_DIST = path.join(ROOT, 'frontend-dist');
@@ -43,7 +44,10 @@ const FIXTURE_AIRPORTS = Object.freeze({
   KPHL: { icao: 'KPHL', name: 'Philadelphia Intl', lat: 39.8744, lon: -75.2424 },
   KBOS: { icao: 'KBOS', name: 'Boston Logan Intl', lat: 42.3656, lon: -71.0096 },
   KJFK: { icao: 'KJFK', name: 'John F Kennedy Intl', lat: 40.6413, lon: -73.7781 },
+  XBI0003: { icao: 'XBI0003', name: 'Karastada', lat: 64.57278, lon: -21.89804 },
 });
+
+const EXPECTED_MAP_LOOKUPS = ['CYHZ', 'KBOS', 'XBI0003', 'KPHL'];
 
 const FIXTURE_POSITION = Object.freeze({
   lat: FIXTURE_AIRPORTS.KPHL.lat,
@@ -123,11 +127,14 @@ function contentTypeFor(filePath) {
 function createStaticFrontendServer(rootDir, { bootstrapPayload = null } = {}) {
   return http.createServer((request, response) => {
     const requestUrl = new URL(request.url || '/', 'http://127.0.0.1');
-    if (simbriefOnly && requestUrl.pathname === '/api/simbrief') {
+    if (requestUrl.pathname === '/api/simbrief') {
       response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       response.end(JSON.stringify({ ok: true, ofp: {
         origin: { icao_code: 'CYHZ', name: 'Halifax Stanfield Intl', plan_rwy: '23' },
-        destination: { icao_code: 'KJFK', name: 'John F Kennedy Intl', plan_rwy: '22L' },
+        destination: simbriefOnly && requestUrl.searchParams.get('username') !== 'fixture-boston'
+          ? { icao_code: 'KJFK', name: 'John F Kennedy Intl', plan_rwy: '22L' }
+          : { icao_code: 'KBOS', name: 'Boston Logan Intl' },
+        general: { route: 'DCT SENVI DCT VIGMA DCT ALLEX DCT AJJAY OOSHN5' },
       } }));
       return;
     }
@@ -208,11 +215,6 @@ function buildFixtureSettings() {
     onboarding: { completed: true },
     // Match the running fixture's confirmed LAN binding.
     network: { remoteAccess: true, remoteAircraftControl: true },
-    cabinAnnouncements: {
-      enabled: true,
-      style: 'standard',
-      startupGraceMs: 5000,
-    },
   }, {
     defaults: sharedSettings.APP_SETTINGS_DEFAULTS,
   });
@@ -411,12 +413,10 @@ function createFixtureState() {
       appDataDir: 'C:/Fixture/AppData/Roaming/Flight Fabric',
       settingsFile: 'C:/Fixture/AppData/Roaming/Flight Fabric/Settings/settings.json',
       bundledAircraftProfilesDir: 'C:/Fixture/App/resources/backend/aircraft/aircraft-integrations',
-      cabinAnnouncementAudioDir: 'C:/Fixture/AppData/Roaming/Flight Fabric/Audio/Cabin',
       flightLogsDir: 'C:/Fixture/AppData/Roaming/Flight Fabric/FlightLogs',
       flightLogsExists: true,
       flightLogsFileCount: 3,
       flightLogsTotalBytes: 8192,
-      logbookFile: 'C:/Fixture/AppData/Roaming/Flight Fabric/FlightLogs/logbook.json',
       originTargetFile: 'C:/Fixture/AppData/Roaming/Flight Fabric/Targets/origin.json',
       destinationTargetFile: 'C:/Fixture/AppData/Roaming/Flight Fabric/Targets/destination.json',
     },
@@ -473,6 +473,9 @@ function createFixtureState() {
 
 function createFixtureBackend() {
   const state = createFixtureState();
+  const { createFlightPlanRelay } = require(resolveBackendRuntimeFile('core', 'flight-plan-relay.js'));
+  const flightPlanRelay = createFlightPlanRelay({ type: 'flightPlan', cleared: true });
+  let backendRun = 1;
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
 
   function sendJson(ws, payload) {
@@ -532,6 +535,7 @@ function createFixtureBackend() {
     if (!selectedAircraft) return;
     sendJson(ws, {
       type: 'aircraftProfile',
+      matchSource: state.appSettings.aircraft.profile === 'auto' ? 'auto-detect' : 'manual-override',
       profile: {
         id: selectedAircraft.id,
         name: selectedAircraft.name,
@@ -551,26 +555,29 @@ function createFixtureBackend() {
 
     switch (message.type) {
       case 'flightPlan':
-        if (simbriefOnly) {
-          if (!ws.smokeAuthorizationSent) state.prematurePlanRelays.push(message);
-          if (simbriefScope === 'full-control') sendJson(ws, message);
+        if (simbriefOnly && !ws.smokeAuthorizationSent) state.prematurePlanRelays.push(message);
+        if (!simbriefOnly || simbriefScope === 'full-control') {
+          if (message.cleared) {
+            state.originTarget = state.destinationTarget = null;
+            broadcastJson({ type: 'originTarget', target: null });
+            broadcastJson({ type: 'destinationTarget', target: null });
+          }
+          broadcastJson(flightPlanRelay.update(message));
         }
         break;
-      case 'autotaxi':
-        // This fixture exercises production UI/navigation. Motion and route
+      case 'requestTaxiGuidance':
+        // This fixture exercises production UI/navigation. Route and pushback
         // journeys have their own fake-transport aircraft-layout fixture.
+        if (message.pushback) break;
         sendJson(ws, {
-          type: 'autotaxiState', requestId: message.requestId,
-          ok: message.operation === 'status', status: 'idle', active: false,
-          canStart: false, reason: 'Autotaxi motion is unavailable in this fixture.',
-          unavailableReason: 'Autotaxi motion is unavailable in this fixture.',
-          ...(message.operation === 'status' ? {} : { error: 'No simulator controls are available in this fixture.' }),
+          type: 'toolbarTaxiState', requestId: message.requestId,
+          ok: message.operation === 'status', canGuide: false,
+          guidanceUnavailableReason: 'Taxi guidance is unavailable in this fixture.',
+          ...(message.operation === 'status' ? {} : { error: 'No airport data is available in this fixture.' }),
         });
         break;
       case 'requestState':
-        sendJson(ws, { type: 'vreSampling', active: true, band: 'HIGH_FIDELITY', rateHz: 10,
-          targetRateHz: 10, effectiveRateHz: 10, intervalMs: 100, shouldSample: true,
-          reason: 'ground_proximity', phase: 'APPROACH', raFt: 240, vsFpm: -720 });
+        sendJson(ws, flightPlanRelay.snapshot());
         sendJson(ws, {
           type: 'simState',
           simconnectConnected: true,
@@ -654,6 +661,7 @@ function createFixtureBackend() {
       case 'requestDestinationTarget':
         sendJson(ws, {
           type: 'destinationTarget',
+          requestId: message.requestId,
           target: state.destinationTarget,
         });
         break;
@@ -661,6 +669,7 @@ function createFixtureBackend() {
       case 'requestOriginTarget':
         sendJson(ws, {
           type: 'originTarget',
+          requestId: message.requestId,
           target: state.originTarget,
         });
         break;
@@ -706,11 +715,14 @@ function createFixtureBackend() {
 
       case 'setDestinationTarget':
         state.destinationTarget = message.target || null;
+        flightPlanRelay.selectTarget('destination', state.destinationTarget?.icao);
+        broadcastJson({ type: 'destinationTarget', target: state.destinationTarget });
         break;
 
       case 'clearDestinationTarget':
         state.destinationTarget = null;
-        sendJson(ws, {
+        flightPlanRelay.selectTarget('destination', null);
+        broadcastJson({
           type: 'destinationTarget',
           target: null,
         });
@@ -718,11 +730,14 @@ function createFixtureBackend() {
 
       case 'setOriginTarget':
         state.originTarget = message.target || null;
+        flightPlanRelay.selectTarget('origin', state.originTarget?.icao);
+        broadcastJson({ type: 'originTarget', target: state.originTarget });
         break;
 
       case 'clearOriginTarget':
         state.originTarget = null;
-        sendJson(ws, {
+        flightPlanRelay.selectTarget('origin', null);
+        broadcastJson({
           type: 'originTarget',
           target: null,
         });
@@ -735,7 +750,6 @@ function createFixtureBackend() {
         });
         break;
 
-      case 'showBranding':
       case 'fuelUnit':
         break;
 
@@ -748,7 +762,7 @@ function createFixtureBackend() {
   wss.on('connection', (ws) => {
     const acknowledge = () => {
       ws.smokeAuthorizationSent = true;
-      sendJson(ws, { type: 'authorizationScope', scope: simbriefOnly ? simbriefScope : 'full-control' });
+      sendJson(ws, { type: 'authorizationScope', scope: simbriefOnly ? simbriefScope : 'full-control', backendInstanceId: `fixture-${backendRun}` });
     };
     if (simbriefOnly) setTimeout(acknowledge, 75);
     else acknowledge();
@@ -766,6 +780,12 @@ function createFixtureBackend() {
     state,
     wss,
     disconnectAllClients,
+    restart() {
+      backendRun++;
+      state.originTarget = state.destinationTarget = null;
+      flightPlanRelay.update({ type: 'flightPlan', cleared: true });
+      disconnectAllClients();
+    },
     stop() {
       clearInterval(liveMapPulse);
     },
@@ -800,7 +820,7 @@ function removeDirectoryBestEffort(dir) {
   }
 }
 
-async function spawnElectronRunner({ electronBinary, url, userDataDir, onDisconnectRequested = () => {} }) {
+async function spawnElectronRunner({ electronBinary, url, userDataDir, onDisconnectRequested, onRestartRequested }) {
   return new Promise((resolve, reject) => {
     const childEnv = {
       ...process.env,
@@ -854,6 +874,7 @@ async function spawnElectronRunner({ electronBinary, url, userDataDir, onDisconn
       if (text.includes('[smoke-control] disconnect-now')) {
         onDisconnectRequested();
       }
+      if (text.includes('[smoke-control] restart-backend')) onRestartRequested();
     });
 
     child.stderr.on('data', (chunk) => {
@@ -912,23 +933,19 @@ async function main() {
       url: appUrl,
       userDataDir,
       onDisconnectRequested: () => fixtureBackend.disconnectAllClients(),
+      onRestartRequested: () => fixtureBackend.restart(),
     });
     if (simbriefOnly) {
       const relays = fixtureBackend.state.messages.filter(message => message.type === 'flightPlan');
-      assert.deepEqual(fixtureBackend.state.prematurePlanRelays, [], 'saved plans wait for server authorization');
-      assert.equal(relays.length, simbriefScope === 'full-control' ? 3 : 0,
-        'desktop relays its restored plan, fresh import and reconnect; phones never relay plans');
-      for (const plan of relays) {
-        assert.equal(plan.origin, 'CYHZ');
-      }
-      if (simbriefScope === 'full-control') {
-        assert.deepEqual(relays.map(plan => plan.destination), ['KBOS', 'KJFK', 'KJFK']);
-      }
+      assert.deepEqual(fixtureBackend.state.prematurePlanRelays, []);
+      assert.deepEqual(relays.map(plan => plan.cleared ? 'clear' : plan.destination),
+        simbriefScope === 'full-control' ? ['KJFK', 'KJFK', 'KBOS', 'clear', 'KJFK'] : [],
+        'only explicit desktop imports and Clear publish changes');
       if (simbriefScope !== 'full-control') {
         assert.equal(fixtureBackend.state.messages.some(message => /^(set|clear)(Origin|Destination)Target$/.test(message.type)), false,
           'restored phone routes never mutate shared targets');
       }
-      log(`production SimBrief restore/fetch/reconnect passed for ${simbriefScope}`);
+      log(`production SimBrief startup, fetch, reconnect, Clear and backend restart passed for ${simbriefScope}`);
       return;
     }
     if (headerOnly) {
@@ -948,7 +965,7 @@ async function main() {
       return;
     }
     if (process.env.FF_BROWSER_SMOKE_LIVE_MAP_ONLY === '1') {
-      assert.deepEqual(fixtureBackend.state.airportLookupRequests.map((request) => request.icao), ['KBOS', 'KPHL']);
+      assert.deepEqual(fixtureBackend.state.airportLookupRequests.map((request) => request.icao), EXPECTED_MAP_LOOKUPS);
       assert.equal(fixtureBackend.state.destinationTarget, null);
       assert.equal(fixtureBackend.state.originTarget?.icao, 'KPHL');
       log('live map browser smoke test passed');
@@ -984,8 +1001,8 @@ async function main() {
       'reconnect smoke should re-request initial state after the socket reconnects',
     );
     assert.ok(
-      fixtureBackend.state.messages.filter(message => message.type === 'flightPlan' && message.destination === 'KBOS').length >= 2,
-      'the production runtime should relay the saved SimBrief plan on startup and reconnect authorization',
+      fixtureBackend.state.messages.filter(message => message.type === 'flightPlan' && message.destination === 'KBOS').length === 1,
+      'the production runtime publishes the fetched plan once',
     );
     assert.equal(
       fixtureBackend.state.appSettings?.network?.updateChecks,
@@ -1002,6 +1019,7 @@ async function main() {
       'bundled/msfs/pmdg-777',
       'later settings saves should preserve the selected bundled profile',
     );
+    assert.equal(fixtureBackend.state.appSettings?.recording?.autoStart, false, 'the Settings form saves its edit');
     assert.equal(
       fixtureBackend.state.destinationTarget,
       null,
@@ -1014,8 +1032,8 @@ async function main() {
     );
     assert.deepEqual(
       fixtureBackend.state.airportLookupRequests.map((request) => request.icao),
-      ['KBOS', 'KPHL'],
-      'live-map smoke should perform airport lookups for both destination and origin',
+      EXPECTED_MAP_LOOKUPS,
+      'the map resolves the fetched dispatch and both manual selections',
     );
     assert.ok(
       fixtureBackend.state.messages.some((message) => message.type === 'requestTimeline'),

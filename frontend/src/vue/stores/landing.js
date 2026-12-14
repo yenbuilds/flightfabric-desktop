@@ -48,13 +48,14 @@ function createDefaultLandingCardState() {
       stabilityText: '--',
       stabilityTone: 'text-gray-100',
       stabilityNoteText: 'Approach score --',
-      stabilityTooltip: 'Approach score is a retrospective aggregate from the configured gate to touchdown.',
+      stabilityTooltip: 'The approach score averages your whole approach, from the gate to touchdown.',
       speedText: '-- kt',
       gsText: 'GS: --',
       crosswindText: '-- kt',
       crosswindTone: 'text-gray-100',
       windTotalText: '--',
-      typeText: '--',
+      // Empty when the landing did not report one; the flight summary shows it.
+      typeText: '',
     },
     attitude: {
       pitchText: '-- deg',
@@ -68,8 +69,6 @@ function createDefaultLandingCardState() {
       centerlineGradeText: '--',
       upsetCountText: '--',
       upsetTone: 'text-gray-100',
-      upsetGradeText: '--',
-      upsetGradeTone: 'text-gray-500',
     },
     debrief: {
       reasons: [],
@@ -140,17 +139,26 @@ function appendPartialCoverage(parts, coveragePercent) {
   if (coverage < 100) parts.push(`Coverage ${formatSummaryNumber(coverage)}%`);
 }
 
-function buildPostFlightInsightStats(summary) {
-  const insights = summary?.insights || summary?.postFlightInsights;
-  if (!insights) return [];
+// The first part is the stat's headline value; the rest is quieter detail.
+function summaryStat(key, label, parts, toneClass = 'text-gray-200') {
+  return { key, label, value: parts[0], detail: parts.slice(1).join(' · '), toneClass };
+}
+
+function formatApproachType(approachType) {
+  const text = String(approachType || '').trim();
+  return text.toUpperCase() === 'VISUAL' ? 'Visual' : text;
+}
+
+function buildPostFlightInsightStats(summary, approachType = '') {
+  const insights = summary?.insights || summary?.postFlightInsights || {};
   const stats = [];
 
   const time = insights.time;
   if (time && hasFiniteSummaryNumber(time.airborne_time_ms)) {
-    const parts = [`Airborne ${formatSummaryDuration(time.airborne_time_ms)}`];
+    const parts = [formatSummaryDuration(time.airborne_time_ms)];
     if (Number(time.taxi_time_ms) > 0) parts.push(`Taxi ${formatSummaryDuration(time.taxi_time_ms)}`);
     if (Number(time.paused_time_ms) > 0) parts.push(`Paused ${formatSummaryDuration(time.paused_time_ms)}`);
-    stats.push({ key: 'flight-time', label: 'Flight Time', value: parts.join(' · '), toneClass: 'text-gray-200' });
+    stats.push(summaryStat('flight-time', 'Airborne', parts));
   }
 
   const route = insights.route;
@@ -160,55 +168,44 @@ function buildPostFlightInsightStats(summary) {
       parts.push(`Avg GS ${formatSummaryNumber(route.average_ground_speed_kts)} kt`);
     }
     appendPartialCoverage(parts, route.coverage_percent);
-    stats.push({ key: 'route', label: 'Route', value: parts.join(' · '), toneClass: 'text-gray-200' });
+    stats.push(summaryStat('route', 'Distance', parts));
   }
 
   const fuel = insights.fuel;
   if (fuel && (hasFiniteSummaryNumber(fuel.burn_lbs) || hasFiniteSummaryNumber(fuel.burn_gal))) {
     const parts = [];
     if (hasFiniteSummaryNumber(fuel.burn_lbs)) {
-      parts.push(`${formatSummaryNumber(fuel.burn_lbs)} lb used`);
+      parts.push(`${formatSummaryNumber(fuel.burn_lbs)} lb`);
       if (hasFiniteSummaryNumber(fuel.efficiency_lbs_per_nm)) {
         parts.push(`${formatSummaryNumber(fuel.efficiency_lbs_per_nm, 1)} lb/NM`);
       }
     } else {
-      parts.push(`${formatSummaryNumber(fuel.burn_gal, 1)} gal used`);
+      parts.push(`${formatSummaryNumber(fuel.burn_gal, 1)} gal`);
       if (hasFiniteSummaryNumber(fuel.efficiency_gal_per_nm)) {
         parts.push(`${formatSummaryNumber(fuel.efficiency_gal_per_nm, 2)} gal/NM`);
       }
     }
-    stats.push({ key: 'fuel', label: 'Fuel', value: parts.join(' · '), toneClass: 'text-gray-200' });
+    stats.push(summaryStat('fuel', 'Fuel used', parts));
   }
 
   const automation = insights.automation;
   if (automation && hasFiniteSummaryNumber(automation.autopilot_percent)) {
     const parts = [
-      `AP ${formatSummaryNumber(automation.autopilot_percent)}%`,
-      `Hand ${formatSummaryDuration(automation.hand_flown_time_ms)}`,
+      `${formatSummaryNumber(automation.autopilot_percent)}%`,
+      `Hand-flown ${formatSummaryDuration(automation.hand_flown_time_ms)}`,
     ];
     if (Number(automation.hand_flown_below_1000_ft_ms) > 0) {
-      parts.push(`Below 1,000 ft ${formatSummaryDuration(automation.hand_flown_below_1000_ft_ms)}`);
+      parts.push(`${formatSummaryDuration(automation.hand_flown_below_1000_ft_ms)} below 1,000 ft`);
     }
     appendPartialCoverage(parts, automation.coverage_percent);
-    stats.push({ key: 'automation', label: 'Automation', value: parts.join(' · '), toneClass: 'text-gray-200' });
+    stats.push(summaryStat('automation', 'Autopilot', parts));
   }
 
   const weather = insights.weather;
-  if (weather) {
-    const parts = [];
-    if (hasFiniteSummaryNumber(weather.in_cloud_time_ms)) {
-      parts.push(`Cloud ${formatSummaryDuration(weather.in_cloud_time_ms)}`);
-    }
-    if (hasFiniteSummaryNumber(weather.precipitation_time_ms)) {
-      parts.push(`Precip ${formatSummaryDuration(weather.precipitation_time_ms)}`);
-    }
-    if (hasFiniteSummaryNumber(weather.max_wind_kts)) {
-      parts.push(`Max wind ${formatSummaryNumber(weather.max_wind_kts)} kt`);
-    }
-    if (parts.length > 0) {
-      appendPartialCoverage(parts, weather.coverage_percent);
-      stats.push({ key: 'weather', label: 'Weather', value: parts.join(' · '), toneClass: 'text-gray-200' });
-    }
+  if (weather && hasFiniteSummaryNumber(weather.max_wind_kts)) {
+    const parts = [`${formatSummaryNumber(weather.max_wind_kts)} kt`];
+    appendPartialCoverage(parts, weather.coverage_percent);
+    stats.push(summaryStat('weather', 'Max wind', parts));
   }
 
   const configuration = insights.configuration;
@@ -226,7 +223,7 @@ function buildPostFlightInsightStats(summary) {
       parts.push(`Flaps ${configuration.landing_flaps}${flapAltitude}`);
     }
     if (parts.length > 0) {
-      stats.push({ key: 'configuration', label: 'Configuration', value: parts.join(' · '), toneClass: 'text-gray-200' });
+      stats.push(summaryStat('configuration', 'Configuration', parts));
     }
   }
 
@@ -234,69 +231,47 @@ function buildPostFlightInsightStats(summary) {
   if (comfort) {
     const parts = [];
     if (hasFiniteSummaryNumber(comfort.peak_g)) parts.push(`Peak ${formatSummaryNumber(comfort.peak_g, 2)} G`);
-    if (hasFiniteSummaryNumber(comfort.max_bank_deg)) parts.push(`Bank ${formatSummaryNumber(comfort.max_bank_deg, 1)}°`);
-    if (hasFiniteSummaryNumber(comfort.rough_air_time_ms)) {
-      parts.push(`Rough-air indications ${formatSummaryDuration(comfort.rough_air_time_ms)}`);
-    }
+    if (hasFiniteSummaryNumber(comfort.max_bank_deg)) parts.push(`Max bank ${formatSummaryNumber(comfort.max_bank_deg, 1)}°`);
     if (parts.length > 0) {
-      stats.push({ key: 'comfort', label: 'Flight Comfort', value: parts.join(' · '), toneClass: 'text-gray-200' });
+      stats.push(summaryStat('comfort', 'Flight comfort', parts));
     }
   }
 
   const approach = insights.approach;
+  const approachTypeText = formatApproachType(approachType);
   if (approach && hasFiniteSummaryNumber(approach.duration_ms)) {
     const attemptCount = Math.max(1, Math.round(Number(approach.attempt_count) || 1));
-    const parts = [
-      `Final ${formatSummaryDuration(approach.duration_ms)}`,
-      `${attemptCount} ${attemptCount === 1 ? 'attempt' : 'attempts'}`,
-    ];
+    const parts = [`Final ${formatSummaryDuration(approach.duration_ms)}`];
+    if (approachTypeText) parts.push(approachTypeText);
+    parts.push(`${attemptCount} ${attemptCount === 1 ? 'attempt' : 'attempts'}`);
     if (hasFiniteSummaryNumber(approach.established_distance_nm)) {
       parts.push(`Started ${formatSummaryNumber(approach.established_distance_nm, 1)} NM out`);
     }
-    stats.push({ key: 'approach', label: 'Approach', value: parts.join(' · '), toneClass: 'text-gray-200' });
+    stats.push(summaryStat('approach', 'Approach', parts));
+  } else if (approachTypeText) {
+    stats.push(summaryStat('approach', 'Approach', [approachTypeText]));
   }
   return stats;
 }
 
-function buildInflightStats(summary) {
+function buildInflightStats(summary, { approachType = '' } = {}) {
   const stats = [];
   if (summary?.max_alt_ft != null) {
-    stats.push({
-      key: 'max-alt',
-      label: 'Max Alt',
-      value: `${Math.round(summary.max_alt_ft).toLocaleString()} ft`,
-      toneClass: 'text-gray-200',
-    });
+    stats.push(summaryStat('max-alt', 'Max altitude', [`${Math.round(summary.max_alt_ft).toLocaleString()} ft`]));
   }
   if (summary?.max_ias_kts != null) {
-    stats.push({
-      key: 'max-ias',
-      label: 'Max IAS',
-      value: `${summary.max_ias_kts} kt`,
-      toneClass: 'text-gray-200',
-    });
+    stats.push(summaryStat('max-ias', 'Max IAS', [`${summary.max_ias_kts} kt`]));
   }
-  stats.push(...buildPostFlightInsightStats(summary));
+  stats.push(...buildPostFlightInsightStats(summary, approachType));
   if (summary?.go_around_count > 0) {
-    stats.push({
-      key: 'go-arounds',
-      label: 'Possible Go-Arounds',
-      value: String(summary.go_around_count),
-      toneClass: 'text-amber-400',
-    });
+    stats.push(summaryStat('go-arounds', 'Possible go-arounds', [String(summary.go_around_count)], 'text-amber-400'));
   }
   const holding = summary?.holding || summary?.holdingPattern;
   if (holding?.detected === true && Number(holding.loop_count) > 0) {
     const loopCount = Math.round(Number(holding.loop_count));
-    const duration = Number.isFinite(Number(holding.duration_ms))
-      ? formatSummaryDuration(holding.duration_ms)
-      : null;
-    stats.push({
-      key: 'holding',
-      label: 'Possible Holding',
-      value: `${loopCount} ${loopCount === 1 ? 'loop' : 'loops'}${duration ? ` · ${duration}` : ''}`,
-      toneClass: 'text-sky-300',
-    });
+    const parts = [`${loopCount} ${loopCount === 1 ? 'loop' : 'loops'}`];
+    if (Number.isFinite(Number(holding.duration_ms))) parts.push(formatSummaryDuration(holding.duration_ms));
+    stats.push(summaryStat('holding', 'Possible holding', parts, 'text-sky-300'));
   }
   return stats;
 }
@@ -344,7 +319,7 @@ function buildInflightViolations(summary) {
   if (violations.length === 0) {
     return [{
       key: 'none',
-      label: 'No in-flight violations recorded',
+      label: 'No violations in flight',
       value: '',
       containerClass: 'border-gray-600 bg-surface-200/20',
       valueClass: 'text-gray-500',
@@ -391,12 +366,6 @@ function currentDisplayedUpsetCount(landingCard) {
 function setFlightUpsetSummary(landingCard, count) {
   landingCard.attitude.upsetCountText = String(count);
   landingCard.attitude.upsetTone = count > 0 ? 'text-red-400' : 'text-gray-100';
-  landingCard.attitude.upsetGradeText = count === 0
-    ? 'None recorded'
-    : count === 1
-      ? '1 upset event'
-      : `${count} upset events`;
-  landingCard.attitude.upsetGradeTone = count > 0 ? 'text-red-400' : 'text-gray-500';
 }
 
 export const useLandingStore = defineStore('landing', {
@@ -492,7 +461,7 @@ export const useLandingStore = defineStore('landing', {
 
       this.landingCard.inflight = {
         visible: true,
-        stats: buildInflightStats(summary),
+        stats: buildInflightStats(summary, { approachType: this.landingCard.approach.typeText }),
         violations: buildInflightViolations(summary),
       };
 
@@ -636,11 +605,11 @@ export const useLandingStore = defineStore('landing', {
               ? 'text-green-400'
               : 'text-gray-400';
         landingCard.approach.stabilityNoteText = summaryPresentation.approachDetailText
-          || (contextSummary.isGeneric ? 'Generic-profile estimate' : 'Approach score --');
-        landingCard.approach.stabilityTooltip = `${contextSummary.label}. ${summaryPresentation.approachExplanation} Approach score is a separate retrospective aggregate.`;
+          || (contextSummary.isGeneric ? 'Generic profile estimate' : 'Approach score --');
+        landingCard.approach.stabilityTooltip = `${contextSummary.label}. ${summaryPresentation.approachExplanation} The approach score is a separate average of the whole approach.`;
       }
 
-      landingCard.approach.typeText = msg.approachType || 'VISUAL';
+      landingCard.approach.typeText = typeof msg.approachType === 'string' ? msg.approachType.trim() : '';
 
       landingCard.wind = buildLandingWindPresentation(msg);
       landingCard.approach.crosswindText = landingCard.wind.crosswindText;

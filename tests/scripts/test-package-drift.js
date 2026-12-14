@@ -251,12 +251,6 @@ function compareAppVersions(left, right) {
 function getFrontendHtmlEntrypoints() {
   return [
     'frontend/index.html',
-    'frontend/widgets-compact/widget.html',
-    'frontend/widgets-compact/widget-autopilot.html',
-    'frontend/widgets-compact/widget-bottom.html',
-    'frontend/widgets-compact/widget-environment.html',
-    'frontend/widgets-compact/widget-history.html',
-    'frontend/widgets-compact/widget-top.html',
   ];
 }
 
@@ -265,7 +259,9 @@ function getFrontendHtmlEntrypoints() {
 console.log('\n--- Version source guards ---');
 
 test('app-version helper resolves to the root package version', () => {
-  const { getAppVersion } = require(resolveBackendRuntimeFile('core', 'app-version.js'));
+  const { getAppVersion, getDisplayAppVersion } = require(resolveBackendRuntimeFile('core', 'app-version.js'));
+  const expectedDisplay = `${ROOT_VERSION} Alpha`;
+  assert(getDisplayAppVersion() === expectedDisplay, `Expected display version ${expectedDisplay}`);
   assert(ROOT_VERSION, 'root package.json version missing');
   assert(
     getAppVersion() === ROOT_VERSION,
@@ -315,16 +311,20 @@ test('app-owned dependency locks retain the security patch floors', () => {
   const patchFloors = [
     ['package-lock.json', 'node_modules/brace-expansion', '5.0.8'],
     ['package-lock.json', 'node_modules/fast-uri', '3.1.5'],
-    ['package-lock.json', 'node_modules/minimatch', '11.0.1'],
+    ['package-lock.json', 'node_modules/cross-spawn', '7.1.1'],
+    ['package-lock.json', 'node_modules/ws', '8.23.0'],
     ['package-lock.json', 'node_modules/postcss', '8.5.18'],
     ['backend/package-lock.json', 'node_modules/fast-uri', '3.1.5'],
+    ['backend/package-lock.json', 'node_modules/ws', '8.23.0'],
     ['frontend/package-lock.json', 'node_modules/postcss', '8.5.18'],
     ['frontend/package-lock.json', 'node_modules/vite', '6.4.5'],
     ['electron/package-lock.json', 'node_modules/@electron/asar', '4.3.1'],
     ['electron/package-lock.json', 'node_modules/@electron/rebuild', '4.0.4'],
     ['electron/package-lock.json', 'node_modules/electron-builder', '26.15.0'],
     ['electron/package-lock.json', 'node_modules/brace-expansion', '5.0.8'],
-    ['electron/package-lock.json', 'node_modules/minimatch', '11.0.1'],
+    ['electron/package-lock.json', 'node_modules/cross-spawn', '7.1.1'],
+    ['electron/package-lock.json', 'node_modules/tar', '8.0.2'],
+    ['electron/package-lock.json', 'node_modules/ws', '8.23.0'],
     ['electron/package-lock.json', 'node_modules/postcss', '8.5.18'],
   ];
 
@@ -342,16 +342,14 @@ test('app-owned dependency locks retain the security patch floors', () => {
   }
 
   // Include nested copies and public-package build tools, not just hoisted locks.
-  // Glob 7 retains the callback API required by older build helpers and is outside
-  // GHSA-3g3m-2fjr-6pw4's affected range (>=9 through 14.0.1).
   for (const lockfilePath of [
     ...APP_VERSION_TARGETS.map(target => target.lockfile),
     'packages/telemetry-types/package-lock.json',
     'packages/telemetry-client/package-lock.json',
   ]) {
     for (const [packagePath, entry] of Object.entries(readJson(lockfilePath).packages || {})) {
-      const minimumVersion = packagePath.endsWith('/minimatch') ? '11.0.1'
-        : packagePath.endsWith('/glob') && compareAppVersions(entry.version, '9.0.0') >= 0 ? '14.0.2' : null;
+      const minimumVersion = packagePath.endsWith('/minimatch') ? '11.0.8'
+        : packagePath.endsWith('/glob') ? '14.0.6' : null;
       if (minimumVersion) {
         assert(compareAppVersions(entry.version, minimumVersion) >= 0,
           `${lockfilePath} retains vulnerable ${packagePath}@${entry.version}; expected at least ${minimumVersion}`);
@@ -604,12 +602,7 @@ test('SimTimeMessage fields match sendSimTime broadcast object (bidirectional)',
 test('EnvironmentMessage fields match sendEnvironment broadcast object (bidirectional)', () => {
   const ifaceFields = getInterfaceFields(MESSAGES_TS, 'EnvironmentMessage');
   const bcFields = getRuntimePayloadFields(
-    broadcastersRuntime.buildEnvironmentBroadcastPayload({
-      cabinAltFt: 6500,
-      cabinAltRateFpm: 250,
-      cabinAltTargetFt: 8000,
-      oatC: -12,
-    }),
+    broadcastersRuntime.buildEnvironmentBroadcastPayload({ oatC: -12 }),
   );
   const missing = [...bcFields].filter(f => !ifaceFields.has(f));
   const extra   = [...ifaceFields].filter(f => !bcFields.has(f));
@@ -656,16 +649,6 @@ test('TelemetryClient stores the ultimate stability verdict from its message', (
     /updates\.ultimateStabilityVerdict\s*=\s*msg\.verdict(?:\s*\?\?\s*null)?\s*;/.test(caseMatch[1]),
     'ULTIMATE_STABILITY_SCORE must copy msg.verdict into ultimateStabilityVerdict',
   );
-});
-
-test('VreSamplingMessage fields match MSG.VRE_SAMPLING broadcast (bidirectional)', () => {
-  const ifaceFields = getInterfaceFields(MESSAGES_TS, 'VreSamplingMessage');
-  const bcFields    = getBroadcastFieldsByType(SIMBRIDGE_CORE_JS, 'MSG.VRE_SAMPLING');
-  assert(bcFields !== null, 'could not find MSG.VRE_SAMPLING broadcast in simbridge-core.js');
-  const missing = [...bcFields].filter(f => !ifaceFields.has(f));
-  const extra   = [...ifaceFields].filter(f => !bcFields.has(f));
-  assert(missing.length === 0, `broadcast fields not in VreSamplingMessage: ${missing.join(', ')}`);
-  assert(extra.length   === 0, `VreSamplingMessage fields not in broadcast: ${extra.join(', ')}`);
 });
 
 // ─── 3. Protocol status guards ─────────────────────────────────────────────

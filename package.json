@@ -1,7 +1,7 @@
 {
   "name": "flight-fabric",
-  "version": "0.13.3",
-  "description": "Airline flying telemetry, debrief, and overlays for MSFS",
+  "version": "0.14.0",
+  "description": "Flight telemetry, debriefs, and overlays for MSFS 2024 and X-Plane 12",
   "engines": {
     "node": ">=22.12"
   },
@@ -14,7 +14,7 @@
     "check:full": "npm run check:desktop && npm run audit:rustsec",
     "dead-code": "knip",
     "test:core": "node tests/scripts/test-core-modules.js",
-    "test:autotaxi": "node node_modules/typescript/bin/tsc -p tsconfig.backend.runtime.json && node --test dist/backend/tests/autotaxi/pushback.test.js dist/backend/tests/autotaxi/autotaxi.test.js dist/backend/tests/autotaxi/controller-motion.test.js dist/backend/tests/autotaxi/pmdg-readiness.test.js dist/backend/tests/autotaxi/aircraft-config.test.js dist/backend/tests/autotaxi/aircraft-adapters.test.js",
+    "test:autotaxi": "node node_modules/typescript/bin/tsc -p tsconfig.backend.runtime.json && node --test dist/backend/tests/autotaxi/pushback.test.js dist/backend/tests/autotaxi/autotaxi.test.js dist/backend/tests/autotaxi/aircraft-config.test.js dist/backend/tests/autotaxi/taxi-ground.test.js",
     "test:contract-drift": "node tests/scripts/test-contract-drift.js",
     "test:analysis-parity": "node tests/scripts/test-analysis-parity.js",
     "test:type-drift": "node tests/scripts/test-type-drift.js",
@@ -29,7 +29,6 @@
     "typecheck:backend:watch": "node node_modules/typescript/bin/tsc -p tsconfig.backend.json --watch --preserveWatchOutput",
     "test:dry-guards": "node tests/scripts/test-dry-guards.js",
     "test:io-boundaries": "node tests/scripts/test-io-boundaries.js",
-    "test:aircraft-visuals": "node tests/scripts/test-aircraft-visuals.js",
     "test:aircraft-command-matrix": "node --test tests/scripts/test-aircraft-command-matrix.js",
     "test:aircraft-pages": "node --test tests/scripts/test-aircraft-pages.js",
     "test:autopilot-targets": "node node_modules/typescript/bin/tsc -p tsconfig.backend.runtime.json && node --test dist/backend/tests/aircraft/autopilot-targets.test.js tests/scripts/test-aircraft-command-matrix.js",
@@ -61,7 +60,6 @@
     "test:storage-paths": "node tests/scripts/test-storage-paths.js",
     "test:http-server-assets": "node tests/scripts/test-http-server-theme-assets.js",
     "test:http-server-simbrief": "npm run build:backend:runtime && node --test dist/backend/tests/core/http-server.test.js",
-    "test:user-identity": "node tests/scripts/test-user-identity.js",
     "test:electron": "node electron/tests/test-electron.js",
     "test:windows-runtime": "node --test electron/tests/windows-runtime.test.js",
     "test:simconnect-sdk": "node --test tests/scripts/test-simconnect-sdk.js",
@@ -98,12 +96,11 @@
     "test:config": "npm run build:backend:runtime && node dist/backend/tests/core/config.test.js",
     "test:lvar-sidecar-bridge": "npm run build:backend:runtime && node dist/backend/tests/telemetry-provider/lvar-sidecar-bridge.test.js",
     "test:simbridge-mock": "npm run build:backend:runtime && node --test dist/tests/backend/simbridge-core.mock.test.js",
-    "test:backend:compiled-units": "node dist/backend/tests/core/simbridge-core-utils.test.js && node --test dist/backend/tests/core/debug.test.js && node --test dist/backend/tests/core/ws-bootstrap.test.js && node --test dist/backend/tests/core/http-server.test.js && node --test dist/backend/tests/core/ws-broadcaster.test.js && node --test dist/backend/tests/cabin-announcements/cabin-announcements.test.js && node --test dist/backend/tests/cabin-announcements/cabin-announcements-controller.test.js && node --test dist/backend/tests/events/broadcasters.test.js && node --test dist/backend/tests/events/timeline-generation-worker.test.js && node --test dist/backend/tests/aircraft/aircraft-timeline-projection-registry.test.js && node --test dist/backend/tests/aircraft/integration-engine/pmdg-777/flight-guidance-timeline.test.js && node dist/backend/tests/flight-recording/automation-jsonl-recorder.test.js && node dist/backend/tests/flight-recording/aircraft-specific-jsonl-recorder.test.js && node --test dist/backend/tests/flight-recording/aircraft-specific-jsonl-reader.test.js && node --test dist/backend/tests/flight-recording/aircraft-specific-jsonl-e2e.test.js && node --test dist/backend/tests/flight-recording/recording-artifact-sync.e2e.test.js && node --test dist/backend/tests/flight-recording/recording-bundle-integrity.test.js && node --test dist/backend/tests/flight-recording/recording-bundle-status.test.js && node --test dist/backend/tests/flight-recording/recording-bundle-lease.test.js && node --test dist/backend/tests/flight-recording/csv-read-guard.test.js && node --test dist/backend/tests/flight-recording/recording-disk-guard.test.js && node --test dist/backend/tests/flight-recording/flight-csv-store.test.js && node dist/backend/tests/stability/stability-runner.test.js && node --test dist/backend/tests/telemetry-provider/rust-simvar-bridge.test.js && node --test dist/backend/tests/telemetry-provider/sdk-bridge.test.js && node --test dist/backend/tests/telemetry-provider/sdk-registry.test.js && node --test dist/backend/tests/telemetry-provider/sidecar-process-ownership.test.js && node --test dist/backend/tests/telemetry-provider/sidecar-process-shutdown.test.js && node --test dist/backend/tests/telemetry-provider/simconnect-sdk-source.test.js && node --test dist/backend/tests/telemetry-provider/source-overlays.test.js && node --test dist/backend/tests/telemetry-provider/xplane-telemetry-provider.test.js && node dist/backend/tests/utils/csv.test.js && node --test dist/backend/tests/utils/bounded-utf8-record-reader.test.js",
+    "test:backend:compiled-units": "node dist/backend/tests/core/simbridge-core-utils.test.js && node --test dist/backend/tests/core/debug.test.js && node --test dist/backend/tests/core/ws-bootstrap.test.js && node --test dist/backend/tests/core/http-server.test.js && node --test dist/backend/tests/core/ws-broadcaster.test.js && node --test dist/backend/tests/events/broadcasters.test.js && node --test dist/backend/tests/events/timeline-generation-worker.test.js && node --test dist/backend/tests/aircraft/aircraft-timeline-projection-registry.test.js && node --test dist/backend/tests/aircraft/integration-engine/pmdg-777/flight-guidance-timeline.test.js && node dist/backend/tests/flight-recording/automation-jsonl-recorder.test.js && node dist/backend/tests/flight-recording/aircraft-specific-jsonl-recorder.test.js && node --test dist/backend/tests/flight-recording/aircraft-specific-jsonl-reader.test.js && node --test dist/backend/tests/flight-recording/aircraft-specific-jsonl-e2e.test.js && node --test dist/backend/tests/flight-recording/recording-artifact-sync.e2e.test.js && node --test dist/backend/tests/flight-recording/recording-bundle-integrity.test.js && node --test dist/backend/tests/flight-recording/recording-bundle-status.test.js && node --test dist/backend/tests/flight-recording/recording-bundle-lease.test.js && node --test dist/backend/tests/flight-recording/csv-read-guard.test.js && node --test dist/backend/tests/flight-recording/recording-disk-guard.test.js && node --test dist/backend/tests/flight-recording/flight-csv-store.test.js && node dist/backend/tests/stability/stability-runner.test.js && node --test dist/backend/tests/telemetry-provider/rust-simvar-bridge.test.js && node --test dist/backend/tests/telemetry-provider/sdk-bridge.test.js && node --test dist/backend/tests/telemetry-provider/sdk-registry.test.js && node --test dist/backend/tests/telemetry-provider/sidecar-process-ownership.test.js && node --test dist/backend/tests/telemetry-provider/sidecar-process-shutdown.test.js && node --test dist/backend/tests/telemetry-provider/simconnect-sdk-source.test.js && node --test dist/backend/tests/telemetry-provider/source-overlays.test.js && node --test dist/backend/tests/telemetry-provider/xplane-telemetry-provider.test.js && node dist/backend/tests/utils/csv.test.js && node --test dist/backend/tests/utils/bounded-utf8-record-reader.test.js",
     "test:provider-contract": "npm run build:backend:runtime && node dist/backend/tests/telemetry-provider/simconnect-telemetry-provider.test.js",
     "test:rust-sidecar": "node scripts/run-rust-sidecar-tests.js",
     "audit:rustsec": "cargo audit --file backend/telemetry-provider/rust-simconnect-sidecar/Cargo.lock && cargo audit --file electron/voice-native/ptt-hook/Cargo.lock",
     "test:ws-surface": "node tests/scripts/test-ws-surface-message.js",
-    "test:cabin-announcements": "npm run frontend:build && node tests/scripts/test-cabin-announcements.js",
     "test:surface-normalizer": "node tests/scripts/test-surface-normalizer.js",
     "validate:aircraft-definitions": "node scripts/validate-aircraft-definitions.js",
     "validate:profiles": "node scripts/validate-aircraft-profiles.js",
@@ -137,7 +134,7 @@
     "test:approach-families-browser": "node tests/scripts/test-approach-families-browser.js",
     "test:aircraft-layout-browser": "npm run frontend:build && node tests/scripts/test-aircraft-layout-browser.js",
     "test:voice:cloud": "node --test electron/tests/voice-cloud.test.js",
-    "test:mobile-voice": "node node_modules/typescript/bin/tsc -p tsconfig.backend.runtime.json && node --test tests/scripts/test-phone-voice-disabled.js && node --test dist/backend/tests/core/mobile-voice.test.js frontend/tests/voice/mobile-voice-client.test.js frontend/tests/voice/voice-controller.test.js && npm run frontend:build && node tests/scripts/test-mobile-voice-browser.js",
+    "test:mobile-voice": "npm run build:backend:runtime && node --test tests/scripts/test-phone-voice-disabled.js",
     "test:updates": "node --test electron/tests/update-manifest.test.js electron/tests/update-service.test.js electron/tests/update-backend.test.js tests/scripts/desktop-update-release.test.js",
     "release:updates": "node scripts/desktop-update-release.js",
     "test:updates:browser": "node tests/scripts/test-desktop-updates-browser.js",
@@ -157,8 +154,7 @@
   },
   "homepage": "https://github.com/yenbuilds/flight-fabric#readme",
   "dependencies": {
-    "selfsigned": "5.5.0",
-    "ws": "^8.21.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@resvg/resvg-js": "2.6.2",
@@ -178,8 +174,8 @@
   },
   "overrides": {
     "rimraf": "6.1.4",
-    "glob": "14.0.3",
-    "minimatch": "11.0.4",
+    "glob": "14.0.7",
+    "minimatch": "11.0.10",
     "postcss-selector-parser": "7.1.6"
   }
 }

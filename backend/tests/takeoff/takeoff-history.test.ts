@@ -27,6 +27,7 @@ test.after(() => {
 });
 
 const { FlightCSVWriter } = require('../../flight-recording/flight-csv-writer.js');
+const { DOCUMENTS_APP_DIR_NAME } = require('../../utils/storage-paths.js');
 const timeSource = require('../../core/time-source.js');
 const { AutomationJsonlRecorder } = require('../../flight-recording/automation-jsonl-recorder.js');
 const { AircraftSpecificJsonlRecorder } = require('../../flight-recording/aircraft-specific-jsonl-recorder.js');
@@ -416,6 +417,44 @@ test('takeoffs survive shared history index rebuild, summary reuse and deletion 
   }
 });
 
+test('the history scan worker indexes the same takeoff and landing as inline readers', async (t) => {
+  const sqlite = loadNodeSqlite();
+  if (!sqlite.available) {
+    t.skip(`node:sqlite unavailable: ${sqlite.error}`);
+    return;
+  }
+  const root = makeRoot('worker-indexed');
+  const bundle = await makeBundle(root, 'worker-indexed');
+  const source = csvSource(bundle.paths.csv);
+  const { buildListedCsvFlightFromPath } = require('../../events/timeline-generator.js');
+  const snapshots = [];
+  // Inline readers first, then the production worker path.
+  for (const readers of [{ buildListedCsvFlightFromPath, getFlightRecordsFromCsvFile }, {}]) {
+    const opened = openHistoryIndexStore({ dbPath: path.join(root, `history-${snapshots.length}.sqlite`) });
+    assert.equal(opened.success, true, opened.error);
+    const store = opened.store;
+    try {
+      const coordinator = createHistoryIndexCoordinator({
+        ...readers,
+        openHistoryIndexStore: () => ({ success: true, store: { ...store, close() {} } }),
+        getFlightLogsDir: () => root,
+        readHistorySummary: () => null,
+        writeHistorySummary: () => true,
+      });
+      coordinator.start([source]);
+      const status = await waitForCompletion(coordinator);
+      assert.equal(status.deepScans, 1);
+      snapshots.push(store.queryLogbookSnapshot({ limit: 100 }));
+    } finally {
+      store.close();
+    }
+  }
+  const [inline, worker] = snapshots;
+  assert.equal(worker.takeoffs.entries.length, 1);
+  assert.equal(worker.page.entries.length, 1);
+  assert.deepEqual(worker, inline);
+});
+
 test('Logbook facade retires only matched legacy takeoffs after indexing and does not resurrect them after removal', async (t) => {
   const sqlite = loadNodeSqlite();
   if (!sqlite.available) {
@@ -424,7 +463,7 @@ test('Logbook facade retires only matched legacy takeoffs after indexing and doe
   }
   const { createFlightCsvStore } = require('../../flight-recording/flight-csv-store.js');
   const takeoffLogbook = require('../../takeoff/takeoff-logbook.js');
-  const logsRoot = path.join(scratchRoot, 'Documents', 'Flight Fabric', 'Flight Logs');
+  const logsRoot = path.join(scratchRoot, 'Documents', DOCUMENTS_APP_DIR_NAME, 'Flight Logs');
   fs.mkdirSync(logsRoot, { recursive: true });
   const bundle = await makeBundle(logsRoot, 'facade');
   const recorded = (await getFlightRecordsFromCsvFile(bundle.paths.csv)).takeoffs[0];
@@ -507,7 +546,7 @@ test('blocked flush preserves legacy evidence even after this coordinator comple
   }
   const { createFlightCsvStore } = require('../../flight-recording/flight-csv-store.js');
   const legacyLog = require('../../takeoff/takeoff-logbook.js');
-  const logsRoot = path.join(scratchRoot, 'Documents', 'Flight Fabric', 'Flight Logs');
+  const logsRoot = path.join(scratchRoot, 'Documents', DOCUMENTS_APP_DIR_NAME, 'Flight Logs');
   const bundle = await makeBundle(logsRoot, 'stale-snapshot');
   const recorded = (await getFlightRecordsFromCsvFile(bundle.paths.csv)).takeoffs[0];
   fs.mkdirSync(path.dirname(legacyLog.TAKEOFF_LOG_FILE), { recursive: true });
@@ -556,7 +595,7 @@ test('CSV fallback retires complete duplicates but preserves differing and ambig
   const { createFlightCsvStore } = require('../../flight-recording/flight-csv-store.js');
   const { getFlightRecordsFromCSVs } = require('../../landing/flight-logbook.js');
   const legacyLog = require('../../takeoff/takeoff-logbook.js');
-  const logsRoot = path.join(scratchRoot, 'Documents', 'Flight Fabric', 'Flight Logs');
+  const logsRoot = path.join(scratchRoot, 'Documents', DOCUMENTS_APP_DIR_NAME, 'Flight Logs');
   const bundle = await makeBundle(logsRoot, 'fallback');
   const recorded = (await getFlightRecordsFromCsvFile(bundle.paths.csv)).takeoffs[0];
   const duplicate = { ...recorded, id: 'fallback-duplicate', eventId: null, sampleIndex: null };

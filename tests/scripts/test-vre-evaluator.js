@@ -162,19 +162,56 @@ test('VS magnitude triggers ELEVATED at threshold', () => {
   const evaluator = createVreEvaluator({ timeNow: () => mockTime });
   
   mockTime = 1000;
-  const result = evaluator.evaluate({ vs: -1100, ra: 5000 }); // > 1000 fpm
-  
+  const result = evaluator.evaluate({ vs: -1100, ra: 2000 }); // > 1000 fpm, inside radio-altimeter range
+
   assert.ok(result.escalationReasons & ESCALATION.VS_MAGNITUDE);
   assert.strictEqual(result.band, BAND.ELEVATED);
 });
 
-test('VS magnitude at high altitude caps to ELEVATED (anti-spam)', () => {
+test('VS magnitude above the proximity zone caps to ELEVATED (anti-spam)', () => {
   let mockTime = 0;
   const evaluator = createVreEvaluator({ timeNow: () => mockTime });
-  
+
   mockTime = 1000;
-  const result = evaluator.evaluate({ vs: -1600, ra: 5000, wow: false }); // > 1500 fpm, high altitude
-  
+  const result = evaluator.evaluate({ vs: -1600, ra: 2000, wow: false }); // > 1500 fpm, above 500 ft RA
+
+  assert.ok(result.escalationReasons & ESCALATION.VS_MAGNITUDE);
+  assert.strictEqual(result.band, BAND.ELEVATED);
+});
+
+test('steady high-altitude descent does not escalate from VS magnitude alone', () => {
+  let mockTime = 0;
+  const evaluator = createVreEvaluator({ timeNow: () => mockTime });
+
+  mockTime = 1000;
+  const result = evaluator.evaluate({ vs: -1800, ra: 5000, wow: false, pitchRate: 0, rollRate: 0 });
+
+  assert.equal(result.escalationReasons & ESCALATION.VS_MAGNITUDE, 0);
+  assert.strictEqual(result.band, BAND.BASELINE);
+});
+
+test('high-altitude descent still escalates when another trigger fires', () => {
+  let mockTime = 0;
+  const evaluator = createVreEvaluator({ timeNow: () => mockTime });
+
+  mockTime = 1000;
+  const result = evaluator.evaluate({ vs: -1800, ra: 5000, wow: false, pitchRate: 4, rollRate: 0 });
+
+  assert.equal(result.escalationReasons & ESCALATION.VS_MAGNITUDE, 0);
+  assert.ok(result.escalationReasons & ESCALATION.PITCH_RATE);
+  assert.strictEqual(result.band, BAND.ELEVATED);
+});
+
+test('descent escalates from VS magnitude once inside radio-altimeter range', () => {
+  let mockTime = 0;
+  const evaluator = createVreEvaluator({ timeNow: () => mockTime });
+
+  mockTime = 1000;
+  let result = evaluator.evaluate({ vs: -1800, ra: 2600, wow: false, pitchRate: 0, rollRate: 0 });
+  assert.strictEqual(result.band, BAND.BASELINE, 'just above 2,500 ft RA stays at the baseline rate');
+
+  mockTime = 2000;
+  result = evaluator.evaluate({ vs: -1800, ra: 2400, wow: false, pitchRate: 0, rollRate: 0 });
   assert.ok(result.escalationReasons & ESCALATION.VS_MAGNITUDE);
   assert.strictEqual(result.band, BAND.ELEVATED);
 });
@@ -619,14 +656,151 @@ test('Reset clears all state', () => {
   
   // Escalate
   mockTime = 0;
-  evaluator.evaluate({ vs: -1600, ra: 5000 });
-  
+  const escalated = evaluator.evaluate({ vs: -1600, ra: 2000 });
+  assert.strictEqual(escalated.band, BAND.ELEVATED, 'precondition: the evaluator must be escalated before reset');
+
   // Reset
   evaluator.reset();
   const state = evaluator.getState();
   
   assert.strictEqual(state.band, BAND.BASELINE);
   assert.strictEqual(state.escalationReasons, ESCALATION.NONE);
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+// Frozen Telemetry
+// ─────────────────────────────────────────────────────────────────────────
+
+console.log('\n--- Frozen Telemetry ---');
+
+// Short final into a field at 20 ft elevation: 140 kt groundspeed heading
+// north and a 700 fpm descent, so each 100 ms tick moves about 0.0000648 deg
+// of latitude and 1.17 ft down. Tick 60 is about 50 ft radio altitude.
+function finalApproachFrame(tick, overrides = {}) {
+  const raFt = 120 - tick * (700 / 600);
+  return {
+    vs: -700,
+    ra: raFt,
+    altMslFt: 20 + raFt,
+    lat: -26.6 + tick * (140 / 36000 / 60),
+    lon: 153.09,
+    heading: 0.4,
+    pitch: 2.5,
+    bank: 0.2,
+    gs: 140,
+    wow: false,
+    gearDown: true,
+    flapsNotch: 'FULL',
+    spoilerState: 'ARMED',
+    ...overrides,
+  };
+}
+
+function countSamples(evaluator, frames, startMs, setTime) {
+  let samples = 0;
+  let last = null;
+  frames.forEach((frame, index) => {
+    setTime(startMs + index * 100);
+    last = evaluator.evaluate(frame);
+    if (last.shouldSample) samples++;
+  });
+  return { samples, last };
+}
+
+test('a freeze on short final holds sampling at 1 Hz and keeps the flare budget', () => {
+  let mockTime = 0;
+  const evaluator = createVreEvaluator({ timeNow: () => mockTime });
+  const setTime = (ms) => { mockTime = ms; };
+
+  const live = Array.from({ length: 66 }, (_, tick) => finalApproachFrame(tick));
+  let run = countSamples(evaluator, live, 0, setTime);
+  assert.strictEqual(run.last.band, BAND.ULTRA_FIDELITY, 'precondition: below 50 ft the flare band is active');
+  assert.strictEqual(run.last.frozen, false);
+
+  // The simulator stops (menu, pause or stall) and repeats the tick-65 values
+  // for a minute; neither the pause nor the menu report is set.
+  const frozenFrame = finalApproachFrame(65);
+  const frozen = Array.from({ length: 600 }, () => ({ ...frozenFrame }));
+  setTime(6600);
+  const firstFrozenSeconds = countSamples(evaluator, frozen.slice(0, 35), 6600, setTime);
+  assert.strictEqual(firstFrozenSeconds.last.frozen, true, 'unchanged values for 3 s count as frozen');
+  run = countSamples(evaluator, frozen.slice(35), 10100, setTime);
+  assert.strictEqual(run.last.frozen, true);
+  assert.ok(run.samples >= 55 && run.samples <= 58, `frozen rows should arrive at 1 Hz, got ${run.samples} in 56.5 s`);
+
+  const state = evaluator.getState();
+  assert.strictEqual(state.ultraFidelityDisabled, false, 'a freeze must not spend the 60 s flare budget');
+  assert.ok(state.ultraFidelityTotalMs < 10000, `only the 3 s before detection may count, got ${state.ultraFidelityTotalMs} ms`);
+
+  // The simulator resumes: values move again and the flare is captured at 10 Hz.
+  const resumed = Array.from({ length: 15 }, (_, i) => finalApproachFrame(66 + i));
+  run = countSamples(evaluator, resumed, 66600, setTime);
+  assert.strictEqual(run.last.frozen, false, 'moving values end the freeze at once');
+  assert.strictEqual(run.last.band, BAND.ULTRA_FIDELITY, 'the flare band is available again after the freeze');
+  assert.strictEqual(run.samples, 15, 'resumed flare rows return to 10 Hz');
+});
+
+test('a simulator pause report holds sampling at 1 Hz from the first paused tick', () => {
+  let mockTime = 0;
+  const evaluator = createVreEvaluator({ timeNow: () => mockTime });
+  const setTime = (ms) => { mockTime = ms; };
+
+  countSamples(evaluator, Array.from({ length: 31 }, (_, tick) => finalApproachFrame(tick)), 0, setTime);
+  const paused = Array.from({ length: 100 }, () => finalApproachFrame(30, { paused: true }));
+  setTime(3100);
+  const firstPaused = evaluator.evaluate(paused[0]);
+  assert.strictEqual(firstPaused.frozen, true, 'a pause report needs no waiting period');
+  const run = countSamples(evaluator, paused.slice(1), 3200, setTime);
+  assert.ok(run.samples <= 10, `paused rows should arrive at 1 Hz, got ${run.samples} in 9.9 s`);
+});
+
+test('the menu report shortens the wait to 1 s but never holds a moving aircraft', () => {
+  let mockTime = 0;
+  const evaluator = createVreEvaluator({ timeNow: () => mockTime });
+  const setTime = (ms) => { mockTime = ms; };
+
+  // Values last changed at tick 30 (3000 ms), then repeat with the menu report.
+  countSamples(evaluator, Array.from({ length: 31 }, (_, tick) => finalApproachFrame(tick)), 0, setTime);
+  const inMenu = finalApproachFrame(30, { inMenu: true });
+  setTime(3900);
+  assert.strictEqual(evaluator.evaluate({ ...inMenu }).frozen, false, 'under 1 s unchanged is not yet frozen');
+  setTime(4000);
+  assert.strictEqual(evaluator.evaluate({ ...inMenu }).frozen, true, '1 s unchanged with the menu report is frozen');
+
+  // In MSFS some in-flight camera views also raise the menu report. A moving
+  // aircraft keeps its full rate whatever the report says.
+  const camera = createVreEvaluator({ timeNow: () => mockTime });
+  const moving = Array.from({ length: 81 }, (_, tick) => finalApproachFrame(tick, { inMenu: true }));
+  let frozenTicks = 0;
+  let flareSamples = 0;
+  moving.forEach((frame, tick) => {
+    mockTime = 100000 + tick * 100;
+    const result = camera.evaluate(frame);
+    if (result.frozen) frozenTicks++;
+    if (tick >= 66 && result.shouldSample) flareSamples++;
+  });
+  assert.strictEqual(frozenTicks, 0, 'moving frames are never treated as frozen');
+  assert.strictEqual(flareSamples, 15, 'the flare keeps 10 Hz under the menu report');
+});
+
+test('a parked aircraft keeps baseline sampling and still escalates on a flap change', () => {
+  let mockTime = 0;
+  const evaluator = createVreEvaluator({ timeNow: () => mockTime });
+  const setTime = (ms) => { mockTime = ms; };
+  const parked = {
+    vs: 0, ra: 8, altMslFt: 28, lat: -26.5999, lon: 153.0889, heading: 133.2,
+    pitch: 0.4, bank: 0, gs: 0, wow: true, gearDown: true, flapsNotch: 'UP', spoilerState: 'RETRACTED',
+  };
+
+  const run = countSamples(evaluator, Array.from({ length: 100 }, () => ({ ...parked })), 0, setTime);
+  assert.strictEqual(run.last.frozen, true, 'a stationary aircraft matches the frozen test');
+  assert.strictEqual(run.samples, 10, 'it samples at baseline either way');
+
+  setTime(10000);
+  const flaps = evaluator.evaluate({ ...parked, flapsNotch: '1' });
+  assert.strictEqual(flaps.frozen, false, 'a configuration change ends the frozen state');
+  assert.strictEqual(flaps.band, BAND.ELEVATED, 'the flap transition still escalates');
+  assert.ok(flaps.escalationReasons & ESCALATION.FLAPS_TRANSITION);
 });
 
 // ─────────────────────────────────────────────────────────────────────────

@@ -26,6 +26,7 @@ const tempHomeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-config-test-'));
 process.env.HOME = path.join(tempHomeRoot, 'home');
 process.env.USERPROFILE = process.env.HOME;
 process.env.APPDATA = path.join(tempHomeRoot, 'AppData', 'Roaming');
+process.env.XDG_CONFIG_HOME = path.join(tempHomeRoot, 'config');
 
 let passed = 0;
 let failed = 0;
@@ -115,24 +116,8 @@ test('Rust SimVars max vars should default to uncapped', () => {
   assertEqual(devConfig.simconnect.rustMaxVars, 0, 'simconnect.rustMaxVars');
 });
 
-test('Cabin announcement startup grace should default to 5000ms', () => {
-  assertEqual(devConfig.cabinAnnouncements.startupGraceMs, 5000, 'cabinAnnouncements.startupGraceMs');
-});
-
-test('Cabin announcements should default disabled', () => {
-  assertFalse(devConfig.cabinAnnouncements.enabled, 'cabinAnnouncements.enabled');
-  assertFalse(
-    devConfig.cabinAnnouncements.envOverrides.enabled,
-    'cabinAnnouncements.envOverrides.enabled',
-  );
-  assertFalse(
-    devConfig.cabinAnnouncements.envOverrides.style,
-    'cabinAnnouncements.envOverrides.style',
-  );
-  assertFalse(
-    devConfig.cabinAnnouncements.envOverrides.startupGraceMs,
-    'cabinAnnouncements.envOverrides.startupGraceMs',
-  );
+test('Retired cabin announcement options are not part of the config', () => {
+  assertFalse(Object.hasOwn(devConfig, 'cabinAnnouncements'), 'cabinAnnouncements');
 });
 
 test('Backend debug events should default disabled', () => {
@@ -161,22 +146,23 @@ test('Recording auto-start should default enabled', () => {
   assertTrue(devConfig.recording.autoStart, 'recording.autoStart');
 });
 
-test('Update checks should default enabled', () => {
-  assertTrue(devConfig.updates.enabled, 'updates.enabled');
+test('Update checks default on in the desktop app', () => {
+  assertEqual(devConfig.updates.enabled, true, 'updates.enabled');
 });
 
 test('Trusted-LAN aircraft control should remain inactive while LAN access is disabled', () => {
   assertFalse(devConfig.http.remoteAircraftControlEnable, 'http.remoteAircraftControlEnable');
 });
 
-test('X-Plane developer availability gate should default disabled', () => {
-  assertFalse(devConfig.xplane.experimentalEnable, 'xplane.experimentalEnable');
+test('a fresh profile starts MSFS and also offers X-Plane', () => {
+  assertTrue(devConfig.xplane.experimentalEnable, 'xplane.experimentalEnable');
   assertEqual(devConfig.simconnect.requestedProtocol, 'KittyHawk', 'simconnect.requestedProtocol');
   assertEqual(devConfig.simconnect.protocol, 'KittyHawk', 'simconnect.protocol');
 });
 
-test('stale X-Plane protocol settings should fail closed without the developer gate', () => {
+test('an explicit disable overrides the X-Plane protocol setting', () => {
   const selection = resolveXPlaneStartupSelection({
+    explicitEnable: false,
     simulatorProtocol: 'XPLANE_WEB',
   });
 
@@ -187,8 +173,9 @@ test('stale X-Plane protocol settings should fail closed without the developer g
   assertEqual(selection.simulatorProtocol, 'KittyHawk', 'simulatorProtocol');
 });
 
-test('the --xplane request should fail closed without the developer gate', () => {
+test('an explicit disable overrides --xplane', () => {
   const selection = resolveXPlaneStartupSelection({
+    explicitEnable: false,
     cliRequested: true,
   });
 
@@ -197,9 +184,8 @@ test('the --xplane request should fail closed without the developer gate', () =>
   assertEqual(selection.simulatorProtocol, 'KittyHawk', 'simulatorProtocol');
 });
 
-test('X-Plane protocol activation should require the explicit developer gate', () => {
+test('an X-Plane protocol selection activates the provider by default', () => {
   const selection = resolveXPlaneStartupSelection({
-    explicitEnable: true,
     simulatorProtocol: 'XPLANE_WEB',
   });
 
@@ -209,9 +195,8 @@ test('X-Plane protocol activation should require the explicit developer gate', (
   assertEqual(selection.simulatorProtocol, 'XPLANE_WEB', 'simulatorProtocol');
 });
 
-test('the explicit developer gate should allow an intentional --xplane request', () => {
+test('--xplane activates the provider by default', () => {
   const selection = resolveXPlaneStartupSelection({
-    explicitEnable: true,
     cliRequested: true,
   });
 
@@ -220,7 +205,7 @@ test('the explicit developer gate should allow an intentional --xplane request',
   assertEqual(selection.simulatorProtocol, 'XPLANE_WEB', 'simulatorProtocol');
 });
 
-test('the developer gate alone should not select X-Plane', () => {
+test('enabling availability alone keeps MSFS selected', () => {
   const selection = resolveXPlaneStartupSelection({
     explicitEnable: true,
   });
@@ -235,28 +220,27 @@ delete require.cache[require.resolve('../../core/config')];
 process.env.FF_ENABLE_EXPERIMENTAL_XPLANE = '1';
 const devConfigXPlaneExplicitlyEnabled = require('../../core/config');
 
-test('X-Plane developer availability gate should honor an explicit opt-in', () => {
+test('the existing explicit enable override keeps the configured simulator', () => {
   assertTrue(devConfigXPlaneExplicitlyEnabled.xplane.experimentalEnable, 'xplane.experimentalEnable');
   assertEqual(
     devConfigXPlaneExplicitlyEnabled.simconnect.protocol,
-    'KittyHawk',
+    devConfig.simconnect.protocol,
     'the availability gate alone must not change the effective simulator',
   );
 });
 
-delete process.env.FF_ENABLE_EXPERIMENTAL_XPLANE;
-
 delete require.cache[require.resolve('../../core/config')];
+process.env.FF_ENABLE_EXPERIMENTAL_XPLANE = '0';
 process.env.SIMCONNECT_PROTOCOL = 'XPLANE_WEB';
 const devConfigXPlaneRequestBlocked = require('../../core/config');
 
-test('config should expose a stale X-Plane request but keep the effective simulator on MSFS', () => {
+test('explicitly disabling X-Plane keeps the effective simulator on MSFS', () => {
   assertEqual(devConfigXPlaneRequestBlocked.simconnect.requestedProtocol, 'XPLANE_WEB', 'simconnect.requestedProtocol');
   assertEqual(devConfigXPlaneRequestBlocked.simconnect.protocol, 'KittyHawk', 'simconnect.protocol');
 });
 
-delete require.cache[require.resolve('../../aircraft/aircraft-profile-loader.js')];
-const profileLoaderWithBlockedXPlaneRequest = require('../../aircraft/aircraft-profile-loader.js') as {
+delete require.cache[require.resolve('../../aircraft/profiles/aircraft-profile-loader.js')];
+const profileLoaderWithBlockedXPlaneRequest = require('../../aircraft/profiles/aircraft-profile-loader.js') as {
   loadProfile: (id: string) => { _qualifiedId?: string } | null;
 };
 
@@ -269,18 +253,41 @@ test('blocked X-Plane requests should keep generic profile resolution on MSFS', 
 });
 
 delete require.cache[require.resolve('../../core/config')];
-process.env.FF_ENABLE_EXPERIMENTAL_XPLANE = '1';
+delete process.env.FF_ENABLE_EXPERIMENTAL_XPLANE;
 const devConfigXPlaneRequestEnabled = require('../../core/config');
 
-test('config should select X-Plane only when the request and developer gate are both present', () => {
+test('the protocol environment override selects X-Plane without another flag', () => {
   assertEqual(devConfigXPlaneRequestEnabled.simconnect.requestedProtocol, 'XPLANE_WEB', 'simconnect.requestedProtocol');
   assertEqual(devConfigXPlaneRequestEnabled.simconnect.protocol, 'XPLANE_WEB', 'simconnect.protocol');
 });
 
-delete require.cache[require.resolve('../../aircraft/aircraft-profile-loader.js')];
-const profileLoaderWithEnabledXPlaneRequest = require('../../aircraft/aircraft-profile-loader.js') as {
+test('a remote X-Plane host uses explicitly selected scenery rather than a local installer list', () => {
+  const previous = process.env.XPLANE_HOST;
+  const configPath = require.resolve('../../core/config');
+  const cached = require.cache[configPath];
+  try {
+    process.env.XPLANE_HOST = 'sim-pc.example';
+    delete require.cache[configPath];
+    assertEqual(require(configPath).xplane.installListPath, null, 'remote simulator scenery selection');
+  } finally {
+    if (previous === undefined) delete process.env.XPLANE_HOST;
+    else process.env.XPLANE_HOST = previous;
+    require.cache[configPath] = cached;
+  }
+});
+
+delete require.cache[require.resolve('../../aircraft/profiles/aircraft-profile-loader.js')];
+const profileLoaderWithEnabledXPlaneRequest = require('../../aircraft/profiles/aircraft-profile-loader.js') as {
   loadProfile: (id: string) => { _qualifiedId?: string } | null;
+  loadRecordedProfile: (id: string) => { _qualifiedId?: string } | null;
 };
+
+test('X-Plane can replay an older MSFS profile without offering that aircraft for live control', () => {
+  const loader = profileLoaderWithEnabledXPlaneRequest;
+  assertEqual(loader.loadRecordedProfile('fbw-a380x')?._qualifiedId, 'bundled/msfs/fbw-a380x', 'older recorded profile');
+  assertEqual(loader.loadRecordedProfile('bundled/xplane/fbw-a380x'), null, 'explicit recorded simulator is authoritative');
+  assertEqual(loader.loadProfile('fbw-a380x'), null, 'live profile lookup stays simulator-specific');
+});
 
 test('intentional X-Plane activation should retain X-Plane generic profile resolution', () => {
   assertEqual(
@@ -290,22 +297,22 @@ test('intentional X-Plane activation should retain X-Plane generic profile resol
   );
 });
 
-delete process.env.FF_ENABLE_EXPERIMENTAL_XPLANE;
 delete process.env.SIMCONNECT_PROTOCOL;
 
 delete require.cache[require.resolve('../../core/config')];
-process.env.FF_ENABLE_EXPERIMENTAL_XPLANE = '1';
+process.env.SIMCONNECT_PROTOCOL = 'KittyHawk';
 process.argv.push('--xplane');
 const devConfigXPlaneCliEnabled = require('../../core/config');
 process.argv.pop();
+delete process.env.SIMCONNECT_PROTOCOL;
 
 test('config should expose X-Plane as effective for the intentional CLI activation path', () => {
   assertEqual(devConfigXPlaneCliEnabled.simconnect.requestedProtocol, 'KittyHawk', 'simconnect.requestedProtocol');
   assertEqual(devConfigXPlaneCliEnabled.simconnect.protocol, 'XPLANE_WEB', 'simconnect.protocol');
 });
 
-delete require.cache[require.resolve('../../aircraft/aircraft-profile-loader.js')];
-const profileLoaderWithEnabledXPlaneCli = require('../../aircraft/aircraft-profile-loader.js') as {
+delete require.cache[require.resolve('../../aircraft/profiles/aircraft-profile-loader.js')];
+const profileLoaderWithEnabledXPlaneCli = require('../../aircraft/profiles/aircraft-profile-loader.js') as {
   loadProfile: (id: string) => { _qualifiedId?: string } | null;
 };
 
@@ -317,7 +324,32 @@ test('intentional CLI activation should keep generic profile resolution on X-Pla
   );
 });
 
-delete process.env.FF_ENABLE_EXPERIMENTAL_XPLANE;
+test('switching simulators only applies a saved override to its own simulator after restart', () => {
+  const settingsPath = require.resolve('../../core/user-settings');
+  const configPath = require.resolve('../../core/config');
+  const loaderPath = require.resolve('../../aircraft/profiles/aircraft-profile-loader.js');
+  const override = 'bundled/msfs/fbw-a32nx';
+  require(settingsPath).updateUserSettings({ simulator: { protocol: 'KittyHawk' }, aircraft: { profile: override } });
+  for (const protocol of ['XPLANE_WEB', 'KittyHawk']) {
+    require(settingsPath).updateUserSettings({ simulator: { protocol } });
+    delete require.cache[settingsPath];
+    delete require.cache[configPath];
+    delete require.cache[loaderPath];
+    assertEqual(require(configPath).simconnect.protocol, protocol, 'saved simulator after restart');
+    const loader = require(loaderPath);
+    if (protocol === 'XPLANE_WEB') {
+      assertEqual(loader.getActiveProfileId(), 'bundled/xplane/generic', 'waiting for X-Plane identity');
+      const live = loader.setActiveProfileFromTitle(null, { xplane: { acfPath: 'Aircraft/Laminar Research/Boeing 737-800/b738.acf' } });
+      assertEqual(live._qualifiedId, 'bundled/xplane/laminar-737-800', 'detected X-Plane aircraft');
+      assertEqual(loader.loadRecordedProfile(override)._qualifiedId, override, 'older MSFS flight still resolves');
+      assertEqual(loader.getActiveProfileId(), live._qualifiedId, 'opening history keeps the live aircraft');
+    } else {
+      assertEqual(loader.getActiveProfileId(), override, 'manual selection restored on return');
+      assertEqual(loader.setActiveProfileFromTitle('Unknown repaint')._qualifiedId, override, 'matching override survives identity update');
+    }
+  }
+  require(settingsPath).updateUserSettings({ aircraft: { profile: 'auto' } });
+});
 
 delete require.cache[require.resolve('../../core/config')];
 process.env.REMOTE_AIRCRAFT_CONTROL_ENABLE = 'true';
@@ -361,20 +393,6 @@ test('VRE ultra fidelity env override should disable feature', () => {
 });
 
 delete process.env.VRE_ULTRA_FIDELITY_ENABLE;
-
-delete require.cache[require.resolve('../../core/config')];
-process.env.CABIN_ANNOUNCEMENTS_STARTUP_GRACE_MS = '2500';
-const devConfigCabinGraceOverride = require('../../core/config');
-
-test('Cabin announcement startup grace env override should be honored', () => {
-  assertEqual(devConfigCabinGraceOverride.cabinAnnouncements.startupGraceMs, 2500, 'cabinAnnouncements.startupGraceMs');
-  assertTrue(
-    devConfigCabinGraceOverride.cabinAnnouncements.envOverrides.startupGraceMs,
-    'cabinAnnouncements.envOverrides.startupGraceMs',
-  );
-});
-
-delete process.env.CABIN_ANNOUNCEMENTS_STARTUP_GRACE_MS;
 
 delete require.cache[require.resolve('../../core/config')];
 process.env.RECORDING_AUTO_START = '0';
@@ -483,8 +501,15 @@ test('isPackaged should be true', () => {
   assertTrue(packagedConfig.env.isPackaged, 'isPackaged');
 });
 
-test('packaged Electron should keep update checks enabled by default', () => {
-  assertTrue(packagedConfig.updates.enabled, 'updates.enabled');
+test('packaged Electron should apply the build update policy by default', () => {
+  assertEqual(packagedConfig.updates.enabled, true, 'updates.enabled');
+});
+
+delete require.cache[require.resolve('../../core/config')];
+process.env.UPDATE_CHECKS_ENABLED = '1';
+const packagedConfigUpdateChecksRequested = require('../../core/config');
+test('an explicit update request must respect the build update policy', () => {
+  assertEqual(packagedConfigUpdateChecksRequested.updates.enabled, true, 'updates.enabled');
 });
 
 delete require.cache[require.resolve('../../core/config')];

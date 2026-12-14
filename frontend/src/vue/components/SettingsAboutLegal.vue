@@ -45,10 +45,9 @@ async function copyStorageLocationPath(location) {
         <div class="text-[10px] uppercase tracking-widest text-cyan-400" style="font-family: 'B612 Mono', monospace;">Simulator Support</div>
         <p id="about-simulator-support-note" class="text-xs leading-relaxed text-gray-400">
           FlightFabric is designed and tested with Microsoft Flight Simulator
-          2024. Microsoft Flight Simulator 2020 is not a tested or supported
-          target; some features may work through SimConnect, but compatibility is
-          not guaranteed. The experimental X-Plane Web API path has not been
-          tested and is not a supported target.
+          2024. Microsoft Flight Simulator 2020 isn’t tested or
+          supported. You can try it, but expect gaps. FlightFabric also connects to X-Plane 12 through its Web API.
+          Aircraft control coverage is experimental.
         </p>
       </div>
 
@@ -89,7 +88,7 @@ async function copyStorageLocationPath(location) {
         <div class="text-[10px] uppercase tracking-widest text-gray-400" style="font-family: 'B612 Mono', monospace;">Storage Locations</div>
         <p id="about-storage-note" class="text-xs leading-relaxed text-gray-500">
           FlightFabric stores app settings and runtime state under AppData, and saves
-          user-visible flight logs under Documents. It does not create or modify files
+          your flight logs under Documents. It does not create or modify files
           outside its own app folders unless you explicitly choose an export location.
         </p>
 
@@ -147,7 +146,7 @@ async function copyStorageLocationPath(location) {
         <div class="flex flex-wrap gap-2">
           <AppTooltip :content="settingsUi.isElectron ? '' : 'Only available in the packaged Electron app.'" :disabled="settingsUi.isElectron"><button id="about-open-safety-btn" type="button" class="px-3 py-1.5 bg-surface-200 border border-surface-300 text-gray-300 text-xs font-medium hover:bg-surface-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed" :disabled="!settingsUi.isElectron" @click="openLegal('SAFETY-NOTICE.md')">Safety Notice</button></AppTooltip>
           <AppTooltip :content="settingsUi.isElectron ? '' : 'Only available in the packaged Electron app.'" :disabled="settingsUi.isElectron"><button id="about-open-license-btn" type="button" class="px-3 py-1.5 bg-surface-200 border border-surface-300 text-gray-300 text-xs font-medium hover:bg-surface-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed" :disabled="!settingsUi.isElectron" @click="openLegal('LICENSE.md')">License (AGPLv3)</button></AppTooltip>
-          <AppTooltip :content="settingsUi.isElectron ? '' : 'Only available in the packaged Electron app.'" :disabled="settingsUi.isElectron"><button id="about-open-notices-btn" type="button" class="px-3 py-1.5 bg-surface-200 border border-surface-300 text-gray-300 text-xs font-medium hover:bg-surface-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed" :disabled="!settingsUi.isElectron" @click="openLegal('THIRD_PARTY_NOTICES.md')">Third-Party Notices</button></AppTooltip>
+          <AppTooltip :content="settingsUi.isElectron ? '' : 'Only available in the packaged Electron app.'" :disabled="settingsUi.isElectron"><button id="about-open-notices-btn" type="button" class="px-3 py-1.5 bg-surface-200 border border-surface-300 text-gray-300 text-xs font-medium hover:bg-surface-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed" :disabled="!settingsUi.isElectron" @click="openLegal('THIRD_PARTY_NOTICES.md')">Third Party Notices</button></AppTooltip>
           <AppTooltip :content="settingsUi.isElectron ? '' : 'Only available in the packaged Electron app.'" :disabled="settingsUi.isElectron"><button id="about-open-ourairports-btn" type="button" class="px-3 py-1.5 bg-surface-200 border border-surface-300 text-gray-300 text-xs font-medium hover:bg-surface-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed" :disabled="!settingsUi.isElectron" @click="openLegal('OURAIRPORTS-DATA-LICENSE.txt')">OurAirports Data License</button></AppTooltip>
           <AppTooltip :content="settingsUi.isElectron ? 'Open the folder containing all legal documents' : 'Only available in the packaged Electron app.'"><button id="about-open-legal-folder-btn" type="button" class="px-3 py-1.5 bg-surface-200 border border-surface-300 text-gray-500 text-xs font-medium hover:bg-surface-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed" :disabled="!settingsUi.isElectron" @click="revealLegalFolder">Open Legal Folder</button></AppTooltip>
         </div>

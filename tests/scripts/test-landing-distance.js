@@ -154,7 +154,7 @@ test('calculateSignedTouchdownDistance: non-finite heading returns null distance
 test('buildTouchdownRunwayAnalysis: uses explicit true-heading field without legacy heading alias', () => {
   const threshold = { lat: 40, lon: -74 };
   const touchdown = { lat: 40, lon: -74 + (1000 / (364567 * Math.cos(40 * Math.PI / 180))) };
-  const analysis = flightAnalysis.buildTouchdownRunwayAnalysis({
+  const input = {
     runwayData: {
       threshold,
       physicalThreshold: { lat: 39.999, lon: -74 },
@@ -170,7 +170,8 @@ test('buildTouchdownRunwayAnalysis: uses explicit true-heading field without leg
     },
     touchdownPoint: touchdown,
     surfaceInputs: { surfaceCondition: 0 },
-  });
+  };
+  const analysis = flightAnalysis.buildTouchdownRunwayAnalysis(input);
 
   const tdd = analysis.touchdownDistanceData;
   assertEqual(analysis.shortLandingDetected, false, 'Touchdown past threshold should not be short');
@@ -181,6 +182,16 @@ test('buildTouchdownRunwayAnalysis: uses explicit true-heading field without leg
   assertEqual(tdd.runway_physical_length_ft, 9000, 'Physical runway length should be persisted');
   assertEqual(tdd.runway_displaced_threshold_ft, 1000, 'Displaced threshold should be persisted');
   assertEqual(tdd.runway_physical_threshold_lat, 39.999, 'Physical threshold lat should be persisted');
+  assertEqual(tdd.runway_condition, 'dry', 'Legacy input retains its recorded condition');
+  const wet = flightAnalysis.buildTouchdownRunwayAnalysis({
+    ...input,
+    runwayCondition: { surface: 'wet', source: 'xplane', confident: true },
+  }).touchdownDistanceData;
+  assertEqual(wet.runway_condition, 'wet', 'The debrief uses the normalized observation');
+  assertEqual(wet.runway_condition_source, 'xplane', 'The debrief preserves observation provenance');
+  assertEqual(wet.runway_condition_confident, true, 'The debrief preserves observation confidence');
+  assertEqual(wet.touchdown_distance_score, tdd.touchdown_distance_score, 'The distance score is independent of runway condition');
+  assertEqual(wet.touchdown_distance_grade, tdd.touchdown_distance_grade, 'The distance grade is independent of runway condition');
 });
 
 // scoreTouchdownDistance tests

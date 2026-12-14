@@ -104,9 +104,9 @@ async function runBrowser() {
 async function main() {
   fs.mkdirSync(OUTPUT, { recursive: true });
   const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-  const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft/aircraft-control-service.js'));
-  const { normalizeProfileDocument, finalizeLoadedProfile } = require(resolveBackendRuntimeFile('aircraft/aircraft-profile-model.js'));
-  const { readBundledProfile } = require(resolveBackendRuntimeFile('aircraft/aircraft-profile-sources.js'));
+  const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft/control/aircraft-control-service.js'));
+  const { normalizeProfileDocument, finalizeLoadedProfile } = require(resolveBackendRuntimeFile('aircraft/profiles/aircraft-profile-model.js'));
+  const { readBundledProfile } = require(resolveBackendRuntimeFile('aircraft/profiles/aircraft-profile-sources.js'));
   const profile = finalizeLoadedProfile(normalizeProfileDocument(readBundledProfile('bundled/msfs/fbw-a32nx', path.join(ROOT, 'backend/aircraft/aircraft-integrations'))));
   profile._profileKey = 'bundled/msfs/fbw-a32nx';
   const capabilities = buildAircraftControlCapabilities(profile, { profileRevision: 1,

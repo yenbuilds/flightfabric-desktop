@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const profileLoader = require('../../aircraft/aircraft-profile-loader');
-const { executeAircraftCommand } = require('../../aircraft/aircraft-control-service');
+const profileLoader = require('../../aircraft/profiles/aircraft-profile-loader');
+const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 
 const PROFILE_KEY = 'bundled/msfs/pmdg-737';
@@ -362,7 +362,6 @@ test('PMDG 737 monitoring never writes controls on startup, AP readback changes,
     t.mock.timers.tick(10000);
     await new Promise(resolve => setImmediate(resolve));
     await provider.nextFrame();
-    assert.equal(Boolean(provider._autotaxi?.isActive()), false);
     assert.equal(Boolean(provider._pushback?.isActive()), false);
     await provider.stop();
     assert.deepEqual(writes, [], 'monitoring, reconnection and cleanup never dispatch aircraft controls');

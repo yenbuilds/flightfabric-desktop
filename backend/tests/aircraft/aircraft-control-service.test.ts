@@ -7,12 +7,13 @@ const {
   executeAircraftControl,
   resolveAircraftCommand,
   resolveAircraftControl,
-} = require('../../aircraft/aircraft-control-service');
+} = require('../../aircraft/control/aircraft-control-service');
+const { resolveAircraftCommandConfiguration } = require('../../aircraft/control/aircraft-command-catalogue');
 const {
   finalizeLoadedProfile,
   normalizeProfileDocument,
-} = require('../../aircraft/aircraft-profile-model');
-const { readBundledProfile } = require('../../aircraft/aircraft-profile-sources');
+} = require('../../aircraft/profiles/aircraft-profile-model');
+const { readBundledProfile } = require('../../aircraft/profiles/aircraft-profile-sources');
 const genericProfileDocument = readBundledProfile('bundled/msfs/generic');
 const tristarProfileDocument = readBundledProfile('bundled/msfs/inibuilds-tristar');
 function buildProfile(overrides = {}) {
@@ -951,6 +952,42 @@ test('PMDG 777 takeoff-light preset remains an ordered guarded recipe', () => {
     'lights.taxi.on',
     'lights.strobe.on',
     'lights.nav.on',
+  ]);
+});
+
+test('combined runway turnoff steps name each light readably', () => {
+  const result = resolveAircraftCommand({
+    commandId: 'lights.runwayTurnoff.set',
+    input: { value: true },
+    profileKey: 'bundled/msfs/pmdg-777f',
+    profileRevision: 14,
+  }, {
+    profile: buildPmdg777Profile('pmdg-777f'),
+    profileRevision: 14,
+    requireProfileToken: true,
+    capabilities: {
+      actionTypes: ['aircraft-integration'],
+      integrationTransports: ['sdk'],
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.steps.map((step) => [step.label, step.request.actionId]), [
+    ['Runway turnoff light left ON', 'lights.turnoffLeft.on'],
+    ['Runway turnoff light right ON', 'lights.turnoffRight.on'],
+  ]);
+
+  // An aircraft that starts from the generic set derives the same command from
+  // its own left and right turnoff light actions.
+  const action = { type: 'aircraft-integration' };
+  const derived = resolveAircraftCommandConfiguration({ integration: { controls: { aircraftSpecific: { actions: {
+    'lights.turnoffLeft.on': action,
+    'lights.turnoffLeft.off': action,
+    'lights.turnoffRight.on': action,
+    'lights.turnoffRight.off': action,
+  } } } } }).bindings.find((binding) => binding.commandId === 'lights.runwayTurnoff.set');
+  assert.deepEqual(derived.choices.false.map((step) => step.label), [
+    'Left runway turnoff lights OFF',
+    'Right runway turnoff lights OFF',
   ]);
 });
 

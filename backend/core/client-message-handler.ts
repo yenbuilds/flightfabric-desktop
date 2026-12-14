@@ -15,18 +15,16 @@
 
 import type { FlightCsvStore } from '../flight-recording/flight-csv-store';
 import type { TargetLocation } from './destination-target-store';
+import { meanLongitudeDegrees } from '../utils/aviation-frames';
 
 const { MSG } = require('./message-types');
 const path = require('path');
 const timeSource = require('./time-source');
+const { aircraftProfileSettingKey } = require('../aircraft/profiles/aircraft-profile-identity.js');
 const { APP_DATA_DIR, loadUserSettings, updateUserSettings, SETTINGS_FILE } = require('./user-settings');
 const { DESTINATION_TARGET_FILE, ORIGIN_TARGET_FILE } = require('./destination-target-store');
-const { LOGBOOK_FILE } = require('../landing/flight-logbook');
 const { withFlightCountriesList, withLandingCountryList } = require('../landing/airport-country') as typeof import('../landing/airport-country');
 const { createFlightCsvStore } = require('../flight-recording/flight-csv-store');
-const {
-  getCabinAnnouncementAudioDir,
-} = require('../utils/storage-paths');
 const { getFlightLogsStorageInfo } = require('../utils/flight-logs-dir');
 const { PHASES } = require('../lifecycle/phases');
 const { getDisplayAppVersion } = require('./app-version');
@@ -37,9 +35,9 @@ const {
 } = require('../../shared/app-settings-shared.js');
 const BACKEND_VERSION = getDisplayAppVersion();
 const { getLastUpdateMsg, getLastSupportGoalMsg } = require('./update-checker');
-const aircraftControlService = require('../aircraft/aircraft-control-service');
+const aircraftControlService = require('../aircraft/control/aircraft-control-service');
 const { isClientMessageAuthorized } = require('./client-message-authorization');
-const { sanitizeFlightPlanFields } = require('./flight-plan-relay') as typeof import('./flight-plan-relay');
+import { createFlightPlanRelay, normalizeRouteAirportCode, sanitizeFlightPlanFields } from './flight-plan-relay';
 const { sanitizeVoiceStatusFields } = require('./voice-status-relay') as typeof import('./voice-status-relay');
 
 type AnyRecord = Record<string, any>;
@@ -68,6 +66,7 @@ export type ClientMessageContext = {
   lastSimState?: Record<string, unknown> | null;
   getSimState?: () => Record<string, unknown> | null;
   getPhase?: () => string | null;
+  getAirportGeometryLookupContext?: () => { dataSource?: string | null; simulator?: string | null };
   flightCsvWriter?: {
     isRecording: () => boolean;
     getStats: () => ClientRecordingStats | null;
@@ -99,20 +98,17 @@ export type ClientMessageContext = {
   clearOriginTarget?: () => void;
   replayMessages?: ReadonlyArray<Record<string, unknown>>;
   provider?: {
+    getLiveControlSignal?: () => AbortSignal;
     requestCdu?: (message: AnyRecord, canWrite: () => boolean) => AnyRecord | Promise<AnyRecord>;
     requestPushback?: ClientProviderRequest;
     requestTaxiGuidance?: ClientProviderRequest;
-    requestAutotaxi?: ClientProviderRequest;
   };
   broadcast?: (message: AnyRecord) => void;
-  getCabinAnnouncementsConfig?: () => AnyRecord | null;
-  reconfigureCabinAnnouncements?: (settings: AnyRecord) => unknown;
   timeNow?: () => number;
   Debug?: DebugLike;
 };
 
 let aircraftControlRequestTail: Promise<void> = Promise.resolve();
-let autotaxiRequestGeneration = 0;
 let pushbackRequestGeneration = 0;
 
 function serializeAircraftControlRequest<T>(operation: () => T | Promise<T>): Promise<T> {
@@ -125,13 +121,9 @@ function serializeAircraftControlRequest<T>(operation: () => T | Promise<T>): Pr
 let lastFuelUnitPref = null;
 const VALID_FUEL_UNITS = new Set(['gal', 'lbs', 'kg']);
 
-// Last known branding visibility preference - replayed to newly-connected clients on requestState.
-// Default is shown (null = not yet set by any client, overlays show branding by default).
-let lastShowBrandingPref = null;
-
-// Last known active SimBrief OFP - replayed to newly-connected clients on requestState.
-// Allows strip overlays to recover the active flight plan after reconnect.
-let lastFlightPlan = null;
+// Reconnecting panels need the current dispatch state even if they missed Clear.
+const clearedFlightPlan = Object.freeze({ type: MSG.FLIGHT_PLAN, cleared: true, username: '' });
+const flightPlanRelay = createFlightPlanRelay(clearedFlightPlan);
 
 // Last known desktop voice-control status - replayed to newly-connected clients
 // on requestState so in-sim views show the current push-to-talk state.
@@ -146,7 +138,7 @@ function sanitizeFlightPlan(payload) {
 
   // A cleared message only needs cleared:true - no flight data required.
   if (payload.cleared === true) {
-    return { type: MSG.FLIGHT_PLAN, cleared: true, username: '' };
+    return clearedFlightPlan;
   }
 
   const username = typeof payload.username === 'string' ? payload.username.trim().slice(0, 40) : '';
@@ -167,9 +159,8 @@ function sanitizeVoiceStatus(payload) {
   if (!fields) return null;
   return { type: MSG.VOICE_STATUS, updatedAt: timeSource.now(), ...fields };
 }
-const profileLoader = require('../aircraft/aircraft-profile-loader');
-const CABIN_ANNOUNCEMENTS_DIR = getCabinAnnouncementAudioDir();
-const SETTINGS_FILE_LABEL = 'Stored locally in your FlightFabric settings directory';
+const profileLoader = require('../aircraft/profiles/aircraft-profile-loader');
+const SETTINGS_FILE_LABEL = 'Stored on this PC in FlightFabric\'s settings folder';
 
 function buildStorageSummary(options: { includeLocalPaths?: boolean } = {}) {
   const flightLogs = getFlightLogsStorageInfo();
@@ -180,8 +171,6 @@ function buildStorageSummary(options: { includeLocalPaths?: boolean } = {}) {
       appDataDir: APP_DATA_DIR,
       settingsFile: SETTINGS_FILE,
       bundledAircraftProfilesDir: profileLoader.BUILTIN_BUNDLED_DIR,
-      cabinAnnouncementAudioDir: CABIN_ANNOUNCEMENTS_DIR,
-      logbookFile: LOGBOOK_FILE,
       destinationTargetFile: DESTINATION_TARGET_FILE,
       originTargetFile: ORIGIN_TARGET_FILE,
       flightLogsDir: flightLogs.dir,
@@ -192,44 +181,35 @@ function buildStorageSummary(options: { includeLocalPaths?: boolean } = {}) {
   }
 
   return {
-    appDataDir: 'Stored locally in your FlightFabric app-data directory',
+    appDataDir: 'Stored on this PC in FlightFabric\'s app data folder',
     settingsFile: SETTINGS_FILE_LABEL,
-    bundledAircraftProfilesDir: 'Release-owned and read-only',
-    cabinAnnouncementAudioDir: 'Stored locally for cabin-audio overrides',
-    logbookFile: 'Stored locally with your flight-log data',
-    destinationTargetFile: 'Stored locally in the destination target cache',
-    originTargetFile: 'Stored locally in the origin target cache',
-    flightLogsDir: 'Stored locally in your flight-logs directory',
+    bundledAircraftProfilesDir: 'Installed with FlightFabric; read only',
+    destinationTargetFile: 'Previous versions stored the destination here',
+    originTargetFile: 'Previous versions stored the origin here',
+    flightLogsDir: 'Stored on this PC in your flight logs folder',
     flightLogsExists: flightLogs.exists === true,
     flightLogsFileCount: Number(flightLogs.fileCount) || 0,
     flightLogsTotalBytes: Number(flightLogs.totalBytes) || 0,
   };
 }
 
-function buildClientSafeAppSettings(settings, effectiveCabinAnnouncements = null) {
+function buildClientSafeAppSettings(settings) {
   const normalized = normalizeAppSettings(settings, {
     defaults: APP_SETTINGS_DEFAULTS,
   });
-  if (effectiveCabinAnnouncements && typeof effectiveCabinAnnouncements === 'object') {
-    normalized.cabinAnnouncements = normalizeAppSettings(
-      { cabinAnnouncements: effectiveCabinAnnouncements },
-      { defaults: APP_SETTINGS_DEFAULTS },
-    ).cabinAnnouncements;
-  }
+  const protocol = normalized.simulator.protocol;
+  const selected = settings?.aircraft?.[aircraftProfileSettingKey(protocol)] ?? 'auto';
+  normalized.aircraft.profile = profileLoader.resolveProfileOverride(selected, protocol) || 'auto';
   return normalized;
 }
 
 function buildAppSettingsMessage(
   settings,
   options: {
-    effectiveCabinAnnouncements?: AnyRecord | null;
     includeLocalPaths?: boolean;
   } = {},
 ) {
-  const normalizedSettings = buildClientSafeAppSettings(
-    settings,
-    options.effectiveCabinAnnouncements,
-  );
+  const normalizedSettings = buildClientSafeAppSettings(settings);
   const includeLocalPaths = options.includeLocalPaths === true;
   return {
     type: MSG.APP_SETTINGS,
@@ -272,34 +252,19 @@ let lastAppSettings;
 
 function refreshAppSettingsMessage(
   options: {
-    effectiveCabinAnnouncements?: AnyRecord | null;
     includeLocalPaths?: boolean;
   } = {},
 ) {
   const settings = loadUserSettings();
-  const messageOptions = {
-    effectiveCabinAnnouncements: options.effectiveCabinAnnouncements,
-  };
-  lastAppSettings = buildAppSettingsMessage(settings, messageOptions);
+  lastAppSettings = buildAppSettingsMessage(settings);
   return options.includeLocalPaths === true
-    ? buildAppSettingsMessage(settings, { ...messageOptions, includeLocalPaths: true })
+    ? buildAppSettingsMessage(settings, { includeLocalPaths: true })
     : lastAppSettings;
-}
-
-function readEffectiveCabinAnnouncements(getCabinAnnouncementsConfig) {
-  if (typeof getCabinAnnouncementsConfig !== 'function') return null;
-  try {
-    const config = getCabinAnnouncementsConfig();
-    return config && typeof config === 'object' ? config : null;
-  } catch {
-    return null;
-  }
 }
 
 function sendRequestStateSnapshot(ws: WsLike, {
   lastSimState,
   getPhase,
-  getCabinAnnouncementsConfig,
   flightCsvWriter,
   getFlightRecordingStatus,
   replayMessages,
@@ -317,6 +282,7 @@ function sendRequestStateSnapshot(ws: WsLike, {
       if (message.type === MSG.SIM_STATE) continue;
       if (message.type === MSG.PHASE) continue;
       if (message.type === MSG.FLIGHT_RECORDING) continue;
+      if (message.type === MSG.FLIGHT_PLAN) continue;
       if (message.type === MSG.TOOLBAR_FLIGHT_HISTORY && !ws.__ffSubscribedTypes?.has(MSG.TOOLBAR_FLIGHT_HISTORY)) continue;
       try {
         ws.send(JSON.stringify(message));
@@ -349,12 +315,7 @@ function sendRequestStateSnapshot(ws: WsLike, {
   if (lastFuelUnitPref) {
     ws.send(JSON.stringify(lastFuelUnitPref));
   }
-  if (lastShowBrandingPref) {
-    ws.send(JSON.stringify(lastShowBrandingPref));
-  }
-  if (lastFlightPlan) {
-    ws.send(JSON.stringify(lastFlightPlan));
-  }
+  ws.send(JSON.stringify(flightPlanRelay.snapshot()));
   if (lastVoiceStatus) {
     ws.send(JSON.stringify(lastVoiceStatus));
   }
@@ -369,7 +330,6 @@ function sendRequestStateSnapshot(ws: WsLike, {
   }
 
   ws.send(JSON.stringify(refreshAppSettingsMessage({
-    effectiveCabinAnnouncements: readEffectiveCabinAnnouncements(getCabinAnnouncementsConfig),
     includeLocalPaths: ws.__ffPrivilegedClient === true,
   })));
 }
@@ -390,10 +350,6 @@ function sendPrivilegeDenied(ws: WsLike, msg: AnyRecord) {
       ws.send(JSON.stringify({ type: 'toolbarTaxiState', requestId: sanitizeTimelineRequestId(msg.requestId), ok: false,
         error: 'Open Taxi guidance from the local toolbar or a paired device.' }));
       return;
-    case 'autotaxi':
-      ws.send(JSON.stringify({ type: 'autotaxiState', requestId: msg.requestId || null, ok: false,
-        error: 'Aircraft control permission is required for Taxi assistant.' }));
-      return;
     case 'saveAppSettings':
       ws.send(JSON.stringify({
         type: MSG.APP_SETTINGS_SAVED,
@@ -412,7 +368,7 @@ function sendPrivilegeDenied(ws: WsLike, msg: AnyRecord) {
         requestId: msg.requestId || null,
         ok: false,
         code: 'auth_required',
-        error: 'Aircraft controls require a privileged session or trusted-LAN aircraft control permission.',
+        error: 'Aircraft controls need the desktop app or a paired phone or tablet.',
       }));
       return;
     case 'startRecording':
@@ -509,7 +465,10 @@ function getManualRecordingStateBlocker(lastSimState: unknown): string {
   return '';
 }
 
-function handleAirportLookup(ws: WsLike, msg: AnyRecord, Debug: DebugLike) {
+function handleAirportLookup(
+  ws: WsLike, msg: AnyRecord, Debug: DebugLike,
+  getAirportGeometryLookupContext: ClientMessageContext['getAirportGeometryLookupContext'],
+) {
   const requestedIcao = String(msg.icao || '').trim().toUpperCase();
   const requestId = msg.requestId || null;
 
@@ -522,24 +481,27 @@ function handleAirportLookup(ws: WsLike, msg: AnyRecord, Debug: DebugLike) {
     }));
   };
 
-  if (!/^[A-Z0-9]{3,4}$/.test(requestedIcao)) {
+  if (!normalizeRouteAirportCode(requestedIcao)) {
     sendLookupResult({
       success: false,
-      error: 'Enter a valid ICAO code (3-4 letters/numbers)',
+      error: 'Enter an airport code with 3 to 7 letters or numbers',
     });
     return;
   }
 
   try {
     const { getAirport, getDatabaseStats } = require('../landing/airport-geometry-service');
-    const airport: AnyRecord | null = getAirport(requestedIcao);
+    // Route targets use a complete local airport database, including during a live flight.
+    const geometry = { ...getAirportGeometryLookupContext?.(), localOnly: true };
+    const airport: AnyRecord | null = getAirport(requestedIcao, geometry);
 
     if (!airport) {
-      const stats = getDatabaseStats();
+      const stats = getDatabaseStats(geometry);
       if (!stats || stats.airportCount === 0) {
         sendLookupResult({
           success: false,
-          error: 'Airport database unavailable',
+          retryable: stats?.state === 'loading',
+          error: stats?.statusMessage || 'Airport database unavailable',
         });
         return;
       }
@@ -567,16 +529,11 @@ function handleAirportLookup(ws: WsLike, msg: AnyRecord, Debug: DebugLike) {
       return;
     }
 
-    const sums = thresholds.reduce<{ lat: number; lon: number }>((acc, threshold) => ({
-      lat: acc.lat + Number(threshold.lat),
-      lon: acc.lon + Number(threshold.lon),
-    }), { lat: 0, lon: 0 });
-
     sendLookupResult({
       success: true,
       name: airport.name || requestedIcao,
-      lat: sums.lat / thresholds.length,
-      lon: sums.lon / thresholds.length,
+      lat: thresholds.reduce((sum, threshold) => sum + Number(threshold.lat), 0) / thresholds.length,
+      lon: meanLongitudeDegrees(thresholds.map(threshold => Number(threshold.lon))),
       runwayCount: Object.keys(airport.runways || {}).length,
     });
   } catch (err) {
@@ -590,10 +547,12 @@ function handleAirportLookup(ws: WsLike, msg: AnyRecord, Debug: DebugLike) {
 
 function sendRouteTargetSnapshot(ws: WsLike, getTarget: unknown, {
   targetType,
+  requestId,
   requestLog,
   errorLog,
   Debug,
 }: AnyRecord) {
+  const snapshotRequestId = typeof requestId === 'string' ? requestId : undefined;
   try {
     const target = typeof getTarget === 'function'
       ? getTarget()
@@ -605,26 +564,11 @@ function sendRouteTargetSnapshot(ws: WsLike, getTarget: unknown, {
     ws.send(JSON.stringify({
       type: targetType,
       target: target || null,
+      requestId: snapshotRequestId,
     }));
   } catch (err) {
     Debug.log('ws', errorLog, { error: err.message });
-    if (targetType === MSG.DESTINATION_TARGET) {
-      ws.send(JSON.stringify({
-        type: MSG.DESTINATION_TARGET,
-        target: null,
-        error: 'Internal error',
-      }));
-      return;
-    }
-    if (targetType === MSG.ORIGIN_TARGET) {
-      ws.send(JSON.stringify({
-        type: MSG.ORIGIN_TARGET,
-        target: null,
-        error: 'Internal error',
-      }));
-      return;
-    }
-    ws.send(JSON.stringify({ type: targetType, target: null, error: 'Internal error' }));
+    ws.send(JSON.stringify({ type: targetType, target: null, error: 'Internal error', requestId: snapshotRequestId }));
   }
 }
 
@@ -642,6 +586,14 @@ function setRouteTarget(ws: WsLike, msg: AnyRecord, setTarget: unknown, broadcas
       throw new Error(unavailableError);
     }
 
+    const leg = targetType === MSG.ORIGIN_TARGET ? 'origin' : 'destination';
+    if (msg.fromFlightPlan === true) {
+      // A second window can finish an airport lookup after the desktop clears
+      // the dispatch or manually changes this leg.
+      const plan = flightPlanRelay.snapshot();
+      if (plan[leg] !== normalizeRouteAirportCode(msg.target?.icao)
+        || (Array.isArray(plan.mapTargetOverrides) && plan.mapTargetOverrides.includes(leg))) return;
+    }
     const target = setTarget(msg.target);
     if (!target) {
       ws.send(JSON.stringify({
@@ -651,6 +603,7 @@ function setRouteTarget(ws: WsLike, msg: AnyRecord, setTarget: unknown, broadcas
       return;
     }
 
+    flightPlanRelay.selectTarget(leg, target.icao);
     Debug.log('ws', setLog, {
       icao: target.icao,
       name: target.name,
@@ -682,6 +635,7 @@ function clearRouteTarget(ws: WsLike, clearTarget: unknown, broadcast: (_payload
   try {
     if (typeof clearTarget === 'function') {
       clearTarget();
+      flightPlanRelay.selectTarget(targetType === MSG.ORIGIN_TARGET ? 'origin' : 'destination', null);
     }
 
     Debug.log('ws', clearLog);
@@ -711,6 +665,7 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     lastSimState,
     getSimState,
     getPhase,
+    getAirportGeometryLookupContext,
     flightCsvWriter,
     getFlightRecordingStatus,
     flightCsvStore : runtimeFlightCsvStore,
@@ -731,8 +686,6 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     replayMessages,
     provider,
     broadcast,
-    getCabinAnnouncementsConfig,
-    reconfigureCabinAnnouncements,
     timeNow = Date.now,
     Debug
   } = context;
@@ -814,28 +767,6 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
       }
       break;
     }
-    case 'autotaxi': {
-      try {
-        if (typeof provider?.requestAutotaxi !== 'function') throw new Error('Taxi assistant is available with the MSFS provider only.');
-        const receivedAt = timeNow();
-        const ownerConnected = () => isClientMessageAuthorized(ws, 'autotaxi')
-          && (ws.readyState === undefined || ws.readyState === 1);
-        const generation = ['start', 'preview', 'stop', 'release'].includes(msg.operation)
-          ? ++autotaxiRequestGeneration : autotaxiRequestGeneration;
-        const result = msg.operation === 'start' || msg.operation === 'preview'
-          ? await serializeAircraftControlRequest(() => {
-              if (generation !== autotaxiRequestGeneration) throw new Error('Taxi request cancelled.');
-              if (!ownerConnected() || timeNow() - receivedAt > 3000) throw new Error('Taxi request expired or control connection lost. Try again.');
-              return provider.requestAutotaxi(msg, ws, ownerConnected);
-            })
-          : await provider.requestAutotaxi(msg, ws, ownerConnected);
-        ws.send(JSON.stringify({ ...result, requestId: msg.requestId || null, ok: true }));
-      } catch (err) {
-        ws.send(JSON.stringify({ type: 'autotaxiState', requestId: msg.requestId || null, ok: false,
-          error: err instanceof Error ? err.message : 'Taxi assistant request failed.' }));
-      }
-      break;
-    }
     case 'requestState': {
       sendRequestStateSnapshot(ws, {
         lastSimState,
@@ -843,7 +774,6 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
         flightCsvWriter,
         getFlightRecordingStatus,
         replayMessages,
-        getCabinAnnouncementsConfig,
         Debug,
       });
       break;
@@ -851,7 +781,6 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
 
     case 'requestAppSettings': {
       ws.send(JSON.stringify(refreshAppSettingsMessage({
-        effectiveCabinAnnouncements: readEffectiveCabinAnnouncements(getCabinAnnouncementsConfig),
         includeLocalPaths: ws.__ffPrivilegedClient === true,
       })));
       break;
@@ -867,32 +796,9 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
         if (patch.aircraft) restartReasons.push('Aircraft profile override');
         if (patch.network) restartReasons.push('Network ports / remote access');
         if (patch.recording) restartReasons.push('Automatic recording');
-        if (patch.cabinAnnouncements) {
-          if (typeof reconfigureCabinAnnouncements === 'function') {
-            try {
-              await reconfigureCabinAnnouncements(savedSettings);
-            } catch (error) {
-              const err = error as Error;
-              restartReasons.push('Cabin announcements');
-              try {
-                Debug?.log?.('cabin-announcements', 'Live settings reconfiguration failed', {
-                  error: err?.message || String(error),
-                });
-              } catch {}
-            }
-          } else {
-            restartReasons.push('Cabin announcements');
-          }
-        }
 
-        const effectiveCabinAnnouncements = readEffectiveCabinAnnouncements(
-          getCabinAnnouncementsConfig,
-        );
-        lastAppSettings = buildAppSettingsMessage(savedSettings, {
-          effectiveCabinAnnouncements,
-        });
+        lastAppSettings = buildAppSettingsMessage(savedSettings);
         const clientAppSettings = buildAppSettingsMessage(savedSettings, {
-          effectiveCabinAnnouncements,
           includeLocalPaths: ws.__ffPrivilegedClient === true,
         });
 
@@ -933,18 +839,6 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     }
 
     // ========================================
-    // Branding Visibility Relay
-    // ========================================
-
-    case MSG.SHOW_BRANDING: {
-      const show = msg.show !== false;
-      const brandingMsg = { type: MSG.SHOW_BRANDING, show };
-      lastShowBrandingPref = brandingMsg;
-      broadcast(brandingMsg);
-      break;
-    }
-
-    // ========================================
     // Active SimBrief OFP Relay
     // ========================================
 
@@ -953,10 +847,13 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
       // Stored in memory so strip overlays receive it on reconnect (requestState replay).
       const plan = sanitizeFlightPlan(msg);
       if (!plan) break;
-      // A cleared message evicts the stored plan so reconnecting overlays don't
-      // receive a stale plan after the user has cleared the dispatch.
-      lastFlightPlan = plan.cleared ? null : plan;
-      broadcast(plan);
+      if (plan === clearedFlightPlan) {
+        clearOriginTarget?.();
+        clearDestinationTarget?.();
+        broadcast({ type: MSG.ORIGIN_TARGET, target: null });
+        broadcast({ type: MSG.DESTINATION_TARGET, target: null });
+      }
+      broadcast(flightPlanRelay.update(plan));
       break;
     }
 
@@ -977,9 +874,12 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     case 'executeAircraftControl': {
       const requestId = msg.requestId || null;
       try {
+        const liveControlSignal = provider?.getLiveControlSignal?.();
         const result = await serializeAircraftControlRequest(async () => {
           const activeProfile = profileLoader.getActiveProfile();
           return aircraftControlService.executeAircraftControl(provider, msg, {
+            liveControlSignal,
+            canExecute: () => isClientMessageAuthorized(ws, 'executeAircraftControl') && (ws.readyState === undefined || ws.readyState === 1),
             profile: activeProfile,
             profileRevision: typeof profileLoader.getActiveProfileRevision === 'function'
               ? profileLoader.getActiveProfileRevision()
@@ -1220,9 +1120,11 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     case 'executeAircraftCommand': {
       const requestId = msg.requestId || null;
       try {
+        const liveControlSignal = provider?.getLiveControlSignal?.();
         const result = await serializeAircraftControlRequest(async () => {
           const activeProfile = profileLoader.getActiveProfile();
           return aircraftControlService.executeAircraftCommand(provider, msg, {
+            liveControlSignal,
             presetsOnly: ws.__ffToolbarPresetClient === true && ws.__ffPrivilegedClient !== true && ws.__ffAircraftControlClient !== true,
             canExecute: () => isClientMessageAuthorized(ws, 'executeAircraftCommand') && (ws.readyState === undefined || ws.readyState === 1),
             profile: activeProfile,
@@ -1309,6 +1211,7 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
         const result = useHistoryIndex && typeof flightCsvStore.listFlightsIndexed === 'function'
           ? await flightCsvStore.listFlightsIndexed({
             aircraftFilter: msg.aircraftFilter,
+            indexOnly: msg.indexOnly === true,
             limit: msg.limit,
             offset: msg.offset,
             routeFilter: msg.routeFilter,
@@ -1383,13 +1286,14 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     }
 
     case 'requestAirportLookup': {
-      handleAirportLookup(ws, msg, Debug);
+      handleAirportLookup(ws, msg, Debug, getAirportGeometryLookupContext);
       break;
     }
 
     case 'requestDestinationTarget': {
       sendRouteTargetSnapshot(ws, getDestinationTarget, {
         targetType: MSG.DESTINATION_TARGET,
+        requestId: msg.requestId,
         requestLog: 'destination_target_requested',
         errorLog: 'requestDestinationTarget error',
         Debug,
@@ -1424,6 +1328,7 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     case 'requestOriginTarget': {
       sendRouteTargetSnapshot(ws, getOriginTarget, {
         targetType: MSG.ORIGIN_TARGET,
+        requestId: msg.requestId,
         requestLog: 'origin_target_requested',
         errorLog: 'requestOriginTarget error',
         Debug,

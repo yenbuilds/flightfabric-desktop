@@ -99,10 +99,10 @@ const attributionText = computed(() => {
     </template>
     <div v-if="scaleNote" class="map-3d-legend-note">{{ scaleNote }}</div>
     <details class="map-3d-legend-details">
-      <summary>Map details</summary>
+      <summary class="ff-disclosure">Map details</summary>
       <div v-if="terrainNote" :id="`${idPrefix}-terrain-note`" class="map-3d-legend-note">{{ terrainNote }}</div>
       <div v-if="lightingNote" :id="`${idPrefix}-lighting-note`" class="map-3d-legend-note">{{ lightingNote }}</div>
-      <div class="map-3d-legend-hint">Drag to orbit · Right-drag to pan · Scroll to zoom</div>
+      <div class="map-3d-legend-hint">Drag to orbit · Right drag to pan · Scroll to zoom</div>
     </details>
     <div v-if="attributionText" class="map-3d-legend-attribution">{{ attributionText }}</div>
   </div>

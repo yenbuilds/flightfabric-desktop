@@ -1,6 +1,5 @@
-import { angle, bearing, distance, localPosition, planTaxiRoute, project, type Point, type TaxiRoute } from './route.js';
+import { angle, bearing, distance, localPosition, planTaxiRoute, project, START_BAND_M, type Point, type TaxiRoute } from './route.js';
 import type { TaxiAirport } from './session.js';
-import { DEFAULT_TAXI_HANDLING } from './handling.js';
 
 export type PushbackPoint = Point & { headingDeg: number; distanceM: number };
 export type PushbackPlan = { points: PushbackPoint[]; lengthM: number; headingDeg: number; taxiRoute: TaxiRoute };
@@ -30,7 +29,7 @@ export function planPushback(airport: TaxiAirport, start: Point, headingDeg: num
   // finish before the stop tolerance so the nose settles onto the taxi heading.
   const alignmentM = Math.max(8, dimensions.wheelbaseM / 2);
   const candidates: (PushbackPlan & { score: number })[] = [];
-  const handling = { ...DEFAULT_TAXI_HANDLING, minPathWidthM: 2, holdShortOffsetM: Math.max(30, dimensions.lengthM / 2 + 5) };
+  const handling = { minPathWidthM: 2, holdShortOffsetM: Math.max(30, dimensions.lengthM / 2 + 5) };
   // Nearest links first bounds the expensive onward-routing work at big airports.
   const links = graph.paths.filter(p => [1, 4].includes(p.type) && p.widthM >= 2 && nodes.has(p.start) && nodes.has(p.end))
     .map(path => ({ path, a: nodes.get(path.start)!, b: nodes.get(path.end)! }))
@@ -103,7 +102,11 @@ export function planPushback(airport: TaxiAirport, start: Point, headingDeg: num
       }
     }
   }
-  candidates.sort((a, b) => a.score - b.score);
+  // A direction whose taxi reaches the start of the runway beats one that
+  // cannot; failing that, more runway beats a shorter taxi.
+  const bestEntry = Math.min(...candidates.map(c => c.taxiRoute.entryM));
+  const band = (c: typeof candidates[number]) => c.taxiRoute.entryM <= bestEntry + START_BAND_M ? 0 : 1;
+  candidates.sort((a, b) => Number(!a.taxiRoute.departureEnd) - Number(!b.taxiRoute.departureEnd) || band(a) - band(b) || a.score - b.score);
   if (!candidates.length) throw new Error('No simple pushback onto a taxiway was found here. Use the simulator pushback to reposition.');
   const { score: _score, ...plan } = candidates[0];
   return plan;

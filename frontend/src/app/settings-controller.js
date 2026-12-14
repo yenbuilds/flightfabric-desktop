@@ -3,7 +3,6 @@ import { formatReleaseVersion } from './version-labels.js';
 
 export function createAppSettingsController({
   $,
-  getCabinAnnouncements = () => null,
 } = {}) {
   let currentAppSettings = null;
   let currentAppStorage = null;
@@ -19,14 +18,6 @@ export function createAppSettingsController({
       backendVersion = formatReleaseVersion(meta.backendVersion);
       const verEl = typeof $ === 'function' ? $('app-version') : null;
       if (verEl) verEl.textContent = backendVersion;
-    }
-
-    const cabinAnnouncements = getCabinAnnouncements();
-    if (
-      cabinAnnouncements &&
-      typeof cabinAnnouncements.applySettings === 'function'
-    ) {
-      cabinAnnouncements.applySettings(currentAppSettings.cabinAnnouncements);
     }
 
     emitAppSettings({

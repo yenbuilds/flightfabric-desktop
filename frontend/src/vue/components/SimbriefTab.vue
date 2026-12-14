@@ -2,10 +2,14 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import AppTooltip from './AppTooltip.vue';
 import { useSimbriefStore } from '../stores/simbrief.js';
+import { useLiveMapStore } from '../stores/live-map.js';
 import { buildRunwayAnalysisSections } from '../simbrief-runway-analysis.js';
 import { isRemoteView } from '../../app/remote-view.js';
 
 const simbrief = useSimbriefStore();
+const liveMap = useLiveMapStore();
+const canClear = computed(() => simbrief.plan || simbrief.fetchInProgress || simbrief.error
+  || liveMap.destinationProgressVisible || liveMap.originInput || liveMap.targetInput);
 const runwayAnalysisSections = computed(() => buildRunwayAnalysisSections(simbrief.plan?.tlr));
 const remoteView = isRemoteView();
 const briefing = ref(null);
@@ -143,12 +147,12 @@ function hasValues(object) {
           >
             {{ simbrief.fetchInProgress ? 'Fetching...' : 'Fetch latest OFP' }}
           </button>
-          <AppTooltip :content="remoteView ? 'Clear the briefing saved on this device' : 'Clear active flight plan'">
+          <AppTooltip :content="remoteView ? 'Clear the briefing and route on this device' : 'Clear the briefing and shared route'">
             <button
               id="sb-clear-btn"
               type="button"
               class="simbrief-button simbrief-button--secondary"
-              :disabled="!simbrief.plan || simbrief.fetchInProgress"
+              :disabled="!canClear"
               @click="simbrief.clearOfp"
             >
               Clear
@@ -287,7 +291,7 @@ function hasValues(object) {
 
       <div class="simbrief-details-stack">
         <details v-if="hasValues(simbrief.plan?.weather)" id="sb-weather-section" class="simbrief-details" @toggle="scheduleSectionSync">
-          <summary>
+          <summary class="ff-disclosure">
             <span>Planning weather</span>
             <span class="simbrief-details-hint">OFP snapshot · not live</span>
           </summary>
@@ -312,7 +316,7 @@ function hasValues(object) {
         </details>
 
         <details v-if="hasValues(simbrief.plan?.fuel) || hasValues(simbrief.plan?.weights)" id="sb-fuel-section" class="simbrief-details" @toggle="scheduleSectionSync">
-          <summary><span>Fuel & weights</span><span class="simbrief-details-hint">{{ simbrief.plan?.weightUnit || 'lbs' }}</span></summary>
+          <summary class="ff-disclosure"><span>Fuel & weights</span><span class="simbrief-details-hint">{{ simbrief.plan?.weightUnit || 'lbs' }}</span></summary>
           <div class="simbrief-details-body simbrief-data-columns">
             <section>
               <div class="simbrief-detail-heading">Fuel</div>
@@ -336,7 +340,7 @@ function hasValues(object) {
         </details>
 
         <details id="sb-times-section" class="simbrief-details" @toggle="scheduleSectionSync">
-          <summary><span>Times & performance</span><span class="simbrief-details-hint">Schedule and planning data</span></summary>
+          <summary class="ff-disclosure"><span>Times & performance</span><span class="simbrief-details-hint">Schedule and planning data</span></summary>
           <div class="simbrief-details-body simbrief-data-columns">
             <section>
               <div class="simbrief-detail-heading">Times</div>
@@ -355,7 +359,7 @@ function hasValues(object) {
                 <div><dt>Registration</dt><dd>{{ simbrief.displayValue(simbrief.plan?.registration) }}</dd></div>
                 <div><dt>Route distance</dt><dd>{{ formatNumber(simbrief.plan?.performance?.routeDistance, ' nm') }}</dd></div>
                 <div><dt>Air distance</dt><dd>{{ formatNumber(simbrief.plan?.performance?.airDistance, ' nm') }}</dd></div>
-                <div><dt>Great-circle distance</dt><dd>{{ formatNumber(simbrief.plan?.performance?.greatCircleDistance, ' nm') }}</dd></div>
+                <div><dt>Great circle distance</dt><dd>{{ formatNumber(simbrief.plan?.performance?.greatCircleDistance, ' nm') }}</dd></div>
                 <div><dt>Cruise TAS</dt><dd>{{ formatNumber(simbrief.plan?.performance?.cruiseTas, ' kt') }}</dd></div>
                 <div><dt>Average wind</dt><dd>{{ formatNumber(simbrief.plan?.performance?.averageWindDirection, '°') }} / {{ formatNumber(simbrief.plan?.performance?.averageWindSpeed, ' kt') }}</dd></div>
                 <div><dt>Wind component</dt><dd>{{ formatNumber(simbrief.plan?.performance?.averageWindComponent, ' kt') }}</dd></div>
@@ -366,7 +370,7 @@ function hasValues(object) {
         </details>
 
         <details v-if="simbrief.plan?.navlog?.length" id="sb-navlog-section" class="simbrief-details" @toggle="scheduleSectionSync">
-          <summary><span>Navlog</span><span class="simbrief-details-hint">{{ simbrief.plan.navlog.length }} waypoints</span></summary>
+          <summary class="ff-disclosure"><span>Navlog</span><span class="simbrief-details-hint">{{ simbrief.plan.navlog.length }} waypoints</span></summary>
           <div class="simbrief-details-body simbrief-table-wrap" data-no-swipe>
             <table class="simbrief-navlog-table">
               <thead><tr><th>Fix</th><th>Type</th><th>Altitude</th><th>Wind</th><th>OAT</th><th>Leg</th><th>Time</th><th>Fuel</th></tr></thead>
@@ -380,7 +384,7 @@ function hasValues(object) {
         </details>
 
         <details v-if="runwayAnalysisSections.length" id="sb-runways-section" class="simbrief-details" @toggle="scheduleSectionSync">
-          <summary><span>Runway analysis</span><span class="simbrief-details-hint">Planned runways only</span></summary>
+          <summary class="ff-disclosure"><span>Runway analysis</span><span class="simbrief-details-hint">Planned runways only</span></summary>
           <div class="simbrief-details-body simbrief-data-columns">
             <section v-for="section in runwayAnalysisSections" :key="section.key">
               <div class="simbrief-detail-heading simbrief-runway-heading">
@@ -395,7 +399,7 @@ function hasValues(object) {
         </details>
 
         <details v-if="simbrief.plan?.icaoFlightPlan" id="sb-icao-section" class="simbrief-details" @toggle="scheduleSectionSync">
-          <summary><span>ICAO flight plan</span><span class="simbrief-details-hint">Filed-format text</span></summary>
+          <summary class="ff-disclosure"><span>ICAO flight plan</span><span class="simbrief-details-hint">As filed</span></summary>
           <div class="simbrief-details-body"><pre id="sb-icao-flight-plan" class="simbrief-icao-text">{{ simbrief.plan.icaoFlightPlan }}</pre></div>
         </details>
       </div>
@@ -747,7 +751,6 @@ function hasValues(object) {
 .simbrief-details summary {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 1rem;
   padding: 0.85rem 1rem;
   color: rgb(var(--gray-200));
@@ -756,8 +759,6 @@ function hasValues(object) {
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  cursor: pointer;
-  list-style-position: inside;
   transition: background var(--ff-motion-fast) var(--ff-motion-ease);
 }
 
@@ -767,6 +768,7 @@ function hasValues(object) {
 }
 
 .simbrief-details-hint {
+  margin-left: auto;
   color: rgb(var(--muted-foreground));
   font-family: var(--ff-font-sans);
   font-size: 0.68rem;

@@ -53,14 +53,7 @@ async function runBrowser() {
       await evaluate(`document.querySelector('[data-timeline-event-filter="${key}"]').click(); await timelinePresentationTest.settle();`);
     }
     assert.equal(await evaluate('return document.querySelectorAll(".timeline-event").length;'), 9);
-    assert.equal(await evaluate('return document.querySelector("[data-artwork-case=unknown] [role=img]").getAttribute("aria-label");'), 'Unknown aircraft');
-    assert.equal(await evaluate('return document.querySelector("[data-artwork-case=missing] [role=img]").getAttribute("aria-label");'), 'Aircraft image unavailable');
-    await evaluate('const img = document.querySelector("[data-artwork-case=known] img"); await new Promise(resolve => { img.addEventListener("error", resolve, { once: true }); img.src = "/assets/aircraft/missing-regression-fixture.png"; }); await timelinePresentationTest.settle();');
-    assert.equal(await evaluate('return document.querySelector("[data-artwork-case=known] [role=img]").getAttribute("aria-label");'), 'Aircraft image unavailable');
-    await evaluate('await timelinePresentationTest.changeAircraft("pmdg-777");');
-    assert.equal(await evaluate('return document.querySelector("[data-artwork-case=known] img").getAttribute("src");'), '/assets/aircraft/boeing-777-300er.png');
-    const loadedImage = await evaluate('const img = document.querySelector("[data-artwork-case=known] img"); await img.decode(); const rect = img.getBoundingClientRect(); return { naturalWidth: img.naturalWidth, width: rect.width, height: rect.height };');
-    assert.ok(loadedImage.naturalWidth > 0 && loadedImage.width > 0 && loadedImage.height > 0, JSON.stringify(loadedImage));
+    window.webContents.debugger.detach();
     for (const width of [320, 390, 1200]) {
       window.setContentSize(width, 1000); await wait(150);
       const state = await window.webContents.executeJavaScript(`({
@@ -76,23 +69,8 @@ async function runBrowser() {
       assert.match(state.text, /Cautions: 2/); assert.match(state.text, /Violations: 1/);
       assert.equal(new Set(state.colors).size, 3, `severity colors at ${width}`);
       fs.writeFileSync(path.join(OUTPUT, `${width}.png`), (await window.webContents.capturePage()).toPNG());
-      const hero = await evaluate('const root = document.querySelector("[data-placeholder-hero]"); root.scrollIntoView({ block: "center" }); const art = root.querySelector(".aircraft-artwork").getBoundingClientRect(); const airport = root.querySelector(".landing-aircraft-hero__airport").getBoundingClientRect(); const icon = root.querySelector("svg").getBoundingClientRect(); return { artBottom: art.bottom, airportTop: airport.top, iconHeight: icon.height };');
-      assert.ok(hero.artBottom <= hero.airportTop && hero.iconHeight >= 20, `placeholder layout at ${width}: ${JSON.stringify(hero)}`);
-      await wait(100);
-      fs.writeFileSync(path.join(OUTPUT, `${width}-hero.png`), (await window.webContents.capturePage()).toPNG());
-      await evaluate('window.scrollTo(0, 0);');
     }
-    await evaluate('document.querySelector("[data-thumbnail-button] svg").dispatchEvent(new MouseEvent("click", { bubbles: true })); await timelinePresentationTest.settle();');
-    assert.equal(await evaluate('return timelinePresentationTest.thumbnailClicks.value;'), 1, 'placeholder clicks reach the containing flight button');
-    await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
-      features: [{ name: 'forced-colors', value: 'active' }],
-    });
-    const contrast = await evaluate('const art = document.querySelector("[data-thumbnail-button] .aircraft-artwork"); const svg = art.querySelector("svg"); return { active: matchMedia("(forced-colors: active)").matches, width: svg.getBoundingClientRect().width, height: svg.getBoundingClientRect().height, label: art.getAttribute("aria-label"), display: getComputedStyle(art).display };');
-    assert.equal(contrast.active, true);
-    assert.equal(contrast.label, 'Aircraft image unavailable');
-    assert.ok(contrast.display !== 'none' && contrast.width > 0 && contrast.height > 0, JSON.stringify(contrast));
-    window.webContents.debugger.detach();
-    console.log('Timeline UI: filters, restoration, aircraft placeholders, failed images and severity markers passed at 320, 390 and 1200 px.');
+    console.log('Timeline UI: filters, restoration and severity markers passed at 320, 390 and 1200 px.');
     window.destroy(); app.exit(0);
   } catch (error) { console.error(error); window.destroy(); app.exit(1); }
 }
@@ -104,13 +82,6 @@ async function main() {
   const server = await createViteTestServer({ configFile: false, root: ROOT, logLevel: 'error', cacheDir: path.join(OUTPUT, 'vite-cache'),
     optimizeDeps: { entries: ['tests/fixtures/approach-alerts-browser.js'] }, plugins: [vue(), {
       name: 'approach-fixture', configureServer(server) {
-        server.middlewares.use('/assets/aircraft', (req, res, next) => {
-          const name = (req.url || '').slice(1);
-          if (!/^[a-z0-9-]+\.png$/.test(name)) return next();
-          const file = path.join(ROOT, 'frontend/assets/aircraft', name);
-          if (!fs.existsSync(file)) return next();
-          res.setHeader('Content-Type', 'image/png'); res.end(fs.readFileSync(file));
-        });
         server.middlewares.use('/approach-test', (_req, res) => { res.setHeader('Content-Type', 'text/html');
           res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/frontend-dist/tailwind.css"><style>body{margin:0;padding:16px;background:rgb(var(--background));color:rgb(var(--foreground));font-family:system-ui}</style></head><body><div id="app"></div><script type="module" src="/tests/fixtures/approach-alerts-browser.js"></script></body></html>'); });
       },

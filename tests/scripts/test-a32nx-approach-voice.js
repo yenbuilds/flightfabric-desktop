@@ -1,12 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft/aircraft-control-service.js'));
-const loader = require(resolveBackendRuntimeFile('aircraft/aircraft-profile-loader.js'));
+const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft/control/aircraft-control-service.js'));
+const loader = require(resolveBackendRuntimeFile('aircraft/profiles/aircraft-profile-loader.js'));
 
 function catalogueFor(id) {
-  loader.setActiveProfile(id);
-  return buildAircraftControlCapabilities(loader.getActiveProfile(), {
+  const profile = loader.setActiveProfile(`bundled/msfs/${id}`);
+  assert.ok(profile, `Missing MSFS profile ${id}`);
+  return buildAircraftControlCapabilities(profile, {
     capabilities: { actionTypes: ['aircraft-integration', 'key-event'],
       integrationTransports: ['simconnect-sequence', 'lvar', 'sdk', 'mobiflight-calculator'] },
   }).aircraftCommands;

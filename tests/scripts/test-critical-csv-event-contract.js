@@ -248,7 +248,11 @@ function flatStabilityColumn(metricKey) {
   return `ultimate_stability_${metricKey}_pct`;
 }
 
-const EXPECTED_STABILITY_BREAKDOWN_METRICS = Object.freeze([
+// The metrics that had their own flat CSV column until 2026-12-13. Recordings
+// made before then carry those columns, so the Timeline and the Logbook must
+// keep reading them. A metric added later travels only in the packed
+// ultimate_stability_breakdown cell and does not belong in this list.
+const STABILITY_METRICS_WITH_OLDER_FLAT_COLUMNS = Object.freeze([
   'bank_ok',
   'config_ok',
   'flaps_ok',
@@ -267,6 +271,10 @@ const EXPECTED_STABILITY_BREAKDOWN_METRICS = Object.freeze([
   'vs_ok',
 ]);
 
+const EXPECTED_STABILITY_BREAKDOWN_METRICS = Object.freeze([
+  ...STABILITY_METRICS_WITH_OLDER_FLAT_COLUMNS,
+]);
+
 function assertSameStringSet(actual, expected, label) {
   const actualSorted = [...actual].sort();
   const expectedSorted = [...expected].sort();
@@ -279,31 +287,10 @@ function assertSameStringSet(actual, expected, label) {
 }
 
 const landingPayload = {
-  schema_version: 2,
-  user_id: 'user-contract',
-  session_id: 'session-contract',
-  timestamp_ms: 1770000000123,
-  timestamp_utc: '2026-02-03T04:05:00.123Z',
-  flight_start: '2026-02-03T03:30:00.000Z',
-  flight_elapsed_ms: 2100123,
   aircraft: 'Contract Test 737',
   sim_version: '1.2.3',
   aircraft_profile_id: 'contract-737',
   data_source: 'simconnect',
-  assists: {
-    unlimitedFuel: false,
-    landingAssist: true,
-    takeoffAssist: false,
-    aiControls: true,
-    aiAutotrim: false,
-    aiDelegated: true,
-    aiAntistall: 1,
-    aiAntistallActive: true,
-    realismPercent: 75,
-    fullRealism: false,
-    slewActive: false,
-    anyAssistActive: true,
-  },
   assist_unlimited_fuel: false,
   assist_landing_enabled: true,
   assist_takeoff_enabled: false,
@@ -348,86 +335,62 @@ const landingPayload = {
   alt_indicated_ft: 23,
   alt_calibrated_ft: 18,
   alt_plane_ft: 17,
-  ra_ft: 2,
   aircraft_agl_ft: 6,
   aircraft_above_obstacles_ft: 5,
   plane_agl_ft: 5,
   plane_agl_minus_cg_ft: 1,
   pressure_alt_ft: 108,
-  kohlsman_setting_mb: 1013.25,
-  kohlsman_tuned_mb: 1008.4,
-  kohlsman_std: true,
   wind_speed_kts: 16,
   wind_dir_deg: 280,
   xwind_kts: 9,
   pitch_deg: 3.5,
   bank_deg: -1.2,
   touchdown_capture_source: 'msfs_last_touchdown',
-  td_sim_source: 'msfs_last_touchdown',
-  td_sim_trusted: true,
-  td_sim_fresh: true,
   td_sim_reject_reason: 'none',
-  td_sim_position_delta_ft: 33.4,
-  td_sim_lat_deg: -33.9461,
-  td_sim_lon_deg: 151.1772,
-  td_sim_hdg_true_deg: 344.1,
-  td_sim_hdg_mag_deg: 333.6,
-  td_sim_pitch_deg: 3.6,
-  td_sim_bank_deg: -1.1,
-  td_sim_normal_velocity_fps: 7,
-  td_sim_normal_velocity_fpm: 420,
   td_sim_landing_vs_fpm: -777,
   flaps_notch: 5,
   spoiler_state: 'ARMED',
   phase: 'LANDING',
-  stability: 'STABLE',
   ultimate_stability_score: 87,
   ultimate_stability_verdict: 'marginal',
   ultimate_stability_samples: 42,
   ultimate_stability_gate_stable: false,
   ultimate_stability_gate_failures: ['speed_ok', 'gear_ok'],
-  ultimate_stability_breakdown: { custom_ok: 77 },
+  // Every per-metric percentage travels in this one packed cell.
+  ultimate_stability_breakdown: {
+    gear_ok: 100,
+    flaps_ok: 95,
+    spoilers_ok: 90,
+    config_ok: 82,
+    speed_ok: 80,
+    speed_trend_ok: 75,
+    vs_ok: 70,
+    glidepath_ok: 65,
+    glidepath_below_ok: 64,
+    glidepath_above_ok: 63,
+    thrust_ok: 62,
+    thrust_not_idle_ok: 60,
+    thrust_stable_ok: 55,
+    pitch_ok: 50,
+    bank_ok: 45,
+    lateral_offset_ok: 70,
+  },
   ultimate_stability_context: {
     schemaVersion: 1,
     profile: { id: 'generic', name: 'Generic Aircraft', reliability: 'generic' },
     criteria: { speedMinusKts: 50, speedPlusKts: 100 },
   },
-  ultimate_stability_gear_ok_pct: 100,
-  ultimate_stability_flaps_ok_pct: 95,
-  ultimate_stability_spoilers_ok_pct: 90,
-  ultimate_stability_config_ok_pct: 82,
-  ultimate_stability_speed_ok_pct: 80,
-  ultimate_stability_speed_trend_ok_pct: 75,
-  ultimate_stability_vs_ok_pct: 70,
-  ultimate_stability_glidepath_ok_pct: 65,
-  ultimate_stability_glidepath_below_ok_pct: 64,
-  ultimate_stability_glidepath_above_ok_pct: 63,
-  ultimate_stability_thrust_ok_pct: 62,
-  ultimate_stability_thrust_not_idle_ok_pct: 60,
-  ultimate_stability_thrust_stable_ok_pct: 55,
-  ultimate_stability_pitch_ok_pct: 50,
-  ultimate_stability_bank_ok_pct: 45,
-  ultimate_stability_lateral_offset_ok_pct: 70,
-  surface_raw: 4,
   surface_name: 'Asphalt',
   surface_class: 'hard',
-  surface_runway_like: true,
   surface_on_runway: false,
-  surface_on_ground: true,
   surface_valid: true,
   runway_excursion: true,
-  runway_occupancy_s: 42.5,
   rollout_analysis: {
     schemaVersion: 1,
     assessment: 'caution',
     maxBankDeg: 3.3,
     flags: [{ code: 'rollout_bank', severity: 'caution' }],
   },
-  landing_final: true,
-  fdm_surface_condition: 1,
-  fdm_precip_state: 2,
-  fdm_precip_rate_mm: 0.8,
-  fdm_oat_c: 4.5,
   touchdown_distance_ft: -275,
   runway_geometry_source: 'ourairports',
   runway_geometry_provider_chain: 'msfs-facilities:miss,ourairports:hit',
@@ -475,7 +438,18 @@ const landingPayload = {
 };
 
 const mappings = getCriticalLandingCsvMappings();
-const eventData = buildLandingCsvEventData(landingPayload, 'landing-contract');
+// What the recording adds to a row on its own: the schema version, the clock,
+// the flight start, the elapsed time and the radio height of the frame being
+// written. The payload carries none of them.
+const recordingStamps = {
+  schema_version: 2,
+  timestamp_ms: 1770000000123,
+  timestamp_utc: '2026-02-03T04:05:00.123Z',
+  flight_start: '2026-02-03T03:30:00.000Z',
+  flight_elapsed_ms: 2100123,
+  ra_ft: 2,
+};
+const eventData = { ...buildLandingCsvEventData(landingPayload, 'landing-contract'), ...recordingStamps };
 const headers = schemaFieldMap.getV1Columns();
 // These replay fixtures isolate landing-field recovery and deliberately model
 // pre-bundle CSVs. A session-scoped header selects the current strict protocol,
@@ -582,34 +556,39 @@ test('backend stability breakdown metric set is fixed to the approved contract',
   );
 });
 
-test('every backend stability breakdown metric has a first-class CSV and UI contract', () => {
+test('every backend stability breakdown metric is recorded once, in the packed cell, and has a UI contract', () => {
   const metricKeys = extractStabilityBreakdownMetricKeys();
   const mappedColumns = new Set(mappings.map((mapping) => mapping.column));
   const schemaColumns = new Set(headers);
-  const landingRunnerSource = readSource(path.join('backend', 'landing', 'landing-runner.ts'));
   const coreSource = readSource(path.join('backend', 'core', 'simbridge-core.ts'));
   const timelineSource = readSource(path.join('backend', 'events', 'timeline-generator.ts'));
   const logbookSource = readSource(path.join('backend', 'landing', 'flight-logbook.ts'));
   const frontendSource = readSource(path.join('frontend', 'src', 'landing', 'controller.js'));
 
+  assert(schemaColumns.has('ultimate_stability_breakdown'), 'schema-field-map lost the packed stability breakdown column');
+  assert(mappedColumns.has('ultimate_stability_breakdown'), 'landing CSV contract lost the packed stability breakdown column');
+
+  // One value per metric, including a 0 that must not be mistaken for missing.
+  const packed = Object.fromEntries(metricKeys.map((metricKey, index) => [metricKey, index === 0 ? 0 : 40 + index]));
+  const event = buildLandingCsvEventData({ ultimate_stability_breakdown: packed }, 'metric-contract');
+  const row = schemaFieldMap.buildRow({ ...event, _recordType: 'LANDING' });
+  const recorded = JSON.parse(row.ultimate_stability_breakdown);
+
   for (const metricKey of metricKeys) {
     const column = flatStabilityColumn(metricKey);
-    assert(schemaColumns.has(column), `schema-field-map missing flat stability column for ${metricKey}: ${column}`);
-    assert(mappedColumns.has(column), `landing CSV contract missing ${column}`);
-    assert(landingRunnerSource.includes(`${column}:`), `landing-runner payload omits ${column}`);
-    assert(coreSource.includes(`${column}: pct('${metricKey}')`), `simbridge-core live landing path does not flatten ${metricKey} before CSV write`);
-    // The core delegates CSV projection to the contract builder. Verify values
-    // through that boundary instead of requiring duplicated caller assignments.
-    for (const value of [0, 73, null]) {
-      const event = buildLandingCsvEventData({ [column]: value }, 'metric-contract');
-      assert(event[column] === value, `landing CSV builder changed ${column}: ${value}`);
-      const row = schemaFieldMap.buildRow({ ...event, _recordType: 'LANDING' });
-      assert(value === null ? row[column] === '' : row[column] !== '' && Number(row[column]) === value,
-        `landing CSV row lost ${column}: ${value}`);
-    }
+    assert(recorded[metricKey] === packed[metricKey], `packed stability cell lost ${metricKey}`);
+    // The flat per-metric columns were retired on 2026-12-13
+    // (docs/CSV-DATA-CONTRACT.md#unused-column-retirement-2026-12-13).
+    assert(!schemaColumns.has(column), `retired flat stability column is recorded again: ${column}`);
+    assert(!mappedColumns.has(column), `landing CSV contract maps the retired column ${column}`);
+    assert(!coreSource.includes(column), `simbridge-core flattens ${metricKey} again; it travels in the packed cell`);
+    assert(frontendSource.includes(`${metricKey}:`), `frontend stability debug UI has no label/description metadata for ${metricKey}`);
+  }
+  // Recordings made before the retirement have the flat columns; both readers keep them.
+  for (const metricKey of STABILITY_METRICS_WITH_OLDER_FLAT_COLUMNS) {
+    const column = flatStabilityColumn(metricKey);
     assert(timelineSource.includes(`['${metricKey}', row.${column}]`), `timeline replay does not recover ${metricKey} from ${column}`);
     assert(logbookSource.includes(`['${metricKey}', '${column}']`), `logbook CSV reader does not recover ${metricKey} from ${column}`);
-    assert(frontendSource.includes(`${metricKey}:`), `frontend stability debug UI has no label/description metadata for ${metricKey}`);
   }
 });
 
@@ -893,8 +872,10 @@ test('flight summary derives every scoring-neutral post-flight insight from CSV 
     assert(insights.automation.coverage_percent === 100, `unexpected automation coverage ${insights.automation.coverage_percent}`);
     assert(insights.automation.hand_flown_time_ms === 120000, `unexpected hand-flown time ${insights.automation.hand_flown_time_ms}`);
     assert(insights.automation.hand_flown_below_1000_ft_ms === 60000, `unexpected low manual time ${insights.automation.hand_flown_below_1000_ft_ms}`);
-    assert(insights.weather.in_cloud_time_ms === 120000, `unexpected cloud time ${insights.weather.in_cloud_time_ms}`);
-    assert(insights.weather.precipitation_time_ms === 60000, `unexpected precip time ${insights.weather.precipitation_time_ms}`);
+    // Cloud, Precip and Rough air were retired on 2026-12-13: an older recording
+    // that still has those columns no longer produces them.
+    assert(!('in_cloud_time_ms' in insights.weather), 'cloud time was retired');
+    assert(!('precipitation_time_ms' in insights.weather), 'precipitation time was retired');
     assert(insights.weather.max_wind_kts === 45, `unexpected max wind ${insights.weather.max_wind_kts}`);
     assert(insights.weather.coverage_percent === 100, `unexpected weather coverage ${insights.weather.coverage_percent}`);
     assert(insights.configuration.gear_down_ra_ft === 1000, `unexpected gear altitude ${insights.configuration.gear_down_ra_ft}`);
@@ -902,7 +883,7 @@ test('flight summary derives every scoring-neutral post-flight insight from CSV 
     assert(insights.configuration.landing_flaps_ra_ft === 500, `unexpected flap altitude ${insights.configuration.landing_flaps_ra_ft}`);
     assert(insights.comfort.peak_g === 1.3, `unexpected peak G ${insights.comfort.peak_g}`);
     assert(insights.comfort.max_bank_deg === 25, `unexpected max bank ${insights.comfort.max_bank_deg}`);
-    assert(insights.comfort.rough_air_time_ms === 30000, `unexpected rough-air time ${insights.comfort.rough_air_time_ms}`);
+    assert(!('rough_air_time_ms' in insights.comfort), 'rough-air time was retired');
     assert(insights.approach.duration_ms === 180000, `unexpected approach duration ${insights.approach.duration_ms}`);
     assert(insights.approach.attempt_count === 2, `unexpected approach attempts ${insights.approach.attempt_count}`);
     assert(insights.approach.established_distance_nm === 9, `unexpected approach distance ${insights.approach.established_distance_nm}`);
@@ -929,8 +910,6 @@ test('post-flight insights hide sparse or implausible telemetry instead of inven
     ap_reliable: index === 0 ? true : null,
     wind_speed_kts: 999,
     g_force: 99,
-    g_force_lateral: 99,
-    g_force_longitudinal: 99,
     bank_deg: 999,
   }));
   const summary = computeFlightSummaryFromRows(rows);
@@ -958,7 +937,7 @@ test('post-flight insights require representative coverage for route, automation
     lon_deg: index < 2 ? 151.2 : null,
     ap_master: index < 51 ? true : null,
     ap_reliable: index < 51 ? true : null,
-    in_cloud: index === 0 ? false : null,
+    wind_speed_kts: index === 0 ? 20 : null,
     fuel_total_gal: 500 - index * 0.1,
   }));
   const summary = computeFlightSummaryFromRows(rows);
@@ -967,7 +946,7 @@ test('post-flight insights require representative coverage for route, automation
   assert(summary.insights.fuel?.burn_gal === 10, 'fuel burn should remain available independently of route coverage');
   assert(summary.insights.fuel.efficiency_gal_per_nm === null, 'partial route distance must not produce fuel efficiency');
   assert(summary.insights.automation === null, '51% automation coverage must not be presented as AP 100%');
-  assert(summary.insights.weather === null, 'one cloud sample must not be presented as zero cloud time');
+  assert(summary.insights.weather === null, 'one wind sample must not be presented as the maximum wind of the flight');
 });
 
 test('configuration altitudes require an observed transition', () => {
@@ -1035,9 +1014,9 @@ test('schema writes every critical landing column with a non-empty fixture value
       `schema produced empty value for critical column ${mapping.column} from ${mapping.payloadKey}`,
     );
   }
-  assert(landingRow.ts === String(landingPayload.timestamp_ms), `expected ts ${landingPayload.timestamp_ms}, got ${landingRow.ts}`);
-  assert(landingRow.timestamp_utc === landingPayload.timestamp_utc, `expected timestamp_utc ${landingPayload.timestamp_utc}, got ${landingRow.timestamp_utc}`);
-  assert(landingRow.flight_start_iso === landingPayload.flight_start, `expected flight_start_iso ${landingPayload.flight_start}, got ${landingRow.flight_start_iso}`);
+  assert(landingRow.ts === String(recordingStamps.timestamp_ms), `expected ts ${recordingStamps.timestamp_ms}, got ${landingRow.ts}`);
+  assert(landingRow.timestamp_utc === recordingStamps.timestamp_utc, `expected timestamp_utc ${recordingStamps.timestamp_utc}, got ${landingRow.timestamp_utc}`);
+  assert(landingRow.flight_start_iso === recordingStamps.flight_start, `expected flight_start_iso ${recordingStamps.flight_start}, got ${landingRow.flight_start_iso}`);
 });
 
 async function main() {
@@ -1130,7 +1109,7 @@ async function main() {
       const sampleRow = schemaFieldMap.buildRow({
         _recordType: 'SAMPLE',
         flightId: 'contract-flight',
-        timestampMs: landingPayload.timestamp_ms - 1000,
+        timestampMs: recordingStamps.timestamp_ms - 1000,
         timestampIso: '2026-02-03T04:04:59.123Z',
         phase: 'APPROACH',
         onGround: false,
@@ -1178,12 +1157,12 @@ async function main() {
         assert(landing.ultimateStability.scoringContext?.profile?.id === 'generic', 'timeline lost stability scoring profile context');
         assert(landing.ultimateStability.scoringContext?.criteria?.speedPlusKts === 100, 'timeline lost stability scoring criteria context');
         assert(landing.ultimateStability.gateStable === false, 'timeline lost string false gate-stable flag');
-        assert(landing.ultimateStability.breakdown.gear_ok === landingPayload.ultimate_stability_gear_ok_pct, 'timeline lost gear stability breakdown');
-        assert(landing.ultimateStability.breakdown.bank_ok === landingPayload.ultimate_stability_bank_ok_pct, 'timeline lost bank stability breakdown');
+        assert(landing.ultimateStability.breakdown.gear_ok === landingPayload.ultimate_stability_breakdown.gear_ok, 'timeline lost gear stability breakdown');
+        assert(landing.ultimateStability.breakdown.bank_ok === landingPayload.ultimate_stability_breakdown.bank_ok, 'timeline lost bank stability breakdown');
         assert(landing.rolloutAnalysis?.assessment === 'caution', 'timeline lost rollout analysis');
         for (const metricKey of extractStabilityBreakdownMetricKeys()) {
           assert(
-            landing.ultimateStability.breakdown[metricKey] === landingPayload[flatStabilityColumn(metricKey)],
+            landing.ultimateStability.breakdown[metricKey] === landingPayload.ultimate_stability_breakdown[metricKey],
             `timeline lost ${metricKey} stability breakdown`,
           );
         }
@@ -1225,11 +1204,11 @@ async function main() {
         assert(entry.runwayHeadingTrueDeg === landingPayload.runway_heading_true_deg, 'logbook lost runway heading');
         assert(entry.runwayPhysicalLengthFt === landingPayload.runway_physical_length_ft, 'logbook lost physical runway length');
         assert(entry.runwayDisplacedThresholdFt === landingPayload.runway_displaced_threshold_ft, 'logbook lost displaced threshold');
-        assert(entry.stabilityBreakdown.gear_ok === landingPayload.ultimate_stability_gear_ok_pct, 'logbook lost gear stability breakdown');
-        assert(entry.stabilityBreakdown.bank_ok === landingPayload.ultimate_stability_bank_ok_pct, 'logbook lost bank stability breakdown');
+        assert(entry.stabilityBreakdown.gear_ok === landingPayload.ultimate_stability_breakdown.gear_ok, 'logbook lost gear stability breakdown');
+        assert(entry.stabilityBreakdown.bank_ok === landingPayload.ultimate_stability_breakdown.bank_ok, 'logbook lost bank stability breakdown');
         for (const metricKey of extractStabilityBreakdownMetricKeys()) {
           assert(
-            entry.stabilityBreakdown[metricKey] === landingPayload[flatStabilityColumn(metricKey)],
+            entry.stabilityBreakdown[metricKey] === landingPayload.ultimate_stability_breakdown[metricKey],
             `logbook lost ${metricKey} stability breakdown`,
           );
         }
@@ -1246,10 +1225,77 @@ async function main() {
     }
   });
 
+  await testAsync('older recordings with flat stability columns still recover every metric', async () => {
+    // Before 2026-12-13 each metric also had its own column, and the oldest
+    // recordings have a packed cell that names only some of them.
+    const metricKeys = STABILITY_METRICS_WITH_OLDER_FLAT_COLUMNS;
+    const flatColumns = metricKeys.map(flatStabilityColumn);
+    const olderHeaders = [...legacyReplayHeaders, ...flatColumns];
+    const expected = landingPayload.ultimate_stability_breakdown;
+    const olderLandingRow = {
+      ...csvLandingRow,
+      ultimate_stability_breakdown: JSON.stringify({ gear_ok: expected.gear_ok }),
+      ...Object.fromEntries(metricKeys.map((metricKey) => [flatStabilityColumn(metricKey), expected[metricKey]])),
+    };
+    const sampleRow = schemaFieldMap.buildRow({
+      _recordType: 'SAMPLE',
+      flightId: 'contract-flight',
+      timestampMs: recordingStamps.timestamp_ms - 1000,
+      timestampIso: '2026-02-03T04:04:59.123Z',
+      phase: 'APPROACH',
+      onGround: false,
+      ias: 140,
+      vs: -700,
+      gs: 140,
+      ra: 100,
+      altMsl: 120,
+      lat: -33.9470,
+      lon: 151.1760,
+      hdgTrue: 344,
+      aircraft: landingPayload.aircraft,
+    });
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-flat-stability-columns-'));
+    const csvPath = path.join(tmpDir, 'contract-flight.csv');
+    const content = [
+      olderHeaders.join(','),
+      csvLine(olderHeaders, sampleRow),
+      csvLine(olderHeaders, olderLandingRow),
+    ].join('\n');
+    fs.writeFileSync(csvPath, content, 'utf8');
+
+    try {
+      const replay = await timelineGenerator.generateFromCSV(csvPath);
+      assert(replay.success === true, `timeline replay failed: ${replay.error}`);
+      const landing = replay.timeline.events.find((event) => event.type === 'landing');
+      assert(landing?.ultimateStability, 'timeline replay did not produce a landing with stability');
+      const entries = flightLogbook.parseLandingsFromContent(
+        content,
+        csvPath,
+        parseCsvLine,
+        gradeLandingForRecordedProfile,
+        splitCsvLines,
+        gradeLandingForProfile,
+      );
+      assert(entries.length === 1, `expected one logbook landing, got ${entries.length}`);
+      for (const metricKey of metricKeys) {
+        assert(
+          landing.ultimateStability.breakdown[metricKey] === expected[metricKey],
+          `timeline lost ${metricKey} from an older recording's flat column`,
+        );
+        assert(
+          entries[0].stabilityBreakdown[metricKey] === expected[metricKey],
+          `logbook lost ${metricKey} from an older recording's flat column`,
+        );
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   await testAsync('timeline replay merges delayed LANDING rows back into the touchdown event', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-delayed-landing-merge-'));
     const csvPath = path.join(tmpDir, 'delayed-landing-merge.csv');
-    const touchdownTs = landingPayload.timestamp_ms;
+    const touchdownTs = recordingStamps.timestamp_ms;
     const delayedLandingTs = touchdownTs + 60000;
     const touchdownLat = landingPayload.first_touchdown_lat;
     const touchdownLon = landingPayload.first_touchdown_lon;
@@ -1281,7 +1327,7 @@ async function main() {
       ias: landingPayload.ias_kts,
       vs: landingPayload.first_touchdown_vs_fpm,
       gs: landingPayload.gs_kts,
-      ra: landingPayload.ra_ft,
+      ra: recordingStamps.ra_ft,
       altMsl: landingPayload.alt_msl_ft,
       lat: touchdownLat,
       lon: touchdownLon,
@@ -1313,7 +1359,7 @@ async function main() {
       ...eventData,
       timestamp_ms: delayedLandingTs,
       timestamp_utc: new Date(delayedLandingTs).toISOString(),
-      flight_elapsed_ms: landingPayload.flight_elapsed_ms + 60000,
+      flight_elapsed_ms: recordingStamps.flight_elapsed_ms + 60000,
       lat_deg: touchdownLat,
       lon_deg: touchdownLon,
       first_touchdown_lat: touchdownLat,
@@ -1362,7 +1408,7 @@ async function main() {
   await testAsync('timeline replay ignores persisted zero-sample insufficient stability when replay has samples', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-bad-landing-stability-'));
     const csvPath = path.join(tmpDir, 'bad-landing-stability.csv');
-    const touchdownTs = landingPayload.timestamp_ms;
+    const touchdownTs = recordingStamps.timestamp_ms;
     const touchdownLat = landingPayload.first_touchdown_lat;
     const touchdownLon = landingPayload.first_touchdown_lon;
     const approachBase = {
@@ -1405,7 +1451,7 @@ async function main() {
       ias: landingPayload.ias_kts,
       vs: landingPayload.first_touchdown_vs_fpm,
       gs: landingPayload.gs_kts,
-      ra: landingPayload.ra_ft,
+      ra: recordingStamps.ra_ft,
       altMsl: landingPayload.alt_msl_ft,
       lat: touchdownLat,
       lon: touchdownLon,
@@ -1416,7 +1462,7 @@ async function main() {
       ...eventData,
       timestamp_ms: touchdownTs + 5000,
       timestamp_utc: new Date(touchdownTs + 5000).toISOString(),
-      flight_elapsed_ms: landingPayload.flight_elapsed_ms + 5000,
+      flight_elapsed_ms: recordingStamps.flight_elapsed_ms + 5000,
       lat_deg: touchdownLat,
       lon_deg: touchdownLon,
       first_touchdown_lat: touchdownLat,
@@ -1440,22 +1486,6 @@ async function main() {
         thrust_not_idle_ok: 0,
         thrust_stable_ok: 0,
       },
-      ultimate_stability_gear_ok_pct: 0,
-      ultimate_stability_flaps_ok_pct: 0,
-      ultimate_stability_spoilers_ok_pct: 0,
-      ultimate_stability_config_ok_pct: 0,
-      ultimate_stability_speed_ok_pct: 0,
-      ultimate_stability_speed_trend_ok_pct: 0,
-      ultimate_stability_vs_ok_pct: 0,
-      ultimate_stability_glidepath_ok_pct: 0,
-      ultimate_stability_glidepath_below_ok_pct: 0,
-      ultimate_stability_glidepath_above_ok_pct: 0,
-      ultimate_stability_thrust_ok_pct: 0,
-      ultimate_stability_thrust_not_idle_ok_pct: 0,
-      ultimate_stability_thrust_stable_ok_pct: 0,
-      ultimate_stability_pitch_ok_pct: 0,
-      ultimate_stability_bank_ok_pct: 0,
-      ultimate_stability_lateral_offset_ok_pct: 0,
     });
     const content = [
       legacyReplayHeaders.join(','),

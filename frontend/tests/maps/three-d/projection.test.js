@@ -4,7 +4,6 @@ import {
   chooseTileZoomForResolution,
   createSceneProjection,
   latToMercatorY,
-  lonLatToTile,
   lonToMercatorX,
   mercatorScaleAtLat,
   mercatorXToLon,
@@ -25,10 +24,6 @@ test('mercator conversions round-trip and agree with the slippy tile grid', () =
   const world = tileToMercatorBounds(0, 0, 0);
   assert.ok(Math.abs(world.minX + (Math.PI * EARTH_RADIUS_M)) < 1e-6);
   assert.ok(Math.abs(world.maxY - (Math.PI * EARTH_RADIUS_M)) < 1e-6);
-  // Heathrow sits in the tile the OSM formula gives for it.
-  const tile = lonLatToTile(-0.4614, 51.4700, 10);
-  assert.equal(Math.floor(tile.x), 510);
-  assert.equal(Math.floor(tile.y), 340);
   assert.equal(wrapTileX(-1, 3), 7);
   assert.equal(wrapTileX(9, 3), 1);
 });

@@ -4,7 +4,7 @@ const test: typeof import('node:test') = require('node:test');
 const assert: typeof import('node:assert/strict') = require('node:assert/strict');
 const {
   createAircraftTimelineProjectionRegistry,
-} = require('../../aircraft/aircraft-timeline-projection-registry') as {
+} = require('../../aircraft/state/aircraft-timeline-projection-registry') as {
   createAircraftTimelineProjectionRegistry: (_definitions?: readonly Record<string, any>[]) => Record<string, any>;
 };
 

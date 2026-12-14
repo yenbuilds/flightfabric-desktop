@@ -19,6 +19,7 @@ export function initLiveMapRuntime({
   isValidCoord = null,
   sendMessage = null,
   canSyncTargets = () => true,
+  isAuthorizationAcknowledged = () => true,
   subscribeWsMessageSignal = null,
   subscribeTelemetryMessageSignal = null,
   allowOnlineMapTiles = () => true,
@@ -44,10 +45,17 @@ export function initLiveMapRuntime({
   let routeTargets = null;
   let liveMapController = null;
   let liveMap3dController = null;
-  let sharedFlightPlan = null;
+  let appliedLocalPlan = null;
 
-  function hasLocalFlightPlan() {
-    return !canSyncTargets() && Boolean(simbriefStore?.plan);
+  function ownsDeviceRoute() {
+    return isAuthorizationAcknowledged() && !canSyncTargets() && Boolean(simbriefStore?.plan || simbriefStore?.routeClearCount);
+  }
+
+  function applyLocalFlightPlan() {
+    if (!ownsDeviceRoute() || !simbriefStore.plan || appliedLocalPlan === simbriefStore.plan) return;
+    const plan = simbriefStore.plan;
+    routeTargets.handleFlightPlanMessage(plan, { replaceTargets: true });
+    if (!statusStore || statusStore.websocket === 'ready') appliedLocalPlan = plan;
   }
 
   function isLiveTabShowing() {
@@ -133,6 +141,24 @@ export function initLiveMapRuntime({
     }
   }
 
+  // A new flight recording starts new trails. Only a change from a recording
+  // state this window already knew counts: a window opened partway through a
+  // recording keeps what it has, and a reconnect reports the same session.
+  let knownRecordingSessionId;
+  function handleFlightRecordingMessage(msg) {
+    if (msg.status !== 'recording') {
+      knownRecordingSessionId = null;
+      return;
+    }
+    const sessionId = typeof msg.recordingSessionId === 'string' ? msg.recordingSessionId : '';
+    if (!sessionId) return;
+    if (knownRecordingSessionId !== undefined && sessionId !== knownRecordingSessionId) {
+      liveMapController.resetTrack();
+      liveMap3dController?.resetTrack();
+    }
+    knownRecordingSessionId = sessionId;
+  }
+
   function requestSharedDestinationTarget() {
     return routeTargets.requestSharedDestinationTarget();
   }
@@ -141,23 +167,19 @@ export function initLiveMapRuntime({
     return routeTargets.requestSharedOriginTarget();
   }
 
-  // Phone imports have no server echo. Keep their saved plan authoritative on
-  // this device until cleared; shared PC snapshots remain the fallback.
+  // Clear the local map even when disconnected or using a read-only phone.
   if (simbriefStore) {
     cleanupFns.push(watch(
-      () => simbriefStore.plan,
-      (plan, previousPlan) => {
-        if (canSyncTargets()) return;
-        if (plan) {
-          routeTargets.handleFlightPlanMessage(plan, { replaceTargets: true });
-        } else if (previousPlan) {
-          routeTargets.handleFlightPlanMessage(sharedFlightPlan || { cleared: true }, { replaceTargets: true });
-          requestSharedDestinationTarget();
-          requestSharedOriginTarget();
+      () => simbriefStore.routeClearCount,
+      (count) => {
+        if (count) {
+          appliedLocalPlan = null;
+          routeTargets.handleFlightPlanMessage({ cleared: true }, { replaceTargets: true });
         }
       },
       { immediate: true, flush: 'sync' },
     ));
+    cleanupFns.push(watch(() => simbriefStore.plan, applyLocalFlightPlan, { immediate: true, flush: 'sync' }));
   }
 
   function handle3dTelemetry(msg) {
@@ -187,8 +209,18 @@ export function initLiveMapRuntime({
       // replay a delayed display sample over telemetry already collected raw.
       if (!hasTelemetrySubscription) handle3dTelemetry(msg);
 
+      if (msg.type === 'authorizationScope') {
+        applyLocalFlightPlan();
+        return;
+      }
+
       if (msg.type === 'position') {
         liveMapController.handlePositionMessage(msg);
+        return;
+      }
+
+      if (msg.type === 'flightRecording') {
+        handleFlightRecordingMessage(msg);
         return;
       }
 
@@ -198,8 +230,7 @@ export function initLiveMapRuntime({
       }
 
       if (msg.type === 'flightPlan') {
-        sharedFlightPlan = msg;
-        if (hasLocalFlightPlan()) return;
+        if (ownsDeviceRoute()) return;
         routeTargets.handleFlightPlanMessage(msg);
         return;
       }
@@ -210,7 +241,7 @@ export function initLiveMapRuntime({
       }
 
       if (msg.type === 'destinationTarget') {
-        if (hasLocalFlightPlan()) return;
+        if (ownsDeviceRoute()) return;
         routeTargets.handleDestinationTargetMessage(msg);
         return;
       }
@@ -221,7 +252,7 @@ export function initLiveMapRuntime({
       }
 
       if (msg.type === 'originTarget') {
-        if (hasLocalFlightPlan()) return;
+        if (ownsDeviceRoute()) return;
         routeTargets.handleOriginTargetMessage(msg);
         return;
       }
@@ -314,9 +345,7 @@ export function initLiveMapRuntime({
         if (state === 'ready' && previousState !== 'ready') {
           requestSharedDestinationTarget();
           requestSharedOriginTarget();
-          if (hasLocalFlightPlan()) {
-            routeTargets.handleFlightPlanMessage(simbriefStore.plan, { replaceTargets: true });
-          }
+          applyLocalFlightPlan();
           // Both views restore their own state; the active one syncs the
           // follow badge last so it wins.
           liveMapController.handleWsOpen();
@@ -326,12 +355,22 @@ export function initLiveMapRuntime({
         }
 
         if ((state === 'disconnected' || state === 'error') && previousState !== state) {
+          appliedLocalPlan = null;
+          routeTargets.cleanup();
           liveMapController.handleWsClose();
           liveMap3dController?.handleWsClose();
         }
       },
     );
     cleanupFns.push(stopStatusWatch);
+
+    // The aircraft stays at its last known position, dimmed, while no live
+    // simulator telemetry arrives.
+    cleanupFns.push(watch(
+      () => statusStore.websocket === 'ready' && statusStore.simConnected === true,
+      (live) => liveMapController.setAircraftLive(live),
+      { immediate: true },
+    ));
   }
 
   liveMapStore.bindRuntimeActions({

@@ -13,14 +13,14 @@ const { normalizeControllerBinding, sameControllerButton, controllerArguments, c
 const MAX_HELPER_LINE_BYTES = 32768;
 const HELPER_READY_TIMEOUT_MS = 3000;
 const FAILURE_MESSAGES = Object.freeze({
-  'startup-failure': 'Push-to-talk helper could not start.',
-  'startup-timeout': 'Push-to-talk helper did not become ready.',
-  'runtime-failure': 'Push-to-talk helper stopped while reading input.',
-  'output-queue-full': 'Push-to-talk helper stopped because input delivery could not keep up.',
-  'output-pipe-failure': 'Push-to-talk helper output closed.',
-  'protocol-error': 'Invalid push-to-talk output.',
+  'startup-failure': 'Push to talk helper could not start.',
+  'startup-timeout': 'Push to talk helper did not become ready.',
+  'runtime-failure': 'Push to talk helper stopped while reading input.',
+  'output-queue-full': 'Push to talk helper stopped because input delivery could not keep up.',
+  'output-pipe-failure': 'Push to talk helper output closed.',
+  'protocol-error': 'Invalid push to talk output.',
   'watchdog-timeout': 'Controller input stopped responding.',
-  'helper-exited': 'Push-to-talk helper stopped.',
+  'helper-exited': 'Push to talk helper stopped.',
 });
 const EXIT_FAILURES = Object.freeze({ 10: 'startup-failure', 11: 'runtime-failure',
   12: 'output-queue-full', 13: 'output-pipe-failure' });
@@ -97,7 +97,7 @@ function launchHelperSession({ helperPath, args, onEvent, onStopped, spawnProces
     const pending = [];
     const decoder = new StringDecoder('utf8');
     const timer = setTimeout(() => fail(helperFailure('startup-timeout')), HELPER_READY_TIMEOUT_MS);
-    function stop(error = new Error('Push-to-talk helper was stopped.')) {
+    function stop(error = new Error('Push to talk helper was stopped.')) {
       if (stopped) return;
       if (!ready) reject(error);
       stopped = true;
@@ -117,7 +117,7 @@ function launchHelperSession({ helperPath, args, onEvent, onStopped, spawnProces
       get child() { return child; }, stop,
       activate() {
         if (ended) throw ended;
-        if (stopped) throw new Error('Push-to-talk helper was stopped.');
+        if (stopped) throw new Error('Push to talk helper was stopped.');
         active = true;
         for (const event of pending.splice(0)) {
           if (stopped) break;
@@ -172,7 +172,7 @@ function launchHelperSession({ helperPath, args, onEvent, onStopped, spawnProces
 function createPushToTalkHook({ helperPath, onDown, onUp, onCancel = () => {}, onError = () => {},
   onStateChange = () => {}, controllerEnabled = false, spawnProcess = spawn, now = () => performance.now() }) {
   if (!path.isAbsolute(helperPath) || typeof onDown !== 'function' || typeof onUp !== 'function') {
-    throw new TypeError('Valid push-to-talk helper options are required');
+    throw new TypeError('Valid push to talk helper options are required');
   }
   let current = null, binding = { accelerator: '', controller: null }, registered = false, disposed = false, revision = 0;
   let controllerState = 'unbound', controllerError = '', heartbeat = null;
@@ -224,7 +224,7 @@ function createPushToTalkHook({ helperPath, onDown, onUp, onCancel = () => {}, o
   function recordFailure(error) {
     helperState = 'failed'; failureReason = helperFailure(error?.reason).reason;
     controllerState = binding.controller ? 'error' : 'unbound';
-    controllerError = binding.controller ? 'Controller input stopped. Retry push-to-talk to reconnect.' : '';
+    controllerError = binding.controller ? 'Controller input stopped. Retry push to talk to reconnect.' : '';
   }
   function failed(error, session) {
     if (session !== current) return;
@@ -291,7 +291,7 @@ function createPushToTalkHook({ helperPath, onDown, onUp, onCancel = () => {}, o
     }
   }
   async function setBinding(value) {
-    if (disposed) throw new Error('Push-to-talk hook is disposed.');
+    if (disposed) throw new Error('Push to talk hook is disposed.');
     const next = { accelerator: value?.accelerator ? normalizePushToTalkShortcut(value.accelerator) : '',
       controller: controllerEnabled ? normalizeControllerBinding(value?.controller) : null };
     const request = ++revision;
@@ -307,13 +307,13 @@ function createPushToTalkHook({ helperPath, onDown, onUp, onCancel = () => {}, o
       args: next.controller ? controllerArguments(next.controller, next.accelerator) : pushToTalkHelperArguments(next),
       spawnProcess, onEvent: handle, onStopped: failed,
       onSpawn: session => { sessions.add(session); session.child.once('close', () => sessions.delete(session)); } }).catch(error => {
-        if (disposed) throw new Error('Push-to-talk hook is disposed.');
+        if (disposed) throw new Error('Push to talk hook is disposed.');
         if (request === revision && !current) { binding = next; recordFailure(error); }
         throw error;
       });
     if (disposed || request !== revision) {
       stopSession(candidate);
-      throw new Error(disposed ? 'Push-to-talk hook is disposed.' : 'Push-to-talk change was superseded.');
+      throw new Error(disposed ? 'Push to talk hook is disposed.' : 'Push to talk change was superseded.');
     }
     const previous = current;
     const previousBinding = binding;

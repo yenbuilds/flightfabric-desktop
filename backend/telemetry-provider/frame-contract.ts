@@ -36,6 +36,7 @@ type FieldSpec = {
 
 type FrameLike = {
   display?: Record<string, unknown> | null;
+  runwayCondition?: import('../utils/weather-telemetry').ResolvedSurfaceCondition;
   // Optional MSFS NAV telemetry. null installed means unknown/stale; false
   // means the simulator reports no receiver. Frequencies are MHz or null.
   navRadios?: {
@@ -126,15 +127,15 @@ const REQUIRED_SOURCE_FIELDS: Record<string, FieldSpec> = {
   ra: { type: 'number', unit: 'meters', description: 'Radio altitude' },
   wow: { type: 'boolean', unit: 'bool', description: 'Weight on wheels' },
   gs: { type: 'number', unit: 'knots', description: 'Ground speed' },
-  heading: { type: 'number', unit: 'degrees', description: 'True heading' },
+  heading: { type: 'number|null', unit: 'degrees', description: 'True heading when available' },
   lat: { type: 'number|null', unit: 'degrees', description: 'GPS latitude' },
   lon: { type: 'number|null', unit: 'degrees', description: 'GPS longitude' },
   gforce: { type: 'number|null', unit: 'G', description: 'Measured normal load factor when available' },
   flaps: { type: 'number', unit: 'percent (0-100)', description: 'Flap handle position (SimConnect FLAPS HANDLE PERCENT)' },
   spoilers: { type: 'object', unit: 'object', description: 'Spoiler state {percent, fraction, state, armed}' },
-  gearNose: { type: 'number', unit: 'percent (0-100)', description: 'Nose gear position' },
-  gearLeft: { type: 'number', unit: 'percent (0-100)', description: 'Left gear position' },
-  gearRight: { type: 'number', unit: 'percent (0-100)', description: 'Right gear position' },
+  gearNose: { type: 'number|null', unit: 'percent (0-100)', description: 'Nose gear position when identified' },
+  gearLeft: { type: 'number|null', unit: 'percent (0-100)', description: 'Left gear deployment when available' },
+  gearRight: { type: 'number|null', unit: 'percent (0-100)', description: 'Right gear deployment when available' },
 };
 
 const CONVERSION_CONSTANTS = {

@@ -357,10 +357,11 @@ async function main(argv = process.argv.slice(2)) {
     throw new Error(`Output path is not a safe directory: ${distPath} (${error.message})`);
   }
 
-  const expectedBlockmapName = `${expectedNames[0]}.blockmap`;
+  // No blockmap: the updater downloads complete installers, so the build uses
+  // full compression (nsis.differentialPackage false). One appearing here means
+  // the larger partial-update packaging came back.
   const allowedTopLevelNames = new Set([
     ...expectedNames,
-    expectedBlockmapName,
     'SHA256SUMS.txt',
     'win-unpacked',
   ]);
@@ -373,13 +374,6 @@ async function main(argv = process.argv.slice(2)) {
     throw new Error(
       `Unexpected top-level release output: ${unexpectedTopLevelEntries.join(', ')}`
     );
-  }
-  const blockmapPath = path.join(distPath, expectedBlockmapName);
-  if (!fs.existsSync(blockmapPath)) {
-    throw new Error(`Required installer blockmap is missing: ${expectedBlockmapName}`);
-  }
-  if (assertSafeRegularFile(blockmapPath, 'Installer blockmap').size <= 0) {
-    throw new Error(`Required installer blockmap is empty: ${expectedBlockmapName}`);
   }
 
   const artifacts = findTopLevelPublishableArtifacts(distPath);

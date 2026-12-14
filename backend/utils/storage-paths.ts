@@ -18,14 +18,10 @@ const SETTINGS_FILE_NAME = 'settings.json';
 const SDK_CONNECTORS_DIR_NAME = 'SDK Connectors';
 const LOCAL_SDK_CONNECTORS_DIR_NAME = 'Local';
 const COMMUNITY_SDK_CONNECTORS_DIR_NAME = 'Community';
-const AUDIO_DIR_NAME = 'Audio';
-const CABIN_ANNOUNCEMENTS_DIR_NAME = 'Cabin';
-const LOGBOOK_FILE_NAME = 'logbook.json';
 const TAKEOFF_LOG_FILE_NAME = 'takeoff-log.json';
 const DESTINATION_TARGET_FILE_NAME = 'destination-target.json';
 const ORIGIN_TARGET_FILE_NAME = 'origin-target.json';
 const APP_DATA_MARKER_FILE_NAME = '.flight-fabric-data.json';
-const USER_ID_FILE_NAME = '.msfs-telemetry-user-id';
 
 function getHomeDir(env: EnvLike = process.env): string {
   return env.USERPROFILE || env.HOME || os.homedir();
@@ -119,23 +115,6 @@ function getCommunitySdkConnectorsDir(env: EnvLike = process.env): string {
   return path.join(getSdkConnectorsRootDir(env), COMMUNITY_SDK_CONNECTORS_DIR_NAME);
 }
 
-function getAudioAssetsRootDir(env: EnvLike = process.env): string {
-  return path.join(getAppDataRoot(env), AUDIO_DIR_NAME);
-}
-
-function getCabinAnnouncementAudioDir(env: EnvLike = process.env): string {
-  return path.join(getAudioAssetsRootDir(env), CABIN_ANNOUNCEMENTS_DIR_NAME);
-}
-
-function getLogbookFilePath(env: EnvLike = process.env): string {
-  return path.join(getAppDataRoot(env), LOGBOOK_FILE_NAME);
-}
-
-function resolveLogbookFilePath(options: ResolveOptions = {}): string {
-  const env = options.env || process.env;
-  return getLogbookFilePath(env);
-}
-
 function getTakeoffLogFilePath(env: EnvLike = process.env): string {
   return path.join(getAppDataRoot(env), TAKEOFF_LOG_FILE_NAME);
 }
@@ -161,10 +140,6 @@ function getOriginTargetFilePath(env: EnvLike = process.env): string {
 function resolveOriginTargetFilePath(options: ResolveOptions = {}): string {
   const env = options.env || process.env;
   return getOriginTargetFilePath(env);
-}
-
-function getUserIdFilePath(env: EnvLike = process.env): string {
-  return path.join(getAppDataRoot(env), USER_ID_FILE_NAME);
 }
 
 function expandWindowsEnvTokens(rawPath: unknown, env: EnvLike = process.env): string | null {
@@ -265,44 +240,35 @@ const storagePathsApi = {
   resolveExistingDirectory,
   APP_DATA_MARKER_FILE_NAME,
   APP_NAME,
-  AUDIO_DIR_NAME,
-  CABIN_ANNOUNCEMENTS_DIR_NAME,
   COMMUNITY_SDK_CONNECTORS_DIR_NAME,
   DESTINATION_TARGET_FILE_NAME,
   DOCUMENTS_APP_DIR_NAME,
   FLIGHT_LOGS_DIR_NAME,
   LOCAL_SDK_CONNECTORS_DIR_NAME,
-  LOGBOOK_FILE_NAME,
   TAKEOFF_LOG_FILE_NAME,
   ORIGIN_TARGET_FILE_NAME,
   SETTINGS_DIR_NAME,
   SETTINGS_FILE_NAME,
   SDK_CONNECTORS_DIR_NAME,
-  USER_ID_FILE_NAME,
   dedupePaths,
   ensureDirExists,
   getAppDataBaseDir,
   getAppDataMarkerFilePath,
   getAppDataRoot,
-  getAudioAssetsRootDir,
-  getCabinAnnouncementAudioDir,
   getCommunitySdkConnectorsDir,
   getDestinationTargetFilePath,
   getDocumentsDirCandidates,
   getHomeDir,
   getLocalSdkConnectorsDir,
-  getLogbookFilePath,
   getOriginTargetFilePath,
   getSettingsDir,
   getSettingsFilePath,
   getSdkConnectorsRootDir,
-  getUserIdFilePath,
   isDirectory,
   isFile,
   pathsEqual,
   resolveAppDataMarkerFilePath,
   resolveDestinationTargetFilePath,
-  resolveLogbookFilePath,
   resolveTakeoffLogFilePath,
   resolveOriginTargetFilePath,
   resolveSettingsFilePath,

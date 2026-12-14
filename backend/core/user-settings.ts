@@ -15,12 +15,14 @@
 
 const fs = require('fs') as typeof import('fs');
 const path = require('path') as typeof import('path');
-const { parseProfileLocator } = require('../aircraft/aircraft-profile-identity.js') as {
+const { parseProfileLocator, aircraftProfileSettingKey, migrateLegacyXplaneProfile } = require('../aircraft/profiles/aircraft-profile-identity.js') as {
+  aircraftProfileSettingKey: (protocol: unknown, value?: unknown) => 'profile' | 'xplaneProfile';
+  migrateLegacyXplaneProfile: (aircraft: SettingsObject | undefined) => boolean;
   parseProfileLocator: (value: unknown) => { namespace?: string | null } | null;
 };
 const { APP_SETTINGS_DEFAULTS } = require('../../shared/app-settings-shared.js') as {
   APP_SETTINGS_DEFAULTS: {
-    cabinAnnouncementsEnabled: boolean;
+    simconnectProtocol: 'KittyHawk' | 'XPLANE_WEB';
   };
 };
 const {
@@ -28,7 +30,6 @@ const {
   APP_DATA_MARKER_FILE_NAME,
   SETTINGS_FILE_NAME,
   getAppDataRoot,
-  getCabinAnnouncementAudioDir,
   resolveAppDataMarkerFilePath,
   resolveSettingsFilePath,
 } = require('../utils/storage-paths.js') as {
@@ -36,7 +37,6 @@ const {
   ensureDirExists: (dirPath: string) => void;
   SETTINGS_FILE_NAME: string;
   getAppDataRoot: () => string;
-  getCabinAnnouncementAudioDir: () => string;
   resolveAppDataMarkerFilePath: () => string;
   resolveSettingsFilePath: () => string;
 };
@@ -59,7 +59,6 @@ type SettingsObject = Record<string, any>;
 // App data directory (same as where user-owned app data lives)
 const CURRENT_SETTINGS_VERSION = 4;
 const APP_DATA_DIR = getAppDataRoot();
-const CABIN_ANNOUNCEMENTS_DIR = getCabinAnnouncementAudioDir();
 const APP_DATA_MARKER_FILE = resolveAppDataMarkerFilePath();
 const SETTINGS_FILE = resolveSettingsFilePath();
 let retiredLocalProfileWarningEmitted = false;
@@ -67,24 +66,11 @@ let retiredLocalProfileWarningEmitted = false;
 // Default settings with documentation
 const DEFAULT_SETTINGS: SettingsObject = {
   onboarding: { completed: false },
-  // Changed by the phone-microphone action, independently of Settings drafts.
-  // Restoring access still requires trusted-LAN access and paired controls.
+  // Preserve the legacy preference when an older settings file is saved.
   mobileVoice: { enabled: false },
   // Schema version for forward compatibility
   _version: CURRENT_SETTINGS_VERSION,
   _description: 'FlightFabric user settings. Edit values below and restart the app.',
-
-  // ---------------------------------------------------------------------------
-  // Database Storage Limits
-  // ---------------------------------------------------------------------------
-  // Used by launcher settings UI and local retention controls.
-  database: {
-    // Maximum database size in megabytes (default: 200 MB)
-    maxSizeMB: 200,
-
-    // Maximum age of flight data in days (default: 90 days)
-    maxAgeDays: 90,
-  },
 
   // ---------------------------------------------------------------------------
   // Network & Remote Access
@@ -152,7 +138,7 @@ const DEFAULT_SETTINGS: SettingsObject = {
       glidepathVsDeltaMaxFpm: 200,
       speedTrendMaxKtsPerSec: 2.5,
       thrustIdleMinPct: 15,
-      thrustStableMaxPctPerSec: 10,
+      thrustChangeMaxPctPerSec: 5,
       pitchMinDeg: -5,
       pitchMaxDeg: 15,
       bankMaxDeg: 25,
@@ -166,31 +152,8 @@ const DEFAULT_SETTINGS: SettingsObject = {
   simulator: {
     // Simulator connection mode.
     // KittyHawk = supported MSFS 2024 path.
-    // XPLANE_WEB = experimental, untested X-Plane 12 Web API provider.
-    protocol: 'KittyHawk',
-  },
-
-  // ---------------------------------------------------------------------------
-  // Cabin Announcements
-  // ---------------------------------------------------------------------------
-  // Plays pre-recorded cabin PA audio at key flight phase transitions.
-  // Drop custom files into Flight Fabric/Audio/Cabin/{style}/ inside the
-  // per-user app-data folder. User files override bundled defaults with the
-  // same style + filename.
-  //
-  // Phases covered: taxi-out, climb, cruise (seatbelt off), descent,
-  //                 final approach, taxi-in (arrival).
-  cabinAnnouncements: {
-    // Master switch (default: false - users opt in before PA audio plays).
-    enabled: APP_SETTINGS_DEFAULTS.cabinAnnouncementsEnabled,
-
-    // Audio pack subfolder inside Flight Fabric/Audio/Cabin/
-    //   e.g. "standard", "concise", or any custom folder name you create.
-    style: 'standard',
-
-    // Ignore phase-triggered PA audio briefly after startup, flight start,
-    // or aircraft change so load-time phase noise does not play audio.
-    startupGraceMs: 5000,
+    // XPLANE_WEB = X-Plane 12 Web API preview.
+    protocol: APP_SETTINGS_DEFAULTS.simconnectProtocol,
   },
 
 };
@@ -201,7 +164,6 @@ const DEFAULT_SETTINGS: SettingsObject = {
 function ensureAppDataDir(): void {
   ensureDirExists(APP_DATA_DIR);
   ensureDirExists(path.dirname(SETTINGS_FILE));
-  ensureDirExists(CABIN_ANNOUNCEMENTS_DIR);
   ensureAppDataMarker();
 }
 
@@ -259,8 +221,8 @@ function hasRetiredDebugMode(settings: SettingsObject): boolean {
   );
 }
 
-function hasRetiredLocalAircraftProfile(settings: SettingsObject): boolean {
-  return parseProfileLocator(settings.aircraft?.profile)?.namespace === 'local';
+function retiredLocalAircraftProfileKeys(settings: SettingsObject): string[] {
+  return ['profile', 'xplaneProfile'].filter(key => parseProfileLocator(settings.aircraft?.[key])?.namespace === 'local');
 }
 
 function preserveLegacyRemoteAircraftControlPreference(settings: SettingsObject): void {
@@ -316,6 +278,16 @@ function migrateUserSettings(settings: SettingsObject): SettingsObject {
     delete settings.recording.maxStorageMB;
     delete settings.recording.maxStorageMb;
   }
+  // The same holds for the old database size and age limits, which every
+  // earlier version saved. They drop out at the next settings save.
+  delete settings.database;
+
+  // Approach thrust is judged on engine N1 at 5 %/s under a new key. The old
+  // key held the throttle-lever limit (10 %/s), which no longer applies.
+  const stabilityCriteria = settings.debrief?.stabilityCriteria;
+  if (stabilityCriteria !== null && typeof stabilityCriteria === 'object' && !Array.isArray(stabilityCriteria)) {
+    delete stabilityCriteria.thrustStableMaxPctPerSec;
+  }
 
   // Backend debug events are support/developer-only and may be enabled only
   // with DEBUG_ENABLE. Remove the retired user setting so stale files cannot
@@ -332,8 +304,9 @@ function migrateUserSettings(settings: SettingsObject): SettingsObject {
   // Local/imported profiles are no longer executable configuration sources.
   // Repair only the retired qualified namespace; keep bundled and auto values
   // untouched, and never delete the user's old profile files.
-  if (hasRetiredLocalAircraftProfile(settings)) {
-    settings.aircraft.profile = 'auto';
+  const retiredProfiles = retiredLocalAircraftProfileKeys(settings);
+  if (retiredProfiles.length) {
+    for (const key of retiredProfiles) settings.aircraft[key] = 'auto';
     if (!retiredLocalProfileWarningEmitted) {
       retiredLocalProfileWarningEmitted = true;
       console.warn(
@@ -375,7 +348,7 @@ function loadUserSettings(options: { strict?: boolean } = {}): SettingsObject {
       removeRetiredRecordingLimitsFromDisk = hasRetiredRecordingLimits(userSettings);
       removeRetiredPollRateFromDisk = hasRetiredPollRate(userSettings);
       removeRetiredDebugModeFromDisk = hasRetiredDebugMode(userSettings);
-      removeRetiredLocalAircraftProfileFromDisk = hasRetiredLocalAircraftProfile(userSettings);
+      removeRetiredLocalAircraftProfileFromDisk = retiredLocalAircraftProfileKeys(userSettings).length > 0;
     } catch (error) {
       if (options.strict) throw error;
       userSettings = {};
@@ -401,6 +374,7 @@ function loadUserSettings(options: { strict?: boolean } = {}): SettingsObject {
     }
   }
 
+  const movedXplaneProfile = migrateLegacyXplaneProfile(userSettings.aircraft);
   // Deep merge: defaults + user overrides
   preserveLegacyRemoteAircraftControlPreference(userSettings);
   const merged = migrateUserSettings(deepMerge(DEFAULT_SETTINGS, userSettings));
@@ -409,6 +383,7 @@ function loadUserSettings(options: { strict?: boolean } = {}): SettingsObject {
     || removeRetiredPollRateFromDisk
     || removeRetiredDebugModeFromDisk
     || removeRetiredLocalAircraftProfileFromDisk
+    || movedXplaneProfile
   ) {
     try {
       safeReplaceTextFileSync({
@@ -421,7 +396,7 @@ function loadUserSettings(options: { strict?: boolean } = {}): SettingsObject {
       });
     } catch (error) {
       const err = error as { message?: string };
-      console.warn(`[settings] Could not remove retired settings from ${SETTINGS_FILE}: ${err.message}`);
+      console.warn(`[settings] Could not migrate settings in ${SETTINGS_FILE}: ${err.message}`);
     }
   }
   return merged;
@@ -437,6 +412,7 @@ function saveUserSettings(nextSettings: SettingsObject | null | undefined): Sett
   const candidate = nextSettings || {};
   preserveLegacyRemoteAircraftControlPreference(candidate);
   const merged = migrateUserSettings(deepMerge(DEFAULT_SETTINGS, candidate));
+  migrateLegacyXplaneProfile(merged.aircraft);
   safeReplaceTextFileSync({
     allowedBasenames: [SETTINGS_FILE_NAME],
     allowedExtensions: ['.json'],
@@ -455,6 +431,12 @@ function saveUserSettings(nextSettings: SettingsObject | null | undefined): Sett
  */
 function updateUserSettings(patch: SettingsObject | null | undefined, options: { strict?: boolean } = {}): SettingsObject {
   const current = loadUserSettings(options);
+  if (patch?.aircraft && Object.hasOwn(patch.aircraft, 'profile')) {
+    const { profile, ...otherAircraftSettings } = patch.aircraft;
+    const protocol = patch.simulator?.protocol ?? current.simulator?.protocol;
+    const key = aircraftProfileSettingKey(protocol, profile);
+    patch = { ...patch, aircraft: { ...otherAircraftSettings, [key]: profile } };
+  }
   const merged = deepMerge(current, patch || {});
   return saveUserSettings(merged);
 }

@@ -433,9 +433,9 @@ source as third-party code.
 
 - Source: https://tailwindcss.com
 - Version: governed by `electron/package.json` and the applicable lockfile at build time
-- Bundled into: `frontend/tailwind.css` and `frontend-dist/tailwind.css`
+- Bundled into: `frontend-dist/tailwind.css`
 - License: MIT
-- Used for: utility CSS and preflight styles in the main frontend and widget surfaces.
+- Used for: utility CSS and preflight styles in the main frontend.
 
 ## QRCode for JavaScript (vendored)
 
@@ -521,13 +521,6 @@ source as third-party code.
   jsDelivr. This entry preserves the attribution for the earlier hosted-resource
   usage; Font Awesome files are not bundled in desktop packages.
 
-## FlightFabric Cabin Audio
-
-The files in `frontend/audio/cabin/standard/` are original audio created by the
-FlightFabric project owner and authorized for distribution with the project.
-They are first-party assets, not recordings redistributed from an aircraft vendor
-or another simulator add-on.
-
 ## OpenStreetMap Standard Tiles and Data
 
 - Source: https://www.openstreetmap.org/copyright
@@ -554,6 +547,9 @@ or another simulator add-on.
   (SRTM and ASTER GDEM from NASA/METI, NED and GMTED2010 from USGS, ETOPO1
   from NOAA, EU-DEM from Copernicus, Canada CDEM, Norway Kartverket, Mexico
   INEGI and others; public domain or attribution-only terms)
+- Status: currently switched off. Both 3D views draw flat ground, request no
+  elevation tiles and hide the "Terrain" option. The rest of this entry
+  applies when terrain relief returns.
 - Used for: ground elevation in the 3D live map and 3D timeline replay. Map
   tiles are displaced by the Terrarium PNG at the same z/x/y so the flight
   track is drawn above real terrain, and the height above terrain under the

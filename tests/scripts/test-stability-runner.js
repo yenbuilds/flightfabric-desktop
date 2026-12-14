@@ -459,9 +459,9 @@ test('throttle movement uses a cadence-invariant one-second rate window', () => 
     });
   }
 
-  const tenHz = scoreFrames(rampFrames(Array.from({ length: 31 }, () => 100), 8));
+  const tenHz = scoreFrames(rampFrames(Array.from({ length: 31 }, () => 100), 4));
   const irregularIntervals = [100, 80, 170, 120, 230, 90, 210, 140, 160, 200, 110, 190, 130, 220, 150, 250, 180, 200];
-  const irregular = scoreFrames(rampFrames(irregularIntervals, 8));
+  const irregular = scoreFrames(rampFrames(irregularIntervals, 4));
   assert.strictEqual(tenHz.breakdown.thrust_stable_ok, 100);
   assert.strictEqual(irregular.breakdown.thrust_stable_ok, 100);
   assert.strictEqual(tenHz.gateFailures.includes('thrust_unstable_after_gate'), false);
@@ -481,21 +481,21 @@ test('missing throttle readings preserve elapsed time without hiding sustained m
     dtMs: 100,
   }));
 
-  const complete = scoreFrames(rampFrames(6, false));
-  const intermittent = scoreFrames(rampFrames(6, true));
+  const complete = scoreFrames(rampFrames(3, false));
+  const intermittent = scoreFrames(rampFrames(3, true));
   assert.strictEqual(complete.breakdown.thrust_stable_ok, 100);
-  assert.strictEqual(intermittent.breakdown.thrust_stable_ok, 100, 'Missing readings must not turn a 6 pct/sec ramp into a 12 pct/sec ramp');
+  assert.strictEqual(intermittent.breakdown.thrust_stable_ok, 100, 'Missing readings must not turn a 3 pct/sec ramp into a 6 pct/sec ramp');
   assert.strictEqual(intermittent.score, complete.score);
   assert(!intermittent.gateFailures.includes('thrust_unstable_after_gate'));
   assert(intermittent.coverage.metrics.thrust_ok.eligibleCount < complete.coverage.metrics.thrust_ok.eligibleCount);
 
-  const rapid = scoreFrames(rampFrames(12, true));
-  assert.strictEqual(rapid.breakdown.thrust_stable_ok, 0, 'A real 12 pct/sec ramp must still fail with missing readings');
+  const rapid = scoreFrames(rampFrames(6, true));
+  assert.strictEqual(rapid.breakdown.thrust_stable_ok, 0, 'A real 6 pct/sec ramp must still fail with missing readings');
   assert(rapid.gateFailures.includes('thrust_unstable_after_gate'));
 });
 
 test('sparse throttle cadence and offset cannot disable movement scoring', () => {
-  for (const ratePctPerSec of [6, 12]) {
+  for (const ratePctPerSec of [3, 6]) {
     const frames = Array.from({ length: 61 }, (_, index) => makeFrame({
       ra: 1000 - index * 10,
       thrust: 20 + index * 0.1 * ratePctPerSec,
@@ -510,7 +510,7 @@ test('sparse throttle cadence and offset cannot disable movement scoring', () =>
           thrust: index % every === offset ? frame.thrust : null,
         })));
         const context = `${ratePctPerSec} pct/sec, every ${every} frames, offset ${offset}`;
-        assert.strictEqual(sparse.breakdown.thrust_stable_ok, ratePctPerSec === 6 ? 100 : 0, context);
+        assert.strictEqual(sparse.breakdown.thrust_stable_ok, ratePctPerSec === 3 ? 100 : 0, context);
         assert.strictEqual(sparse.score, complete.score, context);
         assert.strictEqual(sparse.verdict, complete.verdict, context);
         assert.deepStrictEqual(sparse.gateFailures, complete.gateFailures, context);
@@ -523,7 +523,7 @@ test('sparse throttle cadence and offset cannot disable movement scoring', () =>
 
 test('sparse throttle movement uses actual irregular frame intervals', () => {
   const intervalsMs = [80, 170, 120, 230, 90, 210, 140];
-  for (const ratePctPerSec of [6, 12]) {
+  for (const ratePctPerSec of [3, 6]) {
     let elapsedMs = 0;
     const frames = Array.from({ length: 36 }, (_, index) => {
       const dtMs = intervalsMs[index % intervalsMs.length];
@@ -536,7 +536,7 @@ test('sparse throttle movement uses actual irregular frame intervals', () => {
       });
     });
     const result = scoreFrames(frames);
-    assert.strictEqual(result.breakdown.thrust_stable_ok, ratePctPerSec === 6 ? 100 : 0);
+    assert.strictEqual(result.breakdown.thrust_stable_ok, ratePctPerSec === 3 ? 100 : 0);
     assert(result.coverage.metrics.thrust_ok.eligibleCount > 0);
   }
 });

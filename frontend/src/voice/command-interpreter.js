@@ -107,7 +107,10 @@ function parseValue(text, input, { allowFlightLevelShorthand = false } = {}) {
     const normalized = ENUM_ALIASES[valueText];
     if (allowed.includes(normalized)) return { value: normalized };
     const number = parseAviationNumber(valueText);
-    return Number.isInteger(number) && allowed.includes(String(number)) ? { value: String(number) } : null;
+    const key = Number.isInteger(number) ? String(number) : valueText;
+    if (allowed.includes(key)) return { value: key };
+    const alias = input.aliases?.[valueText] ?? input.aliases?.[key];
+    return allowed.includes(alias) ? { value: alias } : null;
   }
   if (input.kind === 'number') {
     if (input.units === 'squawk') {
@@ -310,7 +313,7 @@ export function incompleteVoiceCommandPrompt(rawTranscript, catalogue) {
     }
   }
   if (completions.size === 0 || completions.size > 4) return '';
-  return `Please finish with ${formatChoices([...completions])}.`;
+  return `Finish with ${formatChoices([...completions])}.`;
 }
 
 export function collectVoiceHints(catalogue) {

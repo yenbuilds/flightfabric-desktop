@@ -8,6 +8,8 @@
 
 'use strict';
 
+import { inferSurfaceCondition, type ResolvedSurfaceCondition } from '../utils/weather-telemetry';
+
 const landingDistance = require('../landing/landing-distance') as LandingDistanceModule;
 const { isRunwayGeometryScorable } = require('../landing/runway-geometry-confidence') as typeof import('../landing/runway-geometry-confidence');
 const { getRunwayTrueHeadingDeg } = require('../utils/aviation-frames') as AviationFramesModule;
@@ -63,7 +65,6 @@ type LandingDistanceModule = {
   ) => { offsetFt: number | null; side: string };
   scoreTouchdownDistance: (distanceFt: number | null, options?: AnyRecord) => AnyRecord;
   scoreLateralOffset: (offsetFt: number | null, runwayWidthFt?: number | null) => AnyRecord;
-  inferSurfaceCondition: (inputs: AnyRecord) => AnyRecord;
   isTouchdownZoneAchieved: (distanceFt: unknown, runwayLengthFt?: unknown) => boolean;
 };
 type AviationFramesModule = {
@@ -92,6 +93,16 @@ function averageFinite(values: unknown[]): number | null {
   return finite.reduce((sum, value) => sum + value, 0) / finite.length;
 }
 
+/**
+ * Approach thrust signal for live scoring and CSV replay: the mean N1 of the
+ * engines that are turning. A slot at 0 or blank belongs to an engine the
+ * aircraft does not have (or one that is shut down) and is left out, so it
+ * cannot dilute the average. Null when no engine reports N1.
+ */
+function averageRunningEngineN1(n1Values: unknown[]): number | null {
+  return averageFinite(n1Values.filter((value) => (finiteNumberOrNull(value) ?? 0) > 0));
+}
+
 function buildCanonicalStabilityFrameFromCsvRow(row: AnyRecord, dtMs: number | null): AnyRecord {
   return {
     raFt: finiteNumberOrNull(row.ra_ft),
@@ -101,7 +112,7 @@ function buildCanonicalStabilityFrameFromCsvRow(row: AnyRecord, dtMs: number | n
     nav1HasGlideSlope: booleanOrNull(row.nav1_has_glideslope),
     nav1HasLocalizer: booleanOrNull(row.nav1_has_localizer),
     nav1Signal: finiteNumberOrNull(row.nav1_signal),
-    altMslFt: finiteNumberOrNull(row.alt_msl_ft),
+    altMslFt: finiteNumberOrNull(row.alt_indicated_ft) ?? finiteNumberOrNull(row.alt_msl_ft),
     altCalibratedFt: finiteNumberOrNull(row.alt_calibrated_ft),
     altPlaneFt: finiteNumberOrNull(row.alt_plane_ft),
     pressureAltFt: finiteNumberOrNull(row.pressure_alt_ft),
@@ -123,7 +134,7 @@ function buildCanonicalStabilityFrameFromCsvRow(row: AnyRecord, dtMs: number | n
     pitchDeg: finiteNumberOrNull(row.pitch_deg),
     bankDeg: finiteNumberOrNull(row.bank_deg),
     headingDeg: finiteNumberOrNull(row.hdg_true_deg),
-    thrustPct: averageFinite([row.thr1_pct, row.thr2_pct, row.thr3_pct, row.thr4_pct]),
+    thrustPct: averageRunningEngineN1([row.eng1_n1_pct, row.eng2_n1_pct, row.eng3_n1_pct, row.eng4_n1_pct]),
     onGround: booleanOrNull(row.on_ground) === true,
     paused: booleanOrNull(row.sim_paused) === true,
     inMenu: booleanOrNull(row.sim_in_menu) === true,
@@ -191,6 +202,7 @@ function runwayDisplacedThresholdFt(runwayData: RunwayData): number | null {
 function buildTouchdownRunwayAnalysis(input: {
   runwayData: RunwayData | null | undefined;
   touchdownPoint: Coordinate;
+  runwayCondition?: ResolvedSurfaceCondition;
   surfaceInputs?: AnyRecord;
   onRunway?: boolean | null;
   bounceScoring?: BounceScoring;
@@ -236,10 +248,9 @@ function buildTouchdownRunwayAnalysis(input: {
   const lateralScore = lateralOffset.offsetFt != null && !lateralSuspect && widthFt != null && widthFt > 0
     ? landingDistance.scoreLateralOffset(lateralOffset.offsetFt, widthFt != null && widthFt > 0 ? widthFt : undefined)
     : null;
-  const surfaceResolution = landingDistance.inferSurfaceCondition(surfaceInputs);
+  const surfaceResolution = input.runwayCondition ?? inferSurfaceCondition(surfaceInputs);
   const scoring = landingDistance.scoreTouchdownDistance(distanceFt, {
     runwayLengthFt: lengthFt ?? undefined,
-    surface: surfaceResolution.surface,
   });
 
   const touchdownDistanceData = {
@@ -389,6 +400,7 @@ function projectPointToRunwayFeet(
 
 module.exports = {
   averageFinite,
+  averageRunningEngineN1,
   booleanOrNull,
   buildCanonicalStabilityFrameFromCsvRow,
   buildDefaultTouchdownDistanceData,

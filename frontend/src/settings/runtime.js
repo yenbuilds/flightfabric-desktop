@@ -60,9 +60,6 @@ export function initSettingsRuntime({
     'setting-ws-port',
     'setting-http-port',
     'setting-remote-access',
-    'setting-cabin-announcements-enabled',
-    'setting-cabin-announcements-style',
-    'setting-cabin-announcements-startup-grace-ms',
   ];
   const optionalFields = Object.fromEntries(optionalFieldIds.map((id) => [id, $(id)]));
   const missingOptionalFieldIds = optionalFieldIds.filter((id) => !optionalFields[id]);
@@ -82,6 +79,7 @@ export function initSettingsRuntime({
   let restartInProgress = false;
   let pendingRestartSave = null;
   let disposed = false;
+  let lastErrorStatus = '';
 
   function clearSubmittedSave() {
     if (submittedSaveTimer !== null) windowRef.clearTimeout(submittedSaveTimer);
@@ -97,6 +95,7 @@ export function initSettingsRuntime({
     pending.resolve(ok);
   }
 
+  const SIMULATOR_PROTOCOLS = new Set(['KittyHawk', 'XPLANE_WEB']);
   const RESTART_REASON_LABELS = {
     simulator: 'Simulator protocol',
     aircraft: 'Aircraft profile override',
@@ -121,6 +120,7 @@ export function initSettingsRuntime({
   }
 
   function setStatus(message, tone = 'neutral') {
+    if (tone === 'error') lastErrorStatus = message || '';
     if (settingsFormStore && typeof settingsFormStore.setStatus === 'function') {
       settingsFormStore.setStatus(message, tone);
     }
@@ -207,6 +207,11 @@ export function initSettingsRuntime({
 
     const settings = readFormSettings();
     submittedSettingsJson = JSON.stringify(settings);
+    // Switching simulators selects its saved profile unless the user explicitly edits it.
+    if (lastSavedJson && JSON.parse(lastSavedJson).aircraft.profile === settings.aircraft.profile) {
+      delete settings.aircraft;
+    }
+    if (pendingRestartSave) pendingRestartSave.settings = settings;
     submittedRequestId = `settings-save-${++settingsSaveSequence}`;
     settingsFormStore?.setSaveBusy?.(true);
     setStatus('Saving settings...', 'pending');
@@ -348,8 +353,15 @@ export function initSettingsRuntime({
   }
   bindDesktopRuntimeActions();
 
-  settingsUiStore?.bindRestartAction?.(async () => {
+  // simulatorProtocol switches simulator as part of this restart (the header
+  // shortcut). It shares this owner so a switch cannot race Save or Restart.
+  settingsUiStore?.bindRestartAction?.(async ({ simulatorProtocol = null } = {}) => {
       if (!canManageSettings() || restartInProgress || settingsFormStore?.saveBusy || settingsFormStore?.reloadBusy) return false;
+      const switching = simulatorProtocol !== null;
+      // Saving here writes the whole form. Refuse a switch while other edits
+      // are unsaved so it never saves them without the user seeing them.
+      if (switching && (!SIMULATOR_PROTOCOLS.has(simulatorProtocol) || !settingsHydrated
+        || JSON.stringify(readFormSettings()) !== lastSavedJson)) return false;
       const { canRestartApp, canRestartBackend } = applyRestartActionAvailability();
 
       if (!canRestartApp && !canRestartBackend) {
@@ -358,16 +370,22 @@ export function initSettingsRuntime({
       }
 
       restartInProgress = true;
-      updateRestartActionState({ busy: true });
+      lastErrorStatus = '';
+      updateRestartActionState({ busy: true, simulatorSwitchError: '' });
+      const previousProtocol = settingsEditorStore.simconnectProtocol;
+      if (switching) settingsEditorStore.simconnectProtocol = simulatorProtocol;
+      let switchSaved = !switching || previousProtocol === simulatorProtocol;
+      let restarted = false;
       try {
         if (settingsHydrated && JSON.stringify(readFormSettings()) !== lastSavedJson) {
           // Wait for the save acknowledgement, not merely a successful socket send.
           updateRestartActionState({ saving: true });
           const saveResult = new Promise((resolve) => {
-            pendingRestartSave = { resolve, settingsJson: JSON.stringify(readFormSettings()) };
+            pendingRestartSave = { resolve };
           });
           if (!submitSettings()) settleRestartSave(false);
           const saved = await saveResult;
+          switchSaved = switchSaved || saved;
           updateRestartActionState({ saving: false });
           if (!saved || disposed || !canManageSettings()) return false;
           if (JSON.stringify(readFormSettings()) !== lastSavedJson) {
@@ -380,12 +398,14 @@ export function initSettingsRuntime({
           setStatus('Restarting app...', 'pending');
           const result = await windowRef.electronAPI.restartApp();
           if (result?.ok === false) throw new Error('FlightFabric could not restart. Your saved settings are kept.');
+          restarted = true;
           return true;
         }
 
         setStatus('Restarting backend...', 'pending');
         await windowRef.electronAPI.restartBackend();
         setStatus('Backend restarted. Waiting for reconnect...', 'pending');
+        restarted = true;
         return true;
       } catch (err) {
         setStatus(`Restart failed: ${err?.message || 'unknown error'}`, 'error');
@@ -393,6 +413,18 @@ export function initSettingsRuntime({
       } finally {
         restartInProgress = false;
         updateRestartActionState({ busy: false, saving: false });
+        // An unsaved shortcut switch must not linger as a Settings draft.
+        if (!switchSaved && settingsEditorStore.simconnectProtocol === simulatorProtocol) {
+          settingsEditorStore.simconnectProtocol = previousProtocol;
+        }
+        // Reverting the draft refreshes the Settings status, so publish where
+        // the shortcut stopped for the header. Save errors describe a kept
+        // Settings draft, which a reverted switch no longer has.
+        if (switching && !restarted && !disposed) {
+          updateRestartActionState({ simulatorSwitchError: switchSaved
+            ? (lastErrorStatus || 'Saved. Restart FlightFabric to switch.')
+            : 'Simulator not switched. Try again.' });
+        }
       }
   });
 
@@ -431,10 +463,14 @@ export function initSettingsRuntime({
         return;
       }
 
-      const newerEdits = submittedSettingsJson !== null && JSON.stringify(readFormSettings()) !== submittedSettingsJson;
-      const savedSettings = detail.settings || (submittedSettingsJson ? JSON.parse(submittedSettingsJson) : null);
-      if (pendingRestartSave && savedSettings
-        && JSON.stringify(normalizeFormSettings(savedSettings)) !== pendingRestartSave.settingsJson) {
+      const draft = readFormSettings();
+      const submitted = submittedSettingsJson ? JSON.parse(submittedSettingsJson) : null;
+      const newerEdits = submitted !== null && JSON.stringify(draft) !== submittedSettingsJson;
+      const savedSettings = detail.settings || submitted;
+      // The reply includes the target simulator's profile even when the form
+      // only sent a simulator change. Verify every submitted section.
+      if (pendingRestartSave && (!detail.settings || Object.entries(pendingRestartSave.settings)
+        .some(([key, value]) => JSON.stringify(detail.settings[key]) !== JSON.stringify(value)))) {
         clearSubmittedSave();
         settleRestartSave(false);
         setStatus('Save confirmation did not match your edits. Your draft is kept; reload or save again before restarting.', 'error');
@@ -443,7 +479,13 @@ export function initSettingsRuntime({
       clearSubmittedSave();
       if (savedSettings) {
         if (newerEdits) {
-          lastSavedJson = JSON.stringify(normalizeFormSettings(savedSettings));
+          const saved = normalizeFormSettings(savedSettings);
+          // A simulator switch restores its saved profile. Adopt it if the user
+          // left the profile alone, keeping any in-progress input in other fields.
+          if (draft.aircraft.profile === submitted.aircraft.profile) {
+            settingsEditorStore.aircraftProfile = saved.aircraft.profile;
+          }
+          lastSavedJson = JSON.stringify(saved);
           updateDirtyState();
         } else {
           applySettingsToForm(savedSettings);
@@ -550,7 +592,7 @@ export function initSettingsRuntime({
     settingsUiStore?.bindDesktopActions?.({});
     toolbarPanelStore?.bindDesktopActions?.(null);
     settingsUiStore?.bindRestartAction?.(null);
-    updateRestartActionState({ busy: false, saving: false, saveRequired: false, blocked: false, available: false, title: '' });
+    updateRestartActionState({ busy: false, saving: false, saveRequired: false, blocked: false, available: false, title: '', simulatorSwitchError: '' });
   }
 
   return {

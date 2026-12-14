@@ -9,14 +9,6 @@ import {
 
 export const LAST_ACTIVE_TAB_STORAGE_KEY = 'ff_last_active_tab_v1';
 
-// Number shortcuts use the fixed route order. Flight groups its two
-// route shortcuts into one navigation item and displays both keycaps.
-export function desktopShortcutTabIds(tabsStore) {
-  return [...tabsStore.desktopPrimaryTabs, ...tabsStore.desktopSecondaryTabs]
-    .map((tab) => tab.id)
-    .slice(0, 9);
-}
-
 export function resolveInitialTabId({
   requestedTabId = '',
   persistedTabId = '',
@@ -48,7 +40,6 @@ const MICRO_REVEAL_SELECTOR = [
   '#phase-badge',
   '#phase-badge-mobile',
   '#menu-state-top',
-  '.logbook-mobile-card',
 ].join(',');
 
 const TOUCH_NAVIGATION_EXCLUSION_SELECTOR = [
@@ -144,26 +135,6 @@ export function initTabsRuntime({
           resolvedTabsStore.clearSectionTransition(normalizedTabId);
         }, 260);
       }
-    });
-  }
-
-  function requestTabChange(tabId, direction = null) {
-    resolvedTabsStore.requestTabChange(tabId, { direction });
-  }
-
-  function bindKeyboardShortcuts() {
-    addListener(documentRef, 'keydown', (event) => {
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return;
-      if (event.target?.isContentEditable || event.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="spinbutton"], [role="slider"], [role="dialog"], [role="alertdialog"], [role="menu"], [data-cdu-modal]')) return;
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)) return;
-      if ([...(documentRef.querySelectorAll?.('[aria-modal="true"], dialog[open]') || [])].some(element => element.getClientRects?.().length)) return;
-      if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-      if (!/^[1-9]$/.test(String(event.key))) return;
-
-      const tabId = desktopShortcutTabIds(resolvedTabsStore)[Number(event.key) - 1];
-      if (!tabId) return;
-      event.preventDefault();
-      requestTabChange(tabId);
     });
   }
 
@@ -338,7 +309,6 @@ export function initTabsRuntime({
   );
   cleanupFns.push(stopActiveTabWatch);
 
-  bindKeyboardShortcuts();
   bindTouchNavigation();
 
   if (!motionDisabled) {

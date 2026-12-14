@@ -30,6 +30,78 @@ integration:
     - bundled/msfs/inibuilds-tristar
   presentation:
     templateId: inibuilds-tristar
+  commands:
+    defaults: none
+    bindings:
+      radios.nav1.setStandby: generic
+      radios.nav1.swap: generic
+      radios.nav2.setStandby: generic
+      radios.nav2.swap: generic
+      flightGuidance.heading.set: generic
+      flightGuidance.altitude.set: generic
+      flightGuidance.speed.set: generic
+      flightGuidance.verticalSpeed.set: generic
+      flightGuidance.autopilot.set: generic
+      flightGuidance.autopilot.toggle: generic
+      flightGuidance.autothrottle.toggle: generic
+      flightGuidance.flightDirector.toggle: generic
+      flightGuidance.machHold.toggle: generic
+      flightGuidance.headingSelect.engage: generic
+      flightGuidance.headingHold.toggle: generic
+      flightGuidance.altitudeHold.toggle: generic
+      flightGuidance.verticalSpeedHold.toggle: generic
+      flightGuidance.localizer.toggle: generic
+      flightGuidance.approach.toggle: generic
+      flightGuidance.nav1.toggle: generic
+      flightGuidance.ins.toggle: generic
+      flightGuidance.backcourse.toggle: generic
+      flightGuidance.speedHold.set: generic
+      flightGuidance.headingHold.set: generic
+      flightGuidance.altitudeHold.set: generic
+      flightGuidance.verticalSpeedHold.set: generic
+      flightGuidance.flightLevelChange.set: generic
+      flightGuidance.localizer.set: generic
+      flightGuidance.approach.set: generic
+      surfaces.gear.set: generic
+      surfaces.flaps.adjust: generic
+      surfaces.parkingBrake.set: generic
+      surfaces.spoilers.set: generic
+      surfaces.spoilersArmed.set: generic
+    # Fixed, readback-confirmed exterior-light actions instead of the disabled generic requests.
+    # Other add-ons may use different switch detents.
+      lights.nav.set:
+        choices: { 'false': lights.nav.setOff, 'true': lights.nav.setOn }
+      lights.beacon.set:
+        choices: { 'false': lights.beacon.setOff, 'true': lights.beacon.setOn }
+      lights.strobe.set:
+        choices: { 'false': lights.strobe.setOff, 'true': lights.strobe.setOn }
+      lights.landing.set:
+        choices: { 'false': lights.landing.setOff, 'true': lights.landing.setOn }
+      lights.taxi.set:
+        choices: { 'false': lights.taxi.setOff, 'true': lights.taxi.setOn }
+      configuration.lights.takeoff:
+        description: Landing ON · Taxi ON · Strobe ON · Navigation ON
+        steps:
+          - { label: Landing lights ON, action: lights.landing.setOn }
+          - { label: Taxi lights ON, action: lights.taxi.setOn }
+          - { label: Strobe lights ON, action: lights.strobe.setOn }
+          - { label: Navigation lights ON, action: lights.nav.setOn }
+      configuration.lights.afterTakeoff:
+        description: Landing OFF · Taxi OFF
+        steps:
+          - { label: Landing lights OFF, action: lights.landing.setOff }
+          - { label: Taxi lights OFF, action: lights.taxi.setOff }
+      configuration.lights.landing: { sameAs: configuration.lights.takeoff }
+      configuration.lights.afterLanding:
+        description: Strobe OFF · Landing OFF · Taxi ON
+        steps:
+          - { label: Strobe lights OFF, action: lights.strobe.setOff }
+          - { label: Landing lights OFF, action: lights.landing.setOff }
+          - { label: Taxi lights ON, action: lights.taxi.setOn }
+      lights.wing.set:
+        choices: { 'false': lights.wing.setOff, 'true': lights.wing.setOn }
+      lights.logo.set:
+        choices: { 'false': lights.logo.setOff, 'true': lights.logo.setOn }
   fields:
     # Observed state: sources and decoders retain their original order.
 
@@ -458,36 +530,6 @@ integration:
           decode:
             type: number
             precision: 0
-    systems.cabinAltitudeFt:
-      id: systems.cabinAltitudeFt
-      sources:
-        - route:
-            type: simvar
-            name: PRESSURIZATION CABIN ALTITUDE
-            unit: Feet
-          decode:
-            type: number
-            precision: 0
-    systems.cabinVerticalSpeedFpm:
-      id: systems.cabinVerticalSpeedFpm
-      sources:
-        - route:
-            type: simvar
-            name: PRESSURIZATION CABIN ALTITUDE RATE
-            unit: Feet per minute
-          decode:
-            type: number
-            precision: 0
-    systems.cabinDeltaPressurePsi:
-      id: systems.cabinDeltaPressurePsi
-      sources:
-        - route:
-            type: simvar
-            name: PRESSURIZATION PRESSURE DIFFERENTIAL
-            unit: PSI
-          decode:
-            type: number
-            precision: 2
     systems.outsideAirTemperatureC:
       id: systems.outsideAirTemperatureC
       sources:

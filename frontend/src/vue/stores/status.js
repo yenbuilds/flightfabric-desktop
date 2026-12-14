@@ -6,29 +6,6 @@ import {
   writeStorageValue,
 } from '../../app/browser-environment.js';
 
-const SAMPLING_BAND_STYLES = Object.freeze({
-  BASELINE: {
-    pill: 'bg-surface-200 border-surface-300',
-    dot: 'bg-gray-400',
-    label: 'text-gray-300',
-  },
-  ELEVATED: {
-    pill: 'bg-sky-500/15 border-sky-500/40',
-    dot: 'bg-sky-400',
-    label: 'text-sky-300',
-  },
-  HIGH_FIDELITY: {
-    pill: 'bg-amber-500/15 border-amber-500/40',
-    dot: 'bg-amber-400',
-    label: 'text-amber-300',
-  },
-  ULTRA_FIDELITY: {
-    pill: 'bg-fuchsia-500/15 border-fuchsia-500/40',
-    dot: 'bg-fuchsia-400',
-    label: 'text-fuchsia-300',
-  },
-});
-
 const ASSIST_CATEGORIES = Object.freeze([
   {
     key: 'piloting',
@@ -57,77 +34,6 @@ const PROFILE_BADGE_META = Object.freeze({
   unverified: { className: 'text-gray-600', label: '\u25CB' },
 });
 const SYSTEM_BANNER_HEIGHT_PX = 40;
-
-function toFiniteNumber(value) {
-  const numericValue = Number(value);
-  return Number.isFinite(numericValue) ? numericValue : null;
-}
-
-function toPositiveFiniteNumber(value) {
-  const numericValue = toFiniteNumber(value);
-  return numericValue != null && numericValue > 0 ? numericValue : null;
-}
-
-function formatSamplingBand(band) {
-  const normalized = String(band || '').toUpperCase();
-  if (normalized === 'HIGH_FIDELITY') return 'HIGH';
-  if (normalized === 'ULTRA_FIDELITY') return 'ULTRA';
-  if (normalized === 'ELEVATED') return 'ELEVATED';
-  if (normalized === 'BASELINE') return 'BASELINE';
-  return '--';
-}
-
-function formatHz(value) {
-  const numericValue = toFiniteNumber(value);
-  if (numericValue == null) return '--';
-  const roundedValue = Math.round(numericValue * 100) / 100;
-  return `${roundedValue} Hz`;
-}
-
-function formatMs(value) {
-  const numericValue = toFiniteNumber(value);
-  return numericValue == null ? '--' : `${Math.round(numericValue)} ms`;
-}
-
-function formatSignedFpm(value) {
-  const numericValue = toFiniteNumber(value);
-  return numericValue == null ? '--' : `${Math.round(numericValue)} fpm`;
-}
-
-function formatFeet(value) {
-  const numericValue = toFiniteNumber(value);
-  return numericValue == null ? '--' : `${Math.round(numericValue)} ft`;
-}
-
-function formatSamplingReason(reason) {
-  const raw = String(reason || '').trim();
-  if (!raw || raw === 'none') return 'none';
-  return raw
-    .split(',')
-    .map((part) => part.trim().replace(/_/g, ' '))
-    .filter(Boolean)
-    .join(', ');
-}
-
-function getDefaultVreSampling() {
-  return {
-    active: false,
-    band: 'BASELINE',
-    targetRateHz: null,
-    effectiveRateHz: null,
-    rateHz: null,
-    intervalMs: null,
-    shouldSample: false,
-    nextSampleInMs: null,
-    reason: 'none',
-    phase: '--',
-    raFt: null,
-    vsFpm: null,
-    ultraFidelityDisabled: false,
-    ultraFidelityTimeRemaining: null,
-    ultraFidelitySamplesRemaining: null,
-  };
-}
 
 function getDefaultRecording() {
   return {
@@ -163,6 +69,7 @@ function getDefaultAircraftProfile() {
     profileId: '',
     profileKey: '',
     profileName: '',
+    manualOverride: false,
     verificationStatus: '',
     badgeStatus: '',
     badgeLabel: '',
@@ -182,15 +89,6 @@ function resolveAircraftName(profile) {
     return aircraftTitle;
   }
   return profile.id === 'generic' ? (aircraftTitle ? 'Aircraft detected' : '--') : (profile.name || '--');
-}
-
-function getDefaultCabinAnnouncements() {
-  return {
-    enabled: false,
-    available: false,
-    muted: false,
-    playing: false,
-  };
 }
 
 function getDefaultSystemBanners() {
@@ -233,12 +131,19 @@ function normalizeRestartReasons(value) {
     .filter(Boolean))];
 }
 
+function isSimulatorOffline(state) {
+  return state.simStateKnown === true && state.simConnected !== true;
+}
+
 export const useStatusStore = defineStore('status', {
   state: () => ({
     desktopUpdateManaged: false,
     websocket: 'connecting',
     phase: '--',
     simConnected: false,
+    // Whether this connection has reported the simulator state yet, so a
+    // reconnect is not mistaken for a disconnected simulator.
+    simStateKnown: false,
     simInMenu: false,
     lifecycleState: '',
     inFlightContext: false,
@@ -247,16 +152,17 @@ export const useStatusStore = defineStore('status', {
     aircraftProfile: getDefaultAircraftProfile(),
     // Display identity survives a lost connection; telemetry and command tokens do not.
     lastAircraftName: '',
-    cabinAnnouncements: getDefaultCabinAnnouncements(),
     systemBanners: getDefaultSystemBanners(),
     primarySource: null,
+    // 'msfs' or 'xplane' as chosen by the running backend at startup. It stays
+    // known while the simulator itself is disconnected.
+    runningSimulator: null,
     secondarySources: [],
     dataSources: [],
     assists: {},
     recording: getDefaultRecording(),
     surface: getDefaultSurface(),
     runwayContext: getDefaultRunwayContext(),
-    vreSampling: getDefaultVreSampling(),
     _onStartRecordingManual: null,
     _onEndFlightManual: null,
     startRecordingActionBound: false,
@@ -295,8 +201,11 @@ export const useStatusStore = defineStore('status', {
     },
     flightTimeLabel: (state) => state.flightTime || '00:00:00',
     connectionInfoLabel: (state) => state.connectionInfo || 'ws://localhost:8099',
-    hasIdentifiedAircraft: (state) => Boolean(state.lastAircraftName),
-    aircraftNameLabel: (state) => state.lastAircraftName || 'Waiting for aircraft',
+    // A known simulator disconnect shows no aircraft. The name is kept for the
+    // moment the simulator reconnects, and through a FlightFabric reconnect.
+    simulatorOffline: (state) => isSimulatorOffline(state),
+    hasIdentifiedAircraft: (state) => !isSimulatorOffline(state) && Boolean(state.lastAircraftName),
+    aircraftNameLabel: (state) => (!isSimulatorOffline(state) && state.lastAircraftName) || 'Waiting for aircraft',
     aircraftProfileNameLabel: (state) => state.aircraftProfile.profileId === 'generic'
       ? 'Standard controls' : (state.aircraftProfile.profileName || ''),
     aircraftProfileNameVisible: (state) => {
@@ -316,6 +225,11 @@ export const useStatusStore = defineStore('status', {
     updateMessageVisible: (state) => Boolean(state.systemBanners.update.message),
     updateMessageLabel: (state) => state.systemBanners.update.message || '',
     updateDownloadUrl: (state) => state.systemBanners.update.downloadUrl || '',
+    updateWhatsNewUrl: (state) => {
+      const version = state.systemBanners.update.latestVersion;
+      if (!/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/.test(version)) return '';
+      return `https://www.flightfabric.com/?version=${version}`;
+    },
     updateBannerToneClass: (state) => (
       state.systemBanners.update.urgent
         ? 'bg-red-600/95 border-red-400/30'
@@ -412,51 +326,6 @@ export const useStatusStore = defineStore('status', {
     },
     runwayContextVisible: (state) => state.runwayContext.visible === true,
     runwayContextLabel: (state) => state.runwayContext.label || '--',
-    vreSamplingVisible: (state) => state.vreSampling.active === true,
-    vreSamplingBandLabel: (state) => formatSamplingBand(state.vreSampling.band),
-    vreSamplingRateLabel: (state) => formatHz(state.vreSampling.rateHz),
-    vreSamplingTargetRateLabel: (state) => formatHz(state.vreSampling.targetRateHz),
-    vreSamplingIntervalLabel: (state) => formatMs(state.vreSampling.intervalMs),
-    vreSamplingReasonLabel: (state) => formatSamplingReason(state.vreSampling.reason),
-    vreSamplingDecisionLabel: (state) => (
-      state.vreSampling.shouldSample
-        ? 'writing this tick'
-        : `waiting ${formatMs(state.vreSampling.nextSampleInMs)}`
-    ),
-    vreSamplingLastLabel() {
-      const phaseLabel = this.vreSampling.phase ? String(this.vreSampling.phase) : '--';
-      return `${phaseLabel} RA ${formatFeet(this.vreSampling.raFt)} VS ${formatSignedFpm(this.vreSampling.vsFpm)}`;
-    },
-    vreSamplingSafetyLabel: (state) => (
-      state.vreSampling.ultraFidelityDisabled
-        ? 'disabled'
-        : `${formatMs(state.vreSampling.ultraFidelityTimeRemaining)} / ${state.vreSampling.ultraFidelitySamplesRemaining ?? '--'} samples`
-    ),
-    vreSamplingStyle: (state) => SAMPLING_BAND_STYLES[state.vreSampling.band] || SAMPLING_BAND_STYLES.BASELINE,
-    vreSamplingPillToneClass() {
-      return this.vreSamplingStyle.pill;
-    },
-    vreSamplingDotToneClass() {
-      return this.vreSamplingStyle.dot;
-    },
-    vreSamplingLabelToneClass() {
-      return this.vreSamplingStyle.label;
-    },
-    vreSamplingSummaryLabel() {
-      return `VRE ${this.vreSamplingBandLabel} ${this.vreSamplingRateLabel}`;
-    },
-    vreSamplingRateDetail() {
-      const targetRateHz = toFiniteNumber(this.vreSampling.targetRateHz);
-      const effectiveRateHz = toFiniteNumber(this.vreSampling.effectiveRateHz);
-      if (
-        targetRateHz != null
-        && effectiveRateHz != null
-        && Math.abs(targetRateHz - effectiveRateHz) > 0.001
-      ) {
-        return `${this.vreSamplingBandLabel} at ${this.vreSamplingRateLabel} (${this.vreSamplingIntervalLabel}; ${this.vreSamplingTargetRateLabel} target)`;
-      }
-      return `${this.vreSamplingBandLabel} at ${this.vreSamplingRateLabel} (${this.vreSamplingIntervalLabel})`;
-    },
     simToneClass: (state) => {
       if (!state.simConnected) return 'bg-surface-200 text-gray-400 border-surface-300';
       if (state.simInMenu) return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
@@ -469,22 +338,18 @@ export const useStatusStore = defineStore('status', {
       this.websocket = state;
       if (state !== 'ready') {
         this.simConnected = false;
+        this.simStateKnown = false;
         this.simInMenu = false;
         this.lifecycleState = '';
         this.inFlightContext = false;
         this.primarySource = null;
+        this.runningSimulator = null;
         this.secondarySources = [];
         this.dataSources = [];
       }
     },
     setConnectionInfo(value) {
       this.connectionInfo = value == null ? '' : String(value);
-    },
-    setCabinAnnouncementsState(partialState = {}) {
-      this.cabinAnnouncements = {
-        ...this.cabinAnnouncements,
-        ...partialState,
-      };
     },
     bindHeaderActions({ onStartRecordingManual = null, onEndFlightManual = null } = {}) {
       this._onStartRecordingManual = typeof onStartRecordingManual === 'function' ? onStartRecordingManual : null;
@@ -561,9 +426,9 @@ export const useStatusStore = defineStore('status', {
       this.recording = getDefaultRecording();
       this.surface = getDefaultSurface();
       this.runwayContext = getDefaultRunwayContext();
-      this.vreSampling = getDefaultVreSampling();
       if (reason === 'simconnectDisconnected' || reason === 'wsDisconnected') {
         this.simConnected = false;
+        if (reason === 'wsDisconnected') this.simStateKnown = false;
         this.primarySource = null;
         this.secondarySources = [];
         this.dataSources = [];
@@ -578,15 +443,11 @@ export const useStatusStore = defineStore('status', {
       }
 
       if (message.type === 'simState') {
+        this.simStateKnown = true;
         this.simConnected = message.simconnectConnected === true;
         this.simInMenu = this.simConnected && message.inMenu === true;
         this.lifecycleState = typeof message.lifecycleState === 'string' ? message.lifecycleState : '';
         this.inFlightContext = message.inFlightContext === true;
-        return;
-      }
-
-      if (message.type === 'vreSampling') {
-        this.updateVreSampling(message);
         return;
       }
 
@@ -627,6 +488,9 @@ export const useStatusStore = defineStore('status', {
       }
 
       if (message.type === 'dataSources') {
+        if (Object.hasOwn(message, 'simulator')) {
+          this.runningSimulator = ['msfs', 'xplane'].includes(message.simulator) ? message.simulator : null;
+        }
         this.primarySource = message.primary || null;
         this.secondarySources = Array.isArray(message.secondary) ? message.secondary : [];
         const fallbackSources = [
@@ -693,6 +557,7 @@ export const useStatusStore = defineStore('status', {
         profileId: typeof profile?.id === 'string' ? profile.id : '',
         profileKey: profile?._profileKey || profile?._qualifiedId || '',
         profileName: profile?.name || '',
+        manualOverride: (message.matchSource ?? message.source) === 'manual-override',
         verificationStatus,
         badgeStatus: showVerificationBadge ? verificationStatus : '',
         badgeLabel: showVerificationBadge ? badgeMeta.label : '',
@@ -715,34 +580,6 @@ export const useStatusStore = defineStore('status', {
       this.runwayContext = {
         visible: true,
         label: runway ? `${icao} ${runway}` : icao,
-      };
-    },
-    updateVreSampling(message) {
-      if (!message || message.active === false) {
-        this.vreSampling = getDefaultVreSampling();
-        return;
-      }
-
-      const legacyRateHz = toPositiveFiniteNumber(message.rateHz);
-      const effectiveRateHz = toPositiveFiniteNumber(message.effectiveRateHz) ?? legacyRateHz;
-      const targetRateHz = toPositiveFiniteNumber(message.targetRateHz) ?? legacyRateHz;
-
-      this.vreSampling = {
-        active: true,
-        band: String(message.band || 'BASELINE').toUpperCase(),
-        targetRateHz,
-        effectiveRateHz,
-        rateHz: effectiveRateHz,
-        intervalMs: message.intervalMs,
-        shouldSample: message.shouldSample === true,
-        nextSampleInMs: message.nextSampleInMs,
-        reason: message.reason || 'none',
-        phase: message.phase || '--',
-        raFt: message.raFt,
-        vsFpm: message.vsFpm,
-        ultraFidelityDisabled: message.ultraFidelityDisabled === true,
-        ultraFidelityTimeRemaining: message.ultraFidelityTimeRemaining,
-        ultraFidelitySamplesRemaining: message.ultraFidelitySamplesRemaining,
       };
     },
   },

@@ -38,7 +38,7 @@ const servers = [
     serve: (fn, req, res, file, type) => fn(req, res, file, type, { htmlNonce: 'fixture' }) },
 ];
 
-test('Electron serves current assets and cabin audio while retired themes remain private', async () => {
+test('Electron serves current assets while retired themes and cabin audio remain private', async () => {
   fs.mkdirSync(path.join(ROOT, '.tmp'), { recursive: true });
   const dir = fs.mkdtempSync(path.join(ROOT, '.tmp', 'ff-static-routes-'));
   const frontend = path.join(dir, 'frontend');
@@ -60,7 +60,7 @@ test('Electron serves current assets and cabin audio while retired themes remain
     require, fs, path, process, Buffer, crypto: require('node:crypto'),
     console, debugLog() {}, frontendServer: null, frontendServerStatus: 'stopped', frontendPort: 0,
     FRONTEND_HOST: '127.0.0.1', FRONTEND_DIR: frontend, FRONTEND_DIST_DIR: frontend, FRONTEND_SOURCE_DIR: frontend,
-    CABIN_ANNOUNCEMENTS_DIR: cabin, THEMES_DIR: themes,
+    THEMES_DIR: themes,
   });
   vm.runInContext(declarations.map(node => node.getText(source)).join('\n'), context);
   function request(url, method = 'GET') {
@@ -87,8 +87,14 @@ test('Electron serves current assets and cabin audio while retired themes remain
     assert.equal(head.status, 200);
     assert.equal(head.body, '');
     assert.equal((await request('/frontend/index.css', 'POST')).status, 405);
-    assert.equal((await request('/user-assets/cabin/climb.wav')).body, 'user-cabin-audio');
-    assert.equal((await request('/user-assets/cabin/../../Themes/theme-default.css')).status, 403);
+    for (const retiredUrl of ['/user-assets/cabin/climb.wav', '/user-assets/cabin/../../Themes/theme-default.css']) {
+      const response = await request(retiredUrl);
+      assert.equal(response.status, 404, 'retired cabin audio URL is not served: ' + retiredUrl);
+      assert.ok(!response.body.includes('user-cabin-audio') && !response.body.includes('private-legacy-theme'));
+    }
+    const traversal = await request('/frontend/../Themes/theme-default.css');
+    assert.equal(traversal.status, 403, 'a path that leaves the frontend folder is refused');
+    assert.ok(!traversal.body.includes('private-legacy-theme'));
     for (const prefix of ['/themes/', '/frontend/themes/', '/user-assets/themes/']) {
       for (const name of ['theme-default.css', 'theme-web3-dark.css']) {
         const response = await request(prefix + name);
@@ -189,4 +195,68 @@ for (const implementation of servers) {
       }
     });
   }
+}
+
+// Cabin audio was the last served user folder, and its route tests carried the
+// link checks. The same private resolvers still guard the app's own files.
+function loadDeclaredFunctions(relativePath, names, context) {
+  const source = ts.createSourceFile(relativePath, fs.readFileSync(path.join(ROOT, relativePath), 'utf8'), ts.ScriptTarget.Latest, true);
+  const declarations = names.map(name => {
+    const declaration = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
+    assert.ok(declaration, `${name} must exist in ${relativePath}`);
+    return declaration.getText(source);
+  });
+  const script = ts.transpileModule(declarations.join('\n'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  return vm.runInNewContext(`${script}\n({ ${names.join(', ')} })`, context);
+}
+
+const pathResolvers = [
+  { label: 'backend', load() {
+    const guards = loadDeclaredFunctions('backend/utils/path-guard.ts',
+      ['comparePathForContainment', 'isPathInside', 'resolveWithinRoot'], { path, process });
+    return loadDeclaredFunctions('backend/core/http-server.ts', ['resolveSafeAssetPath'], { fs, ...guards }).resolveSafeAssetPath;
+  } },
+  { label: 'Electron', load() {
+    return loadDeclaredFunctions('electron/main.js', ['isPathInsideOrEqual', 'resolveSafeStaticPath'], { fs, path, process }).resolveSafeStaticPath;
+  } },
+];
+
+for (const resolver of pathResolvers) {
+  test(`${resolver.label} static path resolver rejects traversal and links that leave its root`, (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-static-containment-'));
+    const root = path.join(dir, 'root');
+    const outside = path.join(dir, 'outside');
+    fs.mkdirSync(root);
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(root, 'app.js'), 'inside');
+    fs.writeFileSync(path.join(outside, 'secret.txt'), 'outside');
+    function link(target, linkPath, type) {
+      try {
+        fs.symlinkSync(target, linkPath, type);
+        return true;
+      } catch (error) {
+        if (!['EPERM', 'EACCES', 'UNKNOWN'].includes(error?.code)) throw error;
+        t.diagnostic(`${type} link unavailable here; that check is skipped`);
+        return false;
+      }
+    }
+    try {
+      const resolve = resolver.load();
+      assert.equal(resolve(root, 'app.js'), fs.realpathSync(path.join(root, 'app.js')));
+      assert.equal(resolve(root, 'missing.js'), path.join(root, 'missing.js'), 'a missing file inside the root is left for the caller to report');
+      assert.equal(resolve(root, '../outside/secret.txt'), null, 'traversal out of the root is refused');
+      assert.equal(resolve(root, path.join(outside, 'secret.txt')), null, 'an absolute path outside the root is refused');
+      if (link(outside, path.join(root, 'redirected'), 'junction')) {
+        assert.equal(resolve(root, 'redirected/secret.txt'), null, 'a linked folder must not lead outside the root');
+      }
+      if (link(path.join(outside, 'secret.txt'), path.join(root, 'linked.txt'), 'file')) {
+        assert.equal(resolve(root, 'linked.txt'), null, 'a linked file must not lead outside the root');
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    assert.equal(fs.existsSync(dir), false);
+  });
 }

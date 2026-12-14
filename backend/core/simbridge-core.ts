@@ -1,4 +1,5 @@
 import type { FlightCsvStore } from '../flight-recording/flight-csv-store';
+import { createLandingSummaryReader } from '../flight-recording/read-flight-summary';
 import type { ClientMessageContext } from './client-message-handler';
 
 // simbridge-core.js
@@ -29,18 +30,17 @@ const { updatePhase, getPhase } = require('../lifecycle/phase-runner');
 const { PHASES, APPROACH_PHASES } = require('../lifecycle/phases');
 const Debug = optionalRequire('./debug', {
   log: () => {},
-  tlog: () => {},
   twarn: () => {},
 });
-const { tlog } = Debug;
 
 const { createLandingRunner } = require('../landing/landing-runner');
+const { averageRunningEngineN1 } = require('../analysis/flight-analysis');
 const { createTakeoffRunner } = require('../takeoff/takeoff-runner');
 const { TAKEOFF_SCORING_ENABLED } = require('../../shared/app-settings-shared.js') as {
   TAKEOFF_SCORING_ENABLED: boolean;
 };
 const { createFlightViolationRunner } = require('../flight-violations/flight-violation-runner');
-const { makeFlapsObj, makeFlapsObjFromLvar } = require('../aircraft/flaps');
+const { makeFlapsObj, makeFlapsObjFromLvar } = require('../aircraft/state/flaps');
 const {
   LifecycleState,
   checkFlightStartEligibility,
@@ -99,26 +99,24 @@ const { buildTakeoffCsvEventData } = require('../flight-recording/takeoff-csv-co
 const timeSource = require('./time-source');
 const eventBus = require('./event-bus');
 const { getAppVersion } = require('./app-version');
-const { getUserId, getSessionId } = require('../utils/user-identity');
-const profileLoader = require('../aircraft/aircraft-profile-loader');
+const profileLoader = require('../aircraft/profiles/aircraft-profile-loader');
 const { finalizeRecordingForShutdown, runSimbridgeShutdownSequence, runShutdownTask: runWithTimeout } = require('./simbridge-shutdown') as {
   runShutdownTask: (task: () => unknown, timeoutMs: number, label: string, strict?: boolean) => Promise<unknown>;
   finalizeRecordingForShutdown: (options: AnyRecord) => Promise<void>;
   runSimbridgeShutdownSequence: (options: AnyRecord) => Promise<void>;
 };
-const { createAircraftSpecificStateProjector } = require('../aircraft/aircraft-specific-state') as {
+const { createAircraftSpecificStateProjector } = require('../aircraft/state/aircraft-specific-state') as {
   createAircraftSpecificStateProjector: (params: AnyRecord) => {
     reset: () => void;
     update: (input: AnyRecord) => AnyRecord | null;
   };
 };
-const aircraftControlService = require('../aircraft/aircraft-control-service');
+const aircraftControlService = require('../aircraft/control/aircraft-control-service');
 const recordingSession = require('../flight-recording/recording-session');
 const { isoFromMs, createEventId } = require('./time-id');
 
 const { createTickFrameFactory } = require('../lifecycle/tick-frame');
-const flightLogbook = require('../landing/flight-logbook');
-const { getDataSourceInfo } = require('../telemetry-provider');
+const { getActiveSimulator, getDataSourceInfo } = require('../telemetry-provider');
 const {
   createSourceOverlayContext,
   overlayParkingBrakeSources,
@@ -145,19 +143,10 @@ const { createWsServer } = require('./ws-bootstrap');
 const { createDevicePairingManager } = require('./device-pairing');
 const { createBroadcast } = require('./ws-broadcaster');
 const { startHttpServer } = require('./http-server');
-const {
-  createCabinAnnouncementsController,
-  resolveCabinAnnouncementsReconfigureSettings,
-} = require('../cabin-announcements/cabin-announcements-controller');
 const { startUpdateChecker } = require('./update-checker');
 const {
   sanitizeTarget,
-  readDestinationTarget,
-  writeDestinationTarget,
-  clearDestinationTargetFile,
-  readOriginTarget,
-  writeOriginTarget,
-  clearOriginTargetFile,
+  clearLegacyRouteTargetFiles,
 } = require('./destination-target-store');
 const {
   createSimbridgeRuntimeState,
@@ -165,7 +154,7 @@ const {
   rememberReplayMessage,
   resetSimbridgeBroadcastState,
 } = require('./simbridge-runtime-state.js') as {
-  createSimbridgeRuntimeState: (params: AnyRecord) => AnyRecord;
+  createSimbridgeRuntimeState: () => AnyRecord;
   getReplayMessages: (runtimeState: AnyRecord, subscriptions?: ReadonlySet<string> | null) => AnyRecord[];
   rememberReplayMessage: (runtimeState: AnyRecord, message: AnyRecord | null | undefined) => void;
   resetSimbridgeBroadcastState: (runtimeState: AnyRecord) => void;
@@ -194,10 +183,8 @@ const {
   deriveApproachConfigurationState,
   advanceDebouncedChangeState,
   buildVreEvaluationFrame,
-  deriveOverallSignalReliability,
   normalizePitchBankDegrees,
   extractThrottlePercents,
-  computeBrakePct,
   resolveLandingGeometryScoringInputs,
 } = require('./simbridge-core-utils');
 
@@ -237,9 +224,8 @@ function snapshotStabilityScoringInputs({
     ...resolvedPolicy,
     criteria,
   });
-  const engineCount = getProfileEngineCount(profile) || 4;
 
-  return Object.freeze({ profile: profileSnapshot, criteria, policy, engineCount });
+  return Object.freeze({ profile: profileSnapshot, criteria, policy });
 }
 
 function resolveRecordedStabilityScoringInputs(
@@ -279,21 +265,11 @@ function resolveRecordedStabilityScoringInputs(
   });
 }
 
-function averageFinite(values) {
-  const finite = values.filter((value) => typeof value === 'number' && Number.isFinite(value));
-  if (finite.length === 0) return null;
-  return finite.reduce((sum, value) => sum + value, 0) / finite.length;
-}
-
-function resolveApproachScoringThrottlePct(frame, engineLevels) {
-  const throttleSnapshot = frame?.throttle || null;
-  const { thr1Pct, thr2Pct, thr3Pct, thr4Pct } = extractThrottlePercents(throttleSnapshot);
-  const leverPct = averageFinite([thr1Pct, thr2Pct, thr3Pct, thr4Pct]);
-  if (leverPct !== null) return leverPct;
-
-  // Historical/provider fallback: engine levels may be N1-like rather than
-  // lever position, so prefer explicit throttle data whenever it exists.
-  return averageFinite(Array.isArray(engineLevels) ? engineLevels : []);
+function resolveApproachScoringThrustPct(frame) {
+  // Read N1 through the same merge the recording uses for eng1_n1_pct to
+  // eng4_n1_pct, so live scoring and CSV replay judge the same signal.
+  const fdm = mergeFdmData(frame?.fdm, frame?.simconnect);
+  return averageRunningEngineN1([fdm.eng1N1, fdm.eng2N1, fdm.eng3N1, fdm.eng4N1]);
 }
 
 function optionalRequire(modulePath, fallbackModule) {
@@ -526,14 +502,19 @@ function createProviderBroadcastRelay({
   buildControlCapabilities,
   getActiveProfile,
   getActiveProfileRevision,
+  getSimulator,
 }: AnyRecord = {}) {
   let lastControlCapabilitiesSignature: string | null = null;
 
-  return (message: AnyRecord = {}) => {
-    if (message?.type !== MSG.DATA_SOURCES) {
-      broadcast(message);
+  return (providerMessage: AnyRecord = {}) => {
+    if (providerMessage?.type !== MSG.DATA_SOURCES) {
+      broadcast(providerMessage);
       return;
     }
+    // Providers describe their sources. Clients also need the simulator this
+    // backend runs, including before that simulator connects.
+    const simulator = getSimulator?.() || null;
+    const message = simulator ? { ...providerMessage, simulator } : providerMessage;
 
     try {
       const profile = getActiveProfile?.() || null;
@@ -579,20 +560,18 @@ async function runSimbridgeCore({
   onUpdateReadiness = null,
 }: AnyRecord = {}) {
   let httpServerHandle = null;
-  let cabinAnnouncementsHandle = null;
   let updateCheckerHandle = null;
   let flightCsvStore: FlightCsvStore | null = null;
   let coreShutdownStarted = false;
   let activeUpdateBoundaryRequests = 0;
   let updateObservedAt = 0;
+  const profileSource = profileLoader.resolveProfileOverride() ? 'manual-override' : 'auto-detect';
 
   // ═══════════════════════════════════════════════════════════════════════════
   // Sim state cache (for menu/flight status on reconnect)
   // ═══════════════════════════════════════════════════════════════════════════
-  const runtimeState = createSimbridgeRuntimeState({
-    destinationTarget: readDestinationTarget(),
-    originTarget: readOriginTarget(),
-  });
+  const runtimeState = createSimbridgeRuntimeState();
+  clearLegacyRouteTargetFiles((error) => Debug.log('ws', 'Could not remove old route target cache', { error: error.message }));
 
   function getProviderControlCapabilities() {
     if (provider && typeof provider.getAircraftControlCapabilities === 'function') {
@@ -617,13 +596,11 @@ async function runSimbridgeCore({
   function setDestinationTarget(target) {
     const sanitized = sanitizeTarget(target);
     if (!sanitized) return null;
-    writeDestinationTarget(sanitized);
     runtimeState.targets.destination = sanitized;
     return sanitized;
   }
 
   function clearDestinationTarget() {
-    clearDestinationTargetFile();
     runtimeState.targets.destination = null;
   }
 
@@ -634,13 +611,11 @@ async function runSimbridgeCore({
   function setOriginTarget(target) {
     const sanitized = sanitizeTarget(target);
     if (!sanitized) return null;
-    writeOriginTarget(sanitized);
     runtimeState.targets.origin = sanitized;
     return sanitized;
   }
 
   function clearOriginTarget() {
-    clearOriginTargetFile();
     runtimeState.targets.origin = null;
   }
 
@@ -666,6 +641,11 @@ async function runSimbridgeCore({
 
   // Track aircraft title at flight start to detect mid-flight aircraft changes.
   let flightStartAircraftTitle = null;
+  // Manual Stop continues tracking the same aircraft until auto-start re-arms.
+  let recordingAircraft: { configPath: string | null; unpairedDisplayName: string | null } | null = null;
+  let loadedAircraft: { configPath: string | null; configPathIsAuthoritative: boolean } = {
+    configPath: null, configPathIsAuthoritative: false,
+  };
 
   // Track last broadcast notch/state so we only set changed:true on transitions.
   // Debounce spoilers: some integrations report transient SPOILERS ARMED/HANDLE
@@ -687,7 +667,6 @@ async function runSimbridgeCore({
   const GPS_CHANGE_THRESHOLD = 0.000001; // GPS coordinate change threshold
   const ALTITUDE_CHANGE_THRESHOLD_FT = 0.1; // Altitude change threshold in feet
   const HEADING_CHANGE_THRESHOLD_DEG = 0.1; // Heading change threshold in degrees
-  const MAX_PITCH_BANK_DEG = 90; // Maximum valid pitch/bank angle for logging
   const configuredMinFreeDiskGb = Number(config.recording?.minFreeDiskGb);
   const minFreeDiskGb = Number.isFinite(configuredMinFreeDiskGb)
     ? Math.max(0, configuredMinFreeDiskGb)
@@ -726,7 +705,6 @@ async function runSimbridgeCore({
     aircraftControlToken,
     devicePairing,
     Debug,
-    tlog,
     onFatalError: typeof onFatalError === 'function'
       ? (error) => onFatalError('websocket_server', error)
       : undefined,
@@ -770,6 +748,7 @@ async function runSimbridgeCore({
           },
           controlCapabilities: buildControlCapabilities(profile),
           source: 'reconnect',
+          matchSource: profileSource,
         }));
       }
     } catch {}
@@ -834,8 +813,7 @@ async function runSimbridgeCore({
         }));
         return;
       }
-      // Phone voice is withheld from this release. Reject stale phone-session
-      // commands even from a privileged renderer; desktop voice has no such ID.
+      // Cached preview clients can still submit a retired phone recording ID.
       if (msg.type === 'executeAircraftCommand' && msg.mobileVoiceSessionId !== undefined) {
         ws.send(JSON.stringify({ type: MSG.AIRCRAFT_COMMAND_RESULT, requestId: msg.requestId || null,
           ok: false, error: 'Phone voice is unavailable in this version of FlightFabric.' }));
@@ -860,6 +838,7 @@ async function runSimbridgeCore({
           lastSimState: runtimeState.sim.lastState,
           getSimState: () => runtimeState.sim.lastState,
           getPhase,
+          getAirportGeometryLookupContext,
           flightCsvWriter,
           getFlightRecordingStatus,
           flightCsvStore,
@@ -880,45 +859,9 @@ async function runSimbridgeCore({
           replayMessages: getReplayMessages(runtimeState, ws.__ffSubscribedTypes),
           provider,
           broadcast,
-          getCabinAnnouncementsConfig: () => (
-            cabinAnnouncementsHandle?.getConfig?.() || config.cabinAnnouncements
-          ),
-          reconfigureCabinAnnouncements: (settings) => {
-            if (
-              !cabinAnnouncementsHandle
-              || typeof cabinAnnouncementsHandle.reconfigure !== 'function'
-            ) {
-              throw new Error('Cabin announcement controller is unavailable');
-            }
-            return cabinAnnouncementsHandle.reconfigure(
-              resolveCabinAnnouncementsReconfigureSettings(
-                settings,
-                config.cabinAnnouncements,
-              ),
-            );
-          },
           timeNow: timeSource.now,
           Debug
       };
-      if (msg.type === 'lvarDebugWatch') {
-        const rawSubscriptions = Array.isArray(msg.subscriptions) ? msg.subscriptions : [];
-        if (capabilities.isMock || typeof provider.setDebugLvarSubscriptions !== 'function') {
-          ws.send(JSON.stringify({
-            type: MSG.LVAR_DEBUG_WATCH_ACK,
-            ok: false,
-            error: 'lvar_debug_watch_unavailable',
-          }));
-          return;
-        }
-
-        const applied = provider.setDebugLvarSubscriptions(rawSubscriptions);
-        ws.send(JSON.stringify({
-          type: MSG.LVAR_DEBUG_WATCH_ACK,
-          ok: true,
-          count: Array.isArray(applied) ? applied.length : 0,
-        }));
-        return;
-      }
       await handleClientMessageImpl(ws, msg, context);
       } finally {
         activeUpdateBoundaryRequests -= 1;
@@ -1015,9 +958,6 @@ async function runSimbridgeCore({
     httpServerHandle?.httpServer,
     'HTTP',
   );
-  // Do not construct the deferred phone-voice service: no certificate loading,
-  // HTTPS listener or audio upgrades, regardless of saved settings or CLI/env.
-  // Re-enabling requires the replacement in PHONE-HTTPS-PROVISIONING-PLAN.md.
   httpServerHandle?.httpServer?.prependListener('request', (_req, res) => {
     activeUpdateBoundaryRequests += 1;
     let settled = false;
@@ -1036,21 +976,6 @@ async function runSimbridgeCore({
   try {
     Debug.init(broadcast);
   } catch {}
-
-  // Cabin announcements — play PA audio in frontend at flight phase transitions.
-  // Keep the controller alive while disabled so settings can reconfigure it
-  // without restarting the backend.
-  try {
-    cabinAnnouncementsHandle = createCabinAnnouncementsController({
-      eventBus,
-      broadcast,
-      getCurrentPhase: () => getPhase(),
-      getLatestTelemetryFrame: () => runtimeState.sim.latestTickFrame,
-    });
-    cabinAnnouncementsHandle.reconfigure(config);
-  } catch (err) {
-    console.warn('[cabin-announcements] failed to start:', err.message);
-  }
 
   // Update checker - desktop app builds check at a low cadence unless the user
   // disables update checks in settings or via UPDATE_CHECKS_ENABLED=0.
@@ -1071,7 +996,14 @@ async function runSimbridgeCore({
   // Pending aircraft change for flight end detection
   // This flag is set by the event handler below and checked by the main loop
   // to end any active flight when the aircraft changes (conservative approach).
-  let pendingAircraftChange = null;  // { newTitle, previousTitle } or null
+  let pendingAircraftChange: {
+    newTitle: string;
+    previousTitle: string | null;
+    configPath: string | null;
+    displayName: string | null;
+    configPathIsAuthoritative: boolean;
+    deferredForLandingRollout?: boolean;
+  } | null = null;
   
   // Flag to capture VS0 on next telemetry frame (for ICAO category inference)
   let pendingVs0Capture = false;
@@ -1098,22 +1030,28 @@ async function runSimbridgeCore({
     const previousXplaneDisplayFallback = typeof previousXplaneIdentity?.acfFileName === 'string' && previousXplaneIdentity.acfFileName
       ? previousXplaneIdentity.acfFileName
       : (typeof previousXplaneIdentity?.id === 'string' && previousXplaneIdentity.id ? previousXplaneIdentity.id : null);
-    const isFilePath = (s) => typeof s === 'string' && (s.includes('\\') || s.includes('/') || /\.cfg$/i.test(s));
-    const aircraftConfigPath = payload.aircraftConfigPath || xplaneAcfPath || (isFilePath(title) ? title : null);
-    const previousAircraftConfigPath = payload.previousAircraftConfigPath || previousXplaneAcfPath || (isFilePath(previousTitle) ? previousTitle : null);
-    const aircraftDisplayName = (displayName && !isFilePath(displayName))
+    const configPathIsAuthoritative = payload.configPathIsAuthoritative === true;
+    // Both providers distinguish a missing file from a literal title containing a slash.
+    // Older events can put a config path in the title aliases.
+    const hasExplicitPaths = Object.hasOwn(payload, 'aircraftConfigPath') && Object.hasOwn(payload, 'previousAircraftConfigPath');
+    const looksLikeLegacyPath = (value: unknown) => !hasExplicitPaths && !configPathIsAuthoritative && typeof value === 'string'
+      && (value.includes('\\') || value.includes('/') || /\.cfg$/i.test(value));
+    const aircraftConfigPath = payload.aircraftConfigPath || xplaneAcfPath || (looksLikeLegacyPath(title) ? title : null);
+    const previousAircraftConfigPath = payload.previousAircraftConfigPath || previousXplaneAcfPath || (looksLikeLegacyPath(previousTitle) ? previousTitle : null);
+    const reportedDisplayName = (displayName && !looksLikeLegacyPath(displayName))
       ? displayName
-      : (!aircraftConfigPath && title && !isFilePath(title) ? title : xplaneDisplayFallback);
-    const previousDisplayName = (payload.previousDisplayName && !isFilePath(payload.previousDisplayName))
+      : (!aircraftConfigPath && title && !looksLikeLegacyPath(title) ? title : null);
+    const aircraftDisplayName = reportedDisplayName || xplaneDisplayFallback;
+    const previousDisplayName = (payload.previousDisplayName && !looksLikeLegacyPath(payload.previousDisplayName))
       ? payload.previousDisplayName
-      : (!previousAircraftConfigPath && previousTitle && !isFilePath(previousTitle) ? previousTitle : previousXplaneDisplayFallback);
+      : (!previousAircraftConfigPath && previousTitle && !looksLikeLegacyPath(previousTitle) ? previousTitle : previousXplaneDisplayFallback);
     const newAircraftTitle = aircraftConfigPath || aircraftDisplayName || title;
     const previousAircraftTitle = previousAircraftConfigPath || previousDisplayName || previousTitle;
+    loadedAircraft = { configPath: aircraftConfigPath, configPathIsAuthoritative };
 
     // Prefer the human-readable TITLE simvar (displayName) for profile matching.
     // Keep AircraftLoaded as a secondary path hint: the SDK documents it as the
     // loaded flight-dynamics path, so it is not a universal base-aircraft key.
-    // If displayName looks like a file path, ignore it and fall back to that hint.
     const matchTitle = isXplaneAircraftChange ? null : (aircraftDisplayName || aircraftConfigPath || title);
     // Pass the configPath (title) as a hint so profile matching can use it as a
     // fallback when the display name alone doesn't contain enough identity info.
@@ -1128,23 +1066,28 @@ async function runSimbridgeCore({
       newAircraftTitle === previousAircraftTitle
     );
 
-    if (!sameAircraftIdentity) {
-      // Signal pending flight end due to aircraft change (main loop will handle)
-      pendingAircraftChange = { newTitle: newAircraftTitle, previousTitle: previousAircraftTitle };
+    // A flight started from a description alone can still be waiting for
+    // the first update that associates that description with a file.
+    if (newAircraftTitle && (!sameAircraftIdentity || recordingAircraft?.unpairedDisplayName)) {
+      pendingAircraftChange = {
+        newTitle: newAircraftTitle,
+        previousTitle: previousAircraftTitle,
+        configPath: aircraftConfigPath,
+        displayName: reportedDisplayName,
+        configPathIsAuthoritative,
+      };
+    }
 
+    if (!sameAircraftIdentity) {
       // Clear VS0 cache and flag for capture on next frame
       profileLoader.clearVs0Cache();
       pendingVs0Capture = true;
     }
 
     try {
-      const profile = profileLoader.setActiveProfileFromTitle(matchTitle, { hint: matchHint, xplane: xplaneIdentity });
-      const configuredProfile = typeof config.aircraft?.profile === 'string'
-        ? config.aircraft.profile.trim()
-        : '';
-      const profileSource = configuredProfile && configuredProfile.toLowerCase() !== 'auto'
-        ? 'manual-override'
-        : 'auto-detect';
+      const profile = profileLoader.setActiveProfileFromTitle(matchTitle, {
+        hint: matchHint, xplane: xplaneIdentity, metadataOnly: payload.metadataOnly === true,
+      });
       console.log(`[Profile] Aircraft: configPath="${aircraftConfigPath || '(unknown)'}" displayName="${aircraftDisplayName || '(unknown)'}" matchedOn="${matchTitle}"${matchHint ? ' (hint: configPath)' : ''} → profile: "${profile?.name || 'generic'}" (id: ${profile?.id || 'generic'}, source: ${profileSource})`);
       Debug.log('profile', `Aircraft profile selected by ${profileSource}`, {
         title,
@@ -1211,6 +1154,7 @@ async function runSimbridgeCore({
         previousAircraftConfigPath,
         previousDisplayName,
         source: profileSource,
+        matchSource: profileSource,
       });
       
       // Broadcast signal reliability for UI greying
@@ -1255,6 +1199,7 @@ async function runSimbridgeCore({
       // every 2 seconds and can trigger a spurious title change event during the 20-second
       // rollout window, which would discard the in-flight landing:final computation.
       if (!landingRunner.isRolloutActive()) {
+        landingSummaryReader.cancel();
         landingRunner.reset();
         currentApproachScorer = null;
         currentApproachScoringInputs = null;
@@ -1365,6 +1310,11 @@ async function runSimbridgeCore({
       }
     },
   };
+  const landingSummaryReader = createLandingSummaryReader({
+    flushActiveBundle: () => recordingBundleGuard.flushActiveBundle(),
+    getStats: () => flightCsvWriter.getStats(),
+    isFinalizing: (sessionId) => recordingBundleLifecycle.getFinalizingRecordingBundle()?.recordingSessionId === sessionId,
+  });
   flightCsvStore = createFlightCsvStore({ flightCsvWriter, recordingBundleGuard, Debug });
   if (!capabilities.isMock) {
     // Write TAKEOFF rows to the authoritative flight CSV. The payload is the
@@ -1401,8 +1351,7 @@ async function runSimbridgeCore({
       // consults whichever aircraft happens to be selected after touchdown.
       const landingStabilityScoringInputs = currentApproachScoringInputs
         || resolveRecordedStabilityScoringInputs(payload.aircraft_profile_id);
-      let landingCsvReady = Promise.resolve(false);
-      let landingCsvReadPath = null;
+      let landingRecording: { filePath: string; recordingSessionId: string } | null = null;
       let currentApproachScorePayload: AnyRecord | null = null;
 
       // Score the in-memory current-approach buffer before writing the LANDING
@@ -1445,8 +1394,9 @@ async function runSimbridgeCore({
           currentApproachScorer = null; // consumed — prevent accidental re-use
 
           currentApproachScoringInputs = null;
+          // Every per-metric percentage travels in the one packed breakdown
+          // cell; the Timeline and Logbook read it from there.
           const breakdown = stabScore.breakdown || {};
-          const pct = (key: string): number | null => Number.isFinite(breakdown[key]) ? breakdown[key] : null;
           Object.assign(payload, {
             ultimate_stability_score: stabScore.score,
             ultimate_stability_verdict: stabScore.verdict,
@@ -1455,22 +1405,6 @@ async function runSimbridgeCore({
             ultimate_stability_gate_failures: stabScore.gateFailures,
             ultimate_stability_breakdown: breakdown,
             ultimate_stability_context: scoringContext,
-            ultimate_stability_gear_ok_pct: pct('gear_ok'),
-            ultimate_stability_flaps_ok_pct: pct('flaps_ok'),
-            ultimate_stability_spoilers_ok_pct: pct('spoilers_ok'),
-            ultimate_stability_config_ok_pct: pct('config_ok'),
-            ultimate_stability_speed_ok_pct: pct('speed_ok'),
-            ultimate_stability_speed_trend_ok_pct: pct('speed_trend_ok'),
-            ultimate_stability_vs_ok_pct: pct('vs_ok'),
-            ultimate_stability_glidepath_ok_pct: pct('glidepath_ok'),
-            ultimate_stability_glidepath_below_ok_pct: pct('glidepath_below_ok'),
-            ultimate_stability_glidepath_above_ok_pct: pct('glidepath_above_ok'),
-            ultimate_stability_thrust_ok_pct: pct('thrust_ok'),
-            ultimate_stability_thrust_not_idle_ok_pct: pct('thrust_not_idle_ok'),
-            ultimate_stability_thrust_stable_ok_pct: pct('thrust_stable_ok'),
-            ultimate_stability_pitch_ok_pct: pct('pitch_ok'),
-            ultimate_stability_bank_ok_pct: pct('bank_ok'),
-            ultimate_stability_lateral_offset_ok_pct: pct('lateral_offset_ok'),
           });
 
           currentApproachScorePayload = {
@@ -1497,7 +1431,6 @@ async function runSimbridgeCore({
       try {
         if (!recordingBundleFailureHandling && flightCsvWriter.isRecording()) {
           const csvStatsBeforeLanding = flightCsvWriter.getStats();
-          landingCsvReadPath = csvStatsBeforeLanding?.filePath || null;
           // The contract owns the landing fields and CSV aliases.
           const writeOk = flightCsvWriter.writeEvent('LANDING', {
             ...buildLandingCsvEventData(payload, createEventId('landing')),
@@ -1512,18 +1445,8 @@ async function runSimbridgeCore({
             console.warn('[landing] LANDING row write returned false (check for earlier event write error)');
           }
           
-          // The shared basename is immutable for the lifetime of a recording.
-          // Route data remains in the LANDING row; avoiding live multi-file
-          // renames means a process crash can never split the three artifacts.
-          if (writeOk) {
-            landingCsvReady = recordingBundleGuard.flushActiveBundle().then((flushed) => {
-              const currentStats = flightCsvWriter.getStats();
-              landingCsvReadPath = currentStats?.filePath || landingCsvReadPath;
-              return flushed;
-            }).catch(e => {
-              console.warn('[flight] Recording bundle flush failed before landing summary:', e.message);
-              return false;
-            });
+          if (writeOk && csvStatsBeforeLanding?.filePath && csvStatsBeforeLanding.recordingSessionId) {
+            landingRecording = csvStatsBeforeLanding;
           }
         } else {
           console.warn('[landing] landing:final received but CSV is not recording — LANDING row will NOT be written');
@@ -1532,38 +1455,19 @@ async function runSimbridgeCore({
         console.error('[flight-csv] Landing event write failed:', e.message);
       }
 
-      // Persist to local flight logbook
-      try {
-        flightLogbook.addEntry(payload);
-      } catch (e) {
-        console.error('[logbook] Landing entry write failed:', e.message);
-      }
-
-      // ── Broadcast full-flight summary (violations, altitude, duration) ────
-      // Read the current CSV to extract in-flight events so the landing card
-      // PNG (and later the server share) can show more than just the landing.
-      landingCsvReady.then(() => {
-        try {
-          const csvStats = flightCsvWriter.getStats();
-          const csvFilePath = csvStats?.filePath || landingCsvReadPath;
-          if (csvFilePath) {
-            const { readFlightSummary } = require('../flight-recording/read-flight-summary');
-            const summary = readFlightSummary(csvFilePath);
-            if (summary) {
-              summary.departure_icao = payload.departure_icao || null;
-              summary.arrival_icao   = payload.icao           || null;
-              summary.aircraft       = payload.aircraft       || null;
-              broadcast({ type: MSG.FLIGHT_SUMMARY, ...summary });
-              Debug.log('landing', 'flightSummary broadcast', {
-                violations: summary.violations.length,
-                go_arounds: summary.go_around_count,
-                max_alt_ft: summary.max_alt_ft,
-              });
-            }
-          }
-        } catch (e) {
-          console.error('[landing] Flight summary broadcast failed:', e.message);
-        }
+      void landingSummaryReader.publish(landingRecording, (summary) => {
+        broadcast({
+          type: MSG.FLIGHT_SUMMARY,
+          ...summary,
+          departure_icao: payload.departure_icao || null,
+          arrival_icao: payload.icao || null,
+          aircraft: payload.aircraft || null,
+        });
+        Debug.log('landing', 'flightSummary broadcast', {
+          violations: summary.violations.length,
+          go_arounds: summary.go_around_count,
+          max_alt_ft: summary.max_alt_ft,
+        });
       }).catch(e => {
         console.error('[landing] Flight summary broadcast failed:', e.message);
       });
@@ -1746,8 +1650,6 @@ async function runSimbridgeCore({
           const nowMs = timeSource.now();
           flightCsvWriter.writeEvent('OVERSPEED', {
             event_id: `overspeed-${nowMs}`,
-            warning_type: data.overspeedType === 'vfe' ? 'VFE' : 'VMO',
-            warning_active: true,
             overspeed_type: data.overspeedType,
             barber_pole_kts: data.barberPoleKts,
             ias_kts: data.ias,
@@ -1765,8 +1667,6 @@ async function runSimbridgeCore({
         if (!recordingBundleFailureHandling && flightCsvWriter.isRecording()) {
           flightCsvWriter.writeEvent('OVERSPEED_END', {
             event_id: `overspeed-end-${nowMs}`,
-            warning_type: 'OVERSPEED_END',
-            warning_active: false,
             warning_duration_ms: durationMs,
             ias_kts: data.ias,
             timestamp_ms: nowMs,
@@ -1799,8 +1699,6 @@ async function runSimbridgeCore({
           const nowMs = timeSource.now();
           flightCsvWriter.writeEvent('STALL', {
             event_id: `stall-${nowMs}`,
-            warning_type: 'STALL',
-            warning_active: true,
             ias_kts: data.ias,
             timestamp_ms: nowMs,
             timestamp_utc: data.timestamp,
@@ -1815,8 +1713,6 @@ async function runSimbridgeCore({
         if (!recordingBundleFailureHandling && flightCsvWriter.isRecording()) {
           flightCsvWriter.writeEvent('STALL_END', {
             event_id: `stall-end-${nowMs}`,
-            warning_type: 'STALL_END',
-            warning_active: false,
             warning_duration_ms: durationMs,
             ias_kts: data.ias,
             timestamp_ms: nowMs,
@@ -1840,25 +1736,6 @@ async function runSimbridgeCore({
       };
       broadcast(fuelMsg);
       console.log(`⛽ FUEL EXHAUSTED: Aircraft out of fuel (${data.fuelGal?.toFixed(2) ?? '0'} gal remaining)`);
-    });
-    
-    // ═════════════════════════════════════════════════════════════════════════
-    // CABIN ALTITUDE WARNING EVENT
-    // Broadcast to frontend when cabin altitude exceeds safe limits
-    // ═════════════════════════════════════════════════════════════════════════
-    eventBus.on('sim:cabinAltitude', (data) => {
-      const cabinMsg = {
-        type: MSG.CABIN_ALTITUDE_WARNING,
-        timestamp: data.timestamp,
-        cabinAltFt: data.cabinAltFt,
-        severity: data.severity,  // 'warning' (>10k), 'critical' (>14k), or null
-        active: data.active,
-      };
-      broadcast(cabinMsg);
-      if (data.active) {
-        const level = data.severity === 'critical' ? '🔴 CRITICAL' : '🟡 WARNING';
-        console.log(`⚠️  CABIN ALTITUDE ${level}: ${data.cabinAltFt} ft`);
-      }
     });
     
     // ═════════════════════════════════════════════════════════════════════════
@@ -1888,6 +1765,7 @@ async function runSimbridgeCore({
       buildControlCapabilities,
       getActiveProfile: () => profileLoader.getActiveProfile(),
       getActiveProfileRevision: () => profileLoader.getActiveProfileRevision?.(),
+      getSimulator: getActiveSimulator,
     }));
   }
   try {
@@ -1902,7 +1780,6 @@ async function runSimbridgeCore({
       await runSimbridgeShutdownSequence({
         provider,
         historyIndexHandle: flightCsvStore,
-        cabinAnnouncementsHandle,
         updateCheckerHandle,
         stopHandle,
         closeServersTask: () => Promise.all([
@@ -1936,7 +1813,8 @@ async function runSimbridgeCore({
   // Conservative flight end detection (avoids false positives from pause/AI takeover)
   // Flight ends when: (1) aircraft title changes, OR (2) SimConnect disconnects for >5s,
   // OR (3) the simulator stops while SimConnect stays open for >5s,
-  // OR (4) parked with all engines off for PARKED_ENGINES_OFF_MS
+  // OR (4) parked with all engines off for PARKED_ENGINES_OFF_MS once an engine
+  // has run or the aircraft has been airborne, otherwise PARKED_ENGINES_NEVER_RUN_MS
   let flightEndGuardState = {
     lastSimconnectConnectedMs: null,
     simconnectDisconnectedSinceMs: null,
@@ -1947,6 +1825,11 @@ async function runSimbridgeCore({
 
   // Parked + engines off detection state
   let parkedEnginesOffSinceMs = null;    // Timestamp when PARKED + all engines off started
+  // A tow or pushback with engines off is not a completed flight: the 60 s
+  // parked end applies once an engine has run or the aircraft has been
+  // airborne. Until then the longer never-run dwell still closes an abandoned
+  // or reloaded session.
+  let parkedEndArmed = false;
 
   // Slew mode detection state
   let slewActiveSinceMs = null;          // Timestamp when slew mode started (null = not slewing)
@@ -1989,6 +1872,11 @@ async function runSimbridgeCore({
   const FLIGHT_LIFECYCLE_CONSOLE_VERBOSE = config.debug.flightLifecycleConsoleVerbose;
   const FLIGHT_END_PARKED_ENGINES_OFF_MS = config.flightEnd.parkedEnginesOffMs;
   const FLIGHT_END_PARKED_ENGINES_OFF_ENABLE = config.flightEnd.parkedEnginesOffEnable;
+  const FLIGHT_END_PARKED_ENGINES_NEVER_RUN_MS = config.flightEnd.parkedEnginesNeverRunMs;
+  // Phases reached only in flight; they arm the parked end for engineless aircraft.
+  const PARKED_END_AIRBORNE_PHASES = new Set([
+    PHASES.CLIMB, PHASES.CRUISE, PHASES.DESCENT, PHASES.APPROACH, PHASES.GO_AROUND,
+  ]);
   const STABILITY_HIGH_ALT_RESET_RA_FT = config.stability.highAltResetRaFt;
   const RECORDING_AUTO_START = config.recording?.autoStart !== false;
   const telemetryActivityThresholds = {
@@ -2017,9 +1905,6 @@ async function runSimbridgeCore({
   // Captured together with the scorer. Post-touchdown profile/title changes
   // must never reconfigure the approach that the scorer already collected.
   let currentApproachScoringInputs: AnyRecord | null = null;
-  const VRE_SAMPLING_STATUS_INTERVAL_MS = 1000;
-  let lastVreSamplingStatusBroadcastMs = 0;
-  let lastVreSamplingStatusSignature = '';
   let lastVreCsvWriteAttemptTs: number | null = null;
 
   function getCurrentApproachSampleCount() {
@@ -2074,99 +1959,6 @@ async function runSimbridgeCore({
   // VRE (Variable Rate Encoding) - Physics-driven sampling
   // Sample faster ONLY when aircraft dynamics demand it.
   // ═══════════════════════════════════════════════════════════════════════════
-  function publishVreSamplingStatus(
-    vreResult: AnyRecord | null = null,
-    vreFrame: AnyRecord | null = null,
-    options: { force?: boolean; active?: boolean; event?: string | null; pollRateMs?: number } = {},
-  ) {
-    const now = timeSource.now();
-    const state = vreEvaluator.getState();
-    const active = typeof options.active === 'boolean'
-      ? options.active
-      : (flightActive && !capabilities.isMock);
-    const band = active && vreResult?.band ? vreResult.band : state.band;
-    const evaluatorTargetRateHz = Number.isFinite(vreResult?.rateHz) ? vreResult.rateHz : state.rateHz;
-    const {
-      targetRateHz,
-      effectiveRateHz,
-      intervalMs,
-    } = resolveVreSamplingRate(evaluatorTargetRateHz, options.pollRateMs ?? pollRateMs);
-    // Backward-compatible alias: rateHz now reports the achievable logger rate.
-    const rateHz = effectiveRateHz;
-    const shouldSample = active && vreResult?.shouldSample === true;
-    const reason = active
-      ? (typeof vreResult?.escalationString === 'string' ? vreResult.escalationString : state.escalationString)
-      : 'inactive';
-    const escalationReasons = active
-      ? (Number.isFinite(vreResult?.escalationReasons) ? vreResult.escalationReasons : state.escalationReasons)
-      : 0;
-    const lastSampleTs = Number.isFinite(state.lastSampleTs) ? state.lastSampleTs : null;
-    const timeSinceLastSampleMs = active && lastSampleTs !== null
-      ? Math.max(0, Math.round(now - lastSampleTs))
-      : null;
-    const nextSampleInMs = active && timeSinceLastSampleMs !== null
-      ? Math.max(0, intervalMs - timeSinceLastSampleMs)
-      : null;
-    const phase = typeof vreFrame?.phase === 'string' ? vreFrame.phase : null;
-    const raFt = Number.isFinite(vreFrame?.ra) ? vreFrame.ra : null;
-    const vsFpm = Number.isFinite(vreFrame?.vs) ? vreFrame.vs : null;
-    const ultraFidelityDisabled = state.ultraFidelityDisabled === true;
-    const ultraFidelityTimeRemaining = Number.isFinite(state.ultraFidelityTimeRemaining)
-      ? state.ultraFidelityTimeRemaining
-      : 0;
-    const ultraFidelitySamplesRemaining = Number.isFinite(state.ultraFidelitySamplesRemaining)
-      ? state.ultraFidelitySamplesRemaining
-      : 0;
-    const event = options.event || null;
-    const signature = [
-      active,
-      band,
-      targetRateHz,
-      effectiveRateHz,
-      rateHz,
-      reason,
-      escalationReasons,
-      phase,
-      ultraFidelityDisabled,
-      event,
-    ].join('|');
-
-    if (
-      !options.force
-      && signature === lastVreSamplingStatusSignature
-      && now - lastVreSamplingStatusBroadcastMs < VRE_SAMPLING_STATUS_INTERVAL_MS
-    ) {
-      return;
-    }
-
-    lastVreSamplingStatusBroadcastMs = now;
-    lastVreSamplingStatusSignature = signature;
-
-    broadcast({
-      type: MSG.VRE_SAMPLING,
-      active,
-      band,
-      targetRateHz,
-      effectiveRateHz,
-      rateHz,
-      shouldSample,
-      reason,
-      escalationReasons,
-      phase,
-      raFt,
-      vsFpm,
-      intervalMs,
-      timeSinceLastSampleMs,
-      nextSampleInMs,
-      ultraFidelityDisabled,
-      ultraFidelityTimeRemaining,
-      ultraFidelitySamplesRemaining,
-      event,
-      timestamp_ms: now,
-      timestamp_utc: isoFromMs(now),
-    });
-  }
-
   const vreEvaluator = createVreEvaluator({
     timeNow: () => timeSource.now(),
   });
@@ -2182,6 +1974,7 @@ async function runSimbridgeCore({
       parkedResetSinceMs: null,
       contextResetSinceMs: null,
     };
+    if (!flightActive) recordingAircraft = null;
     motionBaseline = null;
   }
 
@@ -2295,6 +2088,7 @@ async function runSimbridgeCore({
       return;
     }
     recordingBundleLifecycle.markRecordingBundleDegraded(recordingSessionId, error);
+    landingSummaryReader.cancel();
     // A normal end/shutdown aggregate already owns all three close promises and
     // will publish the degraded certificate after they settle. Never start a
     // second close/status publisher from a member callback racing that owner.
@@ -2582,6 +2376,7 @@ async function runSimbridgeCore({
         };
       }
       recordingDiskGuard.noteRecordingStarted();
+      landingSummaryReader.cancel();
       lastDiskCheckMs = recordingStartEpochMs;
       recordingSession.markStarted(flightId);
       pendingRecordingBundleStartupErrors.delete(recordingSessionId);
@@ -2695,19 +2490,21 @@ async function runSimbridgeCore({
     }
 
     clearManualAutoStartSuppression('flight_started');
+    landingSummaryReader.cancel();
     flightActive = true;
     flightStartAircraftTitle = aircraftTitle;  // Track aircraft at flight start
+    recordingAircraft = {
+      configPath: loadedAircraft.configPath,
+      unpairedDisplayName: loadedAircraft.configPath ? null : aircraftTitle,
+    };
 
-    // Notify decoupled subsystems (e.g. cabin announcements) that a new flight
-    // has started so they can reset per-flight state.
+    // Notify decoupled subsystems that a new flight has started so they can
+    // reset per-flight state.
     eventBus.emit('flight:started', { flightId: timestampIso, aircraftTitle });
     
     // Reset VRE evaluator for new flight (deterministic starting state)
     vreEvaluator.reset();
-    lastVreSamplingStatusBroadcastMs = 0;
-    lastVreSamplingStatusSignature = '';
     lastVreCsvWriteAttemptTs = null;
-    publishVreSamplingStatus(null, null, { force: true, active: true, event: 'flight_started' });
     
     // Reset landing runner for new flight (prevents stale WOW/touchdown state)
     landingRunner.reset();
@@ -2874,12 +2671,12 @@ async function runSimbridgeCore({
     lastFlightTimeBroadcastSec = null;
     broadcastFlightTimeReset(nowEpochMs, reason, endingFlightId);
     flightStartAircraftTitle = null;  // Clear aircraft title
+    if (!manualAutoStartSuppression.active) recordingAircraft = null;
     aircraftSpecificStateProjector.reset();
     recorderFieldCatalogConfig = null;
     recorderFieldCatalog = [];
     currentApproachScorer = null;     // Discard approach samples after flight ends
     currentApproachScoringInputs = null;
-    publishVreSamplingStatus(null, null, { force: true, active: false, event: 'flight_ended' });
 
     let finalizePromise: Promise<unknown> = preExistingRecordingFinalization
       ? Promise.resolve(preExistingRecordingFinalization)
@@ -2987,6 +2784,7 @@ async function runSimbridgeCore({
             : 'bundle completion certificate failed',
         });
         if (durableStatus !== 'complete') bundleHasError = true;
+        landingSummaryReader.recordingFinalized(endingRecordingSessionId, bundleHasError ? null : csvStats);
         if (csvStats && !bundleHasError) {
           Debug.log('flight', 'Flight CSV finalized', csvStats);
           console.log(`[flight] CSV saved: ${csvStats.filePath} (${csvStats.rowCount} samples)`);
@@ -3036,6 +2834,7 @@ async function runSimbridgeCore({
     
     // Reset flight end detection state to prevent stale timers affecting next flight
     parkedEnginesOffSinceMs = null;
+    parkedEndArmed = false;
     flightEndGuardState = {
       lastSimconnectConnectedMs: null,
       simconnectDisconnectedSinceMs: null,
@@ -3165,6 +2964,7 @@ async function runSimbridgeCore({
   async function shutdownCore() {
     if (coreShutdownStarted) return;
     coreShutdownStarted = true;
+    landingSummaryReader.cancel();
 
     const reason = getShutdownReason(shutdownSignal);
     const strict = reason === 'desktop_update';
@@ -3185,7 +2985,6 @@ async function runSimbridgeCore({
       ),
       provider,
       historyIndexHandle: flightCsvStore,
-      cabinAnnouncementsHandle,
       updateCheckerHandle,
       stopHandle: (handle, label, timeoutMs) => stopHandle(handle, label, timeoutMs, strict),
       closeServersTask: () => Promise.all([
@@ -3384,17 +3183,6 @@ async function runSimbridgeCore({
           // Augment with explicit degree fields so normalizeFrame picks them up preferentially.
           const pitchRad = frame.pitch;
           const bankRad  = frame.bank;
-          // Explicit throttle telemetry wins. If it is unavailable, cap the
-          // engine/N1 fallback using the same profile snapshot as the scorer.
-          // A later active-profile switch must not change sample construction.
-          const scoringEngineCount = Number.isInteger(currentApproachScoringInputs?.engineCount)
-            ? currentApproachScoringInputs.engineCount
-            : 4;
-          const fallbackEngineLevels = getEngineLevels(
-            frame,
-            scoringEngineCount,
-          );
-          const scoringThrottlePct = resolveApproachScoringThrottlePct(frame, fallbackEngineLevels);
           const augFrame = {
             ...frame,
             timestampMs: nowEpochMs,
@@ -3402,7 +3190,7 @@ async function runSimbridgeCore({
             flaps: flapsForScoring || frame.flaps,
             pitchDeg: typeof pitchRad === 'number' ? rad2deg(pitchRad) : undefined,
             bankDeg:  typeof bankRad  === 'number' ? rad2deg(bankRad)  : undefined,
-            thrust: scoringThrottlePct ?? frame.thrust,
+            thrust: resolveApproachScoringThrustPct(frame),
           };
           const sample = frameToSample(augFrame);
           if (sample) {
@@ -3448,13 +3236,8 @@ async function runSimbridgeCore({
     );
   }
 
-  function processThrottleAndEngineBroadcast(frame) {
+  function processEngineBroadcast(frame) {
     try {
-      const thr = frame && frame.throttle;
-      if (thr) {
-        broadcast({ type: MSG.THROTTLE, value: thr });
-      }
-
       const enginesData = buildEnginesBroadcastData(frame, {
         profile: profileLoader.getActiveProfile(),
       });
@@ -3471,12 +3254,12 @@ async function runSimbridgeCore({
   // Tick Helper Group: Lifecycle Guards and State Gates
   // ───────────────────────────────────────────────────────────────────────────
   function processFlightEndAndSafetyGuards(frame, nowEpochMs, simconnectConnectedForLifecycle) {
-    if (pendingAircraftChange && flightActive) {
+    if (pendingAircraftChange && recordingAircraft) {
       // Aircraft identity polling can briefly churn after touchdown. Keep the
       // flight alive until landing-runner has emitted the accepted landing's
       // final rollout result; the pending change is then handled normally on
       // the first tick outside rollout.
-      if (landingRunner.isRolloutActive()) {
+      if (flightActive && landingRunner.isRolloutActive()) {
         if (pendingAircraftChange.deferredForLandingRollout !== true) {
           pendingAircraftChange.deferredForLandingRollout = true;
           Debug.log('landing', 'Deferred aircraft-change flight end until rollout finalization', {
@@ -3485,9 +3268,25 @@ async function runSimbridgeCore({
           });
         }
       } else {
-        const { newTitle } = pendingAircraftChange;
-        if (flightStartAircraftTitle && newTitle !== flightStartAircraftTitle) {
-          endFlight(nowEpochMs, `aircraft_change:${flightStartAircraftTitle}->${newTitle}`);
+        const { newTitle, configPath, displayName, configPathIsAuthoritative } = pendingAircraftChange;
+        // Independent file and description updates can arrive in either order.
+        // A recording with an authoritative file needs a file to prove a change.
+        const bothPathsKnown = recordingAircraft.configPath && configPath;
+        const pathChanged = bothPathsKnown && recordingAircraft.configPath !== configPath;
+        const initialTitle = flightStartAircraftTitle ?? manualAutoStartSuppression.aircraftTitle;
+        // The first file alone cannot pair a recording started with only a name.
+        // A frame can also have used that file itself as its initial label.
+        const unpairedName = recordingAircraft.unpairedDisplayName;
+        const comparableName = unpairedName ?? (!configPathIsAuthoritative && !bothPathsKnown ? initialTitle : null);
+        const nameChanged = displayName && comparableName && displayName !== comparableName && configPath !== comparableName;
+        if (pathChanged || nameChanged) {
+          if (flightActive) endFlight(nowEpochMs, `aircraft_change:${flightStartAircraftTitle}->${newTitle}`);
+          else clearManualAutoStartSuppression('aircraft_changed');
+        } else if (configPath) {
+          recordingAircraft.configPath = configPath;
+          if (displayName || configPath === unpairedName) recordingAircraft.unpairedDisplayName = null;
+        } else if (!recordingAircraft.configPath && displayName) {
+          recordingAircraft.unpairedDisplayName = displayName;
         }
         pendingAircraftChange = null;
       }
@@ -3536,28 +3335,35 @@ async function runSimbridgeCore({
 
     if (flightActive && FLIGHT_END_PARKED_ENGINES_OFF_ENABLE) {
       const currentPhase = getPhase();
-      const fdm = frame && frame.fdm;
-      const anyEngineRunning = fdm && fdm.anyEngineRunning;
-
+      const anyEngineRunning = frame?.fdm?.anyEngineRunning;
+      const inLiveFlight = simconnectConnectedForLifecycle === true && frame?.simconnect?.inFlightContext === true;
       const isParked = currentPhase === PHASES.PARKED;
-      const allEnginesOff = anyEngineRunning === false;
+      if (!parkedEndArmed && inLiveFlight
+        && (anyEngineRunning === true || PARKED_END_AIRBORNE_PHASES.has(currentPhase))) {
+        parkedEndArmed = true;
+      }
 
-      if (isParked && allEnginesOff) {
+      // Arming needs a running engine or an airborne phase, and either one
+      // resets this timer, so a timer is never carried across the switch.
+      const parkedTimeoutMs = parkedEndArmed ? FLIGHT_END_PARKED_ENGINES_OFF_MS : FLIGHT_END_PARKED_ENGINES_NEVER_RUN_MS;
+
+      if (inLiveFlight && isParked && anyEngineRunning === false) {
         if (parkedEnginesOffSinceMs == null) {
           parkedEnginesOffSinceMs = nowEpochMs;
           Debug.log('flight', 'Parked with engines off, starting auto-end timer', {
-            timeoutMs: FLIGHT_END_PARKED_ENGINES_OFF_MS,
+            timeoutMs: parkedTimeoutMs,
+            enginesHaveRun: parkedEndArmed,
           });
         } else {
           const parkedDurationMs = nowEpochMs - parkedEnginesOffSinceMs;
-          if (parkedDurationMs >= FLIGHT_END_PARKED_ENGINES_OFF_MS) {
+          if (parkedDurationMs >= parkedTimeoutMs) {
             endFlight(nowEpochMs, `parked_engines_off:${Math.round(parkedDurationMs / 1000)}s`);
           }
         }
       } else {
         if (parkedEnginesOffSinceMs != null) {
           Debug.log('flight', 'Parked+engines-off timer reset', {
-            reason: !isParked ? 'not_parked' : 'engines_running',
+            inLiveFlight,
             phase: currentPhase,
             anyEngineRunning,
           });
@@ -3688,6 +3494,7 @@ async function runSimbridgeCore({
         const simState = {
           type: MSG.SIM_STATE,
           inMenu: inMenuState,
+          ...(frame.inReplay === true ? { inReplay: true } : {}),
           isGlobeView: !!isGlobeView,
           inFlightContext: !!(sc && sc.inFlightContext),
           simconnectConnected: !!simconnectConnected,
@@ -3697,6 +3504,7 @@ async function runSimbridgeCore({
         runtimeState.sim.lastState = simState;
         const simStateSignature = [
           simState.inMenu,
+          simState.inReplay === true,
           simState.isGlobeView,
           simState.inFlightContext,
           simState.simconnectConnected,
@@ -3734,8 +3542,11 @@ async function runSimbridgeCore({
           simconnectConnected,
           simRunning: sc?.simRunning,
           inFlightContext: !!(sc && sc.inFlightContext),
-          paused: frame?.paused === true || sc?.paused === true,
-          aircraftTitle: sc?.aircraftLoadedName || null,
+          paused: sc?.paused === true ? true : frame?.paused,
+          inReplay: frame?.inReplay,
+          // The identity event above owns file-based changes. The frame label
+          // may alternate between a file path and its friendly description.
+          aircraftTitle: loadedAircraft.configPathIsAuthoritative ? null : (sc?.aircraftLoadedName || null),
           phase: getPhase(),
           wow,
           iasKnots,
@@ -3751,6 +3562,7 @@ async function runSimbridgeCore({
         manualAutoStartSuppression = suppressionUpdate.suppression;
 
         if (suppressionUpdate.cleared) {
+          recordingAircraft = null;
           Debug.log('flight', 'Manual auto-start suppression re-armed', {
             reason: suppressionUpdate.clearReason,
           });
@@ -4033,9 +3845,6 @@ async function runSimbridgeCore({
 
     if (fdmForFuel) {
       sendEnvironment(broadcast, {
-        cabinAltFt: fdmForFuel.cabinAltFt,
-        cabinAltRateFpm: fdmForFuel.cabinAltRateFpm,
-        cabinAltTargetFt: fdmForFuel.cabinAltTargetFt,
         oatC: fdmForFuel.oatC,
       });
     }
@@ -4052,6 +3861,7 @@ async function runSimbridgeCore({
 
       autopilotReliabilityForRecording = assessAutopilotReliability({
         profile: activeProfile,
+        supportsAutomationEngagementReadback: capabilities.supportsAutomationEngagementReadback,
         lvarSidecarConnected: sourceOverlayContext.lvarSidecarConnected,
         lvarHasModeSelectorData: sourceOverlayContext.lvarHasModeSelectorData,
         lvarHasAutopilotData: sourceOverlayContext.lvarHasAutopilotData,
@@ -4231,7 +4041,6 @@ async function runSimbridgeCore({
       vsFeetPerMin,
       alt_msl_ft,
       phase,
-      trend,
       pitchRateDeg,
       bankRateDeg,
       hdgMagDegStream,
@@ -4261,7 +4070,6 @@ async function runSimbridgeCore({
     | 'raFeet'
     | 'vsFeetPerMin'
     | 'alt_msl_ft'
-    | 'trend'
     | 'pitchRateDeg'
     | 'bankRateDeg'
     | 'fdmForRecording'
@@ -4291,7 +4099,6 @@ async function runSimbridgeCore({
     raFeet,
     vsFeetPerMin,
     alt_msl_ft,
-    trend,
     pitchRateDeg,
     bankRateDeg,
     fdmForRecording,
@@ -4304,8 +4111,6 @@ async function runSimbridgeCore({
     const resolvedFlapsView = flapsView || makeFlapsObj(frame.flaps, frame.flapsIndex, frame.flapsAngleDeg);
     const spoilerPct = spoilersObj && typeof spoilersObj.percent === 'number' ? spoilersObj.percent : null;
     const spoilerState = spoilersObj && typeof spoilersObj.state === 'string' ? spoilersObj.state : null;
-    const spoilerAvailable = spoilersObj?.available === false ? false : spoilerPct !== null;
-    const spoilerSource = spoilerAvailable ? (spoilersObj?._source ?? 'simconnect') : null;
 
     const vreFrame = buildVreEvaluationFrame({
       frame,
@@ -4321,8 +4126,12 @@ async function runSimbridgeCore({
       pitch,
       bank,
       phase: getPhase(),
+      altMslFt: alt_msl_ft,
+      heading,
+      simInMenu: runtimeState.sim.lastState?.inMenu === true,
     });
 
+    // Frozen or paused telemetry holds sampling at 1 Hz inside the evaluator.
     const vreResult = vreEvaluator.evaluate(vreFrame);
     const vreSamplingRate = resolveVreSamplingRate(vreResult.rateHz, frame.pollRateMs);
     const vreCsvSampleDue = vreResult.shouldSample && isVreCsvSampleDue(
@@ -4330,19 +4139,13 @@ async function runSimbridgeCore({
       lastVreCsvWriteAttemptTs,
       vreSamplingRate.intervalMs,
     );
-    publishVreSamplingStatus(
-      { ...vreResult, shouldSample: vreCsvSampleDue },
-      vreFrame,
-      { pollRateMs: frame.pollRateMs },
-    );
 
     if (!vreCsvSampleDue) return;
 
     const phaseStr = getPhase();
-    const stableStr = '--';
 
     try {
-      // Keep evaluation/status live, but prepare CSV samples only while recording.
+      // Keep evaluation live, but prepare CSV samples only while recording.
       // Recheck each due sample so any mid-flight start or restart resumes normally.
       if (!flightCsvWriter.isRecording()) {
         if (SLEW_SUPPRESS_SAMPLES && slewActiveNow) slewSamplesSuppressed++;
@@ -4354,7 +4157,7 @@ async function runSimbridgeCore({
 
       const throttleSnapshot = frame.throttle || null;
 
-      const { hdgTrueDeg, hdgMagDeg, magvarDeg } = computeHeadingAndMagvar({
+      const headingData = computeHeadingAndMagvar({
         sc,
         fallbackTrueHeadingDeg: heading,
         fallbackMagvarDeg: frame.magvar,
@@ -4363,10 +4166,8 @@ async function runSimbridgeCore({
       const currentProfile = profileLoader.getActiveProfile();
       const profileId = currentProfile?.id || 'generic';
 
-      const overallReliability = deriveOverallSignalReliability(currentProfile?.signalReliability);
       const { pitchDeg, bankDeg } = normalizePitchBankDegrees({ pitch, bank });
       const { thr1Pct, thr2Pct, thr3Pct, thr4Pct } = extractThrottlePercents(throttleSnapshot);
-      const brakePct = computeBrakePct(frame);
 
       const fdmMerged = fdmForRecording || mergeFdmData(frame.fdm, sc);
       const elapsedMs = computeElapsedMs(nowEpochMs, flightStartEpochMs);
@@ -4378,21 +4179,16 @@ async function runSimbridgeCore({
         flightId,
         flightStartIso,
         flightStartEpochMs,
-        sampleRateHz: vreSamplingRate.effectiveRateHz,
-        escalationReason: vreResult.escalationString,
         phase: phaseStr,
-        stability: stableStr,
         iasKnots,
         gs,
         vsFeetPerMin,
         altMslFt: alt_msl_ft,
         raFeet,
         xwind,
-        trend,
-        headingData: { hdgTrueDeg, hdgMagDeg, magvarDeg },
+        headingData,
         pitchDeg,
         bankDeg,
-        maxPitchBankDeg: MAX_PITCH_BANK_DEG,
         windSpeed,
         windDir,
         gearDownLocked,
@@ -4401,22 +4197,16 @@ async function runSimbridgeCore({
         flapsSource: resolvedFlapsView?.source ?? null,
         spoilerPct,
         spoilerState,
-        spoilerSource,
-        spoilerAvailable,
-        brakePct,
         thr1Pct,
         thr2Pct,
         thr3Pct,
         thr4Pct,
         profileId,
-        signalReliability: overallReliability,
         dataSource: getDataSourceInfo().primary?.type || null,
         aircraftName,
         fdm: fdmMerged,
         autopilotReliability: autopilotReliabilityForRecording,
         elapsedMs,
-        userId: getUserId(),
-        sessionId: getSessionId(),
       });
 
       const shouldSuppressForSlew = SLEW_SUPPRESS_SAMPLES && slewActiveNow;
@@ -4455,7 +4245,7 @@ async function runSimbridgeCore({
   // 1) Acquire frame + build TickFrame snapshot
   // 2) processFlightEndAndSafetyGuards()
   // 3) processFlightLifecycleGate() disconnected guard before live broadcasts
-  // 4) processThrottleAndEngineBroadcast()
+  // 4) processEngineBroadcast()
   // 5) processStreamingAndScoring()
   // 6) processFlightLifecycleGate(), observe takeoff roll, then skip blocked states
   // 7) processVreSampleLogging()
@@ -4553,7 +4343,7 @@ async function runSimbridgeCore({
     // ------------------------------
     // FLIGHT LIFECYCLE (disconnected gate before any live-stream broadcasts)
     // ------------------------------
-    const maxEngine = engineLevels.length ? Math.max(...engineLevels) : 0;
+    const maxEngine = engineLevels.length ? Math.max(...engineLevels) : null;
     const lifecycleGateBase = {
       frame,
       nowEpochMs,
@@ -4564,7 +4354,10 @@ async function runSimbridgeCore({
       maxEngine,
     };
 
-    if (!simconnectConnectedForLifecycle) {
+    // An explicit null means the provider is waiting for the first mode update
+    // on this connection. Providers without native replay reporting omit it.
+    const awaitingSimulatorMode = frame.inReplay === null || frame.paused === null;
+    if (!simconnectConnectedForLifecycle || awaitingSimulatorMode || frame.inReplay === true) {
       takeoffRunner.reset();
       streamingContinuityBroken = true;
       processFlightLifecycleGate({
@@ -4583,8 +4376,8 @@ async function runSimbridgeCore({
       continue;
     }
 
-    // Throttle snapshot broadcast timing (must remain early in connected live ticks)
-    processThrottleAndEngineBroadcast(frame);
+    // Engine broadcast timing (must remain early in connected live ticks)
+    processEngineBroadcast(frame);
 
     const {
       spoilersObj,
@@ -4605,7 +4398,6 @@ async function runSimbridgeCore({
       vsFeetPerMin,
       alt_msl_ft,
       phase,
-      trend,
       pitchRateDeg,
       bankRateDeg,
       hdgMagDegStream,
@@ -4659,7 +4451,6 @@ async function runSimbridgeCore({
       raFeet,
       vsFeetPerMin,
       alt_msl_ft,
-      trend,
       pitchRateDeg,
       bankRateDeg,
       fdmForRecording,

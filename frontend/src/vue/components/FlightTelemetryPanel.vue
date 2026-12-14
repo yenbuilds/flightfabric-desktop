@@ -29,8 +29,6 @@ const primaryMetricCards = [
 ];
 
 const environmentCards = [
-  { cardId: 'cabin-alt-card', label: 'Cabin Alt', valueId: 'cabin-alt-value', valueKey: 'cabinAlt', toneKey: 'cabinAlt', unit: 'ft', cardToneKey: 'cabinAltCardToneClass' },
-  { cardId: 'cabin-vs-card', label: 'Cabin V/S', valueId: 'cabin-vs-value', valueKey: 'cabinVs', toneKey: 'cabinVs', unit: 'fpm' },
   { cardId: 'oat-card', label: 'OAT', valueId: 'oat-value', valueKey: 'oat', unit: '\u00b0C' },
 ];
 
@@ -50,13 +48,6 @@ const lightItems = [
       :class="[warningBannerBaseClass, 'bg-amber-600', { hidden: !flight.fuelExhaustedWarningVisible }]"
     >
       FUEL EXHAUSTED
-    </div>
-
-    <div
-      id="cabin-altitude-banner"
-      :class="[warningBannerBaseClass, 'bg-red-600', { hidden: !flight.cabinAltitudeBannerVisible }]"
-    >
-      {{ flight.cabinAltitudeBannerLabel }}
     </div>
 
     <div id="flight-primary-grid" :class="[primaryGridClass, { 'without-radio-alt': !flight.telemetry.raVisible }]">
@@ -197,8 +188,8 @@ const lightItems = [
       </section>
 
       <section class="flight-overview-section" aria-labelledby="flight-power-title">
-        <h3 id="flight-power-title" class="flight-section-title">Engines &amp; environment</h3>
-        <div class="flight-section-block">
+        <h3 id="flight-power-title" class="flight-section-title">{{ flight.telemetry.engines.count > 0 ? 'Engines & environment' : 'Environment' }}</h3>
+        <div v-if="flight.telemetry.engines.count > 0" class="flight-section-block">
           <div
             id="engines-grid"
             class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4"
@@ -227,11 +218,11 @@ const lightItems = [
               v-for="card in environmentCards"
               :id="card.cardId"
               :key="card.cardId"
-              :class="[environmentCardClass, card.cardToneKey ? flight[card.cardToneKey] : 'border-surface-200']"
+              :class="[environmentCardClass, 'border-surface-200']"
             >
               <div :class="environmentLabelClass">{{ card.label }}</div>
               <div class="flex items-baseline gap-1">
-                <span :id="card.valueId" :class="[telemetryValueMediumClass, card.toneKey ? flight.valueToneClass(card.toneKey) : '']">{{ flight.telemetry[card.valueKey] }}</span>
+                <span :id="card.valueId" :class="telemetryValueMediumClass">{{ flight.telemetry[card.valueKey] }}</span>
                 <span :class="environmentUnitClass">{{ card.unit }}</span>
               </div>
             </div>

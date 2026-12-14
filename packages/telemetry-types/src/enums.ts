@@ -24,7 +24,6 @@ import type { PhaseMap } from '../../../shared/flight-phases';
 export const MSG = {
   /** @deprecated Compatibility identifier for the retired experimental producer. */
   IN_SIM_REPLAY_STATE: 'inSimReplayState',
-  AUTOTAXI_STATE: 'autotaxiState',
   PUSHBACK_STATE: 'pushbackState',
   TOOLBAR_TAXI_STATE: 'toolbarTaxiState',
   CDU_STATE: 'cduState',
@@ -36,14 +35,12 @@ export const MSG = {
   HEADING: 'heading',
   IAS_TREND: 'iast',
   CROSSWIND: 'xwind',
-  THROTTLE: 'throttle',
   RATES: 'rates',
   FUEL: 'fuel',
   PHASE: 'phase',
   ENVELOPE_STATUS: 'envelopeStatus',
   STABILITY_SCORE: 'stabilityScore',
   ULTIMATE_STABILITY_SCORE: 'ultimateStabilityScore',
-  VRE_SAMPLING: 'vreSampling',
 
   // Structured data
   LIGHTS: 'lights',
@@ -69,7 +66,6 @@ export const MSG = {
 
   // Events & beats
   CALLOUT: 'callout',
-  CABIN_ANNOUNCEMENT: 'cabinAnnouncement',
 
   // Time & lifecycle
   FLIGHT_TIME: 'flightTime',
@@ -103,7 +99,6 @@ export const MSG = {
   OVERSPEED: 'overspeed',
   STALL: 'stall',
   FUEL_EXHAUSTED: 'fuelExhausted',
-  CABIN_ALTITUDE_WARNING: 'cabinAltitudeWarning',
 
   // Data source status
   DATA_SOURCES: 'dataSources',
@@ -117,7 +112,7 @@ export const MSG = {
   END_FLIGHT_RESULT: 'endFlightResult',
   FLIGHT_STATUS: 'flightStatus',
 
-  // Environment (cabin pressure, temperature)
+  // Environment (outside air temperature)
   ENVIRONMENT: 'environment',
 
   // Autopilot state
@@ -152,9 +147,8 @@ export const MSG = {
   DEVICE_PAIRING_REQUESTS: 'devicePairingRequests',
   DEVICE_PAIRING_APPROVAL_RESULT: 'devicePairingApprovalResult',
 
-  // UI display preferences (relayed to all clients so overlays stay in sync)
+  // UI display preferences (relayed to all clients so they stay in sync)
   FUEL_UNIT: 'fuelUnit',
-  SHOW_BRANDING: 'showBranding',
 
   // Active SimBrief OFP relay
   FLIGHT_PLAN: 'flightPlan',
@@ -165,8 +159,6 @@ export const MSG = {
   // Persisted app settings
   APP_SETTINGS: 'appSettings',
   APP_SETTINGS_SAVED: 'appSettingsSaved',
-
-  LVAR_DEBUG_WATCH_ACK: 'lvarDebugWatchAck',
 
   // Safety data (historical accidents and reports for approach airport)
   SAFETY_DATA: 'safetyData',

@@ -550,7 +550,7 @@ function createMsfsFacilitiesGeometryProvider(
     if (runwayId == null) {
       // Stand destinations need the graph and runway slabs only.
       if (!airport.origin) throw new Error(`Simulator geometry for ${airport.icao} is incomplete.`);
-      if (airport.taxiways?.complete !== true) throw new Error(`Simulator taxiway data for ${airport.icao} are missing or incomplete. Autotaxi needs a complete taxiway network.`);
+      if (airport.taxiways?.complete !== true) throw new Error(`Simulator taxiway data for ${airport.icao} are missing or incomplete. Taxi routes need a complete taxiway network.`);
       const runways = allUniqueRunwaysForAirport(airport).map((item) => ({
         id: item.runway, reciprocal: item.reciprocalRunway, threshold: item.physicalThreshold || item.threshold,
         headingDeg: item.headingTrueDeg, lengthM: (item.physicalLengthFt ?? item.lengthFt) / 3.280839895, widthM: item.widthFt / 3.280839895,
@@ -563,7 +563,7 @@ function createMsfsFacilitiesGeometryProvider(
       throw new Error(`Runway ${runwayId} was not found at ${airport.icao}. Available runways: ${available.join(', ')}.`);
     }
     if (!airport.origin || !runway.reciprocalRunway) throw new Error(`Simulator runway geometry for ${airport.icao} runway ${runway.runway} is incomplete.`);
-    if (airport.taxiways?.complete !== true) throw new Error(`Simulator taxiway data for ${airport.icao} are missing or incomplete. Autotaxi needs a complete taxiway network.`);
+    if (airport.taxiways?.complete !== true) throw new Error(`Simulator taxiway data for ${airport.icao} are missing or incomplete. Taxi routes need a complete taxiway network.`);
     const runways = allUniqueRunwaysForAirport(airport).map((item) => ({
       id: item.runway, reciprocal: item.reciprocalRunway, threshold: item.physicalThreshold || item.threshold,
       headingDeg: item.headingTrueDeg, lengthM: (item.physicalLengthFt ?? item.lengthFt) / 3.280839895, widthM: item.widthFt / 3.280839895,

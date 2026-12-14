@@ -90,19 +90,9 @@ const KNOWN = {
   ra: 800.0,
   gs: 148.0,
   oat: -10.0,
-  tat: 5.5,
   eng1N1: 55.5,
   eng2N1: 55.5,
   eng3N1: 55.5,  // 3-engine aircraft (DC-10 style)
-  eng1N2: 88.0,
-  eng2N2: 88.0,
-  eng3N2: 88.0,
-  eng1Egt: 610,
-  eng2Egt: 615,
-  eng3Egt: 618,
-  eng1FF: 3800,
-  eng2FF: 3820,
-  eng3FF: 3790,
   thr1: 40.0,
   thr2: 40.0,
   thr3: 40.0,
@@ -118,18 +108,13 @@ const KNOWN = {
   // Spoilers
   spoilerState: 'ARMED',
   spoilers: { percent: 39.0, state: 'ARMED' },
-  yokeX: 0.05,
-  yokeY: -0.12,
   pitch: -3.5,
   bank: 1.2,
   aircraft: 'PMDG 777-300ER',
   aircraftProfileId: 'pmdg-777',
   dataSource: 'simconnect',
-  userId: 'user-roundtrip',
-  sessionId: 'session-roundtrip',
   flightStartIso: '2025-01-01T00:00:00.000Z',
   phase: 'APPROACH',
-  stability: 'STABLE',
   fdm: {},
 };
 
@@ -171,9 +156,6 @@ test('writeSample for 4-engine aircraft', () => {
   const frame = {
     ...KNOWN,
     eng4N1: 55.5,
-    eng4N2: 88.0,
-    eng4Egt: 620,
-    eng4FF: 3810,
     thr4: 40.0,
   };
   const ok = csvWriter.writeSample(frame);
@@ -214,8 +196,6 @@ test('recording manifest durably establishes the CSV identity envelope', () => {
 
 test('first raw sample keeps sample-specific metadata anchors', () => {
   assert(rawRow0.schema_version === '', `expected manifest-compacted schema_version, got ${rawRow0.schema_version}`);
-  assert(rawRow0.user_id === KNOWN.userId, `expected user_id anchor, got ${rawRow0.user_id}`);
-  assert(rawRow0.session_id === KNOWN.sessionId, `expected session_id anchor, got ${rawRow0.session_id}`);
   assert(rawRow0.recording_session_id === '',
     `expected manifest-compacted recording_session_id, got ${rawRow0.recording_session_id}`);
   assert(rawRow0.flight_id === '', `expected manifest-compacted flight_id, got ${rawRow0.flight_id}`);
@@ -227,8 +207,6 @@ test('first raw sample keeps sample-specific metadata anchors', () => {
 
 test('later raw rows omit repeated metadata while preserving aircraft changes', () => {
   assert(rawRow1.schema_version === '', `expected compact schema_version, got ${rawRow1.schema_version}`);
-  assert(rawRow1.user_id === '', `expected compact user_id, got ${rawRow1.user_id}`);
-  assert(rawRow1.session_id === '', `expected compact session_id, got ${rawRow1.session_id}`);
   assert(rawRow1.recording_session_id === '',
     `expected compact recording_session_id, got ${rawRow1.recording_session_id}`);
   assert(rawRow1.flight_id === '', `expected compact flight_id, got ${rawRow1.flight_id}`);
@@ -1074,11 +1052,7 @@ test('record_type is SAMPLE', () => assert(row0.record_type === 'SAMPLE', `got $
 test('header includes ias_kts', () => assert(headers.includes('ias_kts'), 'ias_kts missing from headers'));
 test('header includes eng3_n1_pct', () => assert(headers.includes('eng3_n1_pct'), 'eng3_n1_pct missing'));
 test('header includes eng4_n1_pct', () => assert(headers.includes('eng4_n1_pct'), 'eng4_n1_pct missing'));
-test('header includes stability', () => assert(headers.includes('stability'), 'stability missing'));
 test('parseCSV hydrates compact repeated metadata', () => {
-  assert(row0.user_id === KNOWN.userId, `expected row0 user_id, got ${row0.user_id}`);
-  assert(rowComma.user_id === KNOWN.userId, `expected hydrated rowComma user_id, got ${rowComma.user_id}`);
-  assert(row4eng.session_id === KNOWN.sessionId, `expected hydrated row4eng session_id, got ${row4eng.session_id}`);
   assert(rowComma.flight_id === '2025-01-01T00-00-00', `expected hydrated flight_id, got ${rowComma.flight_id}`);
   assert(row4eng.recording_session_id === 'recording-session-roundtrip',
     `expected hydrated recording_session_id, got ${row4eng.recording_session_id}`);
@@ -1086,6 +1060,39 @@ test('parseCSV hydrates compact repeated metadata', () => {
     `expected hydrated flight_start_iso, got ${row4eng.flight_start_iso}`);
   assert(rowComma.aircraft_profile_id === KNOWN.aircraftProfileId, `expected hydrated profile id, got ${rowComma.aircraft_profile_id}`);
   assert(row4eng.data_source === KNOWN.dataSource, `expected hydrated data_source, got ${row4eng.data_source}`);
+});
+
+const legacyIdentityCsvPath = path.join(testDir, 'legacy-identity.csv');
+{
+  const encode = (value) => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+  const insertAt = rawHeaders.indexOf('schema_version') + 1;
+  let firstSampleSeen = false;
+  const legacyLines = rawLines.map((line, index) => {
+    const values = parseCsvLine(line);
+    let extra = ['', ''];
+    if (index === 0) {
+      extra = ['user_id', 'session_id'];
+    } else if (values[rawHeaders.indexOf('record_type')] === 'SAMPLE' && !firstSampleSeen) {
+      firstSampleSeen = true;
+      extra = ['legacy-user', 'legacy-session'];
+    }
+    values.splice(insertAt, 0, ...extra);
+    return values.map(encode).join(',');
+  });
+  fs.writeFileSync(legacyIdentityCsvPath, `${legacyLines.join('\n')}\n`, 'utf8');
+}
+const legacyIdentityResult = await parseCSV(legacyIdentityCsvPath);
+
+test('parseCSV still fills in user_id and session_id for recordings made before they were retired', () => {
+  assert(!legacyIdentityResult.error, `legacy parseCSV error: ${legacyIdentityResult.error}`);
+  const legacySamples = legacyIdentityResult.rows.filter((row) => row.record_type === 'SAMPLE');
+  assert(legacySamples.length === 3, `expected 3 legacy samples, got ${legacySamples.length}`);
+  for (const row of legacySamples) {
+    assert(row.user_id === 'legacy-user', `expected hydrated legacy user_id, got ${row.user_id}`);
+    assert(row.session_id === 'legacy-session', `expected hydrated legacy session_id, got ${row.session_id}`);
+  }
+  assert(!headers.includes('user_id') && !headers.includes('session_id'),
+    'new recordings must not write the retired identity columns');
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1115,9 +1122,6 @@ test('aircraft roundtrips', () => {
 test('phase roundtrips', () => {
   assert(row0.phase === KNOWN.phase, `got "${row0.phase}"`);
 });
-test('stability roundtrips', () => {
-  assert(row0.stability === KNOWN.stability, `got "${row0.stability}"`);
-});
 test('pitch_deg roundtrips', () => {
   assert(approx(row0.pitch_deg, KNOWN.pitch, 0.1), `got ${row0.pitch_deg}`);
 });
@@ -1134,15 +1138,6 @@ test('eng4_n1_pct is empty for 3-engine aircraft', () => {
   assert(row0.eng4_n1_pct === null || row0.eng4_n1_pct === '' || !Number.isFinite(row0.eng4_n1_pct),
     `expected null/empty, got ${row0.eng4_n1_pct}`);
 });
-test('eng3_n2_pct roundtrips', () => {
-  assert(approx(row0.eng3_n2_pct, KNOWN.eng3N2, 0.1), `got ${row0.eng3_n2_pct}`);
-});
-test('eng2_egt_c roundtrips', () => {
-  assert(approx(row0.eng2_egt_c, KNOWN.eng2Egt, 0.1), `got ${row0.eng2_egt_c}`);
-});
-test('eng3_ff_pph roundtrips', () => {
-  assert(approx(row0.eng3_ff_pph, KNOWN.eng3FF, 0.1), `got ${row0.eng3_ff_pph}`);
-});
 test('thr1_pct roundtrips', () => {
   assert(approx(row0.thr1_pct, KNOWN.thr1, 0.1), `got ${row0.thr1_pct}`);
 });
@@ -1151,14 +1146,6 @@ test('thr3_pct roundtrips (3-engine)', () => {
 });
 test('spoiler_state roundtrips', () => {
   assert(row0.spoiler_state === 'ARMED', `got "${row0.spoiler_state}"`);
-});
-test('yoke_x_pct roundtrips (×100 scaling)', () => {
-  // yokeX: 0.05 → column should be 5.0
-  assert(approx(row0.yoke_x_pct, 5.0, 0.1), `expected ~5.0, got ${row0.yoke_x_pct}`);
-});
-test('yoke_y_pct roundtrips (×100 scaling)', () => {
-  // yokeY: -0.12 → column should be -12.0
-  assert(approx(row0.yoke_y_pct, -12.0, 0.1), `expected ~-12.0, got ${row0.yoke_y_pct}`);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1183,9 +1170,6 @@ test('eng4_n1_pct present in 4-engine row', () => {
 });
 test('thr4_pct present in 4-engine row', () => {
   assert(approx(row4eng.thr4_pct, 40.0, 0.1), `got ${row4eng.thr4_pct}`);
-});
-test('eng4_egt_c present in 4-engine row', () => {
-  assert(approx(row4eng.eng4_egt_c, 620, 0.1), `got ${row4eng.eng4_egt_c}`);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1215,9 +1199,10 @@ test('stability frame: spoilers.state = ARMED', () => {
   assert(sf.spoilersState === 'ARMED', `got "${sf.spoilersState}"`);
 });
 
-// 3-engine thrust: thr1=40, thr2=40, thr3=40, thr4=null → average = 40
-test('stability frame: 3-engine thrust average = 40', () => {
-  assert(approx(sf.thrustPct, 40.0, 0.1), `expected 40.0, got ${sf.thrustPct}`);
+// 3-engine thrust: N1 55.5 on engines 1-3 and no fourth engine → average = 55.5.
+// The throttle lever columns (40) are recorded but not scored.
+test('stability frame: 3-engine thrust is the average N1 = 55.5', () => {
+  assert(approx(sf.thrustPct, 55.5, 0.1), `expected 55.5, got ${sf.thrustPct}`);
 });
 
 test('stability frame: lat_deg propagated', () => {

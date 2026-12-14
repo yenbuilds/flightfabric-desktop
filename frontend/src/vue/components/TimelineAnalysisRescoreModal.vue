@@ -58,13 +58,13 @@ const previewSummary = computed(() => {
   const changes = Number(previewReady.value.changedMetricCount) || 0;
   const landings = Number(previewReady.value.landingCount) || previewReady.value.groups?.length || 0;
   if (changes === 0) {
-    return `Current rules produce the same saved scoring across ${landings} landing${landings === 1 ? '' : 's'}.`;
+    return `Today's rules give the same scores across ${landings} landing${landings === 1 ? '' : 's'}.`;
   }
   return `${changes} scoring result${changes === 1 ? '' : 's'} change across ${landings} landing${landings === 1 ? '' : 's'}.`;
 });
 const operationText = computed(() => {
-  if (timeline.analysisRescoreStatus === 'applying') return 'Saving all current flight-analysis scoring...';
-  if (timeline.analysisRescoreStatus === 'reverting') return 'Restoring all recorded flight-analysis scoring...';
+  if (timeline.analysisRescoreStatus === 'applying') return 'Saving the new scores...';
+  if (timeline.analysisRescoreStatus === 'reverting') return 'Restoring the original scores...';
   if (timeline.analysisRescoreStatus === 'refreshing') return 'Refreshing Timeline and Logbook...';
   return '';
 });
@@ -83,7 +83,7 @@ const appliedAtText = computed(() => {
 
 function previewUnavailableReason(value) {
   const reason = String(value || '').trim();
-  if (!reason) return 'A complete current-rules analysis could not be reconstructed safely.';
+  if (!reason) return 'This flight couldn\'t be fully rescored with today\'s rules.';
   return reason.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
 }
 </script>
@@ -131,7 +131,7 @@ function previewUnavailableReason(value) {
         <div id="timeline-analysis-rescore-content" class="timeline-analysis-modal-content">
           <div class="flex flex-wrap items-start justify-between gap-3 border-b border-surface-200/60 pb-4">
             <p class="max-w-3xl text-xs leading-relaxed text-gray-400">
-              Compare touchdown rate, approach stability, TDZ, lateral offset, bounce, and rollout using today’s rules and each landing’s recorded aircraft profile. Preview before saving; the original recording and recorded results remain unchanged.
+              See how this flight’s landings score under today’s rules, using each landing’s saved aircraft profile. It covers touchdown rate, approach stability, TDZ, lateral offset, bounce and rollout. Nothing changes until you save, and your original recording and results are always kept.
             </p>
             <div class="flex flex-wrap items-center gap-2">
               <button
@@ -163,7 +163,7 @@ function previewUnavailableReason(value) {
             role="status"
             aria-live="polite"
           >
-            Recomputing the complete saved landing analysis from recorded telemetry...
+            Rescoring the landings from the recorded flight data...
           </p>
 
           <div
@@ -215,9 +215,9 @@ function previewUnavailableReason(value) {
                 Save all current scoring
               </button>
               <span v-else-if="preview.saveRequired === false" class="text-xs font-medium text-emerald-300">
-                This exact current-rules analysis is already saved.
+                These scores are already saved.
               </span>
-              <span class="text-[11px] text-gray-500">Saved as one reversible flight-level analysis snapshot.</span>
+              <span class="text-[11px] text-gray-500">You can undo this later with Restore all recorded scoring.</span>
             </div>
           </div>
 
@@ -226,7 +226,7 @@ function previewUnavailableReason(value) {
             id="timeline-analysis-rescore-preview-unavailable"
             class="py-4 text-xs leading-relaxed text-amber-300"
           >
-            Current-rules rescore is unavailable. {{ previewUnavailableReason(preview.reason) }} No partial analysis was saved.
+            Can’t rescore with today’s rules. {{ previewUnavailableReason(preview.reason) }} Nothing was saved.
           </p>
           <p
             v-else-if="timeline.analysisRescorePreviewStatus === 'error'"
@@ -251,7 +251,7 @@ function previewUnavailableReason(value) {
             class="mt-3 text-xs text-emerald-300"
             aria-live="polite"
           >
-            {{ timeline.analysisRescoreMessage }} The original recording remains unchanged.
+            {{ timeline.analysisRescoreMessage }} The recording itself is unchanged.
           </p>
           <p
             v-if="timeline.analysisRescoreStatus === 'error'"

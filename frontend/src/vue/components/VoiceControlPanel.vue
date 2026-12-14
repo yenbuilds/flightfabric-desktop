@@ -130,7 +130,7 @@ const emit = defineEmits(['open-settings']);
             <span class="mt-1 flex flex-wrap items-center gap-1 font-mono text-[10px] font-normal">
               <KeyboardShortcutKeys v-if="voice.runtime.shortcut" :shortcut="voice.runtime.shortcut" />
               <span v-if="voice.runtime.controllerEnabled && voice.runtime.controller.binding" class="break-words">Controller Button {{ voice.runtime.controller.binding.button }}</span>
-              <span v-else-if="!voice.runtime.shortcut" class="opacity-65">On-screen only</span>
+              <span v-else-if="!voice.runtime.shortcut" class="opacity-65">No shortcut set</span>
             </span>
           </span>
         </button>
@@ -141,12 +141,12 @@ const emit = defineEmits(['open-settings']);
       Development mode: speak any phrase to inspect its transcription. Commands will not be sent.
     </p>
     <p v-else-if="!examples.length" class="mt-3 border-t border-white/10 pt-3 text-xs text-muted-fg">
-      No voice commands are exposed for this aircraft.
+      No voice commands for this aircraft.
     </p>
 
     <p v-if="voice.runtime.mode === 'cloud' && voice.cloudUsage" class="mt-3 text-[11px] text-muted-fg">Last {{ voice.runtime.cloud.providerLabel }} request: {{ voice.cloudUsage.inputTokens }} input tokens · {{ voice.cloudUsage.outputTokens }} output tokens. Check your provider account for billed usage.</p>
     <details v-if="voice.bridgeAvailable" class="setup-details mt-3 text-xs text-muted-fg">
-      <summary>About microphone use</summary>
+      <summary class="ff-disclosure">About microphone use</summary>
       <p>After release, the microphone remains active briefly, then closes after buffered audio is flushed. {{ voice.runtime.mode === 'cloud' ? `Cloud preview sends the audio and supported aircraft controls to ${voice.runtime.cloud.providerLabel} using your API key.` : 'Audio remains local and is not saved.' }}</p>
     </details>
   </section>

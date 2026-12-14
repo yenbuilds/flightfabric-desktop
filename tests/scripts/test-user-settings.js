@@ -65,10 +65,10 @@ function run() {
   withTempHome((tmpHome) => {
     const mod = loadFreshUserSettingsModule();
     const settingsPath = mod.SETTINGS_FILE;
-    // Compute expected cabin dir using the same storage-paths logic (platform-appropriate).
+    // Resolve app-data paths through storage-paths (platform-appropriate).
     // Do NOT hardcode the Windows AppData path — it differs on macOS/Linux.
     const storagePaths = require(resolveBackendRuntimeFile('utils', 'storage-paths.js'));
-    const cabinDir = storagePaths.getCabinAnnouncementAudioDir(process.env);
+    const retiredAudioDir = path.join(storagePaths.getAppDataRoot(process.env), 'Audio');
     const retiredThemesDir = path.join(storagePaths.getAppDataRoot(process.env), 'Themes');
     const markerPath = storagePaths.getAppDataMarkerFilePath(process.env);
     const retiredProfilesRootDir = path.join(storagePaths.getAppDataRoot(process.env), 'Profiles');
@@ -76,7 +76,7 @@ function run() {
     // Defaults should be present and template should be created.
     assertTrue(fs.existsSync(settingsPath), 'settings.json template should be created on first load');
     assertTrue(fs.existsSync(markerPath), 'app-data marker should be created on first load');
-    assertTrue(fs.existsSync(cabinDir), 'cabin announcement audio directory should be created on first load');
+    assertTrue(!fs.existsSync(retiredAudioDir), 'first load should not create the retired cabin audio folder');
     assertTrue(!fs.existsSync(retiredThemesDir), 'first load should not create the retired Themes folder');
     fs.mkdirSync(retiredThemesDir, { recursive: true });
     const legacyThemePath = path.join(retiredThemesDir, 'theme-default.css');
@@ -94,9 +94,11 @@ function run() {
     assertEqual(mod.settings.onboarding.completed, false, 'new installations require preference setup');
     assertEqual(Object.hasOwn(mod.settings.recording, 'maxFlights'), false, 'recording.maxFlights is retired');
     assertEqual(Object.hasOwn(mod.settings.recording, 'maxStorageMB'), false, 'recording.maxStorageMB is retired');
-    assertEqual(mod.settings.cabinAnnouncements.startupGraceMs, 5000, 'cabinAnnouncements.startupGraceMs default');
+    assertEqual(Object.hasOwn(mod.settings, 'database'), false, 'database size and age limits are retired');
+    assertEqual(Object.hasOwn(mod.settings, 'cabinAnnouncements'), false, 'cabinAnnouncements is retired');
     assertEqual(mod.settings.debrief.stabilityCriteria.gateRaFt, 1000, 'debrief.stabilityCriteria.gateRaFt default');
     assertEqual(mod.settings.debrief.stabilityCriteria.speedPlusKts, 5, 'debrief.stabilityCriteria.speedPlusKts default');
+    assertEqual(mod.settings.debrief.stabilityCriteria.thrustChangeMaxPctPerSec, 5, 'thrust change limit defaults to 5 %/s of N1');
 
     // Valid JSON roots that are not settings objects must fail back to defaults.
     for (const invalidRoot of ['null', '[]', '"settings"', '42', 'true']) {
@@ -124,11 +126,26 @@ function run() {
     assertEqual(saved.recording.autoStart, true, 'saved template recording.autoStart default');
     assertEqual(Object.hasOwn(saved.recording, 'maxFlights'), false, 'saved template omits retired recording.maxFlights');
     assertEqual(Object.hasOwn(saved.recording, 'maxStorageMB'), false, 'saved template omits retired recording.maxStorageMB');
-    assertEqual(saved.cabinAnnouncements.startupGraceMs, 5000, 'saved template cabinAnnouncements.startupGraceMs default');
+    assertEqual(Object.hasOwn(saved, 'database'), false, 'saved template omits retired database limits');
+    assertEqual(Object.hasOwn(saved, 'cabinAnnouncements'), false, 'saved template omits retired cabinAnnouncements');
     assertEqual(saved.debrief.stabilityCriteria.passPct, 80, 'saved template debrief.stabilityCriteria.passPct default');
     const marker = JSON.parse(fs.readFileSync(markerPath, 'utf8'));
     assertEqual(marker.app, 'FlightFabric', 'app-data marker app name');
     assertEqual(marker.version, 1, 'app-data marker version');
+
+    // The old throttle-lever limit must not carry over as the N1 limit.
+    fs.writeFileSync(
+      settingsPath,
+      JSON.stringify({
+        _version: 3,
+        debrief: { stabilityCriteria: { speedPlusKts: 7, thrustStableMaxPctPerSec: 10 } },
+      }, null, 2),
+      'utf8'
+    );
+    const retiredThrustLimit = loadFreshUserSettingsModule().settings.debrief.stabilityCriteria;
+    assertEqual(Object.hasOwn(retiredThrustLimit, 'thrustStableMaxPctPerSec'), false, 'old lever limit key is dropped');
+    assertEqual(retiredThrustLimit.thrustChangeMaxPctPerSec, 5, 'N1 limit keeps its own default');
+    assertEqual(retiredThrustLimit.speedPlusKts, 7, 'other saved criteria are kept');
 
     // Retired local profile overrides must be repaired without touching any
     // unrelated setting or leaving a silent generic-profile fallback behind.
@@ -204,6 +221,16 @@ function run() {
       'custom-profile-id',
       'unqualified profile override remains unchanged'
     );
+
+    for (const profile of ['bundled/xplane/zibo-737-800', 'zibo-737-800']) {
+      fs.writeFileSync(settingsPath, JSON.stringify({ aircraft: { profile }, recording: { autoStart: false } }));
+      const migrated = loadFreshUserSettingsModule();
+      const persisted = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+      assertEqual(persisted.aircraft.profile, 'auto', 'stable resumes automatic matching after preview migration');
+      assertEqual(persisted.aircraft.xplaneProfile, profile, 'preview keeps the previous manual selection');
+      assertEqual(persisted.recording.autoStart, false, 'migration preserves unrelated settings');
+      assertEqual(migrated.loadUserSettings().aircraft.xplaneProfile, profile, 'repeated starts keep the migrated selection');
+    }
 
     const localProfileSaveWarnings = [];
     let repairedLocalProfileSave;
@@ -282,6 +309,7 @@ function run() {
         network: { remoteAccess: true, remoteAircraftControl: true },
         advanced: { debugMode: true },
         recording: { autoStart: false, maxFlights: 42, maxStorageMB: 750 },
+        database: { maxSizeMB: 200, maxAgeDays: 90 },
         performance: { pollRateMs: 50 },
         cabinAnnouncements: { startupGraceMs: 2500 },
         debrief: { stabilityCriteria: { speedPlusKts: 9 } },
@@ -295,9 +323,10 @@ function run() {
     assertEqual(mod2.settings.recording.autoStart, false, 'user override: recording.autoStart');
     assertEqual(Object.hasOwn(mod2.settings.recording, 'maxFlights'), false, 'legacy recording.maxFlights override is removed');
     assertEqual(Object.hasOwn(mod2.settings.recording, 'maxStorageMB'), false, 'legacy recording.maxStorageMB override is removed');
+    assertEqual(Object.hasOwn(mod2.settings, 'database'), false, 'legacy database limits are removed');
     assertEqual(Object.hasOwn(mod2.settings, 'performance'), false, 'legacy performance.pollRateMs override is removed');
     assertEqual(Object.hasOwn(mod2.settings, 'advanced'), false, 'legacy advanced.debugMode override is removed');
-    assertEqual(mod2.settings.cabinAnnouncements.startupGraceMs, 2500, 'user override: cabinAnnouncements.startupGraceMs');
+    assertEqual(mod2.settings.cabinAnnouncements.startupGraceMs, 2500, 'a saved cabinAnnouncements block from an older version is left as it was');
     assertEqual(mod2.settings.debrief.stabilityCriteria.speedPlusKts, 9, 'user override: debrief.stabilityCriteria.speedPlusKts');
     assertEqual(mod2.settings.debrief.stabilityCriteria.speedMinusKts, 5, 'deep merge preserves debrief.stabilityCriteria.speedMinusKts default');
     assertEqual(mod2.settings.network.wsPort, 8099, 'deep merge preserves network.wsPort default');
@@ -312,6 +341,7 @@ function run() {
     const persistedRetiredRecordingSettings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     assertEqual(Object.hasOwn(persistedRetiredRecordingSettings.recording, 'maxFlights'), false, 'save removes legacy recording.maxFlights');
     assertEqual(Object.hasOwn(persistedRetiredRecordingSettings.recording, 'maxStorageMB'), false, 'save removes legacy recording.maxStorageMB');
+    assertEqual(Object.hasOwn(persistedRetiredRecordingSettings, 'database'), false, 'save removes legacy database limits');
 
     // getSetting env var overrides should win and parse correctly.
     process.env.TEST_BOOL_SETTING = 'true';

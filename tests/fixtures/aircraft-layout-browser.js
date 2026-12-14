@@ -60,8 +60,8 @@ const cduSent = [];
 let cduError = null;
 let taxiStatusMuted = false;
 let taxiPreviewError = null;
-let taxiState = { status: 'idle', active: false, canGuide: true, canStart: true, reason: 'Ready to taxi.' };
-const taxiContext = () => ({ support: active?.taxiSupport,
+let taxiState = { canGuide: true };
+const taxiContext = () => ({
   currentProfileKey: active?.capabilities.aircraftCommands.profileKey,
   currentProfileRevision: active?.capabilities.aircraftCommands.profileRevision });
 // Diagram context the real backend sends once per plan, plus a live aircraft position.
@@ -73,8 +73,8 @@ const taxiScene = { key: 1, origin: { lat: -37.67, lon: 144.84 }, marginM: 300, 
     { a: { x: -150, z: 100 }, b: { x: 0, z: 100 }, widthM: 23, runway: false }, { a: { x: 175, z: 400 }, b: { x: 175, z: -300 }, widthM: 45, runway: true }] };
 const taxiAircraft = { x: 0.4, z: 12, headingDeg: 3, speedKts: 2.4 };
 setAppService('sendWs', message => {
-  if (fixtures.__pushbackE2E && ['pushback', 'autotaxi', 'requestTaxiGuidance'].includes(message.type)) {
-    (message.type === 'pushback' ? pushbackSent : message.type === 'autotaxi' ? taxiSent : departureSent).push(message);
+  if (fixtures.__pushbackE2E && ['pushback', 'requestTaxiGuidance'].includes(message.type)) {
+    (message.type === 'pushback' ? pushbackSent : message.pushback ? departureSent : taxiSent).push(message);
     fetch('/pushback-e2e', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(message) })
       .then(response => response.json()).then(emitWsMessage).catch(console.error);
     return true;
@@ -108,33 +108,29 @@ setAppService('sendWs', message => {
     queueMicrotask(() => emitWsMessage({ ...message, ...active.cdu, type: 'cduState', ok: !cduError, ...(cduError ? { error: cduError } : {}) }));
     return true;
   }
-  if (message.type !== 'autotaxi') return false;
+  // Taxi guidance only reads: status, a route preview and stand names.
+  if (message.type !== 'requestTaxiGuidance') return false;
   taxiSent.push(message);
   if (message.operation === 'status' && taxiStatusMuted) return true;
   if (message.operation === 'parkings') {
     const standOptions = [{ label: 'Gate D 12', typeLabel: 'Medium gate' }, { label: 'Gate D 14', typeLabel: 'Heavy gate' }];
-    taxiReplyLater({ type: 'autotaxiState', ok: true, requestId: message.requestId,
+    taxiReplyLater({ type: 'toolbarTaxiState', ok: true, requestId: message.requestId,
       stands: standOptions.map(option => option.label), standOptions });
     return true;
   }
   if (message.operation === 'preview') {
     if (taxiPreviewError) {
-      taxiReplyLater({ type: 'autotaxiState', ok: false, ...taxiContext(), requestId: message.requestId, error: taxiPreviewError });
+      taxiReplyLater({ type: 'toolbarTaxiState', ok: false, ...taxiContext(), requestId: message.requestId, error: taxiPreviewError });
       return true;
     }
     // Like the backend, the scene and aircraft position persist on later status replies.
     taxiState = { ...taxiState, sceneKey: taxiScene.key, aircraft: taxiAircraft };
-    taxiReplyLater({ type: 'autotaxiState', ok: true, ...taxiContext(), ...taxiState, requestId: message.requestId,
+    taxiReplyLater({ type: 'toolbarTaxiState', ok: true, ...taxiContext(), ...taxiState, requestId: message.requestId,
       preview: taxiRoute, scene: taxiScene });
     return true;
   }
-  if (message.operation === 'start') taxiState = { status: 'taxiing', active: true, canStart: false, reason: 'Taxiing to hold short of runway 16.',
-    remainingM: 200, observedSpeedKts: 2.4, commanded: { throttle: 0.06, brake: 0, steering: 0.25 },
-    route: taxiRoute, scene: taxiScene, sceneKey: taxiScene.key, aircraft: taxiAircraft };
-  if (message.operation === 'stop') taxiState = { status: 'stopped', active: true, canStart: false, reason: 'Stopped. Brakes held.',
-    route: taxiRoute, sceneKey: taxiScene.key, aircraft: taxiAircraft };
-  if (message.operation === 'release') taxiState = { status: 'idle', active: false, canGuide: true, canStart: true, reason: 'Controls released.' };
-  taxiReplyLater({ type: 'autotaxiState', ok: true, ...taxiContext(), ...taxiState, requestId: message.requestId });
+  taxiReplyLater({ type: 'toolbarTaxiState', ok: true, ...taxiContext(), ...taxiState, requestId: message.requestId,
+    ...(message.scene && taxiState.sceneKey === taxiScene.key ? { scene: taxiScene } : {}) });
   return true;
 });
 controls.bindCommandAction(command => { sent.push(command); return true; });
@@ -245,7 +241,9 @@ window.layoutTest = {
   },
   setTaxiState(next) {
     taxiState = { ...taxiState, ...next };
-    emitWsMessage({ type: 'autotaxiState', ok: true, ...taxiContext(), ...taxiState });
+    // The panel accepts only replies to its own requests: answer its latest status poll.
+    const poll = taxiSent.findLast(message => message.operation === 'status');
+    emitWsMessage({ type: 'toolbarTaxiState', ok: true, ...taxiContext(), ...taxiState, requestId: poll?.requestId });
   },
   taxiReply: emitWsMessage,
   // A fresh sample, as parsed WebSocket JSON would be; the panel's next status poll carries it.
@@ -269,8 +267,7 @@ window.layoutTest = {
     useStatusStore().resetTelemetry('aircraftChanged');
     useStatusStore().updateAircraftProfile({ profile: active.profile });
     useStatusStore().ingestMessage({ type: 'simState', simconnectConnected: true, inMenu: false });
-    taxiState = { status: 'idle', active: false, canGuide: true, canStart: !fixtures.__autotaxiFixture,
-      reason: fixtures.__autotaxiFixture ? 'Live acceptance is pending for this aircraft.' : 'Ready to taxi.' };
+    taxiState = { canGuide: true };
     controls.applyControlCapabilities(active.capabilities);
     controls.setAvailability({ enabled: true });
     specific.applyProfile({ _profileKey: active.capabilities.aircraftCommands.profileKey,

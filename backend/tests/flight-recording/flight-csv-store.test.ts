@@ -114,7 +114,9 @@ function makeBundlePaths(logsDir: string, bundleName: string) {
   };
 }
 
-async function waitForHistoryIndex(store, timeoutMs = 5000) {
+// A liveness bound, not a speed check: each indexing run that parses a
+// recording first starts the scan worker, which loads the parsers (~1 s idle).
+async function waitForHistoryIndex(store, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const status = store.getHistoryIndexStatus();
@@ -1704,6 +1706,76 @@ test('busy history progress reads SQLite without taking repeated directory-wide 
       await waitForHistoryIndex(store);
     } finally {
       leaseProtocol.acquireBundleDirectoryReadLeases = acquireDirectoryOriginal;
+      leaseProtocol.acquireBundleCatalogSnapshotLease = acquireCatalogOriginal;
+    }
+  });
+});
+
+test('index-only search, sort and paging read a completed index without checking the folder', async () => {
+  await withTempAppData(async () => {
+    const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
+    const leaseProtocol = require(resolveBackendPath('flight-recording', 'recording-bundle-lease.js'));
+    const { createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
+    const logsDir = timelineGenerator.getFlightLogsDir();
+    fs.mkdirSync(logsDir, { recursive: true });
+    writeIndexedTimelineCsv(makeBundlePaths(logsDir, '2026-05-25T00-00-00_index-only-a').csv, {
+      aircraft: 'Index Only Alpha',
+      flightId: 'index-only-a',
+      startIso: '2026-05-25T00:00:00.000Z',
+    });
+
+    const acquireCatalogOriginal = leaseProtocol.acquireBundleCatalogSnapshotLease;
+    let catalogSnapshotCount = 0;
+    leaseProtocol.acquireBundleCatalogSnapshotLease = (leaseOptions) => {
+      catalogSnapshotCount += 1;
+      return acquireCatalogOriginal(leaseOptions);
+    };
+    try {
+      const store = createFlightCsvStore();
+      const initial = await store.listFlightsIndexed({ indexOnly: true, limit: 10 });
+      assert.equal(initial.success, true);
+      assert.equal(initial.index.status.busy, true, 'without a completed index the folder is checked as before');
+      assert.equal(catalogSnapshotCount, 1);
+      await waitForHistoryIndex(store);
+
+      // A recording that appears after the last folder check.
+      writeIndexedTimelineCsv(makeBundlePaths(logsDir, '2026-05-26T00-00-00_index-only-b').csv, {
+        aircraft: 'Index Only Bravo',
+        flightId: 'index-only-b',
+        startIso: '2026-05-26T00:00:00.000Z',
+      });
+      catalogSnapshotCount = 0;
+      for (const options of [{}, { aircraftFilter: 'alpha' }, { routeFilter: 'EGLL' }, { sort: 'aircraft' }, { offset: 1 }]) {
+        const page = await store.listFlightsIndexed({ indexOnly: true, limit: 10, ...options });
+        assert.equal(page.success, true, page.error);
+        assert.equal(page.index.used, true);
+        assert.equal(page.index.status.busy, false);
+      }
+      const searched = await store.listFlightsIndexed({ indexOnly: true, aircraftFilter: 'alpha', limit: 10 });
+      assert.equal(searched.index.totalMatching, 1);
+      assert.equal(searched.flights[0].aircraft, 'Index Only Alpha');
+      assert.equal(searched.storage?.fileCount, 1, 'keep the storage summary from the last folder check');
+      assert.equal(catalogSnapshotCount, 0, 'search, sort and paging must not check every recording again');
+
+      const checked = await store.listFlightsIndexed({ limit: 10 });
+      assert.equal(catalogSnapshotCount, 1, 'a plain list request still checks the folder');
+      assert.equal(checked.index.status.busy, true, 'the folder check indexes the new recording');
+      await waitForHistoryIndex(store);
+      const refreshed = await store.listFlightsIndexed({ indexOnly: true, limit: 10 });
+      assert.equal(refreshed.index.totalMatching, 2);
+      assert.equal(refreshed.storage?.fileCount, 2);
+      assert.equal(catalogSnapshotCount, 1);
+
+      // A logbook request checks the folder too, so another runtime's store can
+      // answer index-only requests after it without a list request of its own.
+      const logbookStore = createFlightCsvStore();
+      const logbook = await logbookStore.getLogbook({ entryLimit: 10 });
+      assert.equal(logbook.success, true);
+      assert.equal(catalogSnapshotCount, 2);
+      const afterLogbook = await logbookStore.listFlightsIndexed({ indexOnly: true, limit: 10 });
+      assert.equal(afterLogbook.index.totalMatching, 2);
+      assert.equal(catalogSnapshotCount, 2);
+    } finally {
       leaseProtocol.acquireBundleCatalogSnapshotLease = acquireCatalogOriginal;
     }
   });

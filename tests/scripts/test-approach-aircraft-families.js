@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
-const loader = require(runtime('aircraft/aircraft-profile-loader.js'));
-const { buildAircraftControlCapabilities, resolveAircraftCommand } = require(runtime('aircraft/aircraft-control-service.js'));
+const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
+const { buildAircraftControlCapabilities, resolveAircraftCommand } = require(runtime('aircraft/control/aircraft-control-service.js'));
 const { SimConnectTelemetryProvider } = require(runtime('telemetry-provider/simconnect-telemetry-provider.js'));
 const { LvarSidecarBridge } = require(runtime('telemetry-provider/lvar-sidecar-bridge.js'));
 const { defaultAircraftIntegrationRegistry: registry } = require(runtime('aircraft/integration-engine/index.js'));
@@ -16,7 +16,8 @@ const families = {
 };
 
 function harness(profileId, initial) {
-  loader.setActiveProfile(profileId); const config = loader.getAircraftSpecificConfig();
+  assert.ok(loader.setActiveProfile(`bundled/msfs/${profileId}`), `Missing MSFS profile ${profileId}`);
+  const config = loader.getAircraftSpecificConfig();
   const provider = new SimConnectTelemetryProvider(); provider._connected = true; provider._simRunning = true;
   let current = true;
   provider._getActiveAircraftIntegrationConfig = () => current ? config : null;
@@ -176,9 +177,13 @@ test('explicit mode names work with or without engage only where the aircraft ad
       assert.deepEqual(engageSpeed.input, {});
       assert.deepEqual(resolveAircraftCommand(engageSpeed, options).controlRequests,
         resolveAircraftCommand({ commandId: speedModeId, input: {} }, options).controlRequests);
-      for (const phrase of ['speed one eight zero', 'set speed one eight zero']) {
-        const target = interpret(phrase, catalogue);
-        assert.equal(target.commandId, 'flightGuidance.speed.set', `${entry.id}: ${phrase}`);
+    }
+    const speedTargetSupported = catalogue.commands.some(command => command.id === 'flightGuidance.speed.set');
+    for (const phrase of ['speed one eight zero', 'set speed one eight zero']) {
+      const target = interpret(phrase, catalogue);
+      assert.equal(target.ok, speedTargetSupported, `${entry.id}: ${phrase}`);
+      if (speedTargetSupported) {
+        assert.equal(target.commandId, 'flightGuidance.speed.set');
         assert.deepEqual(target.input, { value: 180 });
       }
     }
@@ -260,7 +265,8 @@ test('reviewed profiles accept only aircraft-appropriate flap, autobrake and spe
   const brakes = { 'pmdg-737': ['rto', 'off', '1', '2', '3', 'max'], 'pmdg-777': ['rto', 'off', 'disarm', '1', '2', 'max'],
     'fenix-a32x': ['off', 'low', 'medium', 'max'], 'inibuilds-a350': [], 'tfdi-md-11': ['rto', 'off', 'min', 'med', 'max'] };
   for (const [family, profiles] of Object.entries(families)) for (const id of profiles) {
-    loader.setActiveProfile(id); const profile = loader.getActiveProfile();
+    const profile = loader.setActiveProfile(`bundled/msfs/${id}`);
+    assert.ok(profile, `Missing MSFS profile ${id}`);
     const catalogue = buildAircraftControlCapabilities(profile, { capabilities }).aircraftCommands;
     for (const [prefix, commandId, choices] of [['flaps', 'surfaces.flaps.set', flaps[family]],
       ['autobrake', 'surfaces.autobrake.set', brakes[family]], ['speedbrake', 'surfaces.spoilers.set',

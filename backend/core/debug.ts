@@ -136,11 +136,6 @@ function zuluNow(): string {
   return new Date(timeSource.now()).toISOString().slice(11, 23) + 'Z';
 }
 
-export function tlog(prefix: string, ...args: unknown[]): void {
-  const ts = zuluNow();
-  console.log(`[${ts}]${prefix}`, ...args);
-}
-
 export function twarn(prefix: string, ...args: unknown[]): void {
   const ts = zuluNow();
   console.warn(`[${ts}]${prefix}`, ...args);

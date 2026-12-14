@@ -1,17 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { planTaxiRoute, planTaxiToStand, findParking, listParkings, listParkingOptions, localPosition, distance, type Point, type TaxiGraph, type TaxiRoute } from '../../autotaxi/route.js';
-import { createTaxiController, STOP_INPUT, type TaxiInput } from '../../autotaxi/controller.js';
-import { createTaxiSession, type TaxiAirport, type TaxiObservation } from '../../autotaxi/session.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { planTaxiRoute, planTaxiToStand, findParking, listParkingOptions, localPosition, distance, validateTaxiRoutePlanning,
+  DEFAULT_TAXI_ROUTE_PLANNING, type TaxiGraph, type TaxiRoutePlanning } from '../../autotaxi/route.js';
+import { createTaxiGuidanceSession, type TaxiAirport, type TaxiObservation } from '../../autotaxi/session.js';
 import { buildTaxiScene } from '../../autotaxi/scene.js';
-import { createAutotaxi as createPmdgAutotaxi } from '../../telemetry-provider/aircraft-autotaxi.js';
 import { isClientMessageAuthorized } from '../../core/client-message-authorization.js';
-import { DEFAULT_TAXI_HANDLING, taxiHandlingKey, validateTaxiHandling, type TaxiHandling } from '../../autotaxi/handling.js';
-import { brakeAxis, writeTaxiAxes, TaxiControlWriteError } from '../../autotaxi/axes.js';
-import { recoverTaxiControlBridge } from '../../autotaxi/control-recovery.js';
 
 function graph(): TaxiGraph {
   return { complete: true,
@@ -20,93 +15,6 @@ function graph(): TaxiGraph {
   };
 }
 const plan = (g = graph()) => planTaxiRoute(g, { x: 0, z: 10 }, 0, '09', '27', { x: 0, z: 260 });
-const resolveTestAircraft = () => ({ ok: true as const, identity: 'C:/fixtures/aircraft.cfg', sourceFiles: [], fingerprint: 'synthetic-737',
-  wheelbaseM: 15.6, maxSteeringDeg: 75, wheelTrackM: 8, lengthM: 50, noseOffsetM: 25 });
-
-test('control recovery restarts a stopped bridge, waits for native reconnect, and bounds failures', async () => {
-  for (const scenario of ['stopped', 'disconnected', 'timeout', 'cancelled', 'replaced', 'rejected']) {
-    let now = 0, ensures = 0, valid = true, status = 'disconnected';
-    let bridge = { _started: scenario !== 'stopped', getSnapshot: () => ({ status }) };
-    const restored = await recoverTaxiControlBridge(new TaxiControlWriteError('AXIS_LEFT_BRAKE_SET',
-      scenario === 'rejected' ? 'invalid_event' : 'not_connected'), () => valid, {
-      bridge: () => bridge,
-      ensure: async () => { ensures++; bridge._started = true; return bridge; },
-      now: () => now,
-      wait: async ms => {
-        now += ms;
-        if (scenario === 'cancelled') valid = false;
-        if (scenario === 'replaced') bridge = { ...bridge };
-        if (now >= 5000 && scenario !== 'timeout') status = 'connected';
-      },
-    });
-    assert.equal(restored, ['stopped', 'disconnected'].includes(scenario), scenario);
-    assert.equal(ensures, scenario === 'stopped' ? 1 : 0, scenario);
-    assert(now <= 6500, 'recovery cannot wait indefinitely');
-    if (scenario === 'rejected') assert.equal(now, 0, 'a rejected recipe is not a connection failure');
-  }
-});
-
-test('failed control batch names the event and reconnects only to stop, never to replay thrust', async () => {
-  for (const interruption of ['none', 'aircraft', 'release']) {
-    let generation = 1, attempts = 0, recoveries = 0;
-    let beginRecovery!: () => void, finishRecovery!: () => void;
-    const recovering = new Promise<void>(resolve => { beginRecovery = resolve; });
-    const gate = new Promise<void>(resolve => { finishRecovery = resolve; });
-    const inputs: TaxiInput[] = [];
-    const sample = () => ({ x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-      headingDeg: 0, speedKts: 0, timeMs: 1000, ready: true, profileKey: 'test', profileRevision: 1, generation });
-    const session = createTaxiSession({ now: () => 1000, capture: sample,
-      airport: async () => ({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }),
-      write: async (input, valid) => {
-        inputs.push(input); const fail = ++attempts <= 2;
-        await writeTaxiAxes(input, async () => ({ ok: !fail, error: 'not_connected' }), valid);
-      },
-      recover: async (_error, valid) => { recoveries++; beginRecovery(); await gate; return valid(); },
-    });
-    const owner = {};
-    try {
-      const started = session.request({ operation: 'start', icao: 'TEST', runway: '09', profileKey: 'test', profileRevision: 1 }, owner);
-      await recovering;
-      assert.match(session.state().error!, /AXIS_LEFT_BRAKE_SET: not_connected/);
-      if (interruption === 'aircraft') generation++;
-      const released = interruption === 'release' ? session.request({ operation: 'release' }, owner) : Promise.resolve();
-      finishRecovery(); await Promise.all([started, released]);
-      assert.equal(recoveries, 1);
-      assert(inputs[0].throttle > 0);
-      assert.deepEqual(inputs[1], STOP_INPUT);
-      assert(inputs.slice(1).every(input => input.throttle === 0), 'lost motion is never retried');
-      if (interruption === 'none') {
-        assert.deepEqual(inputs[2], STOP_INPUT);
-        assert.equal(session.state().status, 'fault');
-        assert.match(session.state().error!, /Control connection recovered/);
-        assert.equal(session.state().canStart, false, 'a fresh explicit start requires release');
-      } else if (interruption === 'aircraft') assert.equal(inputs.length, 2, 'no stop crosses an identity change');
-      else {
-        assert.equal(session.state().status, 'idle');
-        assert.deepEqual(inputs[2], { throttle: 0, brake: 0, steering: 0 }, 'release cancels recovery and sends only its own handback');
-      }
-    } finally { finishRecovery(); await session.dispose(); }
-  }
-});
-
-test('readiness lost inside a batch reports its actual reason and prevents later thrust', async () => {
-  let ready = true;
-  const events: [string, number][] = [];
-  const session = createTaxiSession({ now: () => 1000,
-    capture: () => ({ x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-      headingDeg: 0, speedKts: 0, timeMs: 1000, ready, reason: ready ? '' : 'Waiting for fresh ground-control telemetry.',
-      profileKey: 'test', profileRevision: 1, generation: 1 }),
-    airport: async () => ({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }),
-    write: (input, valid) => writeTaxiAxes(input, async (name, value) => { events.push([name, value]); ready = false; return { ok: true }; }, valid),
-    recover: async () => { assert.fail('successful stop requires no reconnect'); },
-  });
-  try {
-    await session.request({ operation: 'start', icao: 'TEST', runway: '09', profileKey: 'test', profileRevision: 1 }, {});
-    assert.match(session.state().error!, /Waiting for fresh ground-control telemetry/);
-    assert(events.every(([name, value]) => !name.startsWith('THROTTLE') || value === 0));
-    assert(events.some(([name, value]) => name === 'AXIS_RIGHT_BRAKE_SET' && value === 16383));
-  } finally { await session.dispose(); }
-});
 
 test('route uses real holding point and leaves 30 metres of nose clearance', () => {
   const route = plan();
@@ -116,12 +24,12 @@ test('route uses real holding point and leaves 30 metres of nose clearance', () 
   assert.equal(route.runwayTravelM, 0);
 });
 
-test('aircraft handling changes hold clearance and scenery width eligibility without changing the holding point', () => {
+test('route planning settings change hold clearance and scenery width eligibility without changing the holding point', () => {
   const g = graph();
   for (const path of g.paths) if (path.type === 1) path.widthM = 15;
-  const small = { ...DEFAULT_TAXI_HANDLING, id: 'small', holdShortOffsetM: 8, minPathWidthM: 6 };
-  const wide = { ...DEFAULT_TAXI_HANDLING, id: 'wide', holdShortOffsetM: 45, minPathWidthM: 20 };
-  const make = (handling: TaxiHandling) => planTaxiRoute(g, { x: 0, z: 10 }, 0, '09', '27', { x: 0, z: 260 }, handling);
+  const small: TaxiRoutePlanning = { holdShortOffsetM: 8, minPathWidthM: 6 };
+  const wide: TaxiRoutePlanning = { holdShortOffsetM: 45, minPathWidthM: 20 };
+  const make = (planning: TaxiRoutePlanning) => planTaxiRoute(g, { x: 0, z: 10 }, 0, '09', '27', { x: 0, z: 260 }, planning);
   const smallRoute = make(small);
   assert.deepEqual(smallRoute.holdShort, { x: 0, z: 200 });
   assert.deepEqual(smallRoute.points.at(-1), { x: 0, z: 192 });
@@ -132,19 +40,17 @@ test('aircraft handling changes hold clearance and scenery width eligibility wit
   assert.deepEqual(wideRoute.holdShort, smallRoute.holdShort);
 });
 
-test('invalid handling cannot enter route planning or control and validated values are immutable', () => {
-  for (const changed of [{ wheelbaseM: NaN }, { maxSteeringDeg: 0 }, { maxThrottle: 1.1 },
-    { steeringLimitDeg: 80 }, { minPathWidthM: -1 }, { holdShortOffsetM: Infinity }, { maxSpeedKts: 7 }]) {
-    const invalid = { ...DEFAULT_TAXI_HANDLING, ...changed };
-    assert.throws(() => createTaxiController(plan(), { handling: invalid }), /handling/);
-    assert.throws(() => planTaxiRoute(graph(), { x: 0, z: 10 }, 0, '09', '27', { x: 0, z: 260 }, invalid), /handling/);
+test('invalid route planning settings cannot enter route planning and validated values are immutable', () => {
+  for (const changed of [{ minPathWidthM: -1 }, { minPathWidthM: 61 }, { minPathWidthM: NaN }, { holdShortOffsetM: 2 }, { holdShortOffsetM: Infinity }]) {
+    const invalid = { ...DEFAULT_TAXI_ROUTE_PLANNING, ...changed };
+    assert.throws(() => planTaxiRoute(graph(), { x: 0, z: 10 }, 0, '09', '27', { x: 0, z: 260 }, invalid), /Invalid taxi route setting/);
+    assert.throws(() => planTaxiToStand(standGraph(), { x: -300, z: 0 }, 90, 'D12', invalid), /Invalid taxi route setting/);
   }
-  const original = { ...DEFAULT_TAXI_HANDLING };
-  const validated = validateTaxiHandling(original);
-  original.maxThrottle = 0.25;
-  assert.equal(validated.maxThrottle, 0.18);
+  const original: { minPathWidthM: number; holdShortOffsetM: number } = { ...DEFAULT_TAXI_ROUTE_PLANNING };
+  const validated = validateTaxiRoutePlanning(original);
+  original.holdShortOffsetM = 50;
+  assert.equal(validated.holdShortOffsetM, 30);
   assert(Object.isFrozen(validated));
-  assert.notEqual(taxiHandlingKey(validated), taxiHandlingKey(original));
 });
 
 test('route retains a longer junction approach when the cheapest arrival cannot take the onward turn', () => {
@@ -205,8 +111,53 @@ test('prefers a taxiway detour to travelling along an intervening runway; permit
   assert(plan(g).lengthM > 160);
 });
 
+// Synthetic layouts below use plausible geometry: holds 60-80 m off a 30 m
+// runway, a parallel taxiway 160 m off, and entries 220-700 m apart.
+const layout = (points: number[][], paths: number[][], runway = '09'): TaxiGraph => ({ complete: true,
+  points: points.map(([id, x, z, type]) => ({ id, x, z, type, orientation: 0 })),
+  paths: paths.map(([start, end, type], id) => ({ id, start, end, type, runway: type === 2 ? runway : null, widthM: 30 })),
+});
+
+test('the start-of-runway hold beats nearer intersections; without it the route takes the most runway, not the cheapest taxi', () => {
+  // Synthetic. Runway 09 from x 0 to 1000; holds at the start (2), 400 m in (6) and 700 m in (10).
+  const points = [[1, 0, 100, 1], [2, 0, 200, 2], [3, 0, 260, 1], [4, 1000, 260, 1], [5, 400, 100, 1], [6, 400, 200, 2],
+    [7, 400, 260, 1], [9, 700, 260, 1], [10, 700, 200, 2], [11, 700, 100, 1], [12, 700, 0, 1]];
+  const paths = [[1, 2, 1], [2, 3, 1], [3, 7, 2], [7, 9, 2], [9, 4, 2], [1, 5, 1], [5, 6, 1], [6, 7, 1], [5, 11, 1], [11, 10, 1], [10, 9, 1], [12, 11, 1]];
+  const route = planTaxiRoute(layout(points, paths), { x: 700, z: 10 }, 0, '09', '27', { x: 0, z: 260 });
+  assert.deepEqual(route.holdShort, { x: 0, z: 200 });
+  assert.deepEqual([route.entryM, route.departureEnd, route.startFound], [0, true, true]);
+  // The start hold's taxiway is missing: 400 m in beats the cheaper 700 m.
+  const fallback = planTaxiRoute(layout(points, paths.filter(([a, b]) => !(a === 1 && b === 2))), { x: 700, z: 10 }, 0, '09', '27', { x: 0, z: 260 });
+  assert.deepEqual(fallback.holdShort, { x: 400, z: 200 });
+  assert.deepEqual([fallback.entryM, fallback.departureEnd, fallback.startFound], [400, false, true]);
+});
+
+test('an angled start entry is judged where it joins the runway, so a cheaper intersection 220 m in does not win', () => {
+  // Synthetic. The start entry leaves the runway end at about 39 degrees; its
+  // hold line projects 100 m along the runway but its taxiway joins at 0 m.
+  const points = [[3, 0, 260, 1], [7, 220, 260, 1], [4, 1000, 260, 1], [20, 100, 180, 2], [21, 180, 100, 1],
+    [22, 220, 200, 2], [23, 220, 100, 1], [24, 400, 100, 1], [25, 400, 0, 1]];
+  const paths = [[3, 7, 2], [7, 4, 2], [3, 20, 1], [20, 21, 1], [22, 7, 1], [22, 23, 1], [21, 23, 1], [23, 24, 1], [25, 24, 1]];
+  const route = planTaxiRoute(layout(points, paths), { x: 400, z: 10 }, 0, '09', '27', { x: 0, z: 260 });
+  assert.deepEqual(route.holdShort, { x: 100, z: 180 });
+  assert.deepEqual([route.entryM, route.departureEnd], [0, true]);
+});
+
+test('recorded YMML: a start north of runway 27 gets the intersection, reported as not the start', () => {
+  // Real MSFS 2024 default scenery (25 October 2026). Both start holds for 27
+  // are south of the runway and routes never cross the runway they serve.
+  const recorded = JSON.parse(readFileSync(join(process.cwd(), 'tests/fixtures/pushback-ymml-g41a.json'), 'utf8'));
+  const airport = recorded.airport, threshold = localPosition(airport.threshold.lat, airport.threshold.lon, airport.origin);
+  const route = planTaxiRoute(airport.graph, { x: -376.6, z: 2183.3 }, 155.2, '27', '09', threshold, { minPathWidthM: 10, holdShortOffsetM: 25 });
+  assert.deepEqual([route.entryM, route.departureEnd, route.startFound], [650, false, true]);
+  // The hold choice does not depend on the order of the scenery data.
+  const reversed = { ...airport.graph, points: [...airport.graph.points].reverse(), paths: [...airport.graph.paths].reverse() };
+  const again = planTaxiRoute(reversed, { x: -376.6, z: 2183.3 }, 155.2, '27', '09', threshold, { minPathWidthM: 10, holdShortOffsetM: 25 });
+  assert.deepEqual([again.holdShort, again.entryM, again.departureEnd], [route.holdShort, route.entryM, route.departureEnd]);
+});
+
 test('incomplete graphs, missing holding points, invalid edges and off-taxiway starts fail closed', () => {
-  assert.throws(() => plan({ ...graph(), complete: false }), /Complete/);
+  assert.throws(() => plan({ ...graph(), complete: false }), /Full simulator taxiway/);
   const missing = graph(); missing.points[2].type = 1;
   assert.throws(() => plan(missing), /hold-short/);
   const invalid = graph(); invalid.paths[0].end = 999;
@@ -239,18 +190,9 @@ test('planner joins the network from an apron position over a straight connector
   // The connector counts in the route length; a start on the line reports no join.
   assert(route.lengthM > 160);
   assert.equal(plan().joinM, 0);
-  // Facing the taxiway from across the apron, and the closed-loop follower copes with the join.
+  // Facing the taxiway from across the apron also plans a join.
   const across = planTaxiRoute(graph(), { x: 60, z: 40 }, 300, '09', '27', { x: 0, z: 260 });
   assert(across.joinM > 40);
-  const c = createTaxiController(across);
-  let x = 60, z = 40, speed = 0, heading = 300 * Math.PI / 180;
-  for (let now = 1000; now < 300000 && c.getState().status === 'taxiing'; now += 250) {
-    const input = c.update({ x, z, timeMs: now, headingDeg: heading * 180 / Math.PI, speedKts: speed / 0.514444, ready: true }, now);
-    speed = Math.max(0, speed + (input.throttle * 4 - 0.08 - input.brake * 2.5) * 0.25);
-    heading += speed / 15.6 * Math.tan(input.steering * 65 * Math.PI / 180) * 0.25;
-    x += Math.sin(heading) * speed * 0.25; z += Math.cos(heading) * speed * 0.25;
-  }
-  assert.equal(c.getState().status, 'holding', c.getState().reason);
 });
 
 // Runway 09/27 along z = 0 with an exit at x = 200, a taxiway north then west,
@@ -274,7 +216,6 @@ function standGraph(): TaxiGraph {
 
 test('stands are named from the SDK enums and matched loosely', () => {
   const g = standGraph();
-  assert.deepEqual(listParkings(g), ['Gate D 12', 'S Parking 3B']);
   assert.deepEqual(listParkingOptions(g), [
     { label: 'Gate D 12', typeLabel: 'Medium gate' }, { label: 'S Parking 3B', typeLabel: 'GA ramp' },
   ]);
@@ -313,185 +254,32 @@ test('after landing the planner rolls to a usable exit, follows taxiways and end
   assert.throws(() => planTaxiToStand(g, { x: 300, z: 0 }, 90, 'D12'), /No forward taxi route to Gate D 12/);
   // A stand with no lead-in link, and a departure plan never enters a stand link.
   const orphan = standGraph(); orphan.paths = orphan.paths.filter(p => p.type !== 3);
-  assert.throws(() => planTaxiToStand(orphan, { x: -300, z: 0 }, 90, 'D12'), /no lead-in link/);
-  // The follower parks on the stand.
-  const c = createTaxiController(route, { steeringSign: 1 });
-  let x = -300, z = 0, speed = 8 * 0.514444, heading = Math.PI / 2;
-  for (let now = 1000; now < 600000 && c.getState().status === 'taxiing'; now += 250) {
-    const input = c.update({ x, z, timeMs: now, headingDeg: heading * 180 / Math.PI, speedKts: speed / 0.514444, ready: true }, now);
-    speed = Math.max(0, speed + (input.throttle * 4 - 0.08 - input.brake * 2.5) * 0.25);
-    heading += speed / 15.6 * Math.tan(input.steering * 65 * Math.PI / 180) * 0.25;
-    x += Math.sin(heading) * speed * 0.25; z += Math.cos(heading) * speed * 0.25;
-  }
-  assert.equal(c.getState().status, 'holding', c.getState().reason);
-  assert.match(c.getState().reason, /Parked at Gate D 12/);
-  assert(Math.hypot(x, 200 - z) < 3, `${x.toFixed(1)}, ${z.toFixed(1)}`);
+  assert.throws(() => planTaxiToStand(orphan, { x: -300, z: 0 }, 90, 'D12'), /isn't connected to the taxiway network/);
 });
 
-test('session lists stands, starts a stand taxi while rolling, and refuses a fast roll-out', async () => {
+test('guidance lists stands and plans a stand route while rolling out after landing', async () => {
   const now = 1000;
-  let speed = 8;
   const profileKey = 'bundled/msfs/pmdg-737';
-  const inputs: any[] = [];
   const asked: (string | null)[] = [];
+  // Rolling out on runway 09 at 25 kt, 500 m before the exit.
   const sample = (): TaxiObservation => ({ x: 0, z: 0, lat: 0, lon: -300 / 6371000 * 180 / Math.PI,
-    headingDeg: 90, speedKts: speed, timeMs: now, ready: true, profileKey, profileRevision: 1, generation: 1 });
-  const session = createTaxiSession({ now: () => now, capture: sample,
-    airport: async (_icao, runway) => { asked.push(runway); return { origin: { lat: 0, lon: 0 }, graph: standGraph(), threshold: null, reciprocal: null }; },
-    write: async input => { inputs.push(input); } });
+    headingDeg: 90, speedKts: 25, timeMs: now, guidanceReady: true, profileKey, profileRevision: 1, generation: 1 });
+  const session = createTaxiGuidanceSession({ now: () => now, capture: sample,
+    airport: async (_icao, runway) => { asked.push(runway); return { origin: { lat: 0, lon: 0 }, graph: standGraph(), threshold: null, reciprocal: null }; } });
   const client = {};
-  try {
-    const listed: any = await session.request({ operation: 'parkings', icao: 'TEST' }, client);
-    assert.deepEqual(listed.stands, ['Gate D 12', 'S Parking 3B']);
-    assert.deepEqual(listed.standOptions, [
-      { label: 'Gate D 12', typeLabel: 'Medium gate' }, { label: 'S Parking 3B', typeLabel: 'GA ramp' },
-    ]);
-    assert.deepEqual(asked, [null]);
-    speed = 13;
-    await assert.rejects(session.request({ operation: 'start', icao: 'TEST', parking: 'D12', profileKey, profileRevision: 1 }, client), /Slow below 12 kt/);
-    speed = 8;
-    const preview: any = await session.request({ operation: 'preview', icao: 'TEST', parking: 'D12', profileKey, profileRevision: 1 }, client);
-    assert.match(preview.reason, /900 m to Gate D 12/);
-    assert.equal(preview.preview.kind, 'stand');
-    await session.request({ operation: 'start', icao: 'TEST', runway: '', parking: 'd 12', profileKey, profileRevision: 1 }, client);
-    const s = session.state(true);
-    assert.equal(s.status, 'taxiing');
-    assert.equal(s.route?.kind, 'stand');
-    assert.equal(s.route?.label, 'Gate D 12');
-    assert.equal(s.scene?.stands.length, 1, 'only the stand near the route is drawn');
-    assert.equal(s.scene?.stands[0].label, 'Gate D 12');
-    assert(inputs.length > 0);
-  } finally { await session.dispose(); }
-});
-
-test('controller probes the steering axis direction on first use, then trusts it and stops on a contradiction', () => {
-  const run = (axis: number, options: { steeringSign?: 1 | -1 | null }, lagS = 0) => {
-    const points = [{ x: 0, z: 0 }, { x: 0, z: 100 }, { x: 120, z: 100 }];
-    const c = createTaxiController({ points, lengthM: 220, runway: '09', holdShort: { x: 150, z: 100 }, runwayTravelM: 0, joinM: 0, kind: 'hold' as const, label: 'hold short of runway 09' }, options);
-    let x = 0, z = 0, speed = 0, heading = 0, wheel = 0, probeM = 0, maxYawDuringProbe = 0;
-    for (let now = 1000; now < 300000 && c.getState().status === 'taxiing'; now += 250) {
-      const input = c.update({ x, z, timeMs: now, headingDeg: heading * 180 / Math.PI, speedKts: speed / 0.514444, ready: true }, now);
-      if (c.getState().probing) { probeM += speed * 0.25; maxYawDuringProbe = Math.max(maxYawDuringProbe, Math.abs(heading) * 180 / Math.PI); }
-      speed = Math.max(0, speed + (input.throttle * 4 - 0.08 - input.brake * 2.5) * 0.25);
-      wheel += (input.steering - wheel) * (lagS ? 0.25 / (lagS + 0.25) : 1);
-      heading += speed / 15.6 * Math.tan(axis * wheel * 65 * Math.PI / 180) * 0.25;
-      x += Math.sin(heading) * speed * 0.25; z += Math.cos(heading) * speed * 0.25;
-    }
-    return { state: c.getState(), x, z, probeM, maxYawDuringProbe };
-  };
-  // Unknown direction: a short creep decides it, on a documented and on a reversed axis, with tiller lag too.
-  for (const [axis, lag] of [[1, 0], [-1, 0], [1, 1.5], [-1, 1.5]] as const) {
-    const r = run(axis, {}, lag);
-    assert.equal(r.state.status, 'holding', `axis ${axis}, lag ${lag}: ${r.state.reason}`);
-    assert.equal(r.state.steeringSign, axis);
-    assert(r.probeM < 8 && r.maxYawDuringProbe < 4, `probe ${r.probeM.toFixed(1)} m, ${r.maxYawDuringProbe.toFixed(1)}°`);
-    assert(Math.hypot(120 - r.x, 100 - r.z) < 3);
-  }
-  // A learned direction skips the probe.
-  const learned = run(-1, { steeringSign: -1 });
-  assert.equal(learned.state.status, 'holding', learned.state.reason);
-  assert.equal(learned.probeM, 0);
-  // A learned direction that the aircraft contradicts stops the taxi and is forgotten.
-  const wrong = run(1, { steeringSign: -1 });
-  assert.equal(wrong.state.status, 'fault');
-  assert.equal(wrong.state.steeringSign, null);
-  // No steering response at all (Rudder Only mode) stops within the probe distance.
-  const dead = run(0, {});
-  assert.equal(dead.state.status, 'fault');
-  assert.match(dead.state.reason, /no effect over 12 m/);
-  assert(dead.probeM < 14);
-});
-
-test('a stopped session sets the parking brake, releases the axes and hands the aircraft back', async () => {
-  let now = 1000;
-  let speed = 0;
-  const profileKey = 'bundled/msfs/pmdg-737';
-  const inputs: any[] = [];
-  let parked = 0;
-  const sample = (): TaxiObservation => ({ x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-    headingDeg: 0, speedKts: speed, timeMs: now, ready: true, profileKey, profileRevision: 1, generation: 1 });
-  const session = createTaxiSession({ now: () => now, capture: sample,
-    airport: async () => ({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }),
-    write: async input => { inputs.push(input); },
-    park: async () => { assert.deepEqual(inputs.at(-1), STOP_INPUT, 'toe brakes held while the lever is set'); parked++; },
-  });
-  const client = {};
-  const request = { operation: 'start', icao: 'TEST', runway: '09', profileKey, profileRevision: 1 };
-  try {
-    await session.request(request, client);
-    speed = 3;
-    now += 250; await session.tick();
-    assert.equal(session.state().status, 'taxiing');
-    await session.request({ operation: 'stop' }, client);
-    assert.equal(session.state().status, 'stopping');
-    assert.equal(parked, 0, 'no parking brake while still rolling');
-    speed = 0;
-    now += 250; await session.tick();
-    assert.equal(session.state().status, 'stopped');
-    assert.equal(parked, 0, 'wait a second at rest before handing over');
-    assert.equal(session.state().handedOver, false);
-    now += 1100; await session.tick();
-    assert.equal(parked, 1);
-    assert.deepEqual(inputs.at(-1), { throttle: 0, brake: 0, steering: 0 });
-    assert.equal(session.state().handedOver, true);
-    assert.match(session.state().reason, /Parking brake set/);
-    assert.equal(session.isActive(), false, 'other aircraft commands are allowed again');
-    assert.equal(session.state().canStart, true);
-    const writes = inputs.length;
-    now += 250; await session.tick();
-    assert.equal(inputs.length, writes, 'no further axis writes after the handover');
-    // Release after a handover must not touch the axes again; a new plan needs no release.
-    await session.request({ operation: 'release' }, client);
-    assert.equal(inputs.length, writes);
-    assert.equal(session.state().status, 'idle');
-    await session.request(request, client);
-    assert.equal(session.state().status, 'taxiing');
-    // A lever that drops when the pedals are released is caught in the watch
-    // window: the toe brakes go back on and the panel says so.
-    let lever: boolean | null = true;
-    const dropping = createTaxiSession({ now: () => now, capture: sample,
-      airport: async () => ({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }),
-      write: async input => { inputs.push(input); }, park: async () => { lever = true; }, parked: () => lever });
-    await dropping.request(request, client);
-    await dropping.request({ operation: 'stop' }, client);
-    now += 1100; await dropping.tick();
-    assert.equal(dropping.state().handedOver, true);
-    lever = false;
-    now += 250; await dropping.tick();
-    assert.equal(dropping.state().handedOver, false);
-    assert.deepEqual(inputs.at(-1), STOP_INPUT);
-    assert.match(dropping.state().error || '', /released when the pedals/);
-    assert.equal(dropping.isActive(), true);
-    await dropping.dispose();
-    // A stop arriving while the lever action is in progress is not a failure.
-    let unblockPark!: () => void;
-    const parkGate = new Promise<void>(resolve => { unblockPark = resolve; });
-    const racing = createTaxiSession({ now: () => now, capture: sample,
-      airport: async () => ({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }),
-      write: async input => { inputs.push(input); }, park: async () => { await parkGate; }, parked: () => true });
-    await racing.request(request, client);
-    await racing.request({ operation: 'stop' }, client);
-    now += 1100;
-    const handing = racing.tick();
-    await Promise.resolve(); await Promise.resolve();
-    const stopAgain = racing.request({ operation: 'stop' }, client);
-    unblockPark(); await Promise.all([handing, stopAgain]);
-    assert.equal(racing.state().handedOver, true, racing.state().error || '');
-    assert.equal(racing.state().error, null);
-    assert.equal(racing.state().status, 'stopped');
-    await racing.dispose();
-    // A parking-brake failure keeps the toe brakes held and reports it.
-    const failing = createTaxiSession({ now: () => now, capture: sample,
-      airport: async () => ({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }),
-      write: async input => { inputs.push(input); }, park: async () => { throw new Error('lever refused'); } });
-    await failing.request(request, client);
-    await failing.request({ operation: 'stop' }, client);
-    now += 1100; await failing.tick();
-    assert.equal(failing.state().handedOver, false);
-    assert.match(failing.state().error || '', /lever refused/);
-    assert.deepEqual(inputs.at(-1), STOP_INPUT);
-    await failing.dispose();
-  } finally { await session.dispose(); }
+  const listed: any = await session.request({ operation: 'parkings', icao: 'TEST' }, client);
+  assert.deepEqual(listed.stands, ['Gate D 12', 'S Parking 3B']);
+  assert.deepEqual(listed.standOptions, [
+    { label: 'Gate D 12', typeLabel: 'Medium gate' }, { label: 'S Parking 3B', typeLabel: 'GA ramp' },
+  ]);
+  assert.deepEqual(asked, [null]);
+  const preview: any = await session.request({ operation: 'preview', icao: 'TEST', runway: '', parking: 'd 12', profileKey, profileRevision: 1 }, client);
+  assert.match(preview.reason, /900 m to Gate D 12/);
+  assert.equal(preview.preview.kind, 'stand');
+  assert.equal(preview.preview.label, 'Gate D 12');
+  assert.equal(preview.scene?.stands.length, 1, 'only the stand near the route is drawn');
+  assert.equal(preview.scene?.stands[0].label, 'Gate D 12');
+  assert.deepEqual(asked, [null, null], 'a stand route loads the airport without a runway');
 });
 
 test('planner rejects an immediate reversal and a taxi link crossing the destination runway without a shared node', () => {
@@ -523,337 +311,42 @@ test('airport projection uses true east/north metres including southern latitude
   assert(Math.abs(p.x - 100) < 0.001 && Math.abs(p.z - 100) < 0.001);
 });
 
-test('controller stops on stale data, path deviation, overspeed, explicit stop, and does not auto-resume', () => {
-  const sample = { x: 0, z: 10, headingDeg: 0, speedKts: 0, ready: true, timeMs: 1000 };
-  for (const altered of [{ ...sample, timeMs: 0 }, { ...sample, x: 10 }, { ...sample, speedKts: 16 }, { ...sample, ready: false }]) {
-    const c = createTaxiController(plan());
-    assert.deepEqual(c.update(altered, 2000), STOP_INPUT);
-    assert.equal(c.getState().status, 'fault');
-    assert.deepEqual(c.update({ ...sample, timeMs: 2250 }, 2250), STOP_INPUT);
-  }
-  const c = createTaxiController(plan()); c.stop();
-  assert.deepEqual(c.update(sample, 1000), STOP_INPUT);
-  assert.equal(c.getState().status, 'stopped');
-});
-
-test('timing and position faults retain braking and the original reason', () => {
-  const initial = { x: 0, z: 10, headingDeg: 0, speedKts: 3, ready: true, timeMs: 1000 };
-  for (const [change, reason] of [
-    [{ timeMs: 2700, z: 12 }, /update gap 1.70 s/],
-    [{ timeMs: 1250, z: 40 }, /Position jumped 30.0 m/],
-    [{ timeMs: 900 }, /update gap -0.10 s/],
-  ] as const) {
-    const c = createTaxiController(plan(), { steeringSign: 1 });
-    c.update(initial, 1000);
-    const sample = { ...initial, ...change };
-    assert.deepEqual(c.update(sample, sample.timeMs), STOP_INPUT);
-    assert.match(c.getState().reason, reason);
-    const firstReason = c.getState().reason;
-    c.update({ ...sample, ready: false, reason: 'later telemetry loss' }, sample.timeMs + 250);
-    assert.equal(c.getState().reason, firstReason);
-    assert.deepEqual(c.update({ ...sample, timeMs: 3000 }, 3000), STOP_INPUT, 'fresh data never resumes a fault');
-    c.update({ ...sample, speedKts: 0, timeMs: 3250 }, 3250);
-    c.update({ ...sample, speedKts: 0, timeMs: 4500 }, 4500);
-    assert.equal(c.getState().settled, true, 'a timing fault can still settle for parking-brake handover');
-    assert.equal(c.getState().reason, firstReason);
+test('pushback commands require aircraft-control authorization and the retired Autotaxi message is refused', () => {
+  assert.equal(isClientMessageAuthorized({}, 'pushback'), false);
+  assert.equal(isClientMessageAuthorized({ __ffAircraftControlClient: true }, 'pushback'), true);
+  for (const client of [{}, { __ffAircraftControlClient: true }, { __ffPrivilegedClient: true }]) {
+    assert.equal(isClientMessageAuthorized(client, 'autotaxi'), false);
   }
 });
 
-test('speed planning permits small straight-line corrections and routine braking has no hard minimum', () => {
-  const points = [{ x: 0, z: 0 }, { x: 0, z: 500 }];
-  const route = { ...plan(), points, lengthM: 500 };
-  for (const heading of [0, 4]) {
-    const c = createTaxiController(route, { steeringSign: 1 });
-    const input = c.update({ x: 0, z: 50, headingDeg: heading, speedKts: 6, ready: true, timeMs: 1000 }, 1000);
-    assert(input.throttle > 0, `a ${heading} degree correction should keep accelerating from 6 kt`);
-    assert.equal(input.brake, 0, 'a small correction below cruise speed should not brake');
-  }
-  const cruise = createTaxiController(route, { steeringSign: 1 });
-  assert.deepEqual(cruise.update({ x: 0, z: 50, headingDeg: 0, speedKts: 8, ready: true, timeMs: 1000 }, 1000),
-    { throttle: 0, brake: 0, steering: 0 }, 'at the 8 kt cruise target, no speed correction is needed');
-  const c = createTaxiController(route, { steeringSign: 1 });
-  const input = c.update({ x: 0, z: 50, headingDeg: 0, speedKts: 8.4, ready: true, timeMs: 1000 }, 1000);
-  assert(input.brake > 0 && input.brake < 0.04, `small excess needs a small correction: ${input.brake}`);
-  assert.equal(input.throttle, 0);
-  c.stop();
-  assert.deepEqual(c.update({ x: 0, z: 51, headingDeg: 0, speedKts: 8, ready: true, timeMs: 1250 }, 1250), STOP_INPUT,
-    'explicit stop bypasses routine brake ramp');
-});
-
-test('parking-brake handover requires a new stationary interval after missing or discontinuous telemetry', async () => {
-  for (const interruption of ['unavailable', 'gap', 'backwards', 'duplicate'] as const) {
-    let now = 1000, sourceTime = 1000, ready = true;
-    let parks = 0;
-    const capture = (): TaxiObservation => ({ x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-      headingDeg: 0, speedKts: 0, timeMs: sourceTime, ready, profileKey: 'test', profileRevision: 1, generation: 1 });
-    const session = createTaxiSession({ now: () => now, capture,
-      airport: async () => ({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }),
-      write: async () => {}, park: async () => { parks++; } });
-    const client = {};
-    try {
-      await session.request({ operation: 'start', icao: 'TEST', runway: '09', profileKey: 'test', profileRevision: 1 }, client);
-      await session.request({ operation: 'stop' }, client);
-      if (interruption === 'unavailable') {
-        now = sourceTime = 1250; ready = false; await session.tick();
-        now = sourceTime = 2000; ready = true; await session.tick();
-      } else if (interruption === 'gap') {
-        now = sourceTime = 3000; await session.tick();
-      } else if (interruption === 'backwards') {
-        now = 1250; sourceTime = 900; await session.tick();
-        now = sourceTime = 2000; await session.tick();
-      } else {
-        now = 2000; await session.tick(); // Same source sample, still just inside freshness bound.
-        assert.equal(parks, 0, 'wall-clock passage alone must not set the parking brake');
-        now = 2250; await session.tick(); // Now stale: discard the stationary evidence.
-        now = sourceTime = 2500; await session.tick();
-      }
-      assert.equal(parks, 0, `${interruption}: fresh recovery alone must not complete handover`);
-      for (let i = 0; i < 4; i++) { now += 250; sourceTime = now; await session.tick(); }
-      assert.equal(parks, 1, `${interruption}: fresh stationary samples permit handover`);
-      assert.equal(session.state().handedOver, true);
-      assert.notEqual(session.state().status, 'taxiing', 'handover must never resume taxi');
-    } finally { await session.dispose(); }
-  }
-});
-
-test('closed-loop vehicle model follows a straight path and a right-angle turn, then holds without overshooting', () => {
-  for (const points of [[{ x: 0, z: 0 }, { x: 0, z: 180 }], [{ x: 0, z: 0 }, { x: 0, z: 100 }, { x: 120, z: 100 }]]) {
-    const route: TaxiRoute = { points, lengthM: 220, runway: '09', holdShort: { x: 150, z: 100 }, runwayTravelM: 0, joinM: 0, kind: 'hold' as const, label: 'hold short of runway 09' };
-    const c = createTaxiController(route);
-    let x = 0, z = 0, speed = 0, heading = 0, maxSpeed = 0;
-    for (let now = 1000; now < 300000; now += 250) {
-      const input = c.update({ x, z, timeMs: now, headingDeg: heading * 180 / Math.PI, speedKts: speed / 0.514444, ready: true }, now);
-      assert.equal(input.brake > 0 && input.throttle > 0, false);
-      assert(input.throttle <= 0.18);
-      speed = Math.max(0, speed + (input.throttle * 4 - 0.08 - input.brake * 2.5) * 0.25);
-      heading += speed / 15.6 * Math.tan(input.steering * 65 * Math.PI / 180) * 0.25;
-      x += Math.sin(heading) * speed * 0.25; z += Math.cos(heading) * speed * 0.25;
-      maxSpeed = Math.max(maxSpeed, speed / 0.514444);
-      if (c.getState().status === 'holding') break;
-      assert.equal(c.getState().status, 'taxiing', c.getState().reason);
-    }
-    assert.equal(c.getState().status, 'holding');
-    assert(maxSpeed < 10);
-    const end = points.at(-1)!;
-    assert(Math.hypot(end.x - x, end.z - z) < 3);
-  }
-});
-
-test('lagged vehicle scenarios cover long links, dense points, both turns and curved taxiways', () => {
-  const shapes: Record<string, Point[]> = {
-    straight: [{ x: 0, z: 0 }, { x: 0, z: 220 }],
-    long: [{ x: 0, z: 0 }, { x: 0, z: 1000 }, { x: 150, z: 1000 }],
-    right: [{ x: 0, z: 0 }, { x: 0, z: 100 }, { x: 150, z: 100 }],
-    left: [{ x: 0, z: 0 }, { x: 0, z: 100 }, { x: -150, z: 100 }],
-    dense: Array.from({ length: 801 }, (_, i) => ({ x: 0, z: i * 0.25 })),
-    curve: [{ x: 0, z: 0 }, ...Array.from({ length: 19 }, (_, i) => ({
-      x: 30 - 30 * Math.cos(i * 5 * Math.PI / 180), z: 100 + 30 * Math.sin(i * 5 * Math.PI / 180),
-    })), { x: 150, z: 130 }],
-  };
-  // Deliberately independent of the controller's assumed dynamics. These are
-  // sensitivity tests, not a reproduction of PMDG's proprietary ground model.
-  for (const [name, points] of Object.entries(shapes)) {
-    for (const [engineLag, steeringLag, brakePower, idleAccel, gain, cadence, effectiveAngle] of [
-      [1, 0.3, 3, 0, 5, 0.25, 78], [3, 1, 2.5, 0.05, 4, 0.25, 75],
-      [5, 3, 1.5, 0.08, 3, 0.5, 65], [3, 3, 2.5, 0.05, 4, 0.25, 78],
-      [3, 5, 2.5, 0.05, 4, 0.25, 75],
-      // Strong brakes and slow spool response exposed the old brake/creep
-      // cycle on straights as well as bends. Include rolling resistance too.
-      [6, 1, 8, 0.05, 4, 0.25, 75], [8, 3, 8, 0.02, 3, 0.5, 75], [5, 1, 8, -0.08, 4, 0.25, 75],
-      // Also tolerate a degraded 1 Hz update loop without brake-to-rest cycles.
-      [6, 1, 8, 0.05, 4, 1, 75], [5, 1, 8, -0.08, 4, 1, 75],
-    ]) {
-      const lengthM = points.reduce((sum, p, i) => sum + (i ? distance(p, points[i - 1]) : 0), 0);
-      const c = createTaxiController({ points, lengthM, runway: '16', holdShort: points.at(-1)!, runwayTravelM: 0, joinM: 0, kind: 'hold' as const, label: 'hold short of runway 09' });
-      let x = 0, z = -3.3, speed = 0, heading = 0, thrust = 0, steering = 0, peak = 0;
-      let input = { throttle: 0, brake: 0, steering: 0 };
-      const label = `${name}, engine lag ${engineLag}, steering lag ${steeringLag}, cadence ${cadence}`;
-      for (let tick = 0; tick < 16000; tick++) {
-        const now = 1000 + tick * 50;
-        if (tick % Math.round(cadence / 0.05) === 0) {
-          input = c.update({ x: x + 3.3 * Math.sin(heading), z: z + 3.3 * Math.cos(heading), timeMs: now,
-            headingDeg: heading * 180 / Math.PI, speedKts: speed / 0.514444, ready: true }, now);
-        }
-        thrust += (input.throttle - thrust) * 0.05 / (engineLag + 0.05);
-        steering += (input.steering - steering) * 0.05 / (steeringLag + 0.05);
-        speed = Math.max(0, speed + (thrust * gain + idleAccel - 0.025 * speed - input.brake * brakePower) * 0.05);
-        heading += speed / 15.57 * Math.tan(steering * effectiveAngle * Math.PI / 180) * 0.05;
-        x += Math.sin(heading) * speed * 0.05; z += Math.cos(heading) * speed * 0.05;
-        peak = Math.max(peak, speed / 0.514444);
-        if (now > 31000 && c.getState().remainingM > 20) {
-          assert(speed / 0.514444 > 0.5, `${label}: stalled before the destination at ${(speed / 0.514444).toFixed(2)} kt`);
-        }
-        if (c.getState().status === 'holding') break;
-        assert.equal(c.getState().status, 'taxiing', `${label}: ${c.getState().reason}`);
-      }
-      assert.equal(c.getState().status, 'holding', label);
-      assert(peak < 9, `${label}: excessive speed ${peak}`);
-      assert(distance({ x: x + 3.3 * Math.sin(heading), z: z + 3.3 * Math.cos(heading) }, points.at(-1)!) < 2, label);
-    }
-  }
-});
-
-test('axis encoder uses brake release -16383 and attempts both brakes despite a stop-write failure', async () => {
-  assert.equal(brakeAxis(0), -16383); assert.equal(brakeAxis(0.27), 0); assert.equal(brakeAxis(1), 16383);
-  const events: [string, number][] = [];
-  await assert.rejects(writeTaxiAxes(STOP_INPUT, async (name, value) => { events.push([name, value]); return { ok: name !== 'THROTTLE1_SET' }; }, () => true));
-  assert(events.some(([name, value]) => name === 'AXIS_RIGHT_BRAKE_SET' && value === 16383));
-  const moving: string[] = [];
-  await writeTaxiAxes({ throttle: 0.1, brake: 0, steering: -0.5 }, async name => { moving.push(name); return { ok: true }; }, () => true);
-  assert.equal(moving.at(-1), 'THROTTLE2_SET');
-  await assert.rejects(writeTaxiAxes({ throttle: 1, brake: 0, steering: 0 }, async () => ({ ok: true }), () => true));
-});
-
-test('partial braking stays proportional through both simulator axis events', async () => {
-  const fractions = [0, 0.01, 0.04, 0.08, 0.17, 0.27, 0.53, 1];
-  const encoded = fractions.map(brakeAxis);
-  assert(encoded.every((value, i) => i === 0 || value > encoded[i - 1]));
-  for (const fraction of fractions) {
-    const events: [string, number][] = [];
-    await writeTaxiAxes({ throttle: 0, brake: fraction, steering: 0 }, async (name, value) => {
-      events.push([name, value]); return { ok: true };
-    }, () => true);
-    const brakes = events.filter(([name]) => name.includes('BRAKE'));
-    assert.deepEqual(brakes, [['AXIS_LEFT_BRAKE_SET', brakeAxis(fraction)], ['AXIS_RIGHT_BRAKE_SET', brakeAxis(fraction)]]);
-    if (fraction > 0 && fraction < 1) assert(brakes.every(([, value]) => value > -16383 && value < 16383));
-  }
-});
-
-test('ground commands require aircraft-control authorization', () => {
-  assert.equal(isClientMessageAuthorized({}, 'autotaxi'), false);
-  assert.equal(isClientMessageAuthorized({ __ffAircraftControlClient: true }, 'autotaxi'), true);
-});
-
-test('PMDG boundary requires exact profiles and every independently fresh required field', async () => {
-  let now = 5000;
-  let profileKey = 'bundled/msfs/pmdg-737';
-  const d = { lat: 0, lon: 0, heading: 0, gs: 0, wow: true, paused: false, slewActive: false,
-    parkingBrake: false, engineCount: 2, engineType: 1, eng1Combustion: true, eng2Combustion: true, thr1: 0, thr2: 0, athrArmed: false, athrActive: false };
-  const times = Object.fromEntries(Object.keys(d).map(key => [key, new Date(now).toISOString()]));
-  const provider = { _data: d, _connected: true, _systemState: { sim: 1 }, _lastDetectedAircraftTitle: 'C:/fixtures/aircraft.cfg',
-    _rustSimvarBridge: { getSnapshot: () => ({ status: 'running', values: d, valueUpdatedAt: times }) },
-    _sdkBridge: { isDataConnected: () => true, getSnapshot: () => ({ adapterId: 'clientdata-manifest', updatedAt: new Date(now).toISOString(), target: { connector: 'pmdg-737-ng3-clientdata' },
-      normalized: { automation: { athr: { armed: false, active: false } } } }) } };
-  const session = createPmdgAutotaxi(provider, { getActiveProfileId: () => profileKey, getActiveProfileRevision: () => 1 }, () => now, { resolveModel: resolveTestAircraft });
-  assert.equal(session.state().canStart, true);
-  profileKey = 'local/pmdg-737'; assert.equal(session.state().canStart, false);
-  profileKey = 'bundled/msfs/pmdg-737';
-  now++; // The trusted scope receives a new SDK payload before freshness cases.
-  assert.equal(session.state().canStart, true);
-  for (const key of Object.keys(d)) {
-    const original = times[key]; times[key] = new Date(now - 1500).toISOString();
-    assert.equal(session.state().canStart, false, `${key} must not inherit another field's freshness`);
-    times[key] = original;
-    assert.equal(session.state().canStart, true, `${key} restoration must recover readiness`);
-  }
-  d.athrArmed = true; assert.equal(session.state().canStart, false); d.athrArmed = false;
-  d.parkingBrake = true; assert.equal(session.state().canStart, false);
-  await session.dispose();
-});
-
-test('cancelling a pending airport request never starts a controller or sends motion', async () => {
-  let resolveAirport!: (value: any) => void;
-  const airport = new Promise<any>(resolve => { resolveAirport = resolve; });
-  const sample = { x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-    headingDeg: 0, speedKts: 0, timeMs: 1000, ready: true, profileKey: 'pmdg-test', profileRevision: 1, generation: 1 };
-  const inputs: any[] = [];
-  const session = createTaxiSession({ now: () => 1000, capture: () => sample, airport: () => airport, write: async input => { inputs.push(input); } });
-  const client = {};
-  const start = session.request({ operation: 'start', icao: 'TEST', runway: '09', profileKey: sample.profileKey, profileRevision: 1 }, client);
-  const rejection = assert.rejects(start, /cancelled/);
-  await session.request({ operation: 'stop' }, client);
-  resolveAirport({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' });
-  await rejection;
-  assert.equal(session.state().status, 'idle');
-  assert.equal(inputs.length, 0);
-  await session.dispose();
-});
-
-test('planning retains its original owner lease and never starts after disconnect or heartbeat expiry', async () => {
+test('route planning keeps its original owner lease and publishes nothing after disconnect or heartbeat expiry', async () => {
   for (const interruption of ['disconnect', 'expiry', 'late-heartbeat', 'live-heartbeats']) {
     let now = 1000, connected = true;
     let finish!: (value: TaxiAirport) => void;
-    const inputs: TaxiInput[] = [];
     const sample = (): TaxiObservation => ({ x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-      headingDeg: 0, speedKts: 0, timeMs: now, ready: true, profileKey: 'test', profileRevision: 1, generation: 1 });
-    const session = createTaxiSession({ now: () => now, capture: sample,
-      airport: () => new Promise(resolve => { finish = resolve; }),
-      write: async (input, valid) => { assert.ok(valid()); inputs.push(input); } });
+      headingDeg: 0, speedKts: 0, timeMs: now, guidanceReady: true, profileKey: 'test', profileRevision: 1, generation: 1 });
+    const session = createTaxiGuidanceSession({ now: () => now, capture: sample,
+      airport: () => new Promise(resolve => { finish = resolve; }) });
     const client = {};
-    try {
-      const start = session.request({ operation: 'start', icao: 'TEST', runway: '09', profileKey: 'test', profileRevision: 1 }, client, () => connected);
-      const result = start.then(value => ({ value, error: null }), error => ({ value: null, error }));
-      if (interruption === 'disconnect') connected = false;
-      for (let i = 0; i < 5; i++) {
-        now += 1000;
-        await session.request({ operation: 'status' }, interruption === 'expiry' || interruption === 'late-heartbeat' && i < 4 ? {} : client);
-      }
-      finish({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' });
-      const completed = await result;
-      if (interruption === 'live-heartbeats') {
-        assert.equal(completed.error, null);
-        assert.equal(session.state().status, 'taxiing');
-        connected = false;
-        await session.tick();
-        assert.notEqual(session.state().status, 'taxiing');
-        assert.deepEqual(inputs.at(-1), STOP_INPUT, 'disconnect preserves the braking path');
-      } else {
-        assert.match(completed.error?.message || '', /connection|expired/i);
-        assert.equal(session.state().status, 'idle');
-        assert.deepEqual(inputs, []);
-      }
-    } finally { await session.dispose(); }
+    const preview = session.request({ operation: 'preview', icao: 'TEST', runway: '09', profileKey: 'test', profileRevision: 1 }, client, () => connected);
+    const result = preview.then(value => ({ value, error: null }), error => ({ value: null, error }));
+    if (interruption === 'disconnect') connected = false;
+    for (let i = 0; i < 5; i++) {
+      now += 1000;
+      // Another viewer's polls never keep this request alive, and a lapsed lease is not renewed.
+      await session.request({ operation: 'status' }, interruption === 'expiry' || interruption === 'late-heartbeat' && i < 4 ? {} : client);
+    }
+    finish({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' });
+    const completed = await result;
+    if (interruption === 'live-heartbeats') {
+      assert.equal(completed.error, null, interruption);
+      assert.ok(completed.value?.sceneKey, interruption);
+    } else {
+      assert.match(completed.error?.message || '', /Connection lost or status updates stopped/, interruption);
+      assert.equal(session.state().sceneKey, null, interruption);
+    }
+    assert.equal(session.state().canGuide, true, `${interruption}: the planning slot is released`);
   }
-});
-
-test('session rejects stale profile requests, stops on heartbeat expiry, and releases axes explicitly', async () => {
-  let now = 1000;
-  const profileKey = 'bundled/msfs/pmdg-737';
-  const inputs: any[] = [];
-  const sample = (): TaxiObservation => ({ x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-    headingDeg: 0, speedKts: 0, timeMs: now, ready: true, profileKey, profileRevision: 1, generation: 1 });
-  const session = createTaxiSession({ now: () => now, capture: sample,
-    airport: async () => ({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }),
-    write: async input => { inputs.push(input); },
-  });
-  const client = {};
-  const request = { operation: 'start', icao: 'TEST', runway: '09', profileKey, profileRevision: 1 };
-  try {
-    await assert.rejects(session.request({ ...request, profileRevision: 2 }, client), /Aircraft changed/);
-    await session.request(request, client);
-    assert.equal(session.state().status, 'taxiing');
-    now += 3100;
-    await session.request({ operation: 'status' }, {}); // another client cannot keep ownership alive
-    await session.tick();
-    assert.notEqual(session.state().status, 'taxiing');
-    assert.deepEqual(inputs.at(-1), STOP_INPUT);
-    await session.request({ operation: 'release' }, client);
-    assert.deepEqual(inputs.at(-1), { throttle: 0, brake: 0, steering: 0 });
-    assert.equal(session.state().status, 'idle');
-  } finally { await session.dispose(); }
-});
-
-test('disconnect during a motion write invalidates its guard but permits the best-effort stop', async () => {
-  let connected = true;
-  const inputs: TaxiInput[] = [];
-  const session = createTaxiSession({ now: () => 1000,
-    capture: () => ({ x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-      headingDeg: 0, speedKts: 0, timeMs: 1000, ready: true, profileKey: 'test', profileRevision: 1, generation: 1 }),
-    airport: async () => ({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }),
-    write: async (input, valid) => {
-      if (input.throttle > 0 || input.brake < 1) {
-        connected = false;
-        assert.throws(valid, /Control connection lost/, 'the write guard must reread owner liveness and explain the interruption');
-        valid();
-      }
-      assert.ok(valid(), 'stopping remains allowed after losing the owner');
-      inputs.push(input);
-    } });
-  try {
-    await session.request({ operation: 'start', icao: 'TEST', runway: '09', profileKey: 'test', profileRevision: 1 }, {}, () => connected);
-    assert.deepEqual(inputs, [STOP_INPUT]);
-    assert.notEqual(session.state().status, 'taxiing');
-  } finally { await session.dispose(); }
 });
 
 test('diagram scene clips pavement around the route, builds runway slabs once per pair, and follows the aircraft', async () => {
@@ -869,234 +362,22 @@ test('diagram scene clips pavement around the route, builds runway slabs once pe
   assert.equal(scene.runways[0].corners.length, 4);
   assert.ok(Math.abs(scene.runways[0].corners[1].x - 1000) < 1 && Math.abs(Math.abs(scene.runways[0].corners[1].z) - 22.5) < 1);
   const now = 1000;
-  const sample = (): TaxiObservation => ({ x: 0, z: 0, lat: 10 / 6371000 * 180 / Math.PI, lon: 0, headingDeg: 0, speedKts: 0, timeMs: now, ready: true,
-    profileKey: 'p', profileRevision: 1, generation: 1 });
-  const session = createTaxiSession({ now: () => now, capture: sample,
-    airport: async () => ({ origin, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27', runways }),
-    write: async () => {} });
+  const sample = (): TaxiObservation => ({ x: 0, z: 0, lat: 10 / 6371000 * 180 / Math.PI, lon: 0, headingDeg: 0, speedKts: 0, timeMs: now,
+    guidanceReady: true, profileKey: 'p', profileRevision: 1, generation: 1 });
+  const session = createTaxiGuidanceSession({ now: () => now, capture: sample,
+    airport: async () => ({ origin, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27', runways }) });
   const client = {};
-  try {
-    const before = await session.request({ operation: 'status' }, client);
-    assert.equal(before.aircraft, null); assert.equal(before.sceneKey, null); assert.equal(before.route, null);
-    const preview = await session.request({ operation: 'preview', icao: 'TEST', runway: '09', profileKey: 'p', profileRevision: 1 }, client);
-    assert.ok(preview.scene && preview.scene.runways.length === 1 && preview.sceneKey === preview.scene.key);
-    assert.ok(Math.abs(preview.aircraft.z - 10) < 0.01 && preview.aircraft.headingDeg === 0, 'preview places the aircraft on the diagram');
-    const status = await session.request({ operation: 'status' }, client);
-    assert.equal(status.scene, undefined, 'scene is only sent when asked for');
-    assert.equal(status.sceneKey, preview.sceneKey);
-    assert.ok((await session.request({ operation: 'status', scene: true }, client)).scene);
-    const started = await session.request({ operation: 'start', icao: 'TEST', runway: '09', profileKey: 'p', profileRevision: 1 }, client);
-    assert.equal(started.route.points.length, 3); assert.deepEqual(started.route.holdShort, { x: 0, z: 200 });
-    assert.ok(started.scene);
-    await session.request({ operation: 'release' }, client);
-    const released = await session.request({ operation: 'status', scene: true }, client);
-    assert.equal(released.sceneKey, null); assert.equal(released.route, null); assert.equal(released.aircraft, null);
-  } finally { await session.dispose(); }
-});
-
-for (const injectLogOptions of [false, true]) test(`YMML-coordinate dry run and PMDG session never enable diagnostic logging (${injectLogOptions ? 'obsolete log options injected' : 'normal app'})`, async () => {
-  let now = 10000;
-  const origin = { lat: -37.67, lon: 144.84 }; // Coordinate projection test, not a captured YMML scenery graph.
-  const d: Record<string, any> = { lat: origin.lat + 10 / 6371000 * 180 / Math.PI, lon: origin.lon, heading: 0, gs: 0,
-    wow: 1, paused: 0, slewActive: 0, parkingBrake: 0, engineCount: 2, engineType: 1, eng1Combustion: 1, eng2Combustion: 1, thr1: 0, thr2: 0, athrArmed: 0, athrActive: 0 };
-  const events: [string, number][] = [];
-  const sdk = { adapterId: 'clientdata-manifest', target: { channel: 'pmdg-737-ng3-clientdata' }, updatedAt: new Date(now).toISOString(),
-    normalized: { automation: { athr: { armed: false, active: false } } } };
-  const provider = { _connected: true, _systemState: { sim: 1 }, _autotaxiConnectionEpoch: 1, _lastDetectedAircraftTitle: 'C:/fixtures/aircraft.cfg',
-    _data: { ...d }, // Deliberately retained display values must not satisfy missing source data.
-    _rustSimvarBridge: { getSnapshot: () => ({ status: 'running', values: d,
-      valueUpdatedAt: Object.fromEntries(Object.keys(d).map(k => [k, new Date(now).toISOString()])) }) },
-    _sdkBridge: { isDataConnected: () => true, getSnapshot: () => sdk },
-    _msfsFacilitiesGeometryProvider: { loadTaxiAirport: async (icao: string) => {
-      assert.equal(icao, 'YMML');
-      return { origin, graph: graph(), threshold: { lat: origin.lat + 260 / 6371000 * 180 / Math.PI, lon: origin.lon }, reciprocal: '27' };
-    } },
-    _lvarBridge: { sendEvent: async (name: string, value: number) => { events.push([name, value]); return { ok: true }; } },
-  };
-  const profileKey = 'bundled/msfs/pmdg-737';
-  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-autotaxi-log-'));
-  // Exercise untyped callers too: the retired fourth argument must not enable
-  // logging even if supplied directly, rather than through a client request.
-  const s = (createPmdgAutotaxi as any)(provider, { getActiveProfileId: () => profileKey, getActiveProfileRevision: () => 1 }, () => now,
-    { ...(injectLogOptions ? { logDir: () => logDir } : {}), resolveModel: resolveTestAircraft }) as ReturnType<typeof createPmdgAutotaxi>;
-  const owner = {};
-  const request = { operation: 'preview', icao: 'YMML', runway: '09', profileKey, profileRevision: 1 };
-  try {
-    const result = await s.request(request, owner);
-    assert('preview' in result && Math.abs(result.preview.lengthM - 160) < 0.01);
-    assert.equal(result.active, false); assert.equal(result.status, 'idle'); assert.equal(events.length, 0);
-    d.gs = null; assert.equal(s.state().canStart, false); d.gs = 0;
-    sdk.target.channel = 'pmdg-777x-clientdata'; assert.equal(s.state().canStart, false); sdk.target.channel = 'pmdg-737-ng3-clientdata';
-    sdk.updatedAt = new Date(now - 2000).toISOString(); assert.equal(s.state().canStart, false, 'a regressed SDK timestamp is rejected'); sdk.updatedAt = new Date(now).toISOString();
-    sdk.normalized.automation.athr.active = true; assert.equal(s.state().canStart, false); sdk.normalized.automation.athr.active = false;
-    await s.request({ ...request, operation: 'start' }, owner);
-    assert.equal(events.length, 5);
-    // The first session probes the steering direction: a small demand, slewed from zero, towards the route side.
-    assert.deepEqual(events.slice(0, 2), [['AXIS_LEFT_BRAKE_SET', -16383], ['AXIS_RIGHT_BRAKE_SET', -16383]]);
-    assert.equal(events[2][0], 'AXIS_STEERING_SET');
-    assert(events[2][1] > 0 && events[2][1] <= 0.25 * 16384, String(events[2][1]));
-    assert.equal(events[3][0], 'THROTTLE1_SET'); assert(events[3][1] > 0 && events[3][1] < 100);
-    // Same bridge object, new connection: no axes may be written into the new flight.
-    provider._autotaxiConnectionEpoch++; now += 250;
-    await s.tick(); assert.equal(s.state().status, 'fault'); assert.equal(events.length, 5);
-    await s.request({ operation: 'release' }, owner); assert.equal(events.length, 5);
-    const files = fs.readdirSync(logDir);
-    assert.deepEqual(files, [], 'preview, start, motion, fault and release must not write session logs');
-  } finally { await s.dispose(); fs.rmSync(logDir, { recursive: true, force: true }); }
-});
-
-test('stop interrupts a partially acknowledged motion batch and prevents late positive thrust', async () => {
-  let unblock!: () => void;
-  let first = true;
-  const gate = new Promise<void>(resolve => { unblock = resolve; });
-  const events: [string, number][] = [];
-  const sample = { x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-    headingDeg: 0, speedKts: 0, timeMs: 1000, ready: true, profileKey: 'test', profileRevision: 1, generation: 1 };
-  const session = createTaxiSession({ now: () => 1000, capture: () => sample,
-    airport: async () => ({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }),
-    write: (input, valid) => writeTaxiAxes(input, async (name, value) => {
-      events.push([name, value]); if (first) { first = false; await gate; } return { ok: true };
-    }, valid),
-  });
-  const owner = {};
-  try {
-    const start = session.request({ operation: 'start', icao: 'YMML', runway: '09', profileKey: 'test', profileRevision: 1 }, owner);
-    await Promise.resolve(); await Promise.resolve();
-    assert.equal(events.length, 1);
-    const stop = session.request({ operation: 'stop' }, owner);
-    unblock(); await Promise.all([start, stop]);
-    assert(!events.some(([name, value]) => name.startsWith('THROTTLE') && value > 0));
-    assert(events.some(([name, value]) => name === 'AXIS_LEFT_BRAKE_SET' && value === 16383));
-    assert(events.some(([name, value]) => name === 'AXIS_RIGHT_BRAKE_SET' && value === 16383));
-    // The cancelled motion write is the stop's doing, not a control failure:
-    // the session stays on course to hand the aircraft back rather than faulting.
-    assert.equal(session.state().status, 'stopped');
-    assert.equal(session.state().error, null);
-  } finally { unblock(); await session.dispose(); }
-});
-
-test('manual guidance is independent of handling and automatic start-speed limits', async () => {
-  let handling: TaxiHandling | null = null;
-  let speedKts = 5;
-  let loads = 0;
-  const sample = (): TaxiObservation => ({ x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-    headingDeg: 0, speedKts, timeMs: 1000, ready: true, profileKey: 'generic', profileRevision: 3, generation: 1 });
-  const session = createTaxiSession({ now: () => 1000, capture: sample, handling: () => handling,
-    airport: async () => { loads++; return { origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }; },
-    write: async () => { throw new Error('Read-only test must never write.'); } });
-  const request = { operation: 'preview', icao: 'TEST', runway: '09', profileKey: 'generic', profileRevision: 3 };
-  try {
-    assert.equal(session.state().canStart, false);
-    assert.equal(session.state().handling, null);
-    assert.equal(session.state().currentProfileKey, 'generic');
-    assert.equal(session.state().currentProfileRevision, 3);
-    assert.equal(session.state().canGuide, true);
-    assert.ok((await session.request(request, {})).sceneKey);
-    await assert.rejects(session.request({ ...request, operation: 'start' }, {}), /not configured/);
-    assert.equal(loads, 1);
-    handling = { ...DEFAULT_TAXI_HANDLING, id: 'small', label: 'Small aircraft', maxStartKts: 4 };
-    assert.equal(session.state().canStart, false);
-    assert.ok((await session.request(request, {})).sceneKey);
-    await assert.rejects(session.request({ ...request, operation: 'start' }, {}), /Slow below 4 kt/);
-    speedKts = 3;
-    const preview: any = await session.request(request, {});
-    assert.equal(preview.canStart, true);
-    assert.deepEqual(preview.handling, { id: 'small', label: 'Small aircraft' });
-  } finally { await session.dispose(); }
-});
-
-test('changing aircraft handling while airport data loads cancels the plan without writes', async () => {
-  let handling = { ...DEFAULT_TAXI_HANDLING };
-  let finish!: (value: TaxiAirport) => void;
-  let writes = 0;
-  const sample: TaxiObservation = { x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-    headingDeg: 0, speedKts: 0, timeMs: 1000, ready: true, profileKey: 'generic', profileRevision: 1, generation: 1 };
-  const session = createTaxiSession({ now: () => 1000, capture: () => sample, handling: () => handling,
-    airport: () => new Promise(resolve => { finish = resolve; }), write: async () => { writes++; } });
-  try {
-    const start = session.request({ operation: 'start', icao: 'TEST', runway: '09', profileKey: 'generic', profileRevision: 1 }, {});
-    const rejected = assert.rejects(start, /handling configuration changed/);
-    handling = { ...handling, wheelbaseM: 20 };
-    finish({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' });
-    await rejected;
-    assert.equal(writes, 0);
-    assert.equal(session.state().status, 'idle');
-  } finally { await session.dispose(); }
-});
-
-test('learnt steering persists only for the same aircraft, connection and complete handling configuration', async () => {
-  for (const change of ['none', 'handling', 'aircraft', 'profile']) {
-    let now = 1000, heading = 0, speedKts = 0, generation = 1, profileRevision = 1;
-    let handling = { ...DEFAULT_TAXI_HANDLING };
-    const sample = (): TaxiObservation => ({ x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-      headingDeg: heading, speedKts, timeMs: now, ready: true, profileKey: 'generic', profileRevision, generation });
-    let writes = 0;
-    const session = createTaxiSession({ now: () => now, capture: sample, handling: () => handling,
-      airport: async () => ({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }),
-      write: async (_input, valid) => { assert(valid()); writes++; } });
-    const request = () => ({ operation: 'start', icao: 'TEST', runway: '09', profileKey: 'generic', profileRevision });
-    const owner = {};
-    try {
-      await session.request(request(), owner);
-      speedKts = 1; heading = -3; now += 250; await session.tick();
-      assert.equal(session.state().probing, false);
-      assert.equal(session.state().steeringReversed, true);
-      if (change === 'handling') handling = { ...handling, maxThrottle: 0.17 };
-      if (change === 'aircraft') generation++;
-      if (change === 'profile') profileRevision++;
-      if (change !== 'none') {
-        const before = writes;
-        now += 250; await session.tick();
-        assert.equal(session.state().status, 'fault', change);
-        assert.equal(session.state().steeringReversed, false, change);
-        assert.equal(session.state().route, null, 'old route cannot be shown against the new aircraft');
-        assert.equal(writes, before, 'no old-aircraft controls may reach the new configuration');
-      }
-      await session.request({ operation: 'release' }, owner);
-      heading = 0; speedKts = 0; now += 250;
-      await session.request(request(), owner);
-      assert.equal(session.state().probing, change !== 'none', change);
-      assert.equal(session.state().steeringReversed, change === 'none', change);
-    } finally { await session.dispose(); }
-  }
-});
-
-test('handover needs fresh parking-brake confirmation and never reads or writes across an aircraft change', async () => {
-  for (const outcome of ['confirmed', 'missing', 'released', 'throwing', 'legacy-omitted', 'changed-aircraft']) {
-    let now = 1000, generation = 1, parkedReads = 0;
-    let parked: boolean | null = true;
-    const inputs: TaxiInput[] = [];
-    const sample = (): TaxiObservation => ({ x: 0, z: 10, lat: 10 / 6371000 * 180 / Math.PI, lon: 0,
-      headingDeg: 0, speedKts: 0, timeMs: now, ready: true, profileKey: 'generic', profileRevision: 1, generation });
-    const session = createTaxiSession({ now: () => now, capture: sample,
-      airport: async () => ({ origin: { lat: 0, lon: 0 }, graph: graph(), threshold: { lat: 260 / 6371000 * 180 / Math.PI, lon: 0 }, reciprocal: '27' }),
-      write: async (input, valid) => { assert(valid()); inputs.push(input); }, park: async valid => { assert(valid()); },
-      ...(outcome === 'legacy-omitted' ? {} : { parked: () => { parkedReads++; if (outcome === 'throwing') throw new Error('readback gone'); return parked; } }) });
-    const owner = {};
-    try {
-      await session.request({ operation: 'start', icao: 'TEST', runway: '09', profileKey: 'generic', profileRevision: 1 }, owner);
-      await session.request({ operation: 'stop' }, owner);
-      now += 1100; await session.tick();
-      assert.equal(session.state().handedOver, true);
-      assert.deepEqual(inputs.at(-1), { throttle: 0, brake: 0, steering: 0 });
-      if (outcome === 'missing') parked = null;
-      if (outcome === 'released') parked = false;
-      if (outcome === 'changed-aircraft') generation++;
-      const before = inputs.length;
-      now += 1600; await session.tick();
-      if (outcome === 'confirmed' || outcome === 'legacy-omitted') {
-        assert.equal(session.state().handedOver, true, outcome);
-        assert.equal(inputs.length, before, outcome);
-      } else if (outcome === 'changed-aircraft') {
-        assert.equal(session.state().handedOver, false);
-        assert.equal(session.state().status, 'fault');
-        assert.equal(parkedReads, 0, 'the new aircraft must not supply confirmation for the old handover');
-        assert.equal(inputs.length, before, 'the new aircraft must never receive old-session braking');
-      } else {
-        assert.equal(session.state().handedOver, false, outcome);
-        assert.deepEqual(inputs.at(-1), STOP_INPUT, outcome);
-        assert.match(session.state().error || '', outcome === 'released' ? /parking brake released/ : /readback is unavailable/);
-      }
-    } finally { await session.dispose(); }
-  }
+  const request = { operation: 'preview', icao: 'TEST', runway: '09', profileKey: 'p', profileRevision: 1 };
+  const before = await session.request({ operation: 'status' }, client);
+  assert.equal(before.aircraft, null); assert.equal(before.sceneKey, null);
+  assert.deepEqual([before.canGuide, before.currentProfileKey, before.currentProfileRevision], [true, 'p', 1]);
+  await assert.rejects(session.request({ ...request, profileRevision: 2 }, client), /Aircraft changed/);
+  const preview: any = await session.request(request, client);
+  assert.ok(preview.scene && preview.scene.runways.length === 1 && preview.sceneKey === preview.scene.key);
+  assert.ok(Math.abs(preview.aircraft.z - 10) < 0.01 && preview.aircraft.headingDeg === 0, 'preview places the aircraft on the diagram');
+  assert.equal(preview.preview.points.length, 3); assert.deepEqual(preview.preview.holdShort, { x: 0, z: 200 });
+  const status: any = await session.request({ operation: 'status' }, client);
+  assert.equal(status.scene, undefined, 'scene is only sent when asked for');
+  assert.equal(status.sceneKey, preview.sceneKey);
+  assert.ok((await session.request({ operation: 'status', scene: true }, client) as any).scene);
 });

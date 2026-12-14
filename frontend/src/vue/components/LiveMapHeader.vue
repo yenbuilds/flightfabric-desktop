@@ -3,6 +3,7 @@ import Map3dOptions from './Map3dOptions.vue';
 import MapViewModeToggle from './MapViewModeToggle.vue';
 import { useLiveMapStore } from '../stores/live-map.js';
 import { useProfilesStore } from '../stores/profiles.js';
+import { MAX_ROUTE_AIRPORT_CODE_LENGTH } from '../../live-map/route-targets.js';
 
 const liveMap = useLiveMapStore();
 const profiles = useProfilesStore();
@@ -17,7 +18,7 @@ const routeFields = [
     setButtonId: 'live-map-origin-set-btn',
     clearButtonId: 'live-map-origin-clear-btn',
     statusId: 'live-map-origin-status',
-    placeholder: 'From ICAO (e.g. KJFK)',
+    placeholder: 'From airport (e.g. KJFK)',
     setLabel: 'Set From',
     clearLabel: 'Clear',
     inputKey: 'originInput',
@@ -33,7 +34,7 @@ const routeFields = [
     setButtonId: 'live-map-target-set-btn',
     clearButtonId: 'live-map-target-clear-btn',
     statusId: 'live-map-target-status',
-    placeholder: 'Target ICAO (e.g. EGLL)',
+    placeholder: 'To airport (e.g. EGLL)',
     setLabel: 'Set Target',
     clearLabel: 'Clear',
     inputKey: 'targetInput',
@@ -62,7 +63,7 @@ function handleRouteKeydown(field, event) {
       <div class="live-map-title-block">
         <div class="live-map-title">Live map</div>
         <div class="live-map-subtitle">
-          {{ liveMap.is3dView ? 'Altitude, track and camera view from current telemetry' : 'Real-time aircraft position from current telemetry' }}
+          {{ liveMap.is3dView ? 'Altitude, track and camera view from current telemetry' : 'Live aircraft position' }}
         </div>
       </div>
       <div class="live-map-actions">
@@ -85,7 +86,7 @@ function handleRouteKeydown(field, event) {
     />
 
     <details class="live-map-route-details">
-      <summary>Route &amp; position</summary>
+      <summary class="ff-disclosure">Route &amp; position</summary>
       <div class="live-map-inline-meta">
         <div class="live-map-meta-card">
           <div class="live-map-meta-label">Telemetry</div>
@@ -103,9 +104,9 @@ function handleRouteKeydown(field, event) {
               :value="liveMap[field.inputKey]"
               :class="routeInputClass"
               type="text"
-              maxlength="4"
+              :maxlength="MAX_ROUTE_AIRPORT_CODE_LENGTH"
               :placeholder="field.placeholder"
-              :aria-label="field.key === 'origin' ? 'Origin airport ICAO code' : 'Destination airport ICAO code'"
+              :aria-label="field.key === 'origin' ? 'Origin airport code' : 'Destination airport code'"
               autocapitalize="characters"
               autocomplete="off"
               spellcheck="false"

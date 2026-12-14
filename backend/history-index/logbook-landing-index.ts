@@ -21,6 +21,12 @@ type CsvFileIdentity = {
   recordingSessionId?: string;
 };
 
+function optionalMeasurement(value: unknown): number | null {
+  if (value == null || (typeof value === 'string' && value.trim() === '')) return null;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
 function landingToIndexInput(landing: AnyRecord, source: CsvFileIdentity): AnyRecord {
   const sourceId = createHistorySourceId(source.filePath, source.recordingSessionId);
   const sourceLandingId = typeof landing.id === 'string' && landing.id
@@ -57,16 +63,10 @@ function landingToIndexInput(landing: AnyRecord, source: CsvFileIdentity): AnyRe
     grade: indexedGrade,
     outcomeGrade: indexedOutcomeGrade,
     gateStable: typeof landing.gateStable === 'boolean' ? landing.gateStable : null,
-    stabilityScore:
-      landing.stabilityScore !== null
-      && landing.stabilityScore !== undefined
-      && !(typeof landing.stabilityScore === 'string' && landing.stabilityScore.trim() === '')
-      && Number.isFinite(Number(landing.stabilityScore))
-        ? Number(landing.stabilityScore)
-        : null,
+    stabilityScore: optionalMeasurement(landing.stabilityScore),
     stabilityVerdict: typeof landing.stabilityVerdict === 'string' ? landing.stabilityVerdict : 'no_verdict',
     stabilityGateFailures: Array.isArray(landing.stabilityGateFailures) ? landing.stabilityGateFailures : [],
-    touchdownDistanceFt: Number.isFinite(Number(landing.touchdownDistanceFt)) ? Number(landing.touchdownDistanceFt) : null,
+    touchdownDistanceFt: optionalMeasurement(landing.touchdownDistanceFt),
     touchdownDistanceGrade: typeof landing.touchdownDistanceGrade === 'string' ? landing.touchdownDistanceGrade : null,
     runwayExcursion: typeof landing.runwayExcursion === 'boolean' ? landing.runwayExcursion : null,
     shortLanding: typeof landing.shortLanding === 'boolean' ? landing.shortLanding : null,

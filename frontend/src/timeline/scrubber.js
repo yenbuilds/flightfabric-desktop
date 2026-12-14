@@ -5,12 +5,12 @@ export function formatTimeOffset(ms) {
   return `${min}:${String(sec).padStart(2, '0')}`;
 }
 
-function interpolateHeadingDeg(startDeg, endDeg, ratio) {
+function interpolateAngleDeg(startDeg, endDeg, ratio, minDeg) {
   if (!Number.isFinite(startDeg) && !Number.isFinite(endDeg)) return null;
   if (!Number.isFinite(startDeg)) return endDeg;
   if (!Number.isFinite(endDeg)) return startDeg;
   const shortestDelta = ((endDeg - startDeg + 540) % 360) - 180;
-  return (startDeg + shortestDelta * ratio + 360) % 360;
+  return minDeg + (startDeg + shortestDelta * ratio - minDeg + 360) % 360;
 }
 
 function interpolateLinear(start, end, ratio) {
@@ -46,6 +46,7 @@ function getInterpolatedTrackPointAtMs(points, targetMs) {
 
   const upper = points[upperIdx];
   const lower = points[upperIdx - 1];
+  if (targetMs === upper.timestampMs) return { ...upper };
   const spanMs = upper.timestampMs - lower.timestampMs;
   if (spanMs <= 0) return { ...upper };
 
@@ -54,11 +55,12 @@ function getInterpolatedTrackPointAtMs(points, targetMs) {
     lat: lower.lat + (upper.lat - lower.lat) * ratio,
     lon: lower.lon + (upper.lon - lower.lon) * ratio,
     timestampMs: targetMs,
-    hdgTrueDeg: interpolateHeadingDeg(lower.hdgTrueDeg, upper.hdgTrueDeg, ratio),
+    hdgTrueDeg: interpolateAngleDeg(lower.hdgTrueDeg, upper.hdgTrueDeg, ratio, 0),
     pitchDeg: interpolateLinear(lower.pitchDeg, upper.pitchDeg, ratio),
-    rollDeg: interpolateLinear(lower.rollDeg, upper.rollDeg, ratio),
+    rollDeg: interpolateAngleDeg(lower.rollDeg, upper.rollDeg, ratio, -180),
     iasKts: interpolateLinear(lower.iasKts, upper.iasKts, ratio),
     altFt: interpolateLinear(lower.altFt, upper.altFt, ratio),
+    mapAltFt: interpolateLinear(lower.mapAltFt, upper.mapAltFt, ratio),
   };
 }
 

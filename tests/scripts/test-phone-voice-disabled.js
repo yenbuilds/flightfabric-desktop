@@ -1,6 +1,6 @@
 'use strict';
 
-// Exercise the shipped composition, not the dormant phone-service fixture.
+// Exercise the shipped composition with every former preview opt-in set.
 // All data and listeners belong to this disposable test process.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -21,8 +21,8 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
     HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData', 'Roaming'),
     LOCALAPPDATA: path.join(home, 'AppData', 'Local'), XDG_CONFIG_HOME: path.join(home, '.config'),
     FLIGHT_FABRIC_SKIP_WINDOWS_KNOWN_DOCUMENTS: '1', REMOTE_ACCESS_ENABLE: '1',
-    REMOTE_AIRCRAFT_CONTROL_ENABLE: '1', MOBILE_VOICE_ENABLE: '1',
-    RECORDING_AUTO_START: '0', UPDATE_CHECKS_ENABLED: '0', CABIN_ANNOUNCEMENTS_ENABLED: '0',
+    REMOTE_AIRCRAFT_CONTROL_ENABLE: '1', MOBILE_VOICE_ENABLE: '1', FF_PHONE_HTTPS_PREVIEW: '1',
+    RECORDING_AUTO_START: '0', UPDATE_CHECKS_ENABLED: '0',
   })) process.env[key] = value;
   for (const key of ['HOMEDRIVE', 'HOMEPATH', 'OneDrive', 'ONEDRIVE', 'OneDriveConsumer', 'OneDriveCommercial']) delete process.env[key];
 
@@ -30,9 +30,9 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
   const settingsFile = storage.getSettingsFilePath();
   assert(!path.relative(home, settingsFile).startsWith('..'), 'never touch real user settings');
   fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
-  fs.writeFileSync(settingsFile, JSON.stringify({ mobileVoice: { enabled: true },
+  fs.writeFileSync(settingsFile, JSON.stringify({ mobileVoice: { enabled: true, trustedHttpsEnabled: true, localCertificateEnabled: true },
     network: { remoteAccess: true, remoteAircraftControl: true, updateChecks: false },
-    recording: { autoStart: false }, cabinAnnouncements: { enabled: false } }));
+    recording: { autoStart: false } }));
   // Model an old test installation. The release must not even read its key.
   const identityFile = path.join(path.dirname(settingsFile), 'mobile-voice', 'identity.json');
   fs.mkdirSync(path.dirname(identityFile), { recursive: true });
@@ -76,6 +76,7 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
   const base = `http://127.0.0.1:${httpPort}`;
   const bootstrap = await (await fetch(`${base}/api/bootstrap`)).json();
   assert(bootstrap.wsAuthToken, 'desktop bootstrap still works');
+  assert.notEqual(bootstrap.phoneVoiceSupported, true, 'the desktop cannot advertise phone capture');
   async function assertHttpDisabled(headers, clientLabel) {
     for (const route of ['/api/mobile-voice', '/api/mobile-voice?setup=1', '/mobile-voice/ca.cer',
       '/mobile-voice/ca.cer?download=1', '/mobile-voice/audio', '/mobile-voice/host']) {
@@ -162,5 +163,5 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
   assert.equal(identityReads, 0, 'the old private-key cache is never loaded');
   assert.equal(readFile(identityFile, 'utf8'), identityBytes, 'old test data is untouched');
   assert.equal(Object.keys(require.cache).some(file => /[\\/]core[\\/]mobile-voice(?:-identity)?\.js$/.test(file)), false,
-    'production never loads the dormant certificate/audio service');
+    'production never loads the retired certificate/audio service');
 });

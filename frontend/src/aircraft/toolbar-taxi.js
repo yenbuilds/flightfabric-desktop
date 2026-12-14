@@ -3,7 +3,7 @@ import { splitRoute } from './taxi-progress.js';
 import { createDeparturePreview } from './departure-preview.js';
 import { renderPushbackMap, pushbackCaption } from './pushback-map.js';
 import { createPushbackControls } from './pushback-controls.js';
-import { TAXI_COPY } from './taxi-presentation.js';
+import { TAXI_COPY, runwayEntryCaution } from './taxi-presentation.js';
 
 // Manual taxi guidance with explicit pushback Start/Stop. Inputs remain
 // mounted while telemetry refreshes, preserving native keyboard capture/caret.
@@ -268,7 +268,9 @@ export function createTaxiPanel({ document, send, setTimeout, clearTimeout, now 
       map.removeAttribute('data-taxi-map');
       renderPushbackMap(map, departure.data, departure.fresh, formatText);
       caption.textContent = formatText(pushbackCaption(departure.data, departure.fresh));
-      cautions.hidden = true;
+      // The onward route's hold is known before the push; say so now if it is not the start of the runway.
+      cautions.textContent = formatText(runwayEntryCaution(departure.data.route));
+      cautions.hidden = !cautions.textContent;
       return;
     }
     map.removeAttribute('data-pushback-map');
@@ -286,10 +288,11 @@ export function createTaxiPanel({ document, send, setTimeout, clearTimeout, now 
       : arrived ? (route.kind === 'stand' ? 'At ' + destination : 'At holding point · Hold short of runway ' + route.runway)
         : Math.round(remaining) + ' m to ' + destination);
     if (a && route === departure.data?.route && departure.data.pushbackPreview.phase !== 'complete') caption.textContent = 'Taxi route after pushback to runway ' + route.runway + '. You control the aircraft.';
-    cautions.textContent = [(route.runwayTravelM > 1 ? 'Includes ' + Math.round(route.runwayTravelM) + ' m along an intervening runway.' : ''),
+    cautions.textContent = [runwayEntryCaution(route),
+      (route.runwayTravelM > 1 ? 'Includes ' + Math.round(route.runwayTravelM) + ' m along an intervening runway.' : ''),
       (route.joinM >= 1 ? 'The first ' + Math.round(route.joinM) + ' m cross open ground to reach the centreline. Check for obstacles.' : '')].filter(Boolean).join(' ');
     cautions.hidden = !cautions.textContent;
-    map.setAttribute('aria-label', 'North-up taxi route to ' + destination + '. ' + caption.textContent);
+    map.setAttribute('aria-label', 'North up taxi route to ' + destination + '. ' + caption.textContent);
     renderTaxiMap(map, route, a);
   }
   refresh();

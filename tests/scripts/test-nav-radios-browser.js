@@ -100,6 +100,7 @@ async function runBrowser() {
       await wait(50);
     }
     assert.equal(await evaluate('return navTest.profileKey;'), 'bundled/msfs/widebody-base');
+    await evaluate(`document.querySelector('[data-aircraft-view="controls"]').click(); await navTest.settle();`);
     assert.equal(await evaluate('return document.querySelectorAll("[data-nav-radio]").length;'), 2, 'Wide-Body base exposes both NAV receivers');
     assert.equal(await evaluate('return document.querySelector("#ctrl-light-nav-on-btn").disabled;'), false, 'Wide-Body base enables standard lights');
     assert.equal(await evaluate('return navTest.controls.isAircraftCommandSupported("flightGuidance.heading.set");'), true, 'Wide-Body base enables standard autopilot targets');
@@ -121,7 +122,8 @@ async function runBrowser() {
       assert.equal(layout.searchVisible, true, 'generic Aircraft search remains available alongside section navigation');
       if (width <= 760) {
         await evaluate(`document.querySelector('.aircraft-section-ribbon__current').click(); await navTest.settle();`);
-        assert.equal(await evaluate('return document.querySelectorAll("[data-aircraft-section-choice]").length;'), 6, 'navigation includes Taxi and the shared Radios & approach group');
+        assert.deepEqual(await evaluate('return [...document.querySelectorAll("[data-aircraft-section-choice] strong")].map(el => el.textContent.trim());'),
+          ['Surfaces', 'Exterior lights', 'Autopilot', 'Navigation radios', 'Pushback & taxi'], 'navigation lists the generic sections in page order');
         await evaluate(`const radioChoice = [...document.querySelectorAll('[data-aircraft-section-choice]')].find(button => button.querySelector('strong')?.textContent.trim() === 'Navigation radios'); radioChoice.click(); await navTest.settle();`);
         assert.equal(await evaluate('return document.activeElement.id;'), 'generic-aircraft-section-radios', 'section navigation moves keyboard focus');
         await wait(350);
@@ -173,9 +175,9 @@ async function runBrowser() {
 async function main() {
   fs.mkdirSync(OUTPUT, { recursive: true });
   const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-  const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft', 'aircraft-control-service.js'));
-  const { normalizeProfileDocument, finalizeLoadedProfile } = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-model.js'));
-  const { readBundledProfile } = require(resolveBackendRuntimeFile('aircraft', 'aircraft-profile-sources.js'));
+  const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft', 'control', 'aircraft-control-service.js'));
+  const { normalizeProfileDocument, finalizeLoadedProfile } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-model.js'));
+  const { readBundledProfile } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-sources.js'));
   const profileCapabilities = new Map(['generic', 'widebody-base'].map((id) => {
     const document = readBundledProfile(`bundled/msfs/${id}`, path.join(ROOT, 'backend/aircraft/aircraft-integrations'));
     const profile = finalizeLoadedProfile(normalizeProfileDocument(document));
@@ -195,7 +197,7 @@ async function main() {
       });
       viteServer.middlewares.use('/nav-radio-test', (_req, res) => {
         res.setHeader('Content-Type', 'text/html');
-        res.end('<!doctype html><html><head><script src="/shared/app-settings-shared.js"></script><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/frontend/tailwind.css"><style>body{margin:0;padding:16px;background:rgb(var(--background));color:rgb(var(--foreground));font-family:system-ui}</style></head><body><div id="app"></div><script type="module" src="/tests/fixtures/nav-radios-browser.js"></script></body></html>');
+        res.end('<!doctype html><html><head><script src="/shared/app-settings-shared.js"></script><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/frontend-dist/tailwind.css"><style>body{margin:0;padding:16px;background:rgb(var(--background));color:rgb(var(--foreground));font-family:system-ui}</style></head><body><div id="app"></div><script type="module" src="/tests/fixtures/nav-radios-browser.js"></script></body></html>');
       });
     },
   }], resolve: { alias: {

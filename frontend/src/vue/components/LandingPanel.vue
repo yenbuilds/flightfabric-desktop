@@ -1,9 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref } from 'vue';
 import AppTooltip from './AppTooltip.vue';
-import AircraftArtwork from './AircraftArtwork.vue';
 import LandingSummaryWatermark from './LandingSummaryWatermark.vue';
-import LandingGradeCard from './LandingGradeCard.vue';
 import { useLandingStore } from '../stores/landing.js';
 import { useSettingsUiStore } from '../stores/settings-ui.js';
 import { useStatusStore } from '../stores/status.js';
@@ -76,20 +74,6 @@ const landingAircraftName = computed(() => {
   if (name && name !== '--') return name;
   return props.debriefMode ? 'Recorded aircraft' : 'Aircraft';
 });
-const landingAircraftProfileId = computed(() => {
-  const event = landingAircraftEvent.value;
-  const flight = landingAircraftFlight.value;
-  const profileId = props.debriefMode
-    ? event?.aircraftProfileId
-      || event?.aircraft_profile_id
-      || flight?.aircraftProfileId
-      || flight?.aircraft_profile_id
-    : status.aircraftProfile.profileId;
-  return String(profileId || '').trim();
-});
-const landingAircraftProfileKey = computed(() => (
-  props.debriefMode ? '' : String(status.aircraftProfile.profileKey || '').trim()
-));
 const landingAircraftContext = computed(() => {
   if (props.debriefMode) {
     return landingAircraftName.value === 'Recorded aircraft'
@@ -169,7 +153,7 @@ onBeforeUnmount(() => {
 
 const accordionButtonClass = 'group flex w-full cursor-pointer items-center justify-between gap-3 bg-surface-200/60 px-4 py-3.5 text-sm font-medium text-gray-200 transition-colors hover:bg-surface-300 hover:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent';
 const accordionIndicatorClass = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-surface-300 bg-surface-100 text-gray-300 transition-colors group-hover:border-gray-500 group-hover:text-gray-100';
-const detailedMetricClass = 'landing-detail-metric text-center';
+const detailedMetricClass = 'landing-detail-metric';
 
 function detailedMetricAttentionLevel(...toneClasses) {
   const tones = toneClasses.filter(Boolean).join(' ');
@@ -183,17 +167,15 @@ function detailedMetricAttentionClass(...toneClasses) {
   return level ? `landing-detail-metric--${level}` : '';
 }
 
+// Counts only the tiles inside Detailed Metrics; touchdown position, approach
+// and bounce keep their warnings in the summary row above.
 const detailedAttention = computed(() => {
-  const { touchdown, approach, attitude } = landing.landingCard;
+  const { touchdown, attitude } = landing.landingCard;
   const levels = [
-    detailedMetricAttentionLevel(touchdown.distanceGradeTone),
     detailedMetricAttentionLevel(touchdown.lateralTone, touchdown.lateralGradeTone),
-    detailedMetricAttentionLevel(touchdown.bounceTone, touchdown.bounceGradeTone),
-    detailedMetricAttentionLevel(approach.stabilityTone),
     detailedMetricAttentionLevel(attitude.pitchTone),
     detailedMetricAttentionLevel(attitude.bankTone),
     detailedMetricAttentionLevel(attitude.centerlineTone),
-    detailedMetricAttentionLevel(attitude.upsetTone, attitude.upsetGradeTone),
   ].filter(Boolean);
 
   return {
@@ -203,6 +185,14 @@ const detailedAttention = computed(() => {
       : 'border-amber-500/40 bg-amber-500/10 text-amber-300',
   };
 });
+
+const flightUpsetCount = computed(() => {
+  const count = Number(landing.landingCard.attitude.upsetCountText);
+  return Number.isFinite(count) ? count : null;
+});
+
+// A live upset count still shows when no recorded flight summary arrives.
+const flightSummaryVisible = computed(() => landing.landingCard.inflight.visible || flightUpsetCount.value > 0);
 
 const bounceDetailVisible = computed(() => {
   const bounceValue = String(landing.landingCard.touchdown.bounceText || '').trim().toLowerCase();
@@ -228,7 +218,7 @@ const bounceDetailVisible = computed(() => {
       <span
         class="landing-waiting-status-text"
         style="font-family:'B612 Mono',monospace;"
-      >SimConnect monitoring</span>
+      >Monitoring</span>
     </div>
   </div>
 
@@ -261,23 +251,12 @@ const bounceDetailVisible = computed(() => {
     </div>
 
     <div class="p-4 sm:p-6 pb-4 border-b border-surface-200/30">
-      <div
-        class="landing-aircraft-hero mb-3"
-        :class="{ 'landing-aircraft-hero--debrief': props.debriefMode }"
-      >
+      <div class="landing-aircraft-hero mb-3">
         <div class="landing-aircraft-hero__copy">
           <div class="telemetry-label">Landing Summary</div>
           <div class="landing-aircraft-hero__name">{{ landingAircraftName }}</div>
           <div class="landing-aircraft-hero__context">{{ landingAircraftContext }}</div>
         </div>
-        <AircraftArtwork
-          class="landing-aircraft-hero__art"
-          :profile-id="landingAircraftProfileId"
-          :profile-key="landingAircraftProfileKey"
-          :aircraft-name="landingAircraftName"
-          variant="hero"
-          loading="eager"
-        />
         <div class="landing-aircraft-hero__airport">
           <div class="text-[10px] text-gray-500 uppercase tracking-widest mb-1">Airport / Runway</div>
           <div class="flex items-baseline justify-end gap-2 text-sm font-semibold tabular text-gray-200" style="font-family:'B612 Mono', monospace;">
@@ -412,7 +391,8 @@ const bounceDetailVisible = computed(() => {
         </div>
       </section>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-px overflow-hidden rounded-lg border border-surface-200/50 bg-surface-200/50">
-        <LandingGradeCard>
+        <div class="relative isolate min-h-[7.5rem] min-w-0 overflow-hidden bg-surface-100/80 px-4 py-3">
+          <LandingSummaryWatermark kind="grade" />
           <div class="relative z-10">
             <div class="text-[10px] text-gray-500 uppercase tracking-widest mb-1">Touchdown rate grade</div>
             <div
@@ -422,7 +402,7 @@ const bounceDetailVisible = computed(() => {
               :style="[landing.landingGradeStyle, { fontFamily: '\'B612 Mono\', monospace', letterSpacing: '0.08em' }]"
             >{{ landing.landingCard.gradeText }}</div>
           </div>
-        </LandingGradeCard>
+        </div>
 
         <div class="relative isolate min-h-[7.5rem] min-w-0 overflow-hidden bg-surface-100/80 px-4 py-3">
           <LandingSummaryWatermark kind="rate" />
@@ -531,7 +511,7 @@ const bounceDetailVisible = computed(() => {
       <div class="flex items-center justify-between gap-3 mb-3">
         <div>
           <div class="text-[10px] text-gray-700 uppercase tracking-widest">Rollout Analysis</div>
-          <div class="text-[11px] text-gray-500">Ground-roll control after touchdown</div>
+          <div class="text-[11px] text-gray-500">Ground roll control after touchdown</div>
         </div>
         <div
           id="landing-rollout-assessment"
@@ -759,92 +739,29 @@ const bounceDetailVisible = computed(() => {
         role="region"
         aria-labelledby="detailed-metrics-toggle-btn"
       >
-        <div class="px-6 pt-4 pb-2">
-          <div class="text-[10px] text-gray-700 uppercase tracking-widest mb-2">Touchdown</div>
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div
-              :class="[detailedMetricClass, detailedMetricAttentionClass(landing.landingCard.touchdown.distanceGradeTone)]"
-              data-detail-metric="touchdown-distance"
-              :data-attention="detailedMetricAttentionLevel(landing.landingCard.touchdown.distanceGradeTone)"
-            >
-              <div class="text-[11px] text-gray-500 mb-0.5">Touchdown position</div>
-              <div class="text-[9px] text-gray-600 -mt-0.5 mb-0.5">From threshold</div>
-              <div id="landing-tdz-value" class="text-xl font-semibold tabular text-gray-100">{{ landing.landingCard.touchdown.distanceText }}</div>
-              <div id="landing-tdz-grade" class="text-xs mt-0.5" :class="landing.landingCard.touchdown.distanceGradeTone">{{ landing.landingCard.touchdown.distanceGradeText }}</div>
-            </div>
+        <div class="px-6 pt-4 pb-4">
+          <div class="text-[10px] text-gray-500 uppercase tracking-widest mb-2">At touchdown</div>
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <div
               :class="[detailedMetricClass, detailedMetricAttentionClass(landing.landingCard.touchdown.lateralTone, landing.landingCard.touchdown.lateralGradeTone)]"
               data-detail-metric="touchdown-lateral"
               :data-attention="detailedMetricAttentionLevel(landing.landingCard.touchdown.lateralTone, landing.landingCard.touchdown.lateralGradeTone)"
             >
-              <div class="text-[11px] text-gray-500 mb-0.5">Lateral</div>
-              <div class="text-[9px] text-gray-600 -mt-0.5 mb-0.5">Offset from centerline - L/R</div>
+              <div class="text-[11px] text-gray-500 mb-0.5">Centerline offset</div>
               <div id="landing-lateral-value" class="text-xl font-semibold tabular" :class="landing.landingCard.touchdown.lateralTone">{{ landing.landingCard.touchdown.lateralText }}</div>
               <div id="landing-lateral-grade" class="text-xs mt-0.5" :class="landing.landingCard.touchdown.lateralGradeTone">{{ landing.landingCard.touchdown.lateralGradeText }}</div>
             </div>
-            <div
-              :class="[detailedMetricClass, detailedMetricAttentionClass(landing.landingCard.touchdown.bounceTone, landing.landingCard.touchdown.bounceGradeTone)]"
-              data-detail-metric="touchdown-bounce"
-              :data-attention="detailedMetricAttentionLevel(landing.landingCard.touchdown.bounceTone, landing.landingCard.touchdown.bounceGradeTone)"
-            >
-              <div class="text-[11px] text-gray-500 mb-0.5">Bounce</div>
-              <div class="text-[9px] text-gray-600 -mt-0.5 mb-0.5">Post-touchdown bounces</div>
-              <div id="landing-bounce-value" class="text-xl font-semibold tabular" :class="landing.landingCard.touchdown.bounceTone">{{ landing.landingCard.touchdown.bounceText }}</div>
-              <div id="landing-bounce-grade" class="text-xs mt-0.5" :class="landing.landingCard.touchdown.bounceGradeTone">{{ landing.landingCard.touchdown.bounceGradeText }}</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="px-6 pt-4 pb-2">
-          <div class="text-[10px] text-gray-700 uppercase tracking-widest mb-2">Approach</div>
-          <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div
-              :class="[detailedMetricClass, detailedMetricAttentionClass(landing.landingCard.approach.stabilityTone)]"
-              data-detail-metric="approach-verdict"
-              :data-attention="detailedMetricAttentionLevel(landing.landingCard.approach.stabilityTone)"
-            >
-              <div class="text-[11px] text-gray-500 mb-0.5">Approach</div>
-              <div class="text-[9px] text-gray-600 -mt-0.5 mb-0.5">{{ landing.landingCard.approach.stabilityNoteText }}</div>
-              <div
-                id="landing-stability-score"
-                class="text-xl font-semibold tabular"
-                :class="landing.landingCard.approach.stabilityTone"
-              >{{ landing.landingCard.approach.stabilityText }}</div>
-            </div>
             <div :class="detailedMetricClass" data-detail-metric="approach-speed">
-              <div class="text-[11px] text-gray-500 mb-0.5">Speed</div>
-              <div class="text-[9px] text-gray-600 -mt-0.5 mb-0.5">IAS at touchdown</div>
+              <div class="text-[11px] text-gray-500 mb-0.5">Airspeed</div>
               <div id="landing-ias" class="text-xl font-semibold tabular text-gray-100">{{ landing.landingCard.approach.speedText }}</div>
               <div id="landing-gs" class="text-xs text-gray-500 mt-0.5">{{ landing.landingCard.approach.gsText }}</div>
             </div>
-            <div :class="detailedMetricClass" data-detail-metric="approach-crosswind">
-              <div class="text-[11px] text-gray-500 mb-0.5">Crosswind</div>
-              <div class="text-[9px] text-gray-600 -mt-0.5 mb-0.5">Wind across runway - L/R = from</div>
-              <div id="landing-crosswind" class="text-xl font-semibold tabular" :class="landing.landingCard.approach.crosswindTone">{{ landing.landingCard.approach.crosswindText }}</div>
-              <div id="landing-wind-total" class="text-xs text-gray-500 mt-0.5">{{ landing.landingCard.approach.windTotalText }}</div>
-            </div>
-            <div :class="detailedMetricClass" data-detail-metric="approach-type">
-              <div class="text-[11px] text-gray-500 mb-0.5">Type</div>
-              <div class="text-[9px] text-gray-600 -mt-0.5 mb-0.5">Approach category</div>
-              <div
-                id="landing-approach-type"
-                class="text-xl font-semibold text-gray-100"
-                style="font-family:'B612 Mono', monospace;"
-              >{{ landing.landingCard.approach.typeText }}</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="px-6 pt-4 pb-4">
-          <div class="text-[10px] text-gray-700 uppercase tracking-widest mb-2">Attitude</div>
-          <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div
               :class="[detailedMetricClass, detailedMetricAttentionClass(landing.landingCard.attitude.pitchTone)]"
               data-detail-metric="attitude-pitch"
               :data-attention="detailedMetricAttentionLevel(landing.landingCard.attitude.pitchTone)"
             >
               <div class="text-[11px] text-gray-500 mb-0.5">Pitch</div>
-              <div class="text-[9px] text-gray-600 -mt-0.5 mb-0.5">Nose angle - + = nose up</div>
               <div id="landing-pitch" class="text-xl font-semibold tabular" :class="landing.landingCard.attitude.pitchTone">{{ landing.landingCard.attitude.pitchText }}</div>
               <div id="landing-pitch-grade" class="text-xs text-gray-500 mt-0.5">{{ landing.landingCard.attitude.pitchGradeText }}</div>
             </div>
@@ -854,7 +771,6 @@ const bounceDetailVisible = computed(() => {
               :data-attention="detailedMetricAttentionLevel(landing.landingCard.attitude.bankTone)"
             >
               <div class="text-[11px] text-gray-500 mb-0.5">Bank</div>
-              <div class="text-[9px] text-gray-600 -mt-0.5 mb-0.5">Wing tilt - L/R = wing down</div>
               <div id="landing-bank" class="text-xl font-semibold tabular" :class="landing.landingCard.attitude.bankTone">{{ landing.landingCard.attitude.bankText }}</div>
               <div id="landing-bank-grade" class="text-xs text-gray-500 mt-0.5">{{ landing.landingCard.attitude.bankGradeText }}</div>
             </div>
@@ -863,42 +779,40 @@ const bounceDetailVisible = computed(() => {
               data-detail-metric="attitude-alignment"
               :data-attention="detailedMetricAttentionLevel(landing.landingCard.attitude.centerlineTone)"
             >
-              <div class="text-[11px] text-gray-500 mb-0.5">Runway Alignment</div>
-              <div class="text-[9px] text-gray-600 -mt-0.5 mb-0.5">Aircraft heading vs runway heading</div>
+              <div class="text-[11px] text-gray-500 mb-0.5">Heading vs runway</div>
               <div id="landing-centerline" class="text-xl font-semibold tabular" :class="landing.landingCard.attitude.centerlineTone">{{ landing.landingCard.attitude.centerlineText }}</div>
               <div id="landing-centerline-grade" class="text-xs text-gray-500 mt-0.5">{{ landing.landingCard.attitude.centerlineGradeText }}</div>
-            </div>
-            <div
-              :class="[detailedMetricClass, detailedMetricAttentionClass(landing.landingCard.attitude.upsetTone, landing.landingCard.attitude.upsetGradeTone)]"
-              data-detail-metric="attitude-upsets"
-              :data-attention="detailedMetricAttentionLevel(landing.landingCard.attitude.upsetTone, landing.landingCard.attitude.upsetGradeTone)"
-            >
-              <div class="text-[11px] text-gray-500 mb-0.5">In-Flight Upsets</div>
-              <div class="text-[9px] text-gray-600 -mt-0.5 mb-0.5">Upset / load-limit events</div>
-              <div id="landing-upset-count" class="text-xl font-semibold tabular" :class="landing.landingCard.attitude.upsetTone">{{ landing.landingCard.attitude.upsetCountText }}</div>
-              <div id="landing-upset-grade" class="text-xs mt-0.5" :class="landing.landingCard.attitude.upsetGradeTone">{{ landing.landingCard.attitude.upsetGradeText }}</div>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <div id="landing-inflight-section" class="border-t border-surface-200/30" :class="{ hidden: !landing.landingCard.inflight.visible }">
+    <div id="landing-inflight-section" class="border-t border-surface-200/30" :class="{ hidden: !flightSummaryVisible }">
       <div class="px-4 py-5 sm:px-6">
         <div class="mb-3 text-[10px] uppercase tracking-widest text-gray-500">Flight Summary</div>
-        <div id="landing-inflight-stats" class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+        <dl id="landing-inflight-stats" class="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 xl:grid-cols-4">
           <div
             v-for="stat in landing.landingCard.inflight.stats"
             :id="`landing-inflight-stat-${stat.key}`"
             :key="stat.key"
-            class="min-w-0 rounded-lg border border-surface-200 bg-surface-100/60 px-3.5 py-3"
+            class="min-w-0"
           >
-            <div class="text-[10px] uppercase tracking-widest text-gray-500">{{ stat.label }}</div>
-            <div class="mt-1 text-sm font-semibold leading-5" :class="stat.toneClass">{{ stat.value }}</div>
+            <dt class="text-[11px] text-gray-500">{{ stat.label }}</dt>
+            <dd class="mt-0.5 text-base font-semibold leading-6 tabular-nums" :class="stat.toneClass">{{ stat.value }}</dd>
+            <dd v-if="stat.detail" class="text-xs leading-5 text-gray-500">{{ stat.detail }}</dd>
           </div>
-        </div>
+          <div v-if="flightUpsetCount !== null" id="landing-inflight-stat-upsets" class="min-w-0">
+            <dt class="text-[11px] text-gray-500">Upsets and G limits</dt>
+            <dd
+              id="landing-upset-count"
+              class="mt-0.5 text-base font-semibold leading-6 tabular-nums"
+              :class="landing.landingCard.attitude.upsetTone"
+            >{{ landing.landingCard.attitude.upsetCountText }}</dd>
+          </div>
+        </dl>
 
-        <div class="mt-5 border-t border-surface-200/50 pt-4">
+        <div v-if="landing.landingCard.inflight.visible" class="mt-5 border-t border-surface-200/50 pt-4">
           <div class="mb-2 text-[10px] uppercase tracking-widest text-gray-500">Events</div>
           <div id="landing-inflight-violations" class="grid grid-cols-1 gap-2 lg:grid-cols-2">
             <div
@@ -924,48 +838,6 @@ const bounceDetailVisible = computed(() => {
 </template>
 
 <style scoped>
-.landing-detail-metric {
-  position: relative;
-  min-width: 0;
-  min-height: 5.75rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid transparent;
-  border-radius: 0.5rem;
-}
-
-.landing-detail-metric--warning {
-  border-color: rgb(245 158 11 / 0.4);
-  background: linear-gradient(135deg, rgb(245 158 11 / 0.1), rgb(245 158 11 / 0.025));
-  box-shadow: inset 3px 0 0 rgb(245 158 11 / 0.75);
-}
-
-.landing-detail-metric--danger {
-  border-color: rgb(239 68 68 / 0.48);
-  background: linear-gradient(135deg, rgb(239 68 68 / 0.12), rgb(239 68 68 / 0.025));
-  box-shadow: inset 3px 0 0 rgb(239 68 68 / 0.85);
-}
-
-.landing-detail-metric--warning::after,
-.landing-detail-metric--danger::after {
-  position: absolute;
-  top: 0.55rem;
-  right: 0.55rem;
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 9999px;
-  content: '';
-}
-
-.landing-detail-metric--warning::after {
-  background: rgb(251 191 36);
-  box-shadow: 0 0 0.55rem rgb(245 158 11 / 0.5);
-}
-
-.landing-detail-metric--danger::after {
-  background: rgb(248 113 113);
-  box-shadow: 0 0 0.65rem rgb(239 68 68 / 0.58);
-}
-
 .landing-share-actions {
   display: flex;
   flex-wrap: wrap;

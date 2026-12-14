@@ -553,36 +553,6 @@ integration:
           decode:
             type: number
             precision: 0
-    systems.cabinAltitudeFt:
-      id: systems.cabinAltitudeFt
-      sources:
-        - route:
-            type: simvar
-            name: PRESSURIZATION CABIN ALTITUDE
-            unit: Feet
-          decode:
-            type: number
-            precision: 0
-    systems.cabinVerticalSpeedFpm:
-      id: systems.cabinVerticalSpeedFpm
-      sources:
-        - route:
-            type: simvar
-            name: PRESSURIZATION CABIN ALTITUDE RATE
-            unit: Feet per minute
-          decode:
-            type: number
-            precision: 0
-    systems.cabinDeltaPressurePsi:
-      id: systems.cabinDeltaPressurePsi
-      sources:
-        - route:
-            type: simvar
-            name: PRESSURIZATION PRESSURE DIFFERENTIAL
-            unit: PSI
-          decode:
-            type: number
-            precision: 2
     systems.outsideAirTemperatureC:
       id: systems.outsideAirTemperatureC
       sources:

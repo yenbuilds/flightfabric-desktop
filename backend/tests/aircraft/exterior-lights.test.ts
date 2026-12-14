@@ -1,9 +1,9 @@
 import assert = require('node:assert/strict');
 import test = require('node:test');
 
-const loader = require('../../aircraft/aircraft-profile-loader');
+const loader = require('../../aircraft/profiles/aircraft-profile-loader');
 const { defaultAircraftIntegrationRegistry: registry } = require('../../aircraft/integration-engine');
-const { executeAircraftCommand, resolveAircraftCommand } = require('../../aircraft/aircraft-control-service');
+const { executeAircraftCommand, resolveAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 const capabilities = { simulator: 'msfs', actionTypes: ['aircraft-integration', 'key-event'],
   integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator'] };
@@ -19,7 +19,7 @@ for (const id of ['pmdg-737', 'pmdg-737-600', 'pmdg-737-700', 'pmdg-737-900']) {
     for (const transport of ['sdk', 'simconnect-sequence']) {
       for (const initial of ['off', 'steady', 'strobe-steady']) {
         for (const value of [false, true]) {
-          loader.setActiveProfile(id);
+          loader.setActiveProfile(`bundled/msfs/${id}`);
           const config = loader.getLvarConfig().aircraftSpecific;
           const profile = loader.loadProfile(`bundled/msfs/${id}`);
           const provider = new SimConnectTelemetryProvider();
@@ -67,7 +67,7 @@ for (const id of ['pmdg-737', 'pmdg-737-600', 'pmdg-737-700', 'pmdg-737-900']) {
 }
 
 test('Headwind strobe mode uses the documented reset and confirms mode plus lamp output', async () => {
-  loader.setActiveProfile('headwind-a330');
+  loader.setActiveProfile('bundled/msfs/headwind-a330');
   const profileKey = 'bundled/msfs/headwind-a330';
   const config = loader.getLvarConfig().aircraftSpecific;
   const integration = registry.resolveForProfile(profileKey);
@@ -223,7 +223,7 @@ for (const id of profiles) test(`${id}: individual light groups use complete fix
 });
 
 for (const id of ['pmdg-737', 'pmdg-737-600', 'pmdg-737-700', 'pmdg-737-900']) test(`${id}: landing and takeoff commands reach the full ON and OFF switch positions`, async () => {
-  loader.setActiveProfile(id); const config = loader.getLvarConfig().aircraftSpecific;
+  loader.setActiveProfile(`bundled/msfs/${id}`); const config = loader.getLvarConfig().aircraftSpecific;
   const profile = loader.loadProfile(`bundled/msfs/${id}`);
   const provider = new SimConnectTelemetryProvider();
   provider._getActiveAircraftIntegrationConfig = () => config;
@@ -303,7 +303,7 @@ for (const id of ['pmdg-737', 'pmdg-737-600', 'pmdg-737-700', 'pmdg-737-900']) t
 });
 
 for (const id of ['fbw-a380x', 'headwind-a330']) test(`${id}: indexed taxi and turnoff lights stay independent through the real provider`, async () => {
-  loader.setActiveProfile(id); const profileKey = `bundled/msfs/${id}`;
+  loader.setActiveProfile(`bundled/msfs/${id}`); const profileKey = `bundled/msfs/${id}`;
   const config = loader.getLvarConfig().aircraftSpecific, integration = registry.resolveForProfile(profileKey);
   const provider = new SimConnectTelemetryProvider(); provider._connected = true; provider._simRunning = true;
   provider._getActiveAircraftIntegrationConfig = () => config;

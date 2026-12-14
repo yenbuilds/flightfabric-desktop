@@ -176,10 +176,6 @@ test('MSG.FLIGHT_VIOLATION = "flightViolation"', () => {
   assertEqual(MSG.FLIGHT_VIOLATION, 'flightViolation');
 });
 
-test('MSG.SHOW_BRANDING = "showBranding"', () => {
-  assertEqual(MSG.SHOW_BRANDING, 'showBranding');
-});
-
 test('MSG.SIM_STATE = "simState"', () => {
   assertEqual(MSG.SIM_STATE, 'simState');
 });
@@ -190,19 +186,12 @@ test('MSG.SAFETY_DATA = "safetyData"', () => {
 
 const broadcasters = require(resolveBackendRuntimeFile('events', 'broadcasters.js'));
 
-test('environment broadcast can carry OAT without cabin altitude', () => {
-  const payload = broadcasters.buildEnvironmentBroadcastPayload({
-    cabinAltFt: null,
-    cabinAltRateFpm: null,
-    cabinAltTargetFt: null,
-    oatC: 12.4,
-  });
+test('environment broadcast carries only outside air temperature', () => {
+  // Cabin pressurization was retired on 2026-12-13; a stray cabin value must not leak into the message.
+  const payload = broadcasters.buildEnvironmentBroadcastPayload({ cabinAltFt: 6500, oatC: 12.4 });
 
-  assertEqual(payload.type, MSG.ENVIRONMENT);
-  assertEqual(payload.cabinAltFt, null);
-  assertEqual(payload.cabinAltRateFpm, null);
-  assertEqual(payload.cabinAltTargetFt, null);
-  assertEqual(payload.oatC, 12);
+  assertEqual(JSON.stringify(payload), JSON.stringify({ type: MSG.ENVIRONMENT, oatC: 12 }));
+  assertEqual(broadcasters.buildEnvironmentBroadcastPayload({ oatC: null }), null);
 });
 
 test('MSG.DESTINATION_TARGET = "destinationTarget"', () => {
