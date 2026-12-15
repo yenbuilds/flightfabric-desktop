@@ -56,12 +56,11 @@ test('packaged debug logging redacts cyclic objects without throwing', () => {
     process.env.FLIGHT_ENV_MODE = 'packaged';
     clearCoreModuleCache();
 
-    console.log = () => {};
+    const debugLines: unknown[][] = [];
+    console.log = (...args: unknown[]) => {
+      if (typeof args[0] === 'string' && args[0].includes('[DEBUG:debug-test]')) debugLines.push(args);
+    };
     const Debug = require('../../core/debug') as typeof import('../../core/debug');
-    const entries: Array<Record<string, any>> = [];
-    Debug.init((payload: Record<string, any>) => {
-      entries.push(payload);
-    });
 
     const cyclic: Record<string, unknown> = {
       filePath: path.join(tempRoot, 'FlightFabric', 'flight.csv'),
@@ -72,9 +71,10 @@ test('packaged debug logging redacts cyclic objects without throwing', () => {
       Debug.log('debug-test', `path ${path.join(tempRoot, 'flight.csv')}`, cyclic);
     });
 
-    assert.equal(entries.length, 1);
-    assert.equal(entries[0].entry.data.filePath.includes(tempRoot), false);
-    assert.equal(entries[0].entry.data.self, '[Circular]');
+    assert.equal(debugLines.length, 1);
+    const data = debugLines[0][2] as Record<string, any>;
+    assert.equal(data.filePath.includes(tempRoot), false);
+    assert.equal(data.self, '[Circular]');
   } finally {
     console.log = originalLog;
     restoreEnv(envSnapshot);

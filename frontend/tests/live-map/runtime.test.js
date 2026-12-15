@@ -598,7 +598,7 @@ for (const suspendedFrames of [false, true]) {
       assert.ok(scene?.state.track, 'the scene draws the history collected before activation');
       const positions = scene.state.track.pathPositions;
       const scale = scene.state.aircraft.altitudeUnitsPerFoot;
-      // Flat ground (terrain relief is currently off) sits at the lowest altitude.
+      // The flat ground sits at the lowest altitude.
       const floorFt = scene.state.aircraft.floorFt;
       assert.equal(floorFt, 1000);
       assert.equal(scene.state.track.pointCount, altitudes.length, 'processed messages must not duplicate samples');
@@ -789,7 +789,7 @@ test('foregrounding an unrelated tab keeps retained 3D rendering suspended until
     windowRef.runTimers();
     assert.equal(scene.isActive(), false, 'foregrounding Aircraft must not resume the hidden map');
     assert.equal(scene.countCalls('start'), starts);
-    assert.equal(scene.countCalls('setGroundTiles'), groundRefreshes, 'hidden foreground does not restart terrain work');
+    assert.equal(scene.countCalls('setGroundTiles'), groundRefreshes, 'hidden foreground does not restart tile work');
 
     controller.handleAltitudeMessage({ plane: 6000 });
     controller.handlePositionMessage({ lat: 53.02, lon: -2 });

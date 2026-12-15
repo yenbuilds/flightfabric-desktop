@@ -8,7 +8,6 @@ import {
   normalizeMap3dOptions,
   normalizeMapViewMode,
   normalizeVerticalScale,
-  terrainAllowedAtVerticalScale,
   CAMERA_MODE_KEYS,
   VERTICAL_SCALE_OPTIONS,
 } from '../../../src/maps/three-d/view-mode.js';
@@ -34,28 +33,27 @@ test('vertical scale accepts only the offered steps and labels true scale honest
   assert.equal(formatVerticalScaleLabel(5), 'Vertical x5');
 });
 
-test('terrain is drawn at true scale and x2 only', () => {
-  assert.deepEqual(VERTICAL_SCALE_OPTIONS.filter(terrainAllowedAtVerticalScale), [1, 2]);
-  assert.equal(terrainAllowedAtVerticalScale(undefined), true, 'the default x2 keeps terrain');
-});
-
 test('3D option objects are normalized field by field', () => {
   assert.deepEqual(defaultMap3dOptions(), {
     cameraMode: 'chase',
     colorMode: 'altitude',
     verticalScale: 2,
     showCurtain: true,
-    showTerrain: true,
     lighting: 'time',
   });
+  // Options saved before the Terrain choice was removed still carry showTerrain.
   assert.deepEqual(normalizeMap3dOptions({ cameraMode: 'top', colorMode: 'verticalSpeed', verticalScale: 5, showCurtain: false, showTerrain: false, lighting: 'day' }), {
     cameraMode: 'top',
     colorMode: 'verticalSpeed',
     verticalScale: 5,
     showCurtain: false,
-    showTerrain: false,
     lighting: 'day',
-  });
+  }, 'a saved Terrain choice loads and is left behind');
+  assert.deepEqual(
+    normalizeMap3dOptions({ showTerrain: true }, defaultMap3dOptions()),
+    defaultMap3dOptions(),
+    'a saved Terrain choice alone changes nothing',
+  );
   assert.deepEqual(normalizeMap3dOptions({ cameraMode: 'nope', colorMode: 7, verticalScale: 'x', showCurtain: 'yes' }), defaultMap3dOptions());
   assert.deepEqual(normalizeMap3dOptions('garbage'), defaultMap3dOptions());
   const stored = normalizeMap3dOptions({ colorMode: 'groundSpeed' }, { ...defaultMap3dOptions(), verticalScale: 3 });

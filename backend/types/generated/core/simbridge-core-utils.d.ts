@@ -1,10 +1,7 @@
 type UnknownRecord = Record<string, unknown>;
-type SignalReliabilityMap = Record<string, string>;
 type FdmFieldValue = number | boolean | string | null | undefined;
 type FdmLike = Record<string, FdmFieldValue>;
 type ProfileLike = {
-    id?: string | null;
-    signalReliability?: SignalReliabilityMap | null;
     aircraft?: {
         engines?: {
             count?: unknown;
@@ -131,12 +128,6 @@ export declare function resolveLandingGeometryScoringInputs(payload: UnknownReco
     airportIcao: string;
 };
 export declare function resolveAircraftSpecificTemplateId(aircraftSpecificConfig: AircraftSpecificConfigLike, profile?: AircraftSpecificProfileLike): string | null;
-export declare function buildSignalReliabilityPayload(profile: ProfileLike): {
-    type: string;
-    signals: SignalReliabilityMap;
-    profileId: string;
-    source: 'profile';
-};
 export declare function computeSimStateMenuFlag({ simconnectConnected, providerInMenu, lifecycleInMenu, simSystemInMenu, dialogInMenu, isGlobeView, }: {
     simconnectConnected: boolean;
     providerInMenu?: unknown;

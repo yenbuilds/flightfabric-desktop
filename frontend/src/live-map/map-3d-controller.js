@@ -9,17 +9,16 @@ import { getGreatCirclePath, unwrapLatLngPath } from './geo.js';
 import { createLiveTrackBuffer } from './live-track-buffer.js';
 import { createFlightScene, WEBGL_CONTEXT_LOST_STATUS } from '../maps/three-d/scene.js';
 import { loadThree as defaultLoadThree } from '../maps/three-d/load-three.js';
-import { createSceneProjection, FEET_TO_METERS } from '../maps/three-d/projection.js';
+import { createSceneProjection } from '../maps/three-d/projection.js';
 import { planGroundTiles } from '../maps/three-d/ground-tiles.js';
 import { createLabelCanvas } from '../maps/three-d/marker-sprites.js';
-import { createTerrainProvider as defaultCreateTerrainProvider } from '../maps/three-d/terrain-tiles.js';
 import {
   buildTrackColorScale,
   buildTrackGeometry,
   computeTrackBounds,
   derivePointMetrics,
 } from '../maps/three-d/track-geometry.js';
-import { normalizeMap3dOptions, terrainAllowedAtVerticalScale, TERRAIN_RELIEF_ENABLED } from '../maps/three-d/view-mode.js';
+import { normalizeMap3dOptions } from '../maps/three-d/view-mode.js';
 import {
   daylightLighting,
   formatZuluTime,
@@ -52,12 +51,10 @@ export function createLiveMap3dController({
   isValidCoord = () => true,
   getRouteTargets = () => null,
   allowOnlineTiles = () => true,
-  terrainRelief = TERRAIN_RELIEF_ENABLED,
   isVisible = () => false,
   getOptions = () => ({}),
   loadThree = defaultLoadThree,
   createScene = createFlightScene,
-  createTerrainProvider = defaultCreateTerrainProvider,
   localStorageRef = null,
   now = () => Date.now(),
 } = {}) {
@@ -98,19 +95,7 @@ export function createLiveMap3dController({
   let renderedPinsKey = '';
   let renderedRouteKey = '';
   let renderedGridKey = '';
-  let terrainProvider = null;
   let activationRetryTimer = null;
-
-  function terrainActive() {
-    if (terrainRelief !== true) return false;
-    const options = currentOptions();
-    return options.showTerrain === true && terrainAllowedAtVerticalScale(options.verticalScale) && allowOnlineTiles() === true;
-  }
-
-  function getTerrainProvider() {
-    if (!terrainProvider) terrainProvider = createTerrainProvider({ documentRef, consoleRef });
-    return terrainProvider;
-  }
 
   function currentOptions() {
     return normalizeMap3dOptions(getOptions());
@@ -157,20 +142,18 @@ export function createLiveMap3dController({
   function ensureProjection() {
     const first = track.getSegments().find((segment) => segment.length > 0)?.[0] || lastPosition;
     if (!first) return null;
-    // With terrain the ground plane is sea level and the tiles rise to meet
-    // the aircraft; without it the flat ground sits at the lowest ground
-    // elevation the simulator reported under the trail, so a session opened
-    // in cruise does not draw the aircraft on the ground all the way down.
-    // Without a height above ground, the lowest recorded altitude is the
-    // ground. The oldest segments may be retired to bound the trail. Keep the
-    // flight's altitude reference instead of moving the ground up to the
-    // retained track.
+    // The flat ground sits at the lowest ground elevation the simulator
+    // reported under the trail, so a session opened in cruise does not draw
+    // the aircraft on the ground all the way down. Without a height above
+    // ground, the lowest recorded altitude is the ground. The oldest segments
+    // may be retired to bound the trail. Keep the flight's altitude reference
+    // instead of moving the ground up to the retained track.
     const groundFt = track.getMinGroundFt();
     const altFt = track.getMinAltFt();
     const lowestFt = groundFt === null ? (altFt ?? 0) : Math.min(groundFt, altFt ?? groundFt);
-    const floorFt = terrainActive() ? 0 : Math.floor(lowestFt / 50) * 50;
+    const floorFt = Math.floor(lowestFt / 50) * 50;
     const options = currentOptions();
-    const key = `${first.lat.toFixed(4)}|${first.lon.toFixed(4)}|${floorFt}|${options.verticalScale}|${terrainActive() ? 'terrain' : 'flat'}`;
+    const key = `${first.lat.toFixed(4)}|${first.lon.toFixed(4)}|${floorFt}|${options.verticalScale}`;
     if (key !== projectionKey || !projection) {
       projection = createSceneProjection({
         refLat: first.lat,
@@ -189,20 +172,8 @@ export function createLiveMap3dController({
     return telemetry.altFt ?? track.getLatest()?.altFt ?? projection?.floorFt ?? 0;
   }
 
-  // Terrain height under the aircraft from the loaded elevation tiles, in
-  // feet MSL, or null before they arrive or when terrain is off.
-  function terrainElevationFt() {
-    if (!scene || !projection || !lastPosition || !scene.hasTerrain?.()) return null;
-    const position = projection.toScene(lastPosition.lat, lastPosition.lon, projection.floorFt);
-    const groundY = scene.groundHeightAt?.(position.x, position.z);
-    if (!Number.isFinite(groundY)) return null;
-    return projection.floorFt + (groundY / projection.altitudeUnitsPerFoot);
-  }
-
   function heightAboveGroundFt() {
-    if (Number.isFinite(telemetry.aglFt)) return telemetry.aglFt;
-    const terrainFt = terrainElevationFt();
-    return terrainFt === null ? null : currentAltitudeFt() - terrainFt;
+    return Number.isFinite(telemetry.aglFt) ? telemetry.aglFt : null;
   }
 
   function formatFeet(value) {
@@ -263,8 +234,6 @@ export function createLiveMap3dController({
       lighting: lightingState,
       altitudeFt: currentAltitudeFt(),
       aglFt: heightAboveGroundFt(),
-      terrainElevationFt: terrainElevationFt(),
-      terrainActive: terrainActive(),
       groundSpeedKts: telemetry.gsKts,
       verticalSpeedFpm: telemetry.vsFpm,
       iasKts: telemetry.iasKts,
@@ -374,13 +343,7 @@ export function createLiveMap3dController({
       trackBounds: computeTrackBounds(track.getSegments()),
       viewInfo: scene.getViewInfo(),
       projection: projectionRef,
-    }), {
-      terrain: terrainActive() ? {
-        provider: getTerrainProvider(),
-        unitsPerMeter: projectionRef.groundScale * projectionRef.verticalScale,
-        floorMeters: projectionRef.floorFt * FEET_TO_METERS,
-      } : null,
-    });
+    }));
   }
 
   function scheduleGroundRefresh({ immediate = false } = {}) {
@@ -473,12 +436,6 @@ export function createLiveMap3dController({
     scheduleGroundRefresh({ immediate: true });
   }
 
-  function handleTerrainUpdated() {
-    if (!canDraw()) return;
-    renderAircraft();
-    publishHud();
-  }
-
   function handleContextLost() {
     sceneContextLost = true;
     sceneError = WEBGL_CONTEXT_LOST_STATUS;
@@ -527,7 +484,6 @@ export function createLiveMap3dController({
           onUserPan: handleUserPan,
           onViewSettled: handleViewSettled,
           quality: sceneQuality(),
-          onTerrainUpdated: handleTerrainUpdated,
           onContextLost: handleContextLost,
           onContextRestored: handleContextRestored,
         });
@@ -733,8 +689,7 @@ export function createLiveMap3dController({
   function applyOptions() {
     if (!scene) return;
     // A new colour mode recolours every vertex and a new vertical scale
-    // moves every vertex, so both rebuild the track from scratch. Terrain
-    // changes the ground plane too, so the tiles are re-planned at once.
+    // moves every vertex, so both rebuild the track from scratch.
     renderedTrackVersion = -1;
     if (!canDraw()) return;
     renderTrack();
@@ -783,8 +738,6 @@ export function createLiveMap3dController({
     scene?.dispose();
     scene = null;
     sceneContextLost = false;
-    terrainProvider?.dispose?.();
-    terrainProvider = null;
   }
 
   return {

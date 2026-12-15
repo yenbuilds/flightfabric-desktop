@@ -163,7 +163,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   }),
 
   // Voice audio is accepted only during a bounded, authorized capture session.
-  // Explicit cloud mode sends released audio through the trusted desktop runtime.
   voice: Object.freeze({
     cancelReadback: () => ipcRenderer.invoke('voice:readback-cancel'),
     cancelRecognition: (sessionId) => ipcRenderer.invoke(
@@ -194,13 +193,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     beginShortcutRecording: () => ipcRenderer.invoke('voice:shortcut-recording-begin'),
     endShortcutRecording: (recordingId) => ipcRenderer.invoke('voice:shortcut-recording-end', requirePttAttemptId(recordingId)),
     retirePushToTalkAttempt: (pttAttemptId) => ipcRenderer.invoke('voice:retire-push-to-talk-attempt', requirePttAttemptId(pttAttemptId)),
-    setMode: (mode) => ipcRenderer.invoke('voice:set-mode', mode),
-    setCloudProvider: (selection) => ipcRenderer.invoke('voice:set-cloud-provider', selection),
-    saveCloudKey: (providerId, key) => {
-      if (typeof key !== 'string' || key.length > 512) throw new TypeError('Invalid API key.');
-      return ipcRenderer.invoke('voice:save-cloud-key', { providerId, key });
-    },
-    removeCloudKey: (providerId) => ipcRenderer.invoke('voice:remove-cloud-key', providerId),
     startControllerSetup: () => ipcRenderer.invoke('voice:controller-setup-start'),
     cancelControllerSetup: () => ipcRenderer.invoke('voice:controller-setup-cancel'),
     saveControllerButton: () => ipcRenderer.invoke('voice:controller-setup-save'),
@@ -222,8 +214,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
       requireReadbackText(text),
     ),
     startRecognition: (options) => {
-      if (options !== undefined && (!options || typeof options !== 'object' || JSON.stringify(options).length > 65000)) {
-        throw new TypeError('Invalid voice context.');
+      if (options !== undefined && (!options || typeof options !== 'object'
+          || Object.keys(options).some(key => key !== 'pttAttemptId'))) {
+        throw new TypeError('Invalid voice start options.');
       }
       if (options?.pttAttemptId !== undefined) requirePttAttemptId(options.pttAttemptId);
       return ipcRenderer.invoke('voice:speech-start', options);

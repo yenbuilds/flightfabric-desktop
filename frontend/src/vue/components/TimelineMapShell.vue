@@ -98,9 +98,6 @@ function requestCommittedScrubOffset(event) {
           :legend="timeline.scene3dLegend"
           :ground-plane-ft="timeline.scene3dLegend?.groundPlaneFt ?? null"
           :vertical-scale="timeline.scene3dLegend?.verticalScale ?? null"
-          :terrain-active="timeline.scene3dLegend?.terrainActive === true"
-          :terrain-elevation-ft="timeline.scene3dLegend?.terrainElevationFt ?? null"
-          :above-terrain-ft="timeline.scene3dLegend?.aboveTerrainFt ?? null"
           :lighting="timeline.scene3dLegend?.lighting ?? null"
         />
         <div

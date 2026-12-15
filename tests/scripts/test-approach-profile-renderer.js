@@ -537,7 +537,7 @@ async function main() {
     assertNoBadNumbers(svg, 'top-down fallback SVG');
   });
 
-  test('top-down renderer escapes runway diagnostics and sanitizes suffixes', () => {
+  test('top-down renderer escapes runway text and sanitizes suffixes', () => {
     const profile = [-6000, -4000, -2000, -500, 1000].map((alongFt, index) =>
       profilePoint({
         alongFt,
@@ -570,14 +570,13 @@ async function main() {
           },
         },
       },
-      { idSuffix: '"><script>alert(1)</script>', debug: true }
+      { idSuffix: '"><script>alert(1)</script>' }
     );
 
     assert.doesNotMatch(svg, /<script/i, 'should not emit raw script tags');
     assert.doesNotMatch(svg, /<img/i, 'should not emit raw image tags');
     assert.doesNotMatch(svg, /id="[^"]*[<>]/i, 'generated IDs should not contain raw tag characters');
     assert.match(svg, /RWY 09&quot;&gt;&lt;img src=x onerror=alert\(1\)&gt;/, 'should render escaped runway text');
-    assert.match(svg, /XT rollout-relative: 5 ft c \(&lt;img src=x&gt; pts, &lt;script&gt;alert\(1\)&lt;\/script&gt; ft\)/, 'should render escaped diagnostics');
     assertNoBadNumbers(svg, 'sanitized top-down SVG');
   });
 

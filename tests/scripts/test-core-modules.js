@@ -130,7 +130,7 @@ test('msToFpm ∘ fpmToMs = identity', () => {
 
 console.log('\n=== message-types.js Tests ===');
 
-const { MSG, PHASE, ENVELOPE_STATUS } = require(resolveBackendRuntimeFile('core', 'message-types.js'));
+const { MSG, PHASE } = require(resolveBackendRuntimeFile('core', 'message-types.js'));
 
 test('MSG is frozen (immutable)', () => {
   assertTrue(Object.isFrozen(MSG));
@@ -150,10 +150,6 @@ test('MSG.ALTITUDE = "altitude"', () => {
 
 test('MSG.PHASE = "phase"', () => {
   assertEqual(MSG.PHASE, 'phase');
-});
-
-test('MSG.ENVELOPE_STATUS = "envelopeStatus"', () => {
-  assertEqual(MSG.ENVELOPE_STATUS, 'envelopeStatus');
 });
 
 test('MSG.GEAR = "gear"', () => {
@@ -178,10 +174,6 @@ test('MSG.FLIGHT_VIOLATION = "flightViolation"', () => {
 
 test('MSG.SIM_STATE = "simState"', () => {
   assertEqual(MSG.SIM_STATE, 'simState');
-});
-
-test('MSG.SAFETY_DATA = "safetyData"', () => {
-  assertEqual(MSG.SAFETY_DATA, 'safetyData');
 });
 
 const broadcasters = require(resolveBackendRuntimeFile('events', 'broadcasters.js'));
@@ -216,22 +208,6 @@ test('PHASE.APPROACH = "APPROACH"', () => {
 
 test('PHASE.GO_AROUND = "GO_AROUND"', () => {
   assertEqual(PHASE.GO_AROUND, 'GO_AROUND');
-});
-
-test('ENVELOPE_STATUS is frozen', () => {
-  assertTrue(Object.isFrozen(ENVELOPE_STATUS));
-});
-
-test('ENVELOPE_STATUS.IN_ENVELOPE = "IN_ENVELOPE"', () => {
-  assertEqual(ENVELOPE_STATUS.IN_ENVELOPE, 'IN_ENVELOPE');
-});
-
-test('ENVELOPE_STATUS.OUT_OF_ENVELOPE = "OUT_OF_ENVELOPE"', () => {
-  assertEqual(ENVELOPE_STATUS.OUT_OF_ENVELOPE, 'OUT_OF_ENVELOPE');
-});
-
-test('ENVELOPE_STATUS.NOT_APPLICABLE = "--"', () => {
-  assertEqual(ENVELOPE_STATUS.NOT_APPLICABLE, '--');
 });
 
 // =============================================================================

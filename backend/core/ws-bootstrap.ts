@@ -38,24 +38,15 @@ export const SUBSCRIBABLE_MESSAGE_TYPES: ReadonlyArray<string> = Object.freeze([
   MSG.PUSHBACK_STATE,
   MSG.AIRCRAFT_COMMAND_RESULT,
   MSG.FLIGHT_SUMMARY,
-  MSG.FLIGHT_STATUS,
   MSG.FLIGHT_RECORDING,
-  MSG.RECORDING_STATE,
-  MSG.RECORDING_STARTED,
-  MSG.RECORDING_STOPPED,
-  MSG.FLIGHT_STARTED,
-  MSG.FLIGHT_ENDED,
   MSG.DATA_SOURCES,
-  MSG.SIGNAL_RELIABILITY,
   MSG.DESTINATION_TARGET,
   MSG.ORIGIN_TARGET,
   MSG.FUEL_UNIT,
   MSG.UPDATE_AVAILABLE,
   MSG.SUPPORT_GOAL,
   MSG.ULTIMATE_STABILITY_SCORE,
-  MSG.ENVELOPE_STATUS,
   MSG.FLIGHT_VIOLATION,
-  MSG.CALLOUT,
   MSG.OVERSPEED,
   MSG.STALL,
   MSG.FUEL_EXHAUSTED,
@@ -67,6 +58,17 @@ export const SUBSCRIBABLE_MESSAGE_TYPES: ReadonlyArray<string> = Object.freeze([
 const RETIRED_SUBSCRIBABLE_MESSAGE_TYPES: readonly string[] = Object.freeze([
   'cabinAltitudeWarning', // cabin pressurization retired 2026-12-13
   'showBranding', // OBS widget branding relay retired 2026-12-13
+  // Unused WebSocket messages retired 2026-12-16. Toolbar pages before then
+  // subscribed to flightStatus.
+  'flightStatus',
+  'recordingState',
+  'recordingStarted',
+  'recordingStopped',
+  'flightStarted',
+  'flightEnded',
+  'signalReliability',
+  'envelopeStatus',
+  'callout',
 ]);
 const SUBSCRIBABLE_MESSAGE_TYPE_SET: ReadonlySet<string> = new Set([
   ...SUBSCRIBABLE_MESSAGE_TYPES,

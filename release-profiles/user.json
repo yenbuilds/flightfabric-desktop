@@ -79,8 +79,7 @@
     ],
     "tools": [],
     "root": [
-      "package.json",
-      "start-simbridge.bat"
+      "package.json"
     ]
   },
   

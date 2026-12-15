@@ -170,7 +170,6 @@ test('app-owned dependency locks retain the security patch floors', () => {
     ['electron/package-lock.json', 'node_modules/brace-expansion', '5.0.8'],
     ['electron/package-lock.json', 'node_modules/cross-spawn', '7.1.1'],
     ['electron/package-lock.json', 'node_modules/tar', '8.0.2'],
-    ['electron/package-lock.json', 'node_modules/ws', '8.23.0'],
     ['electron/package-lock.json', 'node_modules/postcss', '8.5.18'],
   ];
 
@@ -272,10 +271,9 @@ test('simbridge-core does not use backend/package.json as the app update version
 test('update checker only starts in desktop launch modes', () => {
   assert(
     SIMBRIDGE_CORE_JS.includes('const updateChecksAllowed = config.env.isPackaged') &&
-      SIMBRIDGE_CORE_JS.includes('|| config.env.isElectronBackend') &&
-      SIMBRIDGE_CORE_JS.includes('|| config.env.isLocalBatchLaunch') &&
+      SIMBRIDGE_CORE_JS.includes('|| config.env.isElectronBackend;') &&
       SIMBRIDGE_CORE_JS.includes('if (APP_VERSION && updateChecksAllowed) {'),
-    'simbridge-core.js must gate update checker startup on packaged, Electron, or local batch desktop mode',
+    'simbridge-core.js must gate update checker startup on packaged or Electron desktop mode',
   );
 });
 

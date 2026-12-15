@@ -692,7 +692,7 @@ function buildRendererContentSecurityPolicy(nonce) {
     "style-src 'self' 'unsafe-inline'",
     "style-src-attr 'unsafe-inline'",
     "font-src 'self' data:",
-    "img-src 'self' data: blob: https://tile.openstreetmap.org https://s3.amazonaws.com",
+    "img-src 'self' data: blob: https://tile.openstreetmap.org",
     "media-src 'self' data: blob:",
     "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*",
     "worker-src 'self' blob:",

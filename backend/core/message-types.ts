@@ -16,8 +16,6 @@ const { PHASES } = require('../lifecycle/phases.js') as {
  * @enum {string}
  */
 const MSG = Object.freeze({
-  // Deprecated compatibility identifier; the experimental producer is retired.
-  IN_SIM_REPLAY_STATE: 'inSimReplayState',
   PUSHBACK_STATE: 'pushbackState',
   TOOLBAR_TAXI_STATE: 'toolbarTaxiState',
   CDU_STATE: 'cduState',
@@ -32,10 +30,6 @@ const MSG = Object.freeze({
   RATES: 'rates',
   FUEL: 'fuel',
   PHASE: 'phase',
-  // Note: 'envelopeStatus' is observational (describes current state) not prescriptive.
-  // Values: IN_ENVELOPE (within criteria), OUT_OF_ENVELOPE (outside), '--' (not applicable)
-  ENVELOPE_STATUS: 'envelopeStatus',
-  STABILITY_SCORE: 'stabilityScore',
   ULTIMATE_STABILITY_SCORE: 'ultimateStabilityScore',
 
   // Structured data
@@ -60,20 +54,12 @@ const MSG = Object.freeze({
   // Pilot control inputs (yoke/sidestick and rudder pedals)
   CONTROLS: 'controls', // { yokeX: +/-1, yokeY: +/-1, rudderPedalPct: +/-100, noseSteerPct: +/-100, brakeLeftPct: 0-100, brakeRightPct: 0-100 }
 
-  // Events & beats
-  CALLOUT: 'callout',
-
   // Time & lifecycle
   FLIGHT_TIME: 'flightTime',
-  FLIGHT_STARTED: 'flightStarted',
-  FLIGHT_ENDED: 'flightEnded',
   AIRCRAFT_CHANGED: 'aircraftChanged',
   SIM_STATE: 'simState',
   // The simulator's own clock (Zulu and local), for time-of-day presentation
   SIM_TIME: 'simTime',
-
-  // Debug
-  DEBUG: 'debug',
 
   // System
   CONNECTED: 'connected',
@@ -81,13 +67,9 @@ const MSG = Object.freeze({
   AIRCRAFT_SPECIFIC_STATE: 'aircraftSpecificState',
   ASSISTS: 'assists',
 
-  // Signal reliability (emitted on aircraft change)
-  SIGNAL_RELIABILITY: 'signalReliability',
-
   // Runway context and airport data (during approach)
   RUNWAY_CONTEXT: 'runwayContext',
   AIRPORT_LOOKUP_RESULT: 'airportLookupResult',
-  SAFETY_DATA: 'safetyData', // Airport safety record (accidents, incident reports)
   DESTINATION_TARGET: 'destinationTarget',
   DESTINATION_TARGET_ERROR: 'destinationTargetError',
   ORIGIN_TARGET: 'originTarget',
@@ -103,12 +85,8 @@ const MSG = Object.freeze({
 
   // Flight recording status (V1 CSV logging)
   FLIGHT_RECORDING: 'flightRecording',
-  RECORDING_STARTED: 'recordingStarted',
-  RECORDING_STATE: 'recordingState',
-  RECORDING_STOPPED: 'recordingStopped',
   START_FLIGHT_RESULT: 'startFlightResult',
   END_FLIGHT_RESULT: 'endFlightResult',
-  FLIGHT_STATUS: 'flightStatus',
 
   // Environment data (outside air temperature)
   ENVIRONMENT: 'environment',
@@ -136,7 +114,6 @@ const MSG = Object.freeze({
   HISTORY_INDEX_STATUS: 'historyIndexStatus',
 
   // Aircraft profile management.
-  PROFILE_EXPORTED: 'profileExported',
   PROFILE_LIST: 'profileList',
   PROFILE_ERROR: 'profileError',
   AIRCRAFT_COMMAND_RESULT: 'aircraftCommandResult',
@@ -173,23 +150,9 @@ const MSG = Object.freeze({
  */
 const PHASE = PHASES;
 
-/**
- * Envelope status values.
- * Describes whether aircraft is within stabilized approach envelope.
- * Note: Observational (describes state), not prescriptive (doesn't tell pilot what to do).
- * @readonly
- * @enum {string}
- */
-const ENVELOPE_STATUS = Object.freeze({
-  IN_ENVELOPE: 'IN_ENVELOPE',
-  OUT_OF_ENVELOPE: 'OUT_OF_ENVELOPE',
-  NOT_APPLICABLE: '--',
-});
-
 const messageTypes = {
   MSG,
   PHASE,
-  ENVELOPE_STATUS,
 };
 
 module.exports = messageTypes;

@@ -53,10 +53,10 @@ export function unwrapLongitudeNear(lon, referenceLon) {
 
 /**
  * A projection centred on the flight so float32 GPU vertices keep sub-metre
- * precision. `floorFt` is the altitude drawn at y = 0: sea level when the
- * ground is displaced by elevation tiles, otherwise the lowest recorded
- * altitude, so that on a flat plane at least one airport sits on the ground
- * instead of hovering (flights are recorded in MSL feet).
+ * precision. `floorFt` is the altitude of the flat ground drawn at y = 0: the
+ * lowest reported ground elevation or recorded altitude, so that at least one
+ * airport sits on the ground instead of hovering (flights are recorded in MSL
+ * feet).
  */
 export function createSceneProjection({
   refLat = 0,

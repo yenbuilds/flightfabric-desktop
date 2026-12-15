@@ -1,19 +1,15 @@
 <script setup>
-import { computed } from 'vue';
 import { TRACK_COLOR_MODES, TRACK_COLOR_MODE_KEYS } from '../../maps/three-d/track-geometry.js';
 import {
   CAMERA_MODES,
   CAMERA_MODE_KEYS,
   LIGHTING_MODES,
   LIGHTING_MODE_KEYS,
-  TERRAIN_MAX_VERTICAL_SCALE,
-  TERRAIN_RELIEF_ENABLED,
   VERTICAL_SCALE_OPTIONS,
   formatVerticalScaleLabel,
-  terrainAllowedAtVerticalScale,
 } from '../../maps/three-d/view-mode.js';
 
-const props = defineProps({
+defineProps({
   options: { type: Object, required: true },
   idPrefix: { type: String, default: 'map-3d' },
   showCamera: { type: Boolean, default: false },
@@ -22,8 +18,6 @@ const props = defineProps({
 const emit = defineEmits(['update']);
 
 const selectClass = 'map-3d-select';
-// The saved Terrain choice is kept while a stronger height scale draws flat ground.
-const terrainAllowed = computed(() => terrainAllowedAtVerticalScale(props.options.verticalScale));
 
 function update(key, event) {
   const raw = event?.target?.value;
@@ -32,10 +26,6 @@ function update(key, event) {
 
 function updateCurtain(event) {
   emit('update', 'showCurtain', event?.target?.checked === true);
-}
-
-function updateTerrain(event) {
-  emit('update', 'showTerrain', event?.target?.checked === true);
 }
 </script>
 
@@ -115,25 +105,6 @@ function updateTerrain(event) {
       >
       <span>Curtain</span>
     </label>
-    <label
-      v-if="TERRAIN_RELIEF_ENABLED"
-      class="map-3d-option map-3d-option-check"
-      title="Raise the ground to real elevation (Terrarium tiles, AWS Open Data)"
-    >
-      <input
-        :id="`${idPrefix}-terrain`"
-        type="checkbox"
-        class="map-filter-cb"
-        :checked="options.showTerrain === true && terrainAllowed"
-        :disabled="!terrainAllowed"
-        :aria-describedby="terrainAllowed ? null : `${idPrefix}-terrain-reason`"
-        @change="updateTerrain"
-      >
-      <span>Terrain</span>
-      <span v-if="!terrainAllowed" :id="`${idPrefix}-terrain-reason`" class="map-3d-option-reason">
-        Flat above x{{ TERRAIN_MAX_VERTICAL_SCALE }}
-      </span>
-    </label>
   </div>
   </component>
 </template>
@@ -145,8 +116,6 @@ function updateTerrain(event) {
 .map-3d-settings > summary:focus-visible { outline: 2px solid rgb(var(--selection)); outline-offset: 2px; border-radius: 0.25rem; }
 .map-3d-settings .map-3d-options { padding-block: 0.5rem; gap: 0.65rem 1rem; }
 .map-3d-settings .map-3d-select { min-height: 2rem; }
-.map-3d-option-check:has(input:disabled) { cursor: default; }
-.map-3d-option-reason { color: rgb(var(--muted-foreground) / 0.85); font-size: 0.68rem; }
 @media (pointer: coarse) {
   .map-3d-settings > summary, .map-3d-settings .map-3d-option, .map-3d-settings .map-3d-select { min-height: 2.75rem; }
 }

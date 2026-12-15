@@ -112,7 +112,6 @@ function normalizeCsvWriterMode(raw: unknown): CsvWriterMode {
 const envModeRaw = str('FLIGHT_ENV_MODE', 'auto');
 const isElectronPackaged = process.argv.includes('--ff-packaged') || bool('ELECTRON_PACKAGED', false);
 const isElectronBackend = env.FF_ELECTRON_BACKEND === '1' || env.ELECTRON_RUN_AS_NODE === '1';
-const isLocalBatchLaunch = env.FF_LOCAL_BAT_LAUNCH === '1';
 // pkg sets process.pkg when bundled into a standalone binary.
 const isPkgPackaged = Boolean((process as NodeJS.Process & { pkg?: unknown }).pkg);
 const envMode = envModeRaw === 'auto'
@@ -153,7 +152,6 @@ const config = Object.freeze({
     isPackaged: envMode === 'packaged',
     isElectronPackaged, // True only when running inside packaged Electron
     isElectronBackend, // True when the backend was launched by Electron
-    isLocalBatchLaunch, // True when started from start-simbridge.bat
     isPkgPackaged, // True only when running inside pkg-built binary
     parentStdinLifeline: bool('FF_PARENT_STDIN_LIFELINE', false),
   }),

@@ -605,20 +605,6 @@ test('outbound projection scrubs relative simulator identities and lifecycle rea
     previousDisplayName: 'Fenix A320',
   });
 
-  assert.deepEqual(projectServerMessageForClient({}, {
-    type: 'flightStatus',
-    active: true,
-    flightId: 'flight-1',
-    aircraftTitle: msfsPath,
-    recording: true,
-  }), {
-    type: 'flightStatus',
-    aircraftTitle: null,
-    active: true,
-    flightId: 'flight-1',
-    recording: true,
-  });
-
   const projectedSummary = projectServerMessageForClient({}, {
     type: 'flightSummary',
     aircraft: xplanePath,
@@ -640,11 +626,6 @@ test('outbound projection scrubs relative simulator identities and lifecycle rea
     endReason: `aircraft_change:${msfsPath}->${xplanePath}`,
   })?.endReason, 'aircraft_change');
 
-  assert.equal(projectServerMessageForClient({}, {
-    type: 'flightStatus',
-    active: true,
-    aircraftTitle: 'Microsoft / Asobo Boeing 787-10',
-  })?.aircraftTitle, 'Microsoft / Asobo Boeing 787-10');
   assert.equal(projectServerMessageForClient({}, {
     type: 'flightSummary',
     aircraft: 'Embraer E170/175',
@@ -1602,7 +1583,16 @@ test('subscribed read-only client receives only the requested low-rate types', {
   assert.equal(SUBSCRIBABLE_MESSAGE_TYPES.includes('cabinAltitudeWarning'), false, 'retired types are not advertised');
   assert.equal(parseSubscriptionParameter('/?subscribe=flightPlan,showBranding') instanceof Set, true, 'the retired OBS branding type is still accepted');
   assert.equal(SUBSCRIBABLE_MESSAGE_TYPES.includes('showBranding'), false, 'the retired OBS branding type is not advertised');
-  for (const streamed of [MSG.IAS, MSG.ATTITUDE, MSG.POSITION, MSG.AIRCRAFT_SPECIFIC_STATE, MSG.DEBUG, MSG.TIMELINE]) {
+  const retiredUnused = ['flightStatus', 'recordingState', 'recordingStarted', 'recordingStopped', 'flightStarted', 'flightEnded', 'signalReliability', 'envelopeStatus', 'callout'];
+  assert.equal(
+    parseSubscriptionParameter(`/?subscribe=flightPlan,${retiredUnused.join(',')}`) instanceof Set,
+    true,
+    'types retired on 2026-12-16 are still accepted, so toolbar pages from before then keep connecting',
+  );
+  for (const retired of retiredUnused) {
+    assert.equal(SUBSCRIBABLE_MESSAGE_TYPES.includes(retired), false, `${retired} is not advertised`);
+  }
+  for (const streamed of [MSG.IAS, MSG.ATTITUDE, MSG.POSITION, MSG.AIRCRAFT_SPECIFIC_STATE, MSG.TIMELINE]) {
     assert.equal(SUBSCRIBABLE_MESSAGE_TYPES.includes(streamed), false, `${streamed} not subscribable`);
   }
   const subscription = parseSubscriptionParameter('/?subscribe=flightPlan,landing') as ReadonlySet<string>;

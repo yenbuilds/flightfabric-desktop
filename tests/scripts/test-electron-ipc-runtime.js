@@ -281,6 +281,9 @@ async function runElectronProbe() {
     assert.deepEqual(retiredAttempts, [[attemptId]], 'only the bounded attempt identifier crosses the preload bridge');
     await assert.rejects(() => trustedWindow.webContents.executeJavaScript("window.electronAPI.voice.retirePushToTalkAttempt('invalid')"));
     await assert.rejects(() => trustedWindow.webContents.executeJavaScript("window.electronAPI.voice.startRecognition({pttAttemptId:'invalid'})"));
+    assert.equal(await trustedWindow.webContents.executeJavaScript(
+      `(() => { try { window.electronAPI.voice.startRecognition({pttAttemptId:'${attemptId}', context:{}}); return 'sent'; } catch (error) { return error.message; } })()`),
+    'Invalid voice start options.', 'recognition starts accept only the input attempt identifier');
     assert.equal(retiredAttempts.length, 1, 'malformed identifiers fail in preload');
     assert.deepEqual(await trustedWindow.webContents.executeJavaScript(
       `window.electronAPI.voice.endShortcutRecording('${attemptId}', {devicePath:'untrusted-path'})`), { checked: true });

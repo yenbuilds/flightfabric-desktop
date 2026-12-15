@@ -84,8 +84,8 @@ If a phone can't connect:
 1. Use the full address shown on the simulator PC.
 2. Check that `network.remoteAccess` is on.
 3. Allow FlightFabric through Windows Firewall on private networks. The
-   installed app runs as `FlightFabric.exe`; `start-simbridge.bat` runs under
-   Node.js.
+   installed app runs as `FlightFabric.exe`; a backend started with
+   `npm --prefix backend start` runs under Node.js.
 4. Put the phone on the same Wi-Fi and make sure the router doesn't isolate
    devices.
 5. Check for a VPN, Private Relay or DNS filter blocking local traffic.

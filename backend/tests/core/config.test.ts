@@ -76,7 +76,6 @@ delete process.env.ELECTRON_PACKAGED;
 delete process.env.FLIGHT_ENV_MODE;
 delete process.env.ELECTRON_RUN_AS_NODE;
 delete process.env.FF_ELECTRON_BACKEND;
-delete process.env.FF_LOCAL_BAT_LAUNCH;
 delete process.env.FF_PARENT_STDIN_LIFELINE;
 delete process.env.RUST_SIMVARS_MAX_VARS;
 delete process.env.RECORDING_AUTO_START;
@@ -413,16 +412,6 @@ test('Electron-launched backend should retain its launch marker', () => {
 });
 
 delete process.env.FF_ELECTRON_BACKEND;
-
-delete require.cache[require.resolve('../../core/config')];
-process.env.FF_LOCAL_BAT_LAUNCH = '1';
-const devConfigBatchLaunch = require('../../core/config');
-
-test('start-simbridge.bat launches should retain their launch marker', () => {
-  assertTrue(devConfigBatchLaunch.env.isLocalBatchLaunch, 'env.isLocalBatchLaunch');
-});
-
-delete process.env.FF_LOCAL_BAT_LAUNCH;
 
 test('Stability high-altitude reset threshold should default to 5000 ft', () => {
   assertEqual(devConfig.stability.highAltResetRaFt, 5000, 'stability.highAltResetRaFt');

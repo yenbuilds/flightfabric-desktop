@@ -182,22 +182,11 @@ test('runtime destructive filesystem operations use explicit safe-fs guards', ()
   assert(!csvWorkerSource.includes("case 'updatePath'"), 'CSV worker must not accept path mutation commands');
 });
 
-test('flight recorder session stats count only accepted CSV samples', () => {
-  const simbridgeCoreSource = readRepoFile('backend/core/simbridge-core.js');
-  assert.match(
-    simbridgeCoreSource,
-    /if\s*\(\s*flightCsvWriter\.writeSample\(enrichedFrame\)\s*\)\s*\{\s*recordingSession\.incrementSampleCount\(\);/s,
-    'recording session sample count should increment only after the CSV writer accepts the row',
-  );
-});
-
 test('backend runtime build preserves a locked running Rust sidecar', () => {
   const buildRuntimeSource = readRepoFile('scripts/build-backend-runtime.js');
-  const startSimbridgeSource = readRepoFile('start-simbridge.bat');
   const electronMainSource = readRepoFile('electron/main.js');
   const runtimeOwnerLockSource = readRepoFile('electron/backend-process/runtime-owner-lock.js');
   const backendWrapperSource = readRepoFile('scripts/start-backend-runtime.js');
-  const prepareStartRuntimeSource = readRepoFile('scripts/prepare-start-runtime.js');
   const runtimePathsSource = readRepoFile('scripts/backend-runtime-paths.js');
   const rustArtifactSource = readRepoFile('shared/rust-sidecar-artifact.js');
   const runtimeOwnerLockTestSource = readRepoFile('tests/scripts/test-runtime-owner-lock.js');
@@ -231,7 +220,6 @@ test('backend runtime build preserves a locked running Rust sidecar', () => {
   ]) {
     assert(source.includes('selectNewestManagedRustSidecar'), `${label} should select the newest managed main/pending Rust artifact`);
   }
-  assert(prepareStartRuntimeSource.includes("'telemetry-provider', RUST_SIDECAR_BINARY_NAME"), 'startup freshness should include the normal dist Rust executable');
   assert(runtimePathsSource.includes("'telemetry-provider', RUST_SIDECAR_BINARY_NAME"), 'runtime completeness should require the normal dist Rust executable');
   const rustBuildCallIndex = buildRuntimeSource.indexOf('buildRustSidecarBinary();', buildRuntimeSource.indexOf('function copyRustSidecarBinary'));
   const rustReleaseCopyIndex = buildRuntimeSource.indexOf('const sourcePath = RUST_SIDECAR_RELEASE_BINARY;', rustBuildCallIndex);
@@ -241,11 +229,6 @@ test('backend runtime build preserves a locked running Rust sidecar', () => {
   assert(rustTargetResetIndex > 0 && rustCargoBuildIndex > rustTargetResetIndex, 'runtime builds should clear the isolated Rust target before invoking Cargo');
   assert(buildRuntimeSource.includes("verifyRustSidecarGuardianCapability(sourcePath)"), 'runtime builds should fail closed unless the Rust binary exposes process guardian mode');
   assert(buildRuntimeSource.includes("spawnSync(binaryPath, ['--process-guardian']"), 'runtime build guardian capability check should be bounded and non-interactive');
-  assert(startSimbridgeSource.includes('node scripts\\prepare-start-runtime.js'), 'dev launcher should refresh stale built output before starting the backend');
-  assert(startSimbridgeSource.includes('set "FF_LOCAL_BAT_LAUNCH=1"'), 'dev launcher should mark local batch launches for backend config');
-  assert(startSimbridgeSource.includes(':classify_flight_fabric_backend_pid'), 'dev launcher should classify port-owner identity before taskkill');
-  assert(startSimbridgeSource.includes("core[\\\\/]+simbridge\\.js"), 'dev launcher port-owner verification should match the backend entrypoint');
-  assert(startSimbridgeSource.includes('--ff-launch-owner=batch'), 'dev launcher should mark standalone batch-owned backends');
   assert(electronMainSource.includes("'--ff-launch-owner=electron'"), 'Electron should mark its managed backend child');
   assert(runtimeOwnerLockSource.includes('exclusive: true'), 'launch-mode lock should use an exclusive OS-owned listener');
   assert(runtimeOwnerLockSource.includes('getDefaultRuntimeOwnerPipePath'), 'Windows launch-mode locking should use a per-user named pipe');
@@ -259,15 +242,9 @@ test('backend runtime build preserves a locked running Rust sidecar', () => {
     backendWrapperSource.indexOf("acquireRuntimeOwnerLock({ owner: 'standalone' })") < backendWrapperSource.indexOf('const backendEntry = resolveBackendEntry();'),
     'standalone wrapper should acquire the launch-mode lock before entry resolution can rebuild runtime output',
   );
-  assert(backendWrapperSource.includes("const PREPARE_RUNTIME_FLAG = '--ff-wrapper-prepare-runtime'"), 'standalone wrapper should consume the private locked-preparation flag');
-  assert(backendWrapperSource.includes('runRuntimePreparation();'), 'standalone wrapper should run batch preparation while holding the lock');
-  assert(backendWrapperSource.includes('await waitForWrapperControl(launchContext)'), 'standalone wrapper should wait for post-preparation port approval before spawning');
   assert(backendWrapperSource.includes('startProcessGuardian(backendEntry, backendChild)'), 'standalone wrapper should establish the native guardian before reporting a safe launch');
   assert(backendWrapperSource.includes('line === PROCESS_GUARDIAN_READY_MARKER'), 'standalone wrapper should accept only the exact guardian readiness line');
   assert(backendWrapperSource.includes('waitForBackendReadyMarker(backendChild)'), 'standalone wrapper should require the exact canonical backend readiness line');
-  assert(backendWrapperSource.includes("status: 'ready'"), 'standalone wrapper should expose a nonce-bound ready state only after its startup gates');
-  assert(startSimbridgeSource.includes('call :wait_for_wrapper_ready'), 'batch launcher should wait for guardian and provider readiness before listener revalidation');
-  assert(!startSimbridgeSource.includes('RUNTIME_OWNER_LOCK_PORT'), 'batch launcher should not probe a TCP port for the named-pipe launch lock');
   const runtimeOwnerPortCleanupSource = runtimeOwnerLockTestSource.match(
     /function forceCleanupPorts\(ports\) \{[\s\S]*?\n\}/,
   )?.[0] || '';
@@ -279,96 +256,6 @@ test('backend runtime build preserves a locked running Rust sidecar', () => {
   assert(windowsProcessCleanupSource.includes('isSameWindowsProcessIdentity(normalizedInitial, currentIdentity)'), 'test process cleanup should reject PID reuse before forced termination');
   assert(packagedLifecycleTestSource.includes('captureCurrentUserWindowsProcessIdentity'), 'packaged lifecycle cleanup should capture managed process identities');
   assert(packagedLifecycleTestSource.includes('forceStopVerifiedWindowsProcessTree(identity)'), 'packaged lifecycle cleanup should reject changed process identities before taskkill');
-  for (const owner of ['UNVERIFIED', 'ELECTRON', 'STANDALONE', 'VERIFIED_UNKNOWN']) {
-    assert(startSimbridgeSource.includes(owner), `dev launcher classifier should include ${owner}`);
-  }
-  assert(!startSimbridgeSource.includes('Kill this unverified process and continue'), 'dev launcher should never offer to kill an unverified port owner');
-  assert(startSimbridgeSource.includes('GetOwnerSid'), 'dev launcher should verify a port owner belongs to the current Windows user');
-  assert(startSimbridgeSource.includes('$owner.Sid -ne $currentSid'), 'dev launcher should fail closed for another Windows user\'s marked backend');
-  assert(startSimbridgeSource.includes('This launcher will not detach or replace a backend owned by the desktop app.'), 'dev launcher should refuse to replace an Electron-owned backend');
-  assert(startSimbridgeSource.includes('only stops backends marked as standalone batch launches'), 'dev launcher should fail closed for unmarked and unverified owners');
-  assert(startSimbridgeSource.includes('if "!P8100_PID!"=="!P8099_PID!" ('), 'dev launcher should classify and stop the same backend PID only once');
-  assert(startSimbridgeSource.includes('value>=1 && value<=65535'), 'dev launcher should reject invalid configured port ranges before startup');
-  assert(startSimbridgeSource.includes('WebSocket and HTTP ports must be different.'), 'dev launcher should reject a shared WebSocket/HTTP port');
-  assert.equal((startSimbridgeSource.match(/taskkill \/PID !FF_STOP_PID! \/T \/F/g) || []).length, 1, 'dev launcher should centralize tree-aware backend termination');
-  const stopHelperStart = startSimbridgeSource.indexOf(':stop_standalone_backend_pid');
-  const stopHelperEnd = startSimbridgeSource.indexOf('\n:after_helpers', stopHelperStart);
-  const stopHelperSource = startSimbridgeSource.slice(stopHelperStart, stopHelperEnd);
-  assert.equal(
-    (stopHelperSource.match(/call :capture_standalone_backend_identity "!FF_STOP_PID!" "!FF_STOP_NONCE!"/g) || []).length,
-    2,
-    'stop helper should capture and immediately re-read one complete process identity before mutation',
-  );
-  assert(stopHelperSource.includes('if not "!FF_CAPTURED_BACKEND_IDENTITY!"=="!FF_STOP_ORIGINAL_IDENTITY!"'), 'PID reuse or identity mutation should prevent taskkill');
-  assert(stopHelperSource.indexOf('FF_STOP_ORIGINAL_IDENTITY') < stopHelperSource.indexOf('taskkill '), 'only an unchanged standalone identity should reach taskkill');
-  assert(startSimbridgeSource.includes('creationToken=$p.CreationDate.ToUniversalTime().Ticks.ToString()'), 'batch cleanup identity should include an immutable process creation token');
-  assert(startSimbridgeSource.includes('ownerSid=[string]$owner.Sid'), 'batch cleanup identity should include the exact current-user SID');
-  assert(startSimbridgeSource.includes('commandLine=$commandLine'), 'batch cleanup identity should include the exact marked command line and optional nonce');
-  assert(stopHelperSource.includes('FF_TASKKILL_RESULT'), 'stop helper should check taskkill failure');
-  assert(stopHelperSource.includes('is still running after taskkill'), 'stop helper should verify PID exit');
-  const launchIndex = startSimbridgeSource.indexOf('start "FlightFabric Backend"');
-  const nonceGenerationIndex = startSimbridgeSource.indexOf("require('crypto').randomBytes(32).toString('hex')");
-  assert(nonceGenerationIndex > 0 && nonceGenerationIndex < launchIndex, 'dev launcher should create a cryptographically random identity immediately before launch');
-  assert(startSimbridgeSource.includes('--ff-launch-nonce=!FF_BACKEND_LAUNCH_NONCE!'), 'dev launcher should pass its unique identity through the wrapper to the backend');
-  assert(startSimbridgeSource.includes('--ff-wrapper-prepare-runtime'), 'dev launcher should ask the wrapper to prepare runtime output under its lock');
-  const preparedProbeLine = startSimbridgeSource
-    .split(/\r?\n/)
-    .find((line) => line.includes("state.status==='prepared'"));
-  assert(preparedProbeLine?.includes('} catch (_) {}"'), 'prepared-state probe should remain valid JavaScript and fail closed without hanging');
-  assert(!preparedProbeLine?.includes('!state') && !preparedProbeLine?.includes('!=='), 'prepared-state probe should avoid JavaScript bangs that delayed expansion mangles');
-  const readyProbeLine = startSimbridgeSource
-    .split(/\r?\n/)
-    .find((line) => line.includes("state.status==='ready'"));
-  assert(!readyProbeLine?.includes('!state') && !readyProbeLine?.includes('!=='), 'ready-state probe should avoid JavaScript bangs that delayed expansion mangles');
-  const preparedWaitIndex = startSimbridgeSource.indexOf('call :wait_for_wrapper_prepared', launchIndex);
-  const finalPortRefreshIndex = startSimbridgeSource.indexOf('call :refresh_backend_port_pids', preparedWaitIndex);
-  const launchAuthorizationIndex = startSimbridgeSource.indexOf('call :signal_prepared_wrapper go', preparedWaitIndex);
-  assert(preparedWaitIndex > launchIndex, 'dev launcher should wait for locked preparation after starting the wrapper');
-  assert(finalPortRefreshIndex > preparedWaitIndex, 'dev launcher should refresh owners using post-preparation effective ports');
-  assert(launchAuthorizationIndex > finalPortRefreshIndex, 'dev launcher should recheck both ports before authorizing backend spawn');
-  const readinessCallIndex = startSimbridgeSource.indexOf('call :wait_for_standalone_backend_ready', launchIndex);
-  const browserOpenIndex = startSimbridgeSource.indexOf('start "" "!UI_URL!"', launchIndex);
-  assert(readinessCallIndex > launchIndex, 'dev launcher should wait for the launched backend after starting its wrapper');
-  assert(browserOpenIndex > readinessCallIndex, 'dev launcher should open the browser only after backend readiness succeeds');
-  assert(startSimbridgeSource.includes('if errorlevel 1 goto :backend_launch_failed'), 'dev launcher should abort visibly when wrapper startup or readiness fails');
-  const readinessHelperStart = startSimbridgeSource.indexOf(':wait_for_standalone_backend_ready');
-  const readinessHelperEnd = startSimbridgeSource.indexOf('\n:after_helpers', readinessHelperStart);
-  const readinessHelperSource = startSimbridgeSource.slice(readinessHelperStart, readinessHelperEnd);
-  assert(readinessHelperSource.includes('if not "!P8099_PID!"=="!P8100_PID!"'), 'backend readiness should require one PID to own both configured ports');
-  assert(readinessHelperSource.includes('if "!P8099_OWNER!"=="STANDALONE"'), 'backend readiness should require the listener PID to be a marked standalone backend');
-  const nonceReadinessCheckIndex = readinessHelperSource.indexOf('call :verify_backend_launch_nonce "!P8099_PID!" "!FF_BACKEND_LAUNCH_NONCE!"');
-  const readyPidAssignmentIndex = readinessHelperSource.indexOf('set "FF_BACKEND_READY_PID=!P8099_PID!"');
-  assert(nonceReadinessCheckIndex > 0 && readyPidAssignmentIndex > nonceReadinessCheckIndex, 'backend readiness should accept only the listener carrying this launcher instance nonce');
-  assert(readinessHelperSource.includes('if "!FF_BACKEND_LAUNCH_NONCE_MATCH!"=="1"'), 'backend readiness should fail closed when another batch invocation owns the listeners');
-  assert(readinessHelperSource.includes('if not "!P8099_OWNER!"=="UNVERIFIED"'), 'backend readiness should retry ambiguous WebSocket ownership instead of abandoning a possibly healthy child');
-  assert(readinessHelperSource.includes('if not "!P8100_OWNER!"=="UNVERIFIED"'), 'backend readiness should retry ambiguous HTTP ownership instead of abandoning a possibly healthy child');
-  assert(readinessHelperSource.includes('if "!FF_BACKEND_LAUNCH_NONCE_MATCH!"=="0"'), 'backend readiness should reject a definite nonce mismatch while retrying an unverifiable nonce query');
-  assert(readinessHelperSource.includes('exit /b 1'), 'backend readiness should fail closed on timeout or unexpected ownership');
-  const failedLaunchLabelIndex = startSimbridgeSource.indexOf('\n:backend_launch_failed');
-  const failedLaunchCleanupIndex = startSimbridgeSource.indexOf('call :cleanup_failed_backend_launch', failedLaunchLabelIndex);
-  assert(failedLaunchCleanupIndex > failedLaunchLabelIndex && failedLaunchCleanupIndex < browserOpenIndex, 'readiness failure should clean up only the backend spawned by this invocation before returning');
-  const cleanupHelperStart = startSimbridgeSource.indexOf(':cleanup_failed_backend_launch');
-  const cleanupHelperEnd = startSimbridgeSource.indexOf('\n:after_helpers', cleanupHelperStart);
-  const cleanupHelperSource = startSimbridgeSource.slice(cleanupHelperStart, cleanupHelperEnd);
-  assert(cleanupHelperSource.includes('call :find_backend_pid_by_launch_nonce "!FF_BACKEND_LAUNCH_NONCE!"'), 'failed-launch cleanup should locate only its cryptographic nonce owner');
-  assert(cleanupHelperSource.includes('call :stop_standalone_backend_pid "!FF_NONCE_BACKEND_PID!" "!FF_BACKEND_LAUNCH_NONCE!"'), 'failed-launch cleanup should carry the nonce into the final pre-kill verification');
-  assert(cleanupHelperSource.includes('if "!FF_NONCE_BACKEND_PID!"=="MULTIPLE"'), 'failed-launch cleanup should refuse ambiguous nonce ownership');
-  const successMessageIndex = startSimbridgeSource.indexOf('Backend running in a separate window.');
-  assert(successMessageIndex > browserOpenIndex, 'dev launcher should not report success until readiness has passed and the browser was opened');
-  const refreshHelperStart = startSimbridgeSource.indexOf(':refresh_backend_port_pids');
-  const refreshHelperEnd = startSimbridgeSource.indexOf('\n:stop_standalone_backend_pid', refreshHelperStart);
-  const refreshHelperSource = startSimbridgeSource.slice(refreshHelperStart, refreshHelperEnd);
-  assert(!refreshHelperSource.includes('.*LISTENING'), 'port refresh helper should not use prefix-ambiguous findstr matching');
-  assert(refreshHelperSource.includes('const match=/:(\\d+)$/.exec(fields[1]);'), 'port refresh helper should parse the final numeric local-endpoint port exactly');
-  assert(refreshHelperSource.includes("fields[3].toUpperCase()==='LISTENING'"), 'port refresh helper should parse netstat state as its own field');
-  assert(refreshHelperSource.includes("/^\\d+$/.test(fields[4])"), 'port refresh helper should accept only a numeric netstat PID field');
-  assert(refreshHelperSource.includes('if "%%P"=="!WS_PORT!"') && refreshHelperSource.includes('if "%%P"=="!HTTP_PORT_VALUE!"'), 'port refresh helper should map only exact configured port numbers');
-  assert(prepareStartRuntimeSource.includes('ensureRequiredOurAirportsData'), 'start prep should ensure required airport data before starting the backend');
-  assert(!prepareStartRuntimeSource.includes('sync-aviation-data.js'), 'start prep should not fetch OurAirports data implicitly');
-  assert(prepareStartRuntimeSource.includes('Run npm run data:sync:required explicitly'), 'start prep should tell developers how to fetch required data explicitly');
-  assert(prepareStartRuntimeSource.includes('Backend runtime is stale'), 'start prep should rebuild stale backend runtime output');
-  assert(prepareStartRuntimeSource.includes('Frontend bundle is stale'), 'start prep should rebuild stale frontend bundle output');
-  assert(prepareStartRuntimeSource.includes('FRONTEND_TAILWIND'), 'start prep should treat compiled Tailwind CSS as required frontend output');
   assert(runtimePathsSource.includes('ensureBackendRuntimeFile'), 'runtime path resolver should rebuild partial dist outputs when an exact requested file is missing');
 });
 
@@ -708,7 +595,6 @@ test('support asks use one untagged destination, one rule module and one prompt 
   const firstCommandRuntimeSource = readRepoFile('frontend/src/voice/first-command.js');
   assert(firstCommandRuntimeSource.includes('isRemoteViewPath(') && firstCommandRuntimeSource.includes("status === 'sent'") && !firstCommandRuntimeSource.includes('setInterval'), 'the first-command runtime never asks on the phone, retires on a sent command, and never polls');
   assert(voiceFirstCommandSource.includes("useVoicePushToTalk(voice)") && readRepoFile('frontend/src/vue/components/VoiceControlPanel.vue').includes("useVoicePushToTalk(voice)"), 'the card and the voice panel share one hold-to-talk composable');
-  assert(!voiceFirstCommandSource.includes('audio never leaves it'), 'the shared first-command card must not promise local-only audio for cloud configurations');
   assert(aboutSource.includes('<SupportSection />'), 'About exposes the support prompt preferences');
   assert(buildSource.includes("require(path.join(ROOT, 'scripts', 'whats-new-highlights.js'))") && buildSource.includes("'whats-new.json'"), 'the build derives the what\'s-new asset from the release notes parser');
   assert(readRepoFile('scripts/validate-release-versions.js').includes("require('./whats-new-highlights.js')"), 'the release validator reuses the same parser');
@@ -1129,7 +1015,6 @@ test('desktop update checks stay low-cadence and opt-out', () => {
   assert(configSource.includes("enabled: bool('UPDATE_CHECKS_ENABLED'"), 'config should expose an explicit update-check gate');
   assert(sharedSettingsSource.includes('updateChecks: true'), 'shared settings should default update checks on');
   assert(updateCheckerSource.includes('CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000'), 'update checker should use a daily cadence');
-  assert(simbridgeCoreSource.includes('|| config.env.isLocalBatchLaunch'), 'update checker should run for packaged, Electron desktop, and local batch backends');
   assert(simbridgeCoreSource.includes('if (config.updates?.enabled === true)'), 'desktop update checker should only start when update checks remain enabled');
 });
 

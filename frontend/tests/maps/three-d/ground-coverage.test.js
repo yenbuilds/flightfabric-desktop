@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildGroundSkirt, groundCoverageRects } from '../../../src/maps/three-d/ground-coverage.js';
+import { groundCoverageRects } from '../../../src/maps/three-d/ground-coverage.js';
 
 const base = { layer: 'base', minX: 0, maxX: 100, minZ: 0, maxZ: 100 };
 const detail = (minX, maxX, minZ, maxZ) => ({ layer: 'detail', minX, maxX, minZ, maxZ });
@@ -20,21 +20,8 @@ test('ready adjacent tiles merge without hiding the gaps left by missing images'
   assert.deepEqual(groundCoverageRects(base, []), [], 'removing finer tiles restores the coarse surface');
 });
 
-test('a ready base patch subsumes detailed masks on the horizon while leaving distant terrain intact', () => {
+test('a ready base patch subsumes detailed masks on the horizon while leaving distant ground intact', () => {
   const horizon = { layer: 'horizon', minX: -100, maxX: 300, minZ: -100, maxZ: 300 };
   assert.deepEqual(groundCoverageRects(horizon, [detail(10, 50, 10, 50), base]), [[0.25, 0.5, 0.5, 0.75]]);
   assert.deepEqual(groundCoverageRects(detail(0, 100, 0, 100), [horizon, base]), []);
-});
-
-test('edge joins bridge differing heights while leaving shared fine-tile edges alone', () => {
-  const mesh = (bounds, height) => ({ position: { y: 0 }, userData: { ...bounds, count: 2, heights: new Float32Array(4).fill(height) } });
-  const coarse = mesh({ ...base, maxX: 200 }, 30);
-  const left = mesh(detail(0, 100, 0, 100), 10);
-  const right = mesh(detail(100, 200, 0, 100), 10);
-  const isolated = buildGroundSkirt(left, [left, coarse]);
-  assert.equal(isolated.positions.length, 4 * 6 * 3, 'all four exposed edges are joined');
-  assert.deepEqual(new Set(isolated.positions.filter((_value, index) => index % 3 === 1)), new Set([10, 30]));
-  const adjacent = buildGroundSkirt(left, [left, right, coarse]);
-  assert.equal(adjacent.positions.length, 3 * 6 * 3, 'a ready neighbour needs no interior wall');
-  assert.equal(buildGroundSkirt(left, [left]), null, 'missing coarse terrain cannot invent an edge height');
 });

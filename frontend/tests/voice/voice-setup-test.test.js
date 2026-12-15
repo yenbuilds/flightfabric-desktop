@@ -149,23 +149,6 @@ test('silence is distinct from audible input without a transcript', async () => 
   }
 });
 
-test('cloud setup shows a different interpreted heading without calling it unrecognized speech', async () => {
-  for (const value of [0, 270, 280]) {
-    const h = harness();
-    const selection = { providerId: 'openai', modelId: 'gpt-realtime-2.1-mini', revision: 0 };
-    h.state.runtime = { enabled: true, available: true, mode: 'cloud', cloud: selection };
-    await h.controller.start(); h.audio(); await h.controller.finish();
-    await h.controller.handleRecognitionEvent({ type: 'final', sessionId: 'test-session', mode: 'cloud', selection,
-      intent: { decision: 'command', commandId: 'flightGuidance.heading.set', input: { value } } });
-    assert.equal(h.state.voiceTest.recognized, value === 270);
-    assert.equal(h.state.voiceTest.interpreted, true);
-    assert.equal(h.state.voiceTest.transcript, `Selected heading ${value}°`);
-    assert.match(h.state.voiceTest.message, value === 270 ? /No command was sent/ : /Try saying the displayed test phrase/);
-    assert.equal(h.calls.some(([type]) => type === 'speak'), false);
-    await h.controller.dispose();
-  }
-});
-
 test('recording and recognition stop automatically with a five-second PCM memory cap', async () => {
   const h = harness();
   await h.controller.start();

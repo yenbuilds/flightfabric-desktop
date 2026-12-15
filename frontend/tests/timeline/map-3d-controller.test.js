@@ -54,9 +54,7 @@ function createStore() {
   return store;
 }
 
-// Terrain relief is currently off in the app; these checks keep its dormant
-// path covered. Pass `terrainRelief: null` for the shipped default.
-function createHarness({ visible = true, loaderFail = false, loadThree = null, filters = { violations: true, landing: true }, allowOnlineTiles = () => true, terrainRelief = true } = {}) {
+function createHarness({ visible = true, loaderFail = false, loadThree = null, filters = { violations: true, landing: true }, allowOnlineTiles = () => true } = {}) {
   const windowRef = createFakeWindow();
   const store = createStore();
   const loader = createFakeThreeLoader({ fail: loaderFail });
@@ -86,7 +84,6 @@ function createHarness({ visible = true, loaderFail = false, loadThree = null, f
     updateProfileCursor: () => {},
     getTimelineScrubberStartMs: () => START_MS,
     allowOnlineTiles,
-    ...(terrainRelief === null ? {} : { terrainRelief }),
     getOptions: () => options,
     loadThree: loadThree || loader.loadThree,
     createScene: (sceneOptions) => {
@@ -216,7 +213,7 @@ test('replay bootstrap suspends a closed compact viewer and background document,
   assert.equal(scene.isDisposed(), true);
 });
 
-test('resuming an unchanged replay refreshes terrain ownership and the latest online setting', async () => {
+test('resuming an unchanged replay refreshes its viewport and the latest online setting', async () => {
   let online = true;
   const harness = createHarness({ allowOnlineTiles: () => online });
   try {
@@ -257,7 +254,6 @@ test('replay context recovery retains the recording and restores the latest curs
     harness.controller.invalidateSizeStaggered();
     harness.controller.applyOptions();
     scene.options.onViewSettled();
-    scene.options.onTerrainUpdated();
     assert.equal(scene.countCalls('start'), starts);
     assert.equal(scene.countCalls('setGroundTiles'), groundUpdates);
     assert.equal(scene.countCalls('setAircraft'), aircraftUpdates);
@@ -289,7 +285,6 @@ for (const awayMode of ['hidden', '2D']) {
       const groundUpdates = scene.countCalls('setGroundTiles');
       const emptyState = harness.store.emptyState;
       scene.restoreContext();
-      scene.options.onTerrainUpdated();
       scene.options.onViewSettled();
       harness.controller.invalidateSizeStaggered();
       assert.equal(scene.isActive(), false);
@@ -320,9 +315,7 @@ test('an active 3D replay draws the track, lifts markers to their altitude and f
   assert.ok(violation.badge?.canvas === undefined || violation.badge, 'a badge is attached');
   assert.ok(scene.state.fitBounds, 'the camera frames the flight once');
   assert.equal(harness.store.legend.mode, 'altitude');
-  assert.equal(harness.store.legend.groundPlaneFt, 0, 'with terrain the ground plane is sea level');
-  assert.equal(harness.store.legend.terrainActive, true);
-  assert.ok(scene.state.terrain, 'tiles are displaced by the elevation provider');
+  assert.equal(harness.store.legend.groundPlaneFt, 0, 'the lowest recorded altitude is the flat ground');
   assert.equal(harness.store.legend.verticalScale, 2);
   assert.equal(harness.store.emptyState.visible, false);
   assert.ok(scene.state.tiles.length > 0, 'tiles are draped under the replay');
@@ -334,46 +327,24 @@ test('an active 3D replay draws the track, lifts markers to their altitude and f
   assert.equal(scene.countCalls('fitToBounds'), fitCount + 1, 'Fit flight reframes on request');
 });
 
-test('replay terrain is drawn up to x2 and the ground turns flat at stronger height scales', async () => {
+test('the replay draws flat ground at the lowest recorded altitude at every height scale', async () => {
   const harness = createHarness();
   harness.controller.setActive(true);
   await flushPromises();
-  // A short YMML taxi recording, as in the reported lumpy x5 replay.
-  const track = [396.4, 396.1, 396.6].map((altFt, i) => ({
-    timestampMs: START_MS + i * 40_000, lat: -37.670703 + i * 0.0002, lon: 144.846243, altFt,
-  }));
-  harness.controller.render({ flightId: 'ymml-taxi', track, events: [] });
-  const scene = harness.getScene();
-  assert.equal(harness.store.legend.terrainActive, true);
-  assert.ok(scene.state.terrain);
-
-  harness.options.verticalScale = 5;
-  harness.controller.applyOptions();
-  assert.equal(harness.store.legend.terrainActive, false, 'x5 would turn gentle real slopes into hills');
-  assert.equal(scene.state.terrain, null, 'no elevation displacement at x5');
-  assert.equal(harness.store.legend.groundPlaneFt, 350, 'the lowest recorded altitude becomes the flat ground');
-  assert.equal(harness.store.legend.verticalScale, 5, 'the track keeps the chosen exaggeration');
-
-  harness.options.verticalScale = 2;
-  harness.controller.applyOptions();
-  assert.equal(harness.store.legend.terrainActive, true, 'the saved Terrain choice returns at x2');
-  assert.ok(scene.state.terrain);
-});
-
-test('the shipped replay draws flat ground at the default x2 while terrain relief is off', async () => {
-  const harness = createHarness({ terrainRelief: null });
-  harness.controller.setActive(true);
-  await flushPromises();
+  // A short YMML taxi recording.
   const track = [396.4, 396.1, 396.6].map((altFt, i) => ({
     timestampMs: START_MS + i * 40_000, lat: -37.670703 + i * 0.0002, lon: 144.846243, altFt,
   }));
   harness.controller.render({ flightId: 'ymml-taxi', track, events: [] });
   const scene = harness.getScene();
   assert.equal(harness.store.legend.verticalScale, 2);
-  assert.equal(harness.store.legend.terrainActive, false);
-  assert.equal(scene.state.terrain, null, 'no elevation tiles are requested');
   assert.equal(harness.store.legend.groundPlaneFt, 350, 'the lowest recorded altitude is the flat ground');
-  assert.ok(scene.state.tiles.length > 0, 'map imagery is still draped on the flat ground');
+  assert.ok(scene.state.tiles.length > 0, 'map imagery is draped on the flat ground');
+
+  harness.options.verticalScale = 5;
+  harness.controller.applyOptions();
+  assert.equal(harness.store.legend.groundPlaneFt, 350, 'a stronger height scale keeps the same flat ground');
+  assert.equal(harness.store.legend.verticalScale, 5, 'the track keeps the chosen exaggeration');
 });
 
 test('a barometer adjustment moves the replay altimeter while the trail, aircraft and event marker stay level', async () => {
@@ -439,13 +410,7 @@ test('the scrubber cursor drives the aircraft and the PFD, and clicking a marker
   harness.controller.setCursorPosition({ lat: 41.33, lon: -72.84 }, { headingDeg: 47, altFt: 9800 }, true);
   assert.equal(scene.state.followMode, 'chase', 'an explicit pan engages the chosen follow camera');
   assert.equal(scene.state.snapCount, 1, 'the camera snaps to the aircraft once, then tracks it');
-  assert.equal(scene.state.aircraft.label, '9,800 ft', 'no terrain height yet');
-
-  scene.state.defaultGroundHeight = 800 * scene.state.aircraft.altitudeUnitsPerFoot;
-  scene.options.onTerrainUpdated();
-  assert.equal(scene.state.aircraft.label, '9,800 ft · 9,000 AGL');
-  assert.ok(Math.abs(harness.store.legend.terrainElevationFt - 800) < 1e-6);
-  assert.ok(Math.abs(harness.store.legend.aboveTerrainFt - 9000) < 1e-6);
+  assert.equal(scene.state.aircraft.label, '9,800 ft', 'the replay label shows the recorded altitude');
 
   scene.options.onMarkerClick(1);
   assert.equal(harness.jumps.length, 1);

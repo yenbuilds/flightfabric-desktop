@@ -112,7 +112,6 @@ const { createAircraftSpecificStateProjector } = require('../aircraft/state/airc
   };
 };
 const aircraftControlService = require('../aircraft/control/aircraft-control-service');
-const recordingSession = require('../flight-recording/recording-session');
 const { isoFromMs, createEventId } = require('./time-id');
 
 const { createTickFrameFactory } = require('../lifecycle/tick-frame');
@@ -160,7 +159,6 @@ const {
   resetSimbridgeBroadcastState: (runtimeState: AnyRecord) => void;
 };
 const {
-  buildSignalReliabilityPayload,
   resolveAircraftSpecificTemplateId,
   computeSimStateMenuFlag,
   computeHeadingAndMagvar,
@@ -753,12 +751,6 @@ async function runSimbridgeCore({
       }
     } catch {}
 
-    // Send current signal reliability to new clients
-    try {
-      const profile = profileLoader.getActiveProfile();
-      ws.send(JSON.stringify(buildSignalReliabilityPayload(profile)));
-    } catch {}
-
     // Send active data sources to new clients
     try {
       const dataSourceInfo = getDataSourceInfo();
@@ -844,10 +836,6 @@ async function runSimbridgeCore({
           flightCsvStore,
           recordingBundleGuard,
           flightActive,
-          flightId,
-          flightStartIso,
-          flightStartAircraftTitle,
-          recordingSession,
           startFlightManual,
           endFlight,
             getDestinationTarget,
@@ -972,17 +960,11 @@ async function runSimbridgeCore({
     res.once('close', finish);
   });
 
-  // Initialize debug module with WS broadcast
-  try {
-    Debug.init(broadcast);
-  } catch {}
-
   // Update checker - desktop app builds check at a low cadence unless the user
   // disables update checks in settings or via UPDATE_CHECKS_ENABLED=0.
   const APP_VERSION = getAppVersion();
   const updateChecksAllowed = config.env.isPackaged
-    || config.env.isElectronBackend
-    || config.env.isLocalBatchLaunch;
+    || config.env.isElectronBackend;
   if (APP_VERSION && updateChecksAllowed) {
     if (config.updates?.enabled === true) {
       try {
@@ -1156,9 +1138,6 @@ async function runSimbridgeCore({
         source: profileSource,
         matchSource: profileSource,
       });
-      
-      // Broadcast signal reliability for UI greying
-      broadcast(buildSignalReliabilityPayload(profile));
     } catch (e) {
       Debug.log('profile', 'Profile auto-detect error', { error: e.message, title });
     }
@@ -2134,7 +2113,6 @@ async function runSimbridgeCore({
       // accepted bytes. Do not append final-checkpoint rows while closing.
       skipFinalCheckpoint: diskCapacityFailure,
     };
-    try { recordingSession.markStopped(); } catch {}
     try { recordingBundleLifecycle.markRecordingBundleFinalizing(recordingSessionId); } catch {}
     flightRecordingStartEpochMs = null;
     flightRecordingStartIso = '';
@@ -2378,7 +2356,6 @@ async function runSimbridgeCore({
       recordingDiskGuard.noteRecordingStarted();
       landingSummaryReader.cancel();
       lastDiskCheckMs = recordingStartEpochMs;
-      recordingSession.markStarted(flightId);
       pendingRecordingBundleStartupErrors.delete(recordingSessionId);
       recordingBundleFailureHandling = false;
       aircraftSpecificStateProjector.reset();
@@ -2645,9 +2622,6 @@ async function runSimbridgeCore({
         flightElapsedMs: elapsedMs,
         flightStartAircraftTitle,
       });
-      
-      // Mark recording session as stopped
-      recordingSession.markStopped();
     } catch {}
     
     if (FLIGHT_LIFECYCLE_CONSOLE_LOG) {
@@ -4212,9 +4186,7 @@ async function runSimbridgeCore({
       const shouldSuppressForSlew = SLEW_SUPPRESS_SAMPLES && slewActiveNow;
       if (!capabilities.isMock && !recordingBundleFailureHandling && flightCsvWriter.isRecording() && !shouldSuppressForSlew) {
         lastVreCsvWriteAttemptTs = now;
-        if (flightCsvWriter.writeSample(enrichedFrame)) {
-          recordingSession.incrementSampleCount();
-        }
+        flightCsvWriter.writeSample(enrichedFrame);
       } else if (shouldSuppressForSlew) {
         slewSamplesSuppressed++;
       }

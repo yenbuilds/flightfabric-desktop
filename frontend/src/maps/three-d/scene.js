@@ -8,8 +8,7 @@
 import { buildAircraftModel, disposeAircraftModel } from './aircraft-model.js';
 import { createLabelCanvas } from './marker-sprites.js';
 import { daylightLighting, directionFromSky, moonDirectionForSun } from './sun-position.js';
-import { buildTileElevationGrid, terrainTileForMapTile } from './terrain-tiles.js';
-import { buildGroundSkirt, createGroundCoverageMask, groundCoverageRects, GROUND_LAYER_PRIORITY, sampleGroundTileHeight } from './ground-coverage.js';
+import { createGroundCoverageMask, groundCoverageRects } from './ground-coverage.js';
 
 export const WEBGL_CONTEXT_LOST_STATUS = '3D graphics were interrupted. Switch to 2D while graphics recover.';
 
@@ -21,11 +20,11 @@ const TRACK_OUTLINE_COLOR = 0x152536;
 const ROUTE_COLOR = 0x3b82f6;
 const AIRCRAFT_COLOR = 0x31dc7e;
 const PLACEHOLDER_TILE_COLOR = 0xd6dbe1;
-// Quality profiles: phones and small screens get fewer terrain vertices, a
-// capped pixel ratio and a smaller texture cache; the picture is the same.
+// Quality profiles: phones and small screens get a capped pixel ratio and a
+// smaller texture cache; the picture is the same.
 const QUALITY_PROFILES = Object.freeze({
-  high: Object.freeze({ textureCacheLimit: 192, maxPixelRatio: 2, terrainSegments: Object.freeze({ detail: 48, base: 32, horizon: 16 }) }),
-  compact: Object.freeze({ textureCacheLimit: 96, maxPixelRatio: 1.5, terrainSegments: Object.freeze({ detail: 24, base: 16, horizon: 8 }) }),
+  high: Object.freeze({ textureCacheLimit: 192, maxPixelRatio: 2 }),
+  compact: Object.freeze({ textureCacheLimit: 96, maxPixelRatio: 1.5 }),
 });
 const TILE_LOAD_CONCURRENCY = 6;
 const TILE_LOAD_MAX_ATTEMPTS = 3;
@@ -57,11 +56,6 @@ const GROUND_RING_SCALE_PER_DISTANCE = 1 / 60;
 const PIN_SCALE_PER_DISTANCE = 1 / 150;
 const FOLLOW_HEADING_SMOOTHING = 0.12;
 const FOLLOW_POSITION_SMOOTHING = 0.35;
-// Keep the camera this far above displaced terrain so a mountainside never
-// swallows the view; OrbitControls re-reads the camera position each frame,
-// so the correction sticks.
-const CAMERA_TERRAIN_CLEARANCE = 60;
-// Mesh resolution per tile layer when terrain displaces the ground.
 // The altitude ruler under the aircraft: a tick every 1,000 ft, longer every 5,000 ft.
 const RULER_TICK_FT = 1000;
 const RULER_MAJOR_TICK_FT = 5000;
@@ -98,7 +92,6 @@ export function createFlightScene({
   onUserPan = () => {},
   onViewSettled = () => {},
   onMarkerClick = () => {},
-  onTerrainUpdated = () => {},
   onContextLost = () => {},
   onContextRestored = () => {},
   quality = 'high',
@@ -283,11 +276,6 @@ export function createFlightScene({
   const tileLoadsPending = new Set();
   const tileLoadAttempts = new Map();
   const tileRetryTimers = new Map();
-  // Terrain: `{ provider, unitsPerMeter, floorMeters }` while elevation
-  // displacement is on, null for the flat ground plane.
-  let terrain = null;
-  let terrainGeneration = 0;
-  let terrainSuspended = false;
   const tileLoadQueue = new Map();
   let tileLoadsInFlight = 0;
   let tileLoadsSuspended = false;
@@ -412,90 +400,6 @@ export function createFlightScene({
     const entry = tileTextures.get(key);
     if (entry) entry.inUse = true;
     requestRender();
-    if (terrain) scheduleTerrainNotification();
-  }
-
-  function createTileGeometry(tile) {
-    const tileWidth = tile.maxX - tile.minX;
-    const tileDepth = tile.maxZ - tile.minZ;
-    const segments = terrain ? (profile.terrainSegments[tile.layer] || profile.terrainSegments.base) : 1;
-    const geometry = new THREE.PlaneGeometry(tileWidth, tileDepth, segments, segments);
-    geometry.userData.segments = segments;
-    return geometry;
-  }
-
-  // Displace a tile by its elevation grid (metres) and recompute its normals
-  // so the light rig shades the relief. Heights are kept in scene units for
-  // sampling.
-  function applyTerrainToTile(mesh, elevations, window) {
-    if (!terrain || !mesh.geometry) return;
-    const geometry = mesh.geometry;
-    const segments = geometry.userData.segments;
-    const grid = buildTileElevationGrid(elevations, window, segments);
-    const positions = geometry.attributes.position.array;
-    const count = segments + 1;
-    const heights = new Float32Array(grid.length);
-    for (let index = 0; index < grid.length; index += 1) {
-      heights[index] = Math.max(0, (grid[index] - terrain.floorMeters) * terrain.unitsPerMeter);
-      positions[(index * 3) + 2] = heights[index];
-    }
-    geometry.attributes.position.needsUpdate = true;
-    geometry.computeVertexNormals();
-    geometry.computeBoundingSphere();
-    mesh.userData.heights = heights;
-    mesh.userData.count = count;
-    groundCoverageDirty = true;
-    requestRender();
-    scheduleTerrainNotification();
-  }
-
-  let terrainNotificationFrame = null;
-
-  // Batch per-tile arrivals into one notification per frame so callers can
-  // re-read ground heights (aircraft label, HUD) without a flood of updates.
-  function scheduleTerrainNotification() {
-    if (terrainNotificationFrame != null || disposed || !active || contextLost) return;
-    terrainNotificationFrame = windowRef.requestAnimationFrame(() => {
-      terrainNotificationFrame = null;
-      if (!disposed && active && !contextLost) onTerrainUpdated();
-    });
-  }
-
-  function requestTerrainForTile(mesh, tile) {
-    if (!terrain || terrainSuspended || !Number.isFinite(tile.z) || mesh.userData.terrainRequest || mesh.userData.heights) return;
-    const window = terrainTileForMapTile(tile);
-    const generation = terrainGeneration;
-    const cached = terrain.provider.peekElevations(window.key);
-    if (cached) {
-      applyTerrainToTile(mesh, cached, window);
-      return;
-    }
-    const request = terrain.provider.getElevations(window);
-    mesh.userData.terrainRequest = request;
-    request
-      .then((elevations) => {
-        if (disposed || generation !== terrainGeneration || tileMeshes.get(tile.key) !== mesh) return;
-        applyTerrainToTile(mesh, elevations, window);
-      })
-      .catch(() => {})
-      .finally(() => { if (mesh.userData.terrainRequest === request) mesh.userData.terrainRequest = null; });
-  }
-
-  /**
-   * Ground height in scene units under (x, z) from the finest visible tile,
-   * or null where no displaced tile covers the point yet.
-   */
-  function groundHeightAt(x, z) {
-    if (!terrain) return null;
-    let best = null;
-    for (const mesh of tileMeshes.values()) {
-      const data = mesh.userData;
-      if (!mesh.visible || !data.heights) continue;
-      if (x < data.minX || x > data.maxX || z < data.minZ || z > data.maxZ) continue;
-      if (!best || GROUND_LAYER_PRIORITY[data.layer] > GROUND_LAYER_PRIORITY[best.userData.layer]) best = mesh;
-    }
-    if (!best) return null;
-    return sampleGroundTileHeight(best, x, z);
   }
 
   const TILE_LOAD_PRIORITY = { detail: 0, base: 1, horizon: 2 };
@@ -575,14 +479,8 @@ export function createFlightScene({
     }
   }
 
-  /**
-   * Show exactly this set of tiles. Each tile: `{ key, url, layer, minX,
-   * maxX, minZ, maxZ }` in scene units. Meshes that are no longer listed are
-   * removed; textures stay cached for a while so panning back is instant.
-   */
   function removeTileMesh(key, mesh) {
     groundCoverageDirty = true;
-    removeGroundSkirt(mesh);
     cancelTileRetry(key);
     tileLoadAttempts.delete(key);
     groundGroup.remove(mesh);
@@ -593,26 +491,14 @@ export function createFlightScene({
     tileMeshes.delete(key);
   }
 
-  function terrainKey(options) {
-    if (!options) return 'flat';
-    return `${options.unitsPerMeter}|${options.floorMeters}`;
-  }
-
   /**
-   * Show exactly this set of tiles. `terrainOptions` is
-   * `{ provider, unitsPerMeter, floorMeters }` to displace them by
-   * elevation, or null for a flat ground plane. Changing the terrain scale
-   * rebuilds every tile, because their vertices move.
+   * Show exactly this set of tiles on the flat ground plane. Each tile:
+   * `{ key, url, layer, minX, maxX, minZ, maxZ }` in scene units. Meshes that
+   * are no longer listed are removed; textures stay cached for a while so
+   * panning back is instant.
    */
-  function setGroundTiles(tiles, { terrain: terrainOptions = null } = {}) {
+  function setGroundTiles(tiles) {
     if (disposed) return;
-    if (terrainKey(terrainOptions) !== terrainKey(terrain) || terrainOptions?.provider !== terrain?.provider) {
-      terrain?.provider.retainTiles([]);
-      terrain = terrainOptions ? { ...terrainOptions } : null;
-      terrainGeneration += 1;
-      for (const [key, mesh] of [...tileMeshes]) removeTileMesh(key, mesh);
-      if (trackShadow) trackShadow.visible = !terrain;
-    }
 
     const wanted = new Map();
     for (const tile of Array.isArray(tiles) ? tiles : []) {
@@ -621,7 +507,6 @@ export function createFlightScene({
     // A slow connection must retain only the current viewport's queued work,
     // including when panning away and back while all load slots are occupied.
     for (const key of tileLoadQueue.keys()) if (!wanted.has(key)) tileLoadQueue.delete(key);
-    terrain?.provider.retainTiles([...wanted.values()].filter(tile => Number.isFinite(tile.z)).map(tile => terrainTileForMapTile(tile).key));
 
     for (const [key, mesh] of [...tileMeshes]) {
       if (!wanted.has(key)) removeTileMesh(key, mesh);
@@ -629,14 +514,13 @@ export function createFlightScene({
 
     for (const [key, tile] of wanted) {
       if (tileMeshes.has(key)) {
-        requestTerrainForTile(tileMeshes.get(key), tile);
         queueTileImage(tile);
         continue;
       }
       const tileWidth = tile.maxX - tile.minX;
       const tileDepth = tile.maxZ - tile.minZ;
       if (!(tileWidth > 0) || !(tileDepth > 0)) continue;
-      const mesh = new THREE.Mesh(createTileGeometry(tile), placeholderTileMaterial);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(tileWidth, tileDepth), placeholderTileMaterial);
       mesh.visible = false;
       mesh.rotation.x = -Math.PI / 2;
       const layerY = tile.layer === 'detail' ? DETAIL_TILE_Y : (tile.layer === 'horizon' ? HORIZON_TILE_Y : BASE_TILE_Y);
@@ -650,8 +534,6 @@ export function createFlightScene({
         maxZ: tile.maxZ,
         width: tileWidth,
         depth: tileDepth,
-        heights: null,
-        count: 0,
       };
       groundGroup.add(mesh);
       tileMeshes.set(key, mesh);
@@ -660,43 +542,20 @@ export function createFlightScene({
       if (cached) {
         applyTextureToTile(key, cached.texture);
       } else queueTileImage(tile);
-      requestTerrainForTile(mesh, tile);
     }
 
     trimTextureCache();
     pumpTileQueue();
     requestRender();
-    if (terrain) scheduleTerrainNotification();
   }
 
   function updateGroundCoverage() {
     if (!groundCoverageDirty) return;
     groundCoverageDirty = false;
-    const readyMeshes = [...tileMeshes.values()].filter(mesh => mesh.visible && (!terrain || mesh.userData.heights));
-    const ready = readyMeshes.map(mesh => mesh.userData);
+    const ready = [...tileMeshes.values()].filter(mesh => mesh.visible).map(mesh => mesh.userData);
     for (const mesh of tileMeshes.values()) {
       mesh.userData.setCoverage?.(groundCoverageRects(mesh.userData, ready));
-      removeGroundSkirt(mesh);
-      const skirt = mesh.visible && terrain ? buildGroundSkirt(mesh, readyMeshes) : null;
-      if (!skirt) continue;
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(skirt.positions, 3));
-      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(skirt.uvs, 2));
-      geometry.computeVertexNormals();
-      const edge = new THREE.Mesh(geometry, mesh.material);
-      edge.renderOrder = mesh.renderOrder;
-      groundGroup.add(edge);
-      mesh.userData.skirt = edge;
     }
-  }
-
-  function removeGroundSkirt(mesh) {
-    const skirt = mesh.userData.skirt;
-    if (!skirt) return;
-    groundGroup.remove(skirt);
-    skirt.geometry.dispose();
-    // The parent tile owns the shared material and texture.
-    mesh.userData.skirt = null;
   }
 
   /** Fallback ground when online tiles are disabled: a muted plane and grid. */
@@ -768,12 +627,7 @@ export function createFlightScene({
       nextCurtain.visible = showCurtain;
     }
     curtain = replaceTrackObject(curtain, nextCurtain);
-    if (trackShadow) {
-      trackShadow.position.y = SHADOW_Y;
-      // On displaced terrain the curtain meets the ground; a flat shadow
-      // would sit below the surface.
-      trackShadow.visible = !terrain;
-    }
+    if (trackShadow) trackShadow.position.y = SHADOW_Y;
     requestRender();
   }
 
@@ -834,17 +688,13 @@ export function createFlightScene({
     refreshSpriteScales();
   }
 
-  function groundLevelUnder(x, z) {
-    return groundHeightAt(x, z) ?? SHADOW_Y;
-  }
-
-  function rebuildAltitudeRuler(groundY, tickHalfLength) {
+  function rebuildAltitudeRuler(tickHalfLength) {
     const { x, y, z, altitudeFt, altitudeUnitsPerFoot, floorFt } = aircraftState;
-    const key = `${x.toFixed(1)}|${y.toFixed(1)}|${z.toFixed(1)}|${groundY.toFixed(1)}|${tickHalfLength.toFixed(2)}`;
+    const key = `${x.toFixed(1)}|${y.toFixed(1)}|${z.toFixed(1)}|${tickHalfLength.toFixed(2)}`;
     if (key === rulerKey) return;
     rulerKey = key;
 
-    const stemPositions = new Float32Array([x, y, z, x, groundY, z]);
+    const stemPositions = new Float32Array([x, y, z, x, SHADOW_Y, z]);
     const nextStem = buildLineSegments(stemPositions, stemLineMaterial, { renderOrder: 5 });
     if (stem) {
       scene.remove(stem);
@@ -855,11 +705,10 @@ export function createFlightScene({
 
     const ticks = [];
     if (Number.isFinite(altitudeFt) && Number.isFinite(altitudeUnitsPerFoot) && altitudeUnitsPerFoot > 0) {
-      const groundFt = floorFt + ((groundY - SHADOW_Y) / altitudeUnitsPerFoot);
-      const firstTick = Math.ceil(groundFt / RULER_TICK_FT) * RULER_TICK_FT;
+      const firstTick = Math.ceil(floorFt / RULER_TICK_FT) * RULER_TICK_FT;
       for (let level = firstTick; level < altitudeFt && ticks.length < 600; level += RULER_TICK_FT) {
         const tickY = (level - floorFt) * altitudeUnitsPerFoot;
-        if (tickY <= groundY) continue;
+        if (tickY <= SHADOW_Y) continue;
         const length = (level % RULER_MAJOR_TICK_FT === 0 ? 2 : 1) * tickHalfLength;
         ticks.push(x - length, tickY, z, x + length, tickY, z, x, tickY, z - length, x, tickY, z + length);
       }
@@ -931,16 +780,15 @@ export function createFlightScene({
       const distance = camera.position.distanceTo(aircraft.position);
       const scale = Math.max(1, distance * AIRCRAFT_MIN_SCALE_PER_DISTANCE);
       aircraft.scale.setScalar(scale);
-      const groundY = groundLevelUnder(aircraftState.x, aircraftState.z);
-      groundDisc.position.set(aircraftState.x, groundY + 0.5, aircraftState.z);
+      groundDisc.position.set(aircraftState.x, SHADOW_Y + 0.5, aircraftState.z);
       const discDistance = camera.position.distanceTo(groundDisc.position);
       groundDisc.scale.setScalar(Math.max(4, discDistance * GROUND_RING_SCALE_PER_DISTANCE));
-      rebuildAltitudeRuler(groundY, Math.max(2, distance * RULER_TICK_SCALE_PER_DISTANCE));
+      rebuildAltitudeRuler(Math.max(2, distance * RULER_TICK_SCALE_PER_DISTANCE));
     }
     for (const pin of pinGroup.children) {
       const marker = pin.userData.marker;
       if (!marker) continue;
-      pin.position.y = groundLevelUnder(pin.position.x, pin.position.z);
+      pin.position.y = SHADOW_Y;
       const distance = camera.position.distanceTo(pin.position);
       marker.scale.setScalar(Math.max(2, distance * PIN_SCALE_PER_DISTANCE));
     }
@@ -1183,16 +1031,6 @@ export function createFlightScene({
     return moved;
   }
 
-  function keepCameraAboveTerrain() {
-    if (!terrain) return false;
-    const groundY = groundHeightAt(camera.position.x, camera.position.z);
-    if (groundY === null) return false;
-    const minY = groundY + CAMERA_TERRAIN_CLEARANCE;
-    if (camera.position.y >= minY) return false;
-    camera.position.y = minY;
-    return true;
-  }
-
   // ---------------------------------------------------------------------------
   // Lighting
   // ---------------------------------------------------------------------------
@@ -1370,7 +1208,7 @@ export function createFlightScene({
 
   // Orbit damping, animated moves and following can keep moving the camera
   // after a pointer's end event or the controller's initial tile request.
-  // Re-plan once the rendered view settles, including terrain clearance.
+  // Re-plan once the rendered view settles.
   function refreshSettledCameraView() {
     const view = getViewInfo();
     const moved = previousCameraView && ['cameraX', 'cameraY', 'cameraZ', 'targetX', 'targetZ', 'distance']
@@ -1471,7 +1309,6 @@ export function createFlightScene({
       needsRender = true;
       reconcileFollowAfterUserChange();
     }
-    if (keepCameraAboveTerrain()) needsRender = true;
     refreshSettledCameraView();
     updateGroundCoverage();
 
@@ -1487,7 +1324,6 @@ export function createFlightScene({
   function start() {
     if (disposed || contextLost) return;
     active = true;
-    terrainSuspended = false;
     tileLoadsSuspended = false;
     resize();
     requestRender();
@@ -1498,16 +1334,8 @@ export function createFlightScene({
     active = false;
     previousCameraView = null;
     cameraViewPending = false;
-    terrainSuspended = true;
     tileLoadsSuspended = true;
     for (const key of tileRetryTimers.keys()) cancelTileRetry(key);
-    terrainGeneration += 1;
-    terrain?.provider.retainTiles([]);
-    for (const mesh of tileMeshes.values()) mesh.userData.terrainRequest = null;
-    if (terrainNotificationFrame != null) {
-      windowRef.cancelAnimationFrame?.(terrainNotificationFrame);
-      terrainNotificationFrame = null;
-    }
     if (rafId != null) {
       windowRef.cancelAnimationFrame?.(rafId);
       rafId = null;
@@ -1555,7 +1383,6 @@ export function createFlightScene({
     }
     rulerTicks.geometry.dispose();
     disposeObject(groundDisc);
-    terrain = null;
     disposeAircraftModel(aircraftModel);
     renderer.dispose();
     try {
@@ -1571,8 +1398,6 @@ export function createFlightScene({
     dispose,
     fitToBounds,
     getViewInfo,
-    groundHeightAt,
-    hasTerrain: () => Boolean(terrain),
     isActive: () => active,
     moveTargetTo,
     requestRender,

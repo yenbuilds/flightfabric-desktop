@@ -17,8 +17,6 @@ const DEFAULT_SCENE_3D_HUD = Object.freeze({
   lighting: null,
   altitudeFt: null,
   aglFt: null,
-  terrainElevationFt: null,
-  terrainActive: false,
   groundSpeedKts: null,
   verticalSpeedFpm: null,
   iasKts: null,

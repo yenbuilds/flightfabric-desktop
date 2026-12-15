@@ -1695,7 +1695,9 @@ function getAircraftCategory(): string {
 // Export
 // -----------------------------------------------------------------------------
 
-function exportProfile(id: unknown, opts: { flatten?: boolean } = {}): GenericRecord {
+// The resolved profile with inheritance applied and internal fields removed.
+// The profile migration parity test compares it with reviewed fingerprints.
+function exportProfile(id: unknown): GenericRecord {
   if (!id) return { ok: false, errors: ['No profile ID specified'] };
 
   const resolved = resolveProfilePath(id);
@@ -1703,30 +1705,13 @@ function exportProfile(id: unknown, opts: { flatten?: boolean } = {}): GenericRe
     return { ok: false, errors: [`Profile not found: ${id}`] };
   }
 
-  let exported: GenericRecord;
-  if (opts.flatten === true) {
-    const loaded = loadProfile(resolved.profileKey);
-    if (!loaded) {
-      return { ok: false, errors: ['Failed to load profile'] };
-    }
-    exported = stripInternalFields(loaded);
-    delete exported.extends;
-  } else {
-    const raw = readProfileFile(resolved.filePath, resolved.profileKey);
-    if (!raw) {
-      return { ok: false, errors: ['Failed to read profile file'] };
-    }
-    exported = normalizeProfileDocument(raw, {
-      defaultNamespace: resolved.namespace,
-      defaultSimulator: resolved.simulator,
-    });
+  const loaded = loadProfile(resolved.profileKey);
+  if (!loaded) {
+    return { ok: false, errors: ['Failed to load profile'] };
   }
-
-  return {
-    ok: true,
-    profile: exported,
-    filename: `${resolved.id}.json`,
-  };
+  const exported = stripInternalFields(loaded);
+  delete exported.extends;
+  return { ok: true, profile: exported };
 }
 
 // -----------------------------------------------------------------------------

@@ -23,8 +23,6 @@ const DEFAULT_RUNTIME = Object.freeze({
   development: false,
   enabled: false,
   needsInitialPreference: false,
-  mode: 'offline',
-  cloud: { enabled: false, keyConfigured: false, storageAvailable: false, providerId: 'openai', providerLabel: 'OpenAI', modelId: '', revision: 0, selectionValid: true, providers: [] },
   error: '',
   engineState: 'new',
   modelBundled: true,
@@ -61,7 +59,6 @@ export const useVoiceControlStore = defineStore('voiceControl', {
     statusText: 'Starting voice control…',
     transcript: '',
     lastCommand: '',
-    cloudUsage: null,
     deviceLabel: '',
     inputDevices: [],
     inputDevicesError: '',
@@ -76,7 +73,7 @@ export const useVoiceControlStore = defineStore('voiceControl', {
     pushToTalkRetryVisible: (state) => state.bridgeAvailable && state.runtime.enabled
       && !state.controllerSetup.active && !state.shortcutRecording.active && (state.runtime.pttRetryable || state.runtime.pttRetrying),
     restartHintVisible: (state) => state.bridgeAvailable && state.runtime.enabled
-      && state.runtime.mode === 'offline' && !state.runtime.available
+      && !state.runtime.available
       && state.runtime.engineState === 'failed' && state.runtime.modelBundled,
     // Setup is local to the desktop runtime, not simulator connectivity. The
     // system-default microphone is valid; viewing settings does not complete
@@ -155,20 +152,6 @@ export const useVoiceControlStore = defineStore('voiceControl', {
         development: info.development === true,
         enabled: info.enabled === true,
         needsInitialPreference: info.needsInitialPreference === true,
-        mode: info.mode === 'cloud' ? 'cloud' : 'offline',
-        cloud: {
-          enabled: info.cloud?.enabled === true,
-          keyConfigured: info.cloud?.keyConfigured === true, storageAvailable: info.cloud?.storageAvailable === true,
-          providerId: String(info.cloud?.providerId || 'openai').slice(0, 40),
-          providerLabel: String(info.cloud?.providerLabel || 'OpenAI').slice(0, 120),
-          modelId: String(info.cloud?.modelId || '').slice(0, 120),
-          revision: Number.isSafeInteger(info.cloud?.revision) ? info.cloud.revision : 0,
-          selectionValid: info.cloud?.selectionValid !== false,
-          providers: (Array.isArray(info.cloud?.providers) ? info.cloud.providers : []).slice(0, 8).map(provider => ({
-            id: String(provider.id || '').slice(0, 40), label: String(provider.label || '').slice(0, 120), keyConfigured: provider.keyConfigured === true,
-            models: (Array.isArray(provider.models) ? provider.models : []).slice(0, 16).map(model => ({ id: String(model.id || '').slice(0, 120), label: String(model.label || '').slice(0, 120) })),
-          })),
-        },
         error: typeof info.error === 'string' ? info.error : '',
         engineState: typeof engine.state === 'string' ? engine.state : 'new',
         modelBundled: info.modelBundled !== false,
@@ -199,10 +182,6 @@ export const useVoiceControlStore = defineStore('voiceControl', {
     setSession(sessionId = '') { this.activeSessionId = String(sessionId || ''); },
     setTranscript(value = '') { this.transcript = String(value || '').slice(0, 4096); },
     setLastCommand(value = '') { this.lastCommand = String(value || '').slice(0, 240); },
-    setCloudUsage(usage = null) {
-      this.cloudUsage = usage && [usage.inputTokens, usage.outputTokens].every(value => Number.isSafeInteger(value) && value >= 0)
-        ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } : null;
-    },
     setDeviceLabel(value = '') { this.deviceLabel = String(value || '').slice(0, 160); },
     setInputDevicesError(value = '') {
       this.inputDevicesError = typeof value === 'string' ? value.slice(0, 240) : '';
@@ -234,12 +213,8 @@ export const useVoiceControlStore = defineStore('voiceControl', {
     cancel() { return this._runtimeActions?.cancel?.('user') || false; },
     retryPushToTalk() { return this._runtimeActions?.retryPushToTalk?.() || false; },
     setRecognitionEnabled(value, options) { return this._runtimeActions?.setRecognitionEnabled?.(value, options) || false; },
-    setMode(value) { return this._runtimeActions?.setMode?.(value) || false; },
     setReadbackEngine(value) { return this._runtimeActions?.setReadbackEngine?.(value) || false; },
     setReadbackVoice(engineId, voiceId) { return this._runtimeActions?.setReadbackVoice?.(engineId, voiceId) || false; },
-    setCloudProvider(value) { return this._runtimeActions?.setCloudProvider?.(value) || false; },
-    saveCloudKey(providerId, value) { return this._runtimeActions?.saveCloudKey?.(providerId, value) || false; },
-    removeCloudKey(providerId) { return this._runtimeActions?.removeCloudKey?.(providerId) || false; },
     startControllerSetup() { return this._runtimeActions?.startControllerSetup?.() || false; },
     cancelControllerSetup() { return this._runtimeActions?.cancelControllerSetup?.() || false; },
     saveControllerButton() { return this._runtimeActions?.saveControllerButton?.() || false; },

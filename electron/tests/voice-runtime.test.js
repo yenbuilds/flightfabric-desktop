@@ -253,7 +253,7 @@ function createFakeHelperChild() {
   return child;
 }
 
-async function createRetryFixture(t, { startupFailure = false, cloudEngine = null, initialize = true, readbackEngine = null,
+async function createRetryFixture(t, { startupFailure = false, initialize = true, readbackEngine = null,
   savedSettings = {} } = {}) {
   const base = path.resolve(ORIGINAL_SOURCE_DIR, '../.tmp'); fs.mkdirSync(base, { recursive: true });
   const directory = fs.mkdtempSync(path.join(base, 'voice-retry-'));
@@ -285,7 +285,6 @@ async function createRetryFixture(t, { startupFailure = false, cloudEngine = nul
   const owner = new EventEmitter(); owner.id = 7;
   const runtime = createVoiceRuntime({ app: { isPackaged: false, getPath: () => directory }, appDir: directory,
     ipcMain: new EventEmitter(), speechEngine, debugLog: (...args) => logs.push(args),
-    cloudEngine, cloudVoiceEnabled: Boolean(cloudEngine), credentialStore: { info: () => ({ keyConfigured: true }) },
     readbackEngine: readbackEngine || { getInfo: () => ({}), cancel() {} },
     getMainWindow: () => ({ isDestroyed: () => false, webContents: { isDestroyed: () => false,
       send: (channel, payload) => sent.push({ channel, payload }) } }),
@@ -411,36 +410,6 @@ test('global input is not associated with onscreen, discovery or Settings recogn
     'a claimed token cannot be reused to replace its recognition');
   h.invoke('retire-push-to-talk-attempt', replacement.pttAttemptId);
   assert.equal(h.state.activeSessionId, null);
-});
-
-test('global input ownership does not cross engines when a retired recognizer reports a late failure', async t => {
-  let ready = false, activeSessionId = null, cloudEvent, cloudOptions;
-  const cloudEngine = {
-    initialize: async () => { ready = true; }, shutdown: async () => { ready = false; activeSessionId = null; },
-    getInfo: () => ({ ready, activeSessionId }), onEvent: callback => { cloudEvent = callback; },
-    start: options => { cloudOptions = options; return { sessionId: activeSessionId = 'cloud_session_1234' }; },
-    cancel: sessionId => {
-      if (sessionId !== activeSessionId) return false;
-      activeSessionId = null; cloudEvent({ type: 'cancelled', sessionId }); return true;
-    },
-  };
-  const h = await createRetryFixture(t, { cloudEngine });
-  const latestDown = () => h.sent.filter(e => e.channel === 'voice:push-to-talk' && e.payload.type === 'down').at(-1).payload;
-  h.children[0].say({ type: 'down' }); const previous = latestDown();
-  h.invoke('speech-start', { pttAttemptId: previous.pttAttemptId });
-  await h.invoke('set-mode', 'cloud');
-  h.children.at(-1).say({ type: 'down' }); const replacement = latestDown();
-  const context = { aircraftId: 'test-aircraft' };
-  h.invoke('speech-start', { pttAttemptId: replacement.pttAttemptId, context });
-  assert.deepEqual(cloudOptions, { context }, 'input identifiers stay out of provider context');
-  h.emitSpeech({ type: 'error', fatal: true, message: 'Late offline failure' });
-  assert.deepEqual(h.invoke('retire-push-to-talk-attempt', previous.pttAttemptId), { retired: false });
-  assert.equal(activeSessionId, 'cloud_session_1234');
-  assert.equal(h.runtime.runtimeInfo().available, true);
-  h.children.at(-1).say({ type: 'up' });
-  assert.equal(h.sent.filter(e => e.channel === 'voice:push-to-talk').at(-1).payload.pttAttemptId, replacement.pttAttemptId);
-  h.invoke('retire-push-to-talk-attempt', replacement.pttAttemptId);
-  assert.equal(activeSessionId, null);
 });
 
 test('global input distinguishes device cancellation from runtime-wide suspend during unrelated capture', { skip: process.platform !== 'win32' }, async t => {
@@ -691,17 +660,26 @@ test('recording restores only input after recognition fails and never reloads th
 });
 
 test('a previously queued settings transition cannot end a newer shortcut recorder', async t => {
-  const h = await createRetryFixture(t);
-  const changing = h.invoke('set-mode', 'offline');
-  const recording = h.invoke('shortcut-recording-begin');
-  await changing;
-  assert.equal(h.runtime.runtimeInfo().shortcutRecording.active, true);
-  assert.equal(h.runtime.runtimeInfo().pushToTalk.registered, false);
-  assert.equal(h.children.length, 1);
-  const initialized = h.state.initialized;
-  await h.invoke('shortcut-recording-end', recording.recordingId);
-  assert.equal(h.children.length, 2);
-  assert.equal(h.state.initialized, initialized);
+  const changes = [
+    ['set-recognition-enabled', true],
+    ['set-push-to-talk-shortcut', 'Control+F2'],
+    ...(process.platform === 'win32' ? [['controller-binding-clear']] : []),
+  ];
+  for (const [channel, ...args] of changes) {
+    const h = await createRetryFixture(t);
+    const changing = h.invoke(channel, ...args);
+    const recording = h.invoke('shortcut-recording-begin');
+    // A restart runs after the recorder took input; a binding change refuses.
+    if (channel === 'set-recognition-enabled') await changing;
+    else await assert.rejects(changing, /Finish shortcut recording first/);
+    assert.equal(h.runtime.runtimeInfo().shortcutRecording.active, true, channel);
+    assert.equal(h.runtime.runtimeInfo().pushToTalk.registered, false, channel);
+    assert.equal(h.children.length, 1, channel);
+    const initialized = h.state.initialized;
+    await h.invoke('shortcut-recording-end', recording.recordingId);
+    assert.equal(h.children.length, 2, channel);
+    assert.equal(h.state.initialized, initialized, channel);
+  }
 });
 
 test('a restored helper that fails between ready and promotion retains its failure for explicit retry', async t => {
@@ -832,7 +810,7 @@ test('PTT retry ignores a hold begun before candidate promotion and accepts the 
 });
 
 for (const duringStartup of [false, true]) {
-  for (const action of ['disable', 'shutdown', 'setup', 'shortcut', 'controller-clear', 'mode']) {
+  for (const action of ['disable', 'shutdown', 'setup', 'shortcut', 'controller-clear']) {
     test(`PTT retry is retired by ${action} ${duringStartup ? 'during startup' : 'before queued startup'}`, { skip: process.platform !== 'win32' && ['setup', 'controller-clear'].includes(action) }, async t => {
       const h = await createRetryFixture(t);
       h.children[0].emit('exit', 11); h.state.automaticReady = false;
@@ -844,14 +822,13 @@ for (const duringStartup of [false, true]) {
         : action === 'shutdown' ? h.runtime.shutdown()
           : action === 'setup' ? h.invoke('controller-setup-start')
             : action === 'shortcut' ? h.invoke('set-push-to-talk-shortcut', 'Control+F2')
-              : action === 'controller-clear' ? h.invoke('controller-binding-clear')
-                : h.invoke('set-mode', 'offline');
+              : h.invoke('controller-binding-clear');
       assert.equal(h.runtime.runtimeInfo().pushToTalk.retrying, false);
       if (candidate) assert.equal(candidate.killCalls, 1, 'retirement stops startup immediately');
       await Promise.all([retry, changing]);
       const info = h.runtime.runtimeInfo();
       assert.equal(info.pushToTalk.retrying, false);
-      assert.equal(h.children.length, (duringStartup ? 2 : 1) + (['shortcut', 'controller-clear', 'mode'].includes(action) ? 1 : 0));
+      assert.equal(h.children.length, (duringStartup ? 2 : 1) + (['shortcut', 'controller-clear'].includes(action) ? 1 : 0));
       const sent = h.sent.length;
       candidate?.say({ type: 'ready' }); candidate?.say({ type: 'down' }); candidate?.emit('exit', 12);
       assert.equal(h.sent.length, sent, 'late candidate events cannot restore obsolete state');
@@ -1031,10 +1008,8 @@ test('voice recognition is default-off and starts local resources only after exp
       ...(process.platform === 'win32' ? { controllerBindingV1: null } : {}),
       pushToTalkShortcut: '',
       voiceRecognitionEnabled: true,
-      voiceMode: 'offline',
       readbackEngine: 'windows-sapi',
       readbackVoices: { kokoro: 'af_heart' },
-      // The disabled preview does not add cloud preferences for a new offline user.
     });
 
     const shutdownsBeforeDisable = engineShutdowns;
@@ -1415,11 +1390,13 @@ test('voice runtime authorizes microphone access only for its active renderer se
 });
 
 for (const isPackaged of [true, false]) {
-  test(`retired joystick settings remain inert and IPC methods are absent in ${isPackaged ? 'packaged' : 'development'} runs`, async () => {
+  test(`retired joystick and cloud voice settings remain inert and IPC methods are absent in ${isPackaged ? 'packaged' : 'development'} runs`, async () => {
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-voice-joystick-disabled-'));
     const settingsPath = path.join(userDataDir, 'voice-control.json');
     const joystick = { vendorId: '044F', productId: 'B10A', button: 5, name: 'T.16000M', path: 'p' };
-    fs.writeFileSync(settingsPath, JSON.stringify({ pushToTalkJoystick: joystick, voiceRecognitionEnabled: true }));
+    // Releases 0.12.1 to 0.14.0 saved voiceMode; development builds could also save a cloud selection.
+    const retiredCloud = { voiceMode: 'cloud', voiceCloud: { providerId: 'retired-provider', modelId: 'retired-model' } };
+    fs.writeFileSync(settingsPath, JSON.stringify({ pushToTalkJoystick: joystick, voiceRecognitionEnabled: true, ...retiredCloud }));
     const handlers = new Map();
     const bindings = [];
     let hookInfo = { accelerator: '', registered: false };
@@ -1448,7 +1425,10 @@ for (const isPackaged of [true, false]) {
       assert.equal('joystick' in info.pushToTalk, false);
       assert.equal('joystickConnected' in info.pushToTalk, false);
       assert.deepEqual(bindings, [], 'a saved joystick alone must never launch the helper');
-      for (const channel of ['voice:set-push-to-talk-joystick', 'voice:joystick-learn-start', 'voice:joystick-learn-stop']) {
+      assert.equal('mode' in info, false);
+      assert.equal('cloud' in info, false);
+      for (const channel of ['voice:set-push-to-talk-joystick', 'voice:joystick-learn-start', 'voice:joystick-learn-stop',
+        'voice:set-mode', 'voice:set-cloud-provider', 'voice:save-cloud-key', 'voice:remove-cloud-key']) {
         assert.equal(handlers.has(channel), false, 'retired methods are not registered');
       }
       const keyboard = await handlers.get('voice:set-push-to-talk-shortcut')({}, 'Control+Alt+Space');
@@ -1456,8 +1436,10 @@ for (const isPackaged of [true, false]) {
       assert.deepEqual(bindings.at(-1), { accelerator: 'Control+Alt+Space',
         ...(process.platform === 'win32' ? { controller: null } : {}) });
       assert.equal('joystick' in keyboard, false);
-      assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath, 'utf8')).pushToTalkJoystick, joystick,
+      const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+      assert.deepEqual(saved.pushToTalkJoystick, joystick,
         'unknown saved preferences remain inert and survive a keyboard setting change');
+      assert.deepEqual({ voiceMode: saved.voiceMode, voiceCloud: saved.voiceCloud }, retiredCloud);
       await handlers.get('voice:set-recognition-enabled')({}, false);
       await handlers.get('voice:set-recognition-enabled')({}, true);
       assert.ok(bindings.every(binding => !('joystick' in binding)), 'voice restart cannot restore the joystick');

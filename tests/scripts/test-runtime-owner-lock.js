@@ -2,7 +2,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { execFileSync, spawn, spawnSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
@@ -16,13 +16,7 @@ const {
   normalizeLockPort,
 } = require('../../electron/backend-process/runtime-owner-lock');
 const { classifyFlightFabricBackendIdentity } = require('../../electron/backend-process/backend-process-identity');
-const {
-  PREPARE_RUNTIME_FLAG,
-  canonicalizeBackendArgs,
-  cleanupWrapperHandshake,
-  readWrapperReady,
-  writeWrapperControl,
-} = require('../../scripts/start-backend-runtime');
+const { canonicalizeBackendArgs } = require('../../scripts/start-backend-runtime');
 const {
   captureCurrentUserWindowsProcessIdentity,
   forceStopVerifiedWindowsProcessTree,
@@ -84,16 +78,6 @@ function waitForReady(child, timeoutMs = 15000) {
 
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function waitForWrapperState(nonce, predicate, timeoutMs = 15000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const state = readWrapperReady(nonce);
-    if (state && predicate(state)) return state;
-    await delay(100);
-  }
-  throw new Error(`wrapper handshake ${nonce} did not reach the expected state`);
 }
 
 function isPortOpen(port, timeoutMs = 500) {
@@ -180,42 +164,6 @@ function forceCleanup(child) {
   } catch {}
 }
 
-function verifyBatchPortValidation(root) {
-  if (process.platform !== 'win32') return;
-
-  const cases = [
-    {
-      env: { SIMBRIDGE_WS_PORT: '0', HTTP_PORT: '18100' },
-      expected: 'WebSocket port must be an integer from 1 through 65535.',
-    },
-    {
-      env: { SIMBRIDGE_WS_PORT: '18100', HTTP_PORT: '18100' },
-      expected: 'WebSocket and HTTP ports must be different.',
-    },
-  ];
-
-  for (const testCase of cases) {
-    // An explicit relative path keeps the launch independent of cmd.exe's
-    // current-directory lookup, which NoDefaultCurrentDirectoryInExePath disables.
-    const result = spawnSync('cmd.exe', ['/d', '/c', '.\\start-simbridge.bat <NUL'], {
-      cwd: root,
-      env: {
-        ...process.env,
-        ...testCase.env,
-      },
-      encoding: 'utf8',
-      timeout: 60000,
-      windowsHide: true,
-    });
-    const output = `${result.stdout || ''}\n${result.stderr || ''}`;
-    assert.equal(result.error, undefined, `batch validation should execute: ${result.error?.message || ''}`);
-    assert.equal(result.status, 1, `invalid batch ports should exit 1\n${output}`);
-    assert.match(output, /ERROR: Invalid backend port configuration\./);
-    assert.ok(output.includes(testCase.expected), `expected validation detail was missing\n${output}`);
-    assert.doesNotMatch(output, /\[prep\]/, 'invalid ports should fail before runtime preparation or launch');
-  }
-}
-
 function verifyCanonicalWrapperOwnership() {
   const preservedNonce = 'ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789';
   const canonical = canonicalizeBackendArgs([
@@ -227,11 +175,8 @@ function verifyCanonicalWrapperOwnership() {
     '--ff-launch-nonce', preservedNonce,
     '--ff-launch-nonce=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
     '--FF-LAUNCH-NONCE=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-    PREPARE_RUNTIME_FLAG,
   ], () => 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee');
 
-  assert.equal(canonical.prepareRuntime, true, 'private preparation flag should be consumed by the wrapper');
-  assert.ok(!canonical.args.includes(PREPARE_RUNTIME_FLAG), 'private preparation flag must not reach the backend');
   assert.deepEqual(
     canonical.args.filter((arg) => arg.startsWith('--ff-launch-owner')),
     ['--ff-launch-owner=batch'],
@@ -252,106 +197,6 @@ function verifyCanonicalWrapperOwnership() {
     'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
     'wrapper should generate a safe nonce when callers do not provide one',
   );
-}
-
-async function verifyConcurrentPreparationSerialization(root, wrapper, env) {
-  const firstNonce = '1111111111111111111111111111111111111111111111111111111111111111';
-  const secondNonce = '2222222222222222222222222222222222222222222222222222222222222222';
-  cleanupWrapperHandshake(firstNonce);
-  cleanupWrapperHandshake(secondNonce);
-
-  const first = spawn(process.execPath, [
-    wrapper,
-    PREPARE_RUNTIME_FLAG,
-    `--ff-launch-nonce=${firstNonce}`,
-  ], {
-    cwd: root,
-    env: { ...env, FF_START_SIMBRIDGE_SKIP_BUILD: '1' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let firstStdout = '';
-  let firstStderr = '';
-  first.stdout.on('data', (chunk) => { firstStdout += chunk.toString(); });
-  first.stderr.on('data', (chunk) => { firstStderr += chunk.toString(); });
-  let second = null;
-  try {
-    const prepared = await waitForWrapperState(firstNonce, (state) => state.status === 'prepared');
-    assert.ok(Number.isInteger(prepared.wsPort), 'locked preparation should publish the effective WebSocket port');
-    assert.ok(Number.isInteger(prepared.httpPort), 'locked preparation should publish the effective HTTP port');
-
-    second = spawn(process.execPath, [
-      wrapper,
-      PREPARE_RUNTIME_FLAG,
-      `--ff-launch-nonce=${secondNonce}`,
-    ], {
-      cwd: root,
-      env: { ...env, FF_START_SIMBRIDGE_SKIP_BUILD: '1' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const secondExit = await waitForExit(second, 5000);
-    assert.equal(secondExit.code, 2, 'a concurrent preparation wrapper should fail on the shared lock');
-    const blocked = await waitForWrapperState(secondNonce, (state) => state.status === 'error');
-    assert.equal(blocked.code, 'runtime_owner_lock_held', 'blocked preparation should report lock ownership, not run concurrently');
-
-    writeWrapperControl(firstNonce, 'abort');
-    const firstExit = await waitForExit(first, 5000);
-    assert.equal(firstExit.code, 0, 'aborting prepared startup should release the lock without spawning a backend');
-  } catch (error) {
-    throw new Error(
-      `${error.message}\nFIRST WRAPPER STDOUT:\n${firstStdout}\nFIRST WRAPPER STDERR:\n${firstStderr}`,
-    );
-  } finally {
-    forceCleanup(first);
-    forceCleanup(second);
-    cleanupWrapperHandshake(firstNonce);
-    cleanupWrapperHandshake(secondNonce);
-  }
-}
-
-async function verifyPreparedLaunchReadiness(root, wrapper, env, wsPort, httpPort) {
-  const nonce = '3333333333333333333333333333333333333333333333333333333333333333';
-  cleanupWrapperHandshake(nonce);
-  const preparedWrapper = spawn(process.execPath, [
-    wrapper,
-    '--mock',
-    PREPARE_RUNTIME_FLAG,
-    `--ff-launch-nonce=${nonce}`,
-  ], {
-    cwd: root,
-    env: {
-      ...env,
-      FF_START_SIMBRIDGE_SKIP_BUILD: '1',
-      SIMBRIDGE_WS_PORT: String(wsPort),
-      HTTP_PORT: String(httpPort),
-    },
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
-  let stdout = '';
-  let stderr = '';
-  preparedWrapper.stdout.on('data', (chunk) => { stdout += chunk.toString(); });
-  preparedWrapper.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
-  try {
-    const stdoutReady = waitForReady(preparedWrapper);
-    const prepared = await waitForWrapperState(nonce, (state) => state.status === 'prepared');
-    assert.deepEqual(
-      { wsPort: prepared.wsPort, httpPort: prepared.httpPort },
-      { wsPort, httpPort },
-      'prepared handshake should publish the post-build effective ports',
-    );
-    writeWrapperControl(nonce, 'go');
-    await waitForWrapperState(nonce, (state) => state.status === 'ready', 30000);
-    await stdoutReady;
-    cleanupWrapperHandshake(nonce);
-
-    preparedWrapper.stdin.end(`${JSON.stringify({ type: 'shutdown', reason: 'prepared_launch_test' })}\n`);
-    const exit = await waitForExit(preparedWrapper);
-    assert.equal(exit.code, 0, 'a fully prepared and guarded wrapper should shut down cleanly');
-  } catch (error) {
-    throw new Error(`${error.message}\nSTDOUT:\n${stdout}\nSTDERR:\n${stderr}`);
-  } finally {
-    forceCleanup(preparedWrapper);
-    cleanupWrapperHandshake(nonce);
-  }
 }
 
 async function main() {
@@ -375,7 +220,6 @@ async function main() {
     }
   }
   const root = path.resolve(__dirname, '..', '..');
-  verifyBatchPortValidation(root);
   verifyCanonicalWrapperOwnership();
 
   const port = await findFreePort();
@@ -407,8 +251,6 @@ async function main() {
     LOCALAPPDATA: path.join(tempRoot, 'AppData', 'Local'),
     USERPROFILE: tempRoot,
   };
-  await verifyConcurrentPreparationSerialization(root, wrapper, env);
-  await verifyPreparedLaunchReadiness(root, wrapper, env, wsPort, httpPort);
   const args = [
     wrapper,
     '--mock',

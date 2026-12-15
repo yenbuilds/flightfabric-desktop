@@ -231,7 +231,7 @@ for (const [profileKey, expected] of Object.entries(reviewedProfileFingerprints)
   const raw = readBundledProfile(profileKey);
   test(`${profileKey}: raw profile data and ordering match the reviewed source`,
     createHash('sha256').update(JSON.stringify(projectPreSurfaceCorrectionProfile(raw))).digest('hex') === expected.rawSha256);
-  const resolved = loader.exportProfile(profileKey, { flatten: true });
+  const resolved = loader.exportProfile(profileKey);
   test(`${profileKey}: inherited JSON export preserves every value and own property`,
     resolved.ok === true && orderedDefinitionFingerprint(projectPreSurfaceCorrectionProfile(resolved.profile)) === expected.resolvedSha256);
 }

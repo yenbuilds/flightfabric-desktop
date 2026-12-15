@@ -117,11 +117,6 @@ function buildAssets(root = ROOT) {
     assets.set('site/flightfabric/assets/flight-fabric-icon.png', png(512));
     assets.set('site/flightfabric/assets/flight-fabric-icon-96.png', png(96));
   }
-  if (fs.existsSync(path.join(root, 'apps/mobile'))) {
-    assets.set('apps/mobile/assets/icon.png', png(1024, '#020d27'));
-    assets.set('apps/mobile/assets/splash-icon.png', png(200));
-    assets.set('apps/mobile/assets/favicon.png', png(32));
-  }
   return assets;
 }
 

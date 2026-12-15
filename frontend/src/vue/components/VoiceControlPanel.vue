@@ -6,7 +6,6 @@ import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
 import { useVoicePushToTalk } from '../composables/useVoicePushToTalk.js';
 import { canQueryAircraftState } from '../../voice/state-queries.js';
 import { voiceCommandExamples } from '../../voice/command-examples.js';
-import { createContext } from '../../voice/cloud-intent.js';
 import KeyboardShortcutKeys from './KeyboardShortcutKeys.vue';
 import VoiceRestartHint from './VoiceRestartHint.vue';
 
@@ -24,15 +23,8 @@ const specific = useAircraftSpecificStore();
 const queriesAvailable = computed(() => canQueryAircraftState(specific));
 const isModalPresentation = computed(() => props.presentation === 'modal');
 
-const examples = computed(() => {
-  const catalogue = aircraftControls.aircraftCommandCatalogue;
-  const commands = Object.values(catalogue.commands || {});
-  if (voice.runtime.mode !== 'cloud') return voiceCommandExamples(commands);
-  try {
-    const ids = new Set(createContext(catalogue).commands.map(command => command.id));
-    return voiceCommandExamples(commands.filter(command => ids.has(command.id)));
-  } catch { return []; }
-});
+const examples = computed(() => voiceCommandExamples(
+  Object.values(aircraftControls.aircraftCommandCatalogue.commands || {})));
 const developmentTranscription = computed(() => voice.runtime.development
   && !queriesAvailable.value
   && (aircraftControls.availability.enabled !== true || examples.value.length === 0));
@@ -144,10 +136,9 @@ const emit = defineEmits(['open-settings']);
       No voice commands for this aircraft.
     </p>
 
-    <p v-if="voice.runtime.mode === 'cloud' && voice.cloudUsage" class="mt-3 text-[11px] text-muted-fg">Last {{ voice.runtime.cloud.providerLabel }} request: {{ voice.cloudUsage.inputTokens }} input tokens · {{ voice.cloudUsage.outputTokens }} output tokens. Check your provider account for billed usage.</p>
     <details v-if="voice.bridgeAvailable" class="setup-details mt-3 text-xs text-muted-fg">
       <summary class="ff-disclosure">About microphone use</summary>
-      <p>After release, the microphone remains active briefly, then closes after buffered audio is flushed. {{ voice.runtime.mode === 'cloud' ? `Cloud preview sends the audio and supported aircraft controls to ${voice.runtime.cloud.providerLabel} using your API key.` : 'Audio remains local and is not saved.' }}</p>
+      <p>After release, the microphone remains active briefly, then closes after buffered audio is flushed. Audio remains local and is not saved.</p>
     </details>
   </section>
 </template>

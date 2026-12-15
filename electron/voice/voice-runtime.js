@@ -4,9 +4,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { createVoiceSpeechEngine } = require('./voice-speech-engine');
-const { createVoiceCloudEngine } = require('./voice-cloud-engine');
-const { createVoiceCloudCredentials } = require('./voice-cloud-credentials');
-const { getProvider, listProviders, resolveSelection } = require('./voice-cloud-provider');
 const {
   createPushToTalkHook,
   resolvePushToTalkHelperPath,
@@ -22,9 +19,6 @@ const { createControllerSetup } = require('./voice-controller-setup');
 
 const AUDIO_CHANNEL = 'voice:speech-audio';
 const PTT_ATTEMPT_ID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-// Source-only release gate. Keep the preview implementation and saved keys for
-// later qualification; neither preferences nor renderer IPC can enable it.
-const CLOUD_VOICE_ENABLED = false;
 
 function createVoiceRuntime({
   app,
@@ -37,34 +31,17 @@ function createVoiceRuntime({
   readbackEngine = null,
   resourcesPath = process.resourcesPath,
   speechEngine = null,
-  cloudEngine = null,
-  credentialStore = null,
-  cloudVoiceEnabled = CLOUD_VOICE_ENABLED,
   controllerSetupFactory = createControllerSetup,
 }) {
   if (!app || !ipcMain || typeof getMainWindow !== 'function'
       || typeof registerTrustedIpcHandler !== 'function') {
     throw new TypeError('Voice runtime dependencies are invalid');
   }
-  const offlineSpeech = speechEngine || createVoiceSpeechEngine({
+  const speech = speechEngine || createVoiceSpeechEngine({
     appDir,
     isPackaged: app.isPackaged,
     resourcesPath,
   });
-  const credentials = cloudVoiceEnabled
-    ? credentialStore || createVoiceCloudCredentials({ directory: app.getPath('userData') }) : null;
-  let cloudSelection = resolveSelection();
-  let cloudRevision = 0;
-  let cloudSelectionError = '';
-  const cloudSpeech = cloudVoiceEnabled ? cloudEngine || createVoiceCloudEngine({
-    loadContract: () => require(app.isPackaged
-      ? path.join(resourcesPath, 'voice', 'voice-intent.js') : '../../shared/voice-intent'),
-    getApiKey: providerId => credentials.read(providerId),
-    getSelection: () => ({ ...cloudSelection, revision: cloudRevision }),
-  }) : null;
-  let speech = offlineSpeech;
-  let mode = 'offline';
-  let preferredMode = 'offline';
   // A failed readback, and its later recovery, are reported through the same
   // runtime-state channel the renderer already watches, so the voice panel can
   // show why nothing was heard and clear the notice once readbacks work again.
@@ -116,17 +93,16 @@ function createVoiceRuntime({
     if (inputAttempt === attempt) inputAttempt = null;
     if (recognized) recognitionInputOwner = null;
     attempt.hook.retireAttempt?.(attempt.inputId);
-    if (cancelRecognition && recognized && recognized.engine === speech
-      && speech.getInfo().activeSessionId === recognized.sessionId) {
+    if (cancelRecognition && recognized && speech.getInfo().activeSessionId === recognized.sessionId) {
       revokeCaptureAuthorization(recognized.sessionId);
       speech.cancel(recognized.sessionId);
     }
     return true;
   }
 
-  function retireRecognitionInput(engine, sessionId) {
+  function retireRecognitionInput(sessionId) {
     const owner = recognitionInputOwner;
-    if (!owner || owner.engine !== engine || owner.sessionId !== sessionId) return false;
+    if (!owner || owner.sessionId !== sessionId) return false;
     return retireInputAttempt(owner.attempt);
   }
 
@@ -175,7 +151,7 @@ function createVoiceRuntime({
 
   function cancelActiveSession() {
     const sessionId = captureAuthorization?.sessionId || speech.getInfo().activeSessionId;
-    // This is the application-wide cancellation path (disable, setup, mode,
+    // This is the application-wide cancellation path (disable, setup,
     // navigation or helper failure), including an attempt still starting.
     retireInputAttempt(inputAttempt);
     if (recognitionInputOwner) retireInputAttempt(recognitionInputOwner.attempt);
@@ -217,11 +193,6 @@ function createVoiceRuntime({
       readback.selectVoice?.(definition.id, voiceId);
     }
     recognitionEnabled = parsed?.voiceRecognitionEnabled === true;
-    preferredMode = parsed?.voiceMode === 'cloud' ? 'cloud' : 'offline';
-    mode = cloudVoiceEnabled ? preferredMode : 'offline';
-    try { cloudSelection = resolveSelection(storedSettings.voiceCloud); }
-    catch { cloudSelectionError = 'The saved cloud voice provider or model is unsupported. Choose one in Voice settings.'; }
-    speech = mode === 'cloud' ? cloudSpeech : offlineSpeech;
     if (controllerEnabled) {
       try { controllerBinding = normalizeControllerBinding(parsed?.controllerBindingV1); } catch { controllerBinding = null; }
     }
@@ -234,8 +205,7 @@ function createVoiceRuntime({
     }
   }
 
-  function saveSettings({ enabled = recognitionEnabled, accelerator = shortcut, controller = controllerBinding, voiceMode = preferredMode,
-    voiceCloud = !cloudVoiceEnabled || cloudSelectionError ? storedSettings.voiceCloud : cloudSelection,
+  function saveSettings({ enabled = recognitionEnabled, accelerator = shortcut, controller = controllerBinding,
     readbackEngine: chosenReadback = readbackSelection, spokenVoices = readbackVoices } = {}) {
     fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
     const temporary = `${settingsFile}.tmp`;
@@ -244,8 +214,6 @@ function createVoiceRuntime({
       ...(controllerEnabled ? { controllerBindingV1: controller } : {}),
       pushToTalkShortcut: accelerator,
       voiceRecognitionEnabled: enabled,
-      voiceMode,
-      voiceCloud,
       readbackEngine: chosenReadback,
       readbackVoices: spokenVoices,
     }, null, 2)}\n`, {
@@ -262,10 +230,6 @@ function createVoiceRuntime({
       available: recognitionEnabled && speech.getInfo().ready,
       enabled: recognitionEnabled,
       needsInitialPreference,
-      mode,
-      cloud: cloudVoiceEnabled ? { enabled: true, ...cloudSelection, revision: cloudRevision, selectionValid: !cloudSelectionError, ...credentials.info(cloudSelection.providerId),
-        providerLabel: getProvider(cloudSelection.providerId).label,
-        providers: listProviders().map(provider => ({ ...provider, keyConfigured: credentials.info(provider.id).keyConfigured })) } : { enabled: false },
       // The renderer may relax its aircraft-readiness UI only in an unpackaged
       // Electron run. Packaged builds always keep the normal aircraft gates.
       development: app.isPackaged !== true,
@@ -348,7 +312,6 @@ function createVoiceRuntime({
     speechError = '';
     shortcutError = '';
     try {
-      if (mode === 'cloud' && cloudSelectionError) throw new Error(cloudSelectionError);
       await speech.initialize();
     } catch (error) {
       speechError = error?.message || 'Voice recognition is unavailable.';
@@ -557,15 +520,14 @@ function createVoiceRuntime({
     });
   }
 
-  for (const engine of [offlineSpeech, cloudSpeech].filter(Boolean)) engine.onEvent((event) => {
-    if (engine !== speech) return;
+  speech.onEvent((event) => {
     const fatalError = event?.type === 'error' && event.fatal === true;
     if (fatalError) speechError = event.message || 'Local voice recognition stopped.';
     if (event?.sessionId && ['final', 'cancelled', 'error'].includes(event.type)) {
-      retireRecognitionInput(engine, event.sessionId);
+      retireRecognitionInput(event.sessionId);
       revokeCaptureAuthorization(event.sessionId);
     } else if (event?.type === 'error' && event.fatal === true) {
-      if (recognitionInputOwner?.engine === engine) retireInputAttempt(recognitionInputOwner.attempt);
+      if (recognitionInputOwner) retireInputAttempt(recognitionInputOwner.attempt);
       revokeCaptureAuthorization();
     }
     send('voice:speech-event', event);
@@ -636,10 +598,6 @@ function createVoiceRuntime({
     return runtimeInfo();
   }
 
-  function requireCloudVoice() {
-    if (!cloudVoiceEnabled) throw new Error('Cloud voice is disabled in this release. Use offline voice.');
-  }
-
   function installIpc() {
     registerTrustedIpcHandler('voice:get-runtime-info', () => runtimeInfo());
     registerTrustedIpcHandler('voice:retry-push-to-talk', () => retryPushToTalk());
@@ -649,27 +607,6 @@ function createVoiceRuntime({
     registerTrustedIpcHandler('voice:retire-push-to-talk-attempt', (_event, value) => ({
       retired: retireInputAttempt(findInputAttempt(requirePttAttemptId(value)), true),
     }));
-    registerTrustedIpcHandler('voice:set-mode', (_event, value) => {
-      if (!['offline', 'cloud'].includes(value)) throw new TypeError('Invalid voice mode.');
-      if (value === 'cloud') requireCloudVoice();
-      return changeCloudSetting(() => { saveSettings({ voiceMode: value }); preferredMode = mode = value; });
-    });
-    registerTrustedIpcHandler('voice:set-cloud-provider', (_event, value) => {
-      requireCloudVoice();
-      const selection = resolveSelection(value);
-      return changeCloudSetting(() => { saveSettings({ voiceCloud: selection }); cloudSelection = selection; cloudSelectionError = ''; });
-    });
-    registerTrustedIpcHandler('voice:save-cloud-key', (_event, value) => {
-      requireCloudVoice();
-      if (!value || Object.keys(value).sort().join(',') !== 'key,providerId') throw new Error('Invalid cloud key request.');
-      getProvider(value.providerId);
-      return changeCloudSetting(() => { credentials.save(value.providerId, value.key); });
-    });
-    registerTrustedIpcHandler('voice:remove-cloud-key', (_event, providerId) => {
-      requireCloudVoice();
-      getProvider(providerId);
-      return changeCloudSetting(() => { credentials.remove(providerId); });
-    });
     registerTrustedIpcHandler('voice:controller-setup-start', (event) => {
       requireControllerIntegration();
       if (!recognitionEnabled) throw new Error('Enable voice control before choosing a button.');
@@ -768,7 +705,6 @@ function createVoiceRuntime({
     }));
     registerTrustedIpcHandler('voice:speech-start', (event, options) => {
       if (!recognitionEnabled) throw new Error('Voice recognition is disabled');
-      if (mode === 'cloud' && cloudSelectionError) throw new Error(cloudSelectionError);
       if (controllerSetupActive) throw new Error('Voice input is paused during button setup.');
       if (shortcutRecording) throw new Error('Voice input is paused during shortcut recording.');
       const pttAttemptId = options?.pttAttemptId === undefined ? null : requirePttAttemptId(options.pttAttemptId);
@@ -779,18 +715,18 @@ function createVoiceRuntime({
       let recognition;
       try {
         if (attempt) attempt.claimed = true;
-        // PTT identity belongs to this runtime; providers receive only their
-        // existing context, never input tokens or controller identities.
-        recognition = speech.start(mode === 'cloud' ? { context: options?.context } : undefined);
+        // PTT identity belongs to this runtime; the recognizer never receives
+        // input tokens or controller identities.
+        recognition = speech.start();
       } catch (error) {
         if (attempt) retireInputAttempt(attempt);
         throw error;
       }
       if (recognitionInputOwner) retireInputAttempt(recognitionInputOwner.attempt);
-      recognitionInputOwner = attempt ? { attempt, engine: speech, sessionId: recognition.sessionId } : null;
+      recognitionInputOwner = attempt ? { attempt, sessionId: recognition.sessionId } : null;
       const senderId = webContentsId(event?.sender);
       if (senderId === null) {
-        retireRecognitionInput(speech, recognition.sessionId);
+        retireRecognitionInput(recognition.sessionId);
         speech.cancel(recognition.sessionId);
         throw new Error('Voice capture sender is unavailable');
       }
@@ -806,7 +742,7 @@ function createVoiceRuntime({
       return { finishing };
     });
     registerTrustedIpcHandler('voice:speech-cancel', (_event, sessionId) => {
-      retireRecognitionInput(speech, sessionId);
+      retireRecognitionInput(sessionId);
       const cancelled = speech.cancel(sessionId);
       if (cancelled) revokeCaptureAuthorization(sessionId);
       return { cancelled };
@@ -852,31 +788,12 @@ function createVoiceRuntime({
         // Report the cause while the renderer still owns this session. A
         // cancellation event first would retire it and hide the following error.
         send('voice:speech-event', {
-          type: 'error', sessionId, code: error?.code === 'CAPTURE_TIMEOUT' ? 'CAPTURE_TIMEOUT' : 'INVALID_AUDIO', fatal: false,
+          type: 'error', sessionId, code: 'INVALID_AUDIO', fatal: false,
           message: error?.message || 'Microphone audio was rejected.',
         });
         cancelActiveSession();
       }
     }, { listener: true });
-  }
-
-  function changeCloudSetting(operation) {
-    if (shuttingDown) throw new Error('Voice recognition is shutting down.');
-    invalidatePushToTalkRetry();
-    invalidateShortcutRecording();
-    cloudRevision++;
-    cancelActiveSession();
-    send('voice:push-to-talk', { type: 'cancel', reason: 'voice-settings-changed' });
-    return queueRuntimeTransition(async () => {
-      await stopRecognitionRuntime();
-      try { operation(); }
-      finally {
-        speech = mode === 'cloud' ? cloudSpeech : offlineSpeech;
-        if (recognitionEnabled && !shuttingDown) await startRecognitionRuntime();
-        send('voice:runtime-state', runtimeInfo());
-      }
-      return runtimeInfo();
-    });
   }
 
   async function initialize() {

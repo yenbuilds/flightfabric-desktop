@@ -9,7 +9,6 @@ import SetupIllustration from './SetupIllustration.vue';
 import VoiceButtonTest from './VoiceButtonTest.vue';
 import VoiceSetupTest from './VoiceSetupTest.vue';
 import ControllerButtonSettings from './ControllerButtonSettings.vue';
-import CloudVoiceSettings from './CloudVoiceSettings.vue';
 import VoiceRestartHint from './VoiceRestartHint.vue';
 
 const voice = useVoiceControlStore();
@@ -60,9 +59,6 @@ watch(() => [voice.runtime.shortcut, voice.runtime.controller?.binding, voice.ru
   if (!voice.runtime.controllerEnabled && inputChoice.value === 'controller') inputChoice.value = 'screen';
 });
 const microphonesBusy = ref(false);
-const modeSummary = computed(() => voice.runtime.mode === 'cloud'
-  ? `Cloud · ${voice.runtime.cloud.providerLabel} · ${voice.runtime.cloud.keyConfigured ? 'Key saved' : 'Key needed'}`
-  : 'Offline · On this PC');
 const microphoneSummary = computed(() => voice.inputDevices.find(device => device.deviceId === voice.selectedInputDeviceId)?.label
   || (voice.selectedInputDeviceId ? 'Previously selected microphone' : 'Windows default input'));
 
@@ -310,7 +306,7 @@ function toggleSpokenReadbacks(event) { voice.toggleSpokenReadbacks(event.curren
       </div>
       <div class="settings-voice-summary">
         <div class="min-w-0">
-          <p class="text-sm text-fg">{{ modeSummary }}</p>
+          <p class="text-sm text-fg">Offline · On this PC</p>
           <p class="settings-section-description">{{ microphoneSummary }}<template v-if="voice.runtime.shortcut"> · {{ voice.runtime.shortcut }}</template></p>
         </div>
         <div class="settings-summary-actions">
@@ -368,7 +364,6 @@ function toggleSpokenReadbacks(event) { voice.toggleSpokenReadbacks(event.curren
 
             <section class="voice-feedback-settings" aria-labelledby="voice-feedback-title">
               <h4 id="voice-feedback-title" class="mb-3 text-sm font-semibold text-fg">Recognition &amp; spoken feedback</h4>
-              <CloudVoiceSettings :disabled="captureLocked || shortcutSetupBusy || recognitionSaving || voice.status === 'sending'" />
             <div>
               <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
               <label class="flex min-h-10 shrink-0 cursor-pointer items-center gap-2 text-fg" title="Speaks command results entirely offline on this PC.">

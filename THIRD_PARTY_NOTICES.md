@@ -1,6 +1,9 @@
 # Third-Party Notices
 
-Last reviewed: 2026-09-19 (FlightFabric 0.9.9 and current source).
+Last reviewed: 2026-09-19 (FlightFabric 0.9.9 and the source at that time).
+On 2026-12-15 the package versions and licenses were checked again against
+the committed manifests and lockfiles, and other entries below were updated
+to match the current source and the 0.14.0 Windows build.
 
 The GNU Affero General Public License version 3 in `LICENSE.md` applies to
 FlightFabric source code and its AGPL-covered modifications. Other third-party
@@ -19,11 +22,11 @@ software bill of materials for every development-only transitive package.
 The 2026-09-14 review checked the root, backend, frontend, Electron, mobile, and
 publishable-package manifests and lockfiles; the Windows Rust sidecar dependency
 tree; Electron packaging inputs; tracked vendored/binary/audio assets; and
-runtime external URLs. The recent preset artwork and debrief presentation changes
-introduce no additional external packages or downloaded artwork. Sections
-explicitly marked "not bundled" document an
-integration or hosted service and do not claim that its software or data is
-redistributed by FlightFabric.
+runtime external URLs. The preset artwork and debrief presentation changes
+reviewed at that time introduced no additional external packages or downloaded
+artwork. Sections explicitly marked "not bundled" document an integration or
+hosted service and do not claim that its software or data is redistributed by
+FlightFabric.
 
 ## OurAirports Data
 
@@ -127,8 +130,11 @@ source as third-party code.
   at `resources/backend/telemetry-provider/simconnect/SimConnect.dll` under the
   applicable Microsoft SDK/runtime terms so end users do not need to install
   the full Microsoft Flight Simulator SDK.
-- Current bundled file size: 79,360 bytes.
-- Current bundled SHA-256: `8D66D1976107F6504D2C7FDE901FDD9FB1D370BA068E9CD45877863F8DC7B40B`
+- Current bundled file size: 84,480 bytes.
+- Current bundled SHA-256: `8F386401A990EB5DCE561CD9ECEBF4C3E7565F4501ED48E1785EDF2467FEEE41`
+- Current bundled runtime: MSFS 2024 SDK 1.8.2. The SDK version, download
+  source and SHA-256 are recorded in `scripts/simconnect-runtime.json`, and
+  Windows packaging rejects a DLL that does not match that record.
 - License/terms: Proprietary Microsoft Flight Simulator SDK/runtime material;
   not licensed under the GNU Affero General Public License.
 - Source-distribution decision: the runtime is excluded from the sanitized
@@ -265,7 +271,7 @@ source as third-party code.
   `jiff` 1.0.0, `jiff-core` 1.0.0, `windows-link` 0.2.1,
   `libloading` 0.8.9, `serde` 1.0.228, `serde_core` 1.0.228,
   `serde_derive` 1.0.228, `proc-macro2` 1.0.106, `unicode-ident` 1.0.24,
-  `quote` 1.0.45, `syn` 2.0.117, `serde_json` 1.0.149, `itoa` 1.0.18,
+  `quote` 1.0.45, `syn` 2.0.117, `serde_json` 1.0.157, `itoa` 1.0.18,
   `memchr` 2.8.0, and `zmij` 1.0.21.
 - Licences: `libloading` is ISC; `jiff`, `jiff-core`, and `memchr` are Unlicense OR MIT;
   `zmij` is MIT; `unicode-ident` is (MIT OR Apache-2.0) AND Unicode-3.0;
@@ -279,6 +285,11 @@ source as third-party code.
   releases for SimConnect telemetry, facilities, LVar, and supported SDK
   ClientData/event transport. Procedural-macro crates are build inputs whose
   generated code contributes to the executable.
+- Both packaged Rust executables, this sidecar and the push-to-talk helper,
+  also contain the Rust standard library (MIT OR Apache-2.0), including the
+  `hashbrown` and `rustc-demangle` crates it bundles, and the Rust core
+  library's Unicode data tables (Unicode-3.0). FlightFabric relies on the MIT
+  option; the copyright lines and the Unicode notice are below.
 
 ## Offline Voice Recognition and Push-to-Talk
 
@@ -300,6 +311,12 @@ source as third-party code.
   `ed530aa113046142eb5115cf2fc9157854d0ffe1`:
   https://github.com/csukuangfj/espeak-ng/tree/ed530aa113046142eb5115cf2fc9157854d0ffe1.
   Build configuration: https://github.com/k2-fsa/sherpa-onnx/blob/v1.13.5/cmake/espeak-ng-for-piper.cmake.
+  The source tree also carries an unmodified copy of eSpeak NG's
+  `espeak-ng-data/lang/gmw/en-US` file as
+  `tests/fixtures/voice/espeak-en-us.txt`, under the same licence. The
+  release and public export scan tests use it to check that the unchanged
+  upstream file passes and an altered copy fails. The licence text is also
+  in `electron/licenses/eSpeak-NG-GPL-3.0.txt`.
 - The bundled `sherpa-onnx-streaming-zipformer-en-2023-06-21` English
   LibriSpeech + GigaSpeech model is distributed under Apache License 2.0. Its upstream model
   repository is
@@ -316,18 +333,21 @@ source as third-party code.
   A source build may download the pinned runtime subset from the immutable
   upstream revision recorded there. Packaged applications bundle the verified
   files; recognition is offline and the application does not download models
-  at runtime.
+  at runtime. The BPE vocabulary is kept in the source tree as
+  `electron/resources/voice/bpe.vocab`, under the Apache License 2.0 noted
+  above, and builds use that copy.
 - The packaged desktop app includes the Apache 2.0 and Creative Commons
   Attribution 4.0 licences, the ONNX Runtime MIT licence, and ONNX Runtime
   upstream third-party notices under
   `resources/legal/voice`.
 - The production Windows push-to-talk helper reads keyboard and controller
   input through the Windows APIs that ship with the operating system. It is
-  FlightFabric code compiled with the Rust standard library (Apache-2.0 OR MIT).
-  Controller support in the normal helper and the opt-in diagnostic use Microsoft's
-  `windows-sys` 0.61.2 and `windows-link` 0.2.1 under MIT OR Apache-2.0 terms.
-  Controller support is enabled by default; the separate diagnostic is not
-  packaged with the application. Source: <https://github.com/microsoft/windows-rs>.
+  FlightFabric code compiled with the Rust standard library (Apache-2.0 OR
+  MIT). For keyboard and controller input alike it calls those APIs through
+  Microsoft's `windows-sys` 0.61.2 and `windows-link` 0.2.1 crates under MIT
+  OR Apache-2.0 terms. Controller support is enabled by default. The opt-in
+  diagnostic uses the same crates and is not packaged with the application.
+  Source: <https://github.com/microsoft/windows-rs>.
 - Spoken command readbacks use Windows' locally installed SAPI speech engine
   and voices. Windows speech components and voice packs are not bundled with
   FlightFabric and retain their installed licence terms.
@@ -335,19 +355,21 @@ source as third-party code.
 ## Packaged Backend Node.js Runtime
 
 - Direct packages: `ajv` 8.20.0, `ajv-formats` 3.0.1, `dotenv` 16.6.1,
-  `ws` 8.21.0.
+  `ws` 8.23.1, `yaml` 2.9.0.
 - Packaged transitive packages: `fast-deep-equal` 3.1.3, `fast-uri` 3.1.9,
   `json-schema-traverse` 1.0.0, `require-from-string` 2.0.2.
 - Declared in: root `package.json` and `backend/package.json`
 - Licenses: `ajv`, `ajv-formats`, `fast-deep-equal`,
   `json-schema-traverse`, `require-from-string`, and `ws` are MIT;
-  `dotenv` is BSD-2-Clause; `fast-uri` is BSD-3-Clause.
-- Used for: JSON schema validation, environment-variable loading, and WebSocket transport in backend and desktop runtime paths.
-- Packaging: these eight packages are the current production dependency closure
-  copied into `resources/backend/node_modules`.
+  `dotenv` is BSD-2-Clause; `fast-uri` is BSD-3-Clause; `yaml` is ISC.
+- Used for: JSON schema validation, loading environment variables, the
+  backend's WebSocket server and clients, and reading the YAML aircraft
+  definition files.
+- Packaging: these nine packages are the current production dependency closure
+  copied into `resources/backend/node_modules`, with their license files.
 - These versions come from `backend/package-lock.json`; the root development
-  environment resolves its own `dotenv` and `ws` versions. Desktop packaging
-  copies the backend lockfile closure, not the root development installation.
+  environment resolves its own `dotenv` version. Desktop packaging copies the
+  backend lockfile closure, not the root development installation.
 
 ## Frontend Vue Runtime and Build Packages
 
@@ -365,13 +387,18 @@ source as third-party code.
   `nanoid`, `perfect-debounce`, `picocolors`, `postcss`, `rfdc`,
   `source-map-js`, `speakingurl`, and `superjson`. The optimized browser bundle
   can tree-shake packages or code paths that are not used.
-- Build packages: `vite`, `@vitejs/plugin-vue`
+- Build packages: `vite`, `@vitejs/plugin-vue`, and `esbuild` 0.25.12, which
+  Vite depends on. Vite and `@vitejs/plugin-vue` add small runtime helpers to
+  the built bundle. `scripts/build-toolbar-presets.mjs` also uses `esbuild`
+  directly to generate `frontend/toolbar/presets.js` and
+  `frontend/toolbar/taxi.js`, which include its small runtime helpers.
 - Declared in: `frontend/package.json`
-- Reviewed direct runtime versions: `vue` 3.5.41, `pinia` 3.0.4,
-  `@floating-ui/vue` 2.0.1, `leaflet` 1.9.4 and `three` 0.186.0 (separate
-  notices below).
+- Reviewed direct runtime versions: `vue` 3.5.43, `pinia` 3.0.4, and
+  `@floating-ui/vue` 2.0.1. The separate notices below cover `leaflet` 1.9.4,
+  `three` 0.186.0, and `nosleep.js` 0.12.0.
 - Licences: MIT except `entities` (BSD-2-Clause), `picocolors` (ISC), and
-  `source-map-js` and `speakingurl` (BSD-3-Clause).
+  `source-map-js` and `speakingurl` (BSD-3-Clause). Leaflet is BSD-2-Clause;
+  see its section below.
 - Used for: the Vue 3 frontend application, Pinia stores, accessible
   tooltip/popover positioning, and Vite-based frontend development/build
   tooling.
@@ -394,44 +421,45 @@ source as third-party code.
 - Packages: `electron`, `electron-builder`, `@electron/asar`,
   `@electron/fuses`, `@electron/rebuild`, `rcedit`, `tailwindcss`
 - Declared in: `electron/package.json`
-- Reviewed Electron runtime: 41.10.4, as resolved by `electron/package-lock.json`.
-- Licenses: MIT (`rcedit` uses Apache-2.0-licensed process-launch helpers)
-- Used for: desktop runtime shell, Electron runtime fuse hardening, Windows NSIS/portable package generation, native dependency rebuild support, executable icon stamping, and packaged stylesheet generation.
+- Reviewed Electron runtime: 44.12.2, as resolved by `electron/package-lock.json`.
+- Licenses: MIT. Their dependencies include packages under other licenses,
+  such as Apache-2.0, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, and ISC.
+  `electron/package-lock.json` records the license of each package.
+- Used for: desktop runtime shell, Electron runtime fuse hardening, Windows
+  NSIS/portable package generation, `app.asar` packing, release output
+  verification, native dependency rebuild support, executable icon and version
+  stamping, and packaged stylesheet generation.
 - Electron packages also carry `LICENSE.electron.txt` and
   `LICENSES.chromium.html` in the Windows application directory. Those files
-  contain Electron's licence and the notices for Chromium and its bundled
+  contain Electron's license and the notices for Chromium and its bundled
   third-party components.
 
 ## Development and Build Tooling Packages
 
-- Packages: `@types/node`, `@typescript-eslint/parser`, `ajv`,
+- Packages: `@resvg/resvg-js`, `@types/node`,
+  `@typescript-eslint/eslint-plugin`, `@typescript-eslint/parser`, `ajv`,
   `ajv-formats`, `dotenv`, `eslint`, `eslint-plugin-import`,
-  `husky`, `knip`, `tailwindcss`, `typescript`, and `ws`.
+  `husky`, `knip`, `tailwindcss`, `typescript`, `ws`, and `yaml`.
 - Declared in: root `package.json`
-- Licences: `typescript` is Apache-2.0, `knip` is ISC, `dotenv` is
-  BSD-2-Clause, and the other listed external packages are MIT. In particular,
-  the currently resolved `@typescript-eslint/parser` 8.66.0 is MIT.
-- Used for: TypeScript typechecking/builds, linting and dead-code analysis, release tooling, repository hygiene checks, and Git hook integration. These packages are development/build dependencies and are not FlightFabric application data.
-
-## Mobile Prototype Packages (not bundled in desktop releases)
-
-- Scope: the private Expo/React Native prototype in `apps/mobile/`; it is not
-  part of the Windows desktop package or the public desktop source mirror.
-- Direct runtime packages: `@expo/metro-runtime`,
-  `@react-native-async-storage/async-storage`, `expo`, `expo-asset`,
-  `expo-build-properties`, `expo-constants`, `expo-font`, `expo-linking`,
-  `expo-router`, `expo-status-bar`, `react`, `react-dom`, `react-native`,
-  `react-native-safe-area-context`, `react-native-screens`, `react-native-web`,
-  and `react-native-webview`.
-- Licences: the direct runtime packages above are MIT. Prototype build tooling
-  also includes `@babel/core` and `@types/react` (MIT) and `typescript`
-  (Apache-2.0). Exact versions and transitive packages are recorded in
-  `apps/mobile/package-lock.json`; their upstream licence files remain applicable.
+- Licences: `typescript` is Apache-2.0, `knip` and `yaml` are ISC, `dotenv` is
+  BSD-2-Clause, `@resvg/resvg-js` 2.6.2 and its Windows binary package are
+  MPL-2.0, and the other listed external packages are MIT. In particular,
+  the currently resolved `@typescript-eslint/parser` 8.66.0 and
+  `@typescript-eslint/eslint-plugin` 8.59.1 are MIT.
+- Used for: TypeScript typechecking and builds, linting and dead-code analysis,
+  running and testing the backend from source, frontend stylesheet builds,
+  release tooling, app icon generation, aircraft definition checks, repository
+  hygiene checks, and Git hook integration. Desktop packaging does not copy the
+  root installation, so these packages, including `ws` under the root
+  `dependencies`, serve development and builds only. They are not FlightFabric
+  application data.
 
 ## Tailwind CSS
 
 - Source: https://tailwindcss.com
-- Version: governed by `electron/package.json` and the applicable lockfile at build time
+- Version: 3.4.19, as resolved by `electron/package-lock.json`. Release builds
+  compile the stylesheet with this copy. `npm run frontend:build` uses the root
+  copy when it is installed; the root lockfile also resolves 3.4.19.
 - Bundled into: `frontend-dist/tailwind.css`
 - License: MIT
 - Used for: utility CSS and preflight styles in the main frontend.
@@ -439,7 +467,10 @@ source as third-party code.
 ## QRCode for JavaScript (vendored)
 
 - Source: http://www.d-project.com/ - by Kazuhiko Arase
-- Bundled into `electron/launcher/vendor/qrcode.js` and `frontend/src/utils/qr-code.js` from the `qrcode-terminal` npm package's vendor sources via an internal bundling script.
+- Vendored as `electron/launcher/vendor/qrcode.js` and
+  `frontend/src/utils/qr-code.js`. Both files were built from the
+  `vendor/QRCode` sources of the `qrcode-terminal` 0.11.0 npm package and are
+  now maintained in the repository.
 - License: MIT (Copyright (c) 2009 Kazuhiko Arase)
 - Used to render offline QR codes for the phone browser dashboard URL in the Electron launcher and dashboard System tab; no network calls.
 
@@ -456,14 +487,14 @@ source as third-party code.
 
 - Source: https://threejs.org - by mrdoob and three.js authors
 - Version: 0.186.0
-- Bundled from the `three` npm package into the main frontend as a separate
-  chunk that loads only when a 3D map view is opened. Uses the core library
-  plus the `OrbitControls` and fat-line (`LineSegments2`,
-  `LineSegmentsGeometry`, `LineMaterial`) add-ons.
-- License: MIT (Copyright (c) 2010-2025 three.js authors)
+- Bundled from the `three` npm package into the main frontend as separate
+  chunks that load only when a 3D map view is opened. Uses the core library
+  plus the `OrbitControls`, `LineSegments2`, `LineSegmentsGeometry` and
+  `LineMaterial` add-ons.
+- License: MIT (Copyright (c) 2010-2026 three.js authors)
 - License text: https://github.com/mrdoob/three.js/blob/r186/LICENSE
 - Used for: the 3D live map and 3D timeline replay (WebGL flight track with
-  altitude, draped map tiles, terrain and the aircraft model).
+  altitude, map tiles on flat ground and the aircraft model).
 
 ## NoSleep.js
 
@@ -491,7 +522,7 @@ source as third-party code.
   `iso_country` field (see OurAirports Data above). Files are served from the
   bundled frontend; no network calls.
 
-## Google Fonts (externally hosted product-site resources)
+## Historical Google Fonts References (not bundled)
 
 - Families: Barlow Semi Condensed, IBM Plex Sans and IBM Plex Mono.
 - Barlow copyright: Copyright 2017 The Barlow Project Authors
@@ -501,10 +532,11 @@ source as third-party code.
   [Barlow Semi Condensed](https://github.com/google/fonts/blob/main/ofl/barlowsemicondensed/OFL.txt),
   [IBM Plex Sans](https://github.com/google/fonts/blob/main/ofl/ibmplexsans/OFL.txt),
   [IBM Plex Mono](https://github.com/google/fonts/blob/main/ofl/ibmplexmono/OFL.txt).
-- Used for: typography on the product-site landing pages in `site/flightfabric/`.
-  Browsers request the stylesheets and font files from the Google Fonts service.
-  Those font files are not committed to the repository or bundled in the desktop
-  application.
+- Previously used for typography on the product-site pages in
+  `site/flightfabric/`. Current product-site pages use system fonts and no
+  longer request stylesheets or font files from Google Fonts. This entry
+  preserves the attribution for that earlier use. The font files are not
+  committed to the repository or bundled in the desktop application.
 
 ## Historical Font Awesome Free References (not bundled)
 
@@ -537,29 +569,15 @@ source as third-party code.
   LAN browsers use their normal browser identification, origin referrer, and
   cache.
 
-## Terrarium Elevation Tiles (AWS Open Data)
+## Historical Terrarium Elevation Tiles (no longer used)
 
-- Source: https://registry.opendata.aws/terrain-tiles/ (Mapzen / Tilezen
-  "Terrain Tiles", `s3.amazonaws.com/elevation-tiles-prod`)
-- Data sources and attribution requirements:
+- FlightFabric 0.10.0 to 0.13.3 fetched Mapzen / Tilezen "Terrain Tiles" from
+  AWS Open Data (https://registry.opendata.aws/terrain-tiles/) for terrain
+  relief in the 3D views, and showed `Elevation: Mapzen terrain tiles (AWS Open
+  Data)` in the 3D view legend. Data sources and attribution:
   https://github.com/tilezen/joerd/blob/master/docs/attribution.md
-  (SRTM and ASTER GDEM from NASA/METI, NED and GMTED2010 from USGS, ETOPO1
-  from NOAA, EU-DEM from Copernicus, Canada CDEM, Norway Kartverket, Mexico
-  INEGI and others; public domain or attribution-only terms)
-- Status: currently switched off. Both 3D views draw flat ground, request no
-  elevation tiles and hide the "Terrain" option. The rest of this entry
-  applies when terrain relief returns.
-- Used for: ground elevation in the 3D live map and 3D timeline replay. Map
-  tiles are displaced by the Terrarium PNG at the same z/x/y so the flight
-  track is drawn above real terrain, and the height above terrain under the
-  aircraft is derived from it. Tiles are fetched interactively (zoom 15 at
-  most) and are not bundled with FlightFabric; no key is required.
-- Attribution: displayed in-app in the 3D view legend as `Elevation: Mapzen
-  terrain tiles (AWS Open Data)`.
-- Service note: the same Settings switch that disables online map tiles
-  disables elevation tiles, and the 3D "Terrain" option turns displacement
-  off independently. Requests carry no identification beyond the browser's
-  own headers.
+- 0.14.0 switched terrain relief off, and its code was removed on
+  16 December 2026. Current builds do not request elevation tiles.
 
 ## Historical CARTO Screenshot
 
@@ -602,11 +620,21 @@ notices:
   - Copyright (c) 2013 Arnout Kazemier and contributors
   - Copyright (c) 2016 Luigi Pinca and contributors
 - Floating UI packages: Copyright (c) 2021-present Floating UI contributors
+  (`@floating-ui/vue`: Copyright (c) 2021 Floating UI contributors)
 - Vue: Copyright (c) 2018-present, Yuxi (Evan) You
 - Pinia: Copyright (c) 2019-present Eduardo San Martin Morote
+- Vite runtime helpers: Copyright (c) 2019-present, VoidZero Inc. and Vite
+  contributors
+- `@vitejs/plugin-vue` component helper: Copyright (c) 2019-present, Yuxi
+  (Evan) You and Vite contributors
+- esbuild runtime helpers in the toolbar scripts: Copyright (c) 2020 Evan
+  Wallace
 - Vue Devtools API/Kit/Shared: Copyright (c) 2023 webfansplz
-- Babel parser/helper/types packages: Copyright (c) 2012-present Sebastian
-  McKenzie and other contributors; parser contributors are recorded upstream
+- `@babel/helper-string-parser`, `@babel/helper-validator-identifier`, and
+  `@babel/types`: Copyright (c) 2014-present Sebastian McKenzie and other
+  contributors
+- `@babel/parser`: Copyright (C) 2012-2014 by various contributors (see
+  AUTHORS); parser contributors are recorded upstream
 - `@jridgewell/sourcemap-codec`: Copyright 2024 Justin Ridgewell
 - `birpc`: Copyright (c) 2021 Anthony Fu
 - `copy-anything` and `is-what`: Copyright (c) 2018 Luca Ban - Mesqueeb
@@ -623,15 +651,33 @@ notices:
   GitHub Inc.
 - lazy-val: Vladimir Krivosheev (MIT)
 - Tailwind CSS: Copyright (c) Tailwind Labs, Inc.
+- Tailwind CSS preflight base styles in `tailwind.css`:
+  - Copyright (c) Nicolas Gallagher
+  - Copyright (c) Jonathan Neal
+  - Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+  - Copyright (c) Adam Wathan
+  - Copyright (c) Jonathan Reinink
 - QRCode for JavaScript: Copyright (c) 2009 Kazuhiko Arase
+- three.js: Copyright (c) 2010-2026 three.js authors
+- NoSleep.js: Copyright (c) Rich Tibbett
 - Rust `jiff` and `jiff-core`: Copyright (c) 2015 Andrew Gallant
 - Rust `windows-sys` and `windows-link`: Copyright (c) Microsoft Corporation
 - Rust `serde`, `serde_core`, `serde_derive`, and `serde_json`: Erick
   Tryzelaar, David Tolnay, and contributors
 - Rust `proc-macro2`: David Tolnay, Alex Crichton, and contributors
-- Rust `unicode-ident`, `quote`, `syn`, `itoa`, and `zmij`: David Tolnay and
+- Rust `unicode-ident`, `quote`, `syn`, and `itoa`: David Tolnay and
   contributors (the additional Unicode-3.0 notice for `unicode-ident` is below)
+- Rust `zmij`: David Tolnay and contributors. It is a Rust port of Victor
+  Zverovich's C++ implementation (https://github.com/vitaut/zmij).
 - Rust `memchr`: Copyright (c) 2015 Andrew Gallant
+- Rust standard library: The Rust Project Developers
+  (https://thanks.rust-lang.org); its backtrace code: Copyright 2014 Alex
+  Crichton; its `sync::mpmc` code: Copyright 2019 The Crossbeam Project
+  Developers
+- Rust `hashbrown`, bundled with the standard library: Copyright (c) 2016
+  Amanieu d'Antras
+- Rust `rustc-demangle`, bundled with the standard library: Copyright (c) 2014
+  Alex Crichton
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of
 this software and associated documentation files (the "Software"), to deal in
@@ -724,6 +770,18 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+The `source-map-js` and `speakingurl` licences differ from the text above in
+two places. Their disclaimer reads "IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+CONTRIBUTORS BE LIABLE" where the text above reads "COPYRIGHT HOLDERS AND
+CONTRIBUTORS". Their third conditions read:
+
+- `source-map-js`: "Neither the names of the Mozilla Foundation nor the names
+  of project contributors may be used to endorse or promote products derived
+  from this software without specific prior written permission."
+- `speakingurl`: "Neither the name of the author nor the names of its
+  contributors may be used to endorse or promote products derived from this
+  software without specific prior written permission."
+
 The complete `fast-uri` contributor list is available at
 https://github.com/garycourt/uri-js/graphs/contributors.
 
@@ -734,6 +792,7 @@ This licence applies to:
 - Rust `libloading`: Copyright © 2015, Simonas Kazlauskas
 - `picocolors`: Copyright (c) 2021-2024 Oleksii Raspopov, Kostiantyn
   Denysov, and Anton Verinov
+- `yaml`: Copyright Eemeli Aro <eemeli@gmail.com>
 
 Permission to use, copy, modify, and/or distribute this software for any
 purpose with or without fee is hereby granted, provided that the above
@@ -749,11 +808,16 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ### Unicode License v3
 
-This licence applies to the Unicode identifier data in Rust `unicode-ident`.
+This licence applies to the Unicode data tables of the Rust core library, which
+are compiled into the packaged sidecar and push-to-talk executables, and to the
+Unicode identifier data in Rust `unicode-ident`, which is used only while the
+sidecar is built.
 
 COPYRIGHT AND PERMISSION NOTICE
 
-Copyright © 1991-2023 Unicode, Inc.
+Copyright © 1991-2024 Unicode, Inc. (Rust core library tables)
+
+Copyright © 1991-2023 Unicode, Inc. (`unicode-ident`)
 
 NOTICE TO USER: Carefully read the following legal agreement. BY DOWNLOADING,
 INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR SOFTWARE, YOU

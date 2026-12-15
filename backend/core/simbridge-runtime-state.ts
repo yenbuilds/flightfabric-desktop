@@ -126,7 +126,6 @@ const REPLAY_MESSAGE_ORDER = [
   'simState',
   'aircraftProfile',
   'aircraftSpecificState',
-  'signalReliability',
   'dataSources',
   'phase',
   'flightRecording',

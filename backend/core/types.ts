@@ -531,32 +531,6 @@
  */
 
 /**
- * Per-signal reliability classification map.
- * @typedef {Object} SignalReliabilityMap
- * @property {string} ias - IAS signal reliability classification
- * @property {string} vs - Vertical speed signal reliability classification
- * @property {string} ra - Radio altitude signal reliability classification
- * @property {string} heading - Heading signal reliability classification
- * @property {string} flapsNotch - Flaps-notch reliability classification
- * @property {string} flapsFraction - Flaps-fraction reliability classification
- * @property {string} spoilersPercent - Spoilers-percent reliability classification
- * @property {string} spoilersArmed - Spoilers-armed reliability classification
- * @property {string} gearPosition - Gear-position reliability classification
- * @property {string} n1 - N1 reliability classification
- * @property {string} autobrake - Autobrake reliability classification
- * @property {string} vref - Vref reliability classification
- * @property {string} stabilityScore - Stability-score reliability classification
- */
-
-/**
- * Signal reliability message sent to the UI.
- * @typedef {Object} SignalReliabilityMessage
- * @property {SignalReliabilityMap} signals - Signal reliability classifications
- * @property {string} profileId - Active aircraft profile id
- * @property {string} source - Provenance for the reliability map
- */
-
-/**
  * Flight recording status message.
  * @typedef {Object} FlightRecordingMessage
  * @property {'recording'|'finalizing'|'stopped'|'failed'|'error'} status - Recording status

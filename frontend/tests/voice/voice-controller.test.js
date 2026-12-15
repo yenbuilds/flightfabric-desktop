@@ -62,8 +62,6 @@ function createHarness(options = {}) {
         available: info.available === true,
         development: info.development === true,
         enabled: info.enabled === true,
-        mode: info.mode === 'cloud' ? 'cloud' : 'offline',
-        cloud: info.cloud || { keyConfigured: false, storageAvailable: false },
         error: info.error || '',
         modelId: info.engine?.modelId || '',
         engineState: info.engine?.state || 'new',
@@ -225,12 +223,7 @@ test('native push to talk practice intercepts real events without recognition or
   await h.controller.dispose();
 });
 
-const cloudRuntime = { available: true, enabled: true, mode: 'cloud',
-  cloud: { keyConfigured: true, storageAvailable: true, providerId: 'openai', modelId: 'gpt-realtime-2.1-mini', revision: 0 } };
-const headingIntent = { decision: 'command', commandId: 'flightGuidance.heading.set', input: { value: 270 } };
-function cloudFinal(intent = headingIntent) {
-  return { type: 'final', mode: 'cloud', selection: { providerId: 'openai', modelId: 'gpt-realtime-2.1-mini', revision: 0 }, sessionId: 'session_12345678', text: '', intent: structuredClone(intent) };
-}
+const readyRuntime = { available: true, enabled: true };
 
 test('initial setup blocks saved voice input until its acknowledged completion, then permits a fresh hold', async t => {
   let setupReady = false;
@@ -285,197 +278,6 @@ test('initial setup blocks saved voice input until its acknowledged completion, 
   await h.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: 'set heading 270' });
   assert.equal(h.sentCommands.length, 1, 'a fresh hold works after acknowledged completion');
   assert.deepEqual(h.sentCommands[0].input, { value: 270 });
-});
-
-test('cloud PTT passes the resolved context and executes once through the existing command/readback path', async t => {
-  let supplied;
-  const h = createHarness({ runtimeInfo: cloudRuntime, startRecognition: async options => {
-    supplied = options; return { sessionId: 'session_12345678' };
-  } });
-  t.after(() => h.controller.dispose()); await h.controller.initialize();
-  await h.controller.begin();
-  assert.equal(supplied.context.profileRevision, 1);
-  assert.equal(supplied.context.commands[0].input.max, 359);
-  assert.equal(h.sentCommands.length, 0);
-  await h.controller.finish();
-  await h.emitRecognition(cloudFinal()); await h.emitRecognition(cloudFinal());
-  assert.equal(h.sentCommands.length, 1);
-  assert.equal(h.sentCommands[0].commandId, headingIntent.commandId);
-  assert.deepEqual(h.sentCommands[0].input, { value: 270 });
-  assert.equal(h.voiceStore.status, 'sending');
-  assert.deepEqual(h.spokenReadbacks, []);
-  h.completeLastCommand({ ok: true });
-  assert.equal(h.voiceStore.status, 'sent');
-  assert.equal(h.spokenReadbacks.length, 1);
-});
-
-test('cloud capture limit closes the microphone and preserves the error through runtime cancellation', async t => {
-  const fs = await import('node:fs');
-  const path = await import('node:path');
-  const { EventEmitter } = await import('node:events');
-  const { createVoiceRuntime } = await import('../../../electron/voice/voice-runtime.js');
-  const { createVoiceCloudEngine } = await import('../../../electron/voice/voice-cloud-engine.js');
-  const { default: contract } = await import('../../../shared/voice-intent.js');
-  const root = path.resolve('.tmp'); fs.mkdirSync(root, { recursive: true });
-  const directory = fs.mkdtempSync(path.join(root, 'voice-capture-regression-'));
-  const handlers = new Map(), deliveries = [];
-  let h, uploads = 0;
-  fs.writeFileSync(path.join(directory, 'voice-control.json'), JSON.stringify({ voiceMode: 'cloud', voiceRecognitionEnabled: true }));
-  const engine = createVoiceCloudEngine({ loadContract: () => contract, getApiKey: () => 'synthetic-key',
-    interpret: async () => { uploads++; return { intent: headingIntent }; } });
-  const runtime = createVoiceRuntime({ app: { isPackaged: false, getPath: () => directory }, appDir: directory,
-    cloudVoiceEnabled: true, // Keep the preview lifecycle regression active while release builds disable it.
-    ipcMain: new EventEmitter(), cloudEngine: engine,
-    credentialStore: { info: () => ({ keyConfigured: true, storageAvailable: true }) },
-    readbackEngine: { getInfo: () => ({}), cancel() {} },
-    registerTrustedIpcHandler: (name, handler) => handlers.set(name, handler),
-    pushToTalkHookFactory: () => ({ setBinding: async () => {}, getInfo: () => ({}), dispose() {} }),
-    getMainWindow: () => ({ isDestroyed: () => false, webContents: { isDestroyed: () => false,
-      send(channel, data) { if (channel === 'voice:speech-event' && h) deliveries.push(h.emitRecognition(data)); } } }),
-  });
-  t.after(async () => {
-    await h?.controller.dispose(); await runtime.shutdown();
-    assert.equal(path.dirname(directory), root); fs.rmSync(directory, { recursive: true, force: true });
-  });
-  const owner = { id: 77 };
-  const invoke = (name, value) => handlers.get(`voice:${name}`)({ sender: owner }, value);
-  await runtime.initialize();
-  h = createHarness({ controllerApi: {
-    getRuntimeInfo: async () => runtime.runtimeInfo(), startRecognition: async options => invoke('speech-start', options),
-    sendAudio: value => invoke('speech-audio', value), cancelRecognition: async id => invoke('speech-cancel', id),
-    finishRecognition: async id => invoke('speech-finish', id),
-  } });
-  await h.controller.initialize(); await h.controller.begin();
-  // Synthetic PCM at normal 48 kHz/worklet chunk size crosses ten seconds of capture.
-  for (let sequence = 0; sequence < 235; sequence++) h.captures[0].callbacks.onChunk({
-    sequence, sampleRate: 48000, samples: new Float32Array(2048).fill(0.1),
-  });
-  await Promise.all(deliveries);
-  assert.equal(h.voiceStore.status, 'error');
-  assert.match(h.voiceStore.statusText, /ten seconds.*shorter request/i);
-  assert.equal(h.captureCancellations.length, 1);
-  assert.equal(runtime.isAudioCaptureAuthorized(owner), false);
-  assert.equal(engine.getInfo().activeSessionId, null);
-  assert.equal(uploads, 0); assert.deepEqual(h.sentCommands, []);
-  assert.equal(await h.controller.begin(), true, 'the user can start a fresh request after the error');
-  await h.controller.cancel('user');
-});
-
-test('cloud proposals cannot fall back to offline parsing or dispatch after context/cancellation changes', async t => {
-  for (const failure of ['invalid', 'extra', 'transcript-only', 'mode', 'profile', 'contract', 'cancel', 'disable', 'disconnect']) {
-    const h = createHarness({ runtimeInfo: cloudRuntime }); t.after(() => h.controller.dispose());
-    await h.controller.initialize(); await h.controller.begin(); await h.controller.finish();
-    let event = cloudFinal();
-    if (failure === 'invalid') event.intent.input = { value: 900 };
-    if (failure === 'extra') event.intent = { ...headingIntent, rawRecipe: 'execute' };
-    if (failure === 'transcript-only') event = { ...event, intent: undefined, text: 'set heading two seven zero' };
-    if (failure === 'mode') event.mode = 'offline';
-    if (failure === 'profile') h.aircraftControlsStore.aircraftCommandCatalogue.profileRevision++;
-    if (failure === 'contract') h.aircraftControlsStore.aircraftCommandCatalogue.commands['flightGuidance.heading.set'].input.max = 180;
-    if (failure === 'cancel') await h.controller.cancel();
-    if (failure === 'disable') await h.voiceStore.actions.setRecognitionEnabled(false);
-    if (failure === 'disconnect') h.controller.handleSimulatorStateChange({ blocked: true });
-    await h.emitRecognition(event);
-    assert.deepEqual(h.sentCommands, [], failure);
-    assert.deepEqual(h.spokenReadbacks, [], failure);
-  }
-});
-
-test('cloud questions and clarification never write or manufacture a state answer', async t => {
-  for (const intent of [
-    { decision: 'clarify', reason: 'unclear' }, { decision: 'no-action', reason: 'multiple-requests' },
-    { decision: 'query', query: 'what is my flight plan' },
-  ]) {
-    let supplied;
-    const h = createHarness({ runtimeInfo: cloudRuntime, startRecognition: async options => {
-      supplied = options; return { sessionId: 'session_12345678' };
-    } });
-    t.after(() => h.controller.dispose()); await h.controller.initialize(); await h.controller.begin(); await h.controller.finish();
-    if (intent.decision === 'query') intent.query = supplied.context.queries.find(q => /flight plan/.test(q)) || supplied.context.queries[0];
-    await h.emitRecognition(cloudFinal(intent));
-    assert.deepEqual(h.sentCommands, []);
-    if (intent.decision === 'query') assert.match(h.voiceStore.statusText, /plan|SimBrief/i);
-    else assert.equal(h.voiceStore.status, 'unmatched');
-  }
-});
-
-test('both cloud providers answer aircraft questions from current local telemetry only', async t => {
-  for (const providerId of ['openai', 'gemini']) for (const condition of ['fresh', 'stale', 'unknown', 'disconnected', 'profile-changed']) {
-    const now = Date.now();
-    const state = { activeProfileKey: 'bundled/msfs/fbw-a32nx', activeProfileRevision: 2, sourceStatus: 'connected',
-      values: { 'controls.spoilersArmed': true }, receivedAt: now, updatedAt: new Date(now).toISOString(),
-      valueUpdatedAt: { 'controls.spoilersArmed': new Date(now).toISOString() } };
-    const selection = { providerId, modelId: providerId === 'openai' ? 'gpt-realtime-2.1-mini' : 'gemini-3.8-flash', revision: 0 };
-    const h = createHarness({ runtimeInfo: { ...cloudRuntime, cloud: { ...cloudRuntime.cloud, ...selection } },
-      aircraftSpecificStore: state, availability: { enabled: false, reason: 'Read only' },
-      catalogue: { profileKey: state.activeProfileKey, profileRevision: 2, configurationId: 'fbw-a32nx', commands: {} } });
-    t.after(() => h.controller.dispose());
-    await h.controller.initialize();
-    assert.equal(await h.controller.begin(), true);
-    await h.controller.finish();
-    // Telemetry can change while a provider interprets the clip. The answer
-    // must use the current sample, never a snapshot or a provider's prose.
-    if (condition === 'stale') state.valueUpdatedAt['controls.spoilersArmed'] = new Date(now - 5000).toISOString();
-    if (condition === 'unknown') state.values['controls.spoilersArmed'] = null;
-    if (condition === 'disconnected') state.sourceStatus = 'disconnected';
-    if (condition === 'profile-changed') state.activeProfileRevision++;
-    await h.emitRecognition({ ...cloudFinal({ decision: 'query', query: 'are spoilers armed' }), selection });
-    assert.deepEqual(h.sentCommands, [], `${providerId}/${condition}`);
-    assert.equal(h.voiceStore.status, condition === 'fresh' ? 'sent' : 'error', `${providerId}/${condition}`);
-    if (condition === 'fresh') assert.deepEqual(h.spokenReadbacks, ['Ground spoilers armed.']);
-    else assert.equal(h.spokenReadbacks.some(text => text.includes('Ground spoilers armed')), false);
-  }
-});
-
-test('cloud setup test checks an interpreted heading without aircraft access and clears on mode switch', async t => {
-  const h = createHarness({ runtimeInfo: cloudRuntime, availability: { enabled: false } });
-  t.after(() => h.controller.dispose()); await h.controller.initialize();
-  await h.voiceStore.actions.startVoiceTest(); await h.voiceStore.actions.finishVoiceTest();
-  await h.emitRecognition(cloudFinal()); await new Promise(resolve => setImmediate(resolve));
-  assert.equal(h.voiceStore.voiceTest.recognized, true);
-  assert.equal(h.voiceStore.voiceTest.interpreted, true);
-  assert.deepEqual(h.sentCommands, []);
-  h.emitRuntime({ ...cloudRuntime, mode: 'offline' }); await new Promise(resolve => setImmediate(resolve));
-  assert.equal(h.voiceStore.voiceTest.phase, 'idle');
-});
-
-test('Gemini proposals share command dispatch and cannot survive provider/model/key changes', async t => {
-  const selection = { providerId: 'gemini', modelId: 'gemini-3.8-flash', revision: 1 };
-  for (const scenario of ['valid', 'provider-changed', 'model-changed', 'key-changed', 'wrong-provider-result', 'runtime-switch']) {
-    const runtimeInfo = { ...cloudRuntime, cloud: { ...cloudRuntime.cloud, ...selection } };
-    const h = createHarness({ runtimeInfo }); t.after(() => h.controller.dispose());
-    await h.controller.initialize(); await h.controller.begin(); await h.controller.finish();
-    const final = { ...cloudFinal(), selection };
-    if (scenario === 'provider-changed') h.voiceStore.runtime.cloud = { ...runtimeInfo.cloud, providerId: 'openai' };
-    if (scenario === 'model-changed') h.voiceStore.runtime.cloud = { ...runtimeInfo.cloud, modelId: 'new-model' };
-    if (scenario === 'key-changed') h.voiceStore.runtime.cloud = { ...runtimeInfo.cloud, revision: 2 };
-    if (scenario === 'wrong-provider-result') final.selection = cloudFinal().selection;
-    if (scenario === 'runtime-switch') {
-      h.emitRuntime({ ...runtimeInfo, cloud: { ...runtimeInfo.cloud, revision: 2 } });
-      await new Promise(resolve => setImmediate(resolve));
-      assert.equal(h.cancellations.length, 1);
-    }
-    await h.emitRecognition(final);
-    assert.equal(h.sentCommands.length, scenario === 'valid' ? 1 : 0, scenario);
-  }
-});
-
-test('cloud settings actions keep the selected provider attached to key writes and retire setup tests', async t => {
-  const calls = [];
-  const info = { ...cloudRuntime, cloud: { ...cloudRuntime.cloud, providerId: 'gemini', modelId: 'gemini-3.8-flash', revision: 1 } };
-  const h = createHarness({ runtimeInfo: cloudRuntime, controllerApi: {
-    setCloudProvider: async selection => { calls.push(['provider', selection]); return info; },
-    saveCloudKey: async (id, key) => { calls.push(['key', id, key.length]); return info; },
-    removeCloudKey: async id => { calls.push(['remove', id]); return info; },
-  } });
-  t.after(() => h.controller.dispose()); await h.controller.initialize(); await h.voiceStore.actions.startVoiceTest();
-  await h.voiceStore.actions.setCloudProvider({ providerId: 'gemini' });
-  await h.emitRecognition(cloudFinal());
-  await h.voiceStore.actions.saveCloudKey('gemini', 'synthetic');
-  await h.voiceStore.actions.removeCloudKey('gemini');
-  assert.deepEqual(calls, [['provider', { providerId: 'gemini' }], ['key', 'gemini', 9], ['remove', 'gemini']]);
-  assert.equal(h.voiceStore.voiceTest.phase, 'idle');
-  assert.deepEqual(h.sentCommands, []);
 });
 
 test('spoken engine selection ignores a retired response after a newer choice', async t => {
@@ -737,36 +539,32 @@ test('stale on-screen release and blur cannot retire a global push to talk hold'
   assert.equal(h.captureStops.length, 1, 'the owning global release still completes its utterance');
 });
 
-test('only global recognition starts carry their input attempt, preserving cloud context', async t => {
-  for (const mode of ['offline', 'cloud']) {
-    const starts = [];
-    const h = createHarness({ runtimeInfo: mode === 'cloud' ? cloudRuntime : undefined,
-      startRecognition: async options => { starts.push(options); return { sessionId: `session_start_${starts.length}` }; },
-      globalRef: { navigator: { mediaDevices: {
-        getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }),
-        enumerateDevices: async () => [],
-      } } },
-    });
-    t.after(() => h.controller.dispose());
-    await h.controller.initialize();
-    assert.equal(await h.controller.begin(), true);
-    await h.controller.cancel();
-    assert.equal(await h.voiceStore.actions.startVoiceTest(), true);
-    await h.voiceStore.actions.cancelVoiceTest();
-    await h.controller.refreshInputDevices({ requestAccess: true });
-    assert.equal(starts.length, 3);
-    for (const options of starts) assert.equal(options?.pttAttemptId, undefined, mode);
-    assert.deepEqual(h.retirements, []);
-    assert.equal(await h.controller.begin('global', GLOBAL_ATTEMPT), true);
-    assert.equal(starts[3].pttAttemptId, GLOBAL_ATTEMPT);
-    if (mode === 'cloud') assert.equal(starts[3].context.commands[0].id, 'flightGuidance.heading.set');
-    else assert.deepEqual(starts[3], { pttAttemptId: GLOBAL_ATTEMPT });
-    assert.equal(await h.controller.begin('global', GLOBAL_ATTEMPT), true, 'replayed down cannot retire its own active owner');
-    assert.equal(starts.length, 4);
-    assert.deepEqual(h.retirements, []);
-    await h.controller.finish();
-    assert.deepEqual(h.retirements, [], 'normal release leaves finalization ownership with main');
-  }
+test('only global recognition starts carry their input attempt', async t => {
+  const starts = [];
+  const h = createHarness({
+    startRecognition: async options => { starts.push(options); return { sessionId: `session_start_${starts.length}` }; },
+    globalRef: { navigator: { mediaDevices: {
+      getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }),
+      enumerateDevices: async () => [],
+    } } },
+  });
+  t.after(() => h.controller.dispose());
+  await h.controller.initialize();
+  assert.equal(await h.controller.begin(), true);
+  await h.controller.cancel();
+  assert.equal(await h.voiceStore.actions.startVoiceTest(), true);
+  await h.voiceStore.actions.cancelVoiceTest();
+  await h.controller.refreshInputDevices({ requestAccess: true });
+  assert.equal(starts.length, 3);
+  for (const options of starts) assert.equal(options?.pttAttemptId, undefined);
+  assert.deepEqual(h.retirements, []);
+  assert.equal(await h.controller.begin('global', GLOBAL_ATTEMPT), true);
+  assert.deepEqual(starts[3], { pttAttemptId: GLOBAL_ATTEMPT });
+  assert.equal(await h.controller.begin('global', GLOBAL_ATTEMPT), true, 'replayed down cannot retire its own active owner');
+  assert.equal(starts.length, 4);
+  assert.deepEqual(h.retirements, []);
+  await h.controller.finish();
+  assert.deepEqual(h.retirements, [], 'normal release leaves finalization ownership with main');
 });
 
 test('refused global input retires without cancelling Settings tests or microphone discovery', async t => {
@@ -1802,7 +1600,7 @@ test('turning voice off closes microphone discovery while device enumeration is 
     async enumerateDevices() { return []; },
     async getUserMedia() { return { getTracks: () => [{ stop() { trackStops++; } }] }; },
   };
-  const h = createHarness({ runtimeInfo: cloudRuntime, globalRef: { navigator: { mediaDevices } } });
+  const h = createHarness({ runtimeInfo: readyRuntime, globalRef: { navigator: { mediaDevices } } });
   t.after(() => h.controller.dispose());
   await h.controller.initialize();
   mediaDevices.enumerateDevices = () => new Promise(resolve => {
@@ -1829,8 +1627,7 @@ test('recognition terminal events close pending microphone discovery and release
     // Expiry is an error; retain defensive coverage of every terminal event.
     ['offline unsolicited final', { type: 'final', text: '', reason: 'requested' }],
     ['offline capture timeout', { type: 'error', code: 'CAPTURE_TIMEOUT', message: 'Voice recording timed out. Try again.' }],
-    ['cloud capture timeout', { type: 'error', code: 'CAPTURE_TIMEOUT', message: 'Capture expired.' }, cloudRuntime],
-    ['session cancellation', { type: 'cancelled' }, cloudRuntime],
+    ['session cancellation', { type: 'cancelled' }, readyRuntime],
   ]) {
     await t.test(label, async (t) => {
       let resolveDevices;
@@ -1877,7 +1674,7 @@ test('discovery expiry releases the enable action while microphone access is sti
   let accessStarted;
   const started = new Promise(resolve => { accessStarted = resolve; });
   let trackStops = 0;
-  const h = createHarness({ runtimeInfo: { ...cloudRuntime, available: false, enabled: false }, globalRef: { navigator: { mediaDevices: {
+  const h = createHarness({ runtimeInfo: { ...readyRuntime, available: false, enabled: false }, globalRef: { navigator: { mediaDevices: {
     async enumerateDevices() { return []; },
     getUserMedia() { accessStarted(); return new Promise(resolve => { grantAccess = resolve; }); },
   } } } });
@@ -1886,7 +1683,7 @@ test('discovery expiry releases the enable action while microphone access is sti
   let enableSettled = false;
   const enabling = h.controller.setRecognitionEnabled(true).then(value => { enableSettled = true; return value; });
   await started;
-  await h.emitRecognition({ type: 'error', sessionId: 'session_12345678', code: 'CAPTURE_TIMEOUT', message: 'Capture expired.' });
+  await h.emitRecognition({ type: 'error', sessionId: 'session_12345678', code: 'CAPTURE_TIMEOUT', message: 'Voice recording timed out. Try again.' });
   await new Promise(resolve => setImmediate(resolve));
   try {
     assert.equal(enableSettled, true, 'Settings must unlock so the user can turn voice off after discovery expires');
@@ -1900,13 +1697,13 @@ test('discovery expiry releases the enable action while microphone access is sti
   assert.equal(await h.controller.setRecognitionEnabled(false), true);
 });
 
-test('provider changes retire pending microphone discovery and permit a new capture', async (t) => {
+test('button setup retires pending microphone discovery and permits a new capture', async (t) => {
   let grantAccess;
   let accessStarted;
   const started = new Promise(resolve => { accessStarted = resolve; });
   let enumerations = 0;
   let trackStops = 0;
-  const h = createHarness({ runtimeInfo: cloudRuntime, globalRef: { navigator: { mediaDevices: {
+  const h = createHarness({ runtimeInfo: readyRuntime, globalRef: { navigator: { mediaDevices: {
     async enumerateDevices() { enumerations++; return []; },
     getUserMedia() { accessStarted(); return new Promise(resolve => { grantAccess = resolve; }); },
   } } } });
@@ -1914,9 +1711,10 @@ test('provider changes retire pending microphone discovery and permit a new capt
   await h.controller.initialize();
   const discovery = h.controller.refreshInputDevices({ requestAccess: true });
   await started;
-  h.emitRuntime({ ...cloudRuntime, cloud: { ...cloudRuntime.cloud, providerId: 'gemini', modelId: 'gemini-3.8-flash', revision: 1 } });
+  h.emitRuntime({ ...readyRuntime, controllerSetup: { active: true } });
+  h.emitRuntime(readyRuntime);
   try {
-    assert.deepEqual(h.cancellations, ['session_12345678'], 'provider changes release the discovery session');
+    assert.deepEqual(h.cancellations, ['session_12345678'], 'button setup releases the discovery session');
     assert.equal(await h.controller.begin(), true, 'an abandoned permission request must not block push to talk');
   } finally {
     grantAccess({ getTracks: () => [{ stop() { trackStops++; } }] });
@@ -1953,7 +1751,7 @@ test('late discovery replies and terminal events cannot retire a newer microphon
   const requests = [];
   let signalAccess;
   let trackStops = 0;
-  const h = createHarness({ runtimeInfo: cloudRuntime, globalRef: { navigator: { mediaDevices: {
+  const h = createHarness({ runtimeInfo: readyRuntime, globalRef: { navigator: { mediaDevices: {
     async enumerateDevices() { return [{ kind: 'audioinput', deviceId: 'headset', label: 'USB headset' }]; },
     getUserMedia() {
       const promise = new Promise((resolve, reject) => { requests.push({ resolve, reject }); });
@@ -1966,13 +1764,14 @@ test('late discovery replies and terminal events cannot retire a newer microphon
   let started = new Promise(resolve => { signalAccess = resolve; });
   const oldDiscovery = h.controller.refreshInputDevices({ requestAccess: true });
   await started;
-  h.emitRuntime({ ...cloudRuntime, cloud: { ...cloudRuntime.cloud, revision: 1 } });
+  h.emitRuntime({ ...readyRuntime, controllerSetup: { active: true } });
+  h.emitRuntime(readyRuntime);
   started = new Promise(resolve => { signalAccess = resolve; });
   const newDiscovery = h.controller.refreshInputDevices({ requestAccess: true });
   await started;
   for (const event of [
     { type: 'final', text: '', reason: 'requested' },
-    { type: 'error', code: 'CAPTURE_TIMEOUT', message: 'Capture expired.' },
+    { type: 'error', code: 'CAPTURE_TIMEOUT', message: 'Voice recording timed out. Try again.' },
     { type: 'cancelled' },
   ]) {
     await h.emitRecognition({ ...event, sessionId: 'session_12345678' });
@@ -2084,13 +1883,12 @@ test('explicit helper retry coalesces, retires the old command and requires a fr
   assert.equal(h.captures.length, 2);
 });
 
-for (const interruption of ['disable', 'setup', 'shortcut', 'mode', 'dispose']) {
+for (const interruption of ['disable', 'setup', 'shortcut', 'dispose']) {
   test(`helper retry settles and ignores late success after ${interruption}`, async t => {
     let resolveRetry;
     const h = createHarness({ runtimeInfo: failedHelperRuntime, controllerApi: {
       retryPushToTalk: () => new Promise(resolve => { resolveRetry = resolve; }),
       startControllerSetup: async () => ({ ...failedHelperRuntime, controllerSetup: { active: true } }),
-      setMode: async () => ({ ...failedHelperRuntime, mode: 'cloud' }),
     } });
     t.after(() => h.controller.dispose());
     await h.controller.initialize();
@@ -2099,7 +1897,6 @@ for (const interruption of ['disable', 'setup', 'shortcut', 'mode', 'dispose']) 
     if (interruption === 'disable') await h.controller.setRecognitionEnabled(false);
     if (interruption === 'setup') await h.voiceStore.actions.startControllerSetup();
     if (interruption === 'shortcut') await h.controller.setShortcut('Control+Shift+F8');
-    if (interruption === 'mode') await h.voiceStore.actions.setMode('cloud');
     if (interruption === 'dispose') await h.controller.dispose();
     assert.equal(await retry, false, 'caller settles before the old IPC reply');
     const after = structuredClone(h.voiceStore.runtime);
@@ -3998,67 +3795,63 @@ test('PTT completion and retry do not await browser context closure', async t =>
   assert.equal(harness.sentCommands.length, 1);
 });
 
-for (const mode of ['offline', 'cloud']) {
-  test(`${mode} PTT flush timeout rejects incomplete audio, ignores late replies and allows retry`, async t => {
-    const timers = new Map();
-    let timerId = 0;
-    const browser = createPendingPcmCloseFixture({ autoFlush: false, timers: {
-      setTimeout(callback, ms) { timers.set(++timerId, { callback, ms }); return timerId; },
-      clearTimeout(id) { timers.delete(id); },
-    } });
-    const finishes = [];
-    const h = createHarness({ createCapture: browser.createCapture,
-      ...(mode === 'cloud' ? { runtimeInfo: cloudRuntime } : {}),
-      controllerApi: { async finishRecognition(id) { finishes.push(id); return { finishing: true }; } },
-    });
-    t.after(async () => { browser.resolveAllCloses(); await h.controller.dispose(); });
-    await h.controller.initialize();
-    assert.equal(await h.controller.begin(), true);
-    const lateMessage = browser.nodes[0].port.onmessage;
-    lateMessage({ data: { type: 'pcm', samples: new Float32Array([0.2, -0.2]) } });
-    const finishing = h.controller.finish();
-    assert.equal(browser.tracks[0].readyState, 'live');
-    assert.equal(timers.size, 1);
-    const timeout = [...timers.values()][0];
-    assert.equal(timeout.ms, 250);
-    timeout.callback();
-    assert.equal(await finishing, false);
-    assert.equal(browser.tracks[0].readyState, 'ended');
-    assert.equal(browser.contexts[0].closeCalls, 1);
-    assert.equal(browser.contexts[0].closeSettled, false, 'failed capture cannot await browser closure');
-    assert.deepEqual(finishes, [], 'incomplete audio cannot finalize locally or start a cloud upload');
-    assert.deepEqual(h.cancellations, ['session_12345678']);
-    assert.equal(h.voiceStore.status, 'error');
-    assert.equal(h.voiceStore.statusText, 'Audio capture did not finish. Try again.');
-    assert.equal(timers.size, 0);
-    assert.deepEqual(h.sentCommands, []);
-
-    assert.equal(await h.controller.begin(), true);
-    const audioCount = h.audio.length;
-    lateMessage({ data: { type: 'pcm', samples: new Float32Array([0.4]) } });
-    lateMessage({ data: { type: 'flushed' } });
-    for (const event of [
-      mode === 'cloud' ? cloudFinal() : { type: 'final', text: 'heading two seven zero' },
-      { type: 'cancelled', reason: 'user' },
-      { type: 'error', message: 'Old capture failed.' },
-    ]) await h.emitRecognition({ ...event, sessionId: 'session_12345678' });
-    browser.contexts[0].resolveClose();
-    assert.equal(h.voiceStore.status, 'listening');
-    assert.equal(h.voiceStore.activeSessionId, 'session_next_2');
-    assert.equal(browser.tracks[1].readyState, 'live');
-    assert.equal(h.audio.length, audioCount, 'retired PCM cannot enter the new session');
-    assert.deepEqual(h.sentCommands, []);
-    assert.deepEqual(h.spokenReadbacks, []);
-    browser.nodes[1].autoFlush = true;
-    assert.equal(await h.controller.finish(), true);
-    assert.deepEqual(finishes, ['session_next_2']);
-    await h.emitRecognition({ ...(mode === 'cloud' ? cloudFinal() : { type: 'final', text: 'heading two seven zero' }),
-      sessionId: 'session_next_2' });
-    assert.equal(h.sentCommands.length, 1, 'a fresh complete capture still executes normally');
-    assert.deepEqual(h.sentCommands[0].input, { value: 270 });
-    assert.equal(timers.size, 0);
+test('PTT flush timeout rejects incomplete audio, ignores late replies and allows retry', async t => {
+  const timers = new Map();
+  let timerId = 0;
+  const browser = createPendingPcmCloseFixture({ autoFlush: false, timers: {
+    setTimeout(callback, ms) { timers.set(++timerId, { callback, ms }); return timerId; },
+    clearTimeout(id) { timers.delete(id); },
+  } });
+  const finishes = [];
+  const h = createHarness({ createCapture: browser.createCapture,
+    controllerApi: { async finishRecognition(id) { finishes.push(id); return { finishing: true }; } },
   });
-}
+  t.after(async () => { browser.resolveAllCloses(); await h.controller.dispose(); });
+  await h.controller.initialize();
+  assert.equal(await h.controller.begin(), true);
+  const lateMessage = browser.nodes[0].port.onmessage;
+  lateMessage({ data: { type: 'pcm', samples: new Float32Array([0.2, -0.2]) } });
+  const finishing = h.controller.finish();
+  assert.equal(browser.tracks[0].readyState, 'live');
+  assert.equal(timers.size, 1);
+  const timeout = [...timers.values()][0];
+  assert.equal(timeout.ms, 250);
+  timeout.callback();
+  assert.equal(await finishing, false);
+  assert.equal(browser.tracks[0].readyState, 'ended');
+  assert.equal(browser.contexts[0].closeCalls, 1);
+  assert.equal(browser.contexts[0].closeSettled, false, 'failed capture cannot await browser closure');
+  assert.deepEqual(finishes, [], 'incomplete audio cannot finalize');
+  assert.deepEqual(h.cancellations, ['session_12345678']);
+  assert.equal(h.voiceStore.status, 'error');
+  assert.equal(h.voiceStore.statusText, 'Audio capture did not finish. Try again.');
+  assert.equal(timers.size, 0);
+  assert.deepEqual(h.sentCommands, []);
+
+  assert.equal(await h.controller.begin(), true);
+  const audioCount = h.audio.length;
+  lateMessage({ data: { type: 'pcm', samples: new Float32Array([0.4]) } });
+  lateMessage({ data: { type: 'flushed' } });
+  for (const event of [
+    { type: 'final', text: 'heading two seven zero' },
+    { type: 'cancelled', reason: 'user' },
+    { type: 'error', message: 'Old capture failed.' },
+  ]) await h.emitRecognition({ ...event, sessionId: 'session_12345678' });
+  browser.contexts[0].resolveClose();
+  assert.equal(h.voiceStore.status, 'listening');
+  assert.equal(h.voiceStore.activeSessionId, 'session_next_2');
+  assert.equal(browser.tracks[1].readyState, 'live');
+  assert.equal(h.audio.length, audioCount, 'retired PCM cannot enter the new session');
+  assert.deepEqual(h.sentCommands, []);
+  assert.deepEqual(h.spokenReadbacks, []);
+  browser.nodes[1].autoFlush = true;
+  assert.equal(await h.controller.finish(), true);
+  assert.deepEqual(finishes, ['session_next_2']);
+  await h.emitRecognition({ type: 'final', text: 'heading two seven zero', sessionId: 'session_next_2' });
+  assert.equal(h.sentCommands.length, 1, 'a fresh complete capture still executes normally');
+  assert.deepEqual(h.sentCommands[0].input, { value: 270 });
+  assert.equal(timers.size, 0);
+});
 
 test('a final after capture completion may precede the finish IPC reply', async t => {
   let reply;
@@ -4097,54 +3890,50 @@ test('a refused finish request retires the capture and ignores its late final du
   assert.equal(h.sentCommands.length, 1);
 });
 
-for (const mode of ['offline', 'cloud']) {
-  for (const phase of ['release tail', 'pending flush']) {
-    test(`${mode} final during ${phase} rejects incomplete capture and permits a clean retry`, async t => {
-      t.mock.timers.enable({ apis: ['setTimeout'] });
-      const browser = createPendingPcmCloseFixture({ autoFlush: false });
-      const finishes = [];
-      const h = createHarness({ createCapture: browser.createCapture,
-        releaseTailMs: phase === 'release tail' ? 500 : 0,
-        ...(mode === 'cloud' ? { runtimeInfo: cloudRuntime } : {}),
-        controllerApi: { async finishRecognition(id) { finishes.push(id); return { finishing: true }; } },
-      });
-      t.after(async () => { await h.controller.dispose(); browser.resolveAllCloses(); t.mock.timers.reset(); });
-      await h.controller.initialize();
-      await h.controller.begin('global', GLOBAL_ATTEMPT);
-      const staleMessage = browser.nodes[0].port.onmessage;
-      const final = mode === 'cloud' ? cloudFinal()
-        : { type: 'final', sessionId: 'session_12345678', text: 'set heading two seven zero', reason: 'requested' };
-      const finishing = h.controller.finish();
-      await h.emitRecognition(final);
-      assert.equal(h.voiceStore.status, 'error');
-      assert.match(h.voiceStore.statusText, /capture.*finished.*try again/i);
-      assert.equal(browser.tracks[0].readyState, 'ended');
-      assert.equal(browser.contexts[0].closeSettled, false);
-      assert.deepEqual(h.retirements, [GLOBAL_ATTEMPT]);
-      assert.deepEqual(h.sentCommands, []);
-      assert.deepEqual(h.spokenReadbacks, []);
-      assert.deepEqual(finishes, [], 'an early final must not authorize a cloud upload or local finalization');
-      t.mock.timers.tick(500);
-      assert.equal(await finishing, false);
-
-      assert.equal(await h.controller.begin(), true);
-      for (const type of ['final', 'error', 'cancelled']) await h.emitRecognition({ ...final, type });
-      staleMessage({ data: { type: 'flushed' } });
-      staleMessage({ data: { type: 'pcm', samples: new Float32Array(2048) } });
-      assert.equal(h.voiceStore.status, 'listening');
-      assert.equal(browser.tracks[1].readyState, 'live');
-      assert.deepEqual(h.audio, []);
-      browser.nodes[1].autoFlush = true;
-      const retry = h.controller.finish();
-      if (phase === 'release tail') t.mock.timers.tick(500);
-      assert.equal(await retry, true);
-      await h.emitRecognition({ ...final, sessionId: 'session_next_2' });
-      assert.deepEqual(finishes, ['session_next_2']);
-      assert.equal(h.sentCommands.length, 1);
-      assert.deepEqual(h.sentCommands[0].input, { value: 270 });
-      assert.equal(browser.tracks[1].readyState, 'ended');
+for (const phase of ['release tail', 'pending flush']) {
+  test(`final during ${phase} rejects incomplete capture and permits a clean retry`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const browser = createPendingPcmCloseFixture({ autoFlush: false });
+    const finishes = [];
+    const h = createHarness({ createCapture: browser.createCapture,
+      releaseTailMs: phase === 'release tail' ? 500 : 0,
+      controllerApi: { async finishRecognition(id) { finishes.push(id); return { finishing: true }; } },
     });
-  }
+    t.after(async () => { await h.controller.dispose(); browser.resolveAllCloses(); t.mock.timers.reset(); });
+    await h.controller.initialize();
+    await h.controller.begin('global', GLOBAL_ATTEMPT);
+    const staleMessage = browser.nodes[0].port.onmessage;
+    const final = { type: 'final', sessionId: 'session_12345678', text: 'set heading two seven zero', reason: 'requested' };
+    const finishing = h.controller.finish();
+    await h.emitRecognition(final);
+    assert.equal(h.voiceStore.status, 'error');
+    assert.match(h.voiceStore.statusText, /capture.*finished.*try again/i);
+    assert.equal(browser.tracks[0].readyState, 'ended');
+    assert.equal(browser.contexts[0].closeSettled, false);
+    assert.deepEqual(h.retirements, [GLOBAL_ATTEMPT]);
+    assert.deepEqual(h.sentCommands, []);
+    assert.deepEqual(h.spokenReadbacks, []);
+    assert.deepEqual(finishes, [], 'an early final must not authorize finalization');
+    t.mock.timers.tick(500);
+    assert.equal(await finishing, false);
+
+    assert.equal(await h.controller.begin(), true);
+    for (const type of ['final', 'error', 'cancelled']) await h.emitRecognition({ ...final, type });
+    staleMessage({ data: { type: 'flushed' } });
+    staleMessage({ data: { type: 'pcm', samples: new Float32Array(2048) } });
+    assert.equal(h.voiceStore.status, 'listening');
+    assert.equal(browser.tracks[1].readyState, 'live');
+    assert.deepEqual(h.audio, []);
+    browser.nodes[1].autoFlush = true;
+    const retry = h.controller.finish();
+    if (phase === 'release tail') t.mock.timers.tick(500);
+    assert.equal(await retry, true);
+    await h.emitRecognition({ ...final, sessionId: 'session_next_2' });
+    assert.deepEqual(finishes, ['session_next_2']);
+    assert.equal(h.sentCommands.length, 1);
+    assert.deepEqual(h.sentCommands[0].input, { value: 270 });
+    assert.equal(browser.tracks[1].readyState, 'ended');
+  });
 }
 
 test('offline capture watchdog retires a delayed-start PTT during its release tail without finalizing audio', async t => {
@@ -4280,12 +4069,12 @@ test('voice disable settles with browser context closure pending and prevents la
 });
 
 for (const event of [
-  { type: 'error', code: 'CAPTURE_TIMEOUT', message: 'Voice capture exceeded ten seconds. Try a shorter request.' },
+  { type: 'error', code: 'CAPTURE_TIMEOUT', message: 'Voice recording timed out. Try again.' },
   { type: 'cancelled', reason: 'user' },
 ]) {
   test(`recognition ${event.type} settles and permits retry while browser context closure is pending`, async t => {
     const browser = createPendingPcmCloseFixture();
-    const harness = createHarness({ createCapture: browser.createCapture, runtimeInfo: cloudRuntime });
+    const harness = createHarness({ createCapture: browser.createCapture, runtimeInfo: readyRuntime });
     t.after(async () => { browser.resolveAllCloses(); await harness.controller.dispose(); });
     await harness.controller.initialize();
     assert.equal(await harness.controller.begin(), true);
@@ -4307,7 +4096,7 @@ for (const event of [
     assert.deepEqual(harness.audio, []);
 
     assert.equal(await harness.controller.begin(), true, 'the next PTT attempt must not wait for old closure');
-    await harness.emitRecognition(cloudFinal());
+    await harness.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: 'heading two seven zero' });
     staleMessage({ data: { type: 'pcm', samples: new Float32Array([0.1]) } });
     browser.contexts[0].resolveClose();
     await new Promise(resolve => setImmediate(resolve));
@@ -4316,7 +4105,7 @@ for (const event of [
     assert.equal(harness.voiceStore.status, 'listening');
     assert.equal(browser.contexts[0].closeCalls, 1);
     assert.deepEqual(harness.sentCommands, [], 'the retired result cannot dispatch a command');
-    assert.deepEqual(harness.audio, [], 'the retired capture cannot upload audio into the new session');
+    assert.deepEqual(harness.audio, [], 'the retired capture cannot send audio into the new session');
     assert.deepEqual(harness.spokenReadbacks, []);
   });
 }

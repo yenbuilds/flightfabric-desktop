@@ -9,10 +9,9 @@ import { getEventAttitudeDeg, normalizeTimelineTrackPoints } from './track-point
 import { toFiniteNumber as finiteOrNull } from '../utils/number.js';
 import { createFlightScene, WEBGL_CONTEXT_LOST_STATUS } from '../maps/three-d/scene.js';
 import { loadThree as defaultLoadThree } from '../maps/three-d/load-three.js';
-import { createSceneProjection, FEET_TO_METERS } from '../maps/three-d/projection.js';
+import { createSceneProjection } from '../maps/three-d/projection.js';
 import { planGroundTiles } from '../maps/three-d/ground-tiles.js';
 import { createEventBadgeCanvas } from '../maps/three-d/marker-sprites.js';
-import { createTerrainProvider as defaultCreateTerrainProvider } from '../maps/three-d/terrain-tiles.js';
 import {
   buildTrackColorScale,
   buildTrackGeometry,
@@ -20,7 +19,7 @@ import {
   computeTrackFloorFt,
   derivePointMetrics,
 } from '../maps/three-d/track-geometry.js';
-import { normalizeMap3dOptions, terrainAllowedAtVerticalScale, TERRAIN_RELIEF_ENABLED } from '../maps/three-d/view-mode.js';
+import { normalizeMap3dOptions } from '../maps/three-d/view-mode.js';
 import {
   daylightLighting,
   formatZuluTime,
@@ -71,14 +70,11 @@ export function createTimelineMap3dController({
   updateProfileCursor = () => {},
   getTimelineScrubberStartMs = () => null,
   allowOnlineTiles = () => true,
-  terrainRelief = TERRAIN_RELIEF_ENABLED,
   getOptions = () => ({}),
   loadThree = defaultLoadThree,
   createScene = createFlightScene,
-  createTerrainProvider = defaultCreateTerrainProvider,
 } = {}) {
   let scene = null;
-  let terrainProvider = null;
   let activationRetryTimer = null;
   let sceneLoading = null;
   let sceneError = '';
@@ -121,32 +117,12 @@ export function createTimelineMap3dController({
     return (Number.isFinite(width) && width <= 760) || coarse ? 'compact' : 'high';
   }
 
-  function terrainActive() {
-    if (terrainRelief !== true) return false;
-    const options = currentOptions();
-    return options.showTerrain === true && terrainAllowedAtVerticalScale(options.verticalScale) && allowOnlineTiles() === true;
-  }
-
-  function getTerrainProvider() {
-    if (!terrainProvider) terrainProvider = createTerrainProvider({ documentRef, consoleRef });
-    return terrainProvider;
-  }
-
   function optionsKey(options) {
-    return `${options.colorMode}|${options.verticalScale}|${options.showCurtain}|${terrainActive() ? 'terrain' : 'flat'}`;
+    return `${options.colorMode}|${options.verticalScale}|${options.showCurtain}`;
   }
 
   function formatFeet(value) {
     return Math.round(value).toLocaleString('en-US');
-  }
-
-  // Terrain height under the replay cursor in feet MSL, or null before the
-  // elevation tiles arrive or when terrain is off.
-  function terrainElevationAt(scenePosition) {
-    if (!scene || !projection || !scenePosition || !scene.hasTerrain?.()) return null;
-    const groundY = scene.groundHeightAt?.(scenePosition.x, scenePosition.z);
-    if (!Number.isFinite(groundY)) return null;
-    return projection.floorFt + (groundY / projection.altitudeUnitsPerFoot);
   }
 
   function setMapEmptyState(state) {
@@ -209,7 +185,6 @@ export function createTimelineMap3dController({
     timelineStore.setScene3dStatus?.(message || '');
   }
 
-  let cursorTerrain = { terrainElevationFt: null, aboveTerrainFt: null };
   let lightingState = null;
 
   // Simulator UTC for a moment of the recording: the recording's simulator
@@ -258,8 +233,6 @@ export function createTimelineMap3dController({
     if (!colorScale) return;
     timelineStore.setScene3dLegend?.({
       lighting: lightingState,
-      terrainActive: terrainActive(),
-      ...cursorTerrain,
       mode: colorScale.mode,
       label: colorScale.label,
       unit: colorScale.unit,
@@ -314,13 +287,7 @@ export function createTimelineMap3dController({
       trackBounds,
       viewInfo: scene.getViewInfo(),
       projection,
-    }), {
-      terrain: terrainActive() ? {
-        provider: getTerrainProvider(),
-        unitsPerMeter: projection.groundScale * projection.verticalScale,
-        floorMeters: projection.floorFt * FEET_TO_METERS,
-      } : null,
-    });
+    }));
   }
 
   function renderCursorToScene() {
@@ -333,10 +300,6 @@ export function createTimelineMap3dController({
     const altFt = pos.mapAltFt;
     const position = projection.toScene(pos.lat, pos.lon, altFt ?? projection.floorFt);
     updateLighting(pos, timestampMs);
-    const terrainFt = terrainElevationAt(position);
-    const aboveTerrainFt = terrainFt === null || altFt === null ? null : altFt - terrainFt;
-    const labelParts = altFt === null ? [] : [`${formatFeet(altFt)} ft`];
-    if (aboveTerrainFt !== null) labelParts.push(`${formatFeet(Math.max(0, aboveTerrainFt))} AGL`);
     scene.setAircraft({
       x: position.x,
       y: position.y,
@@ -348,14 +311,8 @@ export function createTimelineMap3dController({
       altitudeFt: altFt,
       altitudeUnitsPerFoot: projection.altitudeUnitsPerFoot,
       floorFt: projection.floorFt,
-      label: labelParts.join(' \u00b7 '),
+      label: altFt === null ? '' : `${formatFeet(altFt)} ft`,
     });
-    const nextTerrain = { terrainElevationFt: terrainFt, aboveTerrainFt };
-    if (nextTerrain.terrainElevationFt !== cursorTerrain.terrainElevationFt
-      || nextTerrain.aboveTerrainFt !== cursorTerrain.aboveTerrainFt) {
-      cursorTerrain = nextTerrain;
-      publishLegend();
-    }
     return position;
   }
 
@@ -371,9 +328,8 @@ export function createTimelineMap3dController({
       renderedOptionsKey = nextOptionsKey;
       const segments = [trackPoints.map(point => ({ ...point, altFt: point.mapAltFt }))];
       const { segments: derivedSegments } = derivePointMetrics(segments);
-      // With terrain the ground plane is sea level and the tiles rise to meet
-      // the track; without it the lowest recorded altitude is the ground.
-      const floorFt = terrainActive() ? 0 : computeTrackFloorFt(derivedSegments);
+      // The lowest recorded altitude is the flat ground.
+      const floorFt = computeTrackFloorFt(derivedSegments);
       trackBounds = computeTrackBounds(derivedSegments)
         || computeTrackBounds([positionedEvents.map((item) => item.pos)]);
       projection = createSceneProjection({
@@ -437,7 +393,7 @@ export function createTimelineMap3dController({
       updateLighting(trackPoints[0], trackPoints[0].timestampMs, { immediate: needsRebuild });
     }
     renderCursorToScene();
-    // A retained scene may have cancelled terrain work while hidden. Reassert
+    // A retained scene may have cancelled tile work while hidden. Reassert
     // the current viewport and online setting even when the track is unchanged.
     refreshGround();
   }
@@ -450,11 +406,6 @@ export function createTimelineMap3dController({
 
   function handleViewSettled() {
     refreshGround();
-  }
-
-  function handleTerrainUpdated() {
-    if (!active || !scene || sceneContextLost || !isTimelineTabVisible() || !scene.isActive()) return;
-    renderCursorToScene();
   }
 
   function handleContextLost() {
@@ -500,7 +451,6 @@ export function createTimelineMap3dController({
           onViewSettled: handleViewSettled,
           quality: sceneQuality(),
           onMarkerClick: handleMarkerClick,
-          onTerrainUpdated: handleTerrainUpdated,
           onContextLost: handleContextLost,
           onContextRestored: handleContextRestored,
         });
@@ -724,8 +674,6 @@ export function createTimelineMap3dController({
     reset();
     scene?.dispose();
     scene = null;
-    terrainProvider?.dispose?.();
-    terrainProvider = null;
     sceneError = '';
     sceneContextLost = false;
     badgeCache.clear();

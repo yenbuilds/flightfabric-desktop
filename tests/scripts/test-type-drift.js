@@ -826,28 +826,6 @@ test('AppSettingsSavedMessage documents all MSG.APP_SETTINGS_SAVED payload field
   assert(extra.length === 0, `AppSettingsSavedMessage typedef fields not produced by APP_SETTINGS_SAVED payloads: ${extra.join(', ')}`);
 });
 
-test('SignalReliabilityMap fields exactly match DEFAULT_SIGNAL_RELIABILITY keys (bidirectional)', () => {
-  const src = stripComments(read('backend/core/simbridge-core-utils.js'));
-  const runtimeFields = extractObjectFields(src, 'const DEFAULT_SIGNAL_RELIABILITY = Object.freeze({');
-  const documented = getTypedefProperties('SignalReliabilityMap');
-  const missing = [...runtimeFields].filter(f => !documented.has(f));
-  const extra   = [...documented].filter(f => !runtimeFields.has(f));
-  assert(missing.length === 0, `DEFAULT_SIGNAL_RELIABILITY keys not in SignalReliabilityMap typedef: ${missing.join(', ')}`);
-  assert(extra.length === 0, `SignalReliabilityMap typedef fields not in DEFAULT_SIGNAL_RELIABILITY: ${extra.join(', ')}`);
-});
-
-test('SignalReliabilityMessage fields exactly match buildSignalReliabilityPayload() return object (bidirectional)', () => {
-  const src = stripComments(read('backend/core/simbridge-core-utils.js'));
-  const fnIdx = findFunctionStart(src, 'buildSignalReliabilityPayload');
-  const afterFn = src.slice(fnIdx);
-  const runtimeFields = extractObjectFields(afterFn, 'return {', ['type']);
-  const documented = getTypedefProperties('SignalReliabilityMessage');
-  const missing = [...runtimeFields].filter(f => !documented.has(f));
-  const extra   = [...documented].filter(f => !runtimeFields.has(f));
-  assert(missing.length === 0, `buildSignalReliabilityPayload fields not in SignalReliabilityMessage typedef: ${missing.join(', ')}`);
-  assert(extra.length === 0, `SignalReliabilityMessage typedef fields not in buildSignalReliabilityPayload return: ${extra.join(', ')}`);
-});
-
 test('DataSourcePrimary documents telemetry-provider fallback primary fields', () => {
   const indexSrc = stripComments(read('backend/telemetry-provider/index.js'));
   const fnIdx = findFunctionStart(indexSrc, 'getDataSourceInfo');

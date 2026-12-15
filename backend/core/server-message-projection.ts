@@ -57,7 +57,6 @@ export const UNPAIRED_PASSTHROUGH_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = 
   MSG.SIM_TIME,
   MSG.AIRCRAFT_SPECIFIC_STATE,
   MSG.ASSISTS,
-  MSG.SIGNAL_RELIABILITY,
   MSG.RUNWAY_CONTEXT,
   MSG.AIRPORT_LOOKUP_RESULT,
   MSG.DESTINATION_TARGET_ERROR,
@@ -84,8 +83,6 @@ export const UNPAIRED_PROJECTED_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = Ob
   MSG.FLIGHT_SUMMARY,
   MSG.FLIGHT_TIME,
   MSG.FLIGHT_RECORDING,
-  MSG.RECORDING_STATE,
-  MSG.FLIGHT_STATUS,
   MSG.DELETE_FLIGHT_CSV_RESULT,
   MSG.FLIGHT_ANALYSIS_RESCORE_RESULT,
   MSG.AIRCRAFT_COMMAND_RESULT,
@@ -108,26 +105,15 @@ export const UNPAIRED_PROJECTED_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = Ob
 ]);
 
 export const UNPAIRED_SUPPRESSED_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = Object.freeze([
-  MSG.DEBUG,
-  MSG.RECORDING_STOPPED,
   MSG.TIMELINE,
   MSG.TIMELINE_LIST,
   MSG.LOGBOOK,
-  MSG.PROFILE_EXPORTED,
   MSG.PROFILE_LIST,
   MSG.DEVICE_PAIRING_REQUESTS,
   MSG.DEVICE_PAIRING_APPROVAL_RESULT,
   // Reserved or currently unproduced types stay closed until a producer shape
   // is reviewed and covered by a projection test.
-  MSG.IN_SIM_REPLAY_STATE,
-  MSG.ENVELOPE_STATUS,
-  MSG.STABILITY_SCORE,
-  MSG.CALLOUT,
-  MSG.FLIGHT_STARTED,
-  MSG.FLIGHT_ENDED,
   MSG.CONNECTED,
-  MSG.SAFETY_DATA,
-  MSG.RECORDING_STARTED,
 ]);
 
 const PASSTHROUGH_UNPAIRED_MESSAGE_TYPE_SET: ReadonlySet<string> = new Set(
@@ -674,34 +660,6 @@ function projectFlightRecording(message: ServerMessage): ServerMessage {
   return projected;
 }
 
-function projectRecordingState(message: ServerMessage): ServerMessage {
-  const projected: ServerMessage = { type: message.type };
-  for (const key of [
-    'isRecording',
-    'sessionId',
-    'startedAt',
-    'sampleCount',
-    'duration',
-  ]) {
-    if (hasOwn(message, key)) projected[key] = message[key];
-  }
-  const lastError = safeBoundedString(message.lastError, 300);
-  if (lastError) projected.lastError = lastError;
-  else if (hasOwn(message, 'lastError')) projected.lastError = null;
-  return projected;
-}
-
-function projectFlightStatus(message: ServerMessage): ServerMessage {
-  const projected: ServerMessage = {
-    type: message.type,
-    aircraftTitle: safeAircraftLabel(message.aircraftTitle, null),
-  };
-  for (const key of ['active', 'flightId', 'startTime', 'recording']) {
-    if (hasOwn(message, key)) projected[key] = message[key];
-  }
-  return projected;
-}
-
 function projectDeleteFlightResult(message: ServerMessage): ServerMessage {
   const success = message.success === true;
   return {
@@ -1091,10 +1049,6 @@ export function projectServerMessageForClient(
       return projectFlightTime(value);
     case MSG.FLIGHT_RECORDING:
       return projectFlightRecording(value);
-    case MSG.RECORDING_STATE:
-      return projectRecordingState(value);
-    case MSG.FLIGHT_STATUS:
-      return projectFlightStatus(value);
     case MSG.DELETE_FLIGHT_CSV_RESULT:
       return projectDeleteFlightResult(value);
     case MSG.AIRCRAFT_CONTROL_RESULT:

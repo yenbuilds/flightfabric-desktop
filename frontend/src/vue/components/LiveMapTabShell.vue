@@ -103,9 +103,6 @@ onUnmounted(() => {
                 :legend="liveMap.scene3dLegend"
                 :ground-plane-ft="liveMap.scene3dHud?.groundPlaneFt ?? null"
                 :vertical-scale="liveMap.scene3dHud?.verticalScale ?? null"
-                :terrain-active="liveMap.scene3dHud?.terrainActive === true"
-                :terrain-elevation-ft="liveMap.scene3dHud?.terrainElevationFt ?? null"
-                :above-terrain-ft="liveMap.scene3dHud?.aglFt ?? null"
                 :lighting="liveMap.scene3dHud?.lighting ?? null"
                 :attribution="appSettings.settings?.network?.onlineMapTiles !== false"
               />

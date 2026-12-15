@@ -1,9 +1,7 @@
-// Lightweight, centralized debug logging with optional WS broadcast.
+// Lightweight, centralized debug logging to the console, on when DEBUG_ENABLE=1.
 //
-// SECURITY NOTES:
-//   - In packaged mode, paths in data objects are redacted to prevent PII exposure
-//   - Debug logs are in-memory only (MAX_BUFFER entries), not persisted to disk
-//   - WS broadcast only happens if DEBUG_ENABLE=1 (disabled by default in packaged)
+// SECURITY NOTE: in packaged mode, paths in messages and data objects are
+// redacted to prevent PII exposure.
 
 const config = require('./config.js') as {
   debug: { enable: boolean };
@@ -17,21 +15,15 @@ const config = require('./config.js') as {
 };
 const timeSource = require('./time-source.js') as typeof import('./time-source');
 
-export type DebugEntry = {
+type DebugEntry = {
   ts: number;
   section: string;
   message: string;
   data: unknown;
 };
 
-type BroadcastFn = ((payload: Record<string, unknown>) => void) | null;
-
-const MAX_BUFFER = 500;
 const enabled = config.debug.enable;
 const isPackaged = config.env?.isPackaged ?? false;
-
-let broadcastFn: BroadcastFn = null;
-let buffer: DebugEntry[] = [];
 
 function redactPathString(str: string): string {
   let redacted = str;
@@ -83,12 +75,6 @@ function redactPaths(obj: unknown, seen = new WeakSet<object>()): unknown {
   return obj;
 }
 
-export function init(broadcast: unknown): void {
-  broadcastFn = typeof broadcast === 'function'
-    ? (broadcast as (payload: Record<string, unknown>) => void)
-    : null;
-}
-
 export function log(section: string, message: string, data?: unknown): void {
   if (!enabled) return;
 
@@ -110,11 +96,6 @@ export function log(section: string, message: string, data?: unknown): void {
     data: safeData,
   };
 
-  buffer.push(entry);
-  if (buffer.length > MAX_BUFFER) {
-    buffer = buffer.slice(Math.floor(MAX_BUFFER * 0.1));
-  }
-
   try {
     const zulu = new Date(entry.ts).toISOString().slice(11, 23) + 'Z';
     const prefix = `[${zulu}][DEBUG:${entry.section}]`;
@@ -124,12 +105,6 @@ export function log(section: string, message: string, data?: unknown): void {
       console.log(prefix, entry.message);
     }
   } catch {}
-
-  if (broadcastFn) {
-    try {
-      broadcastFn({ type: 'debug', entry });
-    } catch {}
-  }
 }
 
 function zuluNow(): string {

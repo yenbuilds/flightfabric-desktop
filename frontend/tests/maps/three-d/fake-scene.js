@@ -20,8 +20,6 @@ export function createFakeScene(options = {}) {
     routeLine: null,
     targetLine: null,
     snapCount: 0,
-    terrain: null,
-    groundHeights: new Map(),
     lighting: null,
     lightingSun: null,
   };
@@ -49,16 +47,7 @@ export function createFakeScene(options = {}) {
     setFollowMode(mode) { state.followMode = mode; record('setFollowMode', mode); },
     setGroundGrid(grid) { state.grid = grid; record('setGroundGrid', grid); },
     setLighting(rig, opts = {}) { state.lighting = rig; state.lightingSun = opts; record('setLighting', { rig, opts }); },
-    setGroundTiles(tiles, opts = {}) {
-      state.tiles = tiles;
-      state.terrain = opts.terrain || null;
-      record('setGroundTiles', { tiles, terrain: state.terrain });
-    },
-    hasTerrain: () => Boolean(state.terrain),
-    groundHeightAt(x, z) {
-      const key = `${Math.round(x)}|${Math.round(z)}`;
-      return state.groundHeights.has(key) ? state.groundHeights.get(key) : (state.terrain ? (state.defaultGroundHeight ?? null) : null);
-    },
+    setGroundTiles(tiles) { state.tiles = tiles; record('setGroundTiles', { tiles }); },
     setMarkers(markers) { state.markers = markers; record('setMarkers', markers); },
     setPins(pins) { state.pins = pins; record('setPins', pins); },
     setRouteLine(positions) { state.routeLine = positions; record('setRouteLine', positions); },

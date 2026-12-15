@@ -985,12 +985,6 @@ function buildTopDownSvg(profile, landing, opts) {
   let rwyEndX;
   let rwyW;
   let tdX;
-  // Pixels-per-foot along the X axis. Hoisted so the diagnostic overlay
-  // can compute and report the vertical exaggeration factor (lateralScale
-  // is in y-px/ft; xPxPerFtForOverlay is in x-px/ft; their ratio is the
-  // y/x exaggeration that makes a tiny real track angle look like a
-  // dramatic visual diagonal on the chart).
-  let xPxPerFtForOverlay = null;
 
   if (hasGps) {
     // Two possible origin conventions for alongTrack (set above):
@@ -1013,7 +1007,6 @@ function buildTopDownSvg(profile, landing, opts) {
     const innerPad = 8;
     const usablePx = plotW - innerPad * 2;
     const xPxPerFt = usablePx / totalFt;
-    xPxPerFtForOverlay = xPxPerFt;
     // EQUAL-ASPECT: lateral scale matches x scale exactly. A real
     // straight-in approach (path parallel to runway axis) now renders as
     // a visually horizontal line. Cap to plotH/2 / maxCross so wide
@@ -1279,76 +1272,7 @@ function buildTopDownSvg(profile, landing, opts) {
     svg += `</g>`;
   }
 
-  // --- Diagnostic overlay (top-right) ---
-  // Surfaces the actual inputs that drove the projection so a discrepancy
-  // between the rendered picture and the pilot's recollection can be
-  // localised: wrong runway match, wrong threshold lat/lon, or wrong
-  // runway heading would all yield a misleading top-down even though the
-  // renderer math is correct. Counts of valid GPS samples make sparsity
-  // visible (a 5-sample approach will look perfectly straight regardless).
-  const validGpsCount = points.filter(p => typeof p.latDeg === 'number' && typeof p.lonDeg === 'number').length;
-  // Cross-track range (LEFT-positive feet) \u2014 surfaces the actual numeric
-  // span of the projected path so the user can sanity-check what the
-  // diagonal really represents in feet (a 30 ft drift over a 5 nm approach
-  // is "straight as an arrow" in pilot terms, but the chart's runway-width-
-  // anchored scale will still draw it as a visible line).
-  if (opts?.debug) {
-  const xtFirst = crossTrack.length > 0 ? crossTrack[0] : 0;
-  const xtLast  = crossTrack.length > 0 ? crossTrack[crossTrack.length - 1] : 0;
-  const xtMin   = crossTrack.length > 0 ? Math.min(...crossTrack) : 0;
-  const xtMax   = crossTrack.length > 0 ? Math.max(...crossTrack) : 0;
-  const fmtXt = (v) => `${v >= 0 ? '+' : ''}${Math.round(v)}`;
-  const dx = W - padR - 4;
-  const dy = padT + 8;
-  svg += `<g font-family="system-ui, sans-serif" font-size="9" fill="#64748b" text-anchor="end">`;
-  svg += `<text x="${dx}" y="${dy}">RWY hdg: ${rwyHdg.toFixed(1)}\u00b0 true</text>`;
-  svg += `<text x="${dx}" y="${dy + 11}">GPS pts: ${validGpsCount}/${points.length}</text>`;
-  if (ld.runwayThreshold && Number.isFinite(ld.runwayThreshold.lat)) {
-    svg += `<text x="${dx}" y="${dy + 22}">THR: ${ld.runwayThreshold.lat.toFixed(5)}, ${ld.runwayThreshold.lon.toFixed(5)}</text>`;
-  } else {
-    svg += `<text x="${dx}" y="${dy + 22}" fill="#f59e0b">THR: (no runway threshold)</text>`;
-  }
-  // Touchdown lat/lon (last GPS sample). Lets the user paste both into
-  // Google Earth and visually verify the perpendicular distance from the
-  // runway centerline matches the reported lateral offset \u2014 useful when
-  // the offset value seems implausible.
-  const lastGps = [...points].reverse().find(p =>
-    typeof p.latDeg === 'number' && typeof p.lonDeg === 'number'
-  );
-  if (lastGps) {
-    svg += `<text x="${dx}" y="${dy + 33}">TD : ${lastGps.latDeg.toFixed(5)}, ${lastGps.lonDeg.toFixed(5)}</text>`;
-  }
-  svg += `<text x="${dx}" y="${dy + 44}">RWY w: ${runwayWidthFt} ft</text>`;
-  // Cross-track diagnostics: positive = LEFT of CL, negative = RIGHT
-  svg += `<text x="${dx}" y="${dy + 55}">XT first: ${fmtXt(xtFirst)} ft  last: ${fmtXt(xtLast)} ft</text>`;
-  svg += `<text x="${dx}" y="${dy + 66}">XT range: ${fmtXt(xtMin)} \u2192 ${fmtXt(xtMax)} ft</text>`;
-  if (xPxPerFtForOverlay && lateralScale && xPxPerFtForOverlay > 0) {
-    const vExag = lateralScale / xPxPerFtForOverlay;
-    const exagColor = vExag > 1.5 ? '#f59e0b' : '#64748b';
-    svg += `<text x="${dx}" y="${dy + 77}" fill="${exagColor}">V-exag: ${vExag.toFixed(2)}\u00d7</text>`;
-  }
-  // Rollout-relative diagnostics are intentionally separate from the absolute
-  // runway-centerline result. An aircraft track alone cannot identify the
-  // painted centerline's absolute position.
-  if (tdz && tdz.lateralOffsetCalibration) {
-    const cal = tdz.lateralOffsetCalibration;
-    const dbFt = Number.isFinite(cal.databaseOffsetFt) ? cal.databaseOffsetFt : null;
-    const dbSide = lateralSideCode(cal.databaseOffsetSide);
-    const relativeFt = Number.isFinite(cal.rolloutRelativeOffsetFt)
-      ? Math.round(Math.abs(cal.rolloutRelativeOffsetFt))
-      : null;
-    const relativeSide = lateralSideCode(cal.rolloutRelativeOffsetSide);
-    const relativeLabel = relativeFt == null ? 'unavailable' : `${relativeFt} ft ${relativeSide}`;
-    const calLine = `XT rollout-relative: ${relativeLabel} (${cal.sampleCount} pts, ${cal.alongTrackFt} ft)`;
-    svg += `<text x="${dx}" y="${dy + 88}">${escapeSvgText(calLine)}</text>`;
-    if (dbFt != null) {
-      svg += `<text x="${dx}" y="${dy + 99}" fill="#64748b">Absolute DB: ${dbFt} ft ${dbSide}</text>`;
-    }
-  }
-  svg += `</g>`;
-
   // --- Legend ---
-  }
   const legY = H - 6;
   const legItems = [
     { x: padL, color: '#38bdf8', dash: false, label: 'Flight path' },

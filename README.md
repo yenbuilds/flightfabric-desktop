@@ -200,11 +200,26 @@ npm run frontend:install
 npm run electron:install
 ```
 
-Fetch the required local airport and runway data before launching the backend
-directly with `start-simbridge.bat` or running the complete test suite:
+Fetch the required local airport and runway data before running FlightFabric
+from source or running the complete test suite:
 
 ```powershell
 npm run data:sync:required
+```
+
+Build and start the desktop app:
+
+```powershell
+npm run electron
+```
+
+To run only the backend and use FlightFabric in a browser, build the frontend
+and backend, start the backend, then open `http://localhost:8100`:
+
+```powershell
+npm run frontend:build
+npm run build:backend:runtime
+npm --prefix backend start
 ```
 
 Run the dead-code audit after changing entry points, imports, exports, or
@@ -332,15 +347,6 @@ npm run build
 ```
 
 Packaged output is written to `dist/electron`.
-
-</details>
-
-<details>
-<summary><strong>Develop aircraft support</strong></summary>
-
-The aircraft support workbench is currently switched off: its interface, API and
-command-line tools are unavailable. Existing saved sessions are kept, and the
-code remains for a later review.
 
 </details>
 

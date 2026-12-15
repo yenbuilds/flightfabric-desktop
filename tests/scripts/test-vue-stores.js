@@ -2921,7 +2921,7 @@ async function main() {
   await test('voice restart guidance appears only for a failed local recognition engine', () => {
     resetStoreTestContext();
     const voice = useVoiceControlStore();
-    const failed = { enabled: true, available: false, mode: 'offline',
+    const failed = { enabled: true, available: false,
       modelBundled: true, engine: { state: 'failed' }, error: 'Local voice recognition stopped.' };
     voice.setBridgeAvailable(true);
     voice.applyRuntimeInfo(failed);
@@ -2935,9 +2935,9 @@ async function main() {
       voice.setState(status);
       assert.equal(voice.restartHintVisible, false, `${status} alone is not an engine failure`);
     }
-    for (const patch of [{ enabled: false }, { mode: 'cloud' }, { modelBundled: false }]) {
+    for (const patch of [{ enabled: false }, { modelBundled: false }]) {
       voice.applyRuntimeInfo({ ...failed, ...patch });
-      assert.equal(voice.restartHintVisible, false, 'off, cloud setup and missing models need their specific guidance');
+      assert.equal(voice.restartHintVisible, false, 'off and missing models need their specific guidance');
     }
     voice.applyRuntimeInfo(failed);
     voice.setBridgeAvailable(false);
@@ -3197,29 +3197,6 @@ async function main() {
       ['readbacks', false],
       ['refresh'],
     ]);
-  });
-
-  await test('cloud voice stores mode and safe key status without retaining credentials', () => {
-    resetStoreTestContext();
-    const voice = useVoiceControlStore();
-    assert.equal(voice.runtime.mode, 'offline');
-    assert.equal(voice.runtime.cloud.enabled, false);
-    voice.applyRuntimeInfo({ enabled: true, mode: 'cloud', cloud: { enabled: true, keyConfigured: true, storageAvailable: true, apiKey: 'synthetic-private-value' } });
-    assert.equal(voice.runtime.mode, 'cloud');
-    assert.equal(voice.runtime.cloud.enabled, true);
-    assert.equal(voice.runtime.cloud.keyConfigured, true);
-    assert.equal(voice.runtime.cloud.storageAvailable, true);
-    assert.equal(voice.runtime.cloud.providerId, 'openai');
-    assert.equal(JSON.stringify(voice.$state).includes('synthetic-private-value'), false);
-    voice.applyRuntimeInfo({ enabled: true, mode: 'offline', cloud: { enabled: false } });
-    assert.equal(voice.runtime.cloud.enabled, false);
-    assert.equal(voice.runtime.mode, 'offline');
-    voice.setCloudUsage({ inputTokens: 120, outputTokens: 14, providerPayload: 'discard' });
-    assert.deepEqual(voice.cloudUsage, { inputTokens: 120, outputTokens: 14 });
-    voice.setCloudUsage({ inputTokens: -1, outputTokens: 14 });
-    assert.equal(voice.cloudUsage, null);
-    voice.applyRuntimeInfo({ enabled: false, mode: 'arbitrary-provider' });
-    assert.equal(voice.runtime.mode, 'offline');
   });
 
   await test('aircraft-specific store scopes snapshots to the active profile revision and resets safely', () => {
@@ -4914,17 +4891,14 @@ async function main() {
       colorMode: 'altitude',
       verticalScale: 2,
       showCurtain: true,
-      showTerrain: true,
       lighting: 'time',
     });
     store.setMap3dOption('verticalScale', '5');
     store.setMap3dOption('colorMode', 'groundSpeed');
     store.setMap3dOption('cameraMode', 'nonsense');
-    store.setMap3dOption('showTerrain', false);
     assert.equal(store.map3dOptions.verticalScale, 5, 'vertical scale should coerce to an offered step');
     assert.equal(store.map3dOptions.colorMode, 'groundSpeed');
     assert.equal(store.map3dOptions.cameraMode, 'chase', 'an unknown camera mode keeps the previous value');
-    assert.equal(store.map3dOptions.showTerrain, false);
     assert.deepEqual(JSON.parse(context.storage.getItem('ff.liveMap.map3d.v1')), store.map3dOptions, 'options should persist');
 
     store.setScene3dStatus('Loading 3D view...');
@@ -4938,11 +4912,14 @@ async function main() {
     assert.equal(store.scene3dLegend, null);
 
     context.storage.setItem('ff.liveMap.viewMode.v1', '3d');
+    // Options saved by older versions also carry the removed Terrain choice.
+    context.storage.setItem('ff.liveMap.map3d.v1', JSON.stringify({ ...store.map3dOptions, showTerrain: true }));
     const reopened = resetStoreTestContext({ storage: context.storage });
     const restored = useLiveMapStore();
     assert.equal(restored.viewMode, '2d', 'a reopened store should ignore a saved 3D preference from older versions');
     assert.equal(restored.is3dView, false);
     assert.equal(restored.map3dOptions.verticalScale, 5, 'a reopened store should restore the options');
+    assert.equal('showTerrain' in restored.map3dOptions, false, 'a saved Terrain choice from an older version is ignored');
     assert.ok(reopened);
   });
 
@@ -5065,8 +5042,8 @@ async function main() {
     store.bindMap3dActions({});
     assert.equal(store.requestMap3dFitView(), false);
 
-    store.setScene3dLegend({ mode: 'altitude', terrainElevationFt: 900 });
-    assert.equal(store.scene3dLegend.terrainElevationFt, 900);
+    store.setScene3dLegend({ mode: 'altitude', groundPlaneFt: 900 });
+    assert.equal(store.scene3dLegend.groundPlaneFt, 900);
     store.setScene3dStatus('3D view unavailable: WebGL');
     assert.equal(store.scene3dStatus, '3D view unavailable: WebGL');
 

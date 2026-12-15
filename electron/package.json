@@ -27,8 +27,7 @@
   "dependencies": {
     "electron-updater": "6.8.9",
     "sherpa-onnx-node": "1.13.5",
-    "sherpa-onnx-win-x64": "1.13.5",
-    "ws": "8.23.1"
+    "sherpa-onnx-win-x64": "1.13.5"
   },
   "overrides": {
     "minimatch": "11.0.10",
@@ -102,16 +101,9 @@
       "voice/voice-push-to-talk-hook.js",
       "voice/voice-push-to-talk.js",
       "voice/voice-runtime.js",
-      "voice/voice-cloud-credentials.js",
-      "voice/voice-cloud-engine.js",
-      "voice/voice-cloud-provider.js",
-      "voice/voice-cloud-contract.js",
-      "voice/voice-cloud-openai.js",
-      "voice/voice-cloud-gemini.js",
       "voice/voice-speech-engine.js",
       "voice/voice-speech-worker.js",
       "voice/windows-local-tts.js",
-      "node_modules/ws/**/*",
       "node_modules/sherpa-onnx-node/**/*",
       "node_modules/sherpa-onnx-win-x64/**/*",
       "node_modules/electron-updater/**/*",
@@ -316,10 +308,6 @@
       {
         "from": "resources/voice/hotwords.txt",
         "to": "voice/hotwords.txt"
-      },
-      {
-        "from": "../shared/voice-intent.js",
-        "to": "voice/voice-intent.js"
       },
       {
         "from": "licenses",

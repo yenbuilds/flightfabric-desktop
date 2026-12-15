@@ -1545,7 +1545,7 @@ const wrapperRunCliSource = backendWrapperSource.match(
   /async function runCli\(\) \{[\s\S]*?(?=\nif \(require\.main === module\))/,
 )?.[0] || '';
 const wrapperStartupFailureBeforeLiveCheck = wrapperRunCliSource.slice(
-  wrapperRunCliSource.indexOf("reportPrepareError(launchContext, 'startup_failed', error);"),
+  wrapperRunCliSource.indexOf('Startup failed: ${error.message}'),
   wrapperRunCliSource.indexOf('if (isChildRunning())'),
 );
 test(

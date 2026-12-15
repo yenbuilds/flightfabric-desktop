@@ -35,14 +35,6 @@ export type ClientMessageContext = {
         flushActiveBundle?: () => Promise<boolean>;
     } | null;
     flightActive?: boolean;
-    flightId?: string | null;
-    flightStartIso?: string | null;
-    flightStartAircraftTitle?: string | null;
-    recordingSession?: {
-        getState: () => {
-            isRecording: boolean;
-        };
-    };
     startFlightManual?: () => AnyRecord | Promise<AnyRecord> | null;
     endFlight?: (nowEpochMs: number, reason: string) => ClientRecordingStats | Promise<ClientRecordingStats> | null;
     getDestinationTarget?: () => TargetLocation | null;

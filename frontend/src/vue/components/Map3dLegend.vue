@@ -6,9 +6,6 @@ const props = defineProps({
   legend: { type: Object, default: null },
   groundPlaneFt: { type: Number, default: null },
   verticalScale: { type: Number, default: null },
-  terrainActive: { type: Boolean, default: false },
-  terrainElevationFt: { type: Number, default: null },
-  aboveTerrainFt: { type: Number, default: null },
   lighting: { type: Object, default: null },
   attribution: { type: Boolean, default: true },
   idPrefix: { type: String, default: 'map-3d' },
@@ -44,22 +41,10 @@ const midLabel = computed(() => (
 
 const scaleNote = computed(() => {
   const parts = [];
-  if (props.terrainActive) {
-    parts.push('Terrain');
-  } else if (Number.isFinite(props.groundPlaneFt)) {
+  if (Number.isFinite(props.groundPlaneFt)) {
     parts.push(`Ground plane ${Math.round(props.groundPlaneFt).toLocaleString('en-US')} ft`);
   }
   if (Number.isFinite(props.verticalScale)) parts.push(formatVerticalScaleLabel(props.verticalScale));
-  return parts.join(' · ');
-});
-
-const terrainNote = computed(() => {
-  if (!props.terrainActive) return '';
-  if (!Number.isFinite(props.terrainElevationFt)) return 'Terrain height: loading';
-  const parts = [`Terrain below ${Math.round(props.terrainElevationFt).toLocaleString('en-US')} ft`];
-  if (Number.isFinite(props.aboveTerrainFt)) {
-    parts.push(`${Math.round(Math.max(0, props.aboveTerrainFt)).toLocaleString('en-US')} ft above`);
-  }
   return parts.join(' · ');
 });
 
@@ -75,12 +60,7 @@ const lightingNote = computed(() => {
   return parts.filter(Boolean).join(' · ');
 });
 
-const attributionText = computed(() => {
-  if (!props.attribution) return '';
-  return props.terrainActive
-    ? '© OpenStreetMap contributors · Elevation: Mapzen terrain tiles (AWS Open Data)'
-    : '© OpenStreetMap contributors';
-});
+const attributionText = computed(() => (props.attribution ? '© OpenStreetMap contributors' : ''));
 </script>
 
 <template>
@@ -100,7 +80,6 @@ const attributionText = computed(() => {
     <div v-if="scaleNote" class="map-3d-legend-note">{{ scaleNote }}</div>
     <details class="map-3d-legend-details">
       <summary class="ff-disclosure">Map details</summary>
-      <div v-if="terrainNote" :id="`${idPrefix}-terrain-note`" class="map-3d-legend-note">{{ terrainNote }}</div>
       <div v-if="lightingNote" :id="`${idPrefix}-lighting-note`" class="map-3d-legend-note">{{ lightingNote }}</div>
       <div class="map-3d-legend-hint">Drag to orbit · Right drag to pan · Scroll to zoom</div>
     </details>

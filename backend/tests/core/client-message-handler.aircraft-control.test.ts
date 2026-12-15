@@ -2245,8 +2245,6 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
     'requestState',
     'requestCduState',
     'requestAppSettings',
-    'getRecordingState',
-    'getFlightStatus',
     'requestAirportLookup',
     'requestDestinationTarget',
     'requestOriginTarget',
@@ -2270,7 +2268,6 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
     // voice control, so only it may publish the status in-sim views show.
     'voiceStatus',
     'startRecording',
-    'stopRecording',
     'endFlightManual',
     'requestTimeline',
     'applyFlightAnalysisRescore',
@@ -2281,7 +2278,6 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
     'clearDestinationTarget',
     'setOriginTarget',
     'clearOriginTarget',
-    'exportProfile',
     'listProfiles',
     'requestLogbook',
     'requestHistoryIndexStatus',
@@ -2315,13 +2311,17 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
   assert.equal(isClientMessageAuthorized(unpaired, 'executeAircraftCommand'), false);
   assert.equal(isClientMessageAuthorized(aircraftControl, 'executeAircraftCommand'), true);
   assert.equal(isClientMessageAuthorized(privileged, 'executeAircraftCommand'), true);
-  for (const retiredType of ['importProfile', 'copyProfileToLocal', 'deleteUserProfile', 'testShake']) {
+  for (const retiredType of [
+    'importProfile', 'copyProfileToLocal', 'deleteUserProfile', 'testShake',
+    'exportProfile', 'stopRecording', 'getRecordingState', 'getFlightStatus',
+  ]) {
+    assert.equal(isClientMessageAuthorized(unpaired, retiredType), false, `${retiredType}: retired`);
     assert.equal(isClientMessageAuthorized(privileged, retiredType), false, `${retiredType}: retired`);
   }
   assert.equal(isClientMessageAuthorized(privileged, null), false);
 });
 
-test('privileged profile inspection lists and exports real profiles without changing the active aircraft', async () => {
+test('privileged profile inspection lists real profiles without changing the active aircraft', async () => {
   await withTempAppData(async () => {
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
@@ -2344,19 +2344,6 @@ test('privileged profile inspection lists and exports real profiles without chan
     assert.equal(listed.name, 'PMDG Boeing 737-700');
     assert.equal(listed.namespace, 'bundled');
     assert.equal(listed.simulator, 'msfs');
-
-    await handleClientMessage(ws, { type: 'exportProfile', id: 'bundled/msfs/pmdg-737-700' }, context);
-    assert.equal(ws.messages.length, 2);
-    const exported = ws.messages[1];
-    assert.equal(exported.type, 'profileExported');
-    assert.equal(exported.filename, 'pmdg-737-700.json');
-    assert.equal(exported.profile.id, 'pmdg-737-700');
-    assert.equal(exported.profile.name, 'PMDG Boeing 737-700');
-    assert.equal(exported.profile.namespace, 'bundled');
-    assert.equal(exported.profile.simulator, 'msfs');
-    assert.equal(exported.profile.extends, 'bundled/msfs/pmdg-737', 'inspection exports the authored profile, retaining inheritance');
-    assert.equal('_source' in exported.profile, false);
-    assert.equal('_qualifiedId' in exported.profile, false);
     assert.equal(profileLoader.getActiveProfile(), active);
     assert.equal(profileLoader.getActiveProfileRevision(), revision);
   });
@@ -2366,15 +2353,10 @@ test('unpaired and aircraft-control clients cannot read private data or mutate r
   await withTempAppData(async () => {
     const profileLoader: any = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     const originalListProfiles = profileLoader.listProfiles;
-    const originalExportProfile = profileLoader.exportProfile;
     let profileReadCalls = 0;
     profileLoader.listProfiles = () => {
       profileReadCalls += 1;
       return [{ id: 'should-not-be-read' }];
-    };
-    profileLoader.exportProfile = () => {
-      profileReadCalls += 1;
-      return { ok: true, profile: { id: 'should-not-be-read' }, filename: 'private.json' };
     };
 
     try {
@@ -2403,10 +2385,8 @@ test('unpaired and aircraft-control clients cannot read private data or mutate r
           { type: 'requestLogbook' },
           { type: 'requestHistoryIndexStatus' },
           { type: 'listProfiles' },
-          { type: 'exportProfile', id: 'local/msfs/private' },
           { type: 'fuelUnit', unit: 'kg' },
           { type: 'flightPlan', username: 'private-user', origin: 'YSSY', destination: 'YMML' },
-          { type: 'stopRecording' },
         ]) {
           await handleClientMessage(ws, message, context);
         }
@@ -2415,9 +2395,8 @@ test('unpaired and aircraft-control clients cannot read private data or mutate r
         assert.deepEqual(broadcasts, []);
         assert.equal(ws.messages.some((message) => message.type === 'logbook'), false);
         assert.equal(ws.messages.some((message) => message.type === 'profileList'), false);
-        assert.equal(ws.messages.some((message) => message.type === 'profileExported'), false);
         assert.equal(
-          ws.messages.some((message) => ['fuelUnit', 'flightPlan', 'recordingState'].includes(message.type)),
+          ws.messages.some((message) => ['fuelUnit', 'flightPlan'].includes(message.type)),
           false,
         );
       }
@@ -2425,7 +2404,6 @@ test('unpaired and aircraft-control clients cannot read private data or mutate r
       assert.equal(profileReadCalls, 0);
     } finally {
       profileLoader.listProfiles = originalListProfiles;
-      profileLoader.exportProfile = originalExportProfile;
     }
   });
 });

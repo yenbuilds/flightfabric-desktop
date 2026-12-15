@@ -31,7 +31,7 @@
   var SUBSCRIPTION = [
     'simState', 'phase', 'flightTime', 'simTime', 'flightPlan', 'voiceStatus',
     'aircraftProfile', 'aircraftChanged', 'dataSources', 'landing', 'ultimateStabilityScore', 'toolbarFlightHistory',
-    'toolbarPresetState', 'toolbarTaxiState', 'pushbackState', 'aircraftCommandResult', 'flightRecording', 'flightStatus', 'flightViolation', 'fuelUnit', 'updateAvailable',
+    'toolbarPresetState', 'toolbarTaxiState', 'pushbackState', 'aircraftCommandResult', 'flightRecording', 'flightViolation', 'fuelUnit', 'updateAvailable',
   ];
   if (TAKEOFF_SCORING_ENABLED) SUBSCRIPTION.push('takeoff');
 
@@ -100,7 +100,6 @@
     landing: null,
     takeoff: null,
     recording: null,
-    flightStatus: null,
     cautions: [],
     plan: null,
     voice: null,
@@ -798,10 +797,6 @@
         state.recording = message;
         if (recordingStatusChanged) renderFlight();
         return;
-      case 'flightStatus':
-        state.flightStatus = message;
-        renderFlight();
-        return;
       case 'flightViolation':
         if (message.event === 'start' && typeof message.label === 'string') {
           state.cautions.unshift({
@@ -1082,7 +1077,7 @@
     clear(summary); clear(panel);
     updateAircraftPanels();
 
-    var status = card('Flight', state.flightStatus && typeof state.flightStatus.status === 'string' ? humanize(state.flightStatus.status) : '');
+    var status = card('Flight');
     var list = el('div', 'kv-list');
     var title = aircraftTitle();
     list.appendChild(kv('Aircraft', title || 'Waiting for aircraft', profileName(), true));

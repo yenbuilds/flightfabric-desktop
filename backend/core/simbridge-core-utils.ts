@@ -1,8 +1,3 @@
-const { MSG } = require('./message-types.js') as {
-  MSG: {
-    SIGNAL_RELIABILITY: string;
-  };
-};
 const {
   deriveMagneticHeadingFromTrue,
   deriveTrueHeadingFromMagnetic,
@@ -11,7 +6,6 @@ const {
 } = require('../utils/aviation-frames') as AviationFramesModule;
 
 type UnknownRecord = Record<string, unknown>;
-type SignalReliabilityMap = Record<string, string>;
 type FdmFieldValue = number | boolean | string | null | undefined;
 type FdmLike = Record<string, FdmFieldValue>;
 type AviationFramesModule = {
@@ -22,8 +16,6 @@ type AviationFramesModule = {
 };
 
 type ProfileLike = {
-  id?: string | null;
-  signalReliability?: SignalReliabilityMap | null;
   aircraft?: {
     engines?: {
       count?: unknown;
@@ -182,22 +174,6 @@ export function resolveLandingGeometryScoringInputs(payload: UnknownRecord | nul
   };
 }
 
-const DEFAULT_SIGNAL_RELIABILITY = Object.freeze({
-  ias: 'generic',
-  vs: 'generic',
-  ra: 'generic',
-  heading: 'generic',
-  flapsNotch: 'generic',
-  flapsFraction: 'generic',
-  spoilersPercent: 'generic',
-  spoilersArmed: 'unavailable',
-  gearPosition: 'generic',
-  n1: 'generic',
-  autobrake: 'unavailable',
-  vref: 'unavailable',
-  stabilityScore: 'generic',
-});
-
 const AP_RECORDING_FIELDS = Object.freeze([
   'apMaster',
   'apAltHold',
@@ -256,21 +232,6 @@ export function resolveAircraftSpecificTemplateId(
   if (typeof legacyTemplate !== 'string') return null;
   const normalizedLegacyTemplate = legacyTemplate.trim();
   return normalizedLegacyTemplate || null;
-}
-
-export function buildSignalReliabilityPayload(profile: ProfileLike): {
-  type: string;
-  signals: SignalReliabilityMap;
-  profileId: string;
-  source: 'profile';
-} {
-  const profileReliability = profile?.signalReliability || {};
-  return {
-    type: MSG.SIGNAL_RELIABILITY,
-    signals: { ...DEFAULT_SIGNAL_RELIABILITY, ...profileReliability },
-    profileId: profile?.id || 'generic',
-    source: 'profile',
-  };
 }
 
 export function computeSimStateMenuFlag({

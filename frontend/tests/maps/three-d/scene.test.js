@@ -5,7 +5,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { createFlightScene } from '../../../src/maps/three-d/scene.js';
-import { createFakeCanvas, flushPromises } from './fake-scene.js';
+import { createFakeCanvas } from './fake-scene.js';
 
 // Exercise the production scene lifecycle with real scene objects, but no GPU,
 // image requests or browser. Only the renderer and pointer controls are stubs.
@@ -70,7 +70,6 @@ function createHarness(options = {}) {
     consoleRef: { warn() {} },
     onContextLost() { notifications.push({ type: 'lost', active: scene.isActive() }); },
     onContextRestored() { notifications.push({ type: 'restored', active: scene.isActive() }); },
-    onTerrainUpdated() { notifications.push({ type: 'terrain' }); },
     onViewSettled(view) { notifications.push({ type: 'view', view }); },
     ...options,
   });
@@ -287,51 +286,4 @@ for (const persistentCount of [90, 114]) test(`compact imagery cache evicts unus
     }
   } finally { scene.dispose(); }
   assert.equal(liveTextures.size, 0, 'all imagery is released on disposal');
-});
-
-test('context loss releases terrain work and ignores a late elevation response', async () => {
-  const harness = createHarness();
-  const retained = [];
-  let resolveElevation;
-  const pendingElevation = new Promise((resolve) => { resolveElevation = resolve; });
-  const provider = {
-    retainTiles(keys) { retained.push(keys); },
-    peekElevations() { return null; },
-    getElevations() { return pendingElevation; },
-  };
-  try {
-    harness.scene.start();
-    harness.scene.setGroundTiles([{
-      key: 'tile', z: 0, x: 0, y: 0, layer: 'detail', minX: -100, maxX: 100, minZ: -100, maxZ: 100,
-    }], { terrain: { provider, floorMeters: 0, unitsPerMeter: 1 } });
-    assert.ok(retained.at(-1).length > 0);
-    harness.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
-    assert.deepEqual(retained.at(-1), [], 'pending terrain ownership is released');
-    resolveElevation(new Float32Array(256 * 256).fill(10));
-    await flushPromises();
-    harness.runFrames();
-    assert.equal(harness.scene.groundHeightAt(0, 0), null, 'late data cannot mutate lost terrain');
-    assert.deepEqual(harness.notifications, [{ type: 'lost', active: false }]);
-    assert.equal(harness.frames.size, 0);
-  } finally { harness.scene.dispose(); }
-});
-
-test('context loss cancels an already queued terrain notification', () => {
-  const harness = createHarness();
-  const elevations = new Float32Array(256 * 256).fill(10);
-  try {
-    harness.scene.start();
-    harness.scene.setGroundTiles([{
-      key: 'cached', z: 0, x: 0, y: 0, layer: 'detail', minX: -100, maxX: 100, minZ: -100, maxZ: 100,
-    }], { terrain: {
-      provider: { retainTiles() {}, peekElevations() { return elevations; } },
-      floorMeters: 0,
-      unitsPerMeter: 1,
-    } });
-    assert.ok(harness.frames.size > 1, 'terrain has scheduled a notification beside the render loop');
-    harness.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
-    assert.equal(harness.frames.size, 0);
-    harness.runFrames();
-    assert.deepEqual(harness.notifications, [{ type: 'lost', active: false }]);
-  } finally { harness.scene.dispose(); }
 });

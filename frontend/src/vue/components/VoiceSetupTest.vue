@@ -30,7 +30,6 @@ onBeforeUnmount(() => { void voice.cancelVoiceTest(); });
     <slot />
     <p class="mt-3 text-sm text-fg">Say: <strong>“{{ VOICE_TEST_PHRASE }}”</strong></p>
     <p class="mt-1 text-xs text-muted-fg">Press Start, then speak. Records for five seconds.</p>
-    <p v-if="voice.runtime.mode === 'cloud'" class="mt-1 text-xs text-muted-fg">Cloud mode sends this recording to {{ voice.runtime.cloud.providerLabel }} when recording finishes and uses your provider API account.</p>
     <p v-if="!voice.runtime.enabled" id="voice-test-unavailable" class="mt-2 text-xs text-muted-fg">Enable voice control above to run the test.</p>
     <p v-else-if="!voice.runtime.available" id="voice-test-unavailable" class="mt-2 text-xs text-warning">{{ voice.runtime.error || 'Speech recognition is unavailable. Try turning voice control off and on again.' }}</p>
     <p v-else-if="blocked" class="mt-2 text-xs text-muted-fg">Finish the current voice action or shortcut setup before testing.</p>
@@ -50,6 +49,6 @@ onBeforeUnmount(() => { void voice.cancelVoiceTest(); });
     </div>
     <p class="mt-2 text-xs" :class="state.phase === 'error' ? 'text-warning' : state.recognized ? 'text-success' : 'text-muted-fg'" role="status" aria-live="polite" data-voice-test-status>{{ state.phase === 'playing' ? 'Playing your recording…' : state.message }}</p>
     <p v-if="state.recognized" class="mt-3 text-sm text-success" data-voice-microphone-passed>✓ Microphone and recognition checked</p>
-    <p v-if="state.transcript" class="mt-2 break-words text-sm text-fg" data-voice-test-transcript><span class="text-muted-fg">{{ state.interpreted ? 'Interpreted:' : 'Heard:' }}</span> {{ state.transcript }}</p>
+    <p v-if="state.transcript" class="mt-2 break-words text-sm text-fg" data-voice-test-transcript><span class="text-muted-fg">Heard:</span> {{ state.transcript }}</p>
   </section>
 </template>

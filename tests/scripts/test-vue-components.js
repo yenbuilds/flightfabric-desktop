@@ -8644,7 +8644,6 @@ async function main() {
         store.setMap3dOption('cameraMode', 'orbit');
         store.setMap3dOption('colorMode', 'verticalSpeed');
         store.setMap3dOption('verticalScale', 5);
-        store.setMap3dOption('showTerrain', true);
       },
     );
     assert.match(solid.html, /id="live-map-view-3d"[^>]*aria-pressed="true"/, '3D option should be pressed');
@@ -8653,7 +8652,6 @@ async function main() {
     assert.match(solid.html, /id="live-map-3d-color-mode"/, 'colour mode select should render');
     assert.match(solid.html, /id="live-map-3d-vertical-scale"/, 'vertical scale select should render');
     assert.match(solid.html, /id="live-map-3d-curtain"[^>]*checked/, 'curtain should default on');
-    assert.doesNotMatch(solid.html, /id="live-map-3d-terrain/, 'terrain relief is currently off, so its choice is hidden');
     assert.match(solid.html, /id="live-map-3d-lighting"/, 'lighting select should render');
     assert.match(solid.html, /Time of day[\s\S]*Daylight/, 'lighting select should offer time of day and fixed daylight');
     assert.match(solid.html, /Altitude, track and camera view from current telemetry/, '3D subtitle should render');
@@ -8671,8 +8669,6 @@ async function main() {
           lighting: { phase: 'night', phaseLabel: 'Night', source: 'sim', timeText: '21:30Z', sunElevationDeg: -25 },
           altitudeFt: 12345,
           aglFt: 6789,
-          terrainElevationFt: 5556,
-          terrainActive: true,
           groundSpeedKts: 251,
           verticalSpeedFpm: -900,
           iasKts: 220,
@@ -8705,11 +8701,8 @@ async function main() {
     assert.match(html, /id="live-map-3d-legend"/, 'legend should render');
     assert.match(html, /Descent -2,500/, 'diverging legend should label the descent pole');
     assert.match(html, /Climb \+2,500/, 'diverging legend should label the climb pole');
-    assert.match(html, /Terrain below 5,556 ft/, 'legend should state the terrain height under the aircraft');
-    assert.match(html, /6,789 ft above/, 'legend should state the height above terrain');
-    assert.match(html, /Vertical x2/, 'legend should state the vertical exaggeration');
+    assert.match(html, /Ground plane 0 ft · Vertical x2/, 'legend should state the flat ground and the vertical exaggeration');
     assert.match(html, /Night · 21:30Z sim time · moonlight added so terrain stays visible/, 'legend should state the lighting, its clock and the added moonlight');
-    assert.match(html, /Mapzen terrain tiles/, 'legend should attribute the elevation source');
     assert.match(html, /OpenStreetMap contributors/, 'legend should attribute the basemap');
     assert.match(html, /id="live-map-3d-status"[^>]*role="status"[^>]*>\s*Loading 3D view\.\.\./, 'status message should render');
   });
@@ -8764,9 +8757,6 @@ async function main() {
           hasData: true,
           groundPlaneFt: 0,
           verticalScale: 3,
-          terrainActive: true,
-          terrainElevationFt: 1200,
-          aboveTerrainFt: 8800,
           lighting: { phase: 'golden', phaseLabel: 'Low sun', source: 'recording', timeText: '19:40Z', sunElevationDeg: 4 },
         });
       },
@@ -8779,9 +8769,8 @@ async function main() {
     assert.match(solid.html, /class="timeline-map-wrap map-view-3d-active"/, 'wrapper should mark the 3D view active');
     assert.match(solid.html, /id="timeline-map" class="timeline-map-surface"/, 'the Leaflet container keeps only its static class');
     assert.match(solid.html, /id="timeline-map-3d-legend"[\s\S]*34,000/, 'legend should show the altitude range');
-    assert.match(solid.html, /Terrain below 1,200 ft · 8,800 ft above/, 'legend should show terrain under the cursor');
     assert.match(solid.html, /Low sun · 19:40Z recording clock/, 'legend should say when the recording clock stands in for the simulator clock');
-    assert.match(solid.html, /Vertical x3/, 'legend should state the vertical exaggeration');
+    assert.match(solid.html, /Ground plane 0 ft · Vertical x3/, 'legend should state the flat ground and the vertical exaggeration');
   });
 
   console.log('\n--- landing panel ---\n');

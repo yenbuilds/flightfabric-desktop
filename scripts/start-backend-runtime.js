@@ -8,7 +8,6 @@ const { execFileSync, spawn } = require('child_process');
 const {
   ROOT,
   resolveBackendEntry,
-  resolveBackendRuntimeFile,
 } = require('./backend-runtime-paths');
 const { acquireRuntimeOwnerLock } = require('../electron/backend-process/runtime-owner-lock');
 const { isManagedProcessAlive } = require('../electron/backend-process/process-liveness');
@@ -16,14 +15,9 @@ const {
   selectNewestManagedRustSidecar,
 } = require('../shared/rust-sidecar-artifact.js');
 
-const PREPARE_RUNTIME_FLAG = '--ff-wrapper-prepare-runtime';
 const LAUNCH_OWNER_FLAG = '--ff-launch-owner';
 const LAUNCH_NONCE_FLAG = '--ff-launch-nonce';
 const SAFE_NONCE_PATTERN = /^[0-9a-f]{64}$/i;
-const HANDSHAKE_DIR = path.join(ROOT, '.tmp');
-const PREPARE_SCRIPT = path.join(ROOT, 'scripts', 'prepare-start-runtime.js');
-const PREPARE_CONTROL_TIMEOUT_MS = 120000;
-const PREPARE_CONTROL_POLL_MS = 100;
 const PROCESS_GUARDIAN_READY_MARKER = '[FF_PROCESS_GUARDIAN_READY]';
 const PROCESS_GUARDIAN_READY_TIMEOUT_MS = 5000;
 const BACKEND_READY_MARKER = '[SIMBRIDGE_READY]';
@@ -34,7 +28,6 @@ const SIGNAL_FALLBACK_TIMEOUT_MS = 12000;
 let child = null;
 let processGuardian = null;
 let runtimeOwnerLock = null;
-let launchContext = null;
 let forwardingSignal = false;
 let finishing = false;
 let shutdownRequested = false;
@@ -61,17 +54,10 @@ function readConsumedFlagValue(args, index, flagName) {
 
 function canonicalizeBackendArgs(rawArgs, nonceFactory = createLaunchNonce) {
   const forwarded = [];
-  let prepareRuntime = false;
   let launchNonce = null;
 
   for (let index = 0; index < rawArgs.length;) {
     const arg = String(rawArgs[index]);
-    if (arg.toLowerCase() === PREPARE_RUNTIME_FLAG) {
-      prepareRuntime = true;
-      index += 1;
-      continue;
-    }
-
     const ownerFlag = readConsumedFlagValue(rawArgs, index, LAUNCH_OWNER_FLAG);
     if (ownerFlag) {
       index += ownerFlag.consumed;
@@ -101,159 +87,7 @@ function canonicalizeBackendArgs(rawArgs, nonceFactory = createLaunchNonce) {
   return Object.freeze({
     args: forwarded,
     launchNonce,
-    prepareRuntime,
   });
-}
-
-function replacePortArgs(args, wsPort, httpPort) {
-  const forwarded = [];
-  for (let index = 0; index < args.length;) {
-    const arg = args[index];
-    const wsFlag = readConsumedFlagValue(args, index, '--ws-port');
-    const httpFlag = readConsumedFlagValue(args, index, '--http-port');
-    const consumedFlag = wsFlag || httpFlag;
-    if (consumedFlag) {
-      index += consumedFlag.consumed;
-      continue;
-    }
-    forwarded.push(arg);
-    index += 1;
-  }
-  forwarded.push('--ws-port', String(wsPort), '--http-port', String(httpPort));
-  return forwarded;
-}
-
-function assertSafeLaunchNonce(value) {
-  const nonce = String(value || '').toLowerCase();
-  if (!SAFE_NONCE_PATTERN.test(nonce)) {
-    throw new Error('Wrapper handshake nonce must be 64 hexadecimal characters');
-  }
-  return nonce;
-}
-
-function getWrapperHandshakePaths(value) {
-  const nonce = assertSafeLaunchNonce(value);
-  const baseName = `ff-wrapper-${nonce}`;
-  return Object.freeze({
-    ready: path.join(HANDSHAKE_DIR, `${baseName}.ready.json`),
-    control: path.join(HANDSHAKE_DIR, `${baseName}.control.json`),
-  });
-}
-
-function atomicWriteJson(filePath, value) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const temporaryPath = `${filePath}.${process.pid}.${crypto.randomBytes(8).toString('hex')}.tmp`;
-  try {
-    fs.writeFileSync(temporaryPath, `${JSON.stringify(value)}\n`, { encoding: 'utf8', flag: 'wx' });
-    try {
-      fs.renameSync(temporaryPath, filePath);
-    } catch (error) {
-      if (!error || (error.code !== 'EEXIST' && error.code !== 'EPERM')) throw error;
-      // Windows rename does not replace an existing destination. Readers only
-      // ever see complete JSON files; if they hit this tiny replacement gap,
-      // their polling loop treats it as not ready yet and retries.
-      fs.rmSync(filePath, { force: true });
-      fs.renameSync(temporaryPath, filePath);
-    }
-  } finally {
-    fs.rmSync(temporaryPath, { force: true });
-  }
-}
-
-function readJsonIfPresent(filePath) {
-  try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return null;
-    throw error;
-  }
-}
-
-function readWrapperReady(value) {
-  const nonce = assertSafeLaunchNonce(value);
-  const state = readJsonIfPresent(getWrapperHandshakePaths(nonce).ready);
-  if (!state) return null;
-  if (state.nonce !== nonce) throw new Error('Wrapper ready handshake nonce mismatch');
-  return state;
-}
-
-function writeWrapperControl(value, action) {
-  const nonce = assertSafeLaunchNonce(value);
-  if (action !== 'go' && action !== 'abort') {
-    throw new Error('Wrapper control action must be go or abort');
-  }
-  atomicWriteJson(getWrapperHandshakePaths(nonce).control, { nonce, action });
-}
-
-function cleanupWrapperHandshake(value) {
-  const paths = getWrapperHandshakePaths(value);
-  fs.rmSync(paths.ready, { force: true });
-  fs.rmSync(paths.control, { force: true });
-}
-
-function writePrepareStatus(context, status) {
-  if (!context || !context.prepareRuntime) return;
-  atomicWriteJson(context.handshakePaths.ready, {
-    nonce: context.launchNonce,
-    ...status,
-  });
-}
-
-function reportPrepareError(context, code, error) {
-  if (!context || !context.prepareRuntime) return;
-  const message = error && error.message ? error.message : String(error || code);
-  try {
-    writePrepareStatus(context, { status: 'error', code, message });
-  } catch (writeError) {
-    console.error(`[start-backend-runtime] Failed to report preparation error: ${writeError.message}`);
-  }
-}
-
-function normalizeRuntimePort(value, label) {
-  const port = Number(value);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`${label} port must be an integer from 1 through 65535`);
-  }
-  return port;
-}
-
-function resolvePreparedRuntimePorts() {
-  const configPath = resolveBackendRuntimeFile('core', 'config.js');
-  delete require.cache[require.resolve(configPath)];
-  const config = require(configPath);
-  const wsPort = normalizeRuntimePort(config?.ws?.port, 'WebSocket');
-  const httpPort = normalizeRuntimePort(config?.http?.port, 'HTTP');
-  if (wsPort === httpPort) {
-    throw new Error('WebSocket and HTTP ports must be different');
-  }
-  return Object.freeze({ wsPort, httpPort });
-}
-
-function runRuntimePreparation() {
-  execFileSync(process.execPath, [PREPARE_SCRIPT], {
-    cwd: ROOT,
-    stdio: 'inherit',
-  });
-}
-
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function waitForWrapperControl(context) {
-  const deadline = Date.now() + PREPARE_CONTROL_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    const control = readJsonIfPresent(context.handshakePaths.control);
-    if (control) {
-      if (control.nonce !== context.launchNonce) {
-        throw new Error('Wrapper control handshake nonce mismatch');
-      }
-      if (control.action === 'go' || control.action === 'abort') return control.action;
-      throw new Error('Wrapper control handshake contained an invalid action');
-    }
-    await delay(PREPARE_CONTROL_POLL_MS);
-  }
-  throw new Error('Timed out waiting for the batch launcher to authorize backend startup');
 }
 
 function firstExistingPath(candidates) {
@@ -570,9 +404,6 @@ function wireBackendLifecycle(backendChild) {
   const onBackendStreamError = (streamName) => (error) => {
     console.error(`[start-backend-runtime] Backend ${streamName} failed: ${error.message}`);
     if (!isChildRunning(backendChild)) return;
-    if (!launchContext?.backendReady) {
-      reportPrepareError(launchContext, 'backend_output_stream_failed', error);
-    }
     shutdownRequested = true;
     forceSignalFallback('SIGTERM');
   };
@@ -581,9 +412,6 @@ function wireBackendLifecycle(backendChild) {
   backendChild.stdin?.on('error', (error) => {
     if (!isChildRunning(backendChild) || shutdownRequested) return;
     console.error(`[start-backend-runtime] Backend stdin failed: ${error.message}`);
-    if (!launchContext?.backendReady) {
-      reportPrepareError(launchContext, 'backend_input_stream_failed', error);
-    }
     shutdownRequested = true;
     forceSignalFallback('SIGTERM');
   });
@@ -609,13 +437,6 @@ function wireBackendLifecycle(backendChild) {
   });
 
   backendChild.on('exit', (code, signal) => {
-    if (launchContext?.prepareRuntime && !launchContext.backendReady) {
-      reportPrepareError(
-        launchContext,
-        'backend_exited_before_ready',
-        new Error(`Backend exited before ${BACKEND_READY_MARKER}`),
-      );
-    }
     if (signal && !forwardingSignal) {
       console.error(`[start-backend-runtime] Backend exited due to signal ${signal}`);
       void finish(1);
@@ -644,48 +465,22 @@ function spawnBackend(backendEntry, backendArgs) {
 }
 
 async function main(rawArgs = process.argv.slice(2)) {
-  const canonical = canonicalizeBackendArgs(rawArgs);
-  launchContext = {
-    ...canonical,
-    handshakePaths: getWrapperHandshakePaths(canonical.launchNonce),
-  };
-  if (launchContext.prepareRuntime) cleanupWrapperHandshake(launchContext.launchNonce);
+  const { args: backendArgs } = canonicalizeBackendArgs(rawArgs);
 
   const lock = await acquireRuntimeOwnerLock({ owner: 'standalone' });
   if (!lock.acquired) {
-    const error = new Error(
-      'Another FlightFabric launch mode is active. '
+    console.error(
+      '[start-backend-runtime] Another FlightFabric launch mode is active. '
       + 'Quit the desktop app or close the other standalone backend first.',
     );
-    console.error(`[start-backend-runtime] ${error.message}`);
-    reportPrepareError(launchContext, 'runtime_owner_lock_held', error);
     process.exitCode = 2;
     return;
   }
   runtimeOwnerLock = lock;
 
-  let backendArgs = launchContext.args;
-  if (launchContext.prepareRuntime) {
-    runRuntimePreparation();
-  }
-
   // Entry resolution may trigger a backend build. Keep it behind the shared
   // owner lock so no launch mode can execute against a half-replaced runtime.
   const backendEntry = resolveBackendEntry();
-
-  if (launchContext.prepareRuntime) {
-    const ports = resolvePreparedRuntimePorts();
-    backendArgs = replacePortArgs(backendArgs, ports.wsPort, ports.httpPort);
-    launchContext.ports = ports;
-    writePrepareStatus(launchContext, { status: 'prepared', ...ports });
-    const action = await waitForWrapperControl(launchContext);
-    if (action === 'abort') {
-      cleanupWrapperHandshake(launchContext.launchNonce);
-      await finish(0);
-      return;
-    }
-    fs.rmSync(launchContext.handshakePaths.control, { force: true });
-  }
 
   const backendChild = spawnBackend(backendEntry, backendArgs);
   const backendReady = waitForBackendReadyMarker(backendChild);
@@ -695,10 +490,6 @@ async function main(rawArgs = process.argv.slice(2)) {
     startProcessGuardian(backendEntry, backendChild),
     backendReady,
   ]);
-  launchContext.backendReady = true;
-  if (launchContext.prepareRuntime) {
-    writePrepareStatus(launchContext, { status: 'ready', ...launchContext.ports });
-  }
 }
 
 async function runCli() {
@@ -707,7 +498,6 @@ async function runCli() {
     await main();
   } catch (error) {
     console.error(`[start-backend-runtime] Startup failed: ${error.message}`);
-    reportPrepareError(launchContext, 'startup_failed', error);
     if (isChildRunning()) {
       // Keep the native guardian alive until the failed backend is confirmed
       // gone. Stopping it first would create a crash window where an abrupt
@@ -725,13 +515,5 @@ if (require.main === module) {
 }
 
 module.exports = {
-  PREPARE_RUNTIME_FLAG,
   canonicalizeBackendArgs,
-  cleanupWrapperHandshake,
-  getWrapperHandshakePaths,
-  readWrapperReady,
-  replacePortArgs,
-  resolveProcessGuardianBinary,
-  resolvePreparedRuntimePorts,
-  writeWrapperControl,
 };

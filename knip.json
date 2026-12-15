@@ -13,7 +13,6 @@
         "scripts/build-toolbar-voice-reference.mjs",
         "scripts/dev/pmdg-737-preview-client.js",
         "scripts/migrate-flat-flight-logs.js",
-        "scripts/prepare-start-runtime.js",
         "scripts/report-approach-assessment.js"
       ],
       "project": [

@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
 const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
 const { buildAircraftControlCapabilities, executeAircraftCommand, resolveAircraftCommand, resolveAircraftControl } = require(runtime('aircraft/control/aircraft-control-service.js'));
-const cloudVoice = require('../../shared/voice-intent');
 
 const msfsCapabilities = {
   simulator: 'msfs',
@@ -94,13 +93,11 @@ for (const entry of loader.listProfiles()) {
   const profileKey = `bundled/${entry.simulator}/${entry.id}`;
   test(`${profileKey}: advertised commands, voice values and lifecycle gates agree`, async (t) => {
     const [{ interpretAircraftVoiceCommand: interpret }, { parseComRadioFrequency },
-      { parseNavRadioFrequency }, { parseSquawk }, { stateQueryExamples }, { flightPlanQueryExamples }] = await Promise.all([
+      { parseNavRadioFrequency }, { parseSquawk }] = await Promise.all([
       import('../../frontend/src/voice/command-interpreter.js'),
       import('../../frontend/src/aircraft/com-radio.js'),
       import('../../frontend/src/aircraft/nav-radio.js'),
       import('../../frontend/src/aircraft/transponder.js'),
-      import('../../frontend/src/voice/state-queries.js'),
-      import('../../frontend/src/voice/flight-plan-queries.js'),
     ]);
     const profile = loader.loadProfile(profileKey);
     assert.equal(profile._profileKey, profileKey);
@@ -144,12 +141,6 @@ for (const entry of loader.listProfiles()) {
     const shortLighting = interpret('cockpit lights two t percent', catalogue);
     assert.equal(shortLighting.ok, catalogue.commands.some(command => command.id === 'configuration.lighting.cockpit'));
     if (shortLighting.ok) assert.deepEqual(shortLighting.input, { value: 20 }, 'short form retains the bounded percentage correction');
-    // This checks semantic contract parity only; it is not an acoustic model
-    // evaluation or evidence of a cockpit response.
-    const cloudContext = cloudVoice.createContext(catalogue, [
-      ...stateQueryExamples({ activeProfileKey: profileKey }), ...flightPlanQueryExamples(),
-    ]);
-    cloudVoice.validateContext(cloudContext);
     if (entry.simulator === 'msfs' && gearVoiceProfiles.has(entry.id)) {
       const gear = catalogue.commands.find(command => command.id === 'surfaces.gear.set');
       assert.ok(gear, `${profileKey}: declared gear voice support must not disappear`);
@@ -163,14 +154,6 @@ for (const entry of loader.listProfiles()) {
       }
       for (const phrase of ['gear', 'gear toggle', 'gear maybe up', 'do not gear up', 'gear up and gear down']) {
         assert.equal(interpret(phrase, catalogue).ok, false, `${profileKey}: ${phrase}`);
-      }
-    }
-    for (const command of cloudContext.commands) {
-      for (const value of candidateValues(command.input)) {
-        const intent = cloudVoice.validateIntent({ decision: 'command', commandId: command.id,
-          input: value === undefined ? {} : { value } }, cloudContext);
-        assert.equal(resolveAircraftCommand(intent, options).ok, true,
-          `${profileKey}: cloud ${command.id} ${JSON.stringify(intent.input)} agrees with backend`);
       }
     }
     if (['inibuilds-a320neo-v2', 'inibuilds-a321lr'].includes(entry.id)) {

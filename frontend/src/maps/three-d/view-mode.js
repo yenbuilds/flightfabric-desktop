@@ -23,15 +23,6 @@ const DEFAULT_LIGHTING_MODE = 'time';
 
 export const VERTICAL_SCALE_OPTIONS = Object.freeze([1, 2, 3, 5]);
 const DEFAULT_VERTICAL_SCALE = 2;
-// Terrain shares the track's vertical scale so a taxiing aircraft stays on
-// the ground. Stronger exaggeration turns gentle real slopes and building
-// bumps in the elevation data into hills (x5 makes a 10 m rise 50 m), so the
-// ground is drawn flat above this scale.
-export const TERRAIN_MAX_VERTICAL_SCALE = 2;
-// Terrain relief is currently switched off: both 3D maps draw flat ground at
-// the lowest recorded altitude and settings hide the Terrain choice. The
-// saved choice and the x2 limit above apply again when this is re-enabled.
-export const TERRAIN_RELIEF_ENABLED = false;
 
 export function normalizeMapViewMode(value, fallback = DEFAULT_MAP_VIEW_MODE) {
   return MAP_VIEW_MODES.includes(value) ? value : fallback;
@@ -50,21 +41,18 @@ export function normalizeVerticalScale(value, fallback = DEFAULT_VERTICAL_SCALE)
   return VERTICAL_SCALE_OPTIONS.includes(numeric) ? numeric : fallback;
 }
 
-export function terrainAllowedAtVerticalScale(value) {
-  return normalizeVerticalScale(value) <= TERRAIN_MAX_VERTICAL_SCALE;
-}
-
 export function defaultMap3dOptions() {
   return {
     cameraMode: DEFAULT_CAMERA_MODE,
     colorMode: DEFAULT_TRACK_COLOR_MODE,
     verticalScale: DEFAULT_VERTICAL_SCALE,
     showCurtain: true,
-    showTerrain: true,
     lighting: DEFAULT_LIGHTING_MODE,
   };
 }
 
+// Copies only the known fields, so options saved by older versions load with
+// any retired field (such as the removed Terrain choice) left behind.
 export function normalizeMap3dOptions(value, fallback = defaultMap3dOptions()) {
   const source = value && typeof value === 'object' ? value : {};
   return {
@@ -72,7 +60,6 @@ export function normalizeMap3dOptions(value, fallback = defaultMap3dOptions()) {
     colorMode: normalizeTrackColorMode(source.colorMode ?? fallback.colorMode),
     verticalScale: normalizeVerticalScale(source.verticalScale, fallback.verticalScale),
     showCurtain: typeof source.showCurtain === 'boolean' ? source.showCurtain : fallback.showCurtain,
-    showTerrain: typeof source.showTerrain === 'boolean' ? source.showTerrain : fallback.showTerrain,
     lighting: normalizeLightingMode(source.lighting, fallback.lighting),
   };
 }

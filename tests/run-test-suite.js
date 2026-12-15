@@ -148,7 +148,7 @@ const TEST_STEPS = [
   ['node', ['dist/backend/tests/landing/airport-search.test.js']],
   ['node', ['--test', 'dist/backend/tests/landing/airport-country.test.js', 'frontend/tests/timeline/country-flags.test.js']],
   ['npm', ['run', 'test:map-3d']],
-  ['npm', ['run', 'test:map-3d-terrain-browser']],
+  ['npm', ['run', 'test:map-3d-ground-browser']],
   ['node', ['dist/backend/tests/utils/aviation-frames.test.js']],
   ['node', ['tests/scripts/test-core-modules.js']],
   ['node', ['tests/scripts/test-user-settings.js']],

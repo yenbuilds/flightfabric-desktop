@@ -1,7 +1,6 @@
-// Coarse and fine elevation meshes need not agree on height. Hide the coarse
-// surface inside the geographic footprint of ready, finer tiles; render order
-// and polygon offsets cannot resolve surfaces separated by metres.
-export const GROUND_LAYER_PRIORITY = Object.freeze({ detail: 3, base: 2, horizon: 1 });
+// Hide each coarse ground tile inside the footprint of ready, finer tiles so
+// only one layer of imagery draws there.
+const GROUND_LAYER_PRIORITY = Object.freeze({ detail: 3, base: 2, horizon: 1 });
 // The planner allows 48 base + 64 detail tiles above the horizon layer.
 const MAX_COVERAGE_RECTS = 112;
 const EPSILON = 1e-9;
@@ -79,70 +78,4 @@ for (int i = 0; i < ${MAX_COVERAGE_RECTS}; i++) {
     uniforms.ffGroundCoverageCount.value = rects.length;
     rects.forEach((rect, index) => uniforms.ffGroundCoverage.value.set(rect, index * 4));
   };
-}
-
-export function sampleGroundTileHeight(mesh, x, z) {
-  const data = mesh.userData;
-  const segments = data.count - 1;
-  const u = ((x - data.minX) / (data.maxX - data.minX)) * segments;
-  const v = ((z - data.minZ) / (data.maxZ - data.minZ)) * segments;
-  const column = Math.max(0, Math.min(segments - 1, Math.floor(u)));
-  const row = Math.max(0, Math.min(segments - 1, Math.floor(v)));
-  const fx = Math.max(0, Math.min(1, u - column));
-  const fz = Math.max(0, Math.min(1, v - row));
-  const top = (data.heights[(row * data.count) + column] * (1 - fx)) + (data.heights[(row * data.count) + column + 1] * fx);
-  const bottom = (data.heights[((row + 1) * data.count) + column] * (1 - fx)) + (data.heights[((row + 1) * data.count) + column + 1] * fx);
-  return mesh.position.y + (top * (1 - fz)) + (bottom * fz);
-}
-
-// Join exposed fine-tile edges to the underlying coarse surface. Without
-// these side faces, height disagreement would leave cracks at the cutout.
-export function buildGroundSkirt(mesh, readyMeshes) {
-  const data = mesh.userData;
-  if (!data.heights || data.layer === 'horizon') return null;
-  const positions = [];
-  const uvs = [];
-  const segments = data.count - 1;
-  const width = data.maxX - data.minX;
-  const depth = data.maxZ - data.minZ;
-  const epsilon = Math.min(width, depth) * 1e-7;
-  const covers = (other, x, z) => x >= other.minX && x <= other.maxX && z >= other.minZ && z <= other.maxZ;
-  // Keep per-edge sampling local; most of the viewport cannot touch this tile.
-  const nearby = readyMeshes.filter(other => other !== mesh && other.userData.heights
-    && other.userData.minX <= data.maxX + epsilon && other.userData.maxX >= data.minX - epsilon
-    && other.userData.minZ <= data.maxZ + epsilon && other.userData.maxZ >= data.minZ - epsilon);
-  const neighbours = nearby.filter(other => other.userData.layer === data.layer);
-  const parents = nearby.filter(other => GROUND_LAYER_PRIORITY[other.userData.layer] < GROUND_LAYER_PRIORITY[data.layer]);
-  const edges = [
-    { point: t => [data.minX + (t * width), data.minZ], dx: 0, dz: -epsilon },
-    { point: t => [data.minX + (t * width), data.maxZ], dx: 0, dz: epsilon },
-    { point: t => [data.minX, data.minZ + (t * depth)], dx: -epsilon, dz: 0 },
-    { point: t => [data.maxX, data.minZ + (t * depth)], dx: epsilon, dz: 0 },
-  ];
-  for (const edge of edges) {
-    for (let index = 0; index < segments; index += 1) {
-      const a = edge.point(index / segments);
-      const b = edge.point((index + 1) / segments);
-      const x = (a[0] + b[0]) / 2;
-      const z = (a[1] + b[1]) / 2;
-      if (neighbours.some(other => covers(other.userData, x + edge.dx, z + edge.dz))) continue;
-      let parent = null;
-      for (const other of parents) {
-        if (!covers(other.userData, x, z)) continue;
-        if (!parent || GROUND_LAYER_PRIORITY[other.userData.layer] > GROUND_LAYER_PRIORITY[parent.userData.layer]) parent = other;
-      }
-      if (!parent) continue;
-      const aTop = sampleGroundTileHeight(mesh, ...a);
-      const bTop = sampleGroundTileHeight(mesh, ...b);
-      const aBase = sampleGroundTileHeight(parent, ...a);
-      const bBase = sampleGroundTileHeight(parent, ...b);
-      if (Math.abs(aTop - aBase) < 0.001 && Math.abs(bTop - bBase) < 0.001) continue;
-      const corners = [[...a, aTop], [...a, aBase], [...b, bBase], [...a, aTop], [...b, bBase], [...b, bTop]];
-      for (const [px, pz, py] of corners) {
-        positions.push(px, py, pz);
-        uvs.push((px - data.minX) / width, 1 - ((pz - data.minZ) / depth));
-      }
-    }
-  }
-  return positions.length ? { positions, uvs } : null;
 }

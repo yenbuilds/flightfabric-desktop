@@ -84,10 +84,6 @@ export type ClientMessageContext = {
     flushActiveBundle?: () => Promise<boolean>;
   } | null;
   flightActive?: boolean;
-  flightId?: string | null;
-  flightStartIso?: string | null;
-  flightStartAircraftTitle?: string | null;
-  recordingSession?: { getState: () => { isRecording: boolean } };
   startFlightManual?: () => AnyRecord | Promise<AnyRecord> | null;
   endFlight?: (nowEpochMs: number, reason: string) => ClientRecordingStats | Promise<ClientRecordingStats> | null;
   getDestinationTarget?: () => TargetLocation | null;
@@ -441,11 +437,7 @@ function sendPrivilegeDenied(ws: WsLike, msg: AnyRecord) {
         error,
       }));
       return;
-    case 'importProfile':
-    case 'exportProfile':
     case 'listProfiles':
-    case 'copyProfileToLocal':
-    case 'deleteUserProfile':
       ws.send(JSON.stringify({
         type: MSG.PROFILE_ERROR,
         errors: [error],
@@ -671,10 +663,6 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     flightCsvStore : runtimeFlightCsvStore,
     recordingBundleGuard,
     flightActive,
-    flightId,
-    flightStartIso,
-    flightStartAircraftTitle,
-    recordingSession,
     startFlightManual,
     endFlight,
     getDestinationTarget,
@@ -960,39 +948,6 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
       break;
     }
 
-    case 'stopRecording': {
-      Debug.log('ws', 'Stop recording requested (automatic - no-op)');
-      // Recording cannot be stopped - CSV always saved
-      ws.send(JSON.stringify({
-        type: MSG.RECORDING_STOPPED,
-        duration: '00:00:00',
-        sampleCount: 0,
-      }));
-      // Broadcast to all clients
-      broadcast({
-        type: MSG.RECORDING_STATE,
-        isRecording: true, // Always recording
-        duration: '00:00:00',
-        sampleCount: 0,
-      });
-      break;
-    }
-
-    case 'getRecordingState': {
-      Debug.log('ws', 'Recording state requested (automatic)');
-      // Always recording
-      ws.send(JSON.stringify({
-        type: MSG.RECORDING_STATE,
-        isRecording: true,
-        sessionId: 'automatic',
-        startedAt: null,
-        sampleCount: 0,
-        lastError: null,
-        duration: '--:--:--',
-      }));
-      break;
-    }
-
     // Manual flight end (user-initiated via UI)
     case 'endFlightManual': {
       Debug.log('ws', 'Manual flight end requested');
@@ -1045,20 +1000,6 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
           error: 'Failed to end flight',
         }));
       }
-      break;
-    }
-
-    // Get current flight status
-    case 'getFlightStatus': {
-      Debug.log('ws', 'Flight status requested');
-      ws.send(JSON.stringify({
-        type: MSG.FLIGHT_STATUS,
-        active: flightActive,
-        flightId: flightId || null,
-        startTime: flightStartIso || null,
-        aircraftTitle: flightStartAircraftTitle || null,
-        recording: recordingSession.getState().isRecording,
-      }));
       break;
     }
 
@@ -1361,21 +1302,6 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     }
 
     // --- Read-only profile inspection ---------------------------------------
-    case 'exportProfile': {
-      try {
-        const result = profileLoader.exportProfile(msg.id);
-        if (result.ok) {
-          ws.send(JSON.stringify({ type: MSG.PROFILE_EXPORTED, profile: result.profile, filename: result.filename }));
-        } else {
-          ws.send(JSON.stringify({ type: MSG.PROFILE_ERROR, errors: result.errors }));
-        }
-      } catch (err) {
-        Debug.log('ws', 'exportProfile error', { error: err.message });
-        ws.send(JSON.stringify({ type: MSG.PROFILE_ERROR, errors: ['Profile export failed'] }));
-      }
-      break;
-    }
-
     case 'listProfiles': {
       try {
         const profiles = profileLoader.listProfiles();
