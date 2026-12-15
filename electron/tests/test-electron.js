@@ -18,7 +18,7 @@ const os = require('os');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
-const { canStopBackendPortOwner } = require('../backend-cleanup-policy');
+const { canStopBackendPortOwner } = require('../backend-process/backend-cleanup-policy');
 const {
   createBackendPortSnapshot,
   createBoundedLineBuffer,
@@ -26,40 +26,40 @@ const {
   isExactReadinessLine,
   parseConfiguredTcpPort,
   shouldOfferWindowsPortFallback,
-} = require('../backend-lifecycle');
+} = require('../backend-process/backend-lifecycle');
 const {
   classifyFlightFabricBackendIdentity,
   hasSameWindowsOwner,
   isSameWindowsProcessIdentity,
   normalizeWindowsProcessIdentity,
-} = require('../backend-process-identity');
+} = require('../backend-process/backend-process-identity');
 const { createSettingsStore } = require('../settings-store');
-const { getMainWindowBounds } = require('../main-window-bounds');
+const { getMainWindowBounds } = require('../window/main-window-bounds');
 const { getLocalIPv4AddressesFromInterfaces } = require('../network-info');
-const { resolveAllowedExternalUrl } = require('../external-url-policy');
+const { resolveAllowedExternalUrl } = require('../security/external-url-policy');
 const { publishedInstallerUrl } = require('../../scripts/release-names');
-const { isManagedProcessAlive } = require('../process-liveness');
-const { isExactLauncherUrl, isTrustedIpcSender } = require('../ipc-sender-policy');
+const { isManagedProcessAlive } = require('../backend-process/process-liveness');
+const { isExactLauncherUrl, isTrustedIpcSender } = require('../security/ipc-sender-policy');
 const {
   TRUSTED_AUDIO_PERMISSION,
   TRUSTED_RENDERER_PERMISSION,
   installSessionPermissionPolicy,
   isTrustedRendererPermission,
-} = require('../session-permission-policy');
+} = require('../security/session-permission-policy');
 const { resolveBackendEntry } = require('../../scripts/backend-runtime-paths');
 const { resolveProfile, validateProfile } = require('../../scripts/release-profile-loader');
 const { getFileMatchers } = require('app-builder-lib/out/fileMatcher');
-const { ZIPFORMER_MODEL } = require('../voice-model-manifest');
+const { ZIPFORMER_MODEL } = require('../voice/voice-model-manifest');
 const {
   copySharedRuntimeAssets,
   shouldExcludeRuntimeModuleEntry,
-} = require('../after-pack');
+} = require('../scripts/after-pack');
 const {
   assertBackendRuntimeInventoriesMatch,
   copyLockedBackendNodeModules,
   selectSimConnectDllSource,
   snapshotBackendRuntimeProfile,
-} = require('../build-electron');
+} = require('../scripts/build-electron');
 
 let passed = 0;
 let failed = 0;
@@ -90,7 +90,7 @@ const projectRoot = path.resolve(ORIGINAL_SOURCE_DIR, '..');
 test('main.js exists', fs.existsSync(path.join(electronDir, 'main.js')));
 test('preload.js exists', fs.existsSync(path.join(electronDir, 'preload.js')));
 test('package.json exists', fs.existsSync(path.join(electronDir, 'package.json')));
-test('build-electron.js exists', fs.existsSync(path.join(electronDir, 'build-electron.js')));
+test('build-electron.js exists', fs.existsSync(path.join(electronDir, 'scripts/build-electron.js')));
 test('icon.ico exists', fs.existsSync(path.join(electronDir, 'icon.ico')));
 test('runtime icon.png exists', fs.existsSync(path.join(electronDir, 'icon.png')));
 test('taskbar icon.ico exists', fs.existsSync(path.join(electronDir, 'taskbar-icon.ico')));
@@ -102,15 +102,15 @@ test('finalizing taskbar overlay exists', fs.existsSync(path.join(electronDir, '
 test('launcher icon.png exists', fs.existsSync(path.join(electronDir, 'launcher', 'icon.png')));
 test('launcher event bindings exist', fs.existsSync(path.join(electronDir, 'launcher', 'launcher-events.js')));
 test('installer notice exists', fs.existsSync(path.join(electronDir, 'installer-notice.txt')));
-test('backend-cleanup-policy.js exists', fs.existsSync(path.join(electronDir, 'backend-cleanup-policy.js')));
+test('backend-cleanup-policy.js exists', fs.existsSync(path.join(electronDir, 'backend-process/backend-cleanup-policy.js')));
 test('settings-store.js exists', fs.existsSync(path.join(electronDir, 'settings-store.js')));
 test('network-info.js exists', fs.existsSync(path.join(electronDir, 'network-info.js')));
-test('process-liveness.js exists', fs.existsSync(path.join(electronDir, 'process-liveness.js')));
-test('runtime-owner-lock.js exists', fs.existsSync(path.join(electronDir, 'runtime-owner-lock.js')));
-test('backend-lifecycle.js exists', fs.existsSync(path.join(electronDir, 'backend-lifecycle.js')));
-test('backend-process-identity.js exists', fs.existsSync(path.join(electronDir, 'backend-process-identity.js')));
-test('external-url-policy.js exists', fs.existsSync(path.join(electronDir, 'external-url-policy.js')));
-test('session-permission-policy.js exists', fs.existsSync(path.join(electronDir, 'session-permission-policy.js')));
+test('process-liveness.js exists', fs.existsSync(path.join(electronDir, 'backend-process/process-liveness.js')));
+test('runtime-owner-lock.js exists', fs.existsSync(path.join(electronDir, 'backend-process/runtime-owner-lock.js')));
+test('backend-lifecycle.js exists', fs.existsSync(path.join(electronDir, 'backend-process/backend-lifecycle.js')));
+test('backend-process-identity.js exists', fs.existsSync(path.join(electronDir, 'backend-process/backend-process-identity.js')));
+test('external-url-policy.js exists', fs.existsSync(path.join(electronDir, 'security/external-url-policy.js')));
+test('session-permission-policy.js exists', fs.existsSync(path.join(electronDir, 'security/session-permission-policy.js')));
 test(
   'packaged lifecycle probe exists',
   fs.existsSync(path.join(projectRoot, 'tests', 'scripts', 'test-electron-packaged-lifecycle.js')),
@@ -718,7 +718,7 @@ test(
 
 const settingsStoreSource = fs.readFileSync(path.join(electronDir, 'settings-store.js'), 'utf8');
 const electronMainSource = fs.readFileSync(path.join(electronDir, 'main.js'), 'utf8').replace(/\r\n?/g, '\n');
-const voiceRuntimeSource = fs.readFileSync(path.join(electronDir, 'voice-runtime.js'), 'utf8');
+const voiceRuntimeSource = fs.readFileSync(path.join(electronDir, 'voice/voice-runtime.js'), 'utf8');
 const packagedLifecycleProbeSource = fs.readFileSync(
   path.join(projectRoot, 'tests', 'scripts', 'test-electron-packaged-lifecycle.js'),
   'utf8',
@@ -1049,25 +1049,25 @@ test(
 
 // Build config
 test('has build config', typeof electronPkg.build === 'object');
-test('build bundles runtime owner lock', electronPkg.build.files.includes('runtime-owner-lock.js'));
-test('build bundles managed process liveness helper', electronPkg.build.files.includes('process-liveness.js'));
-test('build bundles backend cleanup policy', electronPkg.build.files.includes('backend-cleanup-policy.js'));
-test('build bundles backend lifecycle helper', electronPkg.build.files.includes('backend-lifecycle.js'));
-test('build bundles main window sizing helper', electronPkg.build.files.includes('main-window-bounds.js'));
-test('build bundles desktop placement controller', electronPkg.build.files.includes('main-window-state.js'));
+test('build bundles runtime owner lock', electronPkg.build.files.includes('backend-process/runtime-owner-lock.js'));
+test('build bundles managed process liveness helper', electronPkg.build.files.includes('backend-process/process-liveness.js'));
+test('build bundles backend cleanup policy', electronPkg.build.files.includes('backend-process/backend-cleanup-policy.js'));
+test('build bundles backend lifecycle helper', electronPkg.build.files.includes('backend-process/backend-lifecycle.js'));
+test('build bundles main window sizing helper', electronPkg.build.files.includes('window/main-window-bounds.js'));
+test('build bundles desktop placement controller', electronPkg.build.files.includes('window/main-window-state.js'));
 test('build bundles the native controller binding and setup modules',
-  ['voice-controller-button.js', 'voice-controller-setup.js'].every(file => electronPkg.build.files.includes(file)));
+  ['voice/voice-controller-button.js', 'voice/voice-controller-setup.js'].every(file => electronPkg.build.files.includes(file)));
 test('normal helper builds use the locked default controller-enabled binary',
   electronPkg.scripts['build:voice-ptt'].includes('--locked')
     && electronPkg.scripts['build:voice-ptt'].includes('--bin flight-fabric-ptt-hook')
     && !electronPkg.scripts['build:voice-ptt'].includes('--no-default-features'));
-test('build bundles native application menu', electronPkg.build.files.includes('desktop-menu.js'));
-test('build bundles Windows process identity helper', electronPkg.build.files.includes('backend-process-identity.js'));
+test('build bundles native application menu', electronPkg.build.files.includes('window/desktop-menu.js'));
+test('build bundles Windows process identity helper', electronPkg.build.files.includes('backend-process/backend-process-identity.js'));
 test(
   'build pins and unpacks the offline voice runtime',
   electronPkg.dependencies?.['sherpa-onnx-node'] === '1.13.5'
     && electronPkg.dependencies?.['sherpa-onnx-win-x64'] === '1.13.5'
-    && electronPkg.build.files.includes('voice-runtime.js')
+    && electronPkg.build.files.includes('voice/voice-runtime.js')
     && JSON.stringify(electronPkg.build.asarUnpack || []).includes('sherpa-onnx-win-x64'),
 );
 test(
@@ -1108,12 +1108,12 @@ test(
     'taskbar-recording-icon.ico', 'taskbar-finalizing-icon.ico', 'recording-overlay.png', 'finalizing-overlay.png']
     .every((filename) => JSON.stringify(electronPkg.build?.extraResources || []).includes(`"from":"${filename}"`)),
 );
-test('build uses backend dependency afterPack hook', electronPkg.build?.afterPack === './after-pack.js');
+test('build uses backend dependency afterPack hook', electronPkg.build?.afterPack === './scripts/after-pack.js');
 test('NSIS installer displays the installer notice', electronPkg.build?.nsis?.license === 'installer-notice.txt');
 test(
   'installer uses full compression while the updater downloads complete installers',
   electronPkg.build?.nsis?.differentialPackage === false
-    && fs.readFileSync(path.join(electronDir, 'update-engine.js'), 'utf8').includes('updater.disableDifferentialDownload = true;'),
+    && fs.readFileSync(path.join(electronDir, 'update/update-engine.js'), 'utf8').includes('updater.disableDifferentialDownload = true;'),
 );
 test(
   'NSIS installer cannot target arbitrary directories or delete user data',
@@ -1513,12 +1513,12 @@ test(
     restartBackendSource.includes('return false;') &&
     restartBackendSource.includes('return startBackend();'),
 );
-const runtimeOwnerLockSource = fs.readFileSync(path.join(electronDir, 'runtime-owner-lock.js'), 'utf8');
+const runtimeOwnerLockSource = fs.readFileSync(path.join(electronDir, 'backend-process/runtime-owner-lock.js'), 'utf8');
 const backendWrapperSource = fs.readFileSync(path.join(projectRoot, 'scripts', 'start-backend-runtime.js'), 'utf8');
 test(
   'both backend supervisors use the same fail-closed process liveness rule',
-  mainSource.includes("require('./process-liveness')") &&
-    backendWrapperSource.includes("require('../electron/process-liveness')") &&
+  mainSource.includes("require('./backend-process/process-liveness')") &&
+    backendWrapperSource.includes("require('../electron/backend-process/process-liveness')") &&
     backendWrapperSource.includes('return isManagedProcessAlive(target);'),
 );
 test(
@@ -1722,8 +1722,8 @@ test('returns unsubscribe for listeners', preloadSource.includes('removeListener
 // ─────────────────────────────────────────────────────────────
 section('Build Script');
 
-const buildScript = fs.readFileSync(path.join(electronDir, 'build-electron.js'), 'utf8');
-const afterPackScript = fs.readFileSync(path.join(electronDir, 'after-pack.js'), 'utf8');
+const buildScript = fs.readFileSync(path.join(electronDir, 'scripts/build-electron.js'), 'utf8');
+const afterPackScript = fs.readFileSync(path.join(electronDir, 'scripts/after-pack.js'), 'utf8');
 const dataSyncScript = fs.readFileSync(path.join(projectRoot, 'scripts', 'sync-aviation-data.js'), 'utf8');
 const releaseSummaryScript = fs.readFileSync(path.join(projectRoot, 'scripts', 'electron-release-summary.js'), 'utf8');
 const packagedSmokeScript = fs.readFileSync(
@@ -2696,7 +2696,7 @@ test(
 test(
   'afterPack applies the project icon to the packaged Windows executable',
   afterPackScript.includes("require('rcedit')") &&
-    afterPackScript.includes("path.join(__dirname, 'taskbar-icon.ico')") &&
+    afterPackScript.includes("path.join(__dirname, '..', 'taskbar-icon.ico')") &&
     afterPackScript.includes('icon: iconPath')
 );
 test(
@@ -2729,9 +2729,9 @@ test(
 const extraResources = electronPkg.build?.extraResources || [];
 const packagedAppFiles = electronPkg.build?.files || [];
 const resourcePaths = extraResources.map(r => typeof r === 'string' ? r : r.from).join(' ');
-test('build bundles IPC sender policy', packagedAppFiles.includes('ipc-sender-policy.js'));
-test('build bundles external URL policy', packagedAppFiles.includes('external-url-policy.js'));
-test('build bundles session permission policy', packagedAppFiles.includes('session-permission-policy.js'));
+test('build bundles IPC sender policy', packagedAppFiles.includes('security/ipc-sender-policy.js'));
+test('build bundles external URL policy', packagedAppFiles.includes('security/external-url-policy.js'));
+test('build bundles session permission policy', packagedAppFiles.includes('security/session-permission-policy.js'));
 const backendResource = extraResources.find(r => r && typeof r === 'object' && r.from === '../backend-build');
 const frontendResource = extraResources.find(r => r && typeof r === 'object' && r.from === '../frontend-dist');
 const sharedResource = extraResources.find(r => r && typeof r === 'object' && r.from === '../dist/shared');

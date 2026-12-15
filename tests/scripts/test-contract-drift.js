@@ -401,7 +401,7 @@ test('frontend build and Electron launch paths use the bundled frontend output',
   const frontendPkg = JSON.parse(read('frontend/package.json'));
   const electronPkg = JSON.parse(read('electron/package.json'));
   const frontendBuild = read('frontend/build.js');
-  const electronBuild = read('electron/build-electron.js');
+  const electronBuild = read('electron/scripts/build-electron.js');
 
   assert(rootPkg.devDependencies?.tailwindcss, 'root package should install Tailwind for browser frontend builds');
   assert(frontendPkg.scripts?.build === 'node build.js', 'frontend build should run the build wrapper');

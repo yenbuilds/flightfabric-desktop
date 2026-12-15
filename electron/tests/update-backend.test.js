@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
-const { prepareBackendForUpdate } = require('../update-backend');
+const { prepareBackendForUpdate } = require('../update/update-backend');
 
 function fixture() {
   const proc = new EventEmitter();

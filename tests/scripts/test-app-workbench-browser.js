@@ -72,7 +72,7 @@ async function browser() {
     }
   }
   async function checkReadbackVoiceSettings() {
-    const { KOKORO_MODEL } = require('../../electron/voice-model-manifest');
+    const { KOKORO_MODEL } = require('../../electron/voice/voice-model-manifest');
     const voiceChoices = KOKORO_MODEL.voices.filter(voice => voice.listed !== false).map(({ id, label }) => ({ id, label }));
     const fixtureUrl = new URL(process.env.FF_WORKBENCH_TEST_URL);
     fixtureUrl.search = '?desktop=1';

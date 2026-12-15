@@ -22,7 +22,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const contract = require('./msfs-toolbar-panel-package');
-const { safeRemoveRootChildDirectorySync } = require('./safe-directory-removal');
+const { safeRemoveRootChildDirectorySync } = require('../safe-directory-removal');
 
 const SUPPORTED_INSTALL_ID = /^msfs2024-(store|steam)$/;
 const STAGING_PREFIX = '.flightfabric-toolbar-staging-';

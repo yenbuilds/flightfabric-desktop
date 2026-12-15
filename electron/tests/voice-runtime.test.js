@@ -10,25 +10,25 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
-const { safeModelFilePath, sha256File, verifyVoiceHotwords } = require('../voice-model-integrity');
-const { VOICE_HOTWORDS, ZIPFORMER_MODEL } = require('../voice-model-manifest');
+const { safeModelFilePath, sha256File, verifyVoiceHotwords } = require('../voice/voice-model-integrity');
+const { VOICE_HOTWORDS, ZIPFORMER_MODEL } = require('../voice/voice-model-manifest');
 const {
   DEFAULT_PUSH_TO_TALK_SHORTCUT,
   normalizePushToTalkShortcut,
   pushToTalkHelperArguments,
-} = require('../voice-push-to-talk');
+} = require('../voice/voice-push-to-talk');
 const {
   createPushToTalkHelperSpawnOptions,
   createPushToTalkHook,
   resolvePushToTalkHelperPath,
-} = require('../voice-push-to-talk-hook');
-const { AUDIO_CHANNEL, createVoiceRuntime } = require('../voice-runtime');
-const { createVoiceReadback } = require('../voice-readback');
+} = require('../voice/voice-push-to-talk-hook');
+const { AUDIO_CHANNEL, createVoiceRuntime } = require('../voice/voice-runtime');
+const { createVoiceReadback } = require('../voice/voice-readback');
 const {
   createVoiceSpeechEngine,
   resolveVoiceHotwordsPath,
   resolveVoiceModelDir,
-} = require('../voice-speech-engine');
+} = require('../voice/voice-speech-engine');
 
 test('voice manifest pins the streaming Zipformer runtime subset', () => {
   assert.equal(ZIPFORMER_MODEL.engineVersion, '1.13.5');
@@ -1471,7 +1471,7 @@ for (const isPackaged of [true, false]) {
 }
 
 function speechWorkerHarness() {
-  const workerRequire = require('node:module').createRequire(path.join(ORIGINAL_SOURCE_DIR, 'voice-speech-worker.js'));
+  const workerRequire = require('node:module').createRequire(path.join(ORIGINAL_SOURCE_DIR, 'voice', 'voice-speech-worker.js'));
   const events = [];
   const streams = [];
   let handleMessage;
@@ -1488,7 +1488,7 @@ function speechWorkerHarness() {
     isReady() { return false; }
     getResult() { return { text: 'START APU' }; }
   }
-  vm.runInNewContext(fs.readFileSync(path.join(ORIGINAL_SOURCE_DIR, 'voice-speech-worker.js'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(path.join(ORIGINAL_SOURCE_DIR, 'voice', 'voice-speech-worker.js'), 'utf8'), {
     Float32Array,
     require(name) {
       if (name === 'node:worker_threads') return {
@@ -1551,7 +1551,7 @@ test('worker rejects audio beyond ten seconds without producing a command', () =
 });
 
 test('each push to talk utterance uses a fresh Zipformer stream', () => {
-  const workerSource = fs.readFileSync(path.join(ORIGINAL_SOURCE_DIR, 'voice-speech-worker.js'), 'utf8');
+  const workerSource = fs.readFileSync(path.join(ORIGINAL_SOURCE_DIR, 'voice', 'voice-speech-worker.js'), 'utf8');
   assert.match(workerSource, /const stream = recognizer\.createStream\(\);/);
   assert.match(workerSource, /FINAL_SILENCE_SECONDS/);
   assert.match(workerSource, /hotwordsFile: hotwordsFile\(\)/);

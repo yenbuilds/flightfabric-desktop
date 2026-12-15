@@ -53,10 +53,8 @@ automatically.
 
 The separate `Regression checks` workflow runs the full simulator-free test
 suite on Windows, including the backend/frontend builds, Electron browser
-checks, and Rust tests. It also enforces warning-free backend lint, backend
-and public-package type checks, and mobile type, Expo compatibility, and
-Android/iOS bundle checks. The dependency scan includes the optional mobile
-app's lockfile alongside the desktop and public packages.
+checks, and Rust tests. It also enforces warning-free backend lint and backend
+type checks.
 
 Useful commands for local investigation:
 

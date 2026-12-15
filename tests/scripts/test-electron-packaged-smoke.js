@@ -4,7 +4,7 @@
 const childProcess = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { KOKORO_MODEL, ZIPFORMER_MODEL } = require('../../electron/voice-model-manifest');
+const { KOKORO_MODEL, ZIPFORMER_MODEL } = require('../../electron/voice/voice-model-manifest');
 const {
   REQUIRED_PACKAGED_BACKEND_STARTUP_FILES,
   resolvePackagedBackendStartupFile,
@@ -172,8 +172,8 @@ function validatePackagedVoiceRuntime(unpackedExe) {
   const probe = `
     const path = require('node:path');
     const resourcesPath = process.env.FF_VOICE_PROBE_RESOURCES;
-    const { createVoiceSpeechEngine } = require(path.join(resourcesPath, 'app.asar', 'voice-speech-engine.js'));
-    const { createVoiceRuntime } = require(path.join(resourcesPath, 'app.asar', 'voice-runtime.js'));
+    const { createVoiceSpeechEngine } = require(path.join(resourcesPath, 'app.asar', 'voice', 'voice-speech-engine.js'));
+    const { createVoiceRuntime } = require(path.join(resourcesPath, 'app.asar', 'voice', 'voice-runtime.js'));
     (async () => {
       // Inspect the shipped runtime, not a source fixture. Initialization is
       // deliberately omitted: no real user settings, microphone or hooks.
@@ -213,7 +213,7 @@ function validatePackagedVoiceRuntime(unpackedExe) {
       if (event.type === 'error') throw new Error(event.message || 'Packaged recognizer failed');
       // Exercise the shipped TTS model, native addon and worker from app.asar.
       // This probe stays silent and never opens a microphone or simulator.
-      const tts = require('node:child_process').fork(path.join(resourcesPath, 'app.asar', 'voice-tts-worker.js'),
+      const tts = require('node:child_process').fork(path.join(resourcesPath, 'app.asar', 'voice', 'voice-tts-worker.js'),
         [path.join(resourcesPath, 'models', ${JSON.stringify(KOKORO_MODEL.id)})], {
           env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
           serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true,

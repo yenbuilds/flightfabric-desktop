@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { verifyManifest, verifyInstaller } = require('../../electron/update-manifest');
+const { verifyManifest, verifyInstaller } = require('../../electron/update/update-manifest');
 const { privateKeyPath } = require('../../scripts/desktop-update-release');
 const { buildInstallerFileName, buildPortableFileName, publishedInstallerAssetName } = require('../../scripts/release-names');
 

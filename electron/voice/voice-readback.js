@@ -22,7 +22,7 @@ function validateReadbackVoice(engineId, voiceId) {
 }
 
 function createVoiceReadback({
-  appDir = __dirname, isPackaged = false, resourcesPath = process.resourcesPath,
+  appDir = path.resolve(__dirname, '..'), isPackaged = false, resourcesPath = process.resourcesPath,
   modelDir = null,
   debugLog = () => {}, onErrorChange = () => {},
   player = null,

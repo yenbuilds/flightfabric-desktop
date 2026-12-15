@@ -4,7 +4,7 @@
  * Contract for the FlightFabric MSFS 2024 toolbar package.
  *
  * Shared by the package build (msfs-toolbar-panel/tools/build-package.js)
- * and the desktop installer (electron/msfs-toolbar-panel-installer.js) so
+ * and the desktop installer (electron/msfs/msfs-toolbar-panel-installer.js) so
  * the assembled package, the installed copy and the ownership checks all
  * agree on names, identity and file lists. Pure functions only: no
  * filesystem access, no Electron.

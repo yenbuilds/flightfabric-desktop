@@ -5,8 +5,8 @@ const path = require('node:path');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { safeRemoveRootChildDirectorySync } = require('../safe-directory-removal');
-const { ZIPFORMER_MODEL } = require('../voice-model-manifest');
-const { safeModelFilePath, verifyZipformerModel } = require('../voice-model-integrity');
+const { ZIPFORMER_MODEL } = require('../voice/voice-model-manifest');
+const { safeModelFilePath, verifyZipformerModel } = require('../voice/voice-model-integrity');
 
 const DOWNLOAD_TIMEOUT_MS = 15 * 60 * 1000;
 const electronDir = path.resolve(__dirname, '..');

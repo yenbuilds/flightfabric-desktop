@@ -6,10 +6,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { createHash } = require('node:crypto');
-const { KOKORO_MODEL } = require('../voice-model-manifest');
+const { KOKORO_MODEL } = require('../voice/voice-model-manifest');
 const { app, utilityProcess } = require('electron');
-const { createVoiceReadback } = require('../voice-readback');
-const { createWindowsLocalTts } = require('../windows-local-tts');
+const { createVoiceReadback } = require('../voice/voice-readback');
+const { createWindowsLocalTts } = require('../voice/windows-local-tts');
 
 async function main() {
   const allVoices = process.argv.includes('--voices');

@@ -1,529 +1,298 @@
-# Aircraft Profiles
+# Aircraft profiles
 
-Each aircraft profile belongs to one simulator and uses this identity:
+A profile tells FlightFabric how to recognise an aircraft, how to read its
+state and which controls it accepts. Each profile belongs to one simulator and
+has a key in the form `namespace/simulator/id`, for example
+`bundled/msfs/fbw-a32nx` or `bundled/xplane/generic`.
 
-`namespace/simulator/id`
+## Where profiles live
 
-Examples:
+Profiles are written in YAML under `backend/aircraft/aircraft-integrations/`,
+next to each aircraft's fields, actions and command bindings. Every file must be
+listed in `backend/aircraft/aircraft-definition-files.json`. Validation fails on
+a missing or unlisted file and on duplicate profile keys.
 
-- `bundled/msfs/fbw-a32nx`
-- `bundled/xplane/generic`
+This folder holds the code that loads and matches profiles, the JSON schema
+(`aircraft-profile.schema.json`) and the starter templates.
 
-This prevents name collisions between simulators and keeps aircraft behavior
-separate from simulator bindings.
-
-## Layout
-
-Bundled FlightFabric profiles are authored in
-`backend/aircraft/aircraft-integrations/*.yaml`, beside each aircraft's field and
-action definitions. Each document's `profiles` map uses complete logical keys;
-a family document may contain several variants and their shared base. Aircraft
-without an adapter use a profile-only document.
-
-`backend/aircraft/aircraft-definition-files.json` lists the release-owned YAML
-files. Missing or unlisted files and duplicate profile keys fail validation.
-This directory retains the JSON interchange schema, templates and supporting
-documentation; it no longer contains a second authored profile catalogue.
-
-## Loading and ownership
-
-Bundled profiles are read from the repository or installed app resources. The
-runtime accepts only `bundled/<simulator>/<id>` profiles owned by a FlightFabric
-release. Profile import, editing, copying, deletion, and user-directory
-overrides are intentionally unsupported. Older files under
-`Profiles/Aircraft/Local/` or `Profiles/Aircraft/Community/` are ignored and
-left untouched. These locations are unrelated to the MSFS `Community`
-installation folder used as aircraft-matching evidence.
+FlightFabric loads only the `bundled/...` profiles that ship with a release.
+Profiles can't be imported, edited or overridden from a user folder, and files
+in the old `Profiles/Aircraft/Local/` and `Profiles/Aircraft/Community/` folders
+are ignored. Those folders are unrelated to the MSFS `Community` folder.
 
 ## File shape
 
-Each profile describes one simulator and preserves its own complete key. The
-shared YAML parser supplies the existing profile normalizer, inheritance and
-matching pipeline. JSON export remains supported in raw and flattened forms.
+A YAML file has `schemaVersion: 1`, an optional top-level `integration` block
+with the aircraft's adapter fields, actions and commands, and a `profiles` map
+keyed by full profile key. One file can hold a family base and its variants.
+Aircraft without an adapter get a profile-only file such as
+`profile-msfs-fss-e175.yaml`.
 
-An authored definition contains `schemaVersion: 1`, an optional top-level
-`integration` containing adapter fields/actions, and a `profiles` map. The
-profile objects inside that map retain the following JSON interchange shape.
-
-Basic shape:
-
-```json
-{
-  "version": 2,
-  "id": "example-airliner",
-  "name": "Example Airliner",
-  "simulator": "msfs",
-  "namespace": "bundled",
-  "aircraft": {
-    "category": "D",
-    "flaps": {},
-    "gear": {},
-    "stability": {},
-    "landing": {},
-    "throttle": {},
-    "engines": {},
-    "performance": {}
-  },
-  "integration": {
-    "matching": {},
-    "telemetry": {},
-    "controls": {},
-    "signalReliability": {},
-    "presentation": {}
-  },
-  "meta": {},
-  "provenance": {}
-}
+```yaml
+schemaVersion: 1
+profiles:
+  bundled/msfs/example-airliner:
+    version: 2
+    id: example-airliner
+    name: Example Airliner
+    simulator: msfs
+    namespace: bundled
+    extends: bundled/msfs/boeing-base
+    aircraft:      # how the aircraft behaves
+      category: C
+      flaps: {}
+      landing: {}
+      stability: {}
+    integration:   # how the simulator exposes it
+      matching: {}
+      telemetry: {}
+      controls: {}
+      presentation: {}
+    meta: {}
+    provenance: {}
 ```
 
-## Design rule
+Put aircraft behaviour under `aircraft`: flap detents, landing configuration,
+engine count and type, and stability metadata. Put anything that names a
+simulator primitive under `integration`: title or `.acf` matching, LVARs,
+datarefs, SDK channels, commands, control actions and UI presentation.
 
-Put aircraft behavior under `aircraft.*`:
+Use the full `namespace/simulator/id` form for `extends`.
 
-- flap detents
-- landing grade thresholds (currently applied as profile overrides only for
-  category-A aircraft; other categories use the common transport policy)
-- landing configuration and telemetry used by debriefs
-- category A stability metadata and compatibility fields
-- engine count/type
+## Families and variants
 
-Put simulator bindings under `integration.*`:
+One profile can cover a family, such as `example-airliner-family`, when the
+variants share bindings, cockpit signals, controls, flap and gear behaviour and
+scoring assumptions. Flight logs keep the exact simulator aircraft name, and
+`aircraft_profile_id` records which profile was active.
 
-- MSFS title matching
-- X-Plane `.acf` matching
-- LVARs, SDK channels, datarefs, commands
-- control actions
-- light source reliability
-- UI presentation support
+Split a variant into its own profile only when FlightFabric needs to model a
+real difference: other LVAR, SDK, dataref or command names, a different engine
+layout, different flap detents or limits, or different stability or fallback
+rules. Let the variant inherit what still matches, and keep an alias so older
+logs and settings still resolve.
 
-If a field names an MSFS or X-Plane primitive, it belongs under `integration`,
-not at the top level.
+## Stability and debrief scoring
 
-## Family profiles and variant IDs
+Approach scoring uses shared, versioned rules rather than per-aircraft limits.
+Aircraft outside category A use the common `transport-v4` rules. Category A
+aircraft use the lighter `ga-profile-v4` rules, where `aircraft.stability`
+values can override the common ones. Landing grade overrides in
+`aircraft.landing.grades` also apply only to category A.
 
-A profile ID describes shared behavior, not necessarily one exact aircraft
-variant. A family ID such as `example-airliner-family` is appropriate when its variants share
-simulator bindings, cockpit signals, controls, flap and gear behavior, and
-scoring assumptions.
+For transport aircraft, editing `aircraft.stability` doesn't change the score.
+Profiles still matter because they decode gear, flap, spoiler and throttle
+data. A saved result is explained by its recorded scoring context, not by the
+profile active today.
 
-Use the profile name, matching rules, and source notes to describe the covered
-variants. Telemetry and flight logs retain the exact simulator aircraft name;
-`aircraft_profile_id` records the behavior profile that was active.
+`vref` ranges are metadata. FlightFabric doesn't calculate the pilot's Vref or
+Vapp. The transport assessment uses a selected-speed target only when the
+autothrottle is active and the source is reliable (see
+`backend/stability/approach-assessment.ts`).
 
-Split a family only when a variant changes behavior that FlightFabric needs to
-model, such as:
+## Telemetry
 
-- different LVAR, SDK, dataref, command, or control names
-- different engine count, layout, or cockpit system behavior
-- different flap detents, landing configuration, V speed envelope, or limits
-- different category A stability or debrief behavior
-- different fallback or suppression rules for unreliable simulator values
+`integration.telemetry.preferred` names the main data source. For MSFS,
+`simconnect` keeps the normal SimConnect frame for speed, altitude, attitude,
+engines, gear, flaps and general systems. LVARs listed under
+`integration.telemetry.lvars` are still read and fill in the specific fields
+the profile maps, such as autopilot modes, MCP or FCU windows, spoilers and
+lights. Having LVARs isn't a reason to change `preferred`. Pick another source
+only when SimConnect is unreliable for that aircraft, and record why in
+`provenance.verification`.
 
-When splitting a family, provide an alias or migration path so IDs in older logs
-and settings still resolve. Let a variant inherit from the family when their
-shared behavior matches.
+## Adapters and panels
 
-## Stability And Debrief Criteria
+Aircraft panels work with stable logical field and action IDs. Raw vendor
+names, source choice and write mechanics stay in the backend. A profile gets a
+panel in one of two ways.
 
-Approach stability uses shared, versioned scoring rules. It is not an aircraft
-certification model.
+**Bundled adapter.** The profile names an adapter:
 
-Current policy:
-
-- Generic aircraft and aircraft outside category A use the common
-  `transport-v4` criteria. See [the current assessment policy](../../../docs/APPROACH-ASSESSMENT-V4.md)
-  for height windows, elapsed-time grading, grouped weights and alert severity.
-- Category A aircraft use the lighter `ga-profile-v3` path, where mapped
-  `aircraft.stability` values can override matching common fields.
-- Profiles continue to define telemetry decoding, signal reliability, and the
-  meaning of gear, flap, spoiler, and throttle data.
-- A recorded scoring context, not the currently active profile, is authoritative
-  when explaining a saved result.
-
-Existing `aircraft.stability` blocks remain valid for category A scoring,
-metadata, and older recordings. Transport scoring ignores bands for individual
-airliners, so changing a transport profile's stability block does not change
-its live score.
-
-`vref` ranges are metadata. FlightFabric does not calculate the pilot's briefed
-Vref or Vapp from weight and flap state. The transport assessment uses a recorded
-selected-speed target only when the automation source is reliable and
-autothrottle is active; gate IAS alone does not establish a target. Selected
-speed remains advisory evidence, not proof of the correct Vref/Vapp. See
-`backend/stability/approach-assessment.ts` and its regressions under
-`backend/tests/stability/`. A profile should claim authoritative Vref data only
-when its exact source has been verified and tested.
-
-## Telemetry source preference
-
-`integration.telemetry.preferred` names the main telemetry provider. For MSFS,
-`preferred: "simconnect"` keeps the normal SimConnect frame as the main source
-for speed, altitude, attitude, engines, gear, flaps, and generic systems.
-
-Active `integration.telemetry.lvars` are still subscribed when present. They
-provide focused read overlays for fields that the profile maps explicitly,
-such as AP/A/T state, MCP/FCU windows, mode lights, spoilers, parking brake, or
-aircraft lights.
-
-Having LVARs does not by itself justify changing `preferred`. Choose a custom
-provider only when SimConnect is unreliable for that profile, and explain the
-choice in comments or `provenance.verification`.
-
-## Aircraft integrations and panel bindings
-
-Aircraft panels use stable logical field and action IDs. Raw vendor names,
-provider selection, and write mechanics stay in the backend.
-
-There are two supported integration mechanisms inside a bundled profile:
-
-- a bundled integration adapter owned by the backend; or
-- declarative read fields plus a registered template.
-
-### Bundled adapters
-
-A bundled profile selects its adapter with a small reference:
-
-```json
-{
-  "integration": {
-    "aircraftSpecific": {
-      "adapter": "fbw-a32nx"
-    }
-  }
-}
+```yaml
+integration:
+  aircraftSpecific:
+    adapter: fbw-a32nx
 ```
 
-An adapter ID alone does not grant access. FlightFabric activates it only when
-the ID and complete profile key match a trusted backend registration. Writes
-also require the current profile revision. For example,
-only `bundled/msfs/fbw-a32nx` can activate the `fbw-a32nx` adapter.
+The adapter only activates when both the adapter ID and the full profile key
+match a backend registration, so only `bundled/msfs/fbw-a32nx` can use
+`fbw-a32nx`. Writes also need the current profile revision. The adapter's
+fields, decoders, actions, guards, confirmation rules, transport routes and
+command bindings live in the file's top-level `integration` block. The shared
+command vocabulary is in `aircraft-integrations/shared-commands.yaml`. Profile
+entries must not contain calculator code, routes or guard definitions, and they
+can't replace the source that confirms a write. Sources are listed in order of
+preference and the first supported one is chosen when the profile loads. There
+is no live failover.
 
-The adapter owns the reviewed aircraft behavior:
+**Read-only template.** Without an adapter, a profile can declare bounded read
+fields and pick a registered template:
 
-- logical field IDs, decoders, and ordered source choices;
-- the registered panel template;
-- logical write actions, verification state, guards, and confirmation rules;
-- transport routes such as MobiFlight calculator execution, Input
-  Events, LVAR inputs, or vendor SDK commands;
-- command bindings (`commands`): which shared commands the aircraft offers and
-  how each maps to its actions, value choices or ordered preset steps. The
-  command vocabulary itself is `shared-commands.yaml` in the same directory.
-
-These mappings and routes belong in the YAML document's top-level `integration`,
-separate from its `profiles` entries. Profile entries must not
-contain raw calculator code, adapter routes, backend commands, guard
-definitions, or transport readback rules. The browser receives only logical
-IDs, decoded values, and capability state.
-
-Fields used to confirm writes are kept in an internal adapter set. A profile can
-change panel presentation, but it cannot replace the source or decoder that
-guards a trusted write.
-
-Adapter sources are stored in preference order. The loader chooses the first
-source supported by a registered binding. An SDK source is eligible only when
-the profile configures that SDK adapter. This choice happens while loading the
-profile; it is not automatic live failover.
-
-### Declarative read-only panels
-
-Bundled profiles can build a read-only panel without an adapter. They declare
-bounded fields and select a template registered in the app:
-
-```json
-{
-  "integration": {
-    "telemetry": {
-      "aircraftSpecific": {
-        "fields": {
-          "mcp.altitudeFt": {
-            "source": {
-              "type": "sdk",
-              "adapter": "clientdata-manifest",
-              "path": "automation.mcp.altitudeFt"
-            },
-            "decode": { "type": "number", "precision": 0 }
-          }
-        }
-      }
-    },
-    "presentation": {
-      "aircraftSpecific": {
-        "template": "example-sdk-aircraft"
-      }
-    }
-  }
-}
+```yaml
+integration:
+  telemetry:
+    aircraftSpecific:
+      fields:
+        mcp.altitudeFt:
+          source: { type: sdk, adapter: clientdata-manifest, path: automation.mcp.altitudeFt }
+          decode: { type: number, precision: 0 }
+  presentation:
+    aircraftSpecific:
+      template: example-template
 ```
 
-Here, `source.adapter` identifies a normalized SDK telemetry source. It is
-different from `integration.aircraftSpecific.adapter`, which selects a trusted
-integration.
-
-Declarative `lvar` fields share duplicate sidecar subscriptions. Declarative
-`sdk` fields can read only bounded paths from the active adapter's normalized
-snapshot. Templates never receive raw SDK payloads or code supplied by a
+Here `source.adapter` names a telemetry source, not a trusted integration.
+Templates receive decoded values only, never raw SDK payloads or code from a
 profile.
 
-Only a bundled profile key registered by the backend can activate a trusted
-adapter and its writes.
+## Flaps
 
-## Flap notches and scoring
+Flap notches turn the flap handle index or a custom flap LVAR into a cockpit
+label. X-Plane profiles can give each detent a `handleRatio` so the lever
+position snaps to the right stop. Wing deflection is measured separately.
 
-Flap notches are mainly display and normalization metadata. They can turn
-`FLAPS HANDLE INDEX` or a custom flap LVAR into a cockpit label. An X-Plane
-profile can declare `handleRatio` on each documented detent. The provider
-matches the reported lever position to that stop. Wing deflection is measured
-separately in degrees. Vref and landing configuration require independent
-evidence. [Stock 737 flap mapping](../../../docs/XPLANE-ADAPTER-DESIGN.md#flap-lever-readback-and-refused-voice-commands)
+Stability scoring treats flaps as set when extension is above 10 percent or the
+notch is above zero, then checks that flap percentage doesn't change after the
+stability gate. The value doesn't need to appear in `landingNotches`.
 
-Stability scoring treats flaps as configured when extension is above 10 percent
-or the resolved notch is above zero. It then checks that raw flap percentage
-does not change after the stability gate. The exact value does not need to
-appear in `landingNotches`.
-
-Broad base profiles must not define flap notches when they match unrelated
-aircraft. Keep `airbus-base`, `boeing-base`, `widebody-base`, `regional-jet`,
-`ga-base`, and `turboprop-base` free of
-`aircraft.flaps.notches`; put detents supported by source evidence on a specific
-aircraft or narrow family profile instead.
-
-Use an explicitly empty `notches` array when handle slots are unverified but
-the flap block retains other metadata, such as provisional landing angles.
-The completeness check accepts this deliberate measured-angle/percent fallback;
-profiles with active flap LVARs still require verified nonempty notch tables.
-
-Generic fallback profiles should not assert flap detents. Runtime helpers may
-still expose permissive percent fallback values for display/API compatibility,
-but those values are not source evidence for any aircraft.
+Broad base profiles (`airbus-base`, `boeing-base`, `widebody-base`,
+`regional-jet`, `ga-base`, `turboprop-base`) and generic fallbacks must not
+define `aircraft.flaps.notches`. Put detents on a specific aircraft or a narrow
+family. An empty `notches` array is fine when the handle slots are unverified
+but the block carries other data. Profiles with active flap LVARs need a
+verified, non-empty table.
 
 ## Control actions
 
-The UI sends intents such as `gear down`, `flaps increment`, or
-`autopilot heading set 240`. Profiles translate them into simulator actions
-under `integration.controls`.
+The UI sends intents such as `gear down` or `autopilot heading set 240`, and
+`integration.controls` turns them into simulator actions. An action can be one
+object or an ordered list, so a preferred control can fall back to a safer one:
 
-A control action can be either a single action object or an ordered list of
-candidate actions. Lists allow a preferred aircraft control with a safe
-fallback.
-
-Broad generic MSFS cockpit writes are blocked by default. Without a profile
-mapping, FlightFabric supports only gear up, down, and toggle, plus flap
-increment and decrement.
-
-Set `genericFallback: true` only when broad simulator controls are known to be
-appropriate. To allow only standard gear and flap controls, use
-`genericFallback: false` with `standardSurfaceFallback: true`.
-
-```json
-{
-  "integration": {
-    "controls": {
-      "genericFallback": true,
-      "autopilot": {
-        "selectorActions": {
-          "headingSet": [
-            { "type": "input-event", "name": "CUSTOM_HEADING_INPUT", "verification": "untested" },
-            { "type": "lvar", "name": "L:CUSTOM_HEADING_FALLBACK", "unit": "Number", "verification": "partial" },
-            { "type": "key-event", "name": "HEADING_BUG_SET", "verification": "verified" }
-          ]
-        }
-      }
-    }
-  }
-}
+```yaml
+integration:
+  controls:
+    autopilot:
+      selectorActions:
+        headingSet:
+          - { type: input-event, name: CUSTOM_HEADING_INPUT, verification: untested }
+          - { type: key-event, name: HEADING_BUG_SET, verification: verified }
 ```
 
-Public MSFS profile action types are `key-event`, `input-event`, `html-event`,
-`lvar`, and `simvar`. The current MSFS runtime written in Rust supports
-`key-event`, `lvar`, and `simvar`. It also exposes `input-event` when the live
-sidecar advertises Input Event support; dispatch still requires the current
-aircraft identity and profile generation. `html-event` remains unsupported for
-external writes. An accepted profile action shape does not establish that the
-active provider can execute it; use the published transport capabilities. See
-[the transport guide](../../../docs/AIRCRAFT-INTEGRATION-TRANSPORTS.md).
+- **MSFS types:** `key-event`, `input-event`, `html-event`, `lvar` and
+  `simvar`. The SimConnect sidecar runs `key-event`, `lvar` and `simvar`, plus
+  `input-event` when it reports Input Event support. `html-event` can't be sent from
+  outside the sim.
+- **X-Plane types:** `command` and `dataref`, with `backend: xplane`. Commands
+  need Web API v2 or newer and only confirm delivery; dataref writes are read
+  back. The generic X-Plane profile maps only stock gear, flaps and exterior
+  lights.
+- **Generic fallback:** without a profile mapping, MSFS allows only gear up,
+  down and toggle and flaps up or down one step. `genericFallback: true` allows
+  broad simulator controls. `genericFallback: false` blocks even gear and flaps
+  unless `standardSurfaceFallback: true` is also set. `standardLightFallback:
+  true` adds the standard light controls.
+- **Verification:** every active action needs `verification`. Use `untested`
+  when a source exists but nothing has been tried in the sim, `partial` when
+  only part of the chain has been checked, and `verified` when the name is in
+  `provenance.sources[]` and the write has been tested on the aircraft.
 
-Aircraft integration actions are not public profile action types. Their routes
-are selected only after exact profile and provider checks. Do not place
-calculator code, adapter commands, route selections, or private transport
-payloads under
-`integration.controls`; add them to the reviewed adapter instead.
-
-Control actions are simulator tokens, not scripts. The runtime limits names,
-units, values, and parameters, removes unexpected fields, and rejects nested
-payloads or values that resemble shell commands before execution.
-
-X-Plane action types are `command` and `dataref`, declared under
-`integration.controls` with `backend: xplane`. Commands need Web API v2 or newer
-and report delivery only; dataref writes are read back. The generic X-Plane
-profile declares only stock gear, one-notch flap and exterior light commands.
-
-Keep `integration.telemetry` and `integration.controls` separate. A read LVAR or
-dataref may overlap with a write target, but many aircraft expose different
-readbacks and command inputs. Duplicate the name when that is the clearest
-profile contract.
-
-Each active control action in bundled profiles must include `verification`:
-
-- `untested` means source evidence exists but the action has not been tried in
-  the simulator.
-- `partial` means it has limited manual coverage or only part of the action chain
-  has been exercised.
-- `verified` means the action name is covered by `provenance.sources[]` and the
-  write path has been tested against the target aircraft.
+Actions are simulator tokens, not scripts. Names, units and values are bounded,
+and unexpected fields or nested payloads are rejected. Adapter routes and
+calculator code belong in the adapter, not in `integration.controls`. Reads and
+writes are declared separately even when they use the same name, because many
+aircraft read state from a different variable than the one they write.
 
 ## Matching
 
-Selection precedence is intentionally fail-closed:
+Selection fails safe:
 
-1. A configured manual override remains authoritative across simulator aircraft
-   changes.
-2. Auto-detection evaluates exact or vendor/product-specific simulator identity.
-3. Known conflicting product, traffic, and passive-aircraft evidence vetoes a
-   candidate.
-4. An ambiguous result uses the simulator's bundled generic profile.
+1. A manual override wins, even when the aircraft changes.
+2. Otherwise FlightFabric matches the simulator's aircraft identity.
+3. Conflicting product, AI traffic or passive-aircraft evidence rules a
+   candidate out.
+4. If the result is still ambiguous, the generic profile for that simulator is
+   used.
 
-For MSFS, `TITLE` is the implementation-specific aircraft identity FlightFabric
-reads on every normal SimConnect connection. `AircraftLoaded` is
-documented as an `.AIR` flight-dynamics path, so treat a path received from it
-as a supplemental hint, not a universal `aircraft.cfg` or base-aircraft key.
-Structured `aircraft.cfg` matching applies only when the loader is given the
-exact readable file.
+**MSFS** matches on the aircraft `TITLE`, which is read on every connection.
+Paths from `AircraftLoaded` are a hint only, and `aircraft.cfg` fields are used
+only when that exact file can be read. MSFS 2024 modular liveries have no
+unique title, so an unknown custom title falls back to generic or to the manual
+selector. Don't add broad ICAO or folder-name guesses to avoid that.
 
-MSFS 2024 modular liveries have a separate `LIVERY NAME` and do not define a
-unique livery title. An `aircraft.cfg`-based livery can define its own title and
-`[LIVERY] base_container`; when the correct configuration file is unavailable,
-an unrecognizable custom title must fall back to generic or be handled by the
-manual selector. Do not add broad ICAO-only or folder-name guesses to hide that
-safe fallback.
+MSFS keys under `integration.matching`:
 
-MSFS profiles use:
+- `titleContains`, `titleRegex`, `titleExcludes`
+- `configPathContains`, `configPathRegex`, `configPathExcludes`
+- `aircraftCfg` for fields such as `icao_type_designator`, `title` and
+  `ui_createdby`, which must identify both the type and the vendor
 
-- `integration.matching.titleContains`
-- `integration.matching.titleRegex`
-- `integration.matching.titleExcludes` to reject title matches regardless of
-  case
-- `integration.matching.configPathContains` / `configPathRegex` for package and
-  SimObject path evidence
-- `integration.matching.configPathExcludes` to reject paths regardless of case
-- `integration.matching.aircraftCfg` for structured `aircraft.cfg` fields such
-  as `icao_type_designator`, `title`, and `ui_createdby`. Require evidence for
-  both the aircraft type and its vendor.
+Exclusions beat every positive rule. The one exception is a bare `Community`
+path segment: it neither triggers an exclusion nor counts as evidence, while
+more specific exclusions still apply. Child profiles inherit their parent's exclusions unless
+they replace the arrays.
 
-Title exclusions and identity-bearing path exclusions take precedence over
-every positive rule, including structured `aircraft.cfg` evidence. Use them
-when related products reuse titles, model folders, or compatibility assets. A
-literal MSFS `Community` path segment is the exception: for profiles that list
-that generic root as an exclusion, it is neutral and contributes no path or
-configuration evidence, while every more specific exclusion still applies. A
-child profile inherits its parent's exclusions unless it explicitly replaces
-the arrays.
+**X-Plane** uses `integration.matching.xplane.acfPaths`, `acfFileNames` and
+`aliases`. When variants share one `.acf`, `integration.controls.xplaneIdentity`
+limits writes to a path pattern plus the live ICAO code. The ToLiss profile
+uses this for the A320neo.
 
-X-Plane profiles use:
+## Adding a profile
 
-- `integration.matching.xplane.acfPaths`
-- `integration.matching.xplane.acfFileNames`
-- `integration.matching.xplane.aliases`
+Add the profile to its family's YAML file, or create a profile-only file in
+`aircraft-integrations/` and list it in `aircraft-definition-files.json`.
+`_template.json` (MSFS) and `_template-xplane.json` (X-Plane) show the full
+field set. A minimal profile looks like this:
 
-A profile covering variants with a shared aircraft file can restrict writes with
-`integration.controls.xplaneIdentity`. Both its path pattern and live ICAO code must
-match. The ToLiss profile uses this for the A320neo. Profile-declared fixed actions
-can bind a shared no-input command by ID, or supply named positions for a shared
-setting. The catalogue offers the positions the profile actually maps.
-[ToLiss and Zibo examples](../../../docs/XPLANE-ADAPTER-DESIGN.md#toliss-and-zibo-voice-controls)
-
-## Creation
-
-Add release-owned profiles to the appropriate family YAML's `profiles` map, or
-create a profile-only YAML document under `backend/aircraft/aircraft-integrations/`
-and add its filename to `backend/aircraft/aircraft-definition-files.json`. Preserve
-the complete `bundled/<simulator>/<id>` key. The JSON interchange templates can
-be used to prepare the profile object before placing it in YAML:
-
-- `_template.json` for MSFS
-- `_template-xplane.json` for X-Plane
-
-Minimum practical fields for a new profile:
-
-```json
-{
-  "$schema": "./aircraft-profile.schema.json",
-  "version": 2,
-  "id": "my-aircraft",
-  "name": "My Aircraft",
-  "simulator": "msfs",
-  "namespace": "bundled",
-  "aircraft": {
-    "category": "C"
-  },
-  "integration": {
-    "matching": {
-      "titleContains": ["My Aircraft"]
-    },
-    "telemetry": {
-      "preferred": "simconnect"
-    }
-  },
-  "meta": {
-    "status": "experimental",
-    "platforms": ["msfs2020", "msfs2024"]
-  }
-}
+```yaml
+schemaVersion: 1
+profiles:
+  bundled/msfs/my-aircraft:
+    version: 2
+    id: my-aircraft
+    name: My Aircraft
+    simulator: msfs
+    namespace: bundled
+    aircraft:
+      category: C
+    integration:
+      matching:
+        titleContains: [My Aircraft]
+      telemetry:
+        preferred: simconnect
+    meta:
+      status: experimental
+      platforms: [msfs2020, msfs2024]
 ```
 
 ## Provenance
 
-Every active custom mapping in a bundled profile needs supporting
-`provenance.sources[]` evidence. This includes:
+Every active custom mapping needs a matching entry in `provenance.sources[]`:
+LVARs, SDK channels, adapter selections, X-Plane datarefs and commands, and
+custom control action names. Name the exact variables in the source notes. A
+wildcard such as `VENDOR787_MCP_*` is fine when the source covers the whole
+family. Standard MSFS SimVars are covered by the Microsoft SDK.
 
-- active LVARs
-- SDK connector, adapter, and channel tokens
-- aircraft adapter selections and the backend mappings
-  they activate
-- X-Plane datarefs and commands
-- custom control action names
-
-Use exact names in source notes when possible. Wildcard families such as
-`VENDOR787_MCP_*` are allowed when the source genuinely covers the whole family.
-Every active mapping must be supported by an authoritative source or a
-reproducible in-simulator verification record.
-
-An evidence source may set `supportsActiveMappings: true` only when:
+A source can set `supportsActiveMappings: true` when:
 
 - `authority` is `simulator-vendor` or `aircraft-vendor`;
 - `access` is `public` or `vendor-install`;
-- `type` is `official-sdk`, `official-docs`, or a `forum` owned or staffed by
-  the vendor;
-- its notes identify the exact names or a documented wildcard family.
+- `type` is `official-sdk`, `official-docs` or a vendor-run `forum`;
+- its notes name the exact variables or a documented wildcard.
 
-Standard MSFS SimVars remain covered by Microsoft's simulator SDK. A vendor
-value stays unavailable when the aircraft does not mirror the standard state.
+An experimental, partially verified profile can instead point to a checked-in
+in-sim test record (`type: manual-testing`, `authority: operator`).
 
-Custom telemetry preferences and fallback suppression must be explained in
-profile evidence. If `integration.telemetry.preferred` is not `simconnect`, or
-if standard SimVars are marked unreliable/suppressed, document why and what
-source replaces or suppresses them.
-
-A bundled profile with active custom mappings can use
-`meta.status: "production"` only when `provenance.verification.status` is
-`verified`.
-
-## Notes
-
-- `extends` should prefer the full `namespace/simulator/id` form.
-- Release profiles use the v2 format.
-- Profiles in `Profiles/Aircraft/Local/` and
-  `Profiles/Aircraft/Community/` are ignored and left untouched.
+Explain any `preferred` source other than `simconnect`, and any SimVar marked
+unreliable or suppressed. A profile with active custom mappings is
+`meta.status: production` only when `provenance.verification.status` is
+`verified`, and the reverse. Keep a mapping inactive until its evidence is in
+place.
 
 ## Validation
 
-Useful commands:
-
-- `npm run validate:profiles`
-- `node scripts/validate-aircraft-profiles.js --strict`
+- `npm run validate:profiles` (add `-- --strict` for strict mode)
 - `node scripts/validate-profile-completeness.js`
 - `npm run test:aircraft-profile-provenance`
 - `npm run build:backend:runtime`
-- `npm run test:rust-sidecar` when SDK mappings changed
-
-Active mappings must satisfy the source and verification requirements above;
-keep incomplete mappings inactive until the required evidence is available.
+- `npm run test:rust-sidecar` when SDK mappings change

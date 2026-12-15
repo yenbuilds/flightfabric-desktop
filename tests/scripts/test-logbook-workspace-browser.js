@@ -290,7 +290,10 @@ async function browser() {
         for (const fuelBurnText of ['--', '198 gal']) {
           await evaluate(`logbookTest.timeline.fuelBurnText=${JSON.stringify(fuelBurnText)}; await logbookTest.settle();`);
           const summary = await evaluate("const stats=document.querySelector('.timeline-summary-stats'), alerts=stats.querySelector('.timeline-summary-alerts'), first=stats.firstElementChild; return { width:document.querySelector('#vue-timeline-summary-root').clientWidth, height:document.querySelector('.timeline-summary-container').clientHeight, aligned:Math.abs(alerts.getBoundingClientRect().top-first.getBoundingClientRect().top)<1 }; ");
-          if (summary.width>=768) assert(summary.aligned && summary.height<=64, `${width}/${fuelBurnText}: alerts share the metrics row: ${JSON.stringify(summary)}`);
+          // Accepted 15 December 2026: on the narrowest desktop widths "Est. fuel burn"
+          // wraps to two lines (77 px bar at 1101 px); without fuel the bar stays one line.
+          const maxHeight = fuelBurnText === '--' ? 64 : 80;
+          if (summary.width>=768) assert(summary.aligned && summary.height<=maxHeight, `${width}/${fuelBurnText}: alerts share the metrics row: ${JSON.stringify(summary)}`);
         }
       } else {
         assert.equal(state.modal, 'true', `${width}: compact review has modal semantics`);

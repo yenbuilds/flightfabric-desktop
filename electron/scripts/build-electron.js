@@ -6,33 +6,33 @@
  * 3. Copies frontend files (filtered by profile)
  * 4. Packages with electron-builder
  * 
- * Usage: node build-electron.js [--profile=user]
+ * Usage: node electron/scripts/build-electron.js [--profile=user]
  */
 
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const crypto = require('crypto');
-const { withBuildOwnership } = require('../scripts/build-owner');
+const { withBuildOwnership } = require('../../scripts/build-owner');
 const {
   getSdkDllPath,
   SIMCONNECT_DLL_RELATIVE,
   verifyLatestSimConnectRuntime,
   assertSimConnectDllMatches,
-} = require('../scripts/simconnect-sdk');
+} = require('../../scripts/simconnect-sdk');
 
 // Import release profile loader
-const { resolveProfile, validateProfile } = require('../scripts/release-profile-loader');
+const { resolveProfile, validateProfile } = require('../../scripts/release-profile-loader');
 const {
   getRepoScratchPath,
   resetRepoScratchDirectory,
-} = require('../scripts/repo-scratch');
+} = require('../../scripts/repo-scratch');
 const {
   installElectronOutputFailureGuard,
 } = require('./release-output-failure-guard');
 
-const ROOT = path.resolve(__dirname, '..');
-const ELECTRON_DIR = __dirname;
+const ROOT = path.resolve(__dirname, '..', '..');
+const ELECTRON_DIR = path.resolve(__dirname, '..');
 const ROOT_PACKAGE_JSON = path.join(ROOT, 'package.json');
 const ELECTRON_PACKAGE_JSON = path.join(ELECTRON_DIR, 'package.json');
 const BACKEND_SOURCE = path.join(ROOT, 'backend');
@@ -269,7 +269,7 @@ function rebuildNativeModules() {
   log('Rebuilding native modules for Electron...');
   
   // Get Electron version from package.json
-  const electronPkg = require('./package.json');
+  const electronPkg = require('../package.json');
   const electronVersion = electronPkg.devDependencies.electron.replace('^', '');
 
   // Path to the backend package root whose node_modules need rebuilding.

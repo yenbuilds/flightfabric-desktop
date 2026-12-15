@@ -86,9 +86,9 @@ async function probe() {
     requests++;
     return new Response(data, { headers: { 'Content-Length': String(data.length), 'Content-Type': 'application/octet-stream' } });
   });
-  const { createUpdateEngine } = require(path.join(ENGINE_ROOT, 'update-engine'));
+  const { createUpdateEngine } = require(path.join(ENGINE_ROOT, 'update', 'update-engine'));
   for (const file of ['update-engine.js', 'update-manifest.js']) {
-    assert.deepEqual(fs.readFileSync(path.join(ENGINE_ROOT, file)), fs.readFileSync(path.join(ROOT, 'electron', file)), 'probe uses the final ' + file);
+    assert.deepEqual(fs.readFileSync(path.join(ENGINE_ROOT, 'update', file)), fs.readFileSync(path.join(ROOT, 'electron', 'update', file)), 'probe uses the final ' + file);
   }
   const controller = new AbortController();
   const engine = createUpdateEngine({ release, currentVersion: '0.12.1', signal: controller.signal, onProgress() {} });

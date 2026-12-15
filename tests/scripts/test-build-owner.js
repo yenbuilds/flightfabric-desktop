@@ -18,12 +18,12 @@ function fixture(t) {
     fs.writeFileSync(file, text); return file;
   }
   function copy(name) { write(name, fs.readFileSync(path.join(ROOT, name))); }
-  for (const name of ['scripts/build-owner.js', 'electron/runtime-owner-lock.js', 'scripts/repo-scratch.js',
-    'scripts/build-backend-runtime.js', 'electron/build-electron.js', 'frontend/build.js', 'tests/run-test-suite.js']) copy(name);
+  for (const name of ['scripts/build-owner.js', 'electron/backend-process/runtime-owner-lock.js', 'scripts/repo-scratch.js',
+    'scripts/build-backend-runtime.js', 'electron/scripts/build-electron.js', 'frontend/build.js', 'tests/run-test-suite.js']) copy(name);
   write('scripts/rust-toolchain.js', 'exports.resolveCargo = () => "unexpected-cargo";');
   write('scripts/simconnect-sdk.js', 'exports.getSdkDllPath = () => "unused.dll";');
   write('scripts/release-profile-loader.js', 'exports.resolveProfile = () => { require("fs").writeFileSync("unexpected-mutation", "profile entered"); throw new Error("Unprotected build started"); };');
-  write('electron/release-output-failure-guard.js', 'exports.installElectronOutputFailureGuard = () => { throw new Error("Unexpected output cleanup"); };');
+  write('electron/scripts/release-output-failure-guard.js', 'exports.installElectronOutputFailureGuard = () => { throw new Error("Unexpected output cleanup"); };');
   write('scripts/whats-new-highlights.js', 'exports.buildWhatsNew = () => ({});');
   write('scripts/validate-aircraft-definitions.js', 'require("fs").writeFileSync("unexpected-mutation", "validator entered");');
   write('scripts/build-toolbar-presets.mjs', 'import fs from "node:fs"; fs.writeFileSync("unexpected-mutation", "frontend preflight entered");');
@@ -39,7 +39,7 @@ function run(root, args, env = process.env) {
     timeout: 15000, env });
 }
 
-for (const entry of ['scripts/build-backend-runtime.js', 'frontend/build.js', 'electron/build-electron.js', 'tests/run-test-suite.js']) {
+for (const entry of ['scripts/build-backend-runtime.js', 'frontend/build.js', 'electron/scripts/build-electron.js', 'tests/run-test-suite.js']) {
   test(`${entry} refuses another build before changing dependencies or output`, async t => {
     const { root, sentinel } = fixture(t);
     const independentEnv = { ...process.env, FF_REPO_SCRATCH_ROOT: path.join(root, 'alternate-scratch') };

@@ -6,16 +6,16 @@
     ]
   },
   "electron/main.js": {
-    "reason": "Existing PMDG setup IPC wiring only; aircraft command mappings belong in backend integrations.",
+    "reason": "Existing PMDG setup IPC wiring only; aircraft command mappings belong in backend integrations. On 15 December 2026 the pmdg-sdk-setup require path changed when the module moved to electron/msfs/; no logic changed.",
     "accepted": [
-      "aircraft-source-placement:5a0d3e9593e42a0981c4f34e78321a18678298d95c149a5bcbde003131e7fb01",
+      "aircraft-source-placement:cd8741c33aa8a7cba30a617b1cef08b946fbee254980d986296da9b37fb933fe",
       "aircraft-source-placement:6e015e16e8920425f43857d8cb68fc2ba387d38d6562ebd8000769970a32a38b",
       "aircraft-source-placement:c8375420f83f074caf1cfcf53afc8edd4adad86588224ebb0a8347c945ba2992",
       "aircraft-source-placement:2361d6feae250810d52ba8b72ef5ef8ec491bebe474bfe19d64bc14a0e3b8cd4",
       "aircraft-source-placement:1117193e4e90f8561bd2195edf77361f53d8d672fa760388acb5087867dbac16"
     ]
   },
-  "electron/pmdg-sdk-setup.js": {
+  "electron/msfs/pmdg-sdk-setup.js": {
     "reason": "Existing desktop-specific SDK options file discovery and setup, not aircraft control execution.",
     "accepted": [
       "aircraft-file-placement:path",

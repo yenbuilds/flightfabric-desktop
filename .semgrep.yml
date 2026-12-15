@@ -444,8 +444,8 @@ rules:
         - /backend/**
         - /electron/**
       exclude:
-        - /electron/after-pack.js
-        - /electron/build-electron.js
+        - /electron/scripts/after-pack.js
+        - /electron/scripts/build-electron.js
         - /electron/tests/test-electron.js
         - "**/*.test.js"
         - "**/*.test.ts"

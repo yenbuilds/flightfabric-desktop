@@ -24,7 +24,7 @@ function resolveVoiceHotwordsPath({ appDir, isPackaged, resourcesPath }) {
 }
 
 function createVoiceSpeechEngine({
-  appDir = __dirname,
+  appDir = path.resolve(__dirname, '..'),
   isPackaged = false,
   resourcesPath = process.resourcesPath,
   modelDir = resolveVoiceModelDir({ appDir, isPackaged, resourcesPath }),

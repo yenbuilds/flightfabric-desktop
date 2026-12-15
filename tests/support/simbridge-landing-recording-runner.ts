@@ -238,6 +238,14 @@ let naturalOrder: string[] = [];
     assert.deepEqual(score.runwayThreshold, runway.threshold);
     assert.equal(score.runwayId, '36');
     assert(Number.isFinite(score.glidepathAngle.angleDeg));
+    // The desktop app and the MSFS toolbar panel read this message; adding or
+    // retiring a field must be a deliberate change here.
+    assert.deepEqual(Object.keys(score).sort(), [
+      'approachProfile', 'breakdown', 'gateFailures', 'gateStable', 'glidepathAngle',
+      'runwayHdg', 'runwayId', 'runwayLengthFt', 'runwayReferenceElevFt',
+      'runwayReferenceElevationKind', 'runwayReferenceElevationSource', 'runwayThreshold',
+      'runwayWidthFt', 'samples', 'score', 'scoringContext', 'thresholdElevFt', 'type', 'verdict',
+    ]);
   }
   const files = csvFiles(process.env.USERPROFILE);
   assert.equal(files.length, 1, 'Expected one isolated authoritative recording');

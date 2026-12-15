@@ -1,285 +1,106 @@
-# FlightFabric Electron app
+# FlightFabric desktop app
 
-This directory contains the Windows launcher and packaging setup.
+This folder holds the Electron app that runs FlightFabric on Windows. It owns
+the main window, tray menu, settings, updates, voice control and packaging, and
+it runs the backend as a child process.
 
-## Release artifacts
+For the tools you need first (Node.js, Rust, the MSVC linker, `SimConnect.dll`
+and the voice models), see [Build from source](../README.md#build-from-source)
+in the main README.
 
-The `user` release profile builds a Windows installer and a portable test build:
-
-```bash
-npm run build
-```
-
-Output files:
-
-- `dist/electron/FlightFabric Setup <version>.exe`
-- `dist/electron/FlightFabric <version>.exe`
-- `dist/electron/win-unpacked/FlightFabric.exe`
-
-`npm run electron:release` runs the packaged smoke, lifecycle, content, and
-summary checks. Publish only the installer, never the portable executable or
-local checksum file. Upload the installer as `Flight.Fabric.Setup.<version>.exe`.
-Keep `SHA256SUMS.txt` locally to compare with GitHub's asset digest; it uses the
-published filename even though the local output uses spaces.
-
-## Features
-
-- Native Windows launcher.
-- Backend start, stop, restart, and status reporting.
-- One running app instance at a time.
-- System tray behavior.
-- Local port conflict handling.
-- Persistent settings in the FlightFabric application data folder.
-
-## Development
-
-### Prerequisites
-
-- Node.js 22.12+
-- npm
-- Windows for packaging Windows executables
-- Rust toolchain with `cargo` on `PATH`
-
-Install Rust with Rustup if `cargo --version` fails:
+## Run from source
 
 ```powershell
-winget install --id Rustlang.Rustup -e --source winget
-$env:PATH="$env:USERPROFILE\.cargo\bin;$env:PATH"
-cargo --version
-```
-
-### Quick start
-
-```bash
 npm install
 npm run electron:install
 npm run electron
 ```
 
-The `electron` script builds the frontend and backend before opening the app.
+`npm run electron` builds the frontend and backend before it opens the app.
 
-## Building
+## Build the installer
 
-The supported local package build is the root build command:
-
-```bash
+```powershell
 npm run build
 ```
 
-`npm run build` and `npm run electron:build -- --profile=user` use the same
-script. It validates the user profile and required airport data, builds the
-backend, Rust SimConnect sidecar, frontend, and production dependencies, then
-creates the installer, portable build, and unpacked app. It also verifies the
-package and starts the installer payload's backend from an empty scratch
-directory, preventing a stale installation from satisfying the check.
+The build compiles the backend, the Rust SimConnect sidecar and the frontend,
+then packages the app. It downloads airport data if your copy is missing or out
+of date. At the end it starts the packaged backend from an empty folder, so a
+previous install can't hide a broken package.
 
-For the first build on a clean machine, run:
+You'll find the output in `dist/electron/`:
 
-```powershell
-npm install
-npm run electron:install
-cargo --version
-cargo build --release --manifest-path backend\telemetry-provider\rust-simconnect-sidecar\Cargo.toml
-npm run data:sync:required
-npm run build
-```
+- `FlightFabric Setup <version>.exe`, the installer
+- `FlightFabric <version>.exe`, a portable build for local testing
+- `win-unpacked/FlightFabric.exe`, the unpacked app
 
-Release checks:
+Builds are unsigned unless you set `CSC_LINK` and `CSC_KEY_PASSWORD`, or
+`WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD`.
 
-```bash
-npm run electron:build -- --profile=user
-npm run electron:release
-npm run test:electron
-npm run test:electron:packaged
-npm run test:electron:installer-payload
-```
+For a release, `npm run electron:release` runs the release checks, builds the
+installer and tests the packaged app. Only the installer is published, as
+`FlightFabric.Setup.<version>.exe`.
 
-Build output goes to `dist/electron/`.
+## Main files
 
-The build removes stale `SHA256SUMS` files before replacing the executables.
-Create upload checksums only after the final packaged checks pass.
-
-### Build troubleshooting
-
-#### Missing Rust sidecar executable
-
-If the backend runtime build fails with:
-
-```text
-Rust SimConnect sidecar is required but ff-rust-simconnect-sidecar.exe was not found
-```
-
-install Rustup, make sure `cargo` is available in the current shell, and build
-the sidecar:
-
-```powershell
-$env:PATH="$env:USERPROFILE\.cargo\bin;$env:PATH"
-cargo build --release --manifest-path backend\telemetry-provider\rust-simconnect-sidecar\Cargo.toml
-npm run build:backend:runtime
-```
-
-The runtime build accepts the sidecar from one of these paths:
-
-- `backend/telemetry-provider/ff-rust-simconnect-sidecar.exe`
-- `backend/telemetry-provider/rust-simconnect-sidecar/target/release/ff-rust-simconnect-sidecar.exe`
-- `backend/telemetry-provider/rust-simconnect-sidecar/target/debug/ff-rust-simconnect-sidecar.exe`
-
-#### OurAirports checksum mismatch
-
-The Electron build requires `airports.csv`, `runways.csv`, and
-`manifest.json` under `backend/data-sync/data/ourairports/`. The normal command
-is:
-
-```bash
-npm run data:sync:required
-```
-
-If OurAirports publishes newer CSVs before the pinned checksums in
-`scripts/sync-aviation-data.js` are updated, sync can fail with a checksum
-mismatch. For local development only, refresh the files and manifest without
-checksum verification:
-
-```bash
-node scripts/sync-aviation-data.js --required-only --skip-verify
-```
-
-For a release, update and review the checksum pins; do not use `--skip-verify`.
-
-#### Expected local warnings
-
-Local builds are unsigned unless signing variables are set. The frontend may
-warn about legacy scripts; the build copies those compatibility assets.
-
-## Packaged structure
-
-Packaged resources are assembled under Electron's `resources/` directory:
-
-```text
-resources/
-  backend/
-  frontend/
-  shared/
-  launcher/
-```
-
-The build places the backend, production dependencies, frontend, shared assets,
-launcher files, and Rust sidecar here.
-
-## Source layout
-
-```text
-electron/
-  main.js
-  preload.js
-  build-electron.js
-  package.json
-  icon.ico
-```
-
-### Main process
-
-`main.js`:
-
-- creates the application window
-- starts and stops the backend child process
-- manages the tray menu
-- handles settings IPC
-- exposes backend status and log streams
-- prevents a second app instance
-
-### Preload script
-
-`preload.js` exposes a limited `window.electronAPI` bridge. Requests use
-`ipcRenderer.invoke`, and event listeners return unsubscribe functions.
-
-Common APIs include:
-
-```javascript
-window.electronAPI.startBackend();
-window.electronAPI.stopBackend();
-window.electronAPI.restartBackend();
-window.electronAPI.getBackendStatus();
-window.electronAPI.getSettings();
-window.electronAPI.saveSettings(settings);
-window.electronAPI.onBackendStatus(callback);
-window.electronAPI.onBackendLog(callback);
-```
+- `main.js` creates the window and tray and starts and stops the backend.
+- `preload.js` gives the page a small `window.electronAPI` bridge.
+- `voice/` runs voice control.
+- `update/` checks for, verifies and installs updates.
+- `backend-process/` starts, watches and stops the backend.
+- `msfs/` finds MSFS and sets up the toolbar panel and the PMDG SDK.
+- `window/` restores the window position and builds the menu.
+- `security/` decides which links open, which pages can call the app and
+  which permissions they get.
+- `scripts/` builds the app and is not packaged. `build-electron.js` runs the
+  build.
 
 ## Settings
 
-- Settings live in the user's application data folder, for example
-  `%APPDATA%/Flight Fabric/Settings/settings.json`.
-- Environment variables override the settings file, which overrides the
-  defaults included with the app.
-- Backend changes take effect after a backend or app restart.
-- Electron saves settings through IPC. Browser development pages cannot write
-  the settings file directly.
+Settings are stored in `%APPDATA%\Flight Fabric\Settings\settings.json`.
+Environment variables override that file, and the file overrides the defaults.
+Backend changes apply after you restart the app.
 
-## Remote access
+## Phones and tablets
 
-The backend HTTP server defaults to port `8100` and serves the mobile dashboard at:
+Remote access is off by default. Turn on `network.remoteAccess` only on a
+private network you trust. Other devices can then open the app on port `8100`
+and see a read-only view.
 
-```text
-http://<LAN-IP>:8100/remote?mobile=1
-```
+Aircraft controls also need `network.remoteAircraftControl`, which is on by
+default. A device gets control in one of two ways:
 
-Remote access is off by default. Enable `network.remoteAccess` only on a trusted
-private network.
+- It asks for controls and you approve the matching code on the simulator PC.
+  The approval lasts up to 12 hours.
+- It opens the link shown on `http://localhost:8100/setup` on the simulator PC.
+  The link works until the backend restarts, so keep it and its QR code private.
 
-Remote browsers are view-only by default. Aircraft controls also require
-`network.remoteAircraftControl` and the paired Mobile Browser link shown on the
-FlightFabric PC. Treat its URL and QR code as private. The token expires when
-the backend restarts and grants aircraft-control access only; it cannot access
-settings, recordings, history, file deletion, or profile management.
+Neither way lets the device change settings or reach recordings, history or
+profiles.
 
-If a phone cannot connect:
+If a phone can't connect:
 
-1. Open `http://localhost:8100/setup` on the simulator PC and use the complete
-   paired URL shown there. A setup page opened remotely provides a view only
-   link.
-2. Confirm `network.remoteAccess` is true.
-3. Confirm Windows Firewall allows the active backend process on private
-   networks. Packaged releases use `FlightFabric.exe`; `start-simbridge.bat`
-   uses Node.js.
-4. Confirm the phone is on the same private Wi-Fi network and device isolation
-   is off.
-5. Check VPNs, Private Relay, DNS filters, and router security tools. If one is
-   blocking the connection, allow the local traffic rather than leaving it off.
-
-## Code signing
-
-For signed production releases, provide:
-
-- `CSC_LINK` and `CSC_KEY_PASSWORD`
-- or `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD`
-
-Unsigned local builds are expected during development.
+1. Use the full address shown on the simulator PC.
+2. Check that `network.remoteAccess` is on.
+3. Allow FlightFabric through Windows Firewall on private networks. The
+   installed app runs as `FlightFabric.exe`; `start-simbridge.bat` runs under
+   Node.js.
+4. Put the phone on the same Wi-Fi and make sure the router doesn't isolate
+   devices.
+5. Check for a VPN, Private Relay or DNS filter blocking local traffic.
 
 ## Troubleshooting
 
-### Cannot find module `electron`
+**Cannot find module `electron`.** Run `npm run electron:install`.
 
-Run:
+**Cargo was not found.** Install Rust, then open a new terminal:
 
-```bash
-npm run electron:install
+```powershell
+winget install --id Rustlang.Rustup -e --source winget
 ```
 
-### Backend will not start
+**The backend won't start.** Run `npm run build:backend:runtime`, then
+`npm run test:electron`.
 
-Run the backend runtime build and Electron smoke test:
-
-```bash
-npm run build:backend:runtime
-npm run test:electron
-```
-
-### Packaged app looks stale
-
-Rebuild the frontend and packaged app:
-
-```bash
-npm run build
-```
-
-The build includes CSS and frontend assets; no manual Tailwind copy is needed.
+**The packaged app looks out of date.** Run `npm run build` again.

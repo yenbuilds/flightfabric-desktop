@@ -6,7 +6,7 @@ const {
   isSameWindowsProcessIdentity,
   normalizeWindowsProcessIdentity,
   normalizeWindowsSid,
-} = require('../../electron/backend-process-identity');
+} = require('../../electron/backend-process/backend-process-identity');
 
 function normalizePid(value) {
   const pid = Math.trunc(Number(value));

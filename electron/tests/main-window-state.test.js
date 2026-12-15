@@ -6,8 +6,8 @@ const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { normalizeWindowState, restoreMainWindowState } = require('../main-window-bounds');
-const { trackMainWindowState, showMainWindow, setTaxiBackgroundActivity } = require('../main-window-state');
+const { normalizeWindowState, restoreMainWindowState } = require('../window/main-window-bounds');
+const { trackMainWindowState, showMainWindow, setTaxiBackgroundActivity } = require('../window/main-window-state');
 const { createDesktopWindowStateStore } = require('../settings-store');
 
 test('Taxi background activity enables timers without changing focus and restores throttling', () => {
@@ -19,7 +19,7 @@ test('Taxi background activity enables timers without changing focus and restore
   assert.deepEqual(calls, [false, true]);
   assert.deepEqual(setTaxiBackgroundActivity({ isDestroyed: () => true }, true), { ok: false });
 });
-const { createDesktopMenuTemplate } = require('../desktop-menu');
+const { createDesktopMenuTemplate } = require('../window/desktop-menu');
 
 const primary = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 };
 const secondary = { id: 2, workArea: { x: -2560, y: -200, width: 2560, height: 1400 }, scaleFactor: 1.5 };

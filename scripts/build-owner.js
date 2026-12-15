@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { acquireRuntimeOwnerLock } = require('../electron/runtime-owner-lock');
+const { acquireRuntimeOwnerLock } = require('../electron/backend-process/runtime-owner-lock');
 
 const OWNER_ENV = 'FF_CHECKOUT_BUILD_OWNER';
 

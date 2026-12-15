@@ -6,8 +6,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { keyId } = require('../update-manifest');
-const { createUpdateService } = require('../update-service');
+const { keyId } = require('../update/update-manifest');
+const { createUpdateService } = require('../update/update-service');
 
 function deferred() { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; }
 function fixture(overrides = {}) {
@@ -116,7 +116,7 @@ test('a ready installer corrupted before restart is discarded and can be downloa
 
 
 test('download responses require exact length and an unencoded full payload', () => {
-  const { isAllowedDownloadResponse } = require('../update-engine');
+  const { isAllowedDownloadResponse } = require('../update/update-engine');
   const response = { statusCode: 200, responseHeaders: { 'Content-Length': ['100'] } };
   assert.equal(isAllowedDownloadResponse(response, 100), true);
   assert.equal(isAllowedDownloadResponse(response, 99), false);
@@ -129,7 +129,7 @@ test('download responses require exact length and an unencoded full payload', ()
 
 test('a removed ready installer can be downloaded again without stopping the backend', async () => {
   const fs = require('node:fs/promises');
-  const { verifyInstaller } = require('../update-manifest');
+  const { verifyInstaller } = require('../update/update-manifest');
   const dir = await fs.mkdtemp(path.join(ORIGINAL_SOURCE_DIR, '../.tmp/update-missing-'));
   const file = path.join(dir, 'update.exe');
   const bytes = Buffer.from('Inert installer fixture');
@@ -270,7 +270,7 @@ test('desktop handoff awaits launch, restores voice IPC and restarts only its ow
 
 test('installer quarantine during cleanup restores services and requires a new download', async () => {
   const fs = require('node:fs/promises');
-  const { verifyInstaller } = require('../update-manifest');
+  const { verifyInstaller } = require('../update/update-manifest');
   const dir = await fs.mkdtemp(path.join(ORIGINAL_SOURCE_DIR, '../.tmp/update-quarantine-'));
   const file = path.join(dir, 'update.exe');
   const bytes = Buffer.from('Inert cached update fixture');

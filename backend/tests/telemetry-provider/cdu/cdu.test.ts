@@ -7,8 +7,7 @@ import { createFbwCdu, decodeFbwScreen, parseFbwText } from '../../../telemetry-
 import { createPmdgCdu, decodePmdgScreen, pmdgCduEvent } from '../../../telemetry-provider/cdu/pmdg-737.js';
 import { createPmdg777Cdu, pmdg777CduEvent } from '../../../telemetry-provider/cdu/pmdg-777.js';
 import { isClientMessageAuthorized } from '../../../core/client-message-authorization.js';
-import type { CduAdapter } from '../../../telemetry-provider/cdu/types.js';
-import type { CduRequest } from '../../../../packages/telemetry-types/src/cdu.js';
+import type { CduAdapter, CduRequest } from '../../../telemetry-provider/cdu/types.js';
 const { WebSocket, WebSocketServer } = require('ws') as typeof import('ws');
 
 test('PMDG decodes column-major cells, colors, flags, special symbols and power', () => {

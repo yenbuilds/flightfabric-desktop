@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const { SUPPORT_URL, supportDestination, syncSupportLink } = require('../../scripts/sync-support-link');
-const { resolveAllowedExternalUrl } = require('../../electron/external-url-policy');
+const { resolveAllowedExternalUrl } = require('../../electron/security/external-url-policy');
 const ROOT = path.resolve(__dirname, '../..');
 
 test('published support redirects are current and the app opens the stable URL', async () => {

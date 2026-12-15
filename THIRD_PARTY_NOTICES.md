@@ -291,7 +291,7 @@ source as third-party code.
 - Offline spoken feedback includes Hexgrad's Kokoro-82M v1.0 model and fixed
   voice embeddings under Apache-2.0: https://huggingface.co/hexgrad/Kokoro-82M.
   The sherpa-onnx conversion, archive digest and installed file hashes are pinned
-  in `electron/voice-model-manifest.js` and `electron/kokoro-model-files.json`.
+  in `electron/voice/voice-model-manifest.js` and `electron/voice/kokoro-model-files.json`.
   The model licence is retained beside the installed model.
 - Kokoro pronunciation uses eSpeak NG and its language data, licensed under
   GPL-3.0-or-later. Copyright Jonathan Duddington, Reece H. Dunn and contributors.
@@ -312,7 +312,7 @@ source as third-party code.
   Daniel Povey and is available under the Creative Commons Attribution 4.0
   International licence: https://www.openslr.org/12.
 - Exact shipped model-file sizes and SHA-256 values are pinned in
-  `electron/voice-model-manifest.js` and verified before recognition starts.
+  `electron/voice/voice-model-manifest.js` and verified before recognition starts.
   A source build may download the pinned runtime subset from the immutable
   upstream revision recorded there. Packaged applications bundle the verified
   files; recognition is offline and the application does not download models
@@ -404,15 +404,14 @@ source as third-party code.
 
 ## Development and Build Tooling Packages
 
-- Packages: `@types/node`, `@types/react`, `@typescript-eslint/parser`, `ajv`,
+- Packages: `@types/node`, `@typescript-eslint/parser`, `ajv`,
   `ajv-formats`, `dotenv`, `eslint`, `eslint-plugin-import`,
-  `husky`, `knip`, `react`, `rimraf`, `tailwindcss`, `tsup`, `typescript`,
-  and `ws`.
-- Declared in: root `package.json`, `packages/telemetry-client/package.json`, and `packages/telemetry-types/package.json`
-- Licences: `typescript` is Apache-2.0, `knip` and `rimraf` are ISC, `dotenv` is
+  `husky`, `knip`, `tailwindcss`, `typescript`, and `ws`.
+- Declared in: root `package.json`
+- Licences: `typescript` is Apache-2.0, `knip` is ISC, `dotenv` is
   BSD-2-Clause, and the other listed external packages are MIT. In particular,
   the currently resolved `@typescript-eslint/parser` 8.66.0 is MIT.
-- Used for: TypeScript typechecking/builds, linting and dead-code analysis, package builds, release tooling, repository hygiene checks, and Git hook integration. These packages are development/build dependencies and are not FlightFabric application data.
+- Used for: TypeScript typechecking/builds, linting and dead-code analysis, release tooling, repository hygiene checks, and Git hook integration. These packages are development/build dependencies and are not FlightFabric application data.
 
 ## Mobile Prototype Packages (not bundled in desktop releases)
 

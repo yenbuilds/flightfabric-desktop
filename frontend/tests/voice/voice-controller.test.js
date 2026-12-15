@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { createVoiceReadback } from '../../../electron/voice-readback.js';
-import { createVoiceSpeechEngine } from '../../../electron/voice-speech-engine.js';
+import { createVoiceReadback } from '../../../electron/voice/voice-readback.js';
+import { createVoiceSpeechEngine } from '../../../electron/voice/voice-speech-engine.js';
 import { createVoiceControlController } from '../../src/voice/voice-controller.js';
 import { createPinia, setActivePinia } from 'pinia';
 import { useAircraftControlsStore } from '../../src/vue/stores/aircraft-controls.js';
@@ -313,8 +313,8 @@ test('cloud capture limit closes the microphone and preserves the error through 
   const fs = await import('node:fs');
   const path = await import('node:path');
   const { EventEmitter } = await import('node:events');
-  const { createVoiceRuntime } = await import('../../../electron/voice-runtime.js');
-  const { createVoiceCloudEngine } = await import('../../../electron/voice-cloud-engine.js');
+  const { createVoiceRuntime } = await import('../../../electron/voice/voice-runtime.js');
+  const { createVoiceCloudEngine } = await import('../../../electron/voice/voice-cloud-engine.js');
   const { default: contract } = await import('../../../shared/voice-intent.js');
   const root = path.resolve('.tmp'); fs.mkdirSync(root, { recursive: true });
   const directory = fs.mkdtempSync(path.join(root, 'voice-capture-regression-'));

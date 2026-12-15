@@ -302,7 +302,7 @@ async function runScenario({ label, shutdownLabel, shutdownAction, parentStdinLi
 
 async function runUpdatePreparationScenario(mode) {
   const assert = require('node:assert/strict');
-  const { prepareBackendForUpdate } = require('../../electron/update-backend');
+  const { prepareBackendForUpdate } = require('../../electron/update/update-backend');
   const hookPath = path.join(TEST_ROOT, 'update-provider-' + mode + '.js');
   // A simulator closed/disconnected, or open at its menu. Failure mode is
   // deliberate cleanup fault injection, not a claim about real aircraft.

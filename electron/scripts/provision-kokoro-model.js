@@ -5,8 +5,8 @@ const path = require('node:path');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { execFileSync } = require('node:child_process');
-const { KOKORO_MODEL } = require('../voice-model-manifest');
-const { sha256File, verifyKokoroModel } = require('../voice-model-integrity');
+const { KOKORO_MODEL } = require('../voice/voice-model-manifest');
+const { sha256File, verifyKokoroModel } = require('../voice/voice-model-integrity');
 const { safeRemoveRootChildDirectorySync } = require('../safe-directory-removal');
 
 async function provisionKokoroModel({

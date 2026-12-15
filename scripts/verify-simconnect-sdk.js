@@ -2,7 +2,7 @@
 'use strict';
 
 const path = require('node:path');
-const { selectSimConnectDllSource } = require('../electron/build-electron');
+const { selectSimConnectDllSource } = require('../electron/scripts/build-electron');
 const {
   SIMCONNECT_DLL_RELATIVE,
   verifyLatestSimConnectRuntime,

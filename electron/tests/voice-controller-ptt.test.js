@@ -9,10 +9,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { createRequire } = require('node:module');
-const { createPushToTalkHook } = require('../voice-push-to-talk-hook');
-const { createControllerSetup } = require('../voice-controller-setup');
-const { normalizeControllerBinding } = require('../voice-controller-button');
-const { createVoiceRuntime } = require('../voice-runtime');
+const { createPushToTalkHook } = require('../voice/voice-push-to-talk-hook');
+const { createControllerSetup } = require('../voice/voice-controller-setup');
+const { normalizeControllerBinding } = require('../voice/voice-controller-button');
+const { createVoiceRuntime } = require('../voice/voice-runtime');
 
 const binding = Object.freeze({ version: 1, devicePath: '\\\\?\\HID#TEST', reportId: 2, linkCollection: 3, button: 400, label: 'Test controller' });
 const event = (type, overrides = {}) => ({ type, path: binding.devicePath, reportId: 2, linkCollection: 3, button: 400, ...overrides });
@@ -342,9 +342,12 @@ test('voice runtime loads using only source and data files declared in the packa
   const { directory } = fixture(t);
   const packaged = path.join(directory, 'packaged-app'); fs.mkdirSync(packaged);
   const included = require('../package.json').build.files.filter(name => /\.(js|json)$/.test(name) && !name.includes('*'));
-  for (const name of included) fs.copyFileSync(path.join(ORIGINAL_SOURCE_DIR, name), path.join(packaged, name));
+  for (const name of included) {
+    fs.mkdirSync(path.dirname(path.join(packaged, name)), { recursive: true });
+    fs.copyFileSync(path.join(ORIGINAL_SOURCE_DIR, name), path.join(packaged, name));
+  }
   const packagedRequire = createRequire(path.join(packaged, 'package.json'));
-  assert.equal(typeof packagedRequire('./voice-runtime').createVoiceRuntime, 'function');
+  assert.equal(typeof packagedRequire('./voice/voice-runtime').createVoiceRuntime, 'function');
 });
 
 test('helper promotion retains one-chunk startup events and serializes overlapping sources', async t => {

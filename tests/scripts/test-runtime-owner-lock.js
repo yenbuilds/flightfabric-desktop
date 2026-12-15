@@ -14,8 +14,8 @@ const {
   acquireRuntimeOwnerLock,
   getLifecycleRuntimeOwnerPipePath,
   normalizeLockPort,
-} = require('../../electron/runtime-owner-lock');
-const { classifyFlightFabricBackendIdentity } = require('../../electron/backend-process-identity');
+} = require('../../electron/backend-process/runtime-owner-lock');
+const { classifyFlightFabricBackendIdentity } = require('../../electron/backend-process/backend-process-identity');
 const {
   PREPARE_RUNTIME_FLAG,
   canonicalizeBackendArgs,

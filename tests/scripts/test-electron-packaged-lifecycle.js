@@ -7,8 +7,8 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const { classifyFlightFabricBackendIdentity } = require('../../electron/backend-process-identity');
-const { acquireRuntimeOwnerLock, getLifecycleRuntimeOwnerPipePath } = require('../../electron/runtime-owner-lock');
+const { classifyFlightFabricBackendIdentity } = require('../../electron/backend-process/backend-process-identity');
+const { acquireRuntimeOwnerLock, getLifecycleRuntimeOwnerPipePath } = require('../../electron/backend-process/runtime-owner-lock');
 const {
   captureCurrentUserWindowsProcessIdentity,
   forceStopVerifiedWindowsProcessTree,

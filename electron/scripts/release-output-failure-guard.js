@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   safeRemoveRootChildDirectorySync,
-} = require('./safe-directory-removal');
+} = require('../safe-directory-removal');
 
 const PUBLISHABLE_FILE_PATTERN = /\.(?:exe|blockmap|ya?ml)$/i;
 const CHECKSUM_FILE_PATTERN = /^SHA256SUMS(?:\.txt)?$/i;

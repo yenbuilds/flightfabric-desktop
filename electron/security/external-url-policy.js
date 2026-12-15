@@ -1,6 +1,6 @@
 'use strict';
 
-const { VERSION: RELEASE_VERSION } = require('./update-manifest');
+const { VERSION: RELEASE_VERSION } = require('../update/update-manifest');
 
 const MAX_EXTERNAL_URL_LENGTH = 2048;
 const RELEASE_HOSTNAME = 'github.com';

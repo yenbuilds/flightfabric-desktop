@@ -2,7 +2,7 @@
   "$schema": "./release-profile.schema.json",
   "name": "maintainer",
   "displayName": "FlightFabric (Maintainer Edition)",
-  "description": "Full codebase including developer diagnostics. For project maintainers only.",
+  "description": "Broadest internal build, for project maintainers. Currently packages the same files as the developer and user editions.",
   "extends": "developer",
   
   "include": {
@@ -14,5 +14,5 @@
   
   "exclude_patterns": [],
   
-  "_comment": "Maintainer profile inherits developer tooling while keeping package-local tests/ folders and shared integration tests excluded from app packages."
+  "_comment": "Maintainer profile currently inherits the developer include set without additional packaged files. Package-local tests/ folders and shared integration tests stay excluded from app packages."
 }

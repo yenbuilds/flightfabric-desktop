@@ -6,7 +6,7 @@ const {
   classifyFlightFabricBackendIdentity,
   hasSameWindowsOwner,
   isSameWindowsProcessIdentity,
-} = require('../backend-process-identity');
+} = require('../backend-process/backend-process-identity');
 
 const trustedLaunch = {
   backendScript: 'C:\\FlightFabric App\\resources\\backend\\core\\simbridge.js',

@@ -2,7 +2,7 @@
   "$schema": "./release-profile.schema.json",
   "name": "developer",
   "displayName": "FlightFabric (Developer Edition)",
-  "description": "User edition plus developer tooling, diagnostics, and HUD builder. For contributors and power users.",
+  "description": "Internal build for contributors. Currently packages the same files as the user edition.",
   "extends": "user",
   
   "include": {

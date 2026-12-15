@@ -14,34 +14,34 @@ const http = require('http');
 const net = require('net');
 const os = require('os');
 const { createSettingsStore, createDesktopWindowStateStore } = require('./settings-store');
-const { restoreMainWindowState } = require('./main-window-bounds');
-const { trackMainWindowState, showMainWindow, setTaxiBackgroundActivity } = require('./main-window-state');
-const { createDesktopMenuTemplate } = require('./desktop-menu');
-const { detectMsfsInstalls } = require('./msfs-detect');
-const { createPmdgSdkSetup } = require('./pmdg-sdk-setup');
-const { createToolbarPanelInstaller } = require('./msfs-toolbar-panel-installer');
+const { restoreMainWindowState } = require('./window/main-window-bounds');
+const { trackMainWindowState, showMainWindow, setTaxiBackgroundActivity } = require('./window/main-window-state');
+const { createDesktopMenuTemplate } = require('./window/desktop-menu');
+const { detectMsfsInstalls } = require('./msfs/msfs-detect');
+const { createPmdgSdkSetup } = require('./msfs/pmdg-sdk-setup');
+const { createToolbarPanelInstaller } = require('./msfs/msfs-toolbar-panel-installer');
 const { getLocalIPv4AddressesFromInterfaces } = require('./network-info');
-const { resolveAllowedExternalUrl } = require('./external-url-policy');
-const { isTrustedIpcSender } = require('./ipc-sender-policy');
-const { installSessionPermissionPolicy } = require('./session-permission-policy');
-const { createVoiceRuntime } = require('./voice-runtime');
+const { resolveAllowedExternalUrl } = require('./security/external-url-policy');
+const { isTrustedIpcSender } = require('./security/ipc-sender-policy');
+const { installSessionPermissionPolicy } = require('./security/session-permission-policy');
+const { createVoiceRuntime } = require('./voice/voice-runtime');
 const { ensureWindowsRuntime } = require('./windows-runtime');
-const { createUpdateService } = require('./update-service');
-const { createSignedFeed } = require('./update-feed');
-const { createUpdateEngine } = require('./update-engine');
-const { prepareBackendForUpdate } = require('./update-backend');
-const { updateError } = require('./update-manifest');
+const { createUpdateService } = require('./update/update-service');
+const { createSignedFeed } = require('./update/update-feed');
+const { createUpdateEngine } = require('./update/update-engine');
+const { prepareBackendForUpdate } = require('./update/update-backend');
+const { updateError } = require('./update/update-manifest');
 const updateTrust = require('./update-trust.json');
-const { canStopBackendPortOwner } = require('./backend-cleanup-policy');
-const { acquireRuntimeOwnerLock, getLifecycleRuntimeOwnerPipePath } = require('./runtime-owner-lock');
-const { isManagedProcessAlive } = require('./process-liveness');
+const { canStopBackendPortOwner } = require('./backend-process/backend-cleanup-policy');
+const { acquireRuntimeOwnerLock, getLifecycleRuntimeOwnerPipePath } = require('./backend-process/runtime-owner-lock');
+const { isManagedProcessAlive } = require('./backend-process/process-liveness');
 const {
   classifyFlightFabricBackendIdentity,
   hasSameWindowsOwner,
   isSameWindowsProcessIdentity,
   normalizeWindowsProcessIdentity,
   normalizeWindowsSid,
-} = require('./backend-process-identity');
+} = require('./backend-process/backend-process-identity');
 const {
   createBackendPortSnapshot,
   createBoundedLineBuffer,
@@ -49,7 +49,7 @@ const {
   isExactReadinessLine,
   parseConfiguredTcpPort,
   shouldOfferWindowsPortFallback,
-} = require('./backend-lifecycle');
+} = require('./backend-process/backend-lifecycle');
 
 const desktopPackage = require('./package.json');
 const { productName: APP_PRODUCT_NAME, appId: APP_ID } = desktopPackage.desktopIdentity || desktopPackage.build;

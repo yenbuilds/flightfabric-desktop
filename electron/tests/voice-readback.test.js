@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createVoiceReadback } = require('../voice-readback');
+const { createVoiceReadback } = require('../voice/voice-readback');
 
 function fixture(selectedEngine = 'kokoro') {
   const children = [], played = [], spoken = [], timers = new Set();

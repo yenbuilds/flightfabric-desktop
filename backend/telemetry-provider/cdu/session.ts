@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { CduAdapter } from './types.js';
+import type { CduAdapter, CduRequest, CduState } from './types.js';
 import { lineKeys } from './types.js';
-import type { CduRequest, CduState } from '../../../packages/telemetry-types/src/cdu.js';
 
 export interface CduContext {
   profileKey: string; profileRevision: number; integrationId: string; connected: boolean;

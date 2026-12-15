@@ -52,9 +52,9 @@
     "electron": {
       "entry": [
         "preload.js",
-        "before-pack.js",
+        "scripts/before-pack.js",
         "tests/**/*.test.js",
-        "voice-speech-worker.js",
+        "voice/voice-speech-worker.js",
         "launcher/electron-integration.js",
         "launcher/launcher-events.js",
         "launcher/style.css",
@@ -83,16 +83,6 @@
       ],
       "project": [
         "**/*.{js,vue}"
-      ]
-    },
-    "packages/telemetry-client": {
-      "project": [
-        "src/**/*.{ts,tsx}"
-      ]
-    },
-    "packages/telemetry-types": {
-      "project": [
-        "src/**/*.ts"
       ]
     },
     "scripts/browser-smoke-app": {

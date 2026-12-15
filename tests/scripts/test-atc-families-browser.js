@@ -61,8 +61,7 @@ async function browser() {
       win.setContentSize(width, 844);
       for (const profile of ['fbw-a32nx', 'pmdg-737', 'pmdg-777', 'fenix-a320', 'inibuilds-a350-900']) {
         await evaluate(`await familiesTest.select('${profile}');`);
-        const directNavigation = profile.startsWith('inibuilds');
-        const launcher = directNavigation ? 'nav[data-aircraft-section-ribbon]' : profile === 'pmdg-737' ? '.pmdg-mobile-section-ribbon__current' : '.aircraft-section-ribbon__current';
+        const launcher = profile === 'pmdg-737' ? '.pmdg-mobile-section-ribbon__current' : '.aircraft-section-ribbon__current';
         const template = profile === 'fenix-a320' ? 'fenix-a32x' : profile.startsWith('inibuilds') ? 'inibuilds-a350' : profile;
         for (let i = 0; i < 100 && !await evaluate(`return Boolean(document.querySelector('[data-aircraft-template="${template}"] ${launcher}'));`); i++) await wait(50);
         assert.equal(await evaluate(`return Boolean(document.querySelector('[data-aircraft-template="${template}"] ${launcher}'));`), true, `${profile} template has finished mounting`);
@@ -99,14 +98,14 @@ async function browser() {
         assert.equal(cards.length, 1, `${profile} groups its shared cards in one Radios & approach section`);
         assert.ok(cards[0].controls > 0, `${profile} has shared controls in the group`);
         for (const card of cards) {
-          if (!directNavigation) await evaluate(`document.querySelector('${launcher}').click(); await familiesTest.tick();`);
-          const found = await evaluate(`const button = [...document.querySelectorAll('[data-aircraft-section-choice], [data-pmdg-section-choice], nav[data-aircraft-section-ribbon] button')].find(el => (el.querySelector('strong')?.textContent || el.getAttribute('aria-label')) === ${JSON.stringify(card.title)}); if (!button) return false; button.click(); await familiesTest.tick(); return true;`);
+          await evaluate(`document.querySelector('${launcher}').click(); await familiesTest.tick();`);
+          const found = await evaluate(`const button = [...document.querySelectorAll('[data-aircraft-section-choice], [data-pmdg-section-choice]')].find(el => (el.querySelector('strong')?.textContent || el.getAttribute('aria-label')) === ${JSON.stringify(card.title)}); if (!button) return false; button.click(); await familiesTest.tick(); return true;`);
           assert.equal(found, true, `${profile} ${width}: ${card.title} is reachable from the ribbon`);
           await wait(650);
           assert.equal(await evaluate(`return document.activeElement?.id;`), card.id, 'navigation focuses the actual shared card');
           const position = await evaluate(`const rect = document.getElementById(${JSON.stringify(card.id)}).getBoundingClientRect(); return { top: rect.top, height: innerHeight, scroll: document.querySelector('#vue-main-root').scrollTop, expanded: document.querySelector('${launcher}').getAttribute('aria-expanded') };`);
           assert.ok(position.top >= 0 && position.top < position.height / 2, `${profile} ${card.id}: the shared card is scrolled into view: ${JSON.stringify(position)}`);
-          if (!directNavigation) assert.equal(await evaluate(`return sessionStorage.getItem('flight-fabric:aircraft-section:v1:' + encodeURIComponent(familiesTest.specific.activeProfileKey));`), card.id.replace('aircraft-', ''), 'section memory preserves the shared destination');
+          assert.equal(await evaluate(`return sessionStorage.getItem('flight-fabric:aircraft-section:v1:' + encodeURIComponent(familiesTest.specific.activeProfileKey));`), card.id.replace('aircraft-', ''), 'section memory preserves the shared destination');
         }
         assert.equal(await evaluate('return document.documentElement.scrollWidth <= innerWidth;'), true, `${profile} shell fits ${width}`);
       }

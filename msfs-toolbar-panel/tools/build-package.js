@@ -16,7 +16,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const contract = require('../../electron/msfs-toolbar-panel-package');
+const contract = require('../../electron/msfs/msfs-toolbar-panel-package');
 const spb = require('./spb');
 const { renderToolbarIcon } = require('./toolbar-icon');
 

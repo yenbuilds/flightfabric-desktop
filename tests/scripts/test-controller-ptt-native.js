@@ -5,7 +5,7 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
-const { createPushToTalkHook } = require('../../electron/voice-push-to-talk-hook');
+const { createPushToTalkHook } = require('../../electron/voice/voice-push-to-talk-hook');
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== '--helper')) throw new Error('Usage: test-controller-ptt-native.js [--helper path]');
 const helper = args.length ? path.resolve(args[1])
@@ -37,6 +37,10 @@ function run(args, { stopAfterReady = false, stopAfterHeartbeat = false, timeout
 }
 
 async function main() {
+  // The Raw Input diagnostic (flight-fabric-joystick-probe) is developer-only and must never ship.
+  const packaging = require('../../electron/package.json').build;
+  assert.ok(packaging.extraResources.some(item => item.from === 'voice-native/ptt-hook/target/release/flight-fabric-ptt-hook.exe'));
+  assert.equal(JSON.stringify(packaging).includes('flight-fabric-joystick-probe'), false, 'the controller diagnostic is not packaged');
   if (process.platform !== 'win32') return;
   const keyboard = await run(['--shortcut', 'Control+Alt+Shift+F12'], { stopAfterReady: true, timeout: 8000 });
   assert.equal(keyboard.stoppedByTest, true); assert.equal(keyboard.stderr, '');

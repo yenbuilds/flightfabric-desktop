@@ -1,5 +1,4 @@
-import type { CduAdapter } from './types.js';
-import type { CduRequest, CduState } from '../../../packages/telemetry-types/src/cdu.js';
+import type { CduAdapter, CduRequest, CduState } from './types.js';
 export interface CduContext {
     profileKey: string;
     profileRevision: number;

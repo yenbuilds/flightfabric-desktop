@@ -341,7 +341,7 @@ async function finalizeWindowsExecutables(context) {
   }
 
   const executablePath = path.join(context.appOutDir, `${productFilename}.exe`);
-  const iconPath = path.join(__dirname, 'taskbar-icon.ico');
+  const iconPath = path.join(__dirname, '..', 'taskbar-icon.ico');
   if (!fs.existsSync(executablePath)) {
     throw new Error(`[afterPack] Packaged Windows executable is missing: ${executablePath}`);
   }
@@ -394,9 +394,9 @@ async function finalizeWindowsExecutables(context) {
 }
 
 async function afterPack(context) {
-  const backendPackageSrc = path.resolve(__dirname, '..', 'backend-build', 'package.json');
-  const backendModulesSrc = path.resolve(__dirname, '..', 'backend-build', 'node_modules');
-  const sharedRuntimeSrc = path.resolve(__dirname, '..', 'dist', 'shared');
+  const backendPackageSrc = path.resolve(__dirname, '..', '..', 'backend-build', 'package.json');
+  const backendModulesSrc = path.resolve(__dirname, '..', '..', 'backend-build', 'node_modules');
+  const sharedRuntimeSrc = path.resolve(__dirname, '..', '..', 'dist', 'shared');
   const backendPackageDest = path.join(context.appOutDir, 'resources', 'backend', 'package.json');
   const backendModulesDest = path.join(context.appOutDir, 'resources', 'backend', 'node_modules');
   const sharedRuntimeDest = path.join(context.appOutDir, 'resources', 'shared');
@@ -436,7 +436,7 @@ async function afterPack(context) {
 
   await finalizeWindowsExecutables(context);
   if (context.electronPlatformName === 'win32') {
-    await require('./windows-runtime').verifyRuntimeInstaller(
+    await require('../windows-runtime').verifyRuntimeInstaller(
       path.join(context.appOutDir, 'resources', 'vc-runtime', 'vc_redist.x64.exe'),
     );
   }

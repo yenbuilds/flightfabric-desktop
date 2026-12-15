@@ -290,7 +290,7 @@ inputs, pinned to an immutable upstream revision, and are not stored in Git.
 
 The first `npm run electron` or `npm run build` downloads the roughly 181 MiB
 runtime subset from a pinned upstream revision, checks every file against the
-sizes and SHA-256 values in `electron/voice-model-manifest.js`, then caches it
+sizes and SHA-256 values in `electron/voice/voice-model-manifest.js`, then caches it
 under `electron/resources/models/`. The same step downloads the Apache-2.0
 Kokoro-82M voices used for offline spoken feedback (a 334 MiB archive, checked
 against its pinned SHA-256) and caches them in the same folder. Later builds

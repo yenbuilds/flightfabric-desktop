@@ -12,9 +12,9 @@ const ROOT = path.resolve(__dirname, '../..');
 
 async function runElectronProbe() {
   const { app, BrowserWindow, Menu, screen } = require('electron');
-  const { restoreMainWindowState } = require('../../electron/main-window-bounds');
-  const { trackMainWindowState, setTaxiBackgroundActivity } = require('../../electron/main-window-state');
-  const { createDesktopMenuTemplate } = require('../../electron/desktop-menu');
+  const { restoreMainWindowState } = require('../../electron/window/main-window-bounds');
+  const { trackMainWindowState, setTaxiBackgroundActivity } = require('../../electron/window/main-window-state');
+  const { createDesktopMenuTemplate } = require('../../electron/window/desktop-menu');
   const resultPath = process.env.FF_WINDOW_RUNTIME_RESULT;
   const windows = [];
   const transitions = [];

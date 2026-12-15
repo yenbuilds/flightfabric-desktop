@@ -9,12 +9,12 @@ const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
 const contract = require('../../shared/voice-intent');
-const { createVoiceCloudCredentials } = require('../voice-cloud-credentials');
-const { createVoiceCloudEngine, pcm24k } = require('../voice-cloud-engine');
-const { toolsForContext, decodeProposal, interpretAudio, MODEL } = require('../voice-cloud-openai');
-const gemini = require('../voice-cloud-gemini');
-const { resolveSelection, listProviders, getProvider } = require('../voice-cloud-provider');
-const { createVoiceRuntime } = require('../voice-runtime');
+const { createVoiceCloudCredentials } = require('../voice/voice-cloud-credentials');
+const { createVoiceCloudEngine, pcm24k } = require('../voice/voice-cloud-engine');
+const { toolsForContext, decodeProposal, interpretAudio, MODEL } = require('../voice/voice-cloud-openai');
+const gemini = require('../voice/voice-cloud-gemini');
+const { resolveSelection, listProviders, getProvider } = require('../voice/voice-cloud-provider');
+const { createVoiceRuntime } = require('../voice/voice-runtime');
 
 // Construct a clearly synthetic format-valid fixture without embedding a key-shaped literal.
 const syntheticOpenAiKey = 'sk-' + 'synthetic_test_value_1234567890';

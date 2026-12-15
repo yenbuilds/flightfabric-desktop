@@ -34,7 +34,7 @@
         "backend": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Backend JS files to include"
+          "description": "Individual files to include, relative to backend/ (for example aircraft YAML definitions)"
         },
         "backend_dirs": {
           "type": "array",

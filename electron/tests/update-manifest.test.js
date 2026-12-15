@@ -7,8 +7,8 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { DOMAIN, keyId, getInstallerDownloadUrls, verifyManifest, verifyInstaller, versionGreater } = require('../update-manifest');
-const { createSignedFeed } = require('../update-feed');
+const { DOMAIN, keyId, getInstallerDownloadUrls, verifyManifest, verifyInstaller, versionGreater } = require('../update/update-manifest');
+const { createSignedFeed } = require('../update/update-feed');
 const { publishedInstallerUrl } = require('../../scripts/release-names');
 
 function fixture() {
@@ -156,8 +156,8 @@ test('accepted sequence persists across new feed instances and corrupt local his
 module.exports = { fixture };
 
 test('signed offer, offline retry, withdrawal and forward fix work through the coordinator and persisted ledger', async (t) => {
-  const { createUpdateService } = require('../update-service');
-  const { updateError } = require('../update-manifest');
+  const { createUpdateService } = require('../update/update-service');
+  const { updateError } = require('../update/update-manifest');
   const f = fixture();
   const directory = await fs.mkdtemp(path.resolve(ORIGINAL_SOURCE_DIR, '../.tmp/update-release-scenario-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));

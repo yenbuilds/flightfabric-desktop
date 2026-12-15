@@ -7,9 +7,9 @@ const fs = require('node:fs/promises');
 const { createReadStream } = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { DOMAIN, VERSION, keyId, validatePayload, verifyManifest } = require('../electron/update-manifest');
+const { DOMAIN, VERSION, keyId, validatePayload, verifyManifest } = require('../electron/update/update-manifest');
 const { publishedInstallerUrl, buildInstallerFileName, publishedInstallerAssetName } = require('./release-names');
-const { FEED_URL } = require('../electron/update-feed');
+const { FEED_URL } = require('../electron/update/update-feed');
 const ROOT = path.resolve(__dirname, '..');
 
 function argument(args, flag) {

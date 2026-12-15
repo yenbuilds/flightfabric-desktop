@@ -195,7 +195,7 @@ test('backend runtime build preserves a locked running Rust sidecar', () => {
   const buildRuntimeSource = readRepoFile('scripts/build-backend-runtime.js');
   const startSimbridgeSource = readRepoFile('start-simbridge.bat');
   const electronMainSource = readRepoFile('electron/main.js');
-  const runtimeOwnerLockSource = readRepoFile('electron/runtime-owner-lock.js');
+  const runtimeOwnerLockSource = readRepoFile('electron/backend-process/runtime-owner-lock.js');
   const backendWrapperSource = readRepoFile('scripts/start-backend-runtime.js');
   const prepareStartRuntimeSource = readRepoFile('scripts/prepare-start-runtime.js');
   const runtimePathsSource = readRepoFile('scripts/backend-runtime-paths.js');
@@ -414,7 +414,7 @@ test('frontend app shell does not contain mojibake UI text', () => {
 
 test('release-facing setup HTML and build logs stay ASCII-safe', () => {
   const httpServerSource = readRepoFile('backend/core/http-server.ts');
-  const electronBuildSource = readRepoFile('electron/build-electron.js');
+  const electronBuildSource = readRepoFile('electron/scripts/build-electron.js');
   const electronMainSource = readRepoFile('electron/main.js');
 
   assert(httpServerSource.includes('<h1>Mobile Browser Setup</h1>'), 'mobile setup page should use an ASCII-safe heading');
@@ -642,7 +642,7 @@ test('support asks use one untagged destination, one rule module and one prompt 
   const footerSource = readRepoFile('frontend/src/vue/components/AppFooter.vue');
   const navigatorSource = readRepoFile('frontend/src/vue/components/AppNavigator.vue');
   const buildSource = readRepoFile('frontend/build.js');
-  const policySource = readRepoFile('electron/external-url-policy.js');
+  const policySource = readRepoFile('electron/security/external-url-policy.js');
 
   const kofiOutsideHelper = ['frontend/src/vue/components/AppFooter.vue', 'frontend/src/vue/components/AppNavigator.vue', 'frontend/src/vue/components/SupportLink.vue', 'frontend/src/vue/components/SupportSection.vue', 'frontend/src/vue/components/SupportPrompt.vue', 'frontend/src/vue/components/WhatsNewCard.vue', 'frontend/src/vue/components/SettingsAboutLegal.vue']
     .filter((file) => readRepoFile(file).includes('ko-fi.com'));

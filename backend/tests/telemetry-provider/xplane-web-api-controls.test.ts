@@ -1783,8 +1783,8 @@ test('stock 737 heading select never answers a heading-hold request', async (t) 
 test('desktop push to talk routes recorded heading targets and guidance modes to the active X-Plane aircraft', { timeout: 30_000 }, async (t) => {
   const { EventEmitter, once } = require('node:events');
   const fromElectron = require('node:module').createRequire(path.resolve('electron/package.json'));
-  const { createVoiceSpeechEngine, resolveVoiceModelDir } = fromElectron('./voice-speech-engine');
-  const { ZIPFORMER_MODEL } = fromElectron('./voice-model-manifest');
+  const { createVoiceSpeechEngine, resolveVoiceModelDir } = fromElectron('./voice/voice-speech-engine');
+  const { ZIPFORMER_MODEL } = fromElectron('./voice/voice-model-manifest');
   const modelDir = resolveVoiceModelDir({ appDir: path.resolve('electron'), isPackaged: false });
   if (process.platform !== 'win32' || process.arch !== 'x64'
     || !ZIPFORMER_MODEL.files.every((file: { name: string }) => require('node:fs').existsSync(path.join(modelDir, file.name)))) {

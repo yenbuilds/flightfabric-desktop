@@ -10,7 +10,7 @@ const test = require('node:test');
 const {
   installElectronOutputFailureGuard,
   invalidateElectronOutputArtifacts,
-} = require('../../electron/release-output-failure-guard');
+} = require('../../electron/scripts/release-output-failure-guard');
 const {
   safeRemoveRootChildDirectorySync,
 } = require('../../electron/safe-directory-removal');
@@ -119,7 +119,7 @@ test('invalidation refuses links nested inside the unpacked artifact tree', () =
 });
 
 test('the build arms cleanup before canonical output is touched and disarms only after verification', () => {
-  const buildSource = fs.readFileSync(path.join(ROOT, 'electron', 'build-electron.js'), 'utf8');
+  const buildSource = fs.readFileSync(path.join(ROOT, 'electron', 'scripts', 'build-electron.js'), 'utf8');
   const loadProfileIndex = buildSource.lastIndexOf('loadReleaseProfile();');
   const armIndex = buildSource.lastIndexOf('installElectronOutputFailureGuard(');
   const cleanIndex = buildSource.lastIndexOf('ensureCleanElectronOutput();');

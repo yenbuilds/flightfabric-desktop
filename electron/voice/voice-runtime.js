@@ -58,7 +58,7 @@ function createVoiceRuntime({
   let cloudSelectionError = '';
   const cloudSpeech = cloudVoiceEnabled ? cloudEngine || createVoiceCloudEngine({
     loadContract: () => require(app.isPackaged
-      ? path.join(resourcesPath, 'voice', 'voice-intent.js') : '../shared/voice-intent'),
+      ? path.join(resourcesPath, 'voice', 'voice-intent.js') : '../../shared/voice-intent'),
     getApiKey: providerId => credentials.read(providerId),
     getSelection: () => ({ ...cloudSelection, revision: cloudRevision }),
   }) : null;

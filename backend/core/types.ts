@@ -1,7 +1,7 @@
 // Legacy contract documentation read by tests/scripts/test-type-drift.js.
 // These JSDoc comments do not export TypeScript types or enforce type safety.
-// Keep new types beside their implementation, or in packages/telemetry-types
-// for shared wire contracts. Package payload parity belongs in test-package-drift.js.
+// Keep new types beside their implementation. WebSocket message names live in
+// backend/core/message-types.ts; payload shapes stay with their backend producers.
 
 /**
  * @typedef {Object} DisplayUnits

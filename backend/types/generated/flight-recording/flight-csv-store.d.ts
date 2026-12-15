@@ -38,6 +38,7 @@ type TimelineListResult = {
 };
 type TimelineListOptions = {
     aircraftFilter?: unknown;
+    indexOnly?: unknown;
     limit?: unknown;
     offset?: unknown;
     routeFilter?: unknown;

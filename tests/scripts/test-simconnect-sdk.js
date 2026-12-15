@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { selectSimConnectDllSource } = require('../../electron/build-electron');
+const { selectSimConnectDllSource } = require('../../electron/scripts/build-electron');
 const {
   SDK_FEED_URL,
   SIMCONNECT_DLL_RELATIVE,

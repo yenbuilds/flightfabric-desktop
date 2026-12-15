@@ -536,13 +536,9 @@ function sendControls(
 
 module.exports = {
   buildAltitudeBroadcastPayload,
-  buildAttitudeBroadcastPayload,
   buildAutopilotBroadcastPayload,
-  buildControlsBroadcastPayload,
   buildEnvironmentBroadcastPayload,
   buildFuelBroadcastPayload,
-  buildPositionBroadcastPayload,
-  buildSimTimeBroadcastPayload,
   buildSurfaceBroadcastPayload,
   sendBasicStreams,
   sendSimTime,

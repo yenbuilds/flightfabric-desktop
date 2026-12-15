@@ -8,7 +8,7 @@ const {
   READBACK_ENV_KEY,
   createWindowsLocalTts,
   normalizeReadbackText,
-} = require('../windows-local-tts');
+} = require('../voice/windows-local-tts');
 
 test('Windows local readback passes bounded text to SAPI as encoded data', () => {
   const launches = [];

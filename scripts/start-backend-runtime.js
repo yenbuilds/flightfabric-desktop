@@ -10,8 +10,8 @@ const {
   resolveBackendEntry,
   resolveBackendRuntimeFile,
 } = require('./backend-runtime-paths');
-const { acquireRuntimeOwnerLock } = require('../electron/runtime-owner-lock');
-const { isManagedProcessAlive } = require('../electron/process-liveness');
+const { acquireRuntimeOwnerLock } = require('../electron/backend-process/runtime-owner-lock');
+const { isManagedProcessAlive } = require('../electron/backend-process/process-liveness');
 const {
   selectNewestManagedRustSidecar,
 } = require('../shared/rust-sidecar-artifact.js');

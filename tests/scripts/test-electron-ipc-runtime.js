@@ -21,9 +21,9 @@ function resolveElectronExecutable() {
 
 async function runElectronProbe() {
   const { app, BrowserWindow, ipcMain, session } = require('electron');
-  const { isTrustedIpcSender } = require(path.join(ROOT, 'electron', 'ipc-sender-policy'));
-  const { installSessionPermissionPolicy } = require(path.join(ROOT, 'electron', 'session-permission-policy'));
-  const { setTaxiBackgroundActivity } = require(path.join(ROOT, 'electron', 'main-window-state'));
+  const { isTrustedIpcSender } = require(path.join(ROOT, 'electron', 'security', 'ipc-sender-policy'));
+  const { installSessionPermissionPolicy } = require(path.join(ROOT, 'electron', 'security', 'session-permission-policy'));
+  const { setTaxiBackgroundActivity } = require(path.join(ROOT, 'electron', 'window', 'main-window-state'));
   const resultPath = process.env.FF_IPC_RUNTIME_RESULT;
   const launcherHtmlPath = process.env.FF_IPC_RUNTIME_LAUNCHER;
   const windows = [];
@@ -112,7 +112,7 @@ async function runElectronProbe() {
     });
     ipcMain.handle('backend-logs', () => []);
     let pmdgPickerCalls = 0;
-    const pmdgSdk = require(path.join(ROOT, 'electron', 'pmdg-sdk-setup')).createPmdgSdkSetup({
+    const pmdgSdk = require(path.join(ROOT, 'electron', 'msfs', 'pmdg-sdk-setup')).createPmdgSdkSetup({
       env: {}, platform: 'win32', showItemInFolder: () => { throw new Error('No fixture files should be revealed'); },
       chooseOptionsFile: async () => { pmdgPickerCalls++; return { canceled: true }; },
     });
@@ -167,7 +167,7 @@ async function runElectronProbe() {
       if (!isTrustedIpcSender({ event, mainWebContents: trustedWindow.webContents, isFrontendAppUrl, launcherHtmlPath })) {
         throw new Error('Untrusted Electron IPC sender');
       }
-      require(path.join(ROOT, 'electron/voice-readback')).validateReadbackVoice(value?.engineId, value?.voiceId);
+      require(path.join(ROOT, 'electron/voice/voice-readback')).validateReadbackVoice(value?.engineId, value?.voiceId);
       voiceRequests.push(value);
       return { checked: true };
     });
@@ -175,7 +175,7 @@ async function runElectronProbe() {
       if (!isTrustedIpcSender({ event, mainWebContents: trustedWindow.webContents, isFrontendAppUrl, launcherHtmlPath })) {
         throw new Error('Untrusted Electron IPC sender');
       }
-      require(path.join(ROOT, 'electron/voice-readback')).validateReadbackEngine(value);
+      require(path.join(ROOT, 'electron/voice/voice-readback')).validateReadbackEngine(value);
       readbackRequests.push(value);
       return { checked: true };
     });

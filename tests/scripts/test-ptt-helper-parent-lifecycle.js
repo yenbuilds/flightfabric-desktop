@@ -6,7 +6,7 @@ const { execFileSync, fork, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { createPushToTalkHelperSpawnOptions } = require('../../electron/voice-push-to-talk-hook');
+const { createPushToTalkHelperSpawnOptions } = require('../../electron/voice/voice-push-to-talk-hook');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const MANIFEST = path.join(ROOT, 'electron', 'voice-native', 'ptt-hook', 'Cargo.toml');

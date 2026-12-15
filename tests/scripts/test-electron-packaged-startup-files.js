@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { listProfiles, resolveProfile } = require('../../scripts/release-profile-loader');
-const { snapshotBackendRuntimeProfile } = require('../../electron/build-electron');
+const { snapshotBackendRuntimeProfile } = require('../../electron/scripts/build-electron');
 const {
   REQUIRED_PACKAGED_BACKEND_STARTUP_FILES,
   assertPackagedBackendStartupFiles,

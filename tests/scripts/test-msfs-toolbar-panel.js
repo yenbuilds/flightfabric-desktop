@@ -17,8 +17,8 @@ const { page, aircraftProfile } = require('./test-msfs-toolbar-panel-runtime');
 const ROOT = path.resolve(__dirname, '..', '..');
 const spb = require(path.join(ROOT, 'msfs-toolbar-panel', 'tools', 'spb.js'));
 const buildPackage = require(path.join(ROOT, 'msfs-toolbar-panel', 'tools', 'build-package.js'));
-const contract = require(path.join(ROOT, 'electron', 'msfs-toolbar-panel-package.js'));
-const installerModule = require(path.join(ROOT, 'electron', 'msfs-toolbar-panel-installer.js'));
+const contract = require(path.join(ROOT, 'electron', 'msfs', 'msfs-toolbar-panel-package.js'));
+const installerModule = require(path.join(ROOT, 'electron', 'msfs', 'msfs-toolbar-panel-installer.js'));
 const { STATUS, createToolbarPanelInstaller } = installerModule;
 
 const PACKAGE_DIR = path.join(ROOT, 'msfs-toolbar-panel', 'package');
@@ -551,7 +551,7 @@ test('installer surfaces a missing bundled source without throwing', (t) => {
 
 test('Electron packaging and bridge declare the toolbar installer', () => {
   const electronPkg = JSON.parse(read('electron/package.json'));
-  for (const file of ['msfs-toolbar-panel-installer.js', 'msfs-toolbar-panel-package.js', 'safe-directory-removal.js', 'msfs-detect.js']) {
+  for (const file of ['msfs/msfs-toolbar-panel-installer.js', 'msfs/msfs-toolbar-panel-package.js', 'safe-directory-removal.js', 'msfs/msfs-detect.js']) {
     assert.ok(electronPkg.build.files.includes(file), `${file} packaged`);
   }
   const resource = electronPkg.build.extraResources.find((entry) => entry && entry.to === 'msfs-toolbar-panel');

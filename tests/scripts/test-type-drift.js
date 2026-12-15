@@ -6,15 +6,16 @@
 // Each test reads one or more source files that PRODUCE an object, extracts the
 // actual field names / enum values with a regex, then verifies they all appear
 // in the corresponding @typedef in backend/core/types.ts.
-// Wire contracts already covered by test-package-drift.js use the real types in
-// packages/telemetry-types/src/messages.ts; do not duplicate them here.
+// Message shapes not documented here belong to their backend producers (for
+// example backend/events/broadcasters.ts). Some have tests beside the producer;
+// others have none.
 //
 // When to update this file:
 //   - When adding a new field to a runtime object shape (add a test or extend an
 //     existing one to cover the new field).
 //   - When renaming a field (update the regression guard, add new positive assertion).
-//   - Add new contract types beside their owner or in packages/telemetry-types,
-//     with checks against those types rather than expanding the legacy registry.
+//   - Add new contract types beside their owner, with checks against those
+//     types rather than expanding the legacy registry.
 //
 // What this does NOT cover:
 //   - Optional fields that are conditionally present and not in any single object

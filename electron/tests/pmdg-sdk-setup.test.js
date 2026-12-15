@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createPmdgSdkSetup, parseBroadcastSettings } = require('../pmdg-sdk-setup');
+const { createPmdgSdkSetup, parseBroadcastSettings } = require('../msfs/pmdg-sdk-setup');
 
 const SCRATCH = path.resolve(ORIGINAL_SOURCE_DIR, '../.tmp/pmdg-sdk-setup');
 function fixture(t, chooseOptionsFile) {
@@ -288,5 +288,5 @@ test('preload exposes only bounded IDs and production handlers use the trusted s
   assert.throws(() => api.pmdgSdk.chooseFile('pmdg-737', {}));
   const main = fs.readFileSync(path.join(ORIGINAL_SOURCE_DIR, 'main.js'), 'utf8');
   for (const channel of ['pmdg-sdk-status', 'pmdg-sdk-reveal', 'pmdg-sdk-choose']) assert(main.includes(`registerTrustedIpcHandler('${channel}'`));
-  assert(require('../package.json').build.files.includes('pmdg-sdk-setup.js'));
+  assert(require('../package.json').build.files.includes('msfs/pmdg-sdk-setup.js'));
 });

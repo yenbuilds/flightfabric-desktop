@@ -18,6 +18,8 @@
       "aircraft/aircraft-integrations/inibuilds-a350.yaml",
       "aircraft/aircraft-integrations/inibuilds-a380.yaml",
       "aircraft/aircraft-integrations/inibuilds-tristar.yaml",
+      "aircraft/aircraft-integrations/laminar-737-800.yaml",
+      "aircraft/aircraft-integrations/laminar-a330-300.yaml",
       "aircraft/aircraft-integrations/microsoft-737-max-8.yaml",
       "aircraft/aircraft-integrations/microsoft-atr-72-600.yaml",
       "aircraft/aircraft-integrations/microsoft-inibuilds-a32x.yaml",
@@ -37,6 +39,7 @@
       "aircraft/aircraft-integrations/profile-msfs-kuro-787-8.yaml",
       "aircraft/aircraft-integrations/profile-msfs-miltech-c17.yaml",
       "aircraft/aircraft-integrations/profile-msfs-regional-jet.yaml",
+      "aircraft/aircraft-integrations/profile-msfs-synaptic-a220.yaml",
       "aircraft/aircraft-integrations/profile-msfs-turboprop-base.yaml",
       "aircraft/aircraft-integrations/profile-msfs-virtualcol-a220.yaml",
       "aircraft/aircraft-integrations/profile-msfs-widebody-base.yaml",
@@ -44,10 +47,14 @@
       "aircraft/aircraft-integrations/profile-msfs-workingtitle-cj4.yaml",
       "aircraft/aircraft-integrations/profile-xplane-generic.yaml",
       "aircraft/aircraft-integrations/profile-xplane-laminar-737-800.yaml",
+      "aircraft/aircraft-integrations/profile-xplane-laminar-a330-300.yaml",
       "aircraft/aircraft-integrations/profile-xplane-toliss-a320-family.yaml",
       "aircraft/aircraft-integrations/profile-xplane-zibo-737-800.yaml",
+      "aircraft/aircraft-integrations/shared-commands.yaml",
       "aircraft/aircraft-integrations/tfdi-md-11.yaml",
-      "aircraft/aircraft-integrations/workingtitle-747-8.yaml"
+      "aircraft/aircraft-integrations/toliss-a320-family.yaml",
+      "aircraft/aircraft-integrations/workingtitle-747-8.yaml",
+      "aircraft/aircraft-integrations/zibo-737-800.yaml"
     ],
     "backend_dirs": [
       "core",
