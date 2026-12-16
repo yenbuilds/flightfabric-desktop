@@ -255,25 +255,6 @@ function normalizeOwnership(input: BundleOwnership): BundleOwnership {
   });
 }
 
-function beginRecordingBundle(input: BundleOwnership): BundleOwnership {
-  if (startingBundle || activeBundle || finalizingBundle) {
-    throw new Error('A recording bundle is already active or finalizing');
-  }
-  const normalized = normalizeOwnership(input);
-  const lease = bundleLeaseProtocol.acquireRecordingBundleLease({
-    outputDir: normalized.outputDir,
-    baseName: normalized.baseName,
-    purpose: 'recording',
-    createDirectory: true,
-  });
-  if (!lease.acquired || typeof lease.release !== 'function') {
-    throw new Error('Recording bundle is owned by another process');
-  }
-  ownedBundleLease = { release: lease.release };
-  activeBundle = normalized;
-  return activeBundle;
-}
-
 /**
  * Own a bundle path while its three exclusive-create writers are starting.
  *
@@ -355,17 +336,6 @@ function finishRecordingBundle(recordingSessionId: string): void {
   }
 }
 
-function updateRecordingBundleBaseName(recordingSessionId: string, baseName: string): BundleOwnership {
-  const current = activeBundle;
-  if (!current || current.recordingSessionId !== recordingSessionId) {
-    throw new Error('Recording bundle rename identity mismatch');
-  }
-  if (assertBaseName(baseName) !== current.baseName) {
-    throw new Error('A leased recording bundle basename cannot change');
-  }
-  return current;
-}
-
 function markRecordingBundleDegraded(recordingSessionId: string, reason: unknown): void {
   const message = reason instanceof Error ? reason.message : String(reason || 'recording member failed');
   if (activeBundle?.recordingSessionId === recordingSessionId) {
@@ -421,7 +391,6 @@ function resetRecordingBundleLifecycleForTests(): void {
 module.exports = {
   allocateBundleBaseName,
   assertBaseName,
-  beginRecordingBundle,
   beginRecordingBundleStartup,
   bundlePaths,
   commitRecordingBundleStartup,
@@ -436,7 +405,6 @@ module.exports = {
   markRecordingBundleFinalizing,
   markRecordingBundleDegraded,
   resetRecordingBundleLifecycleForTests,
-  updateRecordingBundleBaseName,
 };
 
 export {};

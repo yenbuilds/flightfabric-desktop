@@ -407,7 +407,6 @@ test('frontend build and Electron launch paths use the bundled frontend output',
   assert(frontendPkg.scripts?.build === 'node build.js', 'frontend build should run the build wrapper');
   assert(frontendPkg.dependencies?.leaflet === '^1.9.4', 'map views should use the bundled Leaflet runtime');
   assert(!frontendPkg.dependencies?.['maplibre-gl'], 'standard raster maps should not ship the failed MapLibre runtime');
-  assert(frontendBuild.includes('flight-phases.js'), 'frontend build wrapper should copy flight-phases.js');
   assert(!frontendBuild.includes("\n  'vendor',"), 'frontend build wrapper should not copy retired vendor assets');
   assert(!frontendBuild.includes('MapLibre'), 'frontend build wrapper should not retain unused MapLibre worker handling');
   assert(frontendBuild.includes('buildTailwindCss()'), 'frontend build wrapper should compile Tailwind CSS');

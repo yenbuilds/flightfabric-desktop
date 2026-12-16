@@ -1583,7 +1583,7 @@ test('subscribed read-only client receives only the requested low-rate types', {
   assert.equal(SUBSCRIBABLE_MESSAGE_TYPES.includes('cabinAltitudeWarning'), false, 'retired types are not advertised');
   assert.equal(parseSubscriptionParameter('/?subscribe=flightPlan,showBranding') instanceof Set, true, 'the retired OBS branding type is still accepted');
   assert.equal(SUBSCRIBABLE_MESSAGE_TYPES.includes('showBranding'), false, 'the retired OBS branding type is not advertised');
-  const retiredUnused = ['flightStatus', 'recordingState', 'recordingStarted', 'recordingStopped', 'flightStarted', 'flightEnded', 'signalReliability', 'envelopeStatus', 'callout'];
+  const retiredUnused = ['flightStatus', 'recordingState', 'recordingStarted', 'recordingStopped', 'flightStarted', 'flightEnded', 'signalReliability', 'envelopeStatus', 'callout', 'connected'];
   assert.equal(
     parseSubscriptionParameter(`/?subscribe=flightPlan,${retiredUnused.join(',')}`) instanceof Set,
     true,

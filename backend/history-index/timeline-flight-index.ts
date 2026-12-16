@@ -1,19 +1,6 @@
 'use strict';
 
-const {
-  sourceIdentityMatches,
-} = require('./source-identity.js') as {
-  sourceIdentityMatches: (_current: AnyRecord, _indexed: AnyRecord | null | undefined) => boolean;
-};
-
 type AnyRecord = Record<string, any>;
-type TimelineFlightIndexRefreshResult = {
-  indexed: number;
-  skipped: number;
-  sourcesPruned: number;
-  flightsPruned: number;
-  totalInput: number;
-};
 type TimelineFlightIndexQueryOptions = {
   limit?: unknown;
   offset?: unknown;
@@ -293,53 +280,6 @@ function queryTimelineFlightsPage(flights: unknown[], options: TimelineFlightInd
   };
 }
 
-function refreshTimelineFlightsIndex(store: AnyRecord, flights: unknown[], options: { pruneMissing?: boolean } = {}): TimelineFlightIndexRefreshResult {
-  const rows = Array.isArray(flights) ? flights : [];
-  const indexedPaths: string[] = [];
-  const changedSources: AnyRecord[] = [];
-  let indexed = 0;
-  let skipped = 0;
-
-  for (const row of rows) {
-    const normalized = normalizeTimelineFlightForIndex(row as AnyRecord);
-    if (!normalized) {
-      skipped += 1;
-      continue;
-    }
-    indexedPaths.push(normalized.source.filePath);
-    const indexedSource = typeof store.getFlightsSourceByPath === 'function'
-      ? store.getFlightsSourceByPath(normalized.source.filePath)
-      : store.getSourceByPath?.(normalized.source.filePath);
-    if (sourceIdentityMatches(normalized.source, indexedSource)) {
-      skipped += 1;
-      continue;
-    }
-    changedSources.push(normalized);
-    indexed += 1;
-  }
-
-  if (changedSources.length > 0) {
-    if (typeof store.replaceSourcesFlightsIndex === 'function') {
-      store.replaceSourcesFlightsIndex(changedSources);
-    } else if (typeof store.replaceSourcesIndex === 'function') {
-      store.replaceSourcesIndex(changedSources);
-    } else {
-      for (const normalized of changedSources) {
-        store.replaceSourceIndex(normalized);
-      }
-    }
-  }
-
-  const pruned = options.pruneMissing === false ? null : store.pruneMissingSources(indexedPaths);
-  return {
-    indexed,
-    skipped,
-    sourcesPruned: Number(pruned?.sourcesPruned) || 0,
-    flightsPruned: Number(pruned?.flightsPruned) || 0,
-    totalInput: rows.length,
-  };
-}
-
 function queryIndexedTimelineFlights(store: AnyRecord, options: TimelineFlightIndexQueryOptions = {}): AnyRecord {
   const page = store.queryFlights(options);
   if (typeof store.queryLatestLandingForSource !== 'function' || !Array.isArray(page?.flights)) {
@@ -367,7 +307,6 @@ module.exports = {
   normalizeTimelineFlightForIndex,
   queryIndexedTimelineFlights,
   queryTimelineFlightsPage,
-  refreshTimelineFlightsIndex,
 };
 
 export {};

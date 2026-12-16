@@ -126,7 +126,6 @@ test('createVreEvaluator returns evaluator object', () => {
   assert.ok(typeof evaluator.evaluate === 'function');
   assert.ok(typeof evaluator.reset === 'function');
   assert.ok(typeof evaluator.getState === 'function');
-  assert.ok(typeof evaluator.forceSample === 'function');
 });
 
 test('evaluator starts in BASELINE band', () => {

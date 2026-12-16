@@ -8,12 +8,15 @@ import {
   computeTrackFloorFt,
   derivePointMetrics,
   normalizeTrackColorMode,
-  rgbToHex,
   sampleRamp,
   TRACK_COLOR_MODES,
 } from '../../../src/maps/three-d/track-geometry.js';
 
 const START_MS = Date.UTC(2026, 8, 19, 12, 0, 0);
+
+function rgbToHex([r, g, b]) {
+  return `#${[r, g, b].map((c) => Math.round(Math.max(0, Math.min(1, c)) * 255).toString(16).padStart(2, '0')).join('')}`;
+}
 
 function climbSegment() {
   return [

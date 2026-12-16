@@ -21,7 +21,6 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 // hidden simulator browser cannot accumulate high-frequency traffic. Only
 // event-driven or once-per-second types are eligible.
 export const SUBSCRIBABLE_MESSAGE_TYPES: ReadonlyArray<string> = Object.freeze([
-  MSG.CONNECTED,
   MSG.SIM_STATE,
   MSG.PHASE,
   MSG.FLIGHT_TIME,
@@ -44,7 +43,6 @@ export const SUBSCRIBABLE_MESSAGE_TYPES: ReadonlyArray<string> = Object.freeze([
   MSG.ORIGIN_TARGET,
   MSG.FUEL_UNIT,
   MSG.UPDATE_AVAILABLE,
-  MSG.SUPPORT_GOAL,
   MSG.ULTIMATE_STABILITY_SCORE,
   MSG.FLIGHT_VIOLATION,
   MSG.OVERSPEED,
@@ -69,6 +67,8 @@ const RETIRED_SUBSCRIBABLE_MESSAGE_TYPES: readonly string[] = Object.freeze([
   'signalReliability',
   'envelopeStatus',
   'callout',
+  'connected',
+  'supportGoal',
 ]);
 const SUBSCRIBABLE_MESSAGE_TYPE_SET: ReadonlySet<string> = new Set([
   ...SUBSCRIBABLE_MESSAGE_TYPES,

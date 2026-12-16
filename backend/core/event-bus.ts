@@ -59,10 +59,6 @@ export function listenerCount(event: string): number {
   return handlers ? handlers.size : 0;
 }
 
-export function eventNames(): string[] {
-  return Array.from(listeners.keys());
-}
-
 // ============================================================================
 // STANDARD EVENT NAMES (documentation / type hints)
 // ============================================================================
@@ -74,7 +70,6 @@ export function eventNames(): string[] {
 //   telemetry:ias       - { value: number }
 //   telemetry:altitude  - { msl: number, ra: number }
 //   telemetry:phase     - { value: string }
-//   telemetry:profile   - profile activation payload
 //   telemetry:gear      - { data: object }
 //   telemetry:flaps     - { value: object }
 //   telemetry:spoilers  - { value: object }
@@ -85,13 +80,10 @@ export function eventNames(): string[] {
 //   telemetry:surface   - { value: object }
 //   telemetry:xwind     - { value: number|null }
 //   telemetry:iast      - { value: number }
-//   telemetry:healthWarning - provider health warning
-//   telemetry:limitChanged  - provider telemetry limit changed
 //
 // Flight lifecycle:
 //   flight:started      - { flightId, reason, timestamp }
 //   flight:ended        - { flightId, timestamp }
-//   flight:time         - { startedAt, now, elapsedMs, elapsedSec, elapsedHms }
 //   simconnect:aircraftChanged - {
 //     title, previousTitle,                  // legacy aliases
 //     aircraftConfigPath, previousAircraftConfigPath,
@@ -103,7 +95,6 @@ export function eventNames(): string[] {
 //   Also emitted for same-aircraft identity enrichment/reconfirmation. Reset
 //   consumers must compare current/previous identity (prefer explicit paths);
 //   matching nonempty identities are metadata updates, not aircraft swaps.
-//   simconnect:dataReaderExhausted - SimConnect reader exhaustion warning
 //
 // Landing events:
 //   telemetry:landing  - immediate/final WebSocket landing feedback
@@ -113,23 +104,12 @@ export function eventNames(): string[] {
 //   takeoff:final       - { takeoff_runway_use_grade, takeoff_roll_distance_ft, ... }
 //
 // Phase events:
-//   phase:changed       - { from, to, timestamp }
 //   phase:goAround      - { altitude, aircraft }
-//
-// Stability events:
-//   stability:score     - { score, breakdown }
-//   stability:ultimate  - { score, breakdown, samples, gateStable }
 //
 // Simulator warnings:
 //   sim:overspeed       - { active, ias, overspeedType, ... }
 //   sim:stall           - { active, ias, ... }
 //   sim:fuelExhausted   - fuel exhausted warning payload
 //
-// Profiles, storage, and violations:
-//   profile:fallback    - profile fallback selected
-//   flightViolation:start - in-flight violation started
-//   flightViolation:end   - in-flight violation ended
+// Storage:
 //   storage:diskExhausted - CSV writer disk exhaustion warning
-//
-// Beat events (UI animation cues):
-//   beat:*              - { event, detail }

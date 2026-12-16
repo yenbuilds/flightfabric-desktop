@@ -115,7 +115,6 @@ const LIVE_REPLAY_TYPES = new Set([
   'flightTime',
   'simTime',
   'assists',
-  'runwayContext',
   'fuel',
   'environment',
   'autopilot',
@@ -152,7 +151,6 @@ const REPLAY_MESSAGE_ORDER = [
   'controls',
   'iast',
   'rates',
-  'runwayContext',
   'takeoff',
 ];
 

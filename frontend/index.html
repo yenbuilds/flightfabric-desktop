@@ -8,20 +8,6 @@
   <link rel="icon" type="image/svg+xml" href="./assets/app-mark.svg" />
   <title>FlightFabric</title>
 
-  <script>
-    (function() {
-      var theme = 'dark';
-      document.documentElement.dataset.theme = theme;
-      document.documentElement.dataset.themeMode = theme;
-      document.documentElement.classList.add('dark');
-
-      var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) {
-        meta.setAttribute('content', '#11141a');
-      }
-    })();
-  </script>
-
   <!-- V1 strict-local: the frontend build compiles Tailwind into frontend-dist/tailwind.css
        after Vite runs. vite-ignore keeps Vite from resolving or bundling this link. -->
   <link rel="stylesheet" href="/tailwind.css" vite-ignore />
@@ -34,8 +20,7 @@
 <body class="ff-app-shell bg-bg text-fg font-sans antialiased min-h-screen flex flex-col">
   <div id="vue-app-root" class="contents"></div>
 
-  <!-- Classic globals used by shared/runtime modules. Dashboard boot is owned by src/app/bootstrap.js. -->
-  <script src="flight-phases.js"></script>
+  <!-- Dashboard boot is owned by src/app/bootstrap.js. -->
   <script type="module" src="src/app/bootstrap.js"></script>
 </body>
 </html>

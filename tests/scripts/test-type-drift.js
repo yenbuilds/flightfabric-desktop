@@ -425,7 +425,6 @@ function extractTopLevelObjectFields(src, anchor, excludeFields = []) {
   return fields;
 }
 
-const BROADCASTERS_SRC = stripComments(read('backend/events/broadcasters.js'));
 const SIMBRIDGE_CORE_SRC = stripComments(read('backend/core/simbridge-core.js'));
 
 function getRuntimePayloadFields(payload) {
@@ -616,19 +615,6 @@ test('UpdateAvailableMessage fields exactly match update-checker payload (bidire
   const extra   = [...documented].filter(f => !runtimeFields.has(f));
   assert(missing.length === 0, `update-checker payload fields not in UpdateAvailableMessage typedef: ${missing.join(', ')}`);
   assert(extra.length === 0, `UpdateAvailableMessage typedef fields not in update-checker payload: ${extra.join(', ')}`);
-});
-
-test('SupportGoalMessage fields exactly match sanitizeSupportGoal output (bidirectional)', () => {
-  const src = stripComments(read('backend/core/update-checker.js'));
-  const fnIdx = findFunctionStart(src, 'sanitizeSupportGoal');
-  assert(fnIdx !== -1, 'sanitizeSupportGoal not found in update-checker.js');
-  const afterFn = src.slice(fnIdx);
-  const runtimeFields = extractObjectFields(afterFn, 'return {');
-  const documented = getTypedefProperties('SupportGoalMessage');
-  const missing = [...runtimeFields].filter(f => !documented.has(f));
-  const extra   = [...documented].filter(f => !runtimeFields.has(f));
-  assert(missing.length === 0, `sanitizeSupportGoal fields not in SupportGoalMessage typedef: ${missing.join(', ')}`);
-  assert(extra.length === 0, `SupportGoalMessage typedef fields not in sanitizeSupportGoal output: ${extra.join(', ')}`);
 });
 
 test('AirportSearchResult fields exactly match airport-search suitable-airport result object (bidirectional)', () => {

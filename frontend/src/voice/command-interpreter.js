@@ -316,17 +316,6 @@ export function incompleteVoiceCommandPrompt(rawTranscript, catalogue) {
   return `Finish with ${formatChoices([...completions])}.`;
 }
 
-export function collectVoiceHints(catalogue) {
-  const hints = new Set();
-  for (const command of commandList(catalogue)) {
-    for (const hint of Array.isArray(command?.speech?.hints) ? command.speech.hints : []) {
-      const normalized = String(hint || '').trim().toUpperCase();
-      if (normalized) hints.add(normalized.slice(0, 80));
-    }
-  }
-  return Object.freeze([...hints]);
-}
-
 export function interpretAircraftVoiceCommand(rawTranscript, catalogue) {
   const transcript = normalizeVoiceText(rawTranscript);
   if (!transcript) return Object.freeze({ ok: false, reason: 'empty', transcript });

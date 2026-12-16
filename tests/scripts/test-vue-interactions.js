@@ -2,13 +2,11 @@
 'use strict';
 
 const assert = require('assert/strict');
-const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
 const repoRoot = path.join(__dirname, '..', '..');
 const sharedSettings = require(path.join(repoRoot, 'shared', 'app-settings-shared.js'));
-const { PHASES } = require(path.join(repoRoot, 'shared', 'flight-phases.js'));
 
 function toFrontendUrl(...segments) {
   return pathToFileURL(path.join(repoRoot, 'frontend', ...segments)).href;
@@ -338,10 +336,8 @@ function resetGlobals(windowRef, documentRef, storage) {
   globalThis.setInterval = windowRef.setInterval;
   globalThis.clearInterval = windowRef.clearInterval;
   globalThis.FlightFabricAppSettings = sharedSettings;
-  globalThis.FlightPhases = { PHASES };
   windowRef.localStorage = storage;
   windowRef.FlightFabricAppSettings = sharedSettings;
-  windowRef.FlightPhases = { PHASES };
 }
 
 async function main() {
@@ -380,7 +376,6 @@ async function main() {
       emitAppSettings,
       emitAppSettingsSaved,
       emitLandingReceived,
-      emitTelemetryReset,
       emitWsMessage,
       emitWsClose,
       emitWsConnecting,
@@ -389,7 +384,6 @@ async function main() {
       subscribeAppSettings,
       subscribeAppSettingsSaved,
       subscribeLandingReceived,
-      subscribeTelemetryReset,
       subscribeWsMessage,
       subscribeWsClose,
       subscribeWsConnecting,
@@ -448,7 +442,6 @@ async function main() {
       readRememberedAircraftSection,
       writeRememberedAircraftSection,
     },
-    { bindSectionMotion },
   ] = await Promise.all([
     import(toFrontendUrl('src', 'vue', 'stores', 'tabs.js')),
     import(toFrontendUrl('src', 'vue', 'stores', 'settings-editor.js')),
@@ -504,7 +497,6 @@ async function main() {
     import(toFrontendUrl('src', 'timeline', 'landing-detail.js')),
     import(toFrontendUrl('src', 'landing', 'approach-profile-renderer.js')),
     import(toFrontendUrl('src', 'vue', 'components', 'aircraft-specific', 'aircraft-section-memory.js')),
-    import(toFrontendUrl('src', 'ui', 'motion.js')),
   ]);
 
   let passed = 0;
@@ -2019,7 +2011,7 @@ async function main() {
     resetGlobals(windowRef, documentRef, createStorage());
 
     const button = documentRef.register(new FakeElement('demo-landing-btn', { tagName: 'BUTTON' }));
-    const select = documentRef.register(new FakeElement('demo-landing-select', { tagName: 'SELECT', value: 'butter' }));
+    documentRef.register(new FakeElement('demo-landing-select', { tagName: 'SELECT', value: 'butter' }));
     documentRef.register(new FakeElement('demo-landing-bar'));
 
     const messages = [];
@@ -3657,7 +3649,6 @@ async function main() {
     assert.equal(landingStore.landingCard.touchdown.distanceText, '305 ft', 'landing messages should hydrate touchdown metrics');
     assert.equal(landingStore.landingCard.approach.stabilityText, 'UNSTABLE', 'failed checks should infer an unstable approach when the explicit gate flag is absent');
     assert.equal(landingStore.landingCard.approach.stabilityNoteText, '1 serious finding · Approach score 60%', 'the approach score should stay secondary to the unstable verdict');
-    assert.match(landingStore.landingCard.approach.stabilityTooltip, /required check failed or there was a big deviation after the 1,000 ft gate/, 'the tooltip should explain the full post-gate result');
     assert.deepEqual(landingEvents, ['landing-received'], 'landing messages should continue to emit the landing-received event');
     unsubscribeLandingReceived();
 
@@ -7110,7 +7101,6 @@ async function main() {
     };
 
     const defaultSettings = sharedSettings.normalizeAppSettings({}, {
-      phases: Object.values(PHASES),
       defaults: sharedSettings.APP_SETTINGS_DEFAULTS,
     });
     const initialSettings = {
@@ -7136,7 +7126,6 @@ async function main() {
       subscribeWsOpenSignal: subscribeWsOpen,
       tabsStore,
       appSettingsShared: sharedSettings,
-      phases: PHASES,
       windowRef,
       WebSocketRef: { OPEN: 1 },
     });
@@ -7250,7 +7239,6 @@ async function main() {
 
     assert.match(settingsFormStore.statusMessage, /restart required/i, 'save result should surface restart guidance');
     assert.equal(settingsFormStore.saveBusy, false, 'save completion should clear the store-backed save busy state');
-    assert.equal(settingsFormStore.saveFlashActive, false, 'restart-required saves should not trigger the immediate-apply save flash');
 
     sent.length = 0;
     assert.equal(await settingsFormStore.requestReload(), true, 'reload requests should route through the form store action');
@@ -7290,7 +7278,6 @@ async function main() {
     });
     await nextTick();
     assert.match(settingsFormStore.statusMessage, /Automatic recording/i, 'recording save results should name the restart reason');
-    assert.equal(settingsFormStore.saveFlashActive, false, 'restart-required recording saves should not trigger the immediate-apply save flash');
 
     assert.equal(await settingsFormStore.requestSave(), true);
     emitAppSettingsSaved({
@@ -7301,9 +7288,7 @@ async function main() {
       restartRequired: false,
     });
     await nextTick();
-    assert.equal(settingsFormStore.saveFlashActive, true, 'immediate-apply saves should trigger the store-backed save flash');
-    settingsFormStore.clearSaveFlash();
-    assert.equal(settingsFormStore.saveFlashActive, false, 'save flash should clear when the action-bar animation handler resets the store');
+    assert.equal(settingsFormStore.statusMessage, 'Settings saved and applied immediately.', 'immediate-apply saves should not ask for a restart');
 
     runtimeApi.cleanup();
     assert.equal(settingsFormStore.saveActionBound, false, 'settings runtime cleanup should unbind the save action');
@@ -8023,58 +8008,6 @@ async function main() {
     assert.equal(timers.size, 0);
   });
 
-  console.log('\n--- section motion ---\n');
-  await test('section motion follows the tabs store without depending on MutationObserver', async () => {
-    const documentRef = new FakeDocument();
-    const windowRef = new FakeWindow(documentRef);
-    resetGlobals(windowRef, documentRef, createStorage());
-    setActivePinia(createPinia());
-
-    const tabsStore = useTabsStore();
-    tabsStore.setActiveTab('livemap');
-
-    const liveSection = documentRef.register(new FakeElement('tab-livemap', { classList: ['tab-section'] }));
-    const flightSection = documentRef.register(new FakeElement('tab-flight', { classList: ['tab-section'] }));
-    const liveChild = new FakeElement('live-child');
-    const flightChild = new FakeElement('flight-child');
-
-    liveSection.querySelectorAll = () => [liveChild];
-    flightSection.querySelectorAll = () => [flightChild];
-    documentRef.setQuerySelectorAll('.tab-section', [liveSection, flightSection]);
-
-    let mutationObserverUsed = 0;
-    class UnexpectedMutationObserver {
-      constructor() {
-        mutationObserverUsed += 1;
-      }
-
-      observe() {
-        mutationObserverUsed += 1;
-      }
-    }
-
-    bindSectionMotion({
-      documentRef,
-      requestAnimationFrameRef: (callback) => {
-        if (typeof callback === 'function') callback();
-      },
-      MutationObserverRef: UnexpectedMutationObserver,
-      tabsStore,
-    });
-    await nextTick();
-
-    assert.equal(mutationObserverUsed, 0, 'store-backed section motion should not create a MutationObserver');
-    assert.equal(liveChild.classList.contains('ff-motion-target'), true, 'initial active section should receive motion classes');
-    assert.equal(liveChild.classList.contains('ff-motion-in'), true, 'initial active section should animate in immediately');
-    assert.equal(liveChild.style.values['--ff-motion-index'], '0', 'motion targets should still receive their sequence index');
-
-    tabsStore.setActiveTab('flight');
-    await nextTick();
-
-    assert.equal(flightChild.classList.contains('ff-motion-target'), true, 'newly active sections should animate from store-driven tab changes');
-    assert.equal(flightChild.classList.contains('ff-motion-in'), true, 'newly active sections should still enter with the visible motion class');
-  });
-
   console.log('\n--- tabs runtime ---\n');
   await test('control pairing links land on Aircraft while explicit routes and viewer memory remain intact', async () => {
     for (const [search, expected] of [['?aircraftControlToken=fixture', 'autopilot'],
@@ -8534,34 +8467,6 @@ async function main() {
     assert.equal(support.record.lastPromptAt, 0, 'a cancelled claim must not consume a milestone');
   });
 
-  await test('support goals expire across a month boundary without another manifest', () => {
-    let clock = new Date(2026, 8, 30, 23, 59, 59).getTime();
-    const documentRef = new FakeDocument();
-    const windowRef = new FakeWindow(documentRef);
-    const timers = new Map();
-    let timerId = 0;
-    windowRef.setTimeout = (fn, ms) => { timers.set(++timerId, { fn, ms }); return timerId; };
-    windowRef.clearTimeout = (id) => timers.delete(id);
-    const storage = createStorage();
-    resetGlobals(windowRef, documentRef, storage);
-    setActivePinia(createPinia());
-    const support = useSupportStore();
-    const cleanup = initSupportRuntime({ supportStore: support, storage, windowRef, documentRef, now: () => clock });
-    support.applyGoal({ period: '2026-09', supporters: 3, goal: 10 });
-    assert.equal(support.goalSummary.label, '3 of 10 supporters this month');
-    const expiry = [...timers.values()].find((timer) => timer.ms === 1000);
-    assert.ok(expiry, 'expiry is scheduled at local midnight on the first');
-    clock += 1000;
-    expiry.fn();
-    assert.equal(support.goalSummary, null, 'a cached computed summary cannot keep last month\'s goal visible');
-    support.ingestMessage({ type: 'supportGoal', period: '2026-10', supporters: 4, goal: 10 });
-    assert.equal(support.goalSummary.label, '4 of 10 supporters this month');
-    support.ingestMessage({ type: 'supportGoal', period: null, supporters: null, goal: null });
-    assert.equal(support.goalSummary, null, 'the server can withdraw a goal from connected clients');
-    cleanup();
-    assert.equal(timers.size, 0);
-  });
-
   await test('browser storage helpers report missing or denied storage without throwing', async () => {
     const { readStorageValue, writeStorageValue, writeStorageJson, removeStorageValue } = await import(toFrontendUrl('src', 'app', 'browser-environment.js'));
     assert.equal(writeStorageValue('key', 'value', { storage: {} }), false);
@@ -8907,18 +8812,10 @@ async function main() {
     const sectionFlight = documentRef.register(new FakeElement('tab-flight', { classList: ['tab-section'] }));
     const sectionSettings = documentRef.register(new FakeElement('tab-settings', { classList: ['tab-section'] }));
     const sectionSystem = documentRef.register(new FakeElement('tab-system', { classList: ['tab-section'] }));
-    const landingCard = documentRef.register(new FakeElement('landing-card', { classList: ['hidden'] }));
-    const landingEmpty = documentRef.register(new FakeElement('landing-empty'));
     const mainEl = new FakeElement('main', { tagName: 'MAIN' });
-    const headerEl = new FakeElement('header', { tagName: 'HEADER' });
-    const desktopBar = new FakeElement('desktop-bar', { classList: ['desktop-tab-bar'] });
-    const mobileBar = new FakeElement('mobile-bar', { classList: ['mobile-tab-bar'] });
 
     documentRef.setQuerySelectorAll('.tab-section', [sectionLive, sectionFlight, sectionSettings, sectionSystem]);
     documentRef.setQuerySelector('main', mainEl);
-    documentRef.setQuerySelector('header', headerEl);
-    documentRef.setQuerySelector('.desktop-tab-bar', desktopBar);
-    documentRef.setQuerySelector('.mobile-tab-bar', mobileBar);
 
     let reconnectCalls = 0;
     let websocketState = 'ready';

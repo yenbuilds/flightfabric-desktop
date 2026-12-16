@@ -16,6 +16,7 @@
  */
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
 const landingDist = require(resolveBackendRuntimeFile('landing', 'landing-distance.js'));
+const { inferSurfaceCondition } = require(resolveBackendRuntimeFile('utils', 'weather-telemetry.js'));
 const flightAnalysis = require(resolveBackendRuntimeFile('analysis', 'flight-analysis.js'));
 
 let passed = 0;
@@ -595,26 +596,24 @@ test('scoreBounce: known bounce count remains penalized without final touchdown 
 test('scoreBounce: distance penalties saturate while the porpoise score floor remains active', () => {
   // Numerical scoring boundaries, not a simulated flight trajectory.
   const cases = [
-    // count, airborne feet, score, penalty
-    [1, 0, 90, 5], [1, 949, 81, 14], [1, 950, 80, 15], [1, 1500, 80, 15],
-    [2, 0, 70, 15], [2, 724, 56, 29], [2, 725, 55, 30], [2, 1500, 55, 30],
-    [3, 0, 50, 25], [3, 584, 31, 44], [3, 585, 30, 45], [3, 1500, 30, 45],
-    [4, 0, 20, 40], [4, 190, 10, 50], [4, 600, 10, 70],
+    // count, airborne feet, score
+    [1, 0, 90], [1, 949, 81], [1, 950, 80], [1, 1500, 80],
+    [2, 0, 70], [2, 724, 56], [2, 725, 55], [2, 1500, 55],
+    [3, 0, 50], [3, 584, 31], [3, 585, 30], [3, 1500, 30],
+    [4, 0, 20], [4, 190, 10], [4, 600, 10],
   ];
-  for (const [bounceCount, airborneDistanceFt, score, penalty] of cases) {
+  for (const [bounceCount, airborneDistanceFt, score] of cases) {
     const result = landingDist.scoreBounce({ bounceCount, airborneDistanceFt });
     assertEqual(result.score, score, `${bounceCount} bounces, ${airborneDistanceFt} ft score`);
-    assertEqual(result.penalty, penalty, `${bounceCount} bounces, ${airborneDistanceFt} ft penalty`);
   }
 });
 
 test('scoreLateralOffset: the outside-reference penalty caps at a zero score on either side', () => {
   // Numerical scoring boundaries beyond the runway reference, not a flight scenario.
   for (const sign of [-1, 1]) {
-    for (const [offset, score, penalty] of [[569, 1, 99], [570, 0, 100], [1000, 0, 100]]) {
+    for (const [offset, score] of [[569, 1], [570, 0], [1000, 0]]) {
       const result = landingDist.scoreLateralOffset(sign * offset, 150);
       assertEqual(result.score, score, `${sign * offset} ft score`);
-      assertEqual(result.penalty, penalty, `${sign * offset} ft penalty`);
     }
   }
 });
@@ -889,38 +888,38 @@ test('calculateTouchdownOffsetFromRolloutTrack: needs five usable points and eno
 // ─────────────────────────────────────────────────────────────────────────────
 
 test('inferSurfaceCondition: SimConnect enum 0 → dry, simconnect, confident', () => {
-  const r = landingDist.inferSurfaceCondition({ surfaceCondition: 0 });
+  const r = inferSurfaceCondition({ surfaceCondition: 0 });
   assertEqual(r.surface, 'dry', 'Enum 0 = dry');
   assertEqual(r.source, 'simconnect', 'Source = simconnect');
   assertEqual(r.confident, true, 'Confident');
 });
 
 test('inferSurfaceCondition: SimConnect enum 1 → wet, simconnect, confident', () => {
-  const r = landingDist.inferSurfaceCondition({ surfaceCondition: 1 });
+  const r = inferSurfaceCondition({ surfaceCondition: 1 });
   assertEqual(r.surface, 'wet');
   assertEqual(r.source, 'simconnect');
   assertEqual(r.confident, true);
 });
 
 test('inferSurfaceCondition: SimConnect enum 2 → ice, simconnect, confident', () => {
-  const r = landingDist.inferSurfaceCondition({ surfaceCondition: 2 });
+  const r = inferSurfaceCondition({ surfaceCondition: 2 });
   assertEqual(r.surface, 'ice');
   assertEqual(r.source, 'simconnect');
   assertEqual(r.confident, true);
 });
 
 test('inferSurfaceCondition: SimConnect enum 3 → snow, simconnect, confident', () => {
-  const r = landingDist.inferSurfaceCondition({ surfaceCondition: 3 });
+  const r = inferSurfaceCondition({ surfaceCondition: 3 });
   assertEqual(r.surface, 'snow');
   assertEqual(r.source, 'simconnect');
   assertEqual(r.confident, true);
 });
 
 test('inferSurfaceCondition: documented X-Plane runway-friction enum maps directly', () => {
-  const dry = landingDist.inferSurfaceCondition({ xplaneRunwayFriction: 0 });
-  const wet = landingDist.inferSurfaceCondition({ xplaneRunwayFriction: 4 });
-  const snow = landingDist.inferSurfaceCondition({ xplaneRunwayFriction: 8 });
-  const mixed = landingDist.inferSurfaceCondition({ xplaneRunwayFriction: 13 });
+  const dry = inferSurfaceCondition({ xplaneRunwayFriction: 0 });
+  const wet = inferSurfaceCondition({ xplaneRunwayFriction: 4 });
+  const snow = inferSurfaceCondition({ xplaneRunwayFriction: 8 });
+  const mixed = inferSurfaceCondition({ xplaneRunwayFriction: 13 });
 
   assertEqual(dry.surface, 'dry', 'X-Plane dry');
   assertEqual(wet.surface, 'wet', 'X-Plane puddly maps to wet scoring');
@@ -931,41 +930,41 @@ test('inferSurfaceCondition: documented X-Plane runway-friction enum maps direct
 });
 
 test('inferSurfaceCondition: MSFS 2024 rain mask is wet but not an observed runway condition', () => {
-  const r = landingDist.inferSurfaceCondition({ precipState: 4, oatC: 10 });
+  const r = inferSurfaceCondition({ precipState: 4, oatC: 10 });
   assertEqual(r.surface, 'wet');
   assertEqual(r.source, 'inferred');
   assertEqual(r.confident, false);
 });
 
 test('inferSurfaceCondition: freezing OAT does not turn an explicit rain state into snow', () => {
-  const r = landingDist.inferSurfaceCondition({ precipState: 4, oatC: -5 });
+  const r = inferSurfaceCondition({ precipState: 4, oatC: -5 });
   assertEqual(r.surface, 'wet');
   assertEqual(r.source, 'inferred');
   assertEqual(r.confident, false);
 });
 
 test('inferSurfaceCondition: explicit snow mask remains snow even above freezing', () => {
-  const r = landingDist.inferSurfaceCondition({ precipState: 8, oatC: 2 });
+  const r = inferSurfaceCondition({ precipState: 8, oatC: 2 });
   assertEqual(r.surface, 'snow');
   assertEqual(r.confident, false);
 });
 
 test('inferSurfaceCondition: rain but OAT unknown → wet, inferred, not confident', () => {
-  const r = landingDist.inferSurfaceCondition({ precipState: 4 });
+  const r = inferSurfaceCondition({ precipState: 4 });
   assertEqual(r.surface, 'wet');
   assertEqual(r.source, 'inferred');
   assertEqual(r.confident, false, 'OAT unknown = not confident');
 });
 
 test('inferSurfaceCondition: MSFS 2024 none mask (precipState 2) + warm OAT → dry', () => {
-  const r = landingDist.inferSurfaceCondition({ precipState: 2, oatC: 15 });
+  const r = inferSurfaceCondition({ precipState: 2, oatC: 15 });
   assertEqual(r.surface, 'dry');
   assertEqual(r.source, 'inferred');
   assertEqual(r.confident, false);
 });
 
 test('inferSurfaceCondition: no precip + warm OAT → dry, inferred, not observed', () => {
-  const r = landingDist.inferSurfaceCondition({ precipState: 0, oatC: 15 });
+  const r = inferSurfaceCondition({ precipState: 0, oatC: 15 });
   assertEqual(r.surface, 'dry');
   assertEqual(r.source, 'inferred');
   assertEqual(r.confident, false);
@@ -973,7 +972,7 @@ test('inferSurfaceCondition: no precip + warm OAT → dry, inferred, not observe
 
 test('inferSurfaceCondition: no precip + OAT = -2 → wet (residual), inferred, not confident', () => {
   // OAT at exactly -2 uses the strict <= -2 guard so residual ice is plausible
-  const r = landingDist.inferSurfaceCondition({ precipState: 0, oatC: -2 });
+  const r = inferSurfaceCondition({ precipState: 0, oatC: -2 });
   assertEqual(r.surface, 'wet');
   assertEqual(r.source, 'inferred');
   assertEqual(r.confident, false);
@@ -981,45 +980,45 @@ test('inferSurfaceCondition: no precip + OAT = -2 → wet (residual), inferred, 
 
 test('inferSurfaceCondition: no precip + OAT = -1 → dry (above -2 floor)', () => {
   // -1 > -2, so no residual-ice concern → dry
-  const r = landingDist.inferSurfaceCondition({ precipState: 0, oatC: -1 });
+  const r = inferSurfaceCondition({ precipState: 0, oatC: -1 });
   assertEqual(r.surface, 'dry');
 });
 
 test('inferSurfaceCondition: OAT only, warm → unknown', () => {
-  const r = landingDist.inferSurfaceCondition({ oatC: 20 });
+  const r = inferSurfaceCondition({ oatC: 20 });
   assertEqual(r.surface, null);
   assertEqual(r.source, 'unavailable');
   assertEqual(r.confident, false, 'OAT alone cannot establish runway condition');
 });
 
 test('inferSurfaceCondition: OAT only, freezing → unknown', () => {
-  const r = landingDist.inferSurfaceCondition({ oatC: -1 });
+  const r = inferSurfaceCondition({ oatC: -1 });
   assertEqual(r.surface, null);
   assertEqual(r.source, 'unavailable');
   assertEqual(r.confident, false);
 });
 
 test('inferSurfaceCondition: precipRate > 0.05 mm/hr counts as precipitation', () => {
-  const r = landingDist.inferSurfaceCondition({ precipRateMm: 1.5, oatC: 15 });
+  const r = inferSurfaceCondition({ precipRateMm: 1.5, oatC: 15 });
   assertEqual(r.surface, 'wet', 'Rain rate > 0.05 mm/hr = hasPrecip');
   assertEqual(r.source, 'inferred');
   assertEqual(r.confident, false);
 });
 
 test('inferSurfaceCondition: precipRate = 0 mm/hr counts as no precipitation', () => {
-  const r = landingDist.inferSurfaceCondition({ precipRateMm: 0, oatC: 15 });
+  const r = inferSurfaceCondition({ precipRateMm: 0, oatC: 15 });
   assertEqual(r.surface, 'dry', 'Zero precip rate = noPrecip');
 });
 
 test('inferSurfaceCondition: no inputs at all → unknown, not confident', () => {
-  const r = landingDist.inferSurfaceCondition({});
+  const r = inferSurfaceCondition({});
   assertEqual(r.surface, null, 'No data means unknown');
   assertEqual(r.source, 'unavailable');
   assertEqual(r.confident, false);
 });
 
 test('inferSurfaceCondition: called with no argument → unknown', () => {
-  const r = landingDist.inferSurfaceCondition();
+  const r = inferSurfaceCondition();
   assertEqual(r.surface, null, 'No argument means unknown');
   assertEqual(r.source, 'unavailable');
 });

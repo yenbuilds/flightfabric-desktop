@@ -1,6 +1,6 @@
 // frame-contract.js
 // Single source of truth for telemetry frame structure.
-// Tests validate against this. Docs are generated from this.
+// Tests validate against this.
 //
 // RULE: If you change frame shape, change THIS FILE. Everything else follows.
 
@@ -9,7 +9,6 @@ const units = require('../utils/units.js') as {
   M_TO_FT: number;
   FPS_TO_FPM: number;
   MS_TO_FPM: number;
-  KTS_TO_IAS_RAW?: number;
 };
 
 type TransformStep = {
@@ -144,7 +143,6 @@ const CONVERSION_CONSTANTS = {
   FPS_TO_FPM: units.FPS_TO_FPM,
   FPS_TO_MS: units.FT_TO_M,
   MS_TO_FPM: units.MS_TO_FPM,
-  IAS_RAW_SCALE: units.KTS_TO_IAS_RAW,
 };
 
 function validateFrame(frame: FrameLike): ValidationResult {
@@ -171,49 +169,12 @@ function validateFrame(frame: FrameLike): ValidationResult {
   return { valid: errors.length === 0, errors };
 }
 
-function generateMarkdown(): string {
-  let md = '## Critical Field Transformations (Auto-Generated)\n\n';
-  md += '> This section is auto-generated from `frame-contract.js`. Do not edit manually.\n\n';
-
-  for (const [key, field] of Object.entries(CRITICAL_FIELDS)) {
-    md += `### ${field.description} (${key})\n\n`;
-    md += `- **SimVar**: \`${field.sdkSimvar}\`\n`;
-    md += `- **SDK Native Unit**: ${field.sdkNativeUnit}\n`;
-    md += `- **Consumer Uses**: \`${field.consumerField}\`\n`;
-
-    if (field.warnings.length > 0) {
-      md += '- **Warnings**:\n';
-      for (const warning of field.warnings) {
-        md += `  - ${warning}\n`;
-      }
-    }
-
-    md += '\n**Transformation Chain**:\n';
-    md += '| Stage | Unit | Formula |\n';
-    md += '|-------|------|--------|\n';
-    for (const step of field.transformChain) {
-      md += `| ${step.stage} | ${step.unit} | ${step.formula} |\n`;
-    }
-    md += '\n';
-  }
-
-  md += '## Required Display Fields\n\n';
-  md += '| Field | Type | Unit | Description |\n';
-  md += '|-------|------|------|-------------|\n';
-  for (const [field, spec] of Object.entries(REQUIRED_DISPLAY_FIELDS)) {
-    md += `| \`display.${field}\` | ${spec.type} | ${spec.unit} | ${spec.description} |\n`;
-  }
-
-  return md;
-}
-
 const frameContractApi = {
   CRITICAL_FIELDS,
   REQUIRED_DISPLAY_FIELDS,
   REQUIRED_SOURCE_FIELDS,
   CONVERSION_CONSTANTS,
   validateFrame,
-  generateMarkdown,
 };
 
 module.exports = frameContractApi;

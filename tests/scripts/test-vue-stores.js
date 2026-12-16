@@ -7,7 +7,6 @@ const { pathToFileURL } = require('url');
 
 const repoRoot = path.join(__dirname, '..', '..');
 const sharedSettings = require(path.join(repoRoot, 'shared', 'app-settings-shared.js'));
-const { PHASES } = require(path.join(repoRoot, 'shared', 'flight-phases.js'));
 
 function toFrontendUrl(...segments) {
   return pathToFileURL(path.join(repoRoot, 'frontend', ...segments)).href;
@@ -45,7 +44,6 @@ function installBrowserGlobals(options = {}) {
   windowRef.matchMedia = matchMedia;
   windowRef.WebSocket = { OPEN: 1 };
   windowRef.FlightFabricAppSettings = sharedSettings;
-  windowRef.FlightPhases = { PHASES };
 
   return { storage, windowRef };
 }
@@ -57,7 +55,6 @@ function clearBrowserGlobals() {
   delete globalThis.matchMedia;
   delete globalThis.WebSocket;
   delete globalThis.FlightFabricAppSettings;
-  delete globalThis.FlightPhases;
   globalThis.window = globalThis;
 }
 
@@ -89,7 +86,6 @@ async function main() {
   const { useWhatsNewStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'whats-new.js'));
   const supportRules = await import(toFrontendUrl('src', 'support', 'milestones.js'));
   const { resolveWhatsNewDecision, extractSemver } = await import(toFrontendUrl('src', 'app', 'whats-new.js'));
-  const { useThemeStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'theme.js'));
   const { useSystemHostStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'system-host.js'));
   const { useVoiceControlStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'voice-control.js'));
   const {
@@ -112,7 +108,6 @@ async function main() {
     buildLandingPresentation,
     buildLandingVerdict,
     gradeSeverity,
-    normalizeLandingData,
     resolveStabilityVerdict,
   } = await import(toFrontendUrl('src', 'landing', 'scoring.js'));
   const {
@@ -239,8 +234,8 @@ async function main() {
     assert.equal(controls.commandUnavailableReason('flightGuidance.heading.set'), 'This command is already being applied.');
     controls.applyControlCapabilities({ aircraftCommands: { profileKey: 'bundled/msfs/test', profileRevision: 1, commands: commands.slice(2) } });
     assert.deepEqual(ids('dial heading'), [], 'same-profile catalogue replacement drops retired commands');
-    controls.resetControlCapabilities();
-    assert.deepEqual(ids(''), [], 'reset cannot retain an old search index');
+    controls.applyControlCapabilities({});
+    assert.deepEqual(ids(''), [], 'an empty catalogue cannot retain an old search index');
   });
 
   await test('pairing owner scopes prompts, dismissal, approval attempts and cleanup to the privileged connection', async () => {
@@ -402,7 +397,6 @@ async function main() {
     try {
       const store = useSystemHostStore();
       assert.equal(await store.refresh(), true, 'paired phone should still refresh from its same-origin backend');
-      assert.equal(store.currentBrowserAircraftControlPaired, true, 'current phone session should retain its paired status from the page URL');
       assert.equal(store.shareAircraftControlPaired, false, 'remote bootstrap must not grant the phone a locally issued share token');
       assert.equal(store.remoteBrowserUrl, 'http://192.168.50.49:8100/remote?wsPort=9199', 'phone share URL should retain the working custom WebSocket port but remain read-only');
       assert.equal(store.remoteViewerUrl, 'http://192.168.50.49:8100/remote?wsPort=9199', 'phone should expose only its reusable read-only viewer URL');
@@ -423,7 +417,6 @@ async function main() {
       getHttpStatus: async () => ({ status: 'running', port: 8123 }),
       getBackendWsPort: async () => 9199,
       getBackendHttpPort: async () => 8100,
-      getStartupHealth: async () => ({ ok: true }),
       getNetworkInfo: async () => ({ ips: ['10.0.0.5', '127.0.0.1', '192.168.1.42'], httpPort: 8100, wsPort: 9199 }),
       getSettings: async () => ({ success: true, settings: { remoteAccess: true }, settingsFile: 'C:\\Users\\Pilot\\settings.json' }),
       getBackendBootstrap: async () => ({
@@ -462,7 +455,6 @@ async function main() {
     assert.equal(store.shareAircraftControlPaired, true, 'mobile URL should report its session pairing state');
     assert.equal(store.alternateIpsLabel, '10.0.0.5', 'alternate LAN IPs should be summarized');
     assert.equal(store.settingsFile, 'C:\\Users\\Pilot\\settings.json', 'settings path should populate from IPC');
-    assert.equal(store.startupHealth.ok, true, 'startup health should retain the IPC health result');
 
     await store.startBackend();
     await store.stopBackend();
@@ -485,7 +477,6 @@ async function main() {
       getHttpStatus: async () => ({ status: 'running', port: 8123 }),
       getBackendWsPort: async () => 9199,
       getBackendHttpPort: async () => 8100,
-      getStartupHealth: async () => ({ ok: true }),
       getNetworkInfo: async () => ({ ips: ['192.168.1.42'], httpPort: 8100, wsPort: 9199 }),
       getSettings: async () => ({ success: true, settings: { remoteAccess: true } }),
       getBackendBootstrap: async () => ({
@@ -629,7 +620,6 @@ async function main() {
       ultimateStability: { score: 91, samples: 82, gateStable: 'false' },
     };
     const unstableGateReasons = buildDebriefReasons(unstableGatePayload, {
-      normalized: normalizeLandingData(unstableGatePayload),
       touchdownDistance: unstableGatePayload.touchdownDistance,
       ultimateStability: unstableGatePayload.ultimateStability,
       limit: 8,
@@ -666,12 +656,12 @@ async function main() {
       ultimateStability: { score: 91, gateFailures: ['speed_proxy_unstable_after_gate'] },
     };
     const failureOnlyReasons = buildDebriefReasons(failureOnlyPayload, {
-      normalized: normalizeLandingData(failureOnlyPayload),
       touchdownDistance: failureOnlyPayload.touchdownDistance,
       ultimateStability: failureOnlyPayload.ultimateStability,
       limit: 8,
     }).map((reason) => reason.text);
-    assert.equal(buildLandingPresentation(failureOnlyPayload).gateVerdict, 'MARGINAL', 'soft failed checks should infer a marginal legacy verdict when the explicit verdict is absent');
+    assert.equal(buildLandingPresentation(failureOnlyPayload).approachVerdict, 'MARGINAL', 'soft failed checks should infer a marginal legacy verdict when the explicit verdict is absent');
+    assert.match(buildLandingPresentation(failureOnlyPayload).approachExplanation, /after the 1,000 ft gate/, 'the explanation should describe the full post-gate window');
     assert.equal(failureOnlyReasons.includes('Marginal approach - advisory check missed'), true, 'soft failed checks should surface a marginal approach');
     assert.equal(failureOnlyReasons.includes('Stabilized approach'), false, 'failed checks must suppress stabilized approach praise');
 
@@ -684,6 +674,7 @@ async function main() {
     assert.equal(Object.prototype.hasOwnProperty.call(cappedPerfect, 'displayGrade'), false, 'presentation must not expose a hybrid overall grade');
     assert.equal(Object.prototype.hasOwnProperty.call(cappedPerfect, 'perfectCapped'), false, 'peer facts must not cap the touchdown-rate grade');
     assert.equal(cappedPerfect.approachText, 'UNSTABLE', 'the approach verdict should remain independent of the touchdown grade');
+    assert.match(cappedPerfect.approachExplanation, /required check failed or there was a big deviation after the 1,000 ft gate/, 'the explanation should cover the full post-gate result');
     assert.equal(cappedPerfect.approachScoreText, 'Approach score 84%', 'the percentage should be labelled as a secondary approach score');
     assert.equal(cappedPerfect.bounceText, '1x', 'the shared presentation should expose the recorded bounce count');
     assert.equal(cappedPerfect.touchdownColor, '#00e070', 'the touchdown grade should keep its own grade color');
@@ -708,13 +699,11 @@ async function main() {
         tdzAchieved: true,
       },
     };
-    const shortLandingNormalized = normalizeLandingData(shortLandingPayload);
     const shortLandingReasons = buildDebriefReasons(shortLandingPayload, {
-      normalized: shortLandingNormalized,
       touchdownDistance: shortLandingPayload.touchdownDistance,
       limit: 8,
     }).map((reason) => reason.text);
-    assert.equal(shortLandingNormalized.tdzAchievedEffective, false, 'short landing should override explicit TDZ-achieved flags');
+    assert.equal(buildLandingVerdict(shortLandingPayload).flags.tdzAchieved, false, 'short landing should override explicit TDZ-achieved flags');
     assert.equal(shortLandingReasons.includes('Short of threshold'), true, 'nested short-landing flags should be surfaced');
     assert.equal(shortLandingReasons.includes('First 1,000 ft target'), false, 'short landing should suppress first-1,000-ft praise');
     assert.equal(shortLandingReasons.includes('Inside the touchdown zone'), false, 'short landing should suppress touchdown-zone praise');
@@ -727,13 +716,11 @@ async function main() {
         tdzAchieved: true,
       },
     };
-    const replayedShortLandingNormalized = normalizeLandingData(replayedShortLandingPayload);
     const replayedShortLandingReasons = buildDebriefReasons(replayedShortLandingPayload, {
-      normalized: replayedShortLandingNormalized,
       touchdownDistance: replayedShortLandingPayload.touchdownDistance,
       limit: 8,
     }).map((reason) => reason.text);
-    assert.equal(replayedShortLandingNormalized.tdzAchievedEffective, false, 'grade-only short landings should override stale TDZ flags');
+    assert.equal(buildLandingVerdict(replayedShortLandingPayload).flags.tdzAchieved, false, 'grade-only short landings should override stale TDZ flags');
     assert.equal(replayedShortLandingReasons.includes('Short of threshold'), true, 'grade-only short landings should be surfaced');
     assert.equal(replayedShortLandingReasons.includes('First 1,000 ft target'), false, 'grade-only short landings should suppress first-1,000-ft praise');
     assert.equal(replayedShortLandingReasons.includes('Inside the touchdown zone'), false, 'grade-only short landings should suppress touchdown-zone praise');
@@ -775,20 +762,20 @@ async function main() {
         tdzAchieved: 'false',
       },
     };
-    assert.equal(normalizeLandingData(stringTdzPayload).tdzAchievedEffective, false, 'string false TDZ flags should not become truthy');
+    assert.equal(buildLandingVerdict(stringTdzPayload).flags.tdzAchieved, false, 'string false TDZ flags should not become truthy');
 
     const legacyNormalTdzPayload = {
       touchdownDistance: { distanceFt: 2000, grade: 'Good' },
     };
     assert.equal(
-      normalizeLandingData(legacyNormalTdzPayload).tdzAchievedEffective,
+      buildLandingVerdict(legacyNormalTdzPayload).flags.tdzAchieved,
       true,
       'legacy landings inside the 3,000 ft zone with unknown runway length should remain achieved',
     );
     assert.equal(
-      normalizeLandingData({
+      buildLandingVerdict({
         touchdownDistance: { distanceFt: 2000, grade: 'Good', tdzAchieved: false },
-      }).tdzAchievedEffective,
+      }).flags.tdzAchieved,
       false,
       'an explicit backend TDZ result should override the legacy distance fallback',
     );
@@ -798,26 +785,15 @@ async function main() {
     });
     assert.equal(lateFormalTdzVerdict.flags.tdzAchieved, true, '2,966 ft should remain inside the 3,000 ft zone');
     assert.equal(
-      normalizeLandingData({ touchdownDistance: { distanceFt: 2500, grade: 'Long Landing', runwayLengthFt: 6000, tdzEndFt: 2000 } }).tdzAchievedEffective,
+      buildLandingVerdict({ touchdownDistance: { distanceFt: 2500, grade: 'Long Landing', runwayLengthFt: 6000, tdzEndFt: 2000 } }).flags.tdzAchieved,
       false,
       'a recorded zone end decides the zone for graded landings without an explicit flag',
     );
     assert.equal(
-      normalizeLandingData({ touchdownDistance: { distanceFt: 2500, grade: 'Good', runwayLengthFt: 6000 } }).tdzAchievedEffective,
+      buildLandingVerdict({ touchdownDistance: { distanceFt: 2500, grade: 'Good', runwayLengthFt: 6000 } }).flags.tdzAchieved,
       true,
       'legacy landings without a recorded zone end were graded against a fixed 3,000 ft zone and read back that way',
     );
-    assert.equal(
-      buildLandingVerdict({ touchdownDistance: { distanceFt: 1200, grade: 'Outstanding' } }).flags.touchdownTargetAchieved,
-      true,
-      'an Outstanding grade is the ideal target even beyond 1,000 ft',
-    );
-    assert.equal(
-      buildLandingVerdict({ touchdownDistance: { distanceFt: 300, grade: 'Near Threshold' } }).flags.touchdownTargetAchieved,
-      false,
-      'a near-threshold touchdown is not the ideal target',
-    );
-    assert.equal(lateFormalTdzVerdict.flags.touchdownTargetAchieved, false, '2,966 ft must not pass the first-1,000-ft target');
     const overrunVerdict = buildLandingVerdict({
       touchdownDistance: {
         distanceFt: 900,
@@ -829,7 +805,6 @@ async function main() {
       },
     });
     assert.equal(overrunVerdict.flags.tdzAchieved, false, 'an overrun must override a stale explicit TDZ flag');
-    assert.equal(overrunVerdict.flags.touchdownTargetAchieved, false, 'an overrun cannot achieve the touchdown target');
     assert.equal(overrunVerdict.touchdown.color, '#ef4444', 'an overrun must retain the danger color');
 
     const inferredOverrunVerdict = buildLandingVerdict({
@@ -884,7 +859,6 @@ async function main() {
       },
     };
     const repeatedBounceReasons = buildDebriefReasons(repeatedBouncePayload, {
-      normalized: normalizeLandingData(repeatedBouncePayload),
       touchdownDistance: repeatedBouncePayload.touchdownDistance,
       limit: 8,
     }).map((reason) => reason.text);
@@ -899,7 +873,6 @@ async function main() {
         bounceGrade: 'Porpoise',
       },
     }, {
-      normalized: normalizeLandingData({ touchdownDistance: { distanceFt: 600 } }),
       touchdownDistance: {
         distanceFt: 600,
         bounceCount: 0,
@@ -1549,7 +1522,7 @@ async function main() {
     const start = Date.UTC(2026, 8, 1);
     const {
       SUPPORT_MILESTONES, createSupportRecord, nextSupportMilestone, normalizeSupportRecord,
-      supportPromptBlockReason, describeSupportGoal, sanitizeSupportGoal, currentSupportPeriod, milestonesUpTo,
+      supportPromptBlockReason, milestonesUpTo,
     } = supportRules;
     assert.deepEqual([...SUPPORT_MILESTONES], [10, 50, 100, 250, 500], 'five milestones, so five asks at most, ever');
 
@@ -1581,16 +1554,6 @@ async function main() {
     assert.deepEqual(normalized.milestonesShown, [10, 50], 'only real milestones survive normalization');
     assert.equal(normalized.supported, false, 'supported must be a literal true');
     assert.equal(normalized.muted, true);
-
-    assert.deepEqual(sanitizeSupportGoal({ period: '2026-09', supporters: 14, goal: 25 }), { period: '2026-09', supporters: 14, goal: 25 });
-    assert.equal(sanitizeSupportGoal({ period: '2026-13', supporters: 1, goal: 2 }), null, 'a bad month is rejected');
-    assert.equal(sanitizeSupportGoal({ period: '2026-09', supporters: -1, goal: 2 }), null);
-    assert.equal(sanitizeSupportGoal({ period: '2026-09', supporters: 1, goal: 0 }), null, 'a zero goal is rejected');
-    assert.equal(sanitizeSupportGoal({ period: '2026-09', supporters: 1.5, goal: 2 }), null);
-    const thisMonth = currentSupportPeriod(Date.now());
-    assert.equal(describeSupportGoal({ period: '2000-01', supporters: 14, goal: 25 }), null, 'a goal for another month is never shown');
-    assert.deepEqual(describeSupportGoal({ period: thisMonth, supporters: 14, goal: 25 }), { period: thisMonth, supporters: 14, goal: 25, percent: 56, label: '14 of 25 supporters this month' });
-    assert.equal(describeSupportGoal({ period: thisMonth, supporters: 40, goal: 25 }).percent, 100, 'progress caps at 100%');
 
   });
 
@@ -1650,13 +1613,6 @@ async function main() {
     assert.equal(support.prompt, null, 'muting closes an open card');
     assert.equal(support.considerMilestone({ total: 250, now: start + 800 * DAY }), false, 'muted means never');
     assert.deepEqual(JSON.parse(JSON.stringify(support.serialize())).milestonesShown, [10, 50, 100], 'serialize round-trips through JSON');
-
-    support.ingestMessage({ type: 'supportGoal', period: supportRules.currentSupportPeriod(), supporters: 3, goal: 10 });
-    assert.equal(support.goalSummary.label, '3 of 10 supporters this month');
-    support.ingestMessage({ type: 'supportGoal', period: '2000-01', supporters: 3, goal: 10 });
-    assert.equal(support.goalSummary, null, 'a goal for another month is hidden');
-    support.ingestMessage({ type: 'other', period: '2001-01', supporters: 1, goal: 1 });
-    assert.equal(support.goal.period, '2000-01', 'unrelated messages are ignored');
   });
 
   await test('what\'s-new store and decision show highlights once per version and never on first run', () => {
@@ -1929,22 +1885,6 @@ async function main() {
 
     status.ingestMessage({ type: 'surface', value: { onGround: false } });
     assert.equal(status.surfaceVisible, false, 'surface badge should hide when airborne');
-  });
-
-  await test('status store derives runway context from runway messages', () => {
-    resetStoreTestContext();
-    const status = useStatusStore();
-
-    status.ingestMessage({ type: 'runwayContext', icao: 'YSSY', runway: '34L' });
-    assert.equal(status.runwayContextVisible, true, 'runway context should show when an airport is present');
-    assert.equal(status.runwayContextLabel, 'YSSY 34L', 'runway context should combine airport and runway');
-
-    status.ingestMessage({ type: 'runwayContext', icao: '' });
-    assert.equal(status.runwayContextVisible, false, 'runway context should hide when airport context clears');
-
-    status.ingestMessage({ type: 'runwayContext', icao: 'KBOS' });
-    status.resetTelemetry('aircraftChanged');
-    assert.equal(status.runwayContextVisible, false, 'telemetry reset should clear runway context');
   });
 
   await test('status store derives header flight time and aircraft profile readouts', () => {
@@ -2366,7 +2306,7 @@ async function main() {
       windSpeed: 7.4,
       crosswind: -5.3,
     });
-    assert.equal(reportedLanding.crosswindText, '5 kt L', 'reported LFPG landing should retain its left runway component');
+    assert.equal(reportedLanding.crosswindDetailText, 'XW 5 kt from left', 'reported LFPG landing should retain its left runway component');
     assert.equal(reportedLanding.totalText, 'FROM 040°T · 7 kt', 'reported LFPG landing detail should retain its recorded direction and speed');
 
     const halfKnotCrosswinds = [
@@ -3547,9 +3487,9 @@ async function main() {
     assert.equal(controls.aircraftIntegration.family, 'Test 737', 'aircraft identity should survive integration inventory ingestion');
     assert.equal(controls.aircraftIntegration.fields[0].id, 'mcp.headingDeg', 'integration readbacks should survive inventory ingestion');
     assert.equal(controls.aircraftIntegration.actions[0].verification, 'verified', 'integration control verification should survive inventory ingestion');
-    controls.resetControlCapabilities();
-    assert.equal(controls.aircraftCommandCatalogue.inventory.length, 0, 'capability reset should clear stale command inventory');
-    assert.equal(controls.aircraftIntegration.id, '', 'capability reset should clear stale aircraft integration identity');
+    controls.applyControlCapabilities({});
+    assert.equal(controls.aircraftCommandCatalogue.inventory.length, 0, 'empty capabilities should clear stale command inventory');
+    assert.equal(controls.aircraftIntegration.id, '', 'empty capabilities should clear stale aircraft integration identity');
 
     controls.setCommandPending({ type: 'selector-adjust', mode: 'hdg', action: 'inc10' });
     controls.prepareForAircraftChange('Switching aircraft.');
@@ -3560,7 +3500,7 @@ async function main() {
     assert.equal(controls.isCommandSupported({ type: 'control', id: 'autopilotMasterToggle' }), false, 'AP controls should be gated while the replacement profile is unknown');
     assert.equal(controls.isCommandSupported({ type: 'light-set', light: 'landing', value: true }), false, 'light controls should be gated while the replacement profile is unknown');
     assert.equal(controls.isCommandSupported({ type: 'autopilot-pulse', id: 'apMaster' }), false, 'momentary AP keys should stay gated while the replacement profile is unknown');
-    controls.resetControlCapabilities();
+    controls.applyControlCapabilities({});
 
     controls.setCommandPending({ type: 'control', id: 'gearUp' });
     assert.equal(controls.isCommandPending({ type: 'control', id: 'gearUp' }), true, 'pending commands should be tracked by command metadata');
@@ -3679,7 +3619,6 @@ async function main() {
     assert.equal(takeoff.cardVisible, true, 'card visibility is store-backed');
     assert.equal(takeoff.waitingVisible, false, 'waiting state inverts with the card');
     assert.equal(takeoff.takeoffCard.gradeText, 'GOOD');
-    assert.equal(takeoff.takeoffCard.gradeAnimationNonce, 1, 'the grade animates once per scored takeoff');
     assert.equal(takeoff.takeoffCard.runwayUse.remainingText, '2,000 ft');
     assert.equal(takeoff.takeoffGradeStyle.color, '#10b981');
     assert.equal(takeoff.preview.available, true);
@@ -3694,7 +3633,6 @@ async function main() {
     assert.equal(takeoff.waitingVisible, true, 'session reset restores the waiting state');
     assert.equal(takeoff.pending, false, 'session reset clears pending');
     assert.equal(takeoff.takeoffCard.gradeText, '--', 'session reset clears the card');
-    assert.equal(takeoff.lastMessage, null, 'session reset drops the last message');
   });
 
   await test('takeoff report belongs to its flight across end, reconnect and a new flight', () => {
@@ -3710,7 +3648,7 @@ async function main() {
     takeoff.handleTakeoffMessage({ final: true, grade: 'Good' });
     takeoff.handleFlightTime({ active: true, startedAt: 'flight-two' });
     assert.equal(takeoff.cardVisible, false, 'a new flight cannot show the previous result');
-    assert.equal(takeoff.lastMessage, null);
+    assert.equal(takeoff.takeoffCard.gradeText, '--', 'a new flight clears the previous card');
   });
 
   await test('landing store tracks landing card and waiting-state visibility', () => {
@@ -3946,8 +3884,7 @@ async function main() {
     assert.equal(landing.landingCard.approach.stabilityNoteText, 'Approach score 91%', 'the approach score should remain labelled and secondary');
     assert.equal(landing.landingCard.approach.speedText, '136 kt', 'speed label should be stored');
     assert.equal(landing.landingCard.approach.gsText, 'GS: 142', 'ground-speed label should be stored');
-    assert.equal(landing.landingCard.approach.crosswindText, '8 kt L', 'crosswind label should be direction-aware');
-    assert.equal(landing.landingCard.approach.windTotalText, 'FROM 240°T · 12 kt', 'wind summary should include absolute direction and speed');
+    assert.equal(landing.landingCard.wind.totalText, 'FROM 240°T · 12 kt', 'wind summary should include absolute direction and speed');
     assert.equal(landing.landingCard.wind.directionText, '240°T', 'landing summary should retain the true wind direction');
     assert.equal(landing.landingCard.wind.speedText, '12 kt', 'landing summary should retain touchdown wind speed');
     assert.equal(landing.landingCard.wind.crosswindDetailText, 'XW 8 kt from left', 'landing summary should explain crosswind direction in words');
@@ -4107,11 +4044,7 @@ async function main() {
 
     assert.equal(landing.landingCard.gradeText, 'PERFECT', 'an unstable approach must not rewrite the touchdown-rate grade');
     assert.equal(landing.landingCard.gradeColor, '#00e070', 'the touchdown-rate grade should keep its own tone');
-    assert.equal(
-      landing.landingCard.gradeBreakdownText,
-      'TDZ: 600 ft · Outstanding',
-      'the touchdown summary detail should keep the distinct TDZ distance and result visible',
-    );
+    assert.equal(landing.landingCard.touchdown.distanceText, '600 ft', 'the touchdown distance should stay visible beside the grade');
     assert.equal(landing.landingCard.approach.stabilityText, 'UNSTABLE', 'gate verdict should lead the approach tile');
     assert.equal(landing.landingCard.approach.stabilityTone, 'text-red-400', 'unstable should use a danger tone');
     assert.equal(
@@ -4136,7 +4069,6 @@ async function main() {
     assert.equal(landing.landingCard.approach.stabilityText, 'MARGINAL', 'a soft/proxy-only miss should lead with marginal');
     assert.equal(landing.landingCard.approach.stabilityTone, 'text-amber-400', 'marginal should use an amber tone');
     assert.equal(landing.landingCard.approach.stabilityNoteText, '1 check below 80% · Approach score 96%');
-    assert.match(landing.landingCard.approach.stabilityTooltip, /after the 1,000 ft gate/, 'landing detail should describe the full post-gate window');
 
     landing.applyLandingCardMessage({
       final: true,
@@ -4167,7 +4099,7 @@ async function main() {
       ultimateStability: { score: 94, gateStable: true, gateFailures: [] },
     });
     assert.equal(landing.landingCard.gradeText, 'PERFECT', 'TDZ position must not rewrite the touchdown-rate grade');
-    assert.equal(landing.landingCard.gradeBreakdownText, 'TDZ: 1,500 ft · Good', 'TDZ distance and quality should remain a separate visible fact');
+    assert.equal(landing.landingCard.touchdown.distanceText, '1,500 ft', 'TDZ distance should remain a separate visible fact');
 
     landing.applyLandingCardMessage({
       final: true,
@@ -4536,7 +4468,6 @@ async function main() {
     store.setSaveEnabled(true);
     store.setSaveBusy(true);
     store.setReloadBusy(true);
-    store.startSaveFlash();
     store.setStatus('Unsaved changes.', 'pending');
     store.setPendingState(true, {
       title: 'Unsaved changes with restart-required updates',
@@ -4558,18 +4489,15 @@ async function main() {
     assert.equal(store.pendingSaveButtonLabel, 'Saving...', 'pending save button label should reflect busy state');
     assert.equal(store.reloadButtonLabel, 'Reloading...', 'reload button label should reflect busy state');
     assert.equal(store.pendingReloadButtonLabel, 'Reloading...', 'pending reload button label should reflect busy state');
-    assert.equal(store.saveFlashActive, true, 'startSaveFlash should expose the save-button flash state');
     assert.equal(store.statusMessage, 'Unsaved changes.', 'setStatus should preserve the status message');
     assert.match(store.statusClass, /text-amber-400/, 'pending status should use the pending tone class');
     assert.equal(store.pendingVisible, true, 'setPendingState should reveal the pending bar');
     assert.equal(store.pendingTitle, 'Unsaved changes with restart-required updates', 'pending title should be stored verbatim');
     assert.equal(store.pendingMeta, 'Save now, then restart to apply: Aircraft profile override.', 'pending meta copy should be stored verbatim');
 
-    store.clearSaveFlash();
     store.setSaveBusy(false);
     store.setReloadBusy(false);
     store.bindRuntimeActions({});
-    assert.equal(store.saveFlashActive, false, 'clearSaveFlash should clear the save-button flash state');
     assert.equal(store.saveActionBound, false, 'bindRuntimeActions should clear the save action when it is removed');
     assert.equal(store.reloadActionBound, false, 'bindRuntimeActions should clear the reload action when it is removed');
     assert.equal(store.saveButtonLabel, 'Save Settings', 'save button label should reset when save is idle');
@@ -4692,11 +4620,6 @@ async function main() {
     assert.equal(await store.requestRestart(), true, 'requestRestart should delegate through the runtime-bound action');
     assert.equal(restartCalls, 1, 'requestRestart should call the runtime-bound action exactly once');
 
-    store.resetMsfsDetectState();
-    assert.equal(store.msfsDetectError, '', 'resetMsfsDetectState should clear the error copy');
-    assert.equal(store.msfsDetecting, false, 'resetMsfsDetectState should clear the busy flag');
-    assert.equal(store.msfsInstallRows.length, 0, 'resetMsfsDetectState should clear scan rows');
-
     store.closeMsfsInstallsModal();
     store.bindRestartAction(null);
     store.bindDesktopActions({});
@@ -4738,10 +4661,8 @@ async function main() {
     assert.equal(store.stabilityCriteria.passPct, 100, 'stability pass percentage should clamp into editor state');
 
     store.aircraftProfile = '   ';
-    store.sanitizeAircraftProfile();
-    assert.equal(store.aircraftProfile, 'auto', 'empty profile should fall back to auto');
-
     const serialized = store.serializeSettings();
+    assert.equal(serialized.aircraft.profile, 'auto', 'empty profile should fall back to auto');
     assert.equal(serialized.debrief.stabilityCriteria.gateRaFt, 1500, 'serialized settings should include stability gate criteria');
     assert.equal(serialized.debrief.stabilityCriteria.speedPlusKts, 50, 'serialized settings should include clamped stability speed criteria');
     assert.equal(serialized.network.wsPort, 65535, 'serialized settings should carry normalized numeric ports');
@@ -4844,34 +4765,6 @@ async function main() {
 
     preferences.registerRuntimeActions({});
     assert.equal(preferences.requestFuelUnitCycle(), false, 'store should return false when no runtime-backed fuel unit action is available');
-  });
-
-  console.log('\n--- theme store ---\n');
-  await test('theme store forces the single dark theme through runtime bindings', () => {
-    const storage = createStorage({ 'ff-theme-v2': 'web3-light' });
-    resetStoreTestContext({ storage });
-    const theme = useThemeStore();
-    const appliedThemes = [];
-
-    theme.bindRuntime({
-      applyThemeAttributes(name) {
-        appliedThemes.push(name);
-        return name;
-      },
-    });
-    assert.equal(theme.runtimeBound, true, 'theme store should report when runtime theme actions are bound');
-
-    theme.initialize();
-    assert.equal(theme.currentTheme, 'dark', 'theme initialization should force the dark theme');
-    assert.deepEqual(appliedThemes, ['dark'], 'theme initialization should delegate dark DOM application through the runtime binding');
-
-    assert.equal(theme.applyTheme('light'), 'dark', 'theme application should normalize removed light themes');
-    assert.equal(theme.currentTheme, 'dark', 'theme application should store the normalized theme id');
-    assert.equal(storage.getItem('ff-theme-v2'), 'dark', 'theme application should persist the normalized theme id');
-    assert.deepEqual(appliedThemes, ['dark', 'dark'], 'theme application should keep delegating DOM updates through the runtime binding');
-
-    theme.bindRuntime();
-    assert.equal(theme.runtimeBound, false, 'clearing theme runtime bindings should reset the bound flag');
   });
 
   console.log('\n--- live-map store ---\n');

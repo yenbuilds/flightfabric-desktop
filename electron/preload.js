@@ -104,7 +104,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   
   // HTTP server status
   getHttpStatus: () => ipcRenderer.invoke('http-status'),
-  getStartupHealth: () => ipcRenderer.invoke('startup-health'),
   
   // Network info (for Remote Access modal)
   getNetworkInfo: () => ipcRenderer.invoke('get-network-info'),
@@ -224,7 +223,5 @@ contextBridge.exposeInMainWorld('electronAPI', {
   }),
   
   // App info
-  isPackaged: process.env.ELECTRON_IS_PACKAGED === 'true',
-  platform: process.platform,
   version: process.env.npm_package_version || 'dev',
 });

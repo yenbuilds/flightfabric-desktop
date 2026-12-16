@@ -490,10 +490,6 @@ function createHistoryIndexStore(db: AnyRecord) {
     return db.prepare('SELECT * FROM history_source_files WHERE csv_path = ? COLLATE NOCASE').get(csvPath);
   }
 
-  function getSourceByPath(filePath: unknown): AnyRecord | null {
-    return readSourceRow(getRawSourceRowByPath(filePath));
-  }
-
   function getFlightsSourceByPath(filePath: unknown): AnyRecord | null {
     return readLaneSourceRow(getRawSourceRowByPath(filePath), 'flights');
   }
@@ -502,56 +498,7 @@ function createHistoryIndexStore(db: AnyRecord) {
     return readLaneSourceRow(getRawSourceRowByPath(filePath), 'landings');
   }
 
-  function getSourceFlightIds(sourceId: string): { primaryFlightId: string | null; flightKeysById: Map<string, string> } {
-    const rows = db.prepare(`
-      SELECT flight_id, flight_key
-      FROM history_flights
-      WHERE source_id = ?
-      ORDER BY COALESCE(started_at_ms, 0) ASC, flight_key ASC
-    `).all(sourceId);
-    const flightKeysById = new Map<string, string>();
-    let primaryFlightId: string | null = null;
-    for (const row of rows || []) {
-      const flightId = nullableString(row.flight_id);
-      const flightKey = nullableString(row.flight_key);
-      if (!flightId || !flightKey) continue;
-      if (primaryFlightId === null) primaryFlightId = flightId;
-      flightKeysById.set(flightId, flightKey);
-    }
-    return { primaryFlightId, flightKeysById };
-  }
-
-  function relinkSourceLandingsToFlights(sourceId: string, primaryFlightId: string | null): void {
-    const flightRows = db.prepare(`
-      SELECT flight_id, flight_key
-      FROM history_flights
-      WHERE source_id = ?
-    `).all(sourceId);
-    const linkLanding = db.prepare(`
-      UPDATE history_landings
-      SET flight_key = ?
-      WHERE source_id = ? AND flight_id = ?
-    `);
-    for (const flightRow of flightRows || []) {
-      const flightId = nullableString(flightRow.flight_id);
-      const flightKey = nullableString(flightRow.flight_key);
-      if (flightId && flightKey) linkLanding.run(flightKey, sourceId, flightId);
-    }
-    if (primaryFlightId) {
-      const primaryFlightKey = createFlightRowKey(sourceId, primaryFlightId);
-      db.prepare(`
-        UPDATE history_landings
-        SET flight_id = ?, flight_key = ?
-        WHERE source_id = ? AND flight_key IS NULL
-      `).run(primaryFlightId, primaryFlightKey, sourceId);
-    }
-  }
-
-  function upsertSourceInTransaction(
-    input: SourceIndexInput,
-    indexedAtMs = Date.now(),
-    lane: 'flights' | 'landings' | 'all' | null = null,
-  ): HistorySourceIdentity {
+  function upsertSourceInTransaction(input: SourceIndexInput, indexedAtMs: number): HistorySourceIdentity {
     const identity = createHistorySourceIdentity(input.source);
     const status = nullableString(input.source.status) || 'indexed';
     const error = nullableString(input.source.error);
@@ -579,81 +526,23 @@ function createHistoryIndexStore(db: AnyRecord) {
       error,
     );
 
-    if (lane === 'flights' || lane === 'all') {
-      db.prepare(`
-        UPDATE history_source_files
-        SET flights_mtime_ms = ?, flights_size_bytes = ?, flights_indexed_at_ms = ?
-        WHERE source_id = ?
-      `).run(identity.mtimeMs, identity.sizeBytes, indexedAtMs, identity.sourceId);
-    }
-    if (lane === 'landings' || lane === 'all') {
-      db.prepare(`
-        UPDATE history_source_files
-        SET landings_mtime_ms = ?, landings_size_bytes = ?, landings_indexed_at_ms = ?
-        WHERE source_id = ?
-      `).run(identity.mtimeMs, identity.sizeBytes, indexedAtMs, identity.sourceId);
-    }
+    db.prepare(`
+      UPDATE history_source_files
+      SET flights_mtime_ms = ?, flights_size_bytes = ?, flights_indexed_at_ms = ?,
+          landings_mtime_ms = ?, landings_size_bytes = ?, landings_indexed_at_ms = ?
+      WHERE source_id = ?
+    `).run(
+      identity.mtimeMs, identity.sizeBytes, indexedAtMs,
+      identity.mtimeMs, identity.sizeBytes, indexedAtMs,
+      identity.sourceId,
+    );
 
     return identity;
   }
 
-  function replaceSourceFlightsIndexInTransaction(input: SourceIndexInput, indexedAtMs = Date.now()): AnyRecord {
-    const identity = upsertSourceInTransaction(input, indexedAtMs, 'flights');
-    const flights = Array.isArray(input.flights) ? input.flights : [];
-
-    db.prepare('DELETE FROM history_flights WHERE source_id = ?').run(identity.sourceId);
-
-    const insertFlight = db.prepare(`
-      INSERT INTO history_flights (
-        flight_key, flight_id, source_id, csv_path, csv_basename, started_at_ms, ended_at_ms,
-        mtime_ms, size_bytes, aircraft, aircraft_profile_id, departure_icao,
-        arrival_icao, route_label, display_route_label, duration_ms,
-        duration_formatted, sample_count, event_count, fuel_burn_gal,
-        fuel_burn_source, payload_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    for (const flight of flights) {
-      const flightId = nullableString(flight.flightId) || identity.sourceId;
-      const fuelBurnGal = normalizeFuelBurnGal(flight.fuelBurnGal);
-      insertFlight.run(
-        createFlightRowKey(identity.sourceId, flightId),
-        flightId,
-        identity.sourceId,
-        identity.csvPath,
-        identity.csvBasename,
-        nullableInteger(flight.startedAtMs),
-        nullableInteger(flight.endedAtMs),
-        identity.mtimeMs,
-        identity.sizeBytes,
-        nullableString(flight.aircraft),
-        nullableString(flight.aircraftProfileId),
-        nullableString(flight.departureIcao),
-        nullableString(flight.arrivalIcao),
-        nullableString(flight.routeLabel),
-        nullableString(flight.displayRouteLabel),
-        nullableInteger(flight.durationMs),
-        nullableString(flight.durationFormatted),
-        nullableInteger(flight.sampleCount),
-        nullableInteger(flight.eventCount),
-        fuelBurnGal,
-        fuelBurnGal === null ? null : nullableString(flight.fuelBurnSource),
-        JSON.stringify(flight.payload || flight),
-      );
-    }
-    const { primaryFlightId } = getSourceFlightIds(identity.sourceId);
-    relinkSourceLandingsToFlights(identity.sourceId, primaryFlightId);
-
-    return {
-      source: readSourceRow(db.prepare('SELECT * FROM history_source_files WHERE source_id = ?').get(identity.sourceId)),
-      flightsIndexed: flights.length,
-    };
-  }
-
   // Takeoffs share the existing debrief (historically named landing) freshness
-  // lane and transaction. Callers that only replace landing analysis preserve
-  // takeoffs; an explicit array replaces the complete recorded takeoff set.
-  function replaceSourceTakeoffsInTransaction(identity: HistorySourceIdentity, takeoffs?: AnyRecord[]): void {
-    if (!Array.isArray(takeoffs)) return;
+  // lane and transaction. The array replaces the complete recorded takeoff set.
+  function replaceSourceTakeoffsInTransaction(identity: HistorySourceIdentity, takeoffs: AnyRecord[]): void {
     db.prepare('DELETE FROM history_takeoffs WHERE source_id = ?').run(identity.sourceId);
     const insert = db.prepare(`
       INSERT INTO history_takeoffs (takeoff_id, source_id, timestamp_ms, payload_json)
@@ -671,59 +560,8 @@ function createHistoryIndexStore(db: AnyRecord) {
     }
   }
 
-  function replaceSourceLandingsIndexInTransaction(input: SourceIndexInput, indexedAtMs = Date.now()): AnyRecord {
-    const identity = upsertSourceInTransaction(input, indexedAtMs, 'landings');
-    const landings = Array.isArray(input.landings) ? input.landings : [];
-    const { primaryFlightId, flightKeysById } = getSourceFlightIds(identity.sourceId);
-
-    db.prepare('DELETE FROM history_landings WHERE source_id = ?').run(identity.sourceId);
-    replaceSourceTakeoffsInTransaction(identity, input.takeoffs);
-
-    const insertLanding = db.prepare(`
-      INSERT INTO history_landings (
-        landing_id, flight_key, flight_id, source_id, timestamp_ms, timestamp, aircraft,
-        aircraft_profile_id, icao, runway, vs_fpm, grade, outcome_grade,
-        gate_stable, stability_score, stability_gate_failures_json,
-        touchdown_distance_ft, touchdown_distance_grade, runway_excursion,
-        short_landing, payload_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    for (const landing of landings) {
-      const landingFlightId = nullableString(landing.flightId) || primaryFlightId;
-      const stability = normalizeLandingStabilityForStorage(landing);
-      insertLanding.run(
-        nullableString(landing.landingId) || `${identity.sourceId}:${landing.timestampMs}`,
-        landingFlightId ? flightKeysById.get(landingFlightId) || null : null,
-        landingFlightId,
-        identity.sourceId,
-        nullableInteger(landing.timestampMs) || 0,
-        nullableString(landing.timestamp) || new Date(nullableInteger(landing.timestampMs) || 0).toISOString(),
-        nullableString(landing.aircraft),
-        nullableString(landing.aircraftProfileId),
-        nullableString(landing.icao),
-        nullableString(landing.runway),
-        nullableNumber(landing.vsFpm),
-        nullableString(landing.grade),
-        nullableString(landing.outcomeGrade),
-        boolToDb(stability.gateStable),
-        stability.stabilityScore,
-        JSON.stringify(stability.stabilityGateFailures),
-        nullableNumber(landing.touchdownDistanceFt),
-        nullableString(landing.touchdownDistanceGrade),
-        boolToDb(landing.runwayExcursion),
-        boolToDb(landing.shortLanding),
-        stability.payloadJson,
-      );
-    }
-
-    return {
-      source: readSourceRow(db.prepare('SELECT * FROM history_source_files WHERE source_id = ?').get(identity.sourceId)),
-      landingsIndexed: landings.length,
-    };
-  }
-
   function replaceSourceIndexInTransaction(input: SourceIndexInput, indexedAtMs = Date.now()): AnyRecord {
-    const identity = upsertSourceInTransaction(input, indexedAtMs, 'all');
+    const identity = upsertSourceInTransaction(input, indexedAtMs);
     const flights = Array.isArray(input.flights) ? input.flights : [];
     const landings = Array.isArray(input.landings) ? input.landings : [];
 
@@ -828,85 +666,6 @@ function createHistoryIndexStore(db: AnyRecord) {
       } catch {}
       throw err;
     }
-
-  }
-
-  function replaceSourcesIndex(inputs: SourceIndexInput[]): AnyRecord {
-    const rows = Array.isArray(inputs) ? inputs : [];
-    const indexedAtMs = Date.now();
-    let flightsIndexed = 0;
-    let landingsIndexed = 0;
-
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      for (const input of rows) {
-        const result = replaceSourceIndexInTransaction(input, indexedAtMs);
-        flightsIndexed += Number(result.flightsIndexed) || 0;
-        landingsIndexed += Number(result.landingsIndexed) || 0;
-      }
-      db.exec('COMMIT');
-    } catch (err) {
-      try {
-        db.exec('ROLLBACK');
-      } catch {}
-      throw err;
-    }
-
-    return {
-      sourcesIndexed: rows.length,
-      flightsIndexed,
-      landingsIndexed,
-    };
-  }
-
-  function replaceSourcesFlightsIndex(inputs: SourceIndexInput[]): AnyRecord {
-    const rows = Array.isArray(inputs) ? inputs : [];
-    const indexedAtMs = Date.now();
-    let flightsIndexed = 0;
-
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      for (const input of rows) {
-        const result = replaceSourceFlightsIndexInTransaction(input, indexedAtMs);
-        flightsIndexed += Number(result.flightsIndexed) || 0;
-      }
-      db.exec('COMMIT');
-    } catch (err) {
-      try {
-        db.exec('ROLLBACK');
-      } catch {}
-      throw err;
-    }
-
-    return {
-      sourcesIndexed: rows.length,
-      flightsIndexed,
-    };
-  }
-
-  function replaceSourcesLandingsIndex(inputs: SourceIndexInput[]): AnyRecord {
-    const rows = Array.isArray(inputs) ? inputs : [];
-    const indexedAtMs = Date.now();
-    let landingsIndexed = 0;
-
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      for (const input of rows) {
-        const result = replaceSourceLandingsIndexInTransaction(input, indexedAtMs);
-        landingsIndexed += Number(result.landingsIndexed) || 0;
-      }
-      db.exec('COMMIT');
-    } catch (err) {
-      try {
-        db.exec('ROLLBACK');
-      } catch {}
-      throw err;
-    }
-
-    return {
-      sourcesIndexed: rows.length,
-      landingsIndexed,
-    };
   }
 
   function pruneMissingSources(filePaths: unknown[]): { sourcesPruned: number; flightsPruned: number } {
@@ -988,32 +747,6 @@ function createHistoryIndexStore(db: AnyRecord) {
       const pruned = pruneMissingLandingSourcesInTransaction(filePaths);
       db.exec('COMMIT');
       return pruned;
-    } catch (err) {
-      try {
-        db.exec('ROLLBACK');
-      } catch {}
-      throw err;
-    }
-  }
-
-  function refreshSourcesLandingsIndex(inputs: SourceIndexInput[], filePaths: unknown[]): AnyRecord {
-    const rows = Array.isArray(inputs) ? inputs : [];
-    const indexedAtMs = Date.now();
-    let landingsIndexed = 0;
-
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      for (const input of rows) {
-        const result = replaceSourceLandingsIndexInTransaction(input, indexedAtMs);
-        landingsIndexed += Number(result.landingsIndexed) || 0;
-      }
-      const pruned = pruneMissingLandingSourcesInTransaction(filePaths);
-      db.exec('COMMIT');
-      return {
-        sourcesIndexed: rows.length,
-        landingsIndexed,
-        ...pruned,
-      };
     } catch (err) {
       try {
         db.exec('ROLLBACK');
@@ -1420,7 +1153,6 @@ function createHistoryIndexStore(db: AnyRecord) {
     getCounts,
     getFlightsSourceByPath,
     getLandingsSourceByPath,
-    getSourceByPath,
     pruneMissingLandingSources,
     pruneMissingSources,
     queryFlights,
@@ -1431,11 +1163,7 @@ function createHistoryIndexStore(db: AnyRecord) {
     queryRecordedTakeoffMatches,
     queryTakeoffEntries,
     queryTakeoffStats,
-    refreshSourcesLandingsIndex,
     replaceSourceIndex,
-    replaceSourcesFlightsIndex,
-    replaceSourcesIndex,
-    replaceSourcesLandingsIndex,
   };
 }
 

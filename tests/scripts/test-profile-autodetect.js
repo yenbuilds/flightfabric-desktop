@@ -787,20 +787,20 @@ test('getFlapsConfig() returns correct data after switch', () => {
   assertNotNull(flaps.landingNotches, 'landing notches');
 });
 
-test('getStabilityConfig() returns correct data after switch', () => {
+test('stability data is correct after switch', () => {
   profileLoader.clearCache();
   profileLoader.setActiveProfileFromTitle('FlyByWire A32NX');
   
-  const stability = profileLoader.getStabilityConfig();
+  const stability = profileLoader.getActiveProfile()?.aircraft?.stability;
   assertNotNull(stability, 'stability config');
   assertNotNull(stability.speedBand, 'runtime scoring speed band');
 });
 
-test('getThrottleConfig() returns correct data after switch', () => {
+test('throttle data is correct after switch', () => {
   profileLoader.clearCache();
   profileLoader.setActiveProfileFromTitle('iFly Boeing 737 MAX 8');
   
-  const throttle = profileLoader.getThrottleConfig();
+  const throttle = profileLoader.getActiveProfile()?.aircraft?.throttle;
   assertNotNull(throttle, 'throttle config');
   assertEqual(throttle.type, 'servo', '737 MAX uses servo throttle');
 });
@@ -810,11 +810,11 @@ test('config data changes when switching to A320', () => {
   
   // First a Boeing-family profile.
   profileLoader.setActiveProfileFromTitle('iFly Boeing 737 MAX 8');
-  assertEqual(profileLoader.getThrottleConfig()?.type, 'servo', '737 MAX servo');
+  assertEqual(profileLoader.getActiveProfile()?.aircraft?.throttle?.type, 'servo', '737 MAX servo');
   
   // Switch to A320
   profileLoader.setActiveProfileFromTitle('FlyByWire A32NX');
-  assertEqual(profileLoader.getThrottleConfig()?.type, 'detent', 'A320 detent');
+  assertEqual(profileLoader.getActiveProfile()?.aircraft?.throttle?.type, 'detent', 'A320 detent');
 });
 
 // ------------------------------

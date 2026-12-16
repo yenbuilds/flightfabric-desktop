@@ -22,7 +22,6 @@
   --warn: #fbbf24;
   --warn-soft: rgba(251, 191, 36, 0.14);
   --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.14);
   --focus: #7dd3fc;
   --radius: 10px;
   --radius-sm: 7px;
@@ -48,7 +47,6 @@
   --warn: #b45309;
   --warn-soft: rgba(180, 83, 9, 0.12);
   --danger: #dc2626;
-  --danger-soft: rgba(220, 38, 38, 0.12);
   --focus: #0369a1;
 }
 
@@ -60,7 +58,7 @@
 * { box-sizing: border-box; }
 
 /* The taxi map keeps the app's subdued night-map palette in either panel theme. */
-.taxi-section { --taxi-ground: #141d28; --taxi-pavement: #293748; --taxi-runway: #1b2633; --taxi-marking: #94a3b8; --taxi-route: #5aa2ff; --taxi-hold: #ff7373; --taxi-pushback: #e8b35c; --taxi-aircraft: #e8eef5; --taxi-success: var(--good); }
+.taxi-section { --taxi-ground: #141d28; --taxi-pavement: #293748; --taxi-marking: #94a3b8; --taxi-route: #5aa2ff; --taxi-hold: #ff7373; --taxi-pushback: #e8b35c; --taxi-aircraft: #e8eef5; --taxi-success: var(--good); }
 @media (prefers-reduced-motion: reduce) { .taxi-section { --taxi-motion-duration: 0ms; } }
 .taxi-section h2 { margin: 0; }
 .taxi-section > p { font-size: 0.85em; line-height: 1.5; }
@@ -398,13 +396,11 @@ button { cursor: pointer; }
 
 .kv-sub { font-size: 0.85em; color: var(--fg-muted); margin-top: 1px; }
 
-.mono { font-family: var(--mono); }
 .muted { color: var(--fg-muted); }
 .faint { color: var(--fg-faint); }
 .good { color: var(--good); }
 .warn { color: var(--warn); }
 .danger { color: var(--danger); }
-.accent { color: var(--accent); }
 
 /* route hero */
 

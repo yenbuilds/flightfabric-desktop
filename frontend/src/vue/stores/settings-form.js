@@ -12,7 +12,6 @@ export const useSettingsFormStore = defineStore('settingsForm', () => {
   const saveActionBound = ref(false);
   const reloadBusy = ref(false);
   const reloadActionBound = ref(false);
-  const saveFlashActive = ref(false);
   let onSaveAction = null;
   let onReloadAction = null;
 
@@ -75,17 +74,8 @@ export const useSettingsFormStore = defineStore('settingsForm', () => {
     return result !== false;
   }
 
-  function startSaveFlash() {
-    saveFlashActive.value = true;
-  }
-
-  function clearSaveFlash() {
-    saveFlashActive.value = false;
-  }
-
   return {
     bindRuntimeActions,
-    clearSaveFlash,
     pendingMeta,
     pendingTitle,
     pendingVisible,
@@ -102,13 +92,11 @@ export const useSettingsFormStore = defineStore('settingsForm', () => {
     saveBusy,
     saveButtonDisabled,
     saveButtonLabel,
-    saveFlashActive,
     setPendingState,
     setReloadBusy,
     setSaveBusy,
     setSaveEnabled,
     setStatus,
-    startSaveFlash,
     statusClass,
     statusMessage,
     statusTone,

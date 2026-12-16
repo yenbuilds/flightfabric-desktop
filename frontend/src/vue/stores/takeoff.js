@@ -14,7 +14,6 @@ export const useTakeoffStore = defineStore('takeoff', {
     // The aircraft settled back onto the runway; the same takeoff continues
     // at the next liftoff.
     pendingSettled: false,
-    lastMessage: null,
     flightId: '',
     takeoffCard: createDefaultTakeoffCardState(),
   }),
@@ -57,7 +56,6 @@ export const useTakeoffStore = defineStore('takeoff', {
       this.setTakeoffCardVisible(false);
       this.pending = false;
       this.pendingSettled = false;
-      this.lastMessage = null;
       this.takeoffCard = createDefaultTakeoffCardState();
     },
 
@@ -86,10 +84,8 @@ export const useTakeoffStore = defineStore('takeoff', {
     applyTakeoffCardMessage(msg, options = {}) {
       if (!msg || typeof msg !== 'object') return false;
       this.takeoffCard = buildTakeoffPresentation(msg, {
-        previousNonce: this.takeoffCard.gradeAnimationNonce,
         capturedAtMs: options.capturedAtMs ?? null,
       });
-      this.lastMessage = msg;
       this.pending = false;
       this.pendingSettled = false;
       this.setTakeoffCardVisible(true);

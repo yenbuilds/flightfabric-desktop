@@ -16,7 +16,6 @@ const SUPPORT_MIN_DAYS_BETWEEN_PROMPTS = 30;
 const SUPPORT_RECORD_VERSION = 1;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MAX_GOAL_COUNT = 100000;
 
 function finiteOrZero(value) {
   const number = Number(value);
@@ -69,33 +68,4 @@ export function supportPromptBlockReason(record, { total, now = Date.now() } = {
   if (record.lastPromptAt && now - record.lastPromptAt < SUPPORT_MIN_DAYS_BETWEEN_PROMPTS * DAY_MS) return 'too-soon-after-last-prompt';
   if (nextSupportMilestone(total, record.milestonesShown) == null) return 'no-milestone';
   return null;
-}
-
-// Supporter goal from the update manifest. It is only ever shown for the
-// month it describes, so a forgotten manifest goes quiet instead of stale.
-export function currentSupportPeriod(now = Date.now()) {
-  const date = new Date(now);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-}
-
-export function sanitizeSupportGoal(value) {
-  if (!value || typeof value !== 'object') return null;
-  const period = typeof value.period === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value.period) ? value.period : null;
-  const supporters = value.supporters;
-  const goal = value.goal;
-  if (!period) return null;
-  if (!Number.isInteger(supporters) || supporters < 0 || supporters > MAX_GOAL_COUNT) return null;
-  if (!Number.isInteger(goal) || goal <= 0 || goal > MAX_GOAL_COUNT) return null;
-  return { period, supporters, goal };
-}
-
-export function describeSupportGoal(goal, now = Date.now()) {
-  const clean = sanitizeSupportGoal(goal);
-  if (!clean || clean.period !== currentSupportPeriod(now)) return null;
-  const percent = Math.max(0, Math.min(100, Math.round((clean.supporters / clean.goal) * 100)));
-  return {
-    ...clean,
-    percent,
-    label: `${clean.supporters} of ${clean.goal} supporters this month`,
-  };
 }

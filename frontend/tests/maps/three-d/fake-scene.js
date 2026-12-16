@@ -39,7 +39,6 @@ export function createFakeScene(options = {}) {
       return { targetX: 0, targetZ: 0, distance: 10000, sceneUnitsPerPixel: 20, width: 800, height: 600 };
     },
     isActive: () => active,
-    moveTargetTo(x, y, z, opts) { state.target = { x, y, z, ...opts }; record('moveTargetTo', state.target); },
     requestRender() { record('requestRender'); },
     resize() { record('resize'); return true; },
     setAircraft(aircraft) { state.aircraft = aircraft; record('setAircraft', aircraft); },

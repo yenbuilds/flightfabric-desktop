@@ -29,10 +29,6 @@ const REQUIRED_TAILWIND_MARKERS = [
   '.shadow-2xl{',
 ];
 
-const STATIC_FILES = [
-  'flight-phases.js',
-];
-
 const STATIC_DIRS = [
   'assets',
   // MSFS toolbar panel page, served by the backend at /toolbar/ and framed
@@ -48,13 +44,6 @@ function log(message) {
 
 function ensureDir(targetPath) {
   fs.mkdirSync(targetPath, { recursive: true });
-}
-
-function copyFile(relativePath) {
-  const srcPath = path.join(FRONTEND_DIR, relativePath);
-  const destPath = path.join(OUT_DIR, relativePath);
-  ensureDir(path.dirname(destPath));
-  fs.copyFileSync(srcPath, destPath);
 }
 
 function copyDir(relativePath) {
@@ -148,10 +137,7 @@ function buildBundle() {
     stdio: 'inherit',
   });
 
-  log('Copying compatibility assets...');
-  for (const relativePath of STATIC_FILES) {
-    copyFile(relativePath);
-  }
+  log('Copying static assets...');
   for (const relativePath of STATIC_DIRS) {
     copyDir(relativePath);
   }

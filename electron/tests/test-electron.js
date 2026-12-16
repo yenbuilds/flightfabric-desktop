@@ -1057,10 +1057,9 @@ test('build bundles main window sizing helper', electronPkg.build.files.includes
 test('build bundles desktop placement controller', electronPkg.build.files.includes('window/main-window-state.js'));
 test('build bundles the native controller binding and setup modules',
   ['voice/voice-controller-button.js', 'voice/voice-controller-setup.js'].every(file => electronPkg.build.files.includes(file)));
-test('normal helper builds use the locked default controller-enabled binary',
+test('normal helper builds use the locked helper binary',
   electronPkg.scripts['build:voice-ptt'].includes('--locked')
-    && electronPkg.scripts['build:voice-ptt'].includes('--bin flight-fabric-ptt-hook')
-    && !electronPkg.scripts['build:voice-ptt'].includes('--no-default-features'));
+    && electronPkg.scripts['build:voice-ptt'].includes('--bin flight-fabric-ptt-hook'));
 test('build bundles native application menu', electronPkg.build.files.includes('window/desktop-menu.js'));
 test('build bundles Windows process identity helper', electronPkg.build.files.includes('backend-process/backend-process-identity.js'));
 test(
@@ -1562,17 +1561,15 @@ test(
 );
 test('uses path.relative containment checks for IPC paths', mainSource.includes('function isPathInsideOrEqual') && mainSource.includes('path.relative'));
 test(
-  'streams non-HTML frontend assets and buffers only HTML for CSP nonce injection',
+  'streams frontend assets instead of buffering them',
   mainSource.includes('function streamStaticFile') &&
-    mainSource.includes("contentType === 'text/html' && options.htmlNonce") &&
-    mainSource.includes('injectRendererCspNonce') &&
     mainSource.includes('fs.createReadStream'),
 );
 test('serves ES module workers with a JavaScript MIME type', mainSource.includes("'.mjs': 'text/javascript'"));
 test(
-  'desktop renderer responses use a restrictive per-request CSP',
-  mainSource.includes("res.setHeader('Content-Security-Policy', buildRendererContentSecurityPolicy(cspNonce))") &&
-    mainSource.includes("script-src 'self' 'nonce-${nonce}'") &&
+  'desktop renderer responses allow only scripts the app serves',
+  mainSource.includes("res.setHeader('Content-Security-Policy', buildRendererContentSecurityPolicy())") &&
+    mainSource.includes(`"script-src 'self'",`) &&
     mainSource.includes("script-src-attr 'none'") &&
     !mainSource.match(/script-src[^"\n]*unsafe-eval/),
 );
@@ -1650,7 +1647,7 @@ const trustedIpcChannels = [...mainSource.matchAll(/registerTrustedIpcHandler\('
   .map((match) => match[1]);
 test(
   'every incoming Electron IPC channel uses the trusted sender registrar',
-  trustedIpcChannels.length === 35
+  trustedIpcChannels.length === 34
     && ['state', 'check', 'download', 'cancel', 'install'].every(action => trustedIpcChannels.includes(`desktop-update-${action}`))
     && trustedIpcChannels.includes('taxi-background-set')
     && new Set(trustedIpcChannels).size === trustedIpcChannels.length
@@ -1738,9 +1735,9 @@ test('handles backend copying', buildScript.includes('copyBackend') || buildScri
 test('builds bundled frontend', buildScript.includes("runNpm(['--prefix', 'frontend', 'run', 'build']"));
 test('build script avoids shell-string execSync', !buildScript.includes('execSync'));
 test(
-  'native rebuild uses the supported electron-rebuild v4 version flag',
-  buildScript.includes("'--version', electronVersion")
-    && !buildScript.includes("'--electron-version'"),
+  'backend dependencies need no native rebuild, because the build has no such step',
+  Object.values(JSON.parse(fs.readFileSync(path.join(projectRoot, 'backend', 'package-lock.json'), 'utf8')).packages)
+    .every(entry => !entry.hasInstallScript && !entry.gypfile && !entry.os && !entry.cpu),
 );
 test(
   'build sources backend dependencies only from the backend lockfile install',
@@ -2438,15 +2435,13 @@ test(
     buildScript.includes("throw new Error('link or reparse-point entry')"),
 );
 test(
-  'user release builds recreate every owned dependency tree and require native rebuild success',
+  'user release builds recreate every owned dependency tree',
   buildScript.includes("['root', ROOT]") &&
     buildScript.includes("['backend', BACKEND_SOURCE]") &&
     buildScript.includes("['frontend', FRONTEND_SRC]") &&
     buildScript.includes("['Electron', ELECTRON_DIR]") &&
     buildScript.includes("runNpm(['ci']") &&
-    buildScript.includes("HUSKY: '0'") &&
-    buildScript.includes("'--skip-native-rebuild is not allowed for the user release profile'") &&
-    !buildScript.includes('Continuing build (native modules may not work)'),
+    buildScript.includes("HUSKY: '0'"),
 );
 test(
   'Rust release build uses a fresh locked target and probes the exact binary before copying',

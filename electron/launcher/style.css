@@ -8,8 +8,6 @@
   color-scheme: dark;
   --bg: #06080c;
   --panel: #171b23;
-  --panel-2: #242a33;
-  --panel-3: #333b47;
   --text: #f2f5f7;
   --muted: #b8c0cc;
   --dim: #8490a0;
@@ -98,10 +96,6 @@ header h1 {
   text-transform: uppercase;
 }
 
-.runway-divider {
-  display: none;
-}
-
 .card {
   border: 1px solid rgba(53, 58, 68, 0.82);
   border-radius: var(--radius);
@@ -139,7 +133,6 @@ header h1 {
 .service-row,
 .setting-row,
 .settings-actions,
-.recording-status,
 .modal-header,
 .modal-footer {
   display: flex;
@@ -149,7 +142,6 @@ header h1 {
 .card-header,
 .service-row,
 .setting-row,
-.recording-status,
 .modal-header,
 .modal-footer {
   justify-content: space-between;
@@ -218,11 +210,6 @@ footer,
   font-size: 0.78rem;
 }
 
-.btn-large {
-  min-height: 2.5rem;
-  padding-inline: 1rem;
-}
-
 .btn-primary,
 .btn-success {
   border-color: var(--accent-border);
@@ -276,52 +263,38 @@ footer,
 
 .link-text,
 .service-info > div,
-.setting-info,
-.flight-info,
-.cli-item,
-.storage-stat {
+.setting-info {
   display: flex;
   flex-direction: column;
 }
 
 .link-title,
-.setting-info label,
-.recording-text,
-.flight-date {
+.setting-info label {
   color: var(--text);
   font-weight: 720;
 }
 
 .service-row,
-.setting-row,
-.recording-status,
-.recording-stats,
-.recording-blocked,
-.cli-item,
-.storage-summary,
-.flight-item {
+.setting-row {
   border: 1px solid rgba(53, 58, 68, 0.7);
   border-radius: var(--radius);
   background: rgba(35, 39, 46, 0.48);
 }
 
 .service-row,
-.setting-row,
-.recording-status {
+.setting-row {
   margin-bottom: 0.65rem;
   padding: 0.8rem;
 }
 
-.service-info,
-.recording-indicator {
+.service-info {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
 }
 
-.status-dot,
-.recording-dot {
+.status-dot {
   width: 0.72rem;
   height: 0.72rem;
   border-radius: 999px;
@@ -329,8 +302,7 @@ footer,
   flex: none;
 }
 
-.status-dot.running,
-.recording-dot.recording {
+.status-dot.running {
   background: var(--success);
   box-shadow: 0 0 0 4px rgba(49, 220, 126, 0.12), 0 0 18px rgba(49, 220, 126, 0.42);
 }
@@ -340,8 +312,7 @@ footer,
   box-shadow: 0 0 0 4px rgba(245, 174, 71, 0.12), 0 0 18px rgba(245, 174, 71, 0.42);
 }
 
-.status-dot.stopped,
-.recording-dot.stopped {
+.status-dot.stopped {
   background: var(--danger);
 }
 
@@ -352,9 +323,7 @@ footer,
   font-weight: 500;
 }
 
-.settings-grid,
-.cli-grid,
-.flights-list {
+.settings-grid {
   display: grid;
   gap: 0.65rem;
 }
@@ -375,65 +344,6 @@ footer,
   font-weight: 760;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-}
-
-.setting-control {
-  min-width: 11rem;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--panel);
-  color: var(--text);
-  padding: 0.5rem 0.7rem;
-}
-
-.setting-control:focus {
-  border-color: var(--accent-border);
-  outline: 2px solid rgba(49, 220, 126, 0.18);
-}
-
-.toggle {
-  position: relative;
-  display: inline-block;
-  width: 3rem;
-  height: 1.65rem;
-  flex: none;
-}
-
-.toggle input {
-  width: 0;
-  height: 0;
-  opacity: 0;
-}
-
-.toggle-slider {
-  position: absolute;
-  inset: 0;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--panel-3);
-  transition: background 160ms ease, border-color 160ms ease;
-}
-
-.toggle-slider::before {
-  content: "";
-  position: absolute;
-  bottom: 0.22rem;
-  left: 0.22rem;
-  width: 1.12rem;
-  height: 1.12rem;
-  border-radius: 999px;
-  background: var(--muted);
-  transition: transform 160ms ease, background 160ms ease;
-}
-
-.toggle input:checked + .toggle-slider {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-}
-
-.toggle input:checked + .toggle-slider::before {
-  background: var(--accent);
-  transform: translateX(1.32rem);
 }
 
 .toast {
@@ -473,29 +383,9 @@ footer {
   font-size: 0.72rem;
 }
 
-.recording-stats,
-.storage-summary {
-  display: flex;
-  justify-content: space-around;
-  margin-top: 0.8rem;
-  padding: 0.75rem;
-}
-
-.recording-duration,
-.storage-value,
-.cli-item code,
 #remote-ip {
   color: var(--accent) !important;
   font-family: var(--mono);
-}
-
-.recording-blocked {
-  align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.8rem;
-  padding: 0.8rem;
-  border-color: rgba(255, 101, 101, 0.42);
-  background: rgba(255, 101, 101, 0.1);
 }
 
 .modal {
@@ -558,16 +448,6 @@ footer {
   padding: 1rem;
 }
 
-.storage-label,
-.flight-details {
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-
-.flight-item {
-  padding: 0.75rem;
-}
-
 #remote-qr {
   border-radius: var(--radius) !important;
 }
@@ -585,7 +465,6 @@ footer {
   .service-row,
   .setting-row,
   .settings-actions,
-  .recording-status,
   .modal-footer {
     align-items: stretch;
     flex-direction: column;

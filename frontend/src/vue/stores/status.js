@@ -55,13 +55,6 @@ function getDefaultSurface() {
   };
 }
 
-function getDefaultRunwayContext() {
-  return {
-    visible: false,
-    label: '--',
-  };
-}
-
 function getDefaultAircraftProfile() {
   return {
     aircraftName: '--',
@@ -162,7 +155,6 @@ export const useStatusStore = defineStore('status', {
     assists: {},
     recording: getDefaultRecording(),
     surface: getDefaultSurface(),
-    runwayContext: getDefaultRunwayContext(),
     _onStartRecordingManual: null,
     _onEndFlightManual: null,
     startRecordingActionBound: false,
@@ -324,8 +316,6 @@ export const useStatusStore = defineStore('status', {
       if (state.surface.class === 'UNPAVED') return 'bg-amber-500/20 text-amber-400';
       return 'bg-red-500/20 text-red-400';
     },
-    runwayContextVisible: (state) => state.runwayContext.visible === true,
-    runwayContextLabel: (state) => state.runwayContext.label || '--',
     simToneClass: (state) => {
       if (!state.simConnected) return 'bg-surface-200 text-gray-400 border-surface-300';
       if (state.simInMenu) return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
@@ -425,7 +415,6 @@ export const useStatusStore = defineStore('status', {
       this.assists = {};
       this.recording = getDefaultRecording();
       this.surface = getDefaultSurface();
-      this.runwayContext = getDefaultRunwayContext();
       if (reason === 'simconnectDisconnected' || reason === 'wsDisconnected') {
         this.simConnected = false;
         if (reason === 'wsDisconnected') this.simStateKnown = false;
@@ -469,11 +458,6 @@ export const useStatusStore = defineStore('status', {
 
       if (message.type === 'surface') {
         this.updateSurface(message.value);
-        return;
-      }
-
-      if (message.type === 'runwayContext') {
-        this.updateRunwayContext(message);
         return;
       }
 
@@ -568,19 +552,6 @@ export const useStatusStore = defineStore('status', {
       if (this.aircraftProfile.aircraftName !== '--') {
         this.lastAircraftName = this.aircraftProfile.aircraftName;
       }
-    },
-    updateRunwayContext(message) {
-      const icao = typeof message?.icao === 'string' ? message.icao.trim() : '';
-      if (!icao) {
-        this.runwayContext = getDefaultRunwayContext();
-        return;
-      }
-
-      const runway = typeof message.runway === 'string' ? message.runway.trim() : '';
-      this.runwayContext = {
-        visible: true,
-        label: runway ? `${icao} ${runway}` : icao,
-      };
     },
   },
 });

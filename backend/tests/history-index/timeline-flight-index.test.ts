@@ -18,7 +18,6 @@ const {
   normalizeTimelineFlightForIndex,
   queryIndexedTimelineFlights,
   queryTimelineFlightsPage,
-  refreshTimelineFlightsIndex,
 } = require('../../history-index/timeline-flight-index.js');
 
 function skipIfNoSqlite(t) {
@@ -162,6 +161,14 @@ function flight(tmpRoot, name, overrides: Record<string, any> = {}) {
   };
 }
 
+// Index list rows the way the history index coordinator does.
+function indexFlights(store, rows) {
+  for (const row of rows) {
+    const { source, flights } = normalizeTimelineFlightForIndex(row);
+    store.replaceSourceIndex({ source, flights });
+  }
+}
+
 test('timeline flight index normalizes existing list rows for SQLite', (t) => {
   if (skipIfNoSqlite(t)) return;
 
@@ -194,7 +201,7 @@ test('timeline flight index keeps bundle catalog identity separate from CSV dele
     assert.equal(normalized.flights[0].payload.csvMtimeMs, row.csvMtimeMs);
     assert.equal(normalized.flights[0].payload.csvSizeBytes, row.csvSizeBytes);
 
-    refreshTimelineFlightsIndex(store, [row]);
+    indexFlights(store, [row]);
     const indexed = queryIndexedTimelineFlights(store, { limit: 10 }).flights[0];
     assert.equal(indexed.sizeBytes, row.sizeBytes);
     assert.equal(indexed.mtimeMs, row.csvMtimeMs);
@@ -241,7 +248,7 @@ test('timeline flight index hides previously indexed zero fuel burn rows', (t) =
   });
 });
 
-test('timeline flight index refreshes and queries preserved list payloads', (t) => {
+test('timeline flight index queries preserved list payloads', (t) => {
   if (skipIfNoSqlite(t)) return;
 
   withTempStore((store, tmpRoot) => {
@@ -262,8 +269,7 @@ test('timeline flight index refreshes and queries preserved list payloads', (t) 
       }),
     ];
 
-    const refresh = refreshTimelineFlightsIndex(store, rows);
-    assert.deepEqual(refresh, { indexed: 2, skipped: 0, sourcesPruned: 0, flightsPruned: 0, totalInput: 2 });
+    indexFlights(store, rows);
 
     const recent = queryIndexedTimelineFlights(store, { limit: 10 });
     assert.deepEqual(recent.flights.map((item) => item.flightId), ['newer', 'older']);
@@ -337,7 +343,7 @@ test('timeline flight index annotates flights with latest indexed landing payloa
   });
 });
 
-test('timeline flight index first-run refresh handles a large list with bounded pages', (t) => {
+test('timeline flight index pages a large list', (t) => {
   if (skipIfNoSqlite(t)) return;
 
   withTempStore((store, tmpRoot) => {
@@ -351,8 +357,7 @@ test('timeline flight index first-run refresh handles a large list with bounded 
       fuelBurnGal: 1000 - index,
     }));
 
-    const firstRefresh = refreshTimelineFlightsIndex(store, rows);
-    assert.deepEqual(firstRefresh, { indexed: 1500, skipped: 0, sourcesPruned: 0, flightsPruned: 0, totalInput: 1500 });
+    indexFlights(store, rows);
 
     const firstPage = queryIndexedTimelineFlights(store, { limit: 150 });
     assert.equal(firstPage.flights.length, 150);
@@ -366,9 +371,6 @@ test('timeline flight index first-run refresh handles a large list with bounded 
     const filtered = queryIndexedTimelineFlights(store, { routeFilter: 'KSFO', aircraftFilter: 'Alpha', limit: 50 });
     assert.equal(filtered.flights.length, 50);
     assert.equal(filtered.totalMatching, 150);
-
-    const secondRefresh = refreshTimelineFlightsIndex(store, rows);
-    assert.deepEqual(secondRefresh, { indexed: 0, skipped: 1500, sourcesPruned: 0, flightsPruned: 0, totalInput: 1500 });
   });
 });
 
@@ -413,61 +415,6 @@ test('timeline flight index pages raw flight rows for non-SQLite fallback', () =
   assert.deepEqual(fuel.flights.map((item) => item.flightId), ['older-alpha', 'middle-alpha', 'newer-bravo']);
 });
 
-test('timeline flight index skips unchanged source rows while keeping them prune-safe', (t) => {
-  if (skipIfNoSqlite(t)) return;
-
-  withTempStore((store, tmpRoot) => {
-    const keep = flight(tmpRoot, 'keep', {
-      timestamp: '2026-07-09T00:00:00.000Z',
-      sizeBytes: 4096,
-    });
-    const change = flight(tmpRoot, 'change', {
-      timestamp: '2026-07-08T00:00:00.000Z',
-      sizeBytes: 2048,
-    });
-
-    const firstRefresh = refreshTimelineFlightsIndex(store, [keep, change]);
-    assert.deepEqual(firstRefresh, { indexed: 2, skipped: 0, sourcesPruned: 0, flightsPruned: 0, totalInput: 2 });
-    const firstKeepIndexedAt = store.getSourceByPath(keep.filePath).indexedAtMs;
-
-    const secondRefresh = refreshTimelineFlightsIndex(store, [
-      keep,
-      {
-        ...change,
-        timestamp: '2026-07-10T00:00:00.000Z',
-        mtimeMs: Date.parse('2026-07-10T00:00:00.000Z'),
-        route: 'KSEA -> KSFO',
-        displayRouteLabel: 'KSEA -> KSFO',
-      },
-    ]);
-
-    assert.deepEqual(secondRefresh, { indexed: 1, skipped: 1, sourcesPruned: 0, flightsPruned: 0, totalInput: 2 });
-    assert.equal(store.getSourceByPath(keep.filePath).indexedAtMs, firstKeepIndexedAt);
-    assert.deepEqual(
-      queryIndexedTimelineFlights(store, { sort: 'route' }).flights.map((item) => item.displayRouteLabel),
-      ['EGLL -> LFPG', 'KSEA -> KSFO'],
-    );
-    assert.deepEqual(store.getCounts(), { sources: 2, flights: 2, landings: 0 });
-  });
-});
-
-test('timeline flight index prunes flights missing from the current list', (t) => {
-  if (skipIfNoSqlite(t)) return;
-
-  withTempStore((store, tmpRoot) => {
-    const keep = flight(tmpRoot, 'keep');
-    const remove = flight(tmpRoot, 'remove');
-    refreshTimelineFlightsIndex(store, [keep, remove]);
-    assert.deepEqual(store.getCounts(), { sources: 2, flights: 2, landings: 0 });
-
-    const refresh = refreshTimelineFlightsIndex(store, [keep]);
-    assert.equal(refresh.sourcesPruned, 1);
-    assert.equal(refresh.flightsPruned, 1);
-    assert.deepEqual(store.getCounts(), { sources: 1, flights: 1, landings: 0 });
-    assert.deepEqual(queryIndexedTimelineFlights(store, {}).flights.map((item) => item.flightId), ['keep']);
-  });
-});
-
 test('timeline flight index preserves current listCSVFlights output shape', async (t) => {
   if (skipIfNoSqlite(t)) return;
 
@@ -492,7 +439,7 @@ test('timeline flight index preserves current listCSVFlights output shape', asyn
     assert.equal(currentRows.length, expectedSimulators.size);
 
     withTempStore((store) => {
-      refreshTimelineFlightsIndex(store, currentRows);
+      indexFlights(store, currentRows);
       const indexedRows = queryIndexedTimelineFlights(store, { limit: 10 }).flights;
       assert.equal(indexedRows.length, currentRows.length);
 

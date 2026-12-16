@@ -13,12 +13,6 @@ const addFormats = require('ajv-formats') as (ajv: any) => void;
 const Debug = require('../../core/debug.js') as {
   log: (scope: string, message: string, meta?: Record<string, unknown>) => void;
 };
-const eventBus = require('../../core/event-bus.js') as {
-  emit: (event: string, payload: Record<string, any>) => void;
-};
-const { MSG } = require('../../core/message-types.js') as {
-  MSG: Record<string, string>;
-};
 const {
   buildProfileKey,
 } = require('./aircraft-profile-identity.js') as {
@@ -220,16 +214,6 @@ function generateManifest(): GenericRecord {
   };
 }
 
-function emitProfileEvent(eventType: string, data: GenericRecord): void {
-  eventBus.emit(`profile:${eventType}`, data);
-  if (eventType === 'activated') {
-    eventBus.emit('telemetry:profile', {
-      type: MSG.AIRCRAFT_PROFILE,
-      ...data,
-    });
-  }
-}
-
 function validateProfilesWithAjvStrict(): GenericRecord {
   try {
     const strictSchema = JSON.parse(fs.readFileSync(SCHEMA_PATH, 'utf8'));
@@ -285,12 +269,6 @@ function initialize(): GenericRecord {
       errors.push({ id: profileKey, errors: data.validation.errors });
     }
   }
-
-  emitProfileEvent('loaded', {
-    profileCount: profiles.size,
-    validCount: profiles.size - errors.length,
-    invalidCount: errors.length,
-  });
 
   return { success: true, profileCount: profiles.size, errors };
 }
@@ -396,11 +374,6 @@ if (require.main === module) {
 }
 
 const aircraftProfileRegistryApi = {
-  _reset: (): void => {
-    profiles.clear();
-    initialized = false;
-  },
-  emitProfileEvent,
   getManifest,
   getProfile,
   getProfileIds,

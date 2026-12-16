@@ -345,15 +345,6 @@
  */
 
 /**
- * Supporter goal broadcast by update-checker.js from the manifest's optional
- * support block; shown only for the month it describes.
- * @typedef {Object} SupportGoalMessage
- * @property {string|null} period - Month as YYYY-MM; null withdraws the goal
- * @property {number|null} supporters - Supporters so far; null on withdrawal
- * @property {number|null} goal - Supporter target; null on withdrawal
- */
-
-/**
  * Airport search result returned by airport-search.js for divert/nearest lookups.
  * @typedef {Object} AirportSearchResult
  * @property {string} icao - ICAO code or airport ident fallback

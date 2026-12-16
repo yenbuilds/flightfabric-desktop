@@ -11,7 +11,6 @@ const timeSource = require('../../core/time-source.js') as typeof import('../../
 const { parseCsvLine, splitCsvLines } = require('../../utils/csv.js');
 const {
   FlightCSVWriter,
-  generateFilename: generateCsvFilename,
 } = require('../../flight-recording/flight-csv-writer.js');
 const { AutomationJsonlRecorder } = require('../../flight-recording/automation-jsonl-recorder.js');
 const {
@@ -457,18 +456,14 @@ test('aircraft-specific member remains a durable manifest when no profile snapsh
 test('same-second sessions allocate different whole-bundle basenames once the first is claimed', () => {
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-recording-basename-sync-'));
   try {
-    const firstFlightId = '2026-07-20T03:04:05.100Z';
-    const secondFlightId = '2026-07-20T03:04:05.900Z';
-    const firstPreferred = path.basename(generateCsvFilename(firstFlightId, null, null), '.csv');
-    const secondPreferred = path.basename(generateCsvFilename(secondFlightId, null, null), '.csv');
-    assert.equal(firstPreferred, secondPreferred, 'the test fixture must exercise a same-second name collision');
-
-    const firstBaseName = allocateBundleBaseName(outputDir, firstPreferred);
+    // Both sessions start within one second, so both ask for the same name.
+    const preferred = '2026-07-20T03-04-05';
+    const firstBaseName = allocateBundleBaseName(outputDir, preferred);
     fs.mkdirSync(path.join(outputDir, firstBaseName));
     for (const artifactPath of bundlePaths(outputDir, firstBaseName)) {
       fs.writeFileSync(artifactPath, 'claimed\n', { flag: 'wx' });
     }
-    const secondBaseName = allocateBundleBaseName(outputDir, secondPreferred);
+    const secondBaseName = allocateBundleBaseName(outputDir, preferred);
 
     assert.notEqual(secondBaseName, firstBaseName);
     assert.equal(secondBaseName, `${firstBaseName}-2`);

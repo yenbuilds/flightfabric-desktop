@@ -32,29 +32,14 @@
   --gray-900: 36 42 51;
   --gray-950: 6 8 12;
 
-  --color-surface: var(--background);
   --color-surface-50: var(--panel);
   --color-surface-100: var(--card);
   --color-surface-200: var(--muted);
   --color-surface-300: var(--border-strong);
   --color-accent: 49 220 126;
-  --color-accent-warm: 245 174 71;
   --color-danger: 255 101 101;
   --color-warning: 245 174 71;
   --color-success: 49 220 126;
-
-  --th-accent: #31dc7e;
-  --th-accent-rgb: 49, 220, 126;
-  --th-surface-base: #06080c;
-  --th-surface-50: #171b23;
-  --th-surface-75: #1f252d;
-  --th-surface-100: #242a33;
-  --th-surface-200: #333b47;
-  --th-surface-300: #586476;
-  --th-surface-50-rgb: 23, 27, 35;
-  --th-surface-100-rgb: 36, 42, 51;
-  --th-surface-300-rgb: 88, 100, 118;
-  --th-scanlines: 0;
 
   --ff-font-ui: "Aptos", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --ff-font-display: "Aptos Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
@@ -64,11 +49,7 @@
   --ff-radius-pill: 9999px;
   --ff-motion-fast: 140ms;
   --ff-motion-medium: 220ms;
-  --ff-motion-slow: 360ms;
-  --ff-motion-stagger: 22ms;
   --ff-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --ff-motion-lift: 8px;
-  --ff-motion-scale: 0.992;
   --ff-shadow-card: 0 2px 8px rgba(0, 0, 0, 0.14);
   --ff-shadow-soft: 0 1px 3px rgba(0, 0, 0, 0.1);
   --ff-shadow-accent: 0 14px 32px rgba(49, 220, 126, 0.13);
@@ -83,10 +64,6 @@
   :root {
     --ff-motion-fast: 1ms;
     --ff-motion-medium: 1ms;
-    --ff-motion-slow: 1ms;
-    --ff-motion-stagger: 0ms;
-    --ff-motion-lift: 0;
-    --ff-motion-scale: 1;
   }
 
   *,
@@ -128,38 +105,6 @@ body.ff-app-shell {
 
 body.ff-dialog-open {
   overscroll-behavior: none;
-}
-
-body.ff-app-shell::before {
-  display: none;
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 18%);
-  background-size: 88px 88px, 88px 88px, auto;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.64), transparent 76%);
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.64), transparent 76%);
-}
-
-body.ff-app-shell::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 9998;
-  pointer-events: none;
-  background:
-    repeating-linear-gradient(
-      0deg,
-      rgba(0, 0, 0, var(--th-scanlines)) 0,
-      rgba(0, 0, 0, var(--th-scanlines)) 1px,
-      transparent 1px,
-      transparent 2px
-    );
 }
 
 ::selection {
@@ -231,7 +176,6 @@ select:disabled {
 
 #flight-time,
 #connection-info,
-#runway-context,
 #app-version {
   color: rgb(var(--muted-foreground)) !important;
   font-family: var(--ff-font-mono);
@@ -439,11 +383,6 @@ select:disabled {
 }
 
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
-  body.ff-app-shell::before,
-  body.ff-app-shell::after {
-    display: none;
-  }
-
   .mobile-tab-bar {
     backdrop-filter: none;
   }
@@ -481,15 +420,12 @@ select:disabled {
   .settings-btn-accent,
   .settings-btn-warning,
   .timeline-storage-btn,
-  .timeline-card-actions > button,
   .timeline-detail-action,
   .flight-summary-action,
   .simbrief-button,
   .simbrief-copy-button,
   #map-filter-toggle,
-  #msfs-detect-btn,
-  #profile-import-btn,
-  #profile-refresh-btn {
+  #msfs-detect-btn {
     min-height: 2.75rem !important;
   }
 
@@ -571,7 +507,6 @@ select:disabled {
 .ff-card,
 .ff-card-subtle,
 .ff-panel,
-.card-hover,
 .flight-summary-card,
 .page-intro,
 .settings-panel,
@@ -588,7 +523,6 @@ select:disabled {
 }
 
 .ff-panel,
-.card-hover,
 .flight-summary-card,
 .settings-panel,
 #timeline-card,
@@ -596,18 +530,6 @@ select:disabled {
 .landing-gradient {
   background:
     linear-gradient(180deg, rgb(var(--card) / 0.98), rgb(var(--panel-subtle) / 0.96));
-}
-
-.card-hover {
-  transition:
-    border-color var(--ff-motion-fast) var(--ff-motion-ease),
-    background var(--ff-motion-fast) var(--ff-motion-ease),
-    transform var(--ff-motion-fast) var(--ff-motion-ease);
-}
-
-.card-hover:hover {
-  border-color: rgb(var(--primary) / 0.34);
-  transform: translateY(-1px);
 }
 
 .ff-button,
@@ -618,7 +540,6 @@ select:disabled {
 .settings-btn-accent,
 .settings-btn-warning,
 .timeline-storage-btn,
-.timeline-card-actions > button,
 .timeline-detail-action,
 .flight-summary-action,
 .simbrief-button,
@@ -648,7 +569,6 @@ select:disabled {
 .ff-button-ghost,
 .ff-toolbar-button,
 .timeline-storage-btn,
-.timeline-card-actions > button,
 .flight-summary-action,
 .simbrief-button--secondary {
   border-color: rgb(var(--border) / 0.78) !important;
@@ -662,7 +582,6 @@ select:disabled {
 .ff-button-ghost:hover,
 .ff-toolbar-button:hover,
 .timeline-storage-btn:hover,
-.timeline-card-actions > button:hover,
 .flight-summary-action:hover {
   border-color: rgb(var(--primary) / 0.5) !important;
   background: rgb(var(--primary) / 0.14) !important;
@@ -782,11 +701,6 @@ select:disabled {
 
 .app-tooltip-interactive {
   pointer-events: auto;
-}
-
-.app-tooltip-kbd {
-  color: rgb(var(--gray-300));
-  font-family: var(--ff-font-mono);
 }
 
 .ff-kicker,
@@ -1660,11 +1574,6 @@ body.sim-in-menu .menu-overlay {
   gap: 1rem;
 }
 
-.timeline-card-actions {
-  display: flex;
-  gap: 0.5rem;
-}
-
 .timeline-filters-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2452,15 +2361,6 @@ body.sim-in-menu .menu-overlay {
   }
 }
 
-#profile-import-btn,
-#profile-refresh-btn {
-  border-radius: 7px !important;
-  font-family: var(--ff-font-mono);
-  font-size: 0.68rem !important;
-  font-weight: 760;
-  letter-spacing: 0.02em;
-}
-
 .logbook-grade-header,
 .logbook-grade-legend,
 .logbook-grade-meta {
@@ -2839,7 +2739,6 @@ body.ff-app-shell.timeline-viewer-modal-open {
 .ff-card,
 .ff-card-subtle,
 .ff-panel,
-.card-hover,
 .flight-summary-card,
 .page-intro,
 .settings-panel,
@@ -2856,22 +2755,6 @@ body.ff-app-shell.timeline-viewer-modal-open {
 .live-map-meta-card,
 .simbrief-kpi-cell {
   background: rgb(var(--card) / 0.78) !important;
-}
-
-.card-hover::before,
-.card-hover::after,
-.flight-summary-card::after,
-.landing-gradient::before,
-.landing-gradient::after,
-.flight-state-panel::before,
-.flight-state-panel::after {
-  display: none !important;
-}
-
-.card-hover:hover {
-  transform: none;
-  border-color: rgb(var(--primary) / 0.32) !important;
-  box-shadow: var(--ff-shadow-card);
 }
 
 .flight-state-panel {

@@ -101,7 +101,6 @@ export function getStabilityContextSummary(value, fallbackProfileId = null) {
       label: 'Older scoring result',
       detail: 'This flight didn\'t save the aircraft scoring rules.',
       isGeneric: false,
-      isLegacy: true,
     };
   }
 
@@ -132,7 +131,6 @@ export function getStabilityContextSummary(value, fallbackProfileId = null) {
           coverageDetail, assessmentDetail].filter(Boolean).join(' ')
       : 'This older result didn\'t save its scoring rules, so the aircraft name is just for reference.',
     isGeneric: id === 'generic' || reliability === 'generic',
-    isLegacy: !context.available || reconstructed,
   };
 }
 

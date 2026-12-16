@@ -57,7 +57,6 @@ export const UNPAIRED_PASSTHROUGH_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = 
   MSG.SIM_TIME,
   MSG.AIRCRAFT_SPECIFIC_STATE,
   MSG.ASSISTS,
-  MSG.RUNWAY_CONTEXT,
   MSG.AIRPORT_LOOKUP_RESULT,
   MSG.DESTINATION_TARGET_ERROR,
   MSG.ORIGIN_TARGET_ERROR,
@@ -68,8 +67,6 @@ export const UNPAIRED_PASSTHROUGH_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = 
   MSG.AUTOPILOT,
   MSG.DISK_WARNING,
   MSG.UPDATE_AVAILABLE,
-  // Public supporter goal from the update manifest; safe for any viewer.
-  MSG.SUPPORT_GOAL,
   MSG.FUEL_UNIT,
   MSG.AUTHORIZATION_SCOPE,
   MSG.TOOLBAR_PRESET_STATE,
@@ -111,9 +108,6 @@ export const UNPAIRED_SUPPRESSED_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = O
   MSG.PROFILE_LIST,
   MSG.DEVICE_PAIRING_REQUESTS,
   MSG.DEVICE_PAIRING_APPROVAL_RESULT,
-  // Reserved or currently unproduced types stay closed until a producer shape
-  // is reviewed and covered by a projection test.
-  MSG.CONNECTED,
 ]);
 
 const PASSTHROUGH_UNPAIRED_MESSAGE_TYPE_SET: ReadonlySet<string> = new Set(

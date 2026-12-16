@@ -1,12 +1,9 @@
 #![cfg(windows)]
 
-#[cfg(feature = "controller-ptt")]
 mod controller;
-#[cfg(feature = "controller-ptt")]
 mod controller_runtime;
 mod keyboard;
 mod keyboard_raw;
-#[cfg(feature = "controller-ptt")]
 mod keyboard_thread;
 
 use std::{
@@ -86,7 +83,6 @@ enum OutputEvent {
     Paused,
     Resumed,
     Stopped(Failure),
-    #[cfg(feature = "controller-ptt")]
     Controller(String),
     End,
 }
@@ -112,7 +108,6 @@ impl OutputEvent {
                 failure.reason()
             )
             .into_bytes(),
-            #[cfg(feature = "controller-ptt")]
             Self::Controller(fields) => format!("{{{fields}}}\n").into_bytes(),
             Self::End => Vec::new(),
         }
@@ -271,7 +266,6 @@ fn initialize_output() -> thread::JoinHandle<()> {
 }
 
 fn main() {
-    #[cfg(feature = "controller-ptt")]
     if std::env::args()
         .nth(1)
         .is_some_and(|arg| arg == "--controller-integration" || arg == "--controller-setup")

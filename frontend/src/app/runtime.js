@@ -11,7 +11,6 @@ import {
 import { createLandingController } from '../landing/controller.js';
 import { createTelemetryWarnings } from '../telemetry/warnings.js';
 import { createAppFeedback } from '../ui/feedback.js';
-import { bindSectionMotion } from '../ui/motion.js';
 import { createAppMessageHandler } from './message-handlers.js';
 import { createConnection } from '../ws/connection.js';
 import { createVoiceControlController } from '../voice/voice-controller.js';
@@ -36,7 +35,6 @@ export const FRAME_COALESCED_MESSAGE_TYPES = new Set([
   'iast',
   'phase',
   'rates',
-  'runwayContext',
   'surface',
 ]);
 
@@ -283,7 +281,6 @@ export async function initAppRuntime({
   const aircraftSpecificStore = requireRuntimeStore(runtimeStores, 'aircraftSpecific');
   const voiceStore = requireRuntimeStore(runtimeStores, 'voiceControl');
   const logbookStore = requireRuntimeStore(runtimeStores, 'logbook');
-  const supportStore = requireRuntimeStore(runtimeStores, 'support');
   const simbriefStore = requireRuntimeStore(runtimeStores, 'simbrief');
   const tabsStore = requireRuntimeStore(runtimeStores, 'tabs');
   const landingStore = requireRuntimeStore(runtimeStores, 'landing');
@@ -697,7 +694,6 @@ export async function initAppRuntime({
     statusStore,
     logbookStore,
     timelineStore,
-    supportStore,
     desktopIntegration,
   });
   
@@ -706,8 +702,6 @@ export async function initAppRuntime({
     isValidCoord,
     reconnect: connection.reconnect,
   });
-
-  bindSectionMotion({ tabsStore });
 
   // === Initialize ===
   simbriefStore?.restore?.();

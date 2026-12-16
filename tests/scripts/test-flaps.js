@@ -86,52 +86,13 @@ function profilesWithFlapNotches(filter = {}) {
     .filter(({ profile }) => Array.isArray(profile?.aircraft?.flaps?.notches) && profile.aircraft.flaps.notches.length > 0);
 }
 
-console.log('\n--- Legacy Notch API Tests ---\n');
+console.log('\n--- Profile Detent Data ---\n');
 
-setProfile('generic');
-
-test('getValidNotches returns empty for generic aircraft', () => {
-  setProfile('generic');
-  assertDeepEqual(flaps.getValidNotches(), []);
-});
-
-test('getValidNotches returns active profile flap detents', () => {
+test('the iFly 737 MAX profile keeps its flap and landing detents', () => {
   setProfile('ifly-737-max-8');
-  assertDeepEqual(flaps.getValidNotches(), [0, 1, 2, 5, 10, 15, 25, 30, 40]);
-});
-
-test('getLandingNotches returns empty for generic aircraft', () => {
-  setProfile('generic');
-  assertDeepEqual(flaps.getLandingNotches(), []);
-});
-
-test('getLandingNotches returns active profile landing detents', () => {
-  setProfile('ifly-737-max-8');
-  assertDeepEqual(flaps.getLandingNotches(), [30, 40]);
-});
-
-test('getMaxNotch returns legacy percent max for generic aircraft', () => {
-  setProfile('generic');
-  assertEqual(flaps.getMaxNotch(), 100);
-});
-
-test('getMaxNotch returns max active profile detent', () => {
-  setProfile('ifly-737-max-8');
-  assertEqual(flaps.getMaxNotch(), 40);
-});
-
-test('isLandingFlaps is permissive without profile landing detents', () => {
-  setProfile('generic');
-  assertEqual(flaps.isLandingFlaps(null), true);
-  assertEqual(flaps.isLandingFlaps(0), true);
-  assertEqual(flaps.isLandingFlaps(42), true);
-});
-
-test('isLandingFlaps checks active profile landing detents', () => {
-  setProfile('ifly-737-max-8');
-  assertEqual(flaps.isLandingFlaps(15), false);
-  assertEqual(flaps.isLandingFlaps(30), true);
-  assertEqual(flaps.isLandingFlaps(40), true);
+  const config = profileLoader.getFlapsConfig();
+  assertDeepEqual(config.notches.map((notch) => notch.value), [0, 1, 2, 5, 10, 15, 25, 30, 40]);
+  assertDeepEqual(config.landingNotches, [30, 40]);
 });
 
 console.log('\n--- Angle Fallback Tests ---\n');

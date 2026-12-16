@@ -354,12 +354,5 @@ export const useSettingsUiStore = defineStore('settingsUi', {
       this.msfsDetecting = false;
       this.msfsInstallRows = [];
     },
-
-    resetMsfsDetectState() {
-      this.msfsDetectError = '';
-      this.msfsDetectHasRun = false;
-      this.msfsDetecting = false;
-      this.msfsInstallRows = [];
-    },
   },
 });

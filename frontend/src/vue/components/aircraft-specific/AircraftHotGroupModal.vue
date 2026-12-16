@@ -10,7 +10,6 @@ import {
 const props = defineProps({
   open: { type: Boolean, default: false },
   modalId: { type: String, required: true },
-  eyebrow: { type: String, default: '' },
   title: { type: String, required: true },
   description: { type: String, default: '' },
   closeLabel: { type: String, default: 'Close quick group' },
@@ -108,7 +107,6 @@ onBeforeUnmount(() => {
       >
         <header class="aircraft-hot-group-header">
           <div class="aircraft-hot-group-heading">
-            <div v-if="eyebrow" class="aircraft-hot-group-eyebrow">{{ eyebrow }}</div>
             <h4 :id="titleId">{{ title }}</h4>
             <p v-if="description" :id="descriptionId">{{ description }}</p>
           </div>
@@ -173,15 +171,6 @@ onBeforeUnmount(() => {
 
 .aircraft-hot-group-heading {
   min-width: 0;
-}
-
-.aircraft-hot-group-eyebrow {
-  color: rgb(var(--primary));
-  font-family: var(--ff-font-mono);
-  font-size: 0.58rem;
-  font-weight: 750;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
 }
 
 .aircraft-hot-group-heading h4 {

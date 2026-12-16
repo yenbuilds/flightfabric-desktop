@@ -455,7 +455,7 @@ test('MSFS toolbar page is served under a frameable CSP with an allowlisted file
       assert.equal(page.statusCode, 200, pathname);
       assert.match(String(page.headers['content-type']), /text\/html/);
       assert.match(String(page.headers['content-security-policy']), /frame-ancestors 'self' coui: coui:\/\/html_ui/);
-      assert.match(String(page.headers['content-security-policy']), /script-src 'self' 'nonce-/);
+      assert.match(String(page.headers['content-security-policy']), /script-src 'self';/);
       assert.match(page.body, /<script src="\/toolbar\/toolbar\.js"><\/script>/);
     }
 

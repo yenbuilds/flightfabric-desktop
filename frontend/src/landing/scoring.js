@@ -68,7 +68,6 @@ const LATERAL_GRADE_SEVERITY = Object.freeze({
 // Records without one predate that rule and were graded against a fixed
 // 3,000 ft zone, so they are read back the same way.
 const LEGACY_TOUCHDOWN_ZONE_MAX_FT = 3000;
-const LEGACY_TOUCHDOWN_TARGET_MAX_FT = 1000;
 
 function touchdownZoneEndFt(touchdownDistance) {
   const explicit = Number(touchdownDistance?.tdzEndFt ?? touchdownDistance?.tdz_end_ft ?? touchdownDistance?.touchdown_zone_end_ft);
@@ -257,8 +256,8 @@ function getStabilityPassPct(ultimateStability) {
   return value !== null && value >= 0 && value <= 100 ? Math.round(value) : 80;
 }
 
-// One explanation for the landing card, Timeline and Logbook. Historical
-// results keep their original strict-check interpretation.
+// One explanation for the Timeline and Logbook. Historical results keep their
+// original strict-check interpretation.
 function approachVerdictExplanation(ultimateStability, verdict) {
   const gate = `${getStabilityGateAltitudeFt(ultimateStability).toLocaleString()} ft`;
   if (verdict === 'no_verdict') return `Not enough usable data after the ${gate} gate to rate the approach.`;
@@ -357,21 +356,11 @@ export function buildLandingVerdict(data = {}, {
   const touchdownZone = touchdownDistance?.zone ?? touchdownDistance?.touchdown_distance_zone ?? null;
   const pastRunwayEnd = touchdownZone === 'Past Runway End'
     || (hasTouchdownDistanceFt && hasRunwayLengthFt && touchdownDistanceFt >= runwayLengthFt);
-  // Preserve the historical optional-target flag for compatibility. It is not
-  // a pass/fail criterion. With a distance grade it means the Ideal band;
-  // ungraded legacy records keep the first 1,000 ft.
-  const distanceGradeForTarget = typeof touchdownDistance?.grade === 'string' ? touchdownDistance.grade.trim() : '';
-  const touchdownTargetAchieved = touchdownDistance != null && !shortLanding && !pastRunwayEnd
-    && hasTouchdownDistanceFt
-    && touchdownDistanceFt >= 0
-    && (distanceGradeForTarget
-      ? distanceGradeForTarget === 'Outstanding'
-      : touchdownDistanceFt <= LEGACY_TOUCHDOWN_TARGET_MAX_FT);
-  const zoneEndFt = touchdownZoneEndFt(touchdownDistance);
-  const tdzAchievedEffective = touchdownDistance != null && !shortLanding && !pastRunwayEnd && (
+  const tdzAchieved = touchdownDistance != null && !shortLanding && !pastRunwayEnd && (
     explicitTdzAchieved != null
       ? explicitTdzAchieved
-      : (hasTouchdownDistanceFt && touchdownDistanceFt >= 0 && touchdownDistanceFt <= zoneEndFt)
+      : (hasTouchdownDistanceFt && touchdownDistanceFt >= 0
+          && touchdownDistanceFt <= touchdownZoneEndFt(touchdownDistance))
   );
 
   const gateFailures = normalizeStabilityGateFailures(ultimateStability?.gateFailures);
@@ -389,24 +378,15 @@ export function buildLandingVerdict(data = {}, {
   const lateralSev = lateralSeverity(touchdownDistance?.lateralOffsetGrade);
 
   return {
-    normalized: {
-      ...data,
-      touchdownTargetAchieved,
-      tdzAchievedEffective,
-      tdzEndFt: zoneEndFt,
-    },
     flags: {
       runwayExcursion,
       shortLanding,
       pastRunwayEnd,
-      touchdownTargetAchieved,
-      tdzAchieved: tdzAchievedEffective,
-      gateStable,
+      tdzAchieved,
     },
     touchdown: {
       data: touchdownDistance,
       grade: touchdownDistance?.grade || null,
-      zoneEndFt,
       severity: touchdownSev,
       tone: verdictToneForSeverity(touchdownSev),
       // The grade carries the caution. Being inside the zone must not paint a
@@ -415,7 +395,7 @@ export function buildLandingVerdict(data = {}, {
         ? VERDICT_COLORS.danger
         : touchdownSev >= 0
         ? verdictColorForSeverity(touchdownSev)
-        : tdzAchievedEffective
+        : tdzAchieved
         ? VERDICT_COLORS.good
         : scoreColor(touchdownDistance?.score, 90, 70, VERDICT_COLORS.muted),
       textClass: textClassForSeverity(touchdownSev),
@@ -468,7 +448,7 @@ function hasExplicitBounceResult(touchdownDistance) {
 /**
  * Build the concise, user-facing landing summary shared by app surfaces.
  *
- * The explicit touchdownGrade, gateVerdict, approachScore and bounce fields are
+ * The explicit touchdownGrade, approachVerdict, approachScore and bounce fields are
  * independent facts. This presentation intentionally does not synthesize an
  * overall landing grade or rewrite the backend-resolved touchdown-rate grade.
  */
@@ -499,12 +479,8 @@ export function buildLandingPresentation(data = {}, options = {}) {
   const gateFailures = normalizeStabilityGateFailures(ultimateStability?.gateFailures);
   const stabilityVerdict = verdict.stability.verdict;
   const approachVerdict = ultimateStability ? stabilityVerdictLabel(stabilityVerdict) : null;
-  // Compatibility alias for older consumers. This is now the four-state
-  // presentation verdict, not a rewrite of the strict gateStable audit flag.
-  const gateVerdict = approachVerdict;
   const approachScoreText = stabilityScore != null ? `Approach score ${stabilityScore}%` : null;
   const stabilityPassPct = getStabilityPassPct(ultimateStability);
-  const stabilityGateAltitudeFt = getStabilityGateAltitudeFt(ultimateStability);
   const approachDetailParts = [];
   const assessment = ultimateStability?.scoringContext?.assessment;
   const episodes = Array.isArray(assessment?.episodes) ? assessment.episodes : [];
@@ -555,32 +531,16 @@ export function buildLandingPresentation(data = {}, options = {}) {
   const touchdownSeverity = gradeSeverity(rawTouchdownGrade);
   const touchdownColor = data?.color
     || verdictColorForSeverity(touchdownSeverity, VERDICT_COLORS.muted);
-  const touchdownDetailParts = [];
-  const distanceFt = Number(touchdownDistance?.distanceFt);
-  const distanceText = touchdownDistance?.distanceFt != null && Number.isFinite(distanceFt)
-    ? (Math.abs(distanceFt) <= 15000
-        ? `${Math.round(distanceFt).toLocaleString()} ft`
-        : 'Off Airport')
-    : null;
+  const hasDistance = touchdownDistance?.distanceFt != null
+    && Number.isFinite(Number(touchdownDistance.distanceFt));
   const distanceGrade = touchdownDistance?.grade || null;
-  const touchdownPositionText = !distanceText ? 'Position unavailable'
+  const touchdownPositionText = !hasDistance ? 'Position unavailable'
     : verdict.flags.shortLanding ? 'Short of threshold'
       : verdict.flags.pastRunwayEnd ? 'Past runway end'
         : distanceGrade === 'Near Threshold' ? 'Close to threshold'
           : verdict.flags.tdzAchieved && distanceGrade === 'Acceptable' ? 'Late in touchdown zone'
             : verdict.flags.tdzAchieved ? 'Within touchdown zone'
               : 'Beyond touchdown zone';
-  const distanceDetail = [distanceText, distanceGrade].filter(Boolean).join(' · ');
-  if (distanceDetail) touchdownDetailParts.push(`TDZ: ${distanceDetail}`);
-  if (verdict.flags.runwayExcursion) touchdownDetailParts.push('Runway excursion');
-
-  const breakdownParts = [];
-  if (rawTouchdownGrade) breakdownParts.push(`Touchdown rate grade: ${rawTouchdownGrade}`);
-  if (distanceGrade) breakdownParts.push(`TDZ: ${distanceGrade}`);
-  if (approachText) breakdownParts.push(`Approach: ${approachText}`);
-  if (recoveredCautions) breakdownParts.push(approachFindingsText);
-  else if (approachScoreText) breakdownParts.push(approachScoreText);
-  if (bounceText) breakdownParts.push(`Bounce: ${bounceText}`);
 
   return {
     verdict,
@@ -589,32 +549,19 @@ export function buildLandingPresentation(data = {}, options = {}) {
     touchdownSeverity,
     touchdownTone: verdictToneForSeverity(touchdownSeverity),
     touchdownTextClass: textClassForSeverity(touchdownSeverity),
-    touchdownDetailParts,
-    touchdownDetailText: touchdownDetailParts.join(' - ') || '--',
     touchdownPositionText,
-    gateVerdict,
     approachVerdict,
     stabilityVerdict,
-    stabilityPassPct,
-    stabilityGateAltitudeFt,
-    stabilityGateLabel: `${stabilityGateAltitudeFt.toLocaleString()} ft`,
+    stabilityGateLabel: `${getStabilityGateAltitudeFt(ultimateStability).toLocaleString()} ft`,
     stabilityScore,
-    failedCheckCount: gateFailures.length,
     approachText,
     recoveredCautions,
     approachFindingsText,
     approachScoreText,
     approachExplanation: approachVerdictExplanation(ultimateStability, stabilityVerdict),
-    approachDetailParts,
     approachDetailText: approachDetailParts.join(' · '),
     bounceKnown,
     bounceCount: verdict.bounce.bounceCount,
     bounceText,
-    breakdownParts,
-    breakdownText: breakdownParts.join(' - ') || '--',
   };
-}
-
-export function normalizeLandingData(data = {}) {
-  return buildLandingVerdict(data).normalized;
 }

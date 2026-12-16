@@ -135,7 +135,6 @@
 .footer-voice[data-listening='true'] { color: rgb(var(--primary)); }
 .footer-diagnostics > summary { font-size: .67rem; padding: .2rem .35rem; }
 .footer-diagnostics-panel { bottom: calc(100% + .6rem); }
-.footer-meta #runway-context { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
 
 .flight-workspace-toolbar { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: 1rem; flex: none; }
 .workspace-heading { display: flex; align-items: baseline; gap: .65rem; min-width: 0; }

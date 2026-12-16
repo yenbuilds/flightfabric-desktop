@@ -7,8 +7,6 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "build:voice-ptt": "cargo build --locked --manifest-path voice-native/ptt-hook/Cargo.toml --release --bin flight-fabric-ptt-hook",
-    "build:voice-ptt:controller": "npm run build:voice-ptt",
-    "dev:controller-ptt": "npm run dev",
     "provision:voice-model": "node scripts/provision-voice-model.js",
     "prestart": "npm run provision:voice-model && npm run build:voice-ptt",
     "start": "npm --prefix .. run frontend:build && npm --prefix .. run build:backend:runtime && electron .",
@@ -33,6 +31,7 @@
     "minimatch": "11.0.10",
     "glob": "14.0.7",
     "tar@^7": "8.1.3",
+    "semver@^7": "7.8.6",
     "@electron/asar": "$@electron/asar",
     "@electron/universal": "3.0.6",
     "filelist": "2.0.2",
@@ -44,7 +43,6 @@
   "devDependencies": {
     "@electron/asar": "4.3.1",
     "@electron/fuses": "^2.1.3",
-    "@electron/rebuild": "^4.2.0",
     "electron": "44.12.2",
     "electron-builder": "^26.15.3",
     "rcedit": "^4.0.1",

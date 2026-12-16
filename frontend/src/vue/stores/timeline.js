@@ -319,7 +319,6 @@ export const useTimelineStore = defineStore('timeline', {
     _indexRefresh: null,
     listStatus: 'idle',
     listErrorMessage: '',
-    listLastUpdatedAt: 0,
     timelineLoadStatus: 'idle',
     timelineLoadError: '',
     timelineRetryRequest: null,
@@ -597,7 +596,6 @@ export const useTimelineStore = defineStore('timeline', {
         }
         this.listStatus = 'loaded';
         this.listErrorMessage = '';
-        this.listLastUpdatedAt = Date.now();
         return;
       }
       if (message.type === 'timelineListError') {

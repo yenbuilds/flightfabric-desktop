@@ -109,12 +109,10 @@ test('grades map to the same severity ladder the landing card uses', () => {
 });
 
 test('a scored takeoff renders every fact as text with a tone', () => {
-  const card = buildTakeoffPresentation(scoredTakeoff(), { previousNonce: 3 });
-  assert.equal(card.gradeAnimationNonce, 4);
+  const card = buildTakeoffPresentation(scoredTakeoff());
   assert.equal(card.capturedAtMs, 1_700_000_000_000);
   assert.equal(card.gradeText, 'GOOD');
   assert.equal(card.gradeColor, '#10b981');
-  assert.equal(card.gradeDetailText, 'Comfortable margin');
   assert.equal(card.scoreText, 'Recorded runway-use score 95%');
   assert.equal(card.airportText, 'YSCB');
   assert.equal(card.runwayText, 'RWY 35');
@@ -141,14 +139,13 @@ test('a scored takeoff renders every fact as text with a tone', () => {
   assert.equal(card.alignment.lateralGradeTone, 'text-green-400');
   assert.equal(card.alignment.headingText, '1.2 deg R');
   assert.equal(card.alignment.headingGradeText, 'Measured at liftoff');
-  assert.equal(card.alignment.crosswindText, '8 kt R');
   assert.equal(card.wind.available, true);
+  assert.equal(card.wind.crosswindDetailText, 'XW 8 kt from right');
   assert.match(card.wind.ariaLabel, /^Wind at liftoff/);
   assert.equal(card.debrief.confidenceText, 'High');
   assert.deepEqual(card.debrief.reasons.map((reason) => reason.text), [
     'Lifted off on the centerline',
   ]);
-  assert.equal(card.excursionVisible, false);
 });
 
 test('an overrun keeps the runway-end facts explicit and never reads as praise', () => {
@@ -203,7 +200,7 @@ test('missing geometry is reported as unavailable, not as a good takeoff', () =>
   assert.equal(card.alignment.lateralText, '-- ft');
   assert.equal(card.alignment.lateralGradeText, 'Unverified');
   assert.equal(card.alignment.headingText, '-- deg');
-  assert.equal(card.alignment.crosswindText, '-- kt');
+  assert.equal(card.wind.crosswindDetailText, 'Crosswind unavailable');
   assert.equal(card.debrief.confidenceText, 'Low');
   assert.match(card.debrief.confidenceReason, /No runway geometry/);
   assert.match(card.debrief.confidenceReason, /Capture ended after a timeout/);
@@ -465,11 +462,9 @@ test('incomplete observation does not claim a clean departure or uninterrupted f
     assert.match(card.liftoff.hopDetailText, /not fully recorded/);
     assert.equal(card.liftoff.hopDetailTone, 'text-gray-500');
     assert.doesNotMatch(card.liftoff.hopDetailText, /Stayed airborne|Clean/);
-    assert.equal(card.climb.maxPitchIntervalText, 'During capture');
   }
   const complete = buildTakeoffPresentation(scoredTakeoff());
   assert.equal(complete.liftoff.hopDetailText, 'No confirmed ground contacts during capture');
-  assert.equal(complete.climb.maxPitchIntervalText, 'During capture', 'confirmation can continue beyond screen height');
 });
 
 test('a repeated liftoff keeps timing provenance and labels airborne intervals as takeoff distance', () => {

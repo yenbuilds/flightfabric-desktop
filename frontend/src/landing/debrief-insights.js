@@ -34,7 +34,6 @@ function touchdownRateReason(presentation) {
 }
 
 export function buildDebriefReasons(data, {
-  normalized = {},
   ultimateStability = null,
   touchdownDistance = null,
   limit = 6,
@@ -97,7 +96,7 @@ export function buildDebriefReasons(data, {
     addReason(reasons, 'Stabilized approach', GOOD_COLOR, 'good');
   }
   const distanceGrade = verdict.touchdown.grade;
-  const insideZone = (normalized.tdzAchievedEffective ?? verdict.flags.tdzAchieved) && !shortLanding;
+  const insideZone = verdict.flags.tdzAchieved;
   if (distanceGrade === 'Near Threshold') {
     addReason(reasons, 'Touched down close to the threshold', WARNING_COLOR, 'warning');
   } else if (insideZone && distanceGrade === 'Acceptable') {

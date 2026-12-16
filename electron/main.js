@@ -599,7 +599,6 @@ let recordingBadgeState = 'stopped';
 const recordingNativeImageCache = new Map();
 let taskbarRecordingBadgeAppliedState = null;
 let trayRecordingBadgeAppliedState = null;
-let startupHealth = null;
 let lifecycleSmokeQuitScheduled = false;
 let lifecycleSmokeBeforeQuitRecorded = false;
 let voiceRuntime = null;
@@ -679,7 +678,7 @@ function writeStaticError(res, statusCode, message) {
   res.end(message);
 }
 
-function buildRendererContentSecurityPolicy(nonce) {
+function buildRendererContentSecurityPolicy() {
   return [
     "default-src 'self'",
     "base-uri 'none'",
@@ -687,7 +686,7 @@ function buildRendererContentSecurityPolicy(nonce) {
     "frame-ancestors 'none'",
     "frame-src 'none'",
     "form-action 'self'",
-    `script-src 'self' 'nonce-${nonce}'`,
+    "script-src 'self'",
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'",
     "style-src-attr 'unsafe-inline'",
@@ -698,13 +697,6 @@ function buildRendererContentSecurityPolicy(nonce) {
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ].join('; ');
-}
-
-function injectRendererCspNonce(html, nonce) {
-  return html.replace(
-    /<script\b(?![^>]*\bsrc\s*=)(?![^>]*\bnonce\s*=)([^>]*)>/gi,
-    `<script nonce="${nonce}"$1>`,
-  );
 }
 
 function streamStaticFile(req, res, filePath, contentType, options = {}) {
@@ -740,34 +732,6 @@ function streamStaticFile(req, res, filePath, contentType, options = {}) {
             return;
           }
           writeStaticError(res, 404, notFoundMessage);
-        });
-        return;
-      }
-
-      if (contentType === 'text/html' && options.htmlNonce) {
-        fs.readFile(descriptor, 'utf8', (readErr, html) => {
-          fs.close(descriptor, () => {
-            if (res.destroyed) return;
-            if (readErr) {
-              if (typeof options.onMissing === 'function') {
-                options.onMissing(readErr);
-                return;
-              }
-              writeStaticError(res, 500, `Server error: ${readErr.message}`);
-              return;
-            }
-            const body = injectRendererCspNonce(html, options.htmlNonce);
-            res.writeHead(200, {
-              'Content-Type': contentType,
-              'Content-Length': Buffer.byteLength(body),
-              'Cache-Control': 'no-cache',
-            });
-            if (req.method === 'HEAD') {
-              res.end();
-              return;
-            }
-            res.end(body);
-          });
         });
         return;
       }
@@ -822,8 +786,7 @@ function startFrontendServer() {
     }
 
     const server = http.createServer((req, res) => {
-      const cspNonce = crypto.randomBytes(16).toString('base64');
-      res.setHeader('Content-Security-Policy', buildRendererContentSecurityPolicy(cspNonce));
+      res.setHeader('Content-Security-Policy', buildRendererContentSecurityPolicy());
       res.setHeader('X-Content-Type-Options', 'nosniff');
 
       // Only serve static files via GET/HEAD.
@@ -842,8 +805,7 @@ function startFrontendServer() {
         pathname = '/frontend/index.html';
       }
 
-      // Resolve requested path within the bundled frontend, falling back to source assets
-      // when the built tree intentionally omits compatibility scripts such as flight-phases.js.
+      // Resolve requested path within the bundled frontend, falling back to source assets.
       // SECURITY:
       // - Prevent absolute-path bypass (path.join(base, '/x') -> '/x')
       // - Prevent directory traversal (../)
@@ -874,7 +836,6 @@ function startFrontendServer() {
 
         const filePath = candidatePaths[index];
         streamStaticFile(req, res, filePath, contentType, {
-          htmlNonce: ext === '.html' ? cspNonce : undefined,
           notFoundMessage: `File not found: ${pathname}`,
           onMissing: (err) => {
             if (err.code === 'ENOENT') {
@@ -1554,7 +1515,6 @@ async function runStartupHealthChecks() {
       criticalFailures: [error.message || String(error)],
       timestamp: new Date().toISOString(),
     };
-    startupHealth = health;
     debugLog('Startup health:', JSON.stringify(health));
     recordLifecycleSmokeEvent('startup-blocked', {
       reason: 'invalid-backend-ports',
@@ -1691,7 +1651,6 @@ async function runStartupHealthChecks() {
     }
   }
 
-  startupHealth = health;
   return health;
 }
 
@@ -3027,7 +2986,6 @@ registerTrustedIpcHandler('storage-locations-get', () => ({
 
 // HTTP server status
 registerTrustedIpcHandler('http-status', () => ({ status: frontendServerStatus, port: frontendPort }));
-registerTrustedIpcHandler('startup-health', () => startupHealth);
 
 // MSFS install detection - read-only filesystem probe, no traversal
 registerTrustedIpcHandler('msfs-detect-installs', () => detectMsfsInstalls());

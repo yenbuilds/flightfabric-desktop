@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { StallWarningFilter, transientStallRows } from '../../telemetry-provider/stall-warning-filter';
 import { RunwayExcursionFilter } from '../../landing/runway-geometry-confidence';
 import { analyzeRollout } from '../../landing/rollout-analysis';
+import { inferSurfaceCondition } from '../../utils/weather-telemetry';
 const { buildTouchdownRunwayAnalysis, buildCanonicalStabilityFrameFromCsvRow } = require('../../analysis/flight-analysis');
-const { scoreTouchdownDistance, inferSurfaceCondition } = require('../../landing/landing-distance');
+const { scoreTouchdownDistance } = require('../../landing/landing-distance');
 
 test('the WSSS fallback coordinate mismatch cannot establish an excursion or alignment penalty', () => {
   const runway = { source: 'ourairports', threshold: { lat: 1.376277, lon: 103.989393 },

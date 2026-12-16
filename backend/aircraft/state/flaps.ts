@@ -190,55 +190,10 @@ function makeFlapsObj(raw: unknown, flapsIndex?: number | null, flapsAngleDeg?: 
   };
 }
 
-/**
- * @returns {number[]} Active aircraft flap notch values, or [] when unavailable.
- */
-function getValidNotches(): number[] {
-  return getProfileNotches()
-    .map((notch) => finiteNumberOrNull(notch.value))
-    .filter((value): value is number => value !== null);
-}
-
-/**
- * @returns {number[]} Active aircraft landing flap notch values, or [] when unavailable.
- */
-function getLandingNotches(): number[] {
-  const landingNotches = getActiveFlapsConfig()?.landingNotches;
-  if (!Array.isArray(landingNotches)) return [];
-  return landingNotches
-    .map((value) => finiteNumberOrNull(value))
-    .filter((value): value is number => value !== null);
-}
-
-/**
- * Check if current flap setting is valid for landing.
- * @param {number} notchValue - Flap value
- * @returns {boolean}
- */
-function isLandingFlaps(notchValue: unknown): boolean {
-  const landingNotches = getLandingNotches();
-  if (landingNotches.length === 0) return true;
-  const numeric = finiteNumberOrNull(notchValue);
-  return numeric !== null && landingNotches.includes(numeric);
-}
-
-/**
- * Get max active profile notch value, or the legacy percent max.
- * @returns {number}
- */
-function getMaxNotch(): number {
-  const validNotches = getValidNotches();
-  return validNotches.length > 0 ? Math.max(...validNotches) : 100;
-}
-
 const flapsApi = {
   mapFlapsRawToNotch,
   makeFlapsObjFromLvar,
   makeFlapsObj,
-  getValidNotches,
-  getLandingNotches,
-  isLandingFlaps,
-  getMaxNotch,
 };
 
 module.exports = flapsApi;

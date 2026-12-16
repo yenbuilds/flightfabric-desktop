@@ -110,10 +110,6 @@ export function sampleRamp(stops, t) {
   ]);
 }
 
-export function rgbToHex([r, g, b]) {
-  return `#${[r, g, b].map((c) => Math.round(Math.max(0, Math.min(1, c)) * 255).toString(16).padStart(2, '0')).join('')}`;
-}
-
 function finiteOrNull(value) {
   if (value == null || value === '') return null;
   const numeric = Number(value);

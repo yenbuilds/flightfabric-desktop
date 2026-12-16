@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeVoiceText, parseAviationNumber } from '../../src/voice/aviation-number-parser.js';
 import {
-  collectVoiceHints,
   incompleteVoiceCommandPrompt,
   interpretAircraftVoiceCommand,
 } from '../../src/voice/command-interpreter.js';
@@ -966,28 +965,4 @@ test('incomplete literal commands get bounded retry guidance without guessing', 
   assert.equal(incompleteVoiceCommandPrompt('engage autopilot one', pmdg777Catalogue), '');
   assert.equal(incompleteVoiceCommandPrompt('set heading two eight', catalogue), '');
   assert.equal(incompleteVoiceCommandPrompt('unrelated speech', pmdg777Catalogue), '');
-});
-
-test('voice hints are deduplicated from the active catalogue', () => {
-  assert.deepEqual(collectVoiceHints(catalogue), [
-    'HEADING',
-    'SET COURSE',
-    'SET COURSES',
-    'COURSE WINDOWS',
-    'ALTITUDE',
-    'FLIGHT LEVEL',
-    'SPEED',
-    'MACH',
-    'PARKING BRAKE',
-    'GROUND SPOILERS',
-    'SPOILERS',
-    'SPEED BRAKE',
-    'SET NAV RADIOS',
-    'NAV RADIOS',
-    'SET COCKPIT LIGHTING',
-    'COCKPIT LIGHTS',
-    'FLAPS',
-    'TAKEOFF LIGHTS',
-    'LIGHTS FOR TAKEOFF',
-  ]);
 });

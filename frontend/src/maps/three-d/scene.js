@@ -304,7 +304,6 @@ export function createFlightScene({
   let followHeadingDeg = 0;
   let smoothedHeadingDeg = null;
   let followOffset = new THREE.Vector3(0, 6000, 12000);
-  let pendingTargetMove = null;
   let suppressUserEvents = false;
   const lastAppliedTarget = new THREE.Vector3();
   const scratchVector = new THREE.Vector3();
@@ -973,19 +972,6 @@ export function createFlightScene({
     requestRender();
   }
 
-  function moveTargetTo(x, y, z, { animate = false } = {}) {
-    if (![x, y, z].every(Number.isFinite)) return;
-    scratchVector.set(x, y, z).sub(controls.target);
-    if (!animate) {
-      camera.position.add(scratchVector);
-      controls.target.set(x, y, z);
-      lastAppliedTarget.copy(controls.target);
-      requestRender();
-      return;
-    }
-    pendingTargetMove = new THREE.Vector3(x, y, z);
-  }
-
   function snapToFollowTarget() {
     if (!followTarget) return;
     smoothedHeadingDeg = followHeadingDeg;
@@ -1282,21 +1268,6 @@ export function createFlightScene({
     if (!active || disposed || contextLost) return;
     rafId = windowRef.requestAnimationFrame(frame);
 
-    if (pendingTargetMove) {
-      scratchVector.copy(pendingTargetMove).sub(controls.target);
-      const remaining = scratchVector.length();
-      if (remaining < 1) {
-        moveTargetTo(pendingTargetMove.x, pendingTargetMove.y, pendingTargetMove.z);
-        pendingTargetMove = null;
-      } else {
-        scratchVector.multiplyScalar(0.25);
-        camera.position.add(scratchVector);
-        controls.target.add(scratchVector);
-        lastAppliedTarget.copy(controls.target);
-      }
-      needsRender = true;
-    }
-
     if (stepFollow()) needsRender = true;
     if (stepLighting()) needsRender = true;
 
@@ -1399,7 +1370,6 @@ export function createFlightScene({
     fitToBounds,
     getViewInfo,
     isActive: () => active,
-    moveTargetTo,
     requestRender,
     resize,
     setAircraft,

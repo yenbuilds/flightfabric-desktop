@@ -5,7 +5,6 @@ import {
   enumerateAudioInputDevices,
 } from './pcm-capture.js';
 import {
-  collectVoiceHints,
   incompleteVoiceCommandPrompt,
   interpretAircraftVoiceCommand,
 } from './command-interpreter.js';
@@ -20,8 +19,8 @@ import {
   commandObservationFailureText,
 } from '../aircraft/command-result-presentation.js';
 import { createPushToTalkTone } from './push-to-talk-tone.js';
-import { answerAircraftStateQuery, canQueryAircraftState, stateQueryExamples } from './state-queries.js';
-import { answerFlightPlanQuery, flightPlanQueryExamples } from './flight-plan-queries.js';
+import { answerAircraftStateQuery, canQueryAircraftState } from './state-queries.js';
+import { answerFlightPlanQuery } from './flight-plan-queries.js';
 import { formatSquawk } from '../aircraft/transponder.js';
 import { createVoiceSetupTest } from './voice-setup-test.js';
 
@@ -1207,9 +1206,6 @@ export function createVoiceControlController({
   return Object.freeze({
     begin,
     cancel,
-    collectHints: () => [...collectVoiceHints(activeCatalogue()),
-      ...(canQueryAircraftState(aircraftSpecificStore) ? stateQueryExamples(aircraftSpecificStore).map((text) => text.toUpperCase()) : []),
-      ...flightPlanQueryExamples().map((text) => text.toUpperCase())],
     dispose,
     finish,
     handleAircraftContextChange,

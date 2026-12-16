@@ -397,8 +397,7 @@ const bounceDetailVisible = computed(() => {
             <div class="text-[10px] text-gray-500 uppercase tracking-widest mb-1">Touchdown rate grade</div>
             <div
               id="landing-grade"
-              :key="landing.landingCard.gradeAnimationNonce"
-              class="grade-pop text-2xl font-semibold"
+              class="text-2xl font-semibold"
               :style="[landing.landingGradeStyle, { fontFamily: '\'B612 Mono\', monospace', letterSpacing: '0.08em' }]"
             >{{ landing.landingCard.gradeText }}</div>
           </div>

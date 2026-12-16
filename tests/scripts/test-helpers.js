@@ -237,32 +237,6 @@ test('decodeGearState: locked bits partially set', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// gearDown tests (bitmask check)
-// Returns true if bits 0,1,2 are all set
-// ─────────────────────────────────────────────────────────────────────────────
-
-test('gearDown: 0b000 (none down) returns false', () => {
-  assertEqual(helpers.gearDown(0b000), false, 'None');
-});
-
-test('gearDown: 0b111 (all down) returns true', () => {
-  assertEqual(helpers.gearDown(0b111), true, 'All down');
-});
-
-test('gearDown: 0b011 (partial) returns false', () => {
-  assertEqual(helpers.gearDown(0b011), false, 'Partial');
-});
-
-test('gearDown: 0b110 (partial) returns false', () => {
-  assertEqual(helpers.gearDown(0b110), false, 'Partial 2');
-});
-
-test('gearDown: 0b1111 (extra bits) returns true', () => {
-  // Extra bits shouldn't matter
-  assertEqual(helpers.gearDown(0b1111), true, 'Extra bits');
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
 // decodeLights tests
 // ─────────────────────────────────────────────────────────────────────────────
 

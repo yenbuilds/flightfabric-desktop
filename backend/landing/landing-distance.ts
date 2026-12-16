@@ -15,7 +15,6 @@
 'use strict';
 
 import { normalizeLongitudeDelta } from '../utils/aviation-frames';
-import { inferSurfaceCondition } from '../utils/weather-telemetry';
 
 type NullableNumber = number | null | undefined;
 type RunwaySide = 'left' | 'right' | 'center';
@@ -70,7 +69,6 @@ type TrackLateralOffsetResult = LateralOffsetResult & {
 type LateralOffsetScore = {
   score: number | null;
   grade: string;
-  penalty: number;
   zone?: string;
 };
 
@@ -91,7 +89,6 @@ type BounceData = {
 type BounceScore = {
   score: number;
   grade: string;
-  penalty: number;
   bounceCount: number;
   distanceTraveledFt: number;
   worstGforce: number | null;
@@ -577,7 +574,7 @@ const calculateLateralOffsetFromTrack = calculateTouchdownOffsetFromRolloutTrack
  */
 function scoreLateralOffset(offsetFt: NullableNumber, runwayWidthFt: NullableNumber = 150): LateralOffsetScore {
   if (!isNumericValue(offsetFt)) {
-    return { score: null, grade: 'Unknown', penalty: 0 };
+    return { score: null, grade: 'Unknown' };
   }
 
   const absOffset = Math.abs(offsetFt);
@@ -594,18 +591,18 @@ function scoreLateralOffset(offsetFt: NullableNumber, runwayWidthFt: NullableNum
   // Excursion: outside runway edge
   
   if (absOffset <= 10) {
-    return { score: 100, grade: 'Perfect', penalty: 0, zone: 'centerline' };
+    return { score: 100, grade: 'Perfect', zone: 'centerline' };
   } else if (absOffset <= halfWidth * 0.33) {
-    return { score: 95, grade: 'Good', penalty: 5, zone: 'near centerline' };
+    return { score: 95, grade: 'Good', zone: 'near centerline' };
   } else if (absOffset <= halfWidth * 0.66) {
-    return { score: 85, grade: 'Marginal', penalty: 15, zone: 'off center' };
+    return { score: 85, grade: 'Marginal', zone: 'off center' };
   } else if (absOffset <= halfWidth) {
-    return { score: 70, grade: 'Poor', penalty: 30, zone: 'near edge' };
+    return { score: 70, grade: 'Poor', zone: 'near edge' };
   } else {
     // Off runway - serious
     const overshoot = absOffset - halfWidth;
     const extraPenalty = Math.min(50, Math.round(overshoot / 10)); // +1 penalty per 10ft past edge
-    return { score: 50 - extraPenalty, grade: 'Outside runway reference', penalty: 50 + extraPenalty, zone: 'outside reference edge' };
+    return { score: 50 - extraPenalty, grade: 'Outside runway reference', zone: 'outside reference edge' };
   }
 }
 
@@ -627,7 +624,6 @@ function scoreBounce(bounceData: BounceData | null | undefined): BounceScore {
     return { 
       score: 100, 
       grade: 'Clean', 
-      penalty: 0, 
       bounceCount: 0,
       distanceTraveledFt: 0,
       worstGforce: null,
@@ -641,7 +637,6 @@ function scoreBounce(bounceData: BounceData | null | undefined): BounceScore {
     return { 
       score: 100, 
       grade: 'Clean', 
-      penalty: 0, 
       bounceCount: 0,
       distanceTraveledFt: 0,
       worstGforce: isNumericValue(firstTouchdown?.gforce) ? firstTouchdown.gforce : null,
@@ -703,7 +698,6 @@ function scoreBounce(bounceData: BounceData | null | undefined): BounceScore {
   return {
     score,
     grade,
-    penalty,
     bounceCount,
     distanceTraveledFt: Math.round(distanceTraveledFt),
     worstGforce,
@@ -850,7 +844,6 @@ module.exports = {
   scoreLateralOffset,
   scoreBounce,
   getAdjustedBands,
-  inferSurfaceCondition,
   TOUCHDOWN_ZONE_MAX_FT,
 };
 

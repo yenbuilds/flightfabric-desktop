@@ -21,9 +21,6 @@
     let logSection = document.getElementById('electron-log-section');
     if (logSection) return;
 
-    // Find the CLI section to insert before
-    const cliSection = document.querySelector('.card:has(.cli-grid)');
-    
     logSection = document.createElement('section');
     logSection.id = 'electron-log-section';
     logSection.className = 'card';
@@ -48,11 +45,7 @@
       </div>
     `;
 
-    if (cliSection) {
-      cliSection.parentNode.insertBefore(logSection, cliSection);
-    } else {
-      document.querySelector('.container').appendChild(logSection);
-    }
+    document.querySelector('.container').appendChild(logSection);
   }
 
   /**

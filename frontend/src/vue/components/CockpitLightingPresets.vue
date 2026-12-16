@@ -5,10 +5,6 @@ import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
 import { brightnessLabel, brightnessPosition, switchPosition } from '../../aircraft/preset-presentation.js';
 import { freshAircraftValue } from '../../voice/state-queries.js';
 
-const props = defineProps({
-  displaysOnly: { type: Boolean, default: false },
-  embedded: { type: Boolean, default: false },
-});
 const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore();
 const defaults = { cockpit: '50', flood: '0', displays: '75', all: '50' };
 const draft = reactive({ ...defaults });
@@ -18,8 +14,7 @@ const edited = reactive({}), settle = reactive({});
 const now = ref(Date.now()), sending = ref(null);
 const id = target => `configuration.lighting.${target}`;
 const command = target => controls.getAircraftCommand(id(target));
-const targets = computed(() => (props.displaysOnly ? ['displays']
-  : ['cockpit', 'flood', 'displays', 'all']).filter(target => command(target)));
+const targets = computed(() => ['cockpit', 'flood', 'displays', 'all'].filter(target => command(target)));
 const context = computed(() => `${controls.aircraftCommandCatalogue.profileKey}:${controls.aircraftCommandCatalogue.profileRevision}`);
 watch(context, () => {
   Object.assign(draft, defaults); sending.value = null;
@@ -117,13 +112,7 @@ const voice = target => command(target)?.speech?.example || ({ cockpit: command(
 </script>
 
 <template>
-  <section v-if="targets.length" :class="embedded ? '' : 'ff-panel rounded-xl border border-surface-200 bg-surface-100 p-3 sm:p-4'"
-    aria-label="Cockpit brightness presets" data-cockpit-lighting-presets>
-    <h2 v-if="!displaysOnly && !embedded" class="text-sm font-semibold text-gray-100">Cockpit lighting</h2>
-    <p v-if="!embedded" class="mb-3 text-xs leading-relaxed text-gray-400" :class="{ 'mt-1': !displaysOnly }">
-      {{ command('flood') ? 'Adjust panel backlighting, flood/task lights and flight displays independently.'
-        : 'Adjust cockpit lighting and flight display brightness independently.' }}
-    </p>
+  <section v-if="targets.length" aria-label="Cockpit brightness presets" data-cockpit-lighting-presets>
     <div class="grid gap-3" :class="{ 'lg:grid-cols-2': targets.length > 1 }">
       <component :is="target === 'all' ? 'details' : 'div'" v-for="target in targets" :key="target"
         :data-lighting-combined="target === 'all' ? '' : undefined"

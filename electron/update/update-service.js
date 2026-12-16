@@ -7,7 +7,6 @@ const { validateKeys, verifyInstaller, versionGreater, updateError } = require('
 const INITIAL_DELAY_MS = 30000;
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const DOWNLOAD_TIMEOUT_MS = 30 * 60 * 1000;
-const REPAIR_URL = 'https://github.com/yenbuilds/flight-fabric/releases';
 
 function createUpdateService({ currentVersion, supported, trust, feed, createEngine, prepare,
   handoff, recover = async () => false, onState = () => {}, verify = verifyInstaller, cachePath, spacePaths = [], receiptPath = null,
@@ -15,7 +14,7 @@ function createUpdateService({ currentVersion, supported, trust, feed, createEng
   let enabled = supported && trust.enabled === true;
   try { validateKeys(trust.keys); } catch { enabled = false; }
   let state = { supported: enabled, phase: enabled ? 'idle' : 'unavailable', currentVersion,
-    version: '', notes: '', progress: null, message: enabled ? '' : 'Use the website download to update this build.', repairUrl: REPAIR_URL };
+    version: '', notes: '', progress: null, message: enabled ? '' : 'Use the website download to update this build.' };
   let operation = null;
   let ready = null;
   let disposed = false;

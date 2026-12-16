@@ -84,13 +84,9 @@ test('takeoffs share source replacement, rollback, lane pruning and rebuild life
     const source = { filePath: sourcePath(root, 'lifecycle.csv'), mtimeMs: 1, sizeBytes: 10 };
     const takeoff = { id: 'departure', timestampMs: 100, rollDistanceFt: 1000 };
     store.replaceSourceIndex({ source, takeoffs: [takeoff] });
-    const originalId = store.queryTakeoffEntries().entries[0].indexId;
-    store.replaceSourcesLandingsIndex([{ source, landings: [] }]);
-    store.replaceSourcesFlightsIndex([{ source, flights: [] }]);
-    assert.equal(store.queryTakeoffEntries().entries[0].indexId, originalId, 'landing analysis and flight listing refreshes retain takeoffs');
     assert.throws(() => store.replaceSourceIndex({ source, takeoffs: [takeoff, takeoff] }), /UNIQUE/);
     assert.equal(store.queryTakeoffEntries().totalMatching, 1, 'failed replacement rolls back the complete transaction');
-    store.replaceSourcesLandingsIndex([{ source, landings: [], takeoffs: [] }]);
+    store.replaceSourceIndex({ source, takeoffs: [] });
     assert.equal(store.queryTakeoffEntries().totalMatching, 0);
     store.replaceSourceIndex({ source, takeoffs: [takeoff] });
     store.pruneMissingLandingSources([]);
@@ -279,7 +275,7 @@ test('history index store replaces one source transactionally', (t) => {
     assert.equal(first.landingsIndexed, 1);
     assert.deepEqual(store.getCounts(), { sources: 1, flights: 1, landings: 1 });
 
-    const source = store.getSourceByPath(filePath);
+    const source = store.getFlightsSourceByPath(filePath);
     assert.equal(source.csvBasename, 'flight-a.csv');
     assert.equal(source.mtimeMs, 100);
 
@@ -386,7 +382,7 @@ test('history index normalizes retired spoiler penalties before persistence', (t
     });
 
     const landing = store.queryLatestLandingForSource(
-      store.getSourceByPath(sourcePath(tmpRoot, 'legacy-spoiler.csv')).sourceId,
+      store.getLandingsSourceByPath(sourcePath(tmpRoot, 'legacy-spoiler.csv')).sourceId,
     );
     assert.equal(landing.stabilityScore, 89);
     assert.equal(landing.stabilityVerdict, 'marginal');
@@ -562,7 +558,7 @@ test('history index store ignores invalid source lookup paths', (t) => {
       flights: [{ flightId: 'cwd-source', startedAtMs: 1000 }],
     });
 
-    assert.equal(store.getSourceByPath(undefined), null);
+    assert.equal(store.getFlightsSourceByPath(undefined), null);
     assert.equal(store.getFlightsSourceByPath(''), null);
     assert.equal(store.getLandingsSourceByPath('   '), null);
   });
@@ -608,108 +604,19 @@ test('history index store prunes only the missing flight lane and preserves land
   });
 });
 
-test('history index store keeps flight and landing refresh lanes independent', (t) => {
+test('history index links a landing without a flight id to the first flight in its recording', (t) => {
   if (skipIfNoSqlite(t)) return;
 
   withTempStore((store, tmpRoot) => {
-    const filePath = sourcePath(tmpRoot, 'shared.csv');
-
-    store.replaceSourcesLandingsIndex([{
-      source: { filePath, mtimeMs: 100, sizeBytes: 1000 },
-      landings: [{
-        landingId: 'landing-v1',
-        timestampMs: 2000,
-        timestamp: '2026-07-09T00:00:02.000Z',
-        aircraft: '737-800',
-        icao: 'LFPG',
-        runway: '27R',
-        vsFpm: -210,
-        grade: 'Good',
-        payload: { id: 'landing-v1', marker: 'landing-payload' },
-      }],
-    }]);
-
-    assert.equal(store.getFlightsSourceByPath(filePath), null);
-    assert.equal(store.getLandingsSourceByPath(filePath).mtimeMs, 100);
-
-    store.replaceSourcesFlightsIndex([{
-      source: { filePath, mtimeMs: 100, sizeBytes: 1000 },
-      flights: [{
-        flightId: 'flight-v1',
-        startedAtMs: 1000,
-        endedAtMs: 2000,
-        aircraft: '737-800',
-        departureIcao: 'EGLL',
-        arrivalIcao: 'LFPG',
-      }],
-    }]);
-
-    assert.deepEqual(store.getCounts(), { sources: 1, flights: 1, landings: 1 });
-    assert.equal(store.queryFlights({ limit: 10 }).flights[0].flightId, 'flight-v1');
-    assert.equal(store.queryLogbookEntries({ limit: 10 }).entries[0].id, 'landing-v1');
-
-    store.replaceSourcesFlightsIndex([{
-      source: { filePath, mtimeMs: 101, sizeBytes: 1001 },
-      flights: [{
-        flightId: 'flight-v2',
-        startedAtMs: 3000,
-        endedAtMs: 4000,
-        aircraft: 'A320',
-        departureIcao: 'KSEA',
-        arrivalIcao: 'KSFO',
-      }],
-    }]);
-
-    assert.deepEqual(store.getCounts(), { sources: 1, flights: 1, landings: 1 });
-    assert.equal(store.getFlightsSourceByPath(filePath).mtimeMs, 101);
-    assert.equal(store.getLandingsSourceByPath(filePath).mtimeMs, 100);
-    assert.equal(store.queryFlights({ limit: 10 }).flights[0].flightId, 'flight-v2');
-    assert.equal(store.queryLogbookEntries({ limit: 10 }).entries[0].id, 'landing-v1');
-
-    store.replaceSourcesLandingsIndex([{
-      source: { filePath, mtimeMs: 102, sizeBytes: 1002 },
-      landings: [{
-        landingId: 'landing-v2',
-        timestampMs: 5000,
-        timestamp: '2026-07-09T00:00:05.000Z',
-        aircraft: 'A320',
-        icao: 'KSFO',
-        runway: '28L',
-        vsFpm: -180,
-        grade: 'Perfect',
-        payload: { id: 'landing-v2', marker: 'updated-landing-payload' },
-      }],
-    }]);
-
-    assert.deepEqual(store.getCounts(), { sources: 1, flights: 1, landings: 1 });
-    assert.equal(store.getFlightsSourceByPath(filePath).mtimeMs, 101);
-    assert.equal(store.getLandingsSourceByPath(filePath).mtimeMs, 102);
-    assert.equal(store.queryFlights({ limit: 10 }).flights[0].flightId, 'flight-v2');
-    assert.equal(store.queryLogbookEntries({ limit: 10 }).entries[0].id, 'landing-v2');
-  });
-});
-
-test('history index relinks inferred landing identity when the flight lane changes', (t) => {
-  if (skipIfNoSqlite(t)) return;
-
-  withTempStore((store, tmpRoot) => {
-    const filePath = sourcePath(tmpRoot, 'relinked.csv');
-    store.replaceSourcesLandingsIndex([{
-      source: { filePath, mtimeMs: 10, sizeBytes: 100 },
+    store.replaceSourceIndex({
+      source: { filePath: sourcePath(tmpRoot, 'inferred.csv'), mtimeMs: 10, sizeBytes: 100 },
+      flights: [{ flightId: 'flight-one', startedAtMs: 1000 }],
       landings: [{ landingId: 'landing', timestampMs: 2000, timestamp: '2026-07-09T00:00:02.000Z' }],
-    }]);
-    store.replaceSourcesFlightsIndex([{
-      source: { filePath, mtimeMs: 10, sizeBytes: 100 },
-      flights: [{ flightId: 'flight-v1', startedAtMs: 1000 }],
-    }]);
-    store.replaceSourcesFlightsIndex([{
-      source: { filePath, mtimeMs: 11, sizeBytes: 110 },
-      flights: [{ flightId: 'flight-v2', startedAtMs: 3000 }],
-    }]);
+    });
 
     const landing = store.queryLogbookEntries({ limit: 10 }).entries[0];
-    assert.equal(landing.flightId, 'flight-v2');
-    assert.equal(landing.flightKey, `${landing.sourceId}:flight-v2`);
+    assert.equal(landing.flightId, 'flight-one');
+    assert.equal(landing.flightKey, `${landing.sourceId}:flight-one`);
   });
 });
 
@@ -717,7 +624,7 @@ test('history index logbook entries prefer canonical indexed fields over stale p
   if (skipIfNoSqlite(t)) return;
 
   withTempStore((store, tmpRoot) => {
-    store.replaceSourcesLandingsIndex([{
+    store.replaceSourceIndex({
       source: { filePath: sourcePath(tmpRoot, 'canonical.csv'), mtimeMs: 10, sizeBytes: 100 },
       landings: [{
         landingId: 'canonical-landing',
@@ -738,7 +645,7 @@ test('history index logbook entries prefer canonical indexed fields over stale p
           },
         },
       }],
-    }]);
+    });
 
     const entry = store.queryLogbookEntries({ limit: 10 }).entries[0];
     assert.equal(entry.id, 'display-id');
@@ -757,109 +664,33 @@ test('history index logbook entries prefer canonical indexed fields over stale p
   });
 });
 
-test('history index assigns the same landing flight key regardless of lane refresh order', (t) => {
-  if (skipIfNoSqlite(t)) return;
-
-  withTempStore((store, tmpRoot) => {
-    const landingsFirstPath = sourcePath(tmpRoot, 'landings-first.csv');
-    store.replaceSourcesLandingsIndex([{
-      source: { filePath: landingsFirstPath, mtimeMs: 10, sizeBytes: 100 },
-      landings: [{ landingId: 'landings-first', timestampMs: 2000, timestamp: '2026-07-09T00:00:02.000Z' }],
-    }]);
-    store.replaceSourcesFlightsIndex([{
-      source: { filePath: landingsFirstPath, mtimeMs: 10, sizeBytes: 100 },
-      flights: [{ flightId: 'landings-first-flight', startedAtMs: 1000 }],
-    }]);
-
-    const flightsFirstPath = sourcePath(tmpRoot, 'flights-first.csv');
-    store.replaceSourcesFlightsIndex([{
-      source: { filePath: flightsFirstPath, mtimeMs: 20, sizeBytes: 200 },
-      flights: [{ flightId: 'flights-first-flight', startedAtMs: 3000 }],
-    }]);
-    store.replaceSourcesLandingsIndex([{
-      source: { filePath: flightsFirstPath, mtimeMs: 20, sizeBytes: 200 },
-      landings: [{ landingId: 'flights-first', timestampMs: 4000, timestamp: '2026-07-09T00:00:04.000Z' }],
-    }]);
-
-    const landings = store.queryLogbookEntries({ limit: 10 }).entries;
-    const landingsFirst = landings.find((landing) => landing.landingId === 'landings-first');
-    const flightsFirst = landings.find((landing) => landing.landingId === 'flights-first');
-    assert.equal(landingsFirst.flightId, 'landings-first-flight');
-    assert.equal(landingsFirst.flightKey, `${landingsFirst.sourceId}:landings-first-flight`);
-    assert.equal(flightsFirst.flightId, 'flights-first-flight');
-    assert.equal(flightsFirst.flightKey, `${flightsFirst.sourceId}:flights-first-flight`);
-  });
-});
-
-test('history index store prunes missing landing sources without deleting flights', (t) => {
+test('history index store prunes a missing source one lane at a time', (t) => {
   if (skipIfNoSqlite(t)) return;
 
   withTempStore((store, tmpRoot) => {
     const keepPath = sourcePath(tmpRoot, 'keep.csv');
-    const landingOnlyPath = sourcePath(tmpRoot, 'landing-only-delete.csv');
-    const flightOnlyPath = sourcePath(tmpRoot, 'flight-only-keep.csv');
-
-    store.replaceSourcesFlightsIndex([{
+    const missingPath = sourcePath(tmpRoot, 'missing.csv');
+    store.replaceSourceIndex({
       source: { filePath: keepPath, mtimeMs: 10, sizeBytes: 100 },
       flights: [{ flightId: 'keep-flight', startedAtMs: 1000 }],
-    }, {
-      source: { filePath: flightOnlyPath, mtimeMs: 11, sizeBytes: 110 },
-      flights: [{ flightId: 'flight-only', startedAtMs: 1100 }],
-    }]);
-    store.replaceSourcesLandingsIndex([{
-      source: { filePath: keepPath, mtimeMs: 10, sizeBytes: 100 },
       landings: [{ landingId: 'keep-landing', timestampMs: 1000, timestamp: '2026-07-09T00:00:01.000Z' }],
-    }, {
-      source: { filePath: landingOnlyPath, mtimeMs: 20, sizeBytes: 200 },
-      landings: [{ landingId: 'delete-landing', timestampMs: 2000, timestamp: '2026-07-09T00:00:02.000Z' }],
-    }]);
+    });
+    store.replaceSourceIndex({
+      source: { filePath: missingPath, mtimeMs: 20, sizeBytes: 200 },
+      flights: [{ flightId: 'missing-flight', startedAtMs: 2000 }],
+      landings: [{ landingId: 'missing-landing', timestampMs: 2000, timestamp: '2026-07-09T00:00:02.000Z' }],
+    });
 
-    assert.deepEqual(store.getCounts(), { sources: 3, flights: 2, landings: 2 });
-    assert.deepEqual(
-      store.pruneMissingLandingSources([keepPath, flightOnlyPath]),
-      { sourcesPruned: 1, landingsPruned: 1 },
-    );
+    assert.deepEqual(store.getCounts(), { sources: 2, flights: 2, landings: 2 });
+    assert.deepEqual(store.pruneMissingLandingSources([keepPath]), { sourcesPruned: 1, landingsPruned: 1 });
     assert.deepEqual(store.getCounts(), { sources: 2, flights: 2, landings: 1 });
-    assert.deepEqual(
-      store.queryFlights({ limit: 10 }).flights.map((flight) => flight.flightId).sort(),
-      ['flight-only', 'keep-flight'],
-    );
+    assert.equal(store.getLandingsSourceByPath(missingPath), null);
+    assert.equal(store.getFlightsSourceByPath(missingPath).mtimeMs, 20);
+
+    assert.deepEqual(store.pruneMissingSources([keepPath]), { sourcesPruned: 1, flightsPruned: 1 });
+    assert.deepEqual(store.getCounts(), { sources: 1, flights: 1, landings: 1 });
+    assert.equal(store.queryFlights({ limit: 10 }).flights[0].flightId, 'keep-flight');
     assert.equal(store.queryLogbookEntries({ limit: 10 }).entries[0].landingId, 'keep-landing');
-  });
-});
-
-test('history index store refreshes and prunes the landing catalog atomically', (t) => {
-  if (skipIfNoSqlite(t)) return;
-
-  withTempStore((store, tmpRoot) => {
-    const oldPath = sourcePath(tmpRoot, 'old.csv');
-    const currentPath = sourcePath(tmpRoot, 'current.csv');
-    store.replaceSourcesLandingsIndex([{
-      source: { filePath: oldPath, mtimeMs: 10, sizeBytes: 100 },
-      landings: [{
-        landingId: 'old-landing',
-        timestampMs: 1000,
-        timestamp: '2026-07-09T00:00:01.000Z',
-        payload: { id: 'old-landing' },
-      }],
-    }]);
-
-    const refresh = store.refreshSourcesLandingsIndex([{
-      source: { filePath: currentPath, mtimeMs: 20, sizeBytes: 200 },
-      landings: [{
-        landingId: 'current-landing',
-        timestampMs: 2000,
-        timestamp: '2026-07-09T00:00:02.000Z',
-        payload: { id: 'current-landing' },
-      }],
-    }], [currentPath]);
-
-    assert.equal(refresh.sourcesPruned, 1);
-    assert.equal(refresh.landingsPruned, 1);
-    const snapshot = store.queryLogbookSnapshot({ limit: 10 });
-    assert.equal(snapshot.stats.total, 1);
-    assert.equal(snapshot.page.totalMatching, 1);
-    assert.deepEqual(snapshot.page.entries.map((entry) => entry.id), ['current-landing']);
   });
 });
 
@@ -867,51 +698,47 @@ test('history index reports source and landing prune counts independently', (t) 
   if (skipIfNoSqlite(t)) return;
 
   withTempStore((store, tmpRoot) => {
-    const oldPath = sourcePath(tmpRoot, 'two-landings.csv');
-    store.replaceSourcesLandingsIndex([{
-      source: { filePath: oldPath, mtimeMs: 10, sizeBytes: 100 },
+    store.replaceSourceIndex({
+      source: { filePath: sourcePath(tmpRoot, 'two-landings.csv'), mtimeMs: 10, sizeBytes: 100 },
       landings: [
         { landingId: 'old-landing-one', timestampMs: 1000, timestamp: '2026-07-09T00:00:01.000Z' },
         { landingId: 'old-landing-two', timestampMs: 2000, timestamp: '2026-07-09T00:00:02.000Z' },
       ],
-    }]);
+    });
 
-    const refresh = store.refreshSourcesLandingsIndex([], []);
-    assert.equal(refresh.sourcesPruned, 1);
-    assert.equal(refresh.landingsPruned, 2);
+    assert.deepEqual(store.pruneMissingLandingSources([]), { sourcesPruned: 1, landingsPruned: 2 });
+    assert.deepEqual(store.pruneMissingSources([]), { sourcesPruned: 1, flightsPruned: 0 });
     assert.deepEqual(store.getCounts(), { sources: 0, flights: 0, landings: 0 });
   });
 });
 
-test('history index landing catalog rollback preserves the previous snapshot on batch failure', (t) => {
+test('history index rollback preserves the previous landings when a replacement fails', (t) => {
   if (skipIfNoSqlite(t)) return;
 
   withTempStore((store, tmpRoot) => {
-    const previousPath = sourcePath(tmpRoot, 'previous.csv');
-    store.replaceSourcesLandingsIndex([{
-      source: { filePath: previousPath, mtimeMs: 10, sizeBytes: 100 },
+    const filePath = sourcePath(tmpRoot, 'previous.csv');
+    store.replaceSourceIndex({
+      source: { filePath, mtimeMs: 10, sizeBytes: 100 },
       landings: [{
         landingId: 'previous-landing',
         timestampMs: 1000,
         timestamp: '2026-07-09T00:00:01.000Z',
         payload: { id: 'previous-landing' },
       }],
-    }]);
+    });
 
-    const firstPath = sourcePath(tmpRoot, 'first-new.csv');
-    const secondPath = sourcePath(tmpRoot, 'second-new.csv');
-    assert.throws(() => store.refreshSourcesLandingsIndex([{
-      source: { filePath: firstPath, mtimeMs: 20, sizeBytes: 200 },
-      landings: [{ landingId: 'duplicate-key', timestampMs: 2000, timestamp: '2026-07-09T00:00:02.000Z' }],
-    }, {
-      source: { filePath: secondPath, mtimeMs: 30, sizeBytes: 300 },
-      landings: [{ landingId: 'duplicate-key', timestampMs: 3000, timestamp: '2026-07-09T00:00:03.000Z' }],
-    }], [firstPath, secondPath]), /UNIQUE constraint failed/);
+    assert.throws(() => store.replaceSourceIndex({
+      source: { filePath, mtimeMs: 20, sizeBytes: 200 },
+      landings: [
+        { landingId: 'duplicate-key', timestampMs: 2000, timestamp: '2026-07-09T00:00:02.000Z' },
+        { landingId: 'duplicate-key', timestampMs: 3000, timestamp: '2026-07-09T00:00:03.000Z' },
+      ],
+    }), /UNIQUE constraint failed/);
 
     const snapshot = store.queryLogbookSnapshot({ limit: 10 });
     assert.equal(snapshot.stats.total, 1);
     assert.deepEqual(snapshot.page.entries.map((entry) => entry.id), ['previous-landing']);
-    assert.equal(store.getLandingsSourceByPath(previousPath).mtimeMs, 10);
+    assert.equal(store.getLandingsSourceByPath(filePath).mtimeMs, 10);
   });
 });
 
@@ -920,7 +747,7 @@ test('history index store computes logbook stats from indexed columns without lo
 
   withTempStore((store, tmpRoot) => {
     const filePath = sourcePath(tmpRoot, 'stats.csv');
-    store.replaceSourcesLandingsIndex([{
+    store.replaceSourceIndex({
       source: { filePath, mtimeMs: 10, sizeBytes: 100 },
       landings: [{
         landingId: 'stats-1',
@@ -994,7 +821,7 @@ test('history index store computes logbook stats from indexed columns without lo
         stabilityScore: null,
         payload: { id: 'stats-5', heavy: 'payload-five', vsFpm: 150, grade: 'Perfect' },
       }],
-    }]);
+    });
 
     const page = store.queryLogbookEntries({ limit: 2 });
     assert.equal(page.entries.length, 2);
@@ -1081,13 +908,13 @@ test('history index trend labels are independent of sample count for equal windo
       vsFpm: -400 + ((100 * index) / (count - 1)),
       payload: { id: `${aircraft}-${index}` },
     }));
-    store.replaceSourcesLandingsIndex([{
+    store.replaceSourceIndex({
       source: { filePath: sourcePath(tmpRoot, 'trend-sample-count.csv'), mtimeMs: 10, sizeBytes: 100 },
       landings: [
         ...makeLandings('Short Series', 3, 1000),
         ...makeLandings('Long Series', 20, 2000),
       ],
-    }]);
+    });
 
     const aircraftTrends = store.queryLogbookStats().trends.aircraft;
     const shortTrend = aircraftTrends.find((row) => row.key === 'Short Series');
@@ -1138,7 +965,7 @@ test('history index preserves a committed landing across an unclean process exit
       const { openHistoryIndexStore } = require(process.argv[1]);
       const opened = openHistoryIndexStore({ dbPath: process.argv[2] });
       if (!opened.success) throw new Error(opened.error);
-      opened.store.replaceSourcesLandingsIndex([{
+      opened.store.replaceSourceIndex({
         source: { filePath: process.argv[3], mtimeMs: 10, sizeBytes: 100 },
         landings: [{
           landingId: 'committed-before-exit',
@@ -1146,7 +973,7 @@ test('history index preserves a committed landing across an unclean process exit
           timestamp: '2026-07-09T00:00:01.000Z',
           payload: { id: 'committed-before-exit' },
         }],
-      }]);
+      });
       process.exit(0);
     `;
     const child = spawnSync(process.execPath, [

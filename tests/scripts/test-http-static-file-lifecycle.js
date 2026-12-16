@@ -23,19 +23,16 @@ function loadServerFunction(relativePath, name, fileSystem) {
   }).outputText;
   return vm.runInNewContext(`${script}\n${name}`, {
     fs: fileSystem,
-    Buffer,
     STATIC_ASSET_HEADERS: { 'Cache-Control': 'no-store, max-age=0' },
-    injectCspNonce: html => html,
-    injectRendererCspNonce: html => html,
     writeStaticError: (res, status, message) => { res.writeHead(status); res.end(message); },
   });
 }
 
 const servers = [
   { label: 'backend', file: 'backend/core/http-server.ts', name: 'streamFirstExistingFile',
-    serve: (fn, req, res, file, type) => fn(res, [file], type, type === 'text/html' ? 'fixture' : undefined) },
+    serve: (fn, req, res, file) => fn(res, [file], 'application/octet-stream') },
   { label: 'Electron', file: 'electron/main.js', name: 'streamStaticFile',
-    serve: (fn, req, res, file, type) => fn(req, res, file, type, { htmlNonce: 'fixture' }) },
+    serve: (fn, req, res, file) => fn(req, res, file, 'application/octet-stream') },
 ];
 
 test('Electron serves current assets while retired themes and cabin audio remain private', async () => {
@@ -52,12 +49,12 @@ test('Electron serves current assets while retired themes and cabin audio remain
   // Load the actual routing and file-serving owners without starting the desktop app.
   const source = ts.createSourceFile('main.js', fs.readFileSync(path.join(ROOT, 'electron/main.js'), 'utf8'), ts.ScriptTarget.Latest, true);
   const names = new Set(['isPathInsideOrEqual', 'resolveSafeStaticPath', 'getFrontendAssetCandidates',
-    'writeStaticError', 'buildRendererContentSecurityPolicy', 'injectRendererCspNonce', 'streamStaticFile', 'startFrontendServer']);
+    'writeStaticError', 'buildRendererContentSecurityPolicy', 'streamStaticFile', 'startFrontendServer']);
   const declarations = source.statements.filter(node =>
     (ts.isFunctionDeclaration(node) && names.has(node.name?.text))
     || (ts.isVariableStatement(node) && node.declarationList.declarations.some(decl => decl.name.getText(source) === 'MIME_TYPES')));
   const context = vm.createContext({
-    require, fs, path, process, Buffer, crypto: require('node:crypto'),
+    require, fs, path, process,
     console, debugLog() {}, frontendServer: null, frontendServerStatus: 'stopped', frontendPort: 0,
     FRONTEND_HOST: '127.0.0.1', FRONTEND_DIR: frontend, FRONTEND_DIST_DIR: frontend, FRONTEND_SOURCE_DIR: frontend,
     THEMES_DIR: themes,
@@ -111,7 +108,7 @@ test('Electron serves current assets while retired themes and cabin audio remain
 });
 
 for (const implementation of servers) {
-  for (const mode of ['complete', 'transfer-abort', 'open-abort', 'stat-abort', 'html-abort']) {
+  for (const mode of ['complete', 'transfer-abort', 'open-abort', 'stat-abort']) {
     test(`${implementation.label} static files release handles after ${mode}`, { timeout: 5000 }, async () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-http-file-lifecycle-'));
       const fixture = path.join(dir, 'payload.bin');
@@ -135,12 +132,6 @@ for (const implementation of servers) {
             callback(error, stat);
           });
         },
-        readFile(descriptor, encoding, callback) {
-          fs.readFile(descriptor, encoding, (error, contents) => {
-            if (mode === 'html-abort') response.destroy();
-            callback(error, contents);
-          });
-        },
         close(descriptor, callback) {
           fs.close(descriptor, error => { descriptors.delete(descriptor); callback(error); });
         },
@@ -159,7 +150,7 @@ for (const implementation of servers) {
           if (res.destroyed) writesAfterAbort++;
           return writeHead.apply(this, args);
         };
-        implementation.serve(serve, req, res, fixture, mode === 'html-abort' ? 'text/html' : 'application/octet-stream');
+        implementation.serve(serve, req, res, fixture);
       });
       try {
         server.listen(0, '127.0.0.1');

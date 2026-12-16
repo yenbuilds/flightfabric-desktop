@@ -62,13 +62,11 @@ const MSG = Object.freeze({
   SIM_TIME: 'simTime',
 
   // System
-  CONNECTED: 'connected',
   AIRCRAFT_PROFILE: 'aircraftProfile',
   AIRCRAFT_SPECIFIC_STATE: 'aircraftSpecificState',
   ASSISTS: 'assists',
 
-  // Runway context and airport data (during approach)
-  RUNWAY_CONTEXT: 'runwayContext',
+  // Airport data
   AIRPORT_LOOKUP_RESULT: 'airportLookupResult',
   DESTINATION_TARGET: 'destinationTarget',
   DESTINATION_TARGET_ERROR: 'destinationTargetError',
@@ -99,9 +97,6 @@ const MSG = Object.freeze({
 
   // Update available notification
   UPDATE_AVAILABLE: 'updateAvailable',
-
-  // Supporter goal from the update manifest (shown in Settings > About)
-  SUPPORT_GOAL: 'supportGoal',
 
   // Timeline/logbook and flight history requests.
   TIMELINE: 'timeline',

@@ -419,7 +419,7 @@ source as third-party code.
 ## Electron and Release Tooling Packages
 
 - Packages: `electron`, `electron-builder`, `@electron/asar`,
-  `@electron/fuses`, `@electron/rebuild`, `rcedit`, `tailwindcss`
+  `@electron/fuses`, `rcedit`, `tailwindcss`
 - Declared in: `electron/package.json`
 - Reviewed Electron runtime: 44.12.2, as resolved by `electron/package-lock.json`.
 - Licenses: MIT. Their dependencies include packages under other licenses,
@@ -427,8 +427,8 @@ source as third-party code.
   `electron/package-lock.json` records the license of each package.
 - Used for: desktop runtime shell, Electron runtime fuse hardening, Windows
   NSIS/portable package generation, `app.asar` packing, release output
-  verification, native dependency rebuild support, executable icon and version
-  stamping, and packaged stylesheet generation.
+  verification, executable icon and version stamping, and packaged stylesheet
+  generation.
 - Electron packages also carry `LICENSE.electron.txt` and
   `LICENSES.chromium.html` in the Windows application directory. Those files
   contain Electron's license and the notices for Chromium and its bundled

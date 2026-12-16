@@ -519,13 +519,6 @@ export const useAircraftControlsStore = defineStore('aircraftControls', {
       this.aircraftIntegration = copyAircraftIntegration(capabilities?.aircraftIntegration);
     },
 
-    resetControlCapabilities() {
-      this.resetNavRadios();
-      this.controlCapabilities = getDefaultControlCapabilities();
-      this.aircraftCommandCatalogue = cloneDefaults(DEFAULT_AIRCRAFT_COMMAND_CATALOGUE);
-      this.aircraftIntegration = cloneDefaults(DEFAULT_AIRCRAFT_INTEGRATION);
-    },
-
     prepareForAircraftChange(reason = 'Aircraft changed. Loading controls.') {
       this.resetNavRadios();
       this.resetFeedback();

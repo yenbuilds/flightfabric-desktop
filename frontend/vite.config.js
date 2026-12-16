@@ -56,23 +56,9 @@ function compiledTailwindStylesheet() {
  *
  * - Production build:
  *   `npm run frontend:build` now runs Vite and then copies the remaining
- *   static assets (plain-script compatibility files, images, audio and toolbar pages)
+ *   static assets (images, audio and toolbar pages)
  *   into `frontend-dist/`. Electron and the backend HTTP server
  *   both consume that bundled output.
- *
- * Migration path (IIFE -> ES modules):
- * - All current <script src="..."> tags are NON-module scripts. Vite warns about them but
- *   leaves them unchanged in the output HTML. No bundling happens for these files until they
- *   are converted.
- * - To migrate a file: (1) remove its IIFE wrapper, (2) add export/import statements,
- *   (3) change the HTML tag from <script src="..."> to <script type="module" src="...">.
- *   New sub-modules in src/ can be imported from the converted file immediately.
- * - The main app entrypoints now use thin ES module bootstraps that delegate to runtimes under
- *   src/. Remaining plain <script> holdouts are intentional compatibility assets such as
- *   flight-phases.js.
- * - flight-phases.js stays as a UMD file permanently - backend/lifecycle/phases.js
- *   require()s it. Load it as a plain <script> and access window.FlightPhases in non-module
- *   contexts; create a thin re-export in src/shared/ for ES module consumers.
  *
  * External libraries:
  * - Leaflet: bundled from the frontend npm dependency.

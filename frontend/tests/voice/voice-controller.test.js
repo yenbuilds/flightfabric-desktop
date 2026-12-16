@@ -1190,7 +1190,6 @@ test('SimBrief flight plan questions read the loaded OFP on any voice-ready airc
       ...(queryOnly ? { availability: { enabled: false, reason: 'Read only' },
         catalogue: { profileKey: state.activeProfileKey, profileRevision: 2, configurationId: 'fbw-a32nx', commands: {} } } : {}) });
     await h.controller.initialize(); assert.equal(await h.controller.begin(), true);
-    assert.ok(h.controller.collectHints().includes('WHAT IS THE SIMBRIEF FLIGHT PLAN'));
     await h.controller.finish();
     await h.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: phrase });
     assert.equal(h.sentCommands.length, 0, phrase);
@@ -1222,7 +1221,6 @@ test('new altimeter and Fenix state questions speak observations without dispatc
     const h = createHarness({ aircraftSpecificStore: state, availability: { enabled, reason: 'Test access' },
       catalogue: { profileKey: state.activeProfileKey, profileRevision: 2, configurationId: profile, commands: {} } });
     await h.controller.initialize(); assert.equal(await h.controller.begin(), true);
-    assert.ok(h.controller.collectHints().includes('WHAT IS CAPTAIN QNH'));
     await h.controller.finish();
     await h.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: phrase });
     assert.equal(h.sentCommands.length, 0, phrase);

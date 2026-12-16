@@ -16,7 +16,6 @@ const {
   startFlight: startCsvFlight,
   endFlight: endCsvFlight,
   isRecording: isCsvRecording,
-  generateFilename: generateCsvFilename,
   DEFAULT_MAX_CSV_FILE_BYTES,
 } = require('../../flight-recording/flight-csv-writer.js');
 const {
@@ -56,15 +55,12 @@ function readCsvRows(filePath: string): AnyRecord[] {
 test('same-second flight IDs allocate distinct whole-bundle basenames', () => {
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-bundle-collision-'));
   try {
-    const firstId = '2026-07-20T01:02:03.100Z';
-    const secondId = '2026-07-20T01:02:03.900Z';
-    const firstPreferred = path.basename(generateCsvFilename(firstId, null, null), '.csv');
-    const secondPreferred = path.basename(generateCsvFilename(secondId, null, null), '.csv');
-    assert.equal(firstPreferred, secondPreferred, 'legacy filename projection should demonstrate the collision');
-    const first = bundleLifecycle.allocateBundleBaseName(outputDir, firstPreferred);
+    // Both flights start within one second, so both ask for the same name.
+    const preferred = '2026-07-20T01-02-03';
+    const first = bundleLifecycle.allocateBundleBaseName(outputDir, preferred);
     fs.mkdirSync(path.join(outputDir, first));
     fs.writeFileSync(bundleLifecycle.bundlePaths(outputDir, first)[1], '{}\n');
-    const second = bundleLifecycle.allocateBundleBaseName(outputDir, secondPreferred);
+    const second = bundleLifecycle.allocateBundleBaseName(outputDir, preferred);
     assert.equal(second, `${first}-2`);
   } finally {
     fs.rmSync(outputDir, { recursive: true, force: true });
@@ -113,7 +109,7 @@ test('bundle finalization ownership always requires the exact recording session 
   const recordingSessionId = crypto.randomUUID();
   try {
     bundleLifecycle.resetRecordingBundleLifecycleForTests();
-    bundleLifecycle.beginRecordingBundle({
+    bundleLifecycle.beginRecordingBundleStartup({
       recordingSessionId,
       flightId: 'physical-flight',
       recordingStartEpochMs: 0,
@@ -122,6 +118,7 @@ test('bundle finalization ownership always requires the exact recording session 
       baseName: 'owner-id',
       csvPath: bundleLifecycle.bundlePaths(outputDir, 'owner-id')[0],
     });
+    bundleLifecycle.commitRecordingBundleStartup(recordingSessionId);
     assert.throws(() => bundleLifecycle.markRecordingBundleFinalizing(''), /identity is required/);
     assert.throws(() => bundleLifecycle.markRecordingBundleFinalizing('wrong'), /identity mismatch/);
     bundleLifecycle.markRecordingBundleFinalizing(recordingSessionId);

@@ -20,10 +20,6 @@ type ConfigModule = {
   };
 };
 
-type EventBusModule = {
-  emit: (event: string, payload: unknown) => void;
-};
-
 type MessageTypesModule = {
   MSG: {
     FLIGHT_VIOLATION: string;
@@ -156,7 +152,6 @@ type PhaseModule = {
 };
 
 const config = require('../core/config') as ConfigModule;
-const eventBus = require('../core/event-bus') as EventBusModule;
 const { MSG } = require('../core/message-types') as MessageTypesModule;
 const { PHASES, GROUND_PHASES } = require('../lifecycle/phases') as PhasesModule;
 const { getEffectivePhaseThresholds } = require('../lifecycle/phase') as PhaseModule;
@@ -433,7 +428,6 @@ function createFlightViolationRunner(): {
     };
 
     broadcast(payload);
-    eventBus.emit('flightViolation:start', payload);
 
     if (flightCsvWriter && flightCsvWriter.isRecording()) {
       flightCsvWriter.writeEvent('FLIGHT_VIOLATION_START', {
@@ -496,7 +490,6 @@ function createFlightViolationRunner(): {
     };
 
     broadcast(payload);
-    eventBus.emit('flightViolation:end', payload);
 
     if (flightCsvWriter && flightCsvWriter.isRecording()) {
       flightCsvWriter.writeEvent('FLIGHT_VIOLATION_END', {

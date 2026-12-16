@@ -197,6 +197,6 @@ test('landing card and Last Landing summary retain v4 verdicts even with a high 
     assert.equal(landing.landingCard.approach.stabilityText, label);
     assert.equal(flight.lastLanding.stability, label);
     assert.equal(flight.lastLanding.stabilityScore, result.score === null ? '' : 'Approach score 98%');
-    assert.doesNotMatch(landing.landingCard.approach.stabilityTooltip, /strict|soft\/proxy/);
+    assert.doesNotMatch(buildLandingPresentation(message).approachExplanation, /strict|soft\/proxy/);
   }
 });

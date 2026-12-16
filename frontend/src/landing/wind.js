@@ -49,16 +49,12 @@ export function buildLandingWindPresentation(input = {}) {
     ? ''
     : CARDINAL_DIRECTIONS[Math.floor((directionDeg + 11.25) / 22.5) % CARDINAL_DIRECTIONS.length];
 
-  let crosswindText = '-- kt';
   let crosswindDetailText = 'Crosswind unavailable';
   if (crosswindKts != null) {
     if (roundedCrosswindKts === 0) {
-      crosswindText = '0 kt';
       crosswindDetailText = 'No crosswind';
     } else {
-      const sideShort = crosswindKts > 0 ? 'R' : 'L';
       const sideLong = crosswindKts > 0 ? 'right' : 'left';
-      crosswindText = `${roundedCrosswindKts} kt ${sideShort}`;
       crosswindDetailText = `XW ${roundedCrosswindKts} kt from ${sideLong}`;
     }
   }
@@ -76,7 +72,6 @@ export function buildLandingWindPresentation(input = {}) {
       cardinalText: '',
       arrowVisible: false,
       arrowRotationDeg: 0,
-      crosswindText: '0 kt',
       crosswindDetailText: 'No crosswind',
       totalText: `CALM · ${speedText}`,
       ariaLabel: `Wind at touchdown, calm at ${Math.round(speedKts)} knots`,
@@ -116,7 +111,6 @@ export function buildLandingWindPresentation(input = {}) {
     arrowVisible: directionDeg != null && speedKts != null,
     // Bearings describe the wind source; the north-up arrow shows airflow.
     arrowRotationDeg: directionDeg == null ? 0 : (directionDeg + 180) % 360,
-    crosswindText,
     crosswindDetailText,
     totalText,
     ariaLabel: `Wind at touchdown, ${ariaDirection}, ${ariaSpeed}${ariaCrosswind}`,

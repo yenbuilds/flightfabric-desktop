@@ -24,9 +24,6 @@ const config = require('../../core/config.js') as {
   aircraft?: { profile?: string | null };
   simconnect?: { protocol?: unknown };
 };
-const eventBus = require('../../core/event-bus.js') as {
-  emit: (event: string, payload: Record<string, unknown>) => void;
-};
 const {
   defaultAircraftSpecificBindingResolverRegistry,
 } = require('../state/aircraft-specific-binding-resolvers.js') as {
@@ -158,7 +155,6 @@ type ProfileSummary = {
 // Constants
 // -----------------------------------------------------------------------------
 
-const BUILTIN_ROOT_DIR = __dirname;
 const BUILTIN_BUNDLED_DIR = BUNDLED_PROFILE_SOURCE_DIR;
 const GENERIC_ID = 'generic';
 const AIRCRAFT_CFG_MAX_BYTES = 256 * 1024;
@@ -1121,13 +1117,6 @@ function detectProfile(title: unknown, { hint, xplane }: DetectOptions = {}): Lo
   console.warn('[Profile] Stability scoring may be inaccurate.');
   console.warn('[Profile] Want to help? Create a profile: see backend/aircraft/profiles/README.md');
 
-  eventBus.emit('profile:fallback', {
-    aircraftTitle: normalizedTitle || null,
-    xplaneIdentity: xplane || null,
-    fallbackProfile: buildProfileKey({ namespace: 'bundled', simulator: targetSimulator, id: GENERIC_ID }),
-    contributionUrl: 'https://github.com/yenbuilds/flight-fabric/issues/new?labels=aircraft-profile&title=Profile+request:+' + encodeURIComponent(aircraftIdentity),
-  });
-
   return loadProfile(`bundled/${targetSimulator}/${GENERIC_ID}`);
 }
 
@@ -1272,10 +1261,6 @@ function getFlapsConfig(): GenericRecord | null {
   return getActiveProfile()?.aircraft?.flaps || null;
 }
 
-function getStabilityConfig(): GenericRecord | null {
-  return getActiveProfile()?.aircraft?.stability || null;
-}
-
 function getStabilityScoringCriteria(profile: LoadedProfile | null = getActiveProfile()): StabilityScoringCriteriaOverrides | null {
   const stability = profile?.aircraft?.stability;
   if (!stability || typeof stability !== 'object') return null;
@@ -1313,24 +1298,12 @@ function getStabilityScoringCriteria(profile: LoadedProfile | null = getActivePr
   return Object.keys(criteria).length > 0 ? criteria : null;
 }
 
-function getThrottleConfig(): GenericRecord | null {
-  return getActiveProfile()?.aircraft?.throttle || null;
-}
-
 function getSpoilersConfig(): GenericRecord | null {
   return getActiveProfile()?.integration?.telemetry?.spoilers || null;
 }
 
-function getLandingConfig(): GenericRecord | null {
-  return getActiveProfile()?.aircraft?.landing || null;
-}
-
 function getPhaseConfig(): GenericRecord | null {
   return getActiveProfile()?.aircraft?.phaseThresholds || null;
-}
-
-function getLandingGrades(): GenericRecord | null {
-  return getLandingConfig()?.grades || null;
 }
 
 function getLvarConfig(): {
@@ -1625,18 +1598,6 @@ function getAircraftSpecificConfig(): AircraftSpecificConfig {
   return getLvarConfig().aircraftSpecific;
 }
 
-function isLandingFlaps(notchValue: unknown): boolean {
-  const flaps = getFlapsConfig();
-  if (!flaps?.landingNotches) return true;
-  return flaps.landingNotches.includes(notchValue);
-}
-
-function getFlapNotch(value: unknown): GenericRecord | null {
-  const flaps = getFlapsConfig();
-  if (!flaps?.notches) return null;
-  return flaps.notches.find((notch: GenericRecord) => notch.value === value) || null;
-}
-
 // -----------------------------------------------------------------------------
 // VS0-Based Category Inference
 // -----------------------------------------------------------------------------
@@ -1733,11 +1694,7 @@ const aircraftProfileLoaderApi = {
 
   getFlapsConfig,
   getSpoilersConfig,
-  getStabilityConfig,
   getStabilityScoringCriteria,
-  getThrottleConfig,
-  getLandingConfig,
-  getLandingGrades,
   getPhaseConfig,
   getLvarConfig,
   getAircraftSpecificConfig,
@@ -1747,14 +1704,10 @@ const aircraftProfileLoaderApi = {
   clearVs0Cache,
   inferCategoryFromVs0,
 
-  isLandingFlaps,
-  getFlapNotch,
-
   clearCache,
   resolveProfilePath,
   getLastDetectedTitle,
 
-  BUILTIN_ROOT_DIR,
   BUILTIN_BUNDLED_DIR,
   GENERIC_ID,
   MAX_PROFILE_JSON_BYTES,

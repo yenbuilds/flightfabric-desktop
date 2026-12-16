@@ -35,14 +35,12 @@ module.exports = {
         primary: 'rgb(var(--primary) / <alpha-value>)',
         'primary-fg': 'rgb(var(--primary-foreground) / <alpha-value>)',
         surface: {
-          DEFAULT: 'rgb(var(--color-surface) / <alpha-value>)',
           50: 'rgb(var(--color-surface-50) / <alpha-value>)',
           100: 'rgb(var(--color-surface-100) / <alpha-value>)',
           200: 'rgb(var(--color-surface-200) / <alpha-value>)',
           300: 'rgb(var(--color-surface-300) / <alpha-value>)',
         },
         accent:        'rgb(var(--color-accent) / <alpha-value>)',
-        'accent-warm': 'rgb(var(--color-accent-warm) / <alpha-value>)',
         danger:        'rgb(var(--color-danger) / <alpha-value>)',
         warning:       'rgb(var(--color-warning) / <alpha-value>)',
         success:       'rgb(var(--color-success) / <alpha-value>)',
@@ -64,7 +62,6 @@ module.exports = {
         sans: ['var(--ff-font-ui)', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
         mono: ['var(--ff-font-mono)', 'SF Mono', 'Consolas', 'monospace'],
         display: ['var(--ff-font-display)', 'Avenir Next', 'Arial Narrow', 'sans-serif'],
-        instrument: ['var(--ff-font-mono)', 'SF Mono', 'Consolas', 'monospace'],
       },
       borderRadius: {
         card: 'var(--ff-radius-card)',

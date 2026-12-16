@@ -88,18 +88,12 @@ const PACKAGED_RUST_SIDECAR_BINARY = path.join(
   RUST_SIDECAR_BINARY_NAME
 );
 const args = process.argv.slice(2);
-const skipNativeRebuild = args.includes('--skip-native-rebuild');
 const NODE_BIN_DIR = path.dirname(process.execPath);
 const NPM_CLI = process.env.npm_execpath || path.join(NODE_BIN_DIR, 'node_modules', 'npm', 'bin', 'npm-cli.js');
-const NPX_CLI = path.join(NODE_BIN_DIR, 'node_modules', 'npm', 'bin', 'npx-cli.js');
 const CARGO_BIN = process.platform === 'win32' ? 'cargo.exe' : 'cargo';
 
 function runNpm(args, options) {
   execFileSync(process.execPath, [NPM_CLI, ...args], options);
-}
-
-function runNpx(args, options) {
-  execFileSync(process.execPath, [NPX_CLI, ...args], options);
 }
 
 // Tailwind purge failures are hard to spot until the packaged UI looks unstyled.
@@ -254,49 +248,6 @@ function globToRegExp(pattern) {
 
 function escapeRegExp(value) {
   return value.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
-}
-
-/**
- * Rebuild native modules for Electron's Node version
- * Use @electron/rebuild after copying node_modules to backend-build
- */
-function rebuildNativeModules() {
-  if (skipNativeRebuild) {
-    log('Skipping native module rebuild (--skip-native-rebuild)');
-    return;
-  }
-  
-  log('Rebuilding native modules for Electron...');
-  
-  // Get Electron version from package.json
-  const electronPkg = require('../package.json');
-  const electronVersion = electronPkg.devDependencies.electron.replace('^', '');
-
-  // Path to the backend package root whose node_modules need rebuilding.
-  // @electron/rebuild expects --module-dir to point at a package directory
-  // containing package.json, not the node_modules directory itself.
-  const targetModules = path.join(BACKEND_BUILD, 'node_modules');
-
-  if (!fs.existsSync(targetModules)) {
-    log('  No node_modules to rebuild yet');
-    return;
-  }
-
-  // Use @electron/rebuild directly on the target.
-  // Run from electron folder where electron is installed.
-  const rebuildArgs = ['@electron/rebuild', '--module-dir', BACKEND_BUILD, '--version', electronVersion];
-  log(`  Running: node ${path.basename(NPX_CLI)} ${rebuildArgs.join(' ')}`);
-
-  try {
-    runNpx(rebuildArgs, {
-      cwd: ELECTRON_DIR,
-      stdio: 'inherit'
-    });
-  } catch (err) {
-    throw new Error(`Failed to rebuild native modules: ${err.message}`);
-  }
-
-  log('Native modules rebuilt successfully');
 }
 
 function buildBackendRuntime() {
@@ -1059,9 +1010,6 @@ function copyBackendFiltered(simConnectSdk) {
   // Copy only the exact production package inventory locked for the backend.
   copyLockedBackendNodeModules(path.join(BACKEND_BUILD, 'node_modules'));
 
-  // Rebuild native modules AFTER copying
-  rebuildNativeModules();
-
   log(`Backend copy complete (${count} items)`);
 }
 
@@ -1603,10 +1551,6 @@ async function main() {
   log(`Root: ${ROOT}`);
   log(`Profile: ${profileName}`);
 
-  if (profileName === 'user' && skipNativeRebuild) {
-    throw new Error('--skip-native-rebuild is not allowed for the user release profile');
-  }
-  
   loadReleaseProfile();
   // Invalidate prior canonical artifacts before any fallible build step so a
   // failed rebuild cannot leave a stale executable available for summarizing.

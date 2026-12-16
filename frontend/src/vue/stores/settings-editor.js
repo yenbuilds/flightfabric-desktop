@@ -38,11 +38,6 @@ export const useSettingsEditorStore = defineStore('settingsEditor', {
       this.stabilityCriteria = { ...next.debrief.stabilityCriteria };
     },
 
-    sanitizeAircraftProfile() {
-      const { sanitizeNonEmptyString } = getFlightFabricAppSettings();
-      this.aircraftProfile = sanitizeNonEmptyString(this.aircraftProfile, 'auto');
-    },
-
     serializeSettings() {
       const {
         normalizeAppSettings,

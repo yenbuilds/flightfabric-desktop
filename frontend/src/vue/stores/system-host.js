@@ -72,17 +72,6 @@ function getBrowserWsPortFallback() {
   }
 }
 
-function currentBrowserUrlHasAircraftControlPairing() {
-  const location = getBrowserLocation();
-  const search = String(location?.search || '');
-  if (!search) return false;
-  try {
-    return Boolean(new URLSearchParams(search).get('aircraftControlToken'));
-  } catch {
-    return false;
-  }
-}
-
 function rankPhoneHosts(ips, fallbackHost = '') {
   const hosts = (Array.isArray(ips) ? ips : [])
     .concat(fallbackHost ? [fallbackHost] : [])
@@ -169,7 +158,6 @@ export const useSystemHostStore = defineStore('systemHost', () => {
   const frontendPort = ref(null);
   const backendWsPort = ref(null);
   const backendHttpPort = ref(null);
-  const startupHealth = ref(null);
   const networkInfo = ref({ ips: [], httpPort: null, wsPort: null });
   // null means the active backend binding is not known yet. The phone URL
   // stays fail-closed until bootstrap confirms trusted-LAN access is active.
@@ -179,7 +167,6 @@ export const useSystemHostStore = defineStore('systemHost', () => {
   // paired phone may report its state, but its displayed share link stays
   // read-only instead of redistributing the token it received.
   const shareAircraftControlToken = ref('');
-  const currentBrowserAircraftControlPaired = ref(currentBrowserUrlHasAircraftControlPairing());
   const settingsFile = ref('');
   const busyAction = ref('');
   const lastError = ref('');
@@ -316,18 +303,16 @@ export const useSystemHostStore = defineStore('systemHost', () => {
       callOptional(api, 'getHttpStatus'),
       callOptional(api, 'getBackendWsPort'),
       callOptional(api, 'getBackendHttpPort'),
-      callOptional(api, 'getStartupHealth'),
       callOptional(api, 'getNetworkInfo'),
       callOptional(api, 'getSettings'),
       callOptional(api, 'getBackendBootstrap'),
     ]);
 
-    const [backend, http, wsPort, httpPort, health, network, settings, bootstrap] = results;
+    const [backend, http, wsPort, httpPort, network, settings, bootstrap] = results;
     if (backend.status === 'fulfilled') applyBackendStatus(backend.value);
     if (http.status === 'fulfilled') applyHttpStatus(http.value);
     if (wsPort.status === 'fulfilled') backendWsPort.value = normalizePort(wsPort.value) || backendWsPort.value;
     if (httpPort.status === 'fulfilled') backendHttpPort.value = normalizePort(httpPort.value) || backendHttpPort.value;
-    if (health.status === 'fulfilled' && health.value) startupHealth.value = health.value;
     if (network.status === 'fulfilled' && network.value) {
       networkInfo.value = {
         ips: Array.isArray(network.value.ips) ? network.value.ips : [],
@@ -463,7 +448,6 @@ export const useSystemHostStore = defineStore('systemHost', () => {
     backendWsPort,
     bindBackendStatusEvents,
     busyAction,
-    currentBrowserAircraftControlPaired,
     desktopUrl,
     electronApi,
     frontendPort,
@@ -488,7 +472,6 @@ export const useSystemHostStore = defineStore('systemHost', () => {
     revealSettingsFile,
     settingsFile,
     startBackend,
-    startupHealth,
     stopBackend,
   };
 });

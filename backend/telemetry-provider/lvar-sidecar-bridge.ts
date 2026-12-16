@@ -288,7 +288,6 @@ class LvarSidecarBridge {
   _nextRequestId: number;
   _pendingRequests: Map<number, PendingRequest>;
   _resolvedLaunchSpec: LaunchSpec | null;
-  _resolvedRustPath: string | null;
   _autoEnabled: boolean | null;
   _lastBackendProbeError: string | null;
   _pidFilePath: string;
@@ -309,7 +308,6 @@ class LvarSidecarBridge {
     this._nextRequestId = 1;
     this._pendingRequests = new Map();
     this._resolvedLaunchSpec = null;
-    this._resolvedRustPath = null;
     this._autoEnabled = null;
     this._lastBackendProbeError = null;
     this._ownerIdentity = getBackendOwnerIdentity();
@@ -438,7 +436,6 @@ class LvarSidecarBridge {
     }
 
     this._lastBackendProbeError = null;
-    this._resolvedRustPath = rustBinaryPath;
     console.log(`[LVAR-bridge] rust sidecar resolved: ${rustBinaryPath}`);
     return {
       provider: 'rust',

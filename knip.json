@@ -64,7 +64,6 @@
       ],
       "ignoreDependencies": [
         "@electron/asar",
-        "@electron/rebuild",
         "sherpa-onnx-win-x64",
         "tailwindcss"
       ]
@@ -73,7 +72,6 @@
       "entry": [
         "src/landing/mock-runtime.js",
         "tests/**/*.test.js",
-        "flight-phases.js",
         "toolbar/toolbar.js",
         "toolbar/presets.js",
         "toolbar/taxi.js",

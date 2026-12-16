@@ -44,7 +44,6 @@ useDocumentEvent('focusin', event => {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></svg>
             {{ voiceLabel }}
           </span>
-          <span id="runway-context" :class="{ hidden: !status.runwayContextVisible }">{{ status.runwayContextLabel }}</span>
         </div>
         <div class="flex items-center gap-3">
           <span id="app-version"></span>

@@ -5,7 +5,6 @@ const net = require('net') as typeof import('net');
 const os = require('os') as typeof import('os');
 const path = require('path') as typeof import('path');
 const fs = require('fs') as typeof import('fs');
-const crypto = require('crypto') as typeof import('crypto');
 const {
   isPathInside,
   resolveWithinRoot,
@@ -482,7 +481,6 @@ function resolveCorsAllowOrigin(
 
 export function buildContentSecurityPolicy(
   req: RequestLike,
-  nonce: string,
   remoteAccessEnable: boolean,
   options: { frameAncestors?: string } = {},
 ): string {
@@ -513,7 +511,7 @@ export function buildContentSecurityPolicy(
     `frame-ancestors ${frameAncestors}`,
     "frame-src 'none'",
     "form-action 'self'",
-    `script-src 'self' 'nonce-${nonce}'`,
+    "script-src 'self'",
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'",
     "style-src-attr 'unsafe-inline'",
@@ -524,14 +522,6 @@ export function buildContentSecurityPolicy(
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ].join('; ');
-}
-
-function injectCspNonce(html: string, nonce: string): string {
-  if (!nonce) return html;
-  return html.replace(
-    /<script\b(?![^>]*\bsrc\s*=)(?![^>]*\bnonce\s*=)([^>]*)>/gi,
-    `<script nonce="${nonce}"$1>`,
-  );
 }
 
 export function buildBootstrapPayload(
@@ -603,7 +593,6 @@ function streamFirstExistingFile(
   res: ResponseLike,
   filePaths: string[],
   contentType?: string,
-  htmlNonce?: string,
 ): void {
   function tryNext(index: number): void {
     if (res.destroyed) return;
@@ -623,26 +612,6 @@ function streamFirstExistingFile(
       fs.fstat(descriptor, (statErr, stat) => {
         if (res.destroyed || statErr || !stat.isFile()) {
           fs.close(descriptor, () => tryNext(index + 1));
-          return;
-        }
-
-        if (contentType === 'text/html' && htmlNonce) {
-          fs.readFile(descriptor, 'utf8', (readErr, html) => {
-            fs.close(descriptor, () => {
-              if (res.destroyed) return;
-              if (readErr) {
-                tryNext(index + 1);
-                return;
-              }
-              const body = injectCspNonce(html, htmlNonce);
-              res.writeHead(200, {
-                'Content-Type': contentType,
-                'Content-Length': Buffer.byteLength(body),
-                ...STATIC_ASSET_HEADERS,
-              });
-              res.end(body);
-            });
-          });
           return;
         }
 
@@ -716,8 +685,7 @@ export function startHttpServer({
       return;
     }
 
-    const cspNonce = crypto.randomBytes(16).toString('base64');
-    res.setHeader('Content-Security-Policy', buildContentSecurityPolicy(req, cspNonce, remoteAccessEnable));
+    res.setHeader('Content-Security-Policy', buildContentSecurityPolicy(req, remoteAccessEnable));
     res.setHeader('X-Content-Type-Options', 'nosniff');
     const requestUrl = req.url || '/';
     let requestPathname = '/';
@@ -997,13 +965,12 @@ export function startHttpServer({
       }
       res.setHeader(
         'Content-Security-Policy',
-        buildContentSecurityPolicy(req, cspNonce, remoteAccessEnable, { frameAncestors: TOOLBAR_FRAME_ANCESTORS }),
+        buildContentSecurityPolicy(req, remoteAccessEnable, { frameAncestors: TOOLBAR_FRAME_ANCESTORS }),
       );
       streamFirstExistingFile(
         res,
         resolveFrontendAssetCandidates(`toolbar/${assetName}`),
         assetType,
-        assetType === 'text/html' ? cspNonce : undefined,
       );
       return;
     }
@@ -1106,7 +1073,7 @@ export function startHttpServer({
       // Origin-only cross-site referrers identify this dashboard without
       // exposing a session pairing token from the document query string.
       res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-      streamFirstExistingFile(res, resolveFrontendAssetCandidates('index.html'), 'text/html', cspNonce);
+      streamFirstExistingFile(res, resolveFrontendAssetCandidates('index.html'), 'text/html');
       return;
     }
 
@@ -1141,7 +1108,6 @@ export function startHttpServer({
         res,
         candidatePaths,
         STATIC_MIME_TYPES[ext] || 'application/octet-stream',
-        ext === '.html' ? cspNonce : undefined,
       );
       return;
     }

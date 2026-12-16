@@ -34,7 +34,7 @@ const {
   sanitizeAppSettingsPatch: sanitizeSharedAppSettingsPatch,
 } = require('../../shared/app-settings-shared.js');
 const BACKEND_VERSION = getDisplayAppVersion();
-const { getLastUpdateMsg, getLastSupportGoalMsg } = require('./update-checker');
+const { getLastUpdateMsg } = require('./update-checker');
 const aircraftControlService = require('../aircraft/control/aircraft-control-service');
 const { isClientMessageAuthorized } = require('./client-message-authorization');
 import { createFlightPlanRelay, normalizeRouteAirportCode, sanitizeFlightPlanFields } from './flight-plan-relay';
@@ -319,10 +319,6 @@ function sendRequestStateSnapshot(ws: WsLike, {
   const pendingUpdate = getLastUpdateMsg();
   if (pendingUpdate) {
     ws.send(JSON.stringify(pendingUpdate));
-  }
-  const pendingSupportGoal = getLastSupportGoalMsg();
-  if (pendingSupportGoal) {
-    ws.send(JSON.stringify(pendingSupportGoal));
   }
 
   ws.send(JSON.stringify(refreshAppSettingsMessage({

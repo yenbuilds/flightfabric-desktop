@@ -106,7 +106,6 @@
     "validate:frame-contract": "node scripts/validate-frame-contract.js",
     "validate:simvar-units": "node scripts/validate-simvar-units.js",
     "build": "node electron/scripts/build-electron.js",
-    "build:clean": "node electron/scripts/build-electron.js --clean",
     "electron": "cd electron && npm start",
     "electron:build": "node electron/scripts/build-electron.js",
     "electron:release:summary": "node scripts/electron-release-summary.js",

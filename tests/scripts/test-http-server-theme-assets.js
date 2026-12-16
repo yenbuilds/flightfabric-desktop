@@ -254,10 +254,9 @@ async function run() {
     );
     const lanPolicy = httpServer.buildContentSecurityPolicy(
       { headers: { host: '192.168.50.49:8100' } },
-      'fixture-nonce',
       true,
     );
-    assertIncludes(lanPolicy, "script-src 'self' 'nonce-fixture-nonce'", 'CSP should permit only self-hosted and nonced scripts');
+    assertIncludes(lanPolicy, "script-src 'self';", 'CSP should permit only self-hosted scripts');
     assertNotIncludes(lanPolicy, "'unsafe-eval'", 'CSP should reject eval-style script execution');
     assertIncludes(lanPolicy, 'ws://192.168.50.49:*', 'trusted LAN CSP should allow the selected host on the WebSocket port');
     assertIncludes(lanPolicy, 'img-src \'self\' data: blob: https://tile.openstreetmap.org', 'CSP should allow the configured OpenStreetMap raster basemap');
@@ -265,7 +264,6 @@ async function run() {
     assertNotIncludes(lanPolicy, 'tiles.openfreemap.org', 'CSP should not retain the failed OpenFreeMap vector service');
     const reboundPolicy = httpServer.buildContentSecurityPolicy(
       { headers: { host: 'evil.example:8100' } },
-      'fixture-nonce',
       true,
     );
     assertNotIncludes(reboundPolicy, 'evil.example', 'CSP must not reflect a public or attacker-controlled Host');
@@ -301,33 +299,20 @@ async function run() {
 
       const dashboardPage = await requestText(port, '/');
       const dashboardPolicy = dashboardPage.headers['content-security-policy'];
-      const nonceMatch = typeof dashboardPolicy === 'string'
-        ? dashboardPolicy.match(/script-src 'self' 'nonce-([^']+)'/)
-        : null;
       assertEqual(dashboardPage.statusCode, 200, 'dashboard should still load with CSP enabled');
       assertEqual(
         dashboardPage.headers['referrer-policy'],
         'strict-origin-when-cross-origin',
         'dashboard tile requests should identify their origin without exposing pairing-token query parameters',
       );
-      assertEqual(Boolean(nonceMatch), true, 'dashboard CSP should contain a per-response script nonce');
-      assertNotIncludes(dashboardPolicy, "script-src 'self' 'unsafe-inline'", 'dashboard CSP must not allow arbitrary inline scripts');
+      assertIncludes(dashboardPolicy, "script-src 'self';", 'dashboard CSP should allow only scripts the app serves');
       assertNotIncludes(dashboardPolicy, "'unsafe-eval'", 'dashboard CSP must not allow eval-style script execution');
-      assertIncludes(dashboardPage.body, `<script nonce="${nonceMatch ? nonceMatch[1] : ''}">`, 'dashboard inline bootstrap should receive the matching nonce');
-      const externalScriptTags = [...dashboardPage.body.matchAll(/<script\b[^>]*\bsrc\s*=[^>]*>/gi)]
-        .map((match) => match[0]);
-      assertEqual(externalScriptTags.length > 0, true, 'dashboard should retain its external script bootstraps');
+      const scriptTags = [...dashboardPage.body.matchAll(/<script\b[^>]*>/gi)].map((match) => match[0]);
+      assertEqual(scriptTags.length > 0, true, 'dashboard should load its script bootstrap');
       assertEqual(
-        externalScriptTags.every((tag) => !/\bnonce\s*=/i.test(tag)),
+        scriptTags.every((tag) => /\bsrc\s*=/i.test(tag)),
         true,
-        'dashboard external script tags should remain unchanged',
-      );
-
-      const secondDashboardPage = await requestText(port, '/');
-      assertEqual(
-        secondDashboardPage.headers['content-security-policy'] === dashboardPolicy,
-        false,
-        'dashboard CSP nonce should be fresh for each response',
+        'dashboard must not contain inline scripts, which its CSP blocks',
       );
 
       const setupPage = await requestText(port, '/setup');

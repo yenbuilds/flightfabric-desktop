@@ -170,21 +170,6 @@ test('a resized scene requests imagery for its new viewport without a camera ges
   } finally { harness.scene.dispose(); }
 });
 
-test('an animated camera move refreshes imagery at its final target without a resize', () => {
-  const harness = createHarness();
-  try {
-    harness.scene.start();
-    harness.runFrames();
-    harness.notifications.length = 0;
-    harness.scene.moveTargetTo(20000, 0, 10000, { animate: true });
-    for (let frame = 0; frame < 80; frame += 1) harness.runFrames();
-    const views = harness.notifications.filter(item => item.type === 'view');
-    assert.ok(views.length > 0, 'the settled camera requests the map at its destination');
-    assert.equal(views.at(-1).view.targetX, 20000);
-    assert.equal(views.at(-1).view.targetZ, 10000);
-  } finally { harness.scene.dispose(); }
-});
-
 test('a temporary imagery failure retries without a resize and paints when it recovers', () => {
   const harness = createHarness();
   try {

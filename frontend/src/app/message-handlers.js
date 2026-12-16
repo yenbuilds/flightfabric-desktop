@@ -32,7 +32,6 @@ const STATUS_STORE_MESSAGE_TYPES = new Set([
   'startFlightResult',
   'endFlightResult',
   'surface',
-  'runwayContext',
   'flightTime',
   'aircraftProfile',
   'dataSources',
@@ -41,7 +40,6 @@ const STATUS_STORE_MESSAGE_TYPES = new Set([
 
 const LOGBOOK_STORE_MESSAGE_TYPES = new Set(['logbook', 'historyIndexStatus']);
 const TIMELINE_STORE_MESSAGE_TYPES = new Set(['timelineList', 'timelineListError', 'deleteFlightCsvResult', 'historyIndexStatus']);
-const SUPPORT_STORE_MESSAGE_TYPES = new Set(['supportGoal']);
 
 function updateAircraftProfileDisplay({ aircraftControl, aircraftSpecificStore, voiceController }, message) {
   aircraftControl.setActiveProfileToken?.(message.profile || {});
@@ -170,7 +168,6 @@ export function createAppMessageHandler({
   statusStore = null,
   logbookStore = null,
   timelineStore = null,
-  supportStore = null,
   desktopIntegration = null,
 } = {}) {
   const aircraftProfileDeps = { aircraftControl, aircraftSpecificStore, voiceController };
@@ -200,9 +197,6 @@ export function createAppMessageHandler({
     }
     if (TIMELINE_STORE_MESSAGE_TYPES.has(message?.type)) {
       timelineStore?.ingestMessage?.(message);
-    }
-    if (SUPPORT_STORE_MESSAGE_TYPES.has(message?.type)) {
-      supportStore?.ingestMessage?.(message);
     }
 
     emitWsMessage(message);
@@ -280,8 +274,6 @@ export function createAppMessageHandler({
         break;
       case 'aircraftSpecificState':
         if (aircraftSpecificStore?.ingestState?.(message)) voiceController?.refreshReadyState?.();
-        break;
-      case 'runwayContext':
         break;
       case 'landing':
         landingController.handleLandingMessage(message);

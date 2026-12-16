@@ -43,10 +43,6 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-function approx(actual, expected, tolerance = 0.001) {
-  return Math.abs(actual - expected) <= tolerance;
-}
-
 async function test(name, fn) {
   try {
     await fn();

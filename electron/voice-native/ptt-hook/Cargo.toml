@@ -8,10 +8,8 @@ default-run = "flight-fabric-ptt-hook"
 [dependencies]
 
 [features]
-default = ["controller-ptt"]
 # Explicit developer diagnostic only; normal builds do not compile this binary.
 raw-input-probe = []
-controller-ptt = []
 
 [[bin]]
 name = "flight-fabric-ptt-hook"

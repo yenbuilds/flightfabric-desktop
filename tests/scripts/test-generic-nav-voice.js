@@ -10,9 +10,8 @@ const { readBundledProfile } = require(resolveBackendRuntimeFile('aircraft', 'pr
 const { buildAircraftControlCapabilities, resolveAircraftCommand } = require(resolveBackendRuntimeFile('aircraft', 'control', 'aircraft-control-service.js'));
 const { normalizeProfileDocument, finalizeLoadedProfile } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-model.js'));
 let interpretAircraftVoiceCommand;
-let collectVoiceHints;
 before(async () => {
-  ({ interpretAircraftVoiceCommand, collectVoiceHints } = await import(pathToFileURL(path.resolve(__dirname, '../../frontend/src/voice/command-interpreter.js'))));
+  ({ interpretAircraftVoiceCommand } = await import(pathToFileURL(path.resolve(__dirname, '../../frontend/src/voice/command-interpreter.js'))));
 });
 
 function loadFixture(id) {
@@ -54,7 +53,6 @@ for (const id of ['generic', 'widebody-base']) {
         assert.equal(result.resolvedBy, 'generic', phrase);
         assert.equal(result.action.name, operation === 'swap' ? `NAV${index}_RADIO_SWAP` : `NAV${index}_STBY_SET`, phrase);
       }
-      assert.ok(collectVoiceHints(catalogue).includes(`NAV ${word.toUpperCase()} STANDBY`));
     }
   });
 

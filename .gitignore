@@ -108,12 +108,15 @@ docs/expertise/*.pdf
 # Locally supplied SDK reference material is not repository content.
 docs/expertise/vendor-sdk-reference/
 
-# Generated Monte Carlo test scenarios
+# Generated Monte Carlo scenarios and flight timelines
 tests/data/monte-carlo/
 tests/data/monte-carlo-phases/
 tests/data/monte-carlo-landings/
 tests/data/monte-carlo-tdz/
 tests/data/monte-carlo-hybrid/
+tests/data/timelines/
+tests/data/real-flights/timelines/
+tests/data/real-flights/opensky-raw/
 
 # User-supplied Microsoft SDK runtime; excluded from the public source mirror.
 backend/telemetry-provider/simconnect/SimConnect.dll

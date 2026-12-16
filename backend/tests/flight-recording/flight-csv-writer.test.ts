@@ -532,35 +532,6 @@ async function runTests() {
     assert(workerContent === inlineContent, 'worker CSV output should exactly match inline output');
   });
 
-  console.log('\nFilename generation:');
-
-  test('sanitizeFlightId removes colons and Z', () => {
-    const result = writer.sanitizeFlightId('2025-01-03T12:00:00.123Z');
-    assert(!result.includes(':'), 'Should not contain colons');
-    assert(!result.includes('.123'), 'Should not contain milliseconds');
-    assert(result === '2025-01-03T12-00-00', `Expected 2025-01-03T12-00-00, got ${result}`);
-  });
-
-  test('generateFilename with both airports', () => {
-    const result = writer.generateFilename('2025-01-03T12-00-00', 'KJFK', 'KLAX');
-    assert(result === '2025-01-03T12-00-00_KJFK-KLAX.csv', `Got: ${result}`);
-  });
-
-  test('generateFilename with departure only', () => {
-    const result = writer.generateFilename('2025-01-03T12-00-00', 'KJFK', null);
-    assert(result === '2025-01-03T12-00-00_from-KJFK.csv', `Got: ${result}`);
-  });
-
-  test('generateFilename with arrival only', () => {
-    const result = writer.generateFilename('2025-01-03T12-00-00', null, 'KLAX');
-    assert(result === '2025-01-03T12-00-00_to-KLAX.csv', `Got: ${result}`);
-  });
-
-  test('generateFilename with no airports', () => {
-    const result = writer.generateFilename('2025-01-03T12-00-00', null, null);
-    assert(result === '2025-01-03T12-00-00.csv', `Got: ${result}`);
-  });
-
   // ═══════════════════════════════════════════════════════════════════════════
   // Test: Module API
   // ═══════════════════════════════════════════════════════════════════════════

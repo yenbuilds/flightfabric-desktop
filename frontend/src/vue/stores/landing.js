@@ -17,14 +17,11 @@ const IN_FLIGHT_UPSET_RULE_IDS = new Set([
 ]);
 function createDefaultLandingCardState() {
   return {
-    gradeAnimationNonce: 0,
     // When this card was shown; the share image and its filename use it.
     capturedAtMs: null,
     runwayExcursionVisible: false,
     gradeText: '--',
     gradeColor: DEFAULT_GRADE_COLOR,
-    gradeBreakdownText: '--',
-    gradeBreakdownVisible: false,
     gforceText: 'G: --',
     airportText: '--',
     runwayText: '--',
@@ -48,12 +45,8 @@ function createDefaultLandingCardState() {
       stabilityText: '--',
       stabilityTone: 'text-gray-100',
       stabilityNoteText: 'Approach score --',
-      stabilityTooltip: 'The approach score averages your whole approach, from the gate to touchdown.',
       speedText: '-- kt',
       gsText: 'GS: --',
-      crosswindText: '-- kt',
-      crosswindTone: 'text-gray-100',
-      windTotalText: '--',
       // Empty when the landing did not report one; the flight summary shows it.
       typeText: '',
     },
@@ -549,14 +542,12 @@ export const useLandingStore = defineStore('landing', {
         ? { ...msg, grade: null, color: null }
         : msg);
       const verdict = summaryPresentation.verdict;
-      const normalized = verdict.normalized;
       const tdz = msg.touchdownDistance;
       const landingCard = createDefaultLandingCardState();
       const flightUpsetCount = Number.isFinite(Number(options.flightUpsetCount))
         ? Math.max(0, Math.round(Number(options.flightUpsetCount)))
         : 0;
 
-      landingCard.gradeAnimationNonce = this.landingCard.gradeAnimationNonce + 1;
       const capturedAtMs = Number(options.capturedAtMs);
       landingCard.capturedAtMs = Number.isFinite(capturedAtMs) && capturedAtMs > 0 ? capturedAtMs : Date.now();
       landingCard.runwayExcursionVisible = verdict.flags.runwayExcursion;
@@ -570,9 +561,6 @@ export const useLandingStore = defineStore('landing', {
         : null;
       landingCard.vsText = landingVsFpm === null ? '--' : String(Math.round(landingVsFpm));
       landingCard.vsColor = hasKnownNonDescendingRate ? 'inherit' : (msg.color || 'inherit');
-
-      landingCard.gradeBreakdownText = summaryPresentation.touchdownDetailText;
-      landingCard.gradeBreakdownVisible = summaryPresentation.touchdownDetailParts.length > 0;
 
       if (tdz && tdz.distanceFt != null) {
         landingCard.touchdown.distanceText = Math.abs(tdz.distanceFt) <= 15000
@@ -606,17 +594,11 @@ export const useLandingStore = defineStore('landing', {
               : 'text-gray-400';
         landingCard.approach.stabilityNoteText = summaryPresentation.approachDetailText
           || (contextSummary.isGeneric ? 'Generic profile estimate' : 'Approach score --');
-        landingCard.approach.stabilityTooltip = `${contextSummary.label}. ${summaryPresentation.approachExplanation} The approach score is a separate average of the whole approach.`;
       }
 
       landingCard.approach.typeText = typeof msg.approachType === 'string' ? msg.approachType.trim() : '';
 
       landingCard.wind = buildLandingWindPresentation(msg);
-      landingCard.approach.crosswindText = landingCard.wind.crosswindText;
-      landingCard.approach.crosswindTone = landingCard.wind.crosswindText === '-- kt'
-        ? 'text-gray-500'
-        : 'text-gray-100';
-      landingCard.approach.windTotalText = landingCard.wind.totalText;
 
       if (msg.iasKts != null) {
         landingCard.approach.speedText = `${msg.iasKts} kt`;
@@ -784,7 +766,6 @@ export const useLandingStore = defineStore('landing', {
       }
 
       const debriefReasons = buildDebriefReasons(msg, {
-        normalized,
         ultimateStability: msg?.ultimateStability || null,
         touchdownDistance: tdz || null,
         limit: 6,

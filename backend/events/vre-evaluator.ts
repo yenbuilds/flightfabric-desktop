@@ -147,7 +147,6 @@ type VreEvaluator = {
   evaluate: (frame: VreFrame) => VreEvaluationResult;
   reset: () => void;
   getState: () => VreState;
-  forceSample: () => void;
   _setTimeForTest: (ts: number | null) => void;
   BAND: typeof BAND;
   BAND_RATES: typeof BAND_RATES;
@@ -1003,19 +1002,10 @@ function createVreEvaluator(options: VreOptions = {}): VreEvaluator {
     };
   }
   
-  /**
-   * Force a sample (for mandatory events like touchdown).
-   * Updates lastSampleTs so interval logic remains correct.
-   */
-  function forceSample(): void {
-    lastSampleTs = getNow();
-  }
-  
   return {
     evaluate,
     reset,
     getState,
-    forceSample,
     // Test helper: set time for replay testing
     _setTimeForTest: (ts: number | null): void => { overrideTime = ts; },
     // Expose constants for external use

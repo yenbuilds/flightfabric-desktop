@@ -120,9 +120,7 @@ function takeoffFindings(msg) {
 
 export function createDefaultTakeoffCardState() {
   return {
-    gradeAnimationNonce: 0,
     capturedAtMs: null,
-    excursionVisible: false,
     assessmentText: '',
     assessmentTone: 'text-muted-fg',
     airportText: '--',
@@ -130,7 +128,6 @@ export function createDefaultTakeoffCardState() {
     gradeText: '--',
     gradeLabel: 'Takeoff record',
     gradeColor: DEFAULT_GRADE_COLOR,
-    gradeDetailText: '--',
     scoreText: '',
     runwayUse: {
       remainingText: '-- ft',
@@ -168,7 +165,6 @@ export function createDefaultTakeoffCardState() {
       rotationTone: 'text-gray-100',
       rotationDetailText: '',
       maxPitchText: '-- deg',
-      maxPitchIntervalText: 'During capture',
     },
     alignment: {
       lateralText: '-- ft',
@@ -178,9 +174,6 @@ export function createDefaultTakeoffCardState() {
       headingText: '-- deg',
       headingTone: 'text-gray-100',
       headingGradeText: '--',
-      crosswindText: '-- kt',
-      crosswindTone: 'text-gray-500',
-      windTotalText: '--',
     },
     wind: buildLandingWindPresentation(),
     debrief: {
@@ -276,11 +269,10 @@ function buildClimbState(msg) {
       ? `${rotationDetail} · Earlier liftoff: ${priorRateDegS.toFixed(1)} deg/s`
       : rotationDetail,
     maxPitchText: maxPitchDeg === null ? '-- deg' : `${maxPitchDeg > 0 ? '+' : ''}${maxPitchDeg.toFixed(1)} deg`,
-    maxPitchIntervalText: 'During capture',
   };
 }
 
-function buildAlignmentState(msg, wind) {
+function buildAlignmentState(msg) {
   const lateral = msg.lateral || {};
   const heading = msg.heading || {};
   const offsetFt = finiteNumber(lateral.liftoffOffsetFt);
@@ -319,9 +311,6 @@ function buildAlignmentState(msg, wind) {
       : deviationDeg === null
       ? '--'
       : 'Measured at liftoff',
-    crosswindText: wind.crosswindText,
-    crosswindTone: wind.crosswindText === '-- kt' ? 'text-gray-500' : 'text-gray-100',
-    windTotalText: wind.totalText,
   };
 }
 
@@ -389,7 +378,7 @@ export function buildTakeoffDebriefConfidence(msg) {
 /**
  * Build the complete card state for a final `takeoff` message.
  */
-export function buildTakeoffPresentation(msg, { previousNonce = 0, capturedAtMs = null } = {}) {
+export function buildTakeoffPresentation(msg, { capturedAtMs = null } = {}) {
   const card = createDefaultTakeoffCardState();
   if (!msg || typeof msg !== 'object') return card;
 
@@ -398,9 +387,7 @@ export function buildTakeoffPresentation(msg, { previousNonce = 0, capturedAtMs 
   const score = finiteNumber(msg.score ?? msg.runwayUse?.score);
   const timestampMs = finiteNumber(capturedAtMs) ?? finiteNumber(msg.timestampMs);
 
-  card.gradeAnimationNonce = previousNonce + 1;
   card.capturedAtMs = timestampMs !== null && timestampMs > 0 ? timestampMs : Date.now();
-  card.excursionVisible = msg.runwayExcursion === true;
   const flags = Array.isArray(msg.flags) ? msg.flags : [];
   const findings = takeoffFindings(msg).filter((flag) => FINDING_RANK[flag.severity]);
   card.assessmentText = findings.map((flag) => flag.label).join(' · ')
@@ -412,7 +399,6 @@ export function buildTakeoffPresentation(msg, { previousNonce = 0, capturedAtMs 
   card.gradeText = grade === 'Recorded' ? 'RECORDED' : grade && severity >= 0 ? String(grade).toUpperCase() : 'NO GRADE';
   card.gradeLabel = score === null ? 'Takeoff record' : 'Recorded runway-use grade';
   card.gradeColor = grade === 'Recorded' ? 'rgb(var(--foreground))' : severity >= 0 ? takeoffGradeHex(severity) : DEFAULT_GRADE_COLOR;
-  card.gradeDetailText = msg.zone || msg.runwayUse?.zone || (severity >= 0 ? '--' : 'Runway geometry unavailable');
   card.scoreText = score === null ? '' : `Recorded runway-use score ${Math.round(score)}%`;
 
   card.runwayUse = buildRunwayUseState(msg, severity);
@@ -464,7 +450,7 @@ export function buildTakeoffPresentation(msg, { previousNonce = 0, capturedAtMs 
 
   card.wind = buildLandingWindPresentation(msg);
   card.wind.ariaLabel = card.wind.ariaLabel.replace('Wind at touchdown', 'Wind at liftoff');
-  card.alignment = buildAlignmentState(msg, card.wind);
+  card.alignment = buildAlignmentState(msg);
 
   const reasons = buildTakeoffDebriefReasons(msg);
   const confidence = buildTakeoffDebriefConfidence(msg);

@@ -29,7 +29,7 @@ const available = computed(() => Object.values(controls.aircraftCommandCatalogue
       </div>
     </header>
     <AircraftQuickActions class="aircraft-presets__content" />
-    <CockpitLightingPresets embedded class="aircraft-presets__content" />
+    <CockpitLightingPresets class="aircraft-presets__content" />
   </section>
 </template>
 

@@ -7,7 +7,6 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { pathToFileURL } = require('url');
 const { WebSocketServer } = require('ws');
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
 
@@ -61,10 +60,6 @@ function log(message) {
 
 function fail(message) {
   throw new Error(message);
-}
-
-function wait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function mergeSettingsPatch(current, patch) {

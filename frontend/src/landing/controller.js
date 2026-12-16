@@ -316,8 +316,7 @@ export function createLandingController({
   }
 
   function updateDataLandingPreview(rawLanding) {
-    if (!rawLanding) return null;
-    return flightStore?.updateLandingPreview?.(rawLanding);
+    if (rawLanding) flightStore?.updateLandingPreview?.(rawLanding);
   }
 
   const landingCardRenderer = createLandingCardRenderer({

@@ -96,24 +96,7 @@ export function initSupportRuntime({
   let evaluateAfter = Infinity;
   let settleTimer = null;
   let lingerTimer = null;
-  let goalTimer = null;
   let disposed = false;
-
-  function refreshGoalPeriod() {
-    if (goalTimer != null) windowRef.clearTimeout?.(goalTimer);
-    goalTimer = null;
-    supportStore.refreshGoalClock(now());
-    if (!supportStore.goal) return;
-    const date = new Date(now());
-    const nextMonth = new Date(date.getFullYear(), date.getMonth() + 1, 1).getTime();
-    // Long timeouts overflow after about 24 days in browsers.
-    const delay = Math.min(nextMonth - now(), 24 * 24 * 60 * 60 * 1000);
-    goalTimer = windowRef.setTimeout?.(refreshGoalPeriod, Math.max(1, delay)) ?? null;
-  }
-
-  cleanupFns.push(watch(() => supportStore.goal, refreshGoalPeriod, { immediate: true, flush: 'sync' }));
-  documentRef?.addEventListener?.('visibilitychange', refreshGoalPeriod);
-  cleanupFns.push(() => documentRef?.removeEventListener?.('visibilitychange', refreshGoalPeriod));
 
   function clearLinger() {
     if (lingerTimer != null) windowRef.clearTimeout?.(lingerTimer);
@@ -200,7 +183,6 @@ export function initSupportRuntime({
   return () => {
     disposed = true;
     clearLinger();
-    if (goalTimer != null) windowRef.clearTimeout?.(goalTimer);
     if (settleTimer != null) windowRef.clearTimeout?.(settleTimer);
     supportStore.dismissPrompt();
     while (cleanupFns.length > 0) {

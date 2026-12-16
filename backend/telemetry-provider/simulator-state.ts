@@ -20,8 +20,6 @@ function decodeLights(value: number): GenericRecord {
   };
 }
 
-const gearDown = (bits: number): boolean => (bits & 0b111) === 0b111;
-
 const SURFACE_TYPE_NAMES: Record<number, string> = {
   0: 'CONCRETE',
   1: 'GRASS',
@@ -150,6 +148,6 @@ function normalizeSurface(surface: unknown, wow: boolean): Record<string, any> {
   return decodeSurfaceType(Number.NaN, !!wow);
 }
 
-module.exports = { decodeGearState, decodeLights, decodeSurfaceType, gearDown, normalizeSurface };
+module.exports = { decodeGearState, decodeLights, decodeSurfaceType, normalizeSurface };
 
 export {};

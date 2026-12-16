@@ -43,12 +43,12 @@ const ALLOW_PROCESS_ENV = new Set([
 const CANONICAL_DOMAIN_TYPES = {
   PhaseMap: {
     owner: relPath('shared', 'flight-phases.d.ts'),
-    allow: [relPath('frontend', 'flight-phases.d.ts')],
+    allow: [],
     message: 'Use PhaseMap from shared/flight-phases.d.ts instead of redeclaring the flight phase shape.',
   },
   PhaseValue: {
     owner: relPath('shared', 'flight-phases.d.ts'),
-    allow: [relPath('frontend', 'flight-phases.d.ts')],
+    allow: [],
     message: 'Use PhaseValue from shared/flight-phases.d.ts instead of deriving a local flight phase union.',
   },
 };
@@ -72,7 +72,6 @@ const CANONICAL_REGISTRY_PATTERNS = [
     pattern: /\b(?:const\s+PHASES|PHASES)\s*[:=]\s*Object\.freeze\s*\(/,
     allow: [
       relPath('shared', 'flight-phases.js'),
-      relPath('frontend', 'flight-phases.js'),
     ],
     message: 'Use shared/flight-phases.js instead of declaring a local PHASES registry.',
   },

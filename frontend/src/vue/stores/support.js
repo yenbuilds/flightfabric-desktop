@@ -3,11 +3,9 @@ import { defineStore } from 'pinia';
 import { usePromptsStore } from './prompts.js';
 import {
   createSupportRecord,
-  describeSupportGoal,
   milestonesUpTo,
   nextSupportMilestone,
   normalizeSupportRecord,
-  sanitizeSupportGoal,
   supportPromptBlockReason,
 } from '../../support/milestones.js';
 
@@ -17,14 +15,11 @@ export const useSupportStore = defineStore('support', () => {
   const prompts = usePromptsStore();
   const record = ref(createSupportRecord());
   const prompt = ref(null);
-  const goal = ref(null);
-  const goalClock = ref(Date.now());
 
   const supported = computed(() => record.value.supported);
   const muted = computed(() => record.value.muted);
   const promptsEnabled = computed(() => !record.value.muted && !record.value.supported);
   const promptVisible = computed(() => prompt.value != null && prompts.isCurrent(SUPPORT_PROMPT_ID));
-  const goalSummary = computed(() => describeSupportGoal(goal.value, goalClock.value));
 
   function hydrate(raw, now = Date.now()) {
     record.value = normalizeSupportRecord(raw, now);
@@ -83,35 +78,17 @@ export const useSupportStore = defineStore('support', () => {
     setSupported(true);
   }
 
-  function applyGoal(message) {
-    refreshGoalClock();
-    goal.value = sanitizeSupportGoal(message);
-  }
-
-  function refreshGoalClock(now = Date.now()) {
-    goalClock.value = now;
-  }
-
-  function ingestMessage(message) {
-    if (message?.type === 'supportGoal') applyGoal(message);
-  }
-
   return {
-    applyGoal,
     coffeeClicked,
     considerMilestone,
     dismissPrompt,
-    goal,
-    goalSummary,
     hydrate,
-    ingestMessage,
     markSupportedFromPrompt,
     muted,
     prompt,
     promptVisible,
     promptsEnabled,
     record,
-    refreshGoalClock,
     serialize,
     setMuted,
     setSupported,

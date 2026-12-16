@@ -22,26 +22,6 @@ export function resolveInitialTabId({
   return DEFAULT_TAB_ID;
 }
 
-const MICRO_REVEAL_SELECTOR = [
-  '.card-hover',
-  '.desktop-tab',
-  '.mobile-tab',
-  '.mobile-more-item',
-  '.timeline-filter-control',
-  '.timeline-storage-btn',
-  '.timeline-card-actions > button',
-  '.timeline-detail-action',
-  '.ap-mode-btn',
-  '.ap-nav-btn',
-  '.ap-engage-btn',
-  '.ap-adj-btn',
-  '.light-indicator',
-  '.brake-indicator',
-  '#phase-badge',
-  '#phase-badge-mobile',
-  '#menu-state-top',
-].join(',');
-
 const TOUCH_NAVIGATION_EXCLUSION_SELECTOR = [
   '.leaflet-container',
   '[data-no-swipe]',
@@ -68,7 +48,6 @@ export function initTabsRuntime({
   }
   const resolvedTabsStore = tabsStore;
   const params = new URLSearchParams(windowRef.location.search);
-  const motionDisabled = windowRef.matchMedia && windowRef.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cleanupFns = [];
   const tabScrollPositions = new Map();
 
@@ -78,63 +57,15 @@ export function initTabsRuntime({
     cleanupFns.push(() => target.removeEventListener?.(type, handler, options));
   }
 
-  function collectMotionTargets(root) {
-    if (!root || motionDisabled) return [];
-    return Array.from(root.querySelectorAll(MICRO_REVEAL_SELECTOR)).filter((element) => element.getClientRects().length > 0);
-  }
-
-  function queueMotionTargets(root, reset) {
-    const targets = collectMotionTargets(root);
-    targets.forEach((element, index) => {
-      element.classList.add('ff-motion-target');
-      element.style.setProperty('--ff-motion-index', String(index));
-      if (reset) {
-        element.classList.remove('ff-motion-in', 'ff-motion-queued');
-      }
-      element.classList.add('ff-motion-queued');
-    });
-    return targets;
-  }
-
-  function playMotionTargets(root, reset) {
-    if (motionDisabled) return;
-    const targets = queueMotionTargets(root, reset);
-    if (!targets.length) return;
-    const scheduleFrame = windowRef.requestAnimationFrame || globalThis.requestAnimationFrame;
-    const reveal = () => {
-      targets.forEach((element) => {
-        element.classList.add('ff-motion-in');
-      });
-    };
-    if (typeof scheduleFrame === 'function') {
-      scheduleFrame.call(windowRef, reveal);
-      return;
-    }
-    reveal();
-  }
-
-  function animateSection(tabId, reset) {
-    const section = documentRef.getElementById(`tab-${tabId}`);
-    if (!section || motionDisabled) return;
-    section.classList.add('ff-tab-animating');
-    playMotionTargets(section, reset);
-    windowRef.setTimeout(() => {
-      section.classList.remove('ff-tab-animating');
-    }, 520);
-  }
-
   function applyActiveTabState(tabId, direction) {
     const normalizedTabId = normalizeTabId(tabId);
     resolvedTabsStore.beginSectionTransition(normalizedTabId, direction);
 
+    if (!direction) return;
     nextTick(() => {
-      animateSection(normalizedTabId, true);
-
-      if (direction) {
-        windowRef.setTimeout(() => {
-          resolvedTabsStore.clearSectionTransition(normalizedTabId);
-        }, 260);
-      }
+      windowRef.setTimeout(() => {
+        resolvedTabsStore.clearSectionTransition(normalizedTabId);
+      }, 260);
     });
   }
 
@@ -310,13 +241,6 @@ export function initTabsRuntime({
   cleanupFns.push(stopActiveTabWatch);
 
   bindTouchNavigation();
-
-  if (!motionDisabled) {
-    documentRef.documentElement.classList.add('ff-motion-enabled');
-    playMotionTargets(documentRef.querySelector('header'), true);
-    playMotionTargets(documentRef.querySelector('.desktop-tab-bar'), true);
-    playMotionTargets(documentRef.querySelector('.mobile-tab-bar'), true);
-  }
 
   return () => {
     while (cleanupFns.length > 0) {

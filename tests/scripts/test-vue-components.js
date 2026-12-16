@@ -13,7 +13,6 @@ const frontendRoot = path.join(repoRoot, 'frontend');
 const cacheRoot = getRepoScratchPath('vue-component-test-cache');
 const compilerSfc = require(path.join(frontendRoot, 'node_modules', '@vue', 'compiler-sfc', 'dist', 'compiler-sfc.cjs.js'));
 const sharedSettings = require(path.join(repoRoot, 'shared', 'app-settings-shared.js'));
-const { PHASES, PUBLISHED_PHASES } = require(path.join(repoRoot, 'shared', 'flight-phases.js'));
 
 const vueModuleUrl = pathToFileURL(path.join(frontendRoot, 'node_modules', 'vue', 'index.mjs')).href;
 const vueServerRendererUrl = pathToFileURL(path.join(frontendRoot, 'node_modules', 'vue', 'server-renderer', 'index.mjs')).href;
@@ -53,7 +52,6 @@ function installBrowserGlobals(options = {}) {
   windowRef.navigator = options.navigator || { clipboard: null };
   windowRef.WebSocket = { OPEN: 1 };
   windowRef.FlightFabricAppSettings = options.sharedSettings || sharedSettings;
-  windowRef.FlightPhases = { PHASES, PUBLISHED_PHASES };
   windowRef.confirm = () => true;
   windowRef.alert = () => {};
   windowRef.prompt = () => '';
@@ -71,7 +69,6 @@ function clearBrowserGlobals() {
   delete globalThis.navigator;
   delete globalThis.WebSocket;
   delete globalThis.FlightFabricAppSettings;
-  delete globalThis.FlightPhases;
   delete globalThis.confirm;
   delete globalThis.alert;
   delete globalThis.prompt;
@@ -556,9 +553,6 @@ async function main() {
         if (scenario === 'ready') assert.match(html, /data-lighting-current="displays">50%</);
       }
     }
-    const only = await renderComponent(path.join('src', 'vue', 'components', 'CockpitLightingPresets.vue'), () => configureLighting('pmdg-737'), { props: { displaysOnly: true } });
-    assert.match(only.html, /data-lighting-preset="displays"/);
-    assert.doesNotMatch(only.html, /data-lighting-preset="cockpit"/);
     const generic = await renderComponent(path.join('src', 'vue', 'components', 'CockpitLightingPresets.vue'), () => configureLighting('generic'));
     assert.doesNotMatch(generic.html, /data-lighting-preset/);
   });
@@ -1769,14 +1763,13 @@ async function main() {
     assert.match(html, /Allow aircraft controls on paired devices/);
   });
 
-  await test('SettingsActionBar renders store-backed action labels, restart state, and save flash state', async () => {
+  await test('SettingsActionBar renders store-backed action labels and restart state', async () => {
     const { html } = await renderComponent(
       path.join('src', 'vue', 'components', 'SettingsActionBar.vue'),
       ({ useSettingsFormStore, useSettingsUiStore }) => {
         const settingsForm = useSettingsFormStore();
         settingsForm.setSaveEnabled(true);
         settingsForm.setReloadBusy(true);
-        settingsForm.startSaveFlash();
 
         const settingsUi = useSettingsUiStore();
         settingsUi.setRestartActionState({
@@ -1792,7 +1785,6 @@ async function main() {
         'restart action tooltip copy should render from store state');
       assert.match(html, /id="settings-reload-btn"[^>]*\sdisabled(?:=| |>)/, 'reload action should render disabled while the store reports a reload in progress');
       assert.match(html, /id="settings-reload-btn"[\s\S]*Reloading\.\.\./, 'reload action label should render from store state');
-      assert.match(html, /id="settings-save-btn"[^>]*save-flash/, 'save action should render the store-backed flash class');
       assert.doesNotMatch(html, /id="settings-save-btn"[^>]*\sdisabled(?:=| |>)/, 'save action should remain enabled when the form store allows saving');
       assert.match(html, /id="settings-save-btn"[\s\S]*Save Settings/, 'save action label should render the idle store copy');
     });
@@ -1979,7 +1971,6 @@ async function main() {
       ({ useSupportStore }) => {
         const support = useSupportStore();
         support.hydrate({ firstSeenAt: Date.now() - 10 * DAY }, Date.now());
-        support.applyGoal({ period: new Date().toISOString().slice(0, 7), supporters: 14, goal: 25 });
         support.considerMilestone({ total: 50, airports: 8, now: Date.now() });
       },
     );
@@ -1988,7 +1979,6 @@ async function main() {
     assert.match(html, /data-support-stage="ask"/);
     assert.match(html, /app-prompt-reason">50 flights recorded</, 'the eyebrow names the milestone');
     assert.match(html, /FlightFabric has recorded 50 flights across 8 airports for you\./, 'the title states the value delivered from local data');
-    assert.doesNotMatch(html, /supporters this month/, 'the milestone card omits the supporter goal');
     assert.match(html, /app-prompt-intent">I(?:&#39;|\u2019|')m Yen, /, 'the note is first person and starts with who is asking');
     assert.match(html, /id="support-prompt-coffee"[^>]*href="https:\/\/www\.flightfabric\.com\/support\/"/, 'the milestone coffee link uses the stable first-party support URL');
     assert.match(html, /id="support-prompt-dismiss"[^>]*>\s*Not now\s*</);
@@ -2150,15 +2140,8 @@ async function main() {
   });
 
   await test('About offers reversible support preferences without a donation pitch', async () => {
-    const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'SettingsAboutLegal.vue'),
-      ({ useSupportStore }) => {
-        const support = useSupportStore();
-        const now = new Date();
-        support.applyGoal({ period: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, supporters: 14, goal: 25 });
-      },
-    );
-    assert.doesNotMatch(html, /Buy Yen a coffee|supporters this month|id="about-support-(?:note|coffee|goal|thanks)"/, 'About omits the donation pitch even with an active goal');
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SettingsAboutLegal.vue'));
+    assert.doesNotMatch(html, /Buy Yen a coffee|id="about-support-(?:note|coffee|thanks)"/, 'About omits the donation pitch');
     assert.match(html, /id="about-support-mark"[^>]*>\s*I(?:'|&#39;)ve supported\s*</);
     assert.match(html, /id="about-support-prompts"[^>]*checked/, 'prompts default on');
     assert.match(html, /At most five times ever, after a landing at 10, 50, 100, 250 and 500 recorded flights; never in your first week/, 'the rules are spelled out beside the toggle');
@@ -2699,7 +2682,6 @@ async function main() {
             runwayLike: true,
           },
         });
-        status.ingestMessage({ type: 'runwayContext', icao: 'YSSY', runway: '34L' });
       },
     );
 
@@ -2711,7 +2693,6 @@ async function main() {
     assert.match(html, /id="surface-indicator"[^>]*bg-emerald-500\/20[^>]*>ASPHALT</, 'footer surface indicator should render from status state');
     assert.match(html, /id="vue-footer-sim-status-root"/, 'footer should keep footer sim status wrapper id');
     assert.match(html, /id="menu-state-bottom"[^>]*>SIM: IN FLIGHT</, 'footer sim status should render through Vue');
-    assert.match(html, /id="runway-context"[^>]*>YSSY 34L</, 'footer runway context should render from status state');
     assert.doesNotMatch(html, /debug-toggle-btn|Debug telemetry/, 'the footer omits the retired Debug telemetry window');
     assert.match(html, /id="connection-info"[^>]*>ws:\/\/127\.0\.0\.1:8123</, 'footer connection info should render from status state');
     assert.doesNotMatch(html, /footer-open-lvars-btn|LVAR inspector/i, 'the footer omits the LVAR inspector shortcut');
@@ -3476,7 +3457,6 @@ async function main() {
             return [];
           },
         });
-        settingsUi.resetMsfsDetectState();
       },
     );
 

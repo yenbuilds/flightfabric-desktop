@@ -171,7 +171,6 @@
     TAKEOFF_SCORING_ENABLED,
     normalizeAppSettings,
     sanitizeAppSettingsPatch,
-    sanitizeNonEmptyString,
     sanitizeSimulatorProtocol,
   });
 });

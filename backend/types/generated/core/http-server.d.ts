@@ -35,7 +35,7 @@ export declare const TOOLBAR_FRAME_ANCESTORS = "'self' coui: coui://html_ui";
 export declare function getLocalIPsFromInterfaces(nets: ReturnType<typeof os.networkInterfaces>): string[];
 export declare function getLocalIPs(): string[];
 export declare function isTrustedHttpRequest(req: RequestLike, remoteAccessEnable: boolean): boolean;
-export declare function buildContentSecurityPolicy(req: RequestLike, nonce: string, remoteAccessEnable: boolean, options?: {
+export declare function buildContentSecurityPolicy(req: RequestLike, remoteAccessEnable: boolean, options?: {
     frameAncestors?: string;
 }): string;
 export declare function buildBootstrapPayload(req: RequestLike, wsAuthToken: string, aircraftControlToken: string, networkInfo?: {

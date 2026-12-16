@@ -8,8 +8,6 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { resolveBackendEntry } = require('./backend-runtime-paths');
 
-const ROOT = path.resolve(__dirname, '..', '..');
-
 const BACKEND_ENTRY = resolveBackendEntry();
 
 let testWsPort = 0;

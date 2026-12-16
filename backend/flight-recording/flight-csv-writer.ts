@@ -377,38 +377,6 @@ function getDefaultFlightLogsDir(): string {
   return resolveFlightLogsDir({ createIfMissing: true });
 }
 
-/**
- * Sanitize flight_id for use as filename.
- */
-function sanitizeFlightId(flightId: string | null | undefined): string {
-  if (!flightId) return 'unknown-flight';
-  return flightId
-    .replace(/\.\d{3}Z$/, '')  // Remove milliseconds
-    .replace(/Z$/, '')          // Remove trailing Z
-    .replace(/:/g, '-');        // Replace colons
-}
-
-/**
- * Generate filename from flight info.
- */
-function generateFilename(
-  flightId: string | null | undefined,
-  departureIcao: string | null | undefined,
-  arrivalIcao: string | null | undefined,
-): string {
-  const base = sanitizeFlightId(flightId);
-  
-  if (departureIcao && arrivalIcao) {
-    return `${base}_${departureIcao}-${arrivalIcao}.csv`;
-  } else if (arrivalIcao) {
-    return `${base}_to-${arrivalIcao}.csv`;
-  } else if (departureIcao) {
-    return `${base}_from-${departureIcao}.csv`;
-  }
-  
-  return `${base}.csv`;
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Writer Class
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2023,8 +1991,6 @@ module.exports = {
   
   // Utilities
   getDefaultFlightLogsDir,
-  generateFilename,
-  sanitizeFlightId,
   
   // Class (for advanced usage)
   FlightCSVWriter,

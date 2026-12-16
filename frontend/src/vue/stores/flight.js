@@ -533,7 +533,6 @@ export const useFlightStore = defineStore('flight', {
       const presentation = buildLandingPresentation(hasKnownNonDescendingRate
         ? { ...rawLanding, grade: null, color: null }
         : rawLanding);
-      const normalized = presentation.verdict.normalized;
       const baseStatus = rawLanding.final
         ? 'Latest touchdown report is ready.'
         : 'Preview from selected Logbook timeline event.';
@@ -582,8 +581,6 @@ export const useFlightStore = defineStore('flight', {
         tdzTone: presentation.verdict.touchdown.textClass || 'text-gray-400',
         color: presentation.touchdownColor || DEFAULT_GRADE_COLOR,
       };
-
-      return normalized;
     },
   },
 });

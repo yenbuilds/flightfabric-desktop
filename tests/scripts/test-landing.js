@@ -58,12 +58,6 @@ function assertEqual(actual, expected, msg = '') {
   }
 }
 
-function assertApprox(actual, expected, tolerance = 0.01, msg = '') {
-  if (Math.abs(actual - expected) > tolerance) {
-    throw new Error(`${msg} Expected ~${expected} (±${tolerance}), got ${actual}`);
-  }
-}
-
 function assertOneOf(actual, allowed, msg = '') {
   if (!allowed.includes(actual)) {
     throw new Error(`${msg} Expected one of [${allowed.join(', ')}], got ${actual}`);
@@ -172,7 +166,7 @@ profileLoader.clearCache();
 profileLoader.setActiveProfile('bundled/msfs/ifly-737-max-8');
 
 test('transport profiles do not activate their retained profile landing bands', () => {
-  assertEqual(profileLoader.getLandingGrades().firmMinFpm, -500, 'Retained profile metadata');
+  assertEqual(profileLoader.getActiveProfile().aircraft.landing.grades.firmMinFpm, -500, 'Retained profile metadata');
   assertEqual(landing.gradeLanding(-450).grade, 'HARD', 'Common transport policy must win');
 });
 

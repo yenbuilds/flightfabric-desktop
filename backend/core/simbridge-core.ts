@@ -75,7 +75,6 @@ const { publishRecordingBundleStatus } = require('../flight-recording/recording-
 };
 const recordingBundleLifecycle = require('../flight-recording/recording-bundle-lifecycle') as {
   allocateBundleBaseName: (_outputDir: string, _preferredBaseName: string) => string;
-  beginRecordingBundle: (_input: AnyRecord) => AnyRecord;
   beginRecordingBundleStartup: (_input: AnyRecord) => AnyRecord;
   commitRecordingBundleStartup: (_recordingSessionId: string) => AnyRecord;
   discardUncommittedBundle: (_outputDir: string, _baseName: string, _artifacts: unknown[]) => void;
@@ -88,7 +87,6 @@ const recordingBundleLifecycle = require('../flight-recording/recording-bundle-l
   getRecordingBundleStartBlocker: () => string;
   markRecordingBundleFinalizing: (_recordingSessionId: string) => AnyRecord | null;
   markRecordingBundleDegraded: (_recordingSessionId: string, _reason: unknown) => void;
-  updateRecordingBundleBaseName: (_recordingSessionId: string, _baseName: string) => AnyRecord;
 };
 const recordingBundleLayout = require('../flight-recording/recording-bundle-layout') as {
   buildBundleName: (_flightId: unknown, _recordingSessionId: unknown) => string;

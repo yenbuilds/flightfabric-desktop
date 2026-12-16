@@ -259,17 +259,6 @@ test('backend runtime build preserves a locked running Rust sidecar', () => {
   assert(runtimePathsSource.includes('ensureBackendRuntimeFile'), 'runtime path resolver should rebuild partial dist outputs when an exact requested file is missing');
 });
 
-test('frontend flight phase compatibility assets mirror the shared registry', () => {
-  assert.equal(
-    normalizeTextForMirrorCompare(readRepoFile('frontend/flight-phases.js')),
-    normalizeTextForMirrorCompare(readRepoFile('shared/flight-phases.js')),
-  );
-  assert.equal(
-    normalizeTextForMirrorCompare(readRepoFile('frontend/flight-phases.d.ts')),
-    normalizeTextForMirrorCompare(readRepoFile('shared/flight-phases.d.ts')),
-  );
-});
-
 test('frontend app shell does not contain mojibake UI text', () => {
   const html = readRepoFile('frontend/index.html');
   const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
@@ -435,9 +424,7 @@ test('Rust SimConnect sidecar keeps release-safe loader and input limits', () =>
 test('frontend settings page consumes the shared settings module', () => {
   const settingsShellSource = readRepoFile('frontend/src/vue/components/SettingsTabShell.vue');
   const runtimeSource = readRepoFile('frontend/src/settings/runtime.js');
-  const sharedGlobalsSource = readRepoFile('frontend/src/app/shared-globals.js');
   const sharedRuntimeSource = readRepoFile('frontend/src/app/shared-globals.js');
-  const settingsPanelsSource = readRepoFile('frontend/src/vue/components/SettingsFormPanels.vue');
   const editorStoreSource = readRepoFile('frontend/src/vue/stores/settings-editor.js');
   assert(settingsShellSource.includes("from '../../app/shared-globals.js';"));
   assert(settingsShellSource.includes('getFlightFabricAppSettings()'));
@@ -449,7 +436,6 @@ test('frontend settings page consumes the shared settings module', () => {
     runtimeSource.includes("typeof appSettingsShared.normalizeAppSettings !== 'function'"),
     'settings runtime should validate the shared settings module at its boundary',
   );
-  assert(sharedGlobalsSource.includes('export function getFlightPhases('), 'shared globals helper should centralize phase lookup');
   assert(sharedRuntimeSource.includes('export function getFlightFabricAppSettings()'), 'settings shared-runtime helper should centralize app-settings global access');
   assert(sharedRuntimeSource.includes('getGlobalRootObject().FlightFabricAppSettings'), 'settings shared-runtime helper should reuse the shared globals bridge');
   assert(editorStoreSource.includes("from '../../app/shared-globals.js';"), 'settings editor store should read shared globals through the shared-runtime helper');
@@ -457,8 +443,6 @@ test('frontend settings page consumes the shared settings module', () => {
   assert(runtimeSource.includes("() => tabsStore.activeTabId"), 'settings runtime should watch the tabs store for activation');
   assert(editorStoreSource.includes('normalizeAppSettings('), 'settings editor store should normalize through the shared settings module');
   assert(!editorStoreSource.includes('window.FlightFabricAppSettings'), 'settings editor store should not read app settings globals directly');
-  assert(!editorStoreSource.includes('window.FlightPhases'), 'settings editor store should not read phase globals directly');
-  assert(!settingsPanelsSource.includes('window.FlightPhases'), 'settings panels should not read phase globals directly');
 });
 
 test('tab navigation flows through the Vue tabs store', () => {
@@ -583,7 +567,6 @@ test('support asks use one untagged destination, one rule module and one prompt 
   assert(rulesSource.includes('export const SUPPORT_MILESTONES = Object.freeze([10, 50, 100, 250, 500])'), 'the milestones live in the rules module');
   assert(rulesSource.includes('SUPPORT_MIN_DAYS_BETWEEN_PROMPTS = 30') && rulesSource.includes('SUPPORT_MIN_DAYS_SINCE_FIRST_SEEN = 7'), 'the quiet periods are named constants');
   assert(supportRuntimeSource.includes("promptsStore?.wasShown?.('whats-new')") && supportRuntimeSource.includes('modalIsOpen(documentRef)') && supportRuntimeSource.includes('SUPPORT_PROMPT_LINGER_MS'), 'the runtime enforces one mention per session, no card behind a modal, and a self-fading card');
-  assert(!promptSource.includes('goalSummary'), 'the ask card never shows the supporter goal');
   assert(supportStoreSource.includes('supportPromptBlockReason(record.value') && !supportRuntimeSource.includes('SUPPORT_MILESTONES'), 'the store applies the rules; the runtime only decides when to evaluate them');
   assert(supportRuntimeSource.includes("detail?.final !== true") && supportRuntimeSource.includes('isRemoteViewPath('), 'the runtime asks only after a final landing and never on the remote view');
   assert(!supportRuntimeSource.includes('setInterval'), 'the support runtime never polls');
@@ -615,26 +598,13 @@ test('responsive browser shell accounts for dynamic viewports and device safe ar
   assert(!mobileTabsSource.includes('sm:hidden'), 'the mobile More sheet should not disappear at Tailwind\'s narrower 640px breakpoint');
 });
 
-test('dark-only theme keeps DOM mutation in a runtime helper instead of the store', () => {
-  const themeStoreSource = readRepoFile('frontend/src/vue/stores/theme.js');
-  const themeRuntimeSource = readRepoFile('frontend/src/theme/runtime.js');
-  const vueMainSource = readRepoFile('frontend/src/vue/main.js');
+test('the single dark theme is fixed in the page markup', () => {
+  const indexHtmlSource = readRepoFile('frontend/index.html');
   const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
   const indexCssSource = readRepoFile('frontend/index.css');
-  const themeDefinitionSource = readRepoFile('frontend/src/theme/runtime.js');
 
-  assert(themeStoreSource.includes('function bindRuntime('), 'theme store should expose explicit runtime bindings');
-  assert(themeStoreSource.includes('const runtimeBound = ref(false);'), 'theme store should expose whether runtime theme actions are bound');
-  assert(!themeStoreSource.includes('document.documentElement'), 'theme store should not mutate document root directly');
-  assert(!themeStoreSource.includes("getElementById('theme-stylesheet')"), 'theme store should not query DOM theme nodes directly');
-  assert(themeRuntimeSource.includes('export function createThemeRuntime('), 'theme runtime helper should own DOM theme application');
-  assert(themeRuntimeSource.includes("root.classList.toggle('dark', config.mode === 'dark')"), 'theme runtime helper should own the document mode class');
-  assert(themeRuntimeSource.includes("documentRef?.querySelector?.('meta[name=\"theme-color\"]')"), 'theme runtime helper should update the theme-color metadata');
-  assert(!themeRuntimeSource.includes("getElementById?.('theme-stylesheet')"), 'theme runtime helper should no longer swap external theme stylesheets');
-  assert(vueMainSource.includes('createThemeRuntime'), 'Vue bootstrap should initialize the theme runtime helper');
-  assert(vueMainSource.includes('theme.bindRuntime({'), 'Vue bootstrap should bind theme runtime actions into the store');
-  assert(vueMainSource.includes('theme.initialize();'), 'Vue bootstrap should initialize the theme store after binding the theme runtime');
-  assert(themeDefinitionSource.includes("light: 'dark'"), 'legacy light theme names should normalize back to the dark theme');
+  assert(indexHtmlSource.includes('<html lang="en" class="dark">'), 'the page should carry the dark mode class Tailwind reads');
+  assert(indexHtmlSource.includes('<meta name="theme-color" content="#11141a" />'), 'the page should carry the browser theme colour');
   assert(!appHeaderSource.includes('ThemeSwitcher'), 'app header should not render the removed theme switcher');
   assert(!indexCssSource.includes('.theme-switcher'), 'theme switcher CSS should be removed with the UI');
 });
@@ -643,8 +613,6 @@ test('browser environment helper centralizes store-level storage and media-query
   const browserEnvironmentSource = readRepoFile('frontend/src/app/browser-environment.js');
   const simbriefStoreSource = readRepoFile('frontend/src/vue/stores/simbrief.js');
   const profilesStoreSource = readRepoFile('frontend/src/vue/stores/profiles.js');
-  const themeDefinitionSource = readRepoFile('frontend/src/theme/runtime.js');
-  const themeStoreSource = readRepoFile('frontend/src/vue/stores/theme.js');
   const timelineStoreSource = readRepoFile('frontend/src/vue/stores/timeline.js');
   const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
 
@@ -656,7 +624,6 @@ test('browser environment helper centralizes store-level storage and media-query
 
   for (const source of [
     simbriefStoreSource,
-    themeDefinitionSource,
     timelineStoreSource,
     statusStoreSource,
   ]) {
@@ -672,8 +639,6 @@ test('browser environment helper centralizes store-level storage and media-query
   assert(!profilesStoreSource.includes('localStorage.setItem('), 'profiles store should not write to localStorage directly');
   assert(!profilesStoreSource.includes('localStorage.getItem('), 'profiles store should not read localStorage directly');
   assert(!profilesStoreSource.includes('browser-environment.js'), 'profiles store should not retain browser storage after the Profiles page is retired');
-  assert(!themeStoreSource.includes('localStorage.setItem('), 'theme store should not write to localStorage directly');
-  assert(!themeStoreSource.includes('localStorage.getItem('), 'theme store should not read localStorage directly');
   assert(!timelineStoreSource.includes('globalThis.localStorage'), 'timeline store should not reach into global storage directly');
   assert(!timelineStoreSource.includes('window.matchMedia'), 'timeline store should not query media state directly');
   assert(!statusStoreSource.includes("typeof localStorage !== 'undefined'"), 'status store should not probe localStorage directly');
@@ -725,7 +690,6 @@ test('Vue shell chrome shares body-sync composables for document.body side effec
 test('app shell services are registered explicitly and tab runtimes watch the tabs store', () => {
   const sharedSource = readRepoFile('frontend/app-shared.js');
   const appBootstrapSource = readRepoFile('frontend/src/app/bootstrap.js');
-  const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
   const appPreferencesSource = readRepoFile('frontend/src/app/preferences.js');
   const vueMainSource = readRepoFile('frontend/src/vue/main.js');
@@ -913,22 +877,6 @@ test('surface indicator is Vue state driven', () => {
   assert(!messageHandlersSource.includes('el.textContent'), 'message handler should not mutate surface text directly');
 });
 
-test('runway context footer is Vue state driven', () => {
-  const appFooterSource = readRepoFile('frontend/src/vue/components/AppFooter.vue');
-  const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
-  const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
-  const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
-
-  assert(statusStoreSource.includes('runwayContext: getDefaultRunwayContext()'), 'status store should own runway context state');
-  assert(statusStoreSource.includes('updateRunwayContext(message)'), 'status store should expose a runway context update action');
-  assert(appFooterSource.includes('status.runwayContextVisible'), 'AppFooter should render runway context visibility from the status store');
-  assert(appFooterSource.includes('status.runwayContextLabel'), 'AppFooter should render runway context text from the status store');
-  assert(!messageHandlersSource.includes('updateRunwayContextDisplay'), 'message handlers should not own runway context display formatting');
-  assert(!messageHandlersSource.includes("setText('runway-context'"), 'message handlers should not mutate runway context text directly');
-  assert(!messageHandlersSource.includes("toggleClass('runway-context'"), 'message handlers should not toggle runway context visibility directly');
-  assert(!appRuntimeSource.includes("toggleClass('runway-context'"), 'app runtime should not reset runway context DOM directly');
-});
-
 test('header flight time and aircraft profile are Vue state driven', () => {
   const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
   const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
@@ -953,9 +901,7 @@ test('header flight time and aircraft profile are Vue state driven', () => {
 
 test('manual recording header actions go through the status store', () => {
   const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
-  const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
   const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
-  const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
 
   assert(statusStoreSource.includes('bindHeaderActions({ onStartRecordingManual = null, onEndFlightManual = null } = {})'), 'status store should expose header action binding for manual recording controls');
@@ -1300,7 +1246,6 @@ test('page runtimes receive runtime signals through entry and bootstrap wiring',
   assert(!appBootstrapSource.includes('initLiveMapRuntime({'), 'dashboard bootstrap should not initialize the component-owned live-map runtime');
   assert(!liveMapRuntimeSource.includes('runtime-signals.js'), 'live-map runtime should not import runtime signals directly');
   assert(!liveMapRuntimeSource.includes("from '../app/shared-globals.js';"), 'live-map runtime should not retain a phase dependency after remote pilots are removed');
-  assert(!liveMapRuntimeSource.includes('windowRef.FlightPhases?.PHASES'), 'live-map runtime should not read phase globals directly');
 
   assert(timelineTabShellSource.includes('subscribeLandingReceivedSignal: subscribeLandingReceived'), 'TimelineTabShell should own landing-received signal wiring');
   assert(timelineTabShellSource.includes('subscribeWsMessageSignal: subscribeWsMessage'), 'TimelineTabShell should own websocket-message signal wiring');
@@ -1311,17 +1256,12 @@ test('page runtimes receive runtime signals through entry and bootstrap wiring',
 });
 
 test('landing runtime bridges use shared services instead of direct globals', () => {
-  const sharedSource = readRepoFile('frontend/app-shared.js');
   const appBootstrapSource = readRepoFile('frontend/src/app/bootstrap.js');
-  const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
   const landingControllerSource = readRepoFile('frontend/src/landing/controller.js');
   const landingCardSource = readRepoFile('frontend/src/landing/controller.js');
   const runtimeSignalsSource = readRepoFile('frontend/src/app/runtime-signals.js');
   const timelineStoreSource = readRepoFile('frontend/src/vue/stores/timeline.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
-  const settingsControllerSource = readRepoFile('frontend/src/app/settings-controller.js');
-  const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
-  const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
   const mockLandingSource = readRepoFile('frontend/src/landing/mock-runtime.js');
   const landingPanelSource = readRepoFile('frontend/src/vue/components/LandingPanel.vue');
   const approachProfileSource = readRepoFile('frontend/src/landing/approach-profile-renderer.js');

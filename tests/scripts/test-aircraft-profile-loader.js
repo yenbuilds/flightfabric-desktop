@@ -2007,9 +2007,7 @@ const flapsConfig = loader.getFlapsConfig();
 test('getFlapsConfig returns flaps', flapsConfig !== null);
 test('Flaps config has notches', Array.isArray(flapsConfig?.notches));
 
-const stabilityConfig = loader.getStabilityConfig();
-test('getStabilityConfig returns stability', stabilityConfig !== null);
-test('Stability has runtime scoring speed band', stabilityConfig?.speedBand !== undefined);
+test('Stability has runtime scoring speed band', loader.getActiveProfile()?.aircraft?.stability?.speedBand !== undefined);
 
 const stabilityCriteria = loader.getStabilityScoringCriteria();
 test('getStabilityScoringCriteria maps profile speed band', stabilityCriteria?.speedPlusKts === 15);
@@ -2020,9 +2018,7 @@ const genericCriteria = loader.getStabilityScoringCriteria(loader.loadProfile('g
 test('Generic profile keeps permissive stability speed band', genericCriteria?.speedPlusKts === 100);
 test('Generic profile keeps permissive descent limit', genericCriteria?.vsMinFpm === -3000);
 
-const throttleConfig = loader.getThrottleConfig();
-test('getThrottleConfig returns throttle', throttleConfig !== null);
-test('Throttle type is detent', throttleConfig?.type === 'detent');
+test('Throttle type is detent', loader.getActiveProfile()?.aircraft?.throttle?.type === 'detent');
 
 section('LVAR Subscriptions');
 loader.setActiveProfile('fenix-a320');
@@ -3294,15 +3290,11 @@ for (const summary of bundledLvarProfiles) {
 test('All bundled profile LVAR subscriptions use unique canonical runtime keys', allBundledLvarSubscriptionsAreCanonical === true);
 test('Bundled profiles with active flap LVARs define local/resolved flap notches', allBundledFlapLvarProfilesHaveFlapNotches === true);
 
-section('Flap Helpers');
+section('Flap Detents');
 loader.setActiveProfile('fbw-a32nx');
-test('isLandingFlaps(3) is true for A32NX', loader.isLandingFlaps(3) === true);
-test('isLandingFlaps(4) is true for A32NX', loader.isLandingFlaps(4) === true);
-test('isLandingFlaps(2) is false for A32NX', loader.isLandingFlaps(2) === false);
-
-const notch3 = loader.getFlapNotch(3);
-test('getFlapNotch(3) returns notch', notch3 !== null);
-test('Notch 3 has label "3"', notch3?.label === '3');
+const a32nxFlaps = loader.getFlapsConfig();
+test('A32NX landing detents include 3 and FULL but not 2', [3, 4].every(value => a32nxFlaps?.landingNotches?.includes(value)) && !a32nxFlaps.landingNotches.includes(2));
+test('A32NX notch 3 has label "3"', a32nxFlaps?.notches?.find(notch => notch.value === 3)?.label === '3');
 
 section('Cache Behavior');
 const before = loader.loadProfile('fbw-a32nx');

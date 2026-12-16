@@ -519,7 +519,6 @@ export function initSettingsRuntime({
       if (showAppToast) {
         showAppToast('success', 'Settings saved', 'Changes applied immediately.');
       }
-      settingsFormStore?.startSaveFlash?.();
     }));
   }
 
