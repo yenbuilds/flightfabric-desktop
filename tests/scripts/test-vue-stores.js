@@ -316,12 +316,11 @@ async function main() {
     assert.equal(refreshed, false, 'refresh should report that Electron IPC is unavailable');
     assert.equal(store.backendStatusLabel, 'Unavailable', 'browser fallback should keep native controls unavailable');
     assert.equal(store.frontendStatusLabel, 'Browser-hosted', 'frontend status should describe browser mode');
-    assert.equal(store.remoteBrowserUrl, '', 'phone URL should not fall back to localhost outside Electron');
+    assert.equal(store.remotePhoneEntryUrl, '', 'phone URL should not fall back to localhost outside Electron');
     assert.equal(store.remoteViewerUrl, '', 'viewer URL should not fall back to localhost outside Electron');
-    assert.equal(store.remoteControlPairingUrl, '', 'control pairing URL should not exist without a local session token');
   });
 
-  await test('system host store builds a paired phone QR URL from loopback browser bootstrap', async () => {
+  await test('system host store builds a phone approval URL from loopback browser bootstrap', async () => {
     resetStoreTestContext();
     const originalFetch = globalThis.fetch;
     globalThis.location = {
@@ -349,22 +348,13 @@ async function main() {
     try {
       const store = useSystemHostStore();
       assert.equal(await store.refresh(), true, 'loopback browser refresh should use backend bootstrap');
-      assert.equal(
-        store.remoteBrowserUrl,
-        'http://192.168.50.49:8100/remote?wsPort=9199&aircraftControlToken=browser-aircraft-token&tab=autopilot',
-        'loopback browser should render the LAN URL with only the scoped pairing token',
-      );
+      assert.equal(store.remotePhoneEntryUrl, 'http://192.168.50.49:8100/phone', 'the phone link starts PC approval');
       assert.equal(
         store.remoteViewerUrl,
         'http://192.168.50.49:8100/remote?wsPort=9199',
         'loopback browser should expose a reusable token-free viewer URL',
       );
-      assert.equal(
-        store.remoteControlPairingUrl,
-        'http://192.168.50.49:8100/remote?wsPort=9199&aircraftControlToken=browser-aircraft-token&tab=autopilot',
-        'loopback browser should expose the existing session-scoped control URL separately',
-      );
-      assert.equal(store.remoteBrowserUrl.includes('desktop-privileged-token'), false, 'phone URL must never contain the privileged desktop token');
+      assert.equal(store.remotePhoneEntryUrl.includes('desktop-privileged-token'), false, 'phone URL must never contain the privileged desktop token');
     } finally {
       delete globalThis.location;
       globalThis.fetch = originalFetch;
@@ -397,11 +387,8 @@ async function main() {
     try {
       const store = useSystemHostStore();
       assert.equal(await store.refresh(), true, 'paired phone should still refresh from its same-origin backend');
-      assert.equal(store.shareAircraftControlPaired, false, 'remote bootstrap must not grant the phone a locally issued share token');
-      assert.equal(store.remoteBrowserUrl, 'http://192.168.50.49:8100/remote?wsPort=9199', 'phone share URL should retain the working custom WebSocket port but remain read-only');
       assert.equal(store.remoteViewerUrl, 'http://192.168.50.49:8100/remote?wsPort=9199', 'phone should expose only its reusable read-only viewer URL');
-      assert.equal(store.remoteControlPairingUrl, '', 'phone must not mint or redistribute a control-pairing URL');
-      assert.equal(store.remoteBrowserUrl.includes('received-phone-token'), false, 'phone must not redistribute the token it received');
+      assert.equal(store.remotePhoneEntryUrl.includes('received-phone-token'), false, 'phone must not redistribute the token it received');
     } finally {
       delete globalThis.location;
       globalThis.fetch = originalFetch;
@@ -449,10 +436,8 @@ async function main() {
     assert.equal(store.frontendPort, 8123, 'frontend port should populate from IPC');
     assert.equal(store.backendWsPort, 9199, 'backend WS port should populate from IPC');
     assert.equal(store.backendHttpPort, 8100, 'backend HTTP port should populate from IPC');
-    assert.equal(store.remoteBrowserUrl, 'http://192.168.1.42:8100/remote?wsPort=9199&aircraftControlToken=fixture-aircraft-token&tab=autopilot', 'mobile URL should prefer a 192.168 LAN IP and carry the custom WebSocket port plus scoped pairing token');
+    assert.equal(store.remotePhoneEntryUrl, 'http://192.168.1.42:8100/phone', 'desktop host shares a credential-free phone URL');
     assert.equal(store.remoteViewerUrl, 'http://192.168.1.42:8100/remote?wsPort=9199', 'desktop host should expose a stable viewer URL without a control token');
-    assert.equal(store.remoteControlPairingUrl, 'http://192.168.1.42:8100/remote?wsPort=9199&aircraftControlToken=fixture-aircraft-token&tab=autopilot', 'desktop host should expose the current backend-session pairing URL');
-    assert.equal(store.shareAircraftControlPaired, true, 'mobile URL should report its session pairing state');
     assert.equal(store.alternateIpsLabel, '10.0.0.5', 'alternate LAN IPs should be summarized');
     assert.equal(store.settingsFile, 'C:\\Users\\Pilot\\settings.json', 'settings path should populate from IPC');
 
@@ -490,15 +475,14 @@ async function main() {
 
     assert.equal(store.remoteAccessEnabled, false, 'active backend binding should override restart-pending saved settings');
     assert.equal(store.remoteViewerUrl, '', 'inactive LAN access should withhold the viewer URL');
-    assert.equal(store.remoteControlPairingUrl, '', 'inactive LAN access should withhold the pairing URL');
-    assert.equal(store.remoteBrowserUrl, '', 'inactive LAN access should withhold the QR value');
+    assert.equal(store.remotePhoneEntryUrl, '', 'inactive LAN access should withhold the QR value');
 
     for (const bootstrap of [async () => null, async () => { throw new Error('Restarting'); }]) {
       store.remoteAccessEnabled = true;
       globalThis.electronAPI.getBackendBootstrap = bootstrap;
       await store.refresh();
       assert.equal(store.remoteAccessEnabled, null, 'unavailable bootstrap cannot reuse old binding or saved access');
-      assert.equal(store.remoteBrowserUrl, '', 'unconfirmed active access must withhold the QR during restart');
+      assert.equal(store.remotePhoneEntryUrl, '', 'unconfirmed active access must withhold the QR during restart');
     }
   });
 

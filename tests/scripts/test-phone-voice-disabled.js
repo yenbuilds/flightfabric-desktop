@@ -58,7 +58,9 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
   const ready = new Promise(resolve => { markReady = resolve; });
   const { runSimbridgeCore } = require(runtime('core', 'simbridge-core.js'));
   assert.equal(require(runtime('core', 'config.js')).http.mobileVoiceEnable, false);
+  let bootstrap;
   const work = runSimbridgeCore({ wsPort: 0, httpPort: 0, shutdownSignal: shutdown.signal,
+    desktopOrigin: 'http://127.0.0.1:8000', onDesktopBootstrap: payload => { bootstrap = payload; },
     provider: { capabilities: { isMock: true, enableLandingRunner: false },
       start: async () => markReady(), stop: async () => {},
       nextFrame: () => new Promise(() => {}) } });
@@ -74,7 +76,10 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
   assert.equal(servers.length, 2, 'only normal HTTP and telemetry WebSocket listeners start');
   const [wsPort, httpPort] = servers.map(server => server.address().port);
   const base = `http://127.0.0.1:${httpPort}`;
-  const bootstrap = await (await fetch(`${base}/api/bootstrap`)).json();
+  const publicBootstrap = await (await fetch(`${base}/api/bootstrap`)).json();
+  assert.equal(publicBootstrap.wsAuthToken, '', 'even native loopback requests cannot acquire the desktop credential');
+  assert.equal(publicBootstrap.phoneAppSupported, undefined);
+  assert.equal(publicBootstrap.pairingRequired, true);
   assert(bootstrap.wsAuthToken, 'desktop bootstrap still works');
   assert.notEqual(bootstrap.phoneVoiceSupported, true, 'the desktop cannot advertise phone capture');
   async function assertHttpDisabled(headers, clientLabel) {
@@ -134,7 +139,7 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
     method: 'POST', headers: { 'X-Flight-Fabric-Pairing': '1' } })).json();
   assert.equal(request.ok, true);
   desktop.send(JSON.stringify({ type: 'approveDevicePairingRequest', requestId: request.requestId,
-    confirmationCode: request.confirmationCode, approvalId: 'normal-phone' }));
+    confirmationCode: request.confirmationCode, approvalId: 'normal-phone', allowControls: true }));
   assert.equal((await reply(desktop, msg => msg.type === 'devicePairingApprovalResult')).ok, true);
   const pairing = await fetch(`${base}/api/device-pairing/status?requestId=${request.requestId}`);
   const cookie = pairing.headers.get('set-cookie').split(';')[0];

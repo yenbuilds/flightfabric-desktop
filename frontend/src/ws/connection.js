@@ -21,13 +21,13 @@ export function createConnection({
   let resolvedHttpPort = defaultHttpPort;
   let resolvedHttpHost = '';
   let wsAuthToken = '';
-  let aircraftControlToken = params.get('aircraftControlToken') || '';
   let authorizationScope = 'read-only';
   let authorizationAcknowledged = false;
   // Retries run every few seconds while the backend is unreachable; warn once per outage.
   let bootstrapWarned = false;
 
   function getExplicitWsPort() {
+    if (typeof windowRef.electronAPI?.getBackendBootstrap === 'function') return null;
     const value = Number(params.get('wsPort') || params.get('port') || params.get('ws'));
     return Number.isInteger(value) && value > 0 && value <= 65535 ? value : null;
   }
@@ -41,6 +41,7 @@ export function createConnection({
   }
 
   function getBackendHost() {
+    if (typeof windowRef.electronAPI?.getBackendBootstrap === 'function') return '127.0.0.1';
     const hostname = windowRef.location.hostname;
     return params.get('host') || params.get('ip') || (hostname && hostname.length > 0 ? hostname : null) || 'localhost';
   }
@@ -114,7 +115,6 @@ export function createConnection({
     const url = getWsBaseUrl();
     const query = new URLSearchParams();
     if (wsAuthToken) query.set('token', wsAuthToken);
-    if (aircraftControlToken) query.set('aircraftControlToken', aircraftControlToken);
     const serializedQuery = query.toString();
     return serializedQuery ? `${url}?${serializedQuery}` : url;
   }
@@ -199,8 +199,8 @@ export function createConnection({
       try {
         ws.send(JSON.stringify(msg));
         return true;
-      } catch (err) {
-        console.warn('[WS] Failed to send message:', err?.message || err);
+      } catch {
+        console.warn('[WS] Failed to send message.');
         return false;
       }
     }
@@ -238,9 +238,7 @@ export function createConnection({
   }
 
   async function resolveWsAuthToken(isCurrentAttempt = () => true, signal) {
-    // Electron already provides a sender-validated main-process proxy. Prefer
-    // that path so browser-origin bootstrap requests never need session
-    // secrets. Standalone browser clients retain the HTTP bootstrap below.
+    // The desktop credential travels only over the sender-validated IPC bridge.
     if (typeof windowRef.electronAPI?.getBackendBootstrap === 'function') {
       try {
         const result = await windowRef.electronAPI.getBackendBootstrap();
@@ -248,10 +246,8 @@ export function createConnection({
         const payload = result?.body && typeof result.body === 'object' ? result.body : result;
         applyBootstrapWsPort(payload);
         const token = typeof payload?.wsAuthToken === 'string' ? payload.wsAuthToken : '';
-        const scopedToken = typeof payload?.aircraftControlToken === 'string' ? payload.aircraftControlToken : '';
-        if (token || scopedToken) {
+        if (token) {
           wsAuthToken = token;
-          if (scopedToken) aircraftControlToken = scopedToken;
           resolvedHttpHost = '127.0.0.1';
           const fallbackPort = Number(result?.port);
           if (Number.isFinite(fallbackPort) && fallbackPort > 0) {
@@ -281,11 +277,9 @@ export function createConnection({
 
           const payload = await response.json();
           if (!isCurrentAttempt()) return '';
+          if (payload?.pairingRequired === true) return null;
           applyBootstrapWsPort(payload);
           wsAuthToken = typeof payload?.wsAuthToken === 'string' ? payload.wsAuthToken : '';
-          if (typeof payload?.aircraftControlToken === 'string' && payload.aircraftControlToken) {
-            aircraftControlToken = payload.aircraftControlToken;
-          }
           resolvedHttpHost = candidate.host;
           resolvedHttpPort = candidate.port;
           return wsAuthToken;
@@ -338,17 +332,21 @@ export function createConnection({
       // no stale acknowledged capability survives an asynchronous reconnect.
       closeCurrentSocket();
       onConnecting();
-      await Promise.race([
+      const credential = await Promise.race([
         resolveWsAuthToken(() => attempt === connectAttempt, controller.signal),
         retired,
       ]);
       if (attempt !== connectAttempt) return;
+      if (credential === null) {
+        finishAttempt();
+        windowRef.location.replace('/pair');
+        return;
+      }
 
       // The desktop renderer is expected to have full control, but it can load
       // a moment before the backend HTTP bootstrap listener is ready. Do not
       // silently settle into a read-only socket in that narrow startup window;
-      // retry the sender-validated Electron bootstrap instead. Browser/mobile
-      // clients have no such IPC bridge and continue to connect read-only.
+      // retry the sender-validated Electron bootstrap instead.
       if (typeof windowRef.electronAPI?.getBackendBootstrap === 'function' && !wsAuthToken) {
         finishAttempt();
         scheduleReconnect();
@@ -377,6 +375,10 @@ export function createConnection({
         authorizationAcknowledged = false;
         ws = null;
         onClose(ev);
+        if (ev?.code === 4003 && !windowRef.electronAPI) {
+          windowRef.location.replace('/pair');
+          return;
+        }
         scheduleReconnect();
       };
 
@@ -389,8 +391,15 @@ export function createConnection({
 
       socket.onmessage = (ev) => {
         if (!isCurrentSocket()) return;
+        // Parser and handler errors can include text from the message itself.
+        let message;
         try {
-          const message = JSON.parse(ev.data);
+          message = JSON.parse(ev.data);
+        } catch {
+          console.error('[WS] Invalid JSON message.');
+          return;
+        }
+        try {
           if (
             message?.type === 'authorizationScope'
             && ['read-only', 'aircraft-control', 'full-control'].includes(message.scope)
@@ -411,8 +420,8 @@ export function createConnection({
             }
           }
           onMessage(message);
-        } catch (e) {
-          console.error('[WS] Message handling error:', e, 'Data:', ev.data?.substring?.(0, 200));
+        } catch {
+          console.error('[WS] Message handling failed.');
         }
       };
       // Native sockets begin CONNECTING; adapters can already be open here.

@@ -51,6 +51,17 @@ test('rejects expired, future, wrong-platform, oversized and unexpected-origin m
   assert.throws(() => verifyManifest(' '.repeat(65537), f.keys), /large/);
 });
 
+test('accepts metadata valid for exactly 30 days, as the release tool signs it, and nothing longer', () => {
+  // Released clients since 0.12.2 apply this same limit, so feeds must stay within it.
+  const f = fixture();
+  const issued = f.now - 1000;
+  const lasting = days => ({ ...f.payload, issuedAt: new Date(issued).toISOString(),
+    expiresAt: new Date(issued + days * 86400000).toISOString() });
+  assert.equal(verifyManifest(f.sign(lasting(30)), f.keys).payload.sequence, 1);
+  const tooLong = { ...lasting(30), expiresAt: new Date(issued + 30 * 86400000 + 1).toISOString() };
+  assert.throws(() => verifyManifest(f.sign(tooLong), f.keys), /expired/);
+});
+
 function invalidInstallerLocations(repository) {
   const path = `/yenbuilds/${repository}/releases/download/v0.13.0/FlightFabric-Setup-0.13.0.exe`;
   return [

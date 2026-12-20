@@ -9,11 +9,13 @@ import { useFeedbackStore } from './feedback.js';
 
 // One connection-owned approval queue, shared by the app modal and Settings.
 export const useDevicePairingStore = defineStore('devicePairing', () => {
-  const profiles = useProfilesStore(), status = useStatusStore(), host = useSystemHostStore();
+  const profiles = useProfilesStore(), status = useStatusStore();
+  const host = useSystemHostStore();
   const feedback = useFeedbackStore();
   const eligible = computed(() => profiles.authorizationScope === 'full-control'
-    && status.websocket === 'ready' && host.remoteAccessEnabled === true);
+    && status.websocket === 'ready');
   const enabled = ref(false), loaded = ref(false), open = ref(false), now = ref(Date.now());
+  const controlsEnabled = ref(false);
   const requests = ref([]), displayed = ref([]), error = ref(''), approvingId = ref('');
   const pendingCount = computed(() => requests.value.filter(request => request.expiresAt > now.value).length);
   const dismissed = new Map();
@@ -25,7 +27,7 @@ export const useDevicePairingStore = defineStore('devicePairing', () => {
   function retire() {
     clearInterval(pollTimer); pollTimer = null;
     finishAttempt(); dismissed.clear();
-    enabled.value = false; loaded.value = false; open.value = false;
+    enabled.value = false; controlsEnabled.value = false; loaded.value = false; open.value = false;
     requests.value = []; displayed.value = []; error.value = '';
   }
   function refresh() {
@@ -54,9 +56,9 @@ export const useDevicePairingStore = defineStore('devicePairing', () => {
     return connected && eligible.value && open.value && !attempt
       && displayed.value.includes(request) && waiting(request);
   }
-  function approve(request) {
-    if (!canApprove(request)) return;
-    const owner = { request, approvalId: `${Date.now()}-${++sequence}` };
+  function approve(request, allowControls = false) {
+    if (!canApprove(request) || (allowControls && !controlsEnabled.value)) return;
+    const owner = { request, allowControls, approvalId: `${Date.now()}-${++sequence}` };
     attempt = owner; approvingId.value = request.id; error.value = '';
     approvalTimer = setTimeout(() => {
       if (attempt !== owner) return;
@@ -64,7 +66,7 @@ export const useDevicePairingStore = defineStore('devicePairing', () => {
       error.value = 'Approval was not confirmed. Check the phone, then try again if needed.';
     }, 10000);
     if (!sendWs({ type: 'approveDevicePairingRequest', requestId: request.id,
-      confirmationCode: request.confirmationCode, approvalId: owner.approvalId })) {
+      confirmationCode: request.confirmationCode, approvalId: owner.approvalId, allowControls })) {
       finishAttempt(); error.value = 'Could not reach FlightFabric. Check the connection and try again.';
     }
   }
@@ -72,6 +74,7 @@ export const useDevicePairingStore = defineStore('devicePairing', () => {
     if (!connected || !eligible.value) return;
     if (message.type === 'devicePairingRequests') {
       enabled.value = message.enabled === true; loaded.value = true; now.value = Date.now();
+      controlsEnabled.value = enabled.value && message.controlsEnabled === true;
       if (!enabled.value) { dismiss(); requests.value = []; return; }
       requests.value = (Array.isArray(message.requests) ? message.requests : []).filter(request =>
         typeof request?.id === 'string' && /^\d{6}$/.test(request.confirmationCode)
@@ -85,7 +88,7 @@ export const useDevicePairingStore = defineStore('devicePairing', () => {
       }
     } else if (message.type === 'devicePairingApprovalResult' && attempt
       && message.requestId === attempt.request.id && message.approvalId === attempt.approvalId) {
-      const request = attempt.request;
+      const { request, allowControls } = attempt;
       finishAttempt();
       if (message.ok !== true) {
         error.value = 'That code expired or changed. Request a new code on the device.';
@@ -96,7 +99,9 @@ export const useDevicePairingStore = defineStore('devicePairing', () => {
       displayed.value = displayed.value.filter(current => current.id !== request.id);
       error.value = '';
       if (!displayed.value.length) open.value = false;
-      feedback.showToast({ title: 'Controls approved', message: 'Your device can now open Aircraft controls.' });
+      feedback.showToast(allowControls
+        ? { title: 'Controls approved', message: 'Your device can now open Aircraft controls.' }
+        : { title: 'Viewing approved', message: 'Your device can now view the live dashboard.' });
     }
   }
   function connect() {
@@ -107,8 +112,11 @@ export const useDevicePairingStore = defineStore('devicePairing', () => {
       retire();
       if (active) { refresh(); pollTimer = setInterval(refresh, 2500); }
     }, { immediate: true, flush: 'sync' });
-    return () => { connected = false; stop(); unsubscribe(); retire(); };
+    // Local browser requests are available even with LAN access off. Refresh
+    // permissions when startup reports a new binding without retiring a prompt.
+    const stopBinding = watch(() => host.remoteAccessEnabled, refresh, { flush: 'sync' });
+    return () => { connected = false; stopBinding(); stop(); unsubscribe(); retire(); };
   }
-  return { enabled, loaded, open, now, requests, displayed, error, approvingId, pendingCount,
+  return { enabled, controlsEnabled, loaded, open, now, requests, displayed, error, approvingId, pendingCount,
     connect, dismiss, review, waiting, canApprove, approve };
 });

@@ -8,6 +8,8 @@ type WsSocketLike = {
     bufferedAmount?: number;
     readyState?: number;
     terminate?: () => void;
+    close: (code: number, reason: string) => void;
+    __ffLoopbackClient?: boolean;
     __ffPrivilegedClient?: boolean;
     __ffAircraftControlClient?: boolean;
     __ffToolbarPresetClient?: boolean;
@@ -26,15 +28,14 @@ export declare function parseSubscriptionParameter(urlValue: string | null | und
 /** Whether a subscribed socket should receive this serialized message. */
 export declare function isSubscribedMessage(subscribedTypes: ReadonlySet<string> | null | undefined, payload: string): boolean;
 export declare function isPrivateOrLoopbackRemoteAddress(remoteAddress: string | null | undefined): boolean;
-export declare function createWsServer({ wsPort, remoteAccessEnable, remoteAircraftControlEnable, wsAuthToken, aircraftControlToken, devicePairing, Debug, onClientConnected, onClientMessage, onFatalError, }: {
+export declare function createWsServer({ wsPort, getHttpPort, desktopOrigin, remoteAccessEnable, remoteAircraftControlEnable, wsAuthToken, devicePairing, Debug, onClientConnected, onClientMessage, onFatalError, }: {
     wsPort: number;
+    getHttpPort?: () => number | undefined;
+    desktopOrigin?: string;
     remoteAccessEnable?: boolean;
     remoteAircraftControlEnable?: boolean;
     wsAuthToken?: string;
-    aircraftControlToken?: string;
-    devicePairing?: {
-        remainingSessionMs: (sessionId: unknown, remoteAddress: string | null | undefined) => number;
-    } | null;
+    devicePairing?: ReturnType<typeof import('./device-pairing').createDevicePairingManager> | null;
     Debug: DebugLike;
     onClientConnected: ClientConnectedHandler;
     onClientMessage: ClientMessageHandler;

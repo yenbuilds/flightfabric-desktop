@@ -136,13 +136,14 @@ function waitForExit(child, timeoutMs = 12000) {
   });
 }
 
-function startBackendProcess({ parentStdinLifeline = false, requireHook = null } = {}) {
+function startBackendProcess({ parentStdinLifeline = false, requireHook = null, desktop = false } = {}) {
   const nodeArgs = [];
   if (requireHook) nodeArgs.push('--require', requireHook);
   nodeArgs.push(BACKEND_ENTRY, '--mock', '--ws-port', String(testWsPort), '--http-port', String(testHttpPort));
+  if (desktop) nodeArgs.push('--ff-launch-owner=electron', '--ff-desktop-port', '8021');
   return spawn(process.execPath, nodeArgs, {
     cwd: path.dirname(BACKEND_ENTRY),
-    stdio: [parentStdinLifeline ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+    stdio: desktop ? ['pipe', 'pipe', 'pipe', 'ipc'] : [parentStdinLifeline ? 'pipe' : 'ignore', 'pipe', 'pipe'],
     env: {
       ...process.env,
       APPDATA: TEST_APPDATA,
@@ -242,7 +243,11 @@ async function runScenario({ label, shutdownLabel, shutdownAction, parentStdinLi
     return;
   }
 
-  const child = startBackendProcess({ parentStdinLifeline });
+  const child = startBackendProcess({ parentStdinLifeline, desktop: parentStdinLifeline });
+  let desktopToken = '';
+  child.on('message', message => {
+    if (message?.type === 'desktop-bootstrap') desktopToken = message.wsAuthToken;
+  });
 
   child.stdout.on('data', (d) => {
     const txt = d.toString().trim();
@@ -268,6 +273,20 @@ async function runScenario({ label, shutdownLabel, shutdownAction, parentStdinLi
     ok(`Ports ${testWsPort}/${testHttpPort} are bound while running`);
   } else {
     fail(`Expected ports ${testWsPort}/${testHttpPort} to be bound while running`);
+  }
+
+  if (parentStdinLifeline) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${testHttpPort}/api/bootstrap`, { signal: AbortSignal.timeout(3000) });
+      const discovery = await response.json();
+      if (!/^[a-f0-9]{64}$/.test(desktopToken) || discovery.wsAuthToken !== '' || !discovery.pairingRequired) {
+        fail('Only the private child channel should receive the desktop credential');
+      } else {
+        ok('Desktop credential arrived over IPC and local HTTP requires pairing');
+      }
+    } catch {
+      fail('Could not verify desktop discovery on the live backend');
+    }
   }
 
   try {

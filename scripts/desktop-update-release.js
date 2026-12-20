@@ -11,6 +11,9 @@ const { DOMAIN, VERSION, keyId, validatePayload, verifyManifest } = require('../
 const { publishedInstallerUrl, buildInstallerFileName, publishedInstallerAssetName } = require('./release-names');
 const { FEED_URL } = require('../electron/update/update-feed');
 const ROOT = path.resolve(__dirname, '..');
+// Every released client since 0.12.2 rejects metadata valid for longer than
+// 30 days. Keep this at or below 30 even if a later client accepts more.
+const FEED_VALIDITY_MS = 30 * 86400000;
 
 function argument(args, flag) {
   const index = args.indexOf(flag);
@@ -43,7 +46,7 @@ async function main(args) {
       + 'verify --manifest <feed JSON> --public-config <trust JSON>\n'
       + 'Signing requires FF_UPDATE_SIGNING_PASSPHRASE in the environment. Never put it on the command line.\n'
       + 'Installer filenames must match the versioned NSIS build or published asset name.\n'
-      + 'Metadata expires after 14 days. Re-sign with a higher sequence to renew. Nothing is published.');
+      + 'Metadata expires after 30 days. Re-sign with a higher sequence to renew. Nothing is published.');
     return;
   }
   const command = args[0];
@@ -88,7 +91,7 @@ async function main(args) {
   }
   const now = Date.now();
   const payload = validatePayload({ schema: 1, channel: 'public', platform: 'win32-x64', sequence,
-    issuedAt: new Date(now).toISOString(), expiresAt: new Date(now + 14 * 86400000).toISOString(), release }, now);
+    issuedAt: new Date(now).toISOString(), expiresAt: new Date(now + FEED_VALIDITY_MS).toISOString(), release }, now);
   const privateKey = crypto.createPrivateKey({ key: await fs.readFile(keyFile), passphrase });
   if (privateKey.asymmetricKeyType !== 'ed25519') throw new Error('The release key must be Ed25519.');
   const publicDer = crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'der' });

@@ -377,9 +377,9 @@
  * @property {string} destinationTargetFile - Destination target file path
  * @property {string} originTargetFile - Origin target file path
  * @property {string|null} flightLogsDir - Flight logs directory
- * @property {boolean} flightLogsExists - Whether the flight logs directory exists
- * @property {number} flightLogsFileCount - Number of flight-log CSV files
- * @property {number} flightLogsTotalBytes - Total bytes used by flight logs
+ * @property {boolean} [flightLogsExists] - Local desktop only. Whether the flight logs directory exists
+ * @property {number} [flightLogsFileCount] - Local desktop only. Number of flight-log CSV files
+ * @property {number} [flightLogsTotalBytes] - Local desktop only. Total bytes used by flight logs
  */
 
 /**

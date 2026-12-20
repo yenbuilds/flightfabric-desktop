@@ -23,7 +23,7 @@ const { STATUS, createToolbarPanelInstaller } = installerModule;
 
 const PACKAGE_DIR = path.join(ROOT, 'msfs-toolbar-panel', 'package');
 const TOOLBAR_PAGE_DIR = path.join(ROOT, 'frontend', 'toolbar');
-const APP_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+const { packageVersion: PACKAGE_VERSION, minimumVersion, needsUpdate } = require('../../shared/msfs-toolbar-version');
 
 for (const mode of ['hidden-through-touchdown', 'hidden-before-final-result', 'opened-after-touchdown']) {
   test(`toolbar recovers latest landing and cautions: ${mode}`, () => {
@@ -131,8 +131,12 @@ test('SPB decoder rejects truncated and foreign documents', () => {
 
 // ---------------------------------------------------------------- assembled package
 
-test('committed toolbar package matches a fresh build for this app version', () => {
+test('committed toolbar matches its independent release and verified payload', () => {
   assert.deepEqual(buildPackage.check(), []);
+  assert.equal(needsUpdate(PACKAGE_VERSION), false);
+  const digest = require('node:crypto').createHash('sha256');
+  for (const file of contract.PACKAGE_PAYLOAD_FILES) digest.update(file).update(fs.readFileSync(path.join(PACKAGE_DIR, file)));
+  assert.equal(digest.digest('hex'), contract.PACKAGE_PAYLOAD_SHA256, 'review package changes and loader compatibility before updating the fingerprint');
 });
 
 test('toolbar layout sizes survive fresh checkouts with Windows and Unix line-ending settings', (t) => {
@@ -181,7 +185,7 @@ test('assembled package carries exactly the contract payload with matching layou
   assert.equal(manifest.manufacturer, 'FlightFabric');
   assert.equal(manifest.content_type, 'MISC');
   assert.equal(manifest.package_order_hint, 'CUSTOM_INSTRUMENT');
-  assert.equal(manifest.package_version, APP_VERSION);
+  assert.equal(manifest.package_version, PACKAGE_VERSION);
   assert.equal(manifest.total_package_size, String(layout.content.reduce((sum, entry) => sum + entry.size, 0)).padStart(20, '0'));
   assert.ok(contract.isOwnedManifest(manifest));
 });
@@ -235,10 +239,10 @@ test('toolbar HTML minimum dimensions use the compiled panel geometry units', ()
 });
 
 test('package contract config rendering substitutes and parses ports', () => {
-  const template = contract.renderConfigTemplate(APP_VERSION);
+  const template = contract.renderConfigTemplate(PACKAGE_VERSION);
   const configured = contract.substituteConfigPorts(template, { httpPort: 8101, wsPort: 8100 });
   assert.doesNotMatch(configured, /__FF_/);
-  assert.deepEqual(contract.parseConfigSource(configured), { httpPort: 8101, wsPort: 8100, packageVersion: APP_VERSION });
+  assert.deepEqual(contract.parseConfigSource(configured), { httpPort: 8101, wsPort: 8100, packageVersion: PACKAGE_VERSION });
   assert.equal(contract.parseConfigSource(template), null);
   assert.equal(contract.parseConfigSource('window.SOMETHING_ELSE = {}'), null);
   assert.throws(() => contract.substituteConfigPorts(template, { httpPort: 80, wsPort: 8100 }), /1024 through 65535/);
@@ -278,7 +282,6 @@ function makeInstaller(t, overrides = {}) {
     detectInstalls: () => [entry, { id: 'msfs2020-steam', label: 'MSFS 2020 - Steam', found: true, communityFolder: community }],
     resolveSourceDir: () => PACKAGE_DIR,
     getPorts: () => ports,
-    packageVersion: APP_VERSION,
     ...overrides,
   });
   return { installer, community, community2024, ports, entry, target: path.join(community, contract.PACKAGE_DIRECTORY_NAME) };
@@ -303,14 +306,14 @@ test('installer reports not_installed, installs a configured copy, then reports 
   assert.equal(result.restartRequired, true);
 
   const config = contract.parseConfigSource(fs.readFileSync(path.join(target, ...contract.CONFIG_FILE.split('/')), 'utf8'));
-  assert.deepEqual(config, { httpPort: ports.httpPort, wsPort: ports.wsPort, packageVersion: APP_VERSION });
+  assert.deepEqual(config, { httpPort: ports.httpPort, wsPort: ports.wsPort, packageVersion: PACKAGE_VERSION });
   const layout = JSON.parse(fs.readFileSync(path.join(target, 'layout.json'), 'utf8'));
   for (const entry of layout.content) {
     assert.equal(fs.statSync(path.join(target, ...entry.path.split('/'))).size, entry.size, `installed ${entry.path} size`);
   }
   const after = statusFor(installer);
   assert.equal(after.status, STATUS.INSTALLED);
-  assert.equal(after.installedVersion, APP_VERSION);
+  assert.equal(after.installedVersion, PACKAGE_VERSION);
   assert.deepEqual(after.installedPorts, ports);
   assert.equal(fs.readdirSync(path.dirname(target)).filter((name) => name.startsWith('.flightfabric-toolbar-staging-')).length, 0, 'staging directory removed');
 });
@@ -341,13 +344,99 @@ test('installer classifies port changes, version changes and damaged copies', (t
   const manifestPath = path.join(target, 'manifest.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, package_version: '0.0.1' }));
-  assert.equal(statusFor(installer).status, STATUS.UPDATE_AVAILABLE);
+  assert.equal(statusFor(installer).status, STATUS.REPAIR_REQUIRED, 'mixed manifest and loader versions need repair');
 
   fs.unlinkSync(path.join(target, ...contract.SPB_FILE.split('/')));
   const damaged = statusFor(installer);
   assert.equal(damaged.status, STATUS.REPAIR_REQUIRED);
   assert.ok(damaged.problems.some((problem) => problem.includes(contract.SPB_FILE)));
   assert.equal(installer.install('msfs2024-steam').ok, true, 'repair reinstalls a damaged owned copy');
+  assert.equal(statusFor(installer).status, STATUS.INSTALLED);
+});
+
+test('only incompatible loaders request an update and discovery never replaces a package', (t) => {
+  const { installer, target, ports, entry } = makeInstaller(t);
+  assert.equal(installer.install(entry.id).ok, true);
+  const manifest = path.join(target, contract.MANIFEST_FILE);
+  const config = path.join(target, contract.CONFIG_FILE);
+  const layout = path.join(target, contract.LAYOUT_FILE);
+  for (const [version, expected] of [
+    ['0.10.2', STATUS.UPDATE_AVAILABLE], [minimumVersion, STATUS.INSTALLED],
+    ['0.13.3', STATUS.INSTALLED], [PACKAGE_VERSION, STATUS.INSTALLED], ['1.0.0', STATUS.INSTALLED],
+  ]) {
+    fs.writeFileSync(manifest, JSON.stringify({ ...JSON.parse(fs.readFileSync(manifest)), package_version: version }));
+    const text = contract.substituteConfigPorts(contract.renderConfigTemplate(version), ports);
+    fs.writeFileSync(config, text);
+    const listing = JSON.parse(fs.readFileSync(layout));
+    listing.content.find(file => file.path === contract.CONFIG_FILE).size = Buffer.byteLength(text);
+    fs.writeFileSync(layout, JSON.stringify(listing));
+    assert.equal(statusFor(installer).status, expected, version);
+    assert.equal(fs.readFileSync(config, 'utf8'), text, 'the check was read-only');
+  }
+  assert.equal(installer.uninstall(entry.id).removed, true);
+  assert.equal(statusFor(installer).status, STATUS.NOT_INSTALLED);
+  assert.equal(fs.existsSync(target), false, 'a removed toolbar stays removed');
+});
+
+test('unexpected files in either folder block replacement and removal before changing the other copy', (t) => {
+  const { installer, entry, target, community2024, ports } = makeInstaller(t);
+  assert.equal(installer.install(entry.id).ok, true);
+  const secondary = path.join(community2024, contract.PACKAGE_DIRECTORY_NAME);
+  fs.cpSync(target, secondary, { recursive: true });
+  const before = fs.readFileSync(path.join(target, contract.CONFIG_FILE));
+  ports.wsPort = 9100;
+  for (const folder of [target, secondary]) {
+    const extra = path.join(folder, 'html_ui', 'notes.txt');
+    fs.writeFileSync(extra, 'my notes');
+    const status = statusFor(installer);
+    assert.equal(status.status, STATUS.BLOCKED);
+    assert.equal(status.canInstall, false);
+    assert.match(status.problems.join(' '), /notes.txt/);
+    assert.equal(installer.install(entry.id).code, 'unsafe_package');
+    assert.equal(installer.uninstall(entry.id).code, 'unsafe_package');
+    assert.equal(fs.readFileSync(extra, 'utf8'), 'my notes');
+    for (const dir of [target, secondary]) assert.deepEqual(fs.readFileSync(path.join(dir, contract.CONFIG_FILE)), before);
+    fs.unlinkSync(extra);
+  }
+  assert.equal(installer.install(entry.id).ok, true, 'manual retry succeeds after moving the files');
+  assert.equal(fs.existsSync(secondary), false);
+});
+
+test('a changed bundled loader never replaces a working toolbar', (t) => {
+  const source = path.join(makeTempRoot(t), 'toolbar');
+  fs.cpSync(PACKAGE_DIR, source, { recursive: true });
+  const { installer, target, entry, community } = makeInstaller(t, { resolveSourceDir: () => source });
+  assert.equal(installer.install(entry.id).ok, true);
+  const loader = contract.PACKAGE_PAYLOAD_FILES.find(file => file.endsWith('FlightFabric.js'));
+  const original = fs.readFileSync(path.join(target, loader));
+  const altered = Buffer.from(original);
+  altered[0] ^= 1;
+  fs.writeFileSync(path.join(source, loader), altered);
+  assert.equal(installer.install(entry.id).code, 'source_invalid');
+  assert.deepEqual(fs.readFileSync(path.join(target, loader)), original);
+  assert.deepEqual(fs.readdirSync(community), [contract.PACKAGE_DIRECTORY_NAME]);
+});
+
+test('layout entries never supply filesystem paths and malformed metadata can be repaired', (t) => {
+  const { installer, target, entry, community } = makeInstaller(t);
+  assert.equal(installer.install(entry.id).ok, true);
+  const layout = path.join(target, contract.LAYOUT_FILE);
+  const listing = JSON.parse(fs.readFileSync(layout));
+  listing.content[0].path = '../fixture.txt';
+  fs.writeFileSync(layout, JSON.stringify(listing));
+  const sibling = path.join(community, 'fixture.txt');
+  fs.writeFileSync(sibling, 'keep');
+  const stat = fs.lstatSync;
+  let checkedSibling = false;
+  const probe = t.mock.method(fs, 'lstatSync', (file, ...args) => {
+    if (file === sibling) checkedSibling = true;
+    return stat(file, ...args);
+  });
+  assert.equal(statusFor(installer).status, STATUS.REPAIR_REQUIRED);
+  assert.equal(checkedSibling, false);
+  probe.mock.restore();
+  assert.equal(installer.install(entry.id).ok, true);
+  assert.equal(fs.readFileSync(sibling, 'utf8'), 'keep');
   assert.equal(statusFor(installer).status, STATUS.INSTALLED);
 });
 
@@ -431,10 +520,49 @@ test('uninstall refuses a redirected Community root even when its target has an 
   assert.ok(fs.existsSync(path.join(target, 'manifest.json')), 'the redirected package remains untouched');
 });
 
+for (const persistent of [false, true]) {
+  test(`a ${persistent ? 'persistent' : 'temporary'} Windows file lock during manual update has a bounded retry`, (t) => {
+    let locked = false;
+    let attempts = 0;
+    const { installer, entry, target, community, ports } = makeInstaller(t, {
+      rename(from, to) {
+        if (locked && path.basename(from) === 'package') {
+          attempts++;
+          if (persistent || attempts === 1) throw Object.assign(new Error('file locked'), { code: 'EPERM' });
+        }
+        fs.renameSync(from, to);
+      },
+    });
+    assert.equal(installer.install(entry.id).ok, true);
+    const previousPort = ports.httpPort;
+    ports.httpPort = 9010;
+    locked = true;
+    const updated = installer.install(entry.id);
+    assert.equal(updated.ok, !persistent);
+    assert.equal(attempts, 2);
+    assert.equal(statusFor(installer).installedPorts.httpPort, persistent ? previousPort : 9010);
+    assert.deepEqual(fs.readdirSync(community), [path.basename(target)]);
+    locked = false;
+    assert.equal(installer.install(entry.id).ok, true);
+  });
+}
+
+test('an unexpected file arriving during staging is restored with the previous toolbar', (t) => {
+  const { installer, entry, target } = makeInstaller(t, {
+    rename(from, to) {
+      if (from === target) fs.writeFileSync(path.join(from, 'keep.txt'), 'preserved');
+      fs.renameSync(from, to);
+    },
+  });
+  assert.equal(installer.install(entry.id).ok, true);
+  assert.equal(installer.install(entry.id).code, 'unsafe_package');
+  assert.equal(fs.readFileSync(path.join(target, 'keep.txt'), 'utf8'), 'preserved');
+});
+
 test('installer restores the previous copy when the commit rename fails', (t) => {
   let renames = 0;
   let failAt = -1;
-  const { installer, target } = makeInstaller(t, {
+  const { installer, target, ports } = makeInstaller(t, {
     rename: (from, to) => {
       renames += 1;
       if (renames === failAt) throw new Error('simulated rename failure');
@@ -442,17 +570,18 @@ test('installer restores the previous copy when the commit rename fails', (t) =>
     },
   });
   assert.equal(installer.install('msfs2024-steam').ok, true);
-  const marker = path.join(target, 'html_ui', 'marker.txt');
-  fs.writeFileSync(marker, 'previous copy');
+  const marker = path.join(target, contract.CONFIG_FILE);
+  const original = fs.readFileSync(marker, 'utf8');
+  ports.httpPort = 9101;
 
   // Second install: rename #1 moves the old copy aside, rename #2 commits.
   failAt = renames + 2;
   const result = installer.install('msfs2024-steam');
   assert.equal(result.ok, false);
   assert.match(result.error, /simulated rename failure/);
-  assert.equal(fs.readFileSync(marker, 'utf8'), 'previous copy', 'previous copy restored in place');
+  assert.equal(fs.readFileSync(marker, 'utf8'), original, 'previous copy restored in place');
   assert.equal(fs.readdirSync(path.dirname(target)).filter((name) => name.startsWith('.flightfabric-toolbar-staging-')).length, 0, 'staging cleaned up after rollback');
-  assert.equal(statusFor(installer).status, STATUS.INSTALLED, 'the restored copy is the previously verified package');
+  assert.equal(statusFor(installer).status, STATUS.CONFIGURATION_UPDATE_REQUIRED, 'restored the old ports');
 });
 
 test('installer cleans up an owned stray copy in Community2024 and uninstall removes both', (t) => {
@@ -468,7 +597,7 @@ test('installer cleans up an owned stray copy in Community2024 and uninstall rem
     }
   }
   fs.mkdirSync(stray, { recursive: true });
-  fs.writeFileSync(path.join(stray, 'manifest.json'), JSON.stringify({ title: 'FlightFabric Toolbar', creator: 'FlightFabric', package_version: '0.1.0' }));
+  fs.writeFileSync(path.join(stray, 'manifest.json'), JSON.stringify({ ...contract.PACKAGE_IDENTITY, package_version: '0.1.0' }));
   assert.equal(statusFor(installer).status, STATUS.NOT_INSTALLED);
   assert.equal(statusFor(installer).strayCopies.length, 1);
 
@@ -494,7 +623,7 @@ test('installer reports incomplete cleanup instead of success and can retry with
   const { installer, community2024, target } = makeInstaller(t);
   const stray = path.join(community2024, contract.PACKAGE_DIRECTORY_NAME);
   fs.mkdirSync(stray, { recursive: true });
-  fs.writeFileSync(path.join(stray, 'manifest.json'), JSON.stringify({ title: 'FlightFabric Toolbar', creator: 'FlightFabric', package_version: '0.1.0' }));
+  fs.writeFileSync(path.join(stray, 'manifest.json'), JSON.stringify({ ...contract.PACKAGE_IDENTITY, package_version: '0.1.0' }));
   const remove = fs.unlinkSync;
   const blocked = t.mock.method(fs, 'unlinkSync', (candidate) => {
     if (path.resolve(candidate) === path.join(stray, 'manifest.json')) throw Object.assign(new Error('fixture: old toolbar files are locked'), { code: 'EBUSY' });
@@ -509,7 +638,7 @@ test('installer reports incomplete cleanup instead of success and can retry with
   assert.equal(result.restartRequired, true);
   assert.equal(fs.existsSync(path.join(target, 'manifest.json')), true, 'the committed current copy stays in place');
   assert.equal(fs.existsSync(stray), true, 'the failed removal leaves the old copy available');
-  assert.equal(statusFor(installer).status, STATUS.UPDATE_AVAILABLE);
+  assert.equal(statusFor(installer).status, STATUS.DUPLICATE, 'a duplicate is not an outdated loader');
   blocked.mock.restore();
   assert.equal(installer.install('msfs2024-steam').ok, true);
   assert.equal(fs.existsSync(stray), false);
@@ -557,6 +686,10 @@ test('Electron packaging and bridge declare the toolbar installer', () => {
   const resource = electronPkg.build.extraResources.find((entry) => entry && entry.to === 'msfs-toolbar-panel');
   assert.ok(resource, 'toolbar package is an extraResources entry');
   assert.equal(resource.from, '../msfs-toolbar-panel/package');
+  const shared = electronPkg.build.extraResources.find(entry => entry.to === 'shared');
+  assert.equal(shared.from, '../dist/shared');
+  assert.deepEqual(fs.readFileSync(path.join(ROOT, 'dist/shared/msfs-toolbar-version.js')),
+    fs.readFileSync(path.join(ROOT, 'shared/msfs-toolbar-version.js')), 'deliver the same compatibility decision to Electron and MSFS');
 
   const preload = read('electron/preload.js');
   assert.match(preload, /toolbarPanel: Object\.freeze\(\{/);
@@ -572,10 +705,14 @@ test('Electron packaging and bridge declare the toolbar installer', () => {
 
 test('toolbar page subscribes only to subscribable low-rate message types', () => {
   const { SUBSCRIBABLE_MESSAGE_TYPES } = require(resolveBackendRuntimeFile('core', 'ws-bootstrap.js'));
+  const { TOOLBAR_SUBSCRIBABLE_MESSAGE_TYPES } = require(resolveBackendRuntimeFile('core', 'server-message-projection.js'));
   const pageSource = fs.readFileSync(path.join(TOOLBAR_PAGE_DIR, 'toolbar.js'), 'utf8');
   const match = /var SUBSCRIPTION = \[([\s\S]*?)\];/.exec(pageSource);
   assert.ok(match, 'toolbar.js declares its subscription list');
   const types = [...match[1].matchAll(/'([a-zA-Z]+)'/g)].map((entry) => entry[1]);
+  for (const [, type] of pageSource.matchAll(/SUBSCRIPTION\.push\('([a-zA-Z]+)'\)/g)) types.push(type);
+  assert.deepEqual(new Set(TOOLBAR_SUBSCRIBABLE_MESSAGE_TYPES), new Set(types),
+    'toolbar permissions match the page including optional messages');
   assert.ok(types.length >= 8);
   for (const type of types) {
     assert.ok(SUBSCRIBABLE_MESSAGE_TYPES.includes(type), `${type} is subscribable`);
@@ -718,31 +855,39 @@ test('flight plan relay bounds every field and keeps nested groups', () => {
   assert.equal('extra' in sanitized, false);
 });
 
-test('voice status relay is bounded and projected for unpaired clients', () => {
-  const { sanitizeVoiceStatusFields } = require(resolveBackendRuntimeFile('core', 'voice-status-relay.js'));
-  const { projectServerMessageForClient } = require(resolveBackendRuntimeFile('core', 'server-message-projection.js'));
+test('voice status strips speech before caching and on every outgoing connection', async () => {
+  const { sanitizeVoiceStatusFields, VOICE_STATUS_VALUES } = require(resolveBackendRuntimeFile('core', 'voice-status-relay.js'));
+  const { projectServerMessageForClient, projectSerializedServerMessageForClient } =
+    require(resolveBackendRuntimeFile('core', 'server-message-projection.js'));
+  const { voiceStatusSnapshot } = await import(pathToFileURL(path.join(ROOT, 'frontend/src/voice/voice-status-relay.js')).href);
   assert.equal(sanitizeVoiceStatusFields({}), null);
-  const fields = sanitizeVoiceStatusFields({
-    status: 'listening', statusText: 'Listening\u0000\u2026', transcript: 'x'.repeat(1000), lastCommand: 'set heading 270',
-    shortcut: 'Ctrl+Shift+Space', joystick: 'T.16000M button 5', enabled: 'yes', available: true, profileKey: 'bundled/msfs/pmdg-737',
-  });
-  assert.equal(fields.status, 'listening');
-  assert.equal(fields.statusText, 'Listening \u2026');
-  assert.equal(fields.transcript.length, 400);
-  assert.equal(fields.enabled, false);
-  assert.equal(fields.available, true);
-  assert.equal('joystick' in fields, false, 'retired controller status is not relayed');
+  for (const status of VOICE_STATUS_VALUES) {
+    assert.equal(voiceStatusSnapshot({ status }).status, status, 'the relay supports each fixed voice state');
+  }
+  const config = { shortcut: 'Ctrl+Shift+Space', enabled: true, available: true, profileKey: 'bundled/msfs/pmdg-737' };
+  const publicStatus = { type: 'voiceStatus', updatedAt: 123, status: 'sent' };
+  const legacy = {
+    ...publicStatus, ...config, statusText: 'Sent heading 270.', transcript: 'set heading two seven zero',
+    lastCommand: 'Heading 270', joystick: 'T.16000M button 5', extra: 'private detail',
+  };
+  assert.deepEqual(sanitizeVoiceStatusFields(legacy), { status: 'sent', ...config });
+  assert.equal(sanitizeVoiceStatusFields({ ...legacy, enabled: 'yes' }).enabled, false);
   assert.equal(sanitizeVoiceStatusFields({ status: 'made-up' }).status, 'unknown');
 
-  const projected = projectServerMessageForClient({ __ffPrivilegedClient: false }, {
-    type: 'voiceStatus', updatedAt: 123, status: 'sent', statusText: 'Sent heading 270.', transcript: 'set heading 270',
-    lastCommand: 'set heading 270', shortcut: 'Ctrl+Shift+Space', enabled: true, available: true, profileKey: 'bundled/msfs/pmdg-737',
-    secretPath: 'C:\\Users\\pilot\\private.txt',
-  });
-  assert.equal(projected.type, 'voiceStatus');
-  assert.equal(projected.updatedAt, 123);
-  assert.equal(projected.status, 'sent');
-  assert.equal('secretPath' in projected, false);
+  for (const client of [{}, { __ffAircraftControlClient: true }, { __ffLoopbackClient: true },
+    { __ffPrivilegedClient: true, __ffLoopbackClient: false }]) {
+    assert.deepEqual(projectServerMessageForClient(client, legacy), publicStatus);
+    assert.deepEqual(projectServerMessageForClient(client, { ...legacy, status: legacy.transcript }),
+      { ...publicStatus, status: 'unknown' });
+  }
+  for (const client of [{ __ffToolbarPresetClient: true, __ffLoopbackClient: true },
+    { __ffPrivilegedClient: true, __ffLoopbackClient: true }]) {
+    const expected = { ...publicStatus, ...config };
+    assert.deepEqual(projectServerMessageForClient(client, legacy), expected);
+    for (const payload of [JSON.stringify(legacy), JSON.stringify({ status: 'sent', ...legacy }, null, 2)]) {
+      assert.deepEqual(JSON.parse(projectSerializedServerMessageForClient(client, payload)), expected);
+    }
+  }
 });
 
 

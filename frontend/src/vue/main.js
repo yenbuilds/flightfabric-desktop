@@ -1,6 +1,7 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import AppShell from './components/AppShell.vue';
+import DevicePairingRequest from './components/DevicePairingRequest.vue';
 import { useAppSettingsStore } from './stores/app-settings.js';
 import { useAircraftControlsStore } from './stores/aircraft-controls.js';
 import { useAircraftSpecificStore } from './stores/aircraft-specific.js';
@@ -36,11 +37,8 @@ function mountVueIsland(rootId, component, props) {
   app.mount(mountEl);
 }
 
-[
-  ['vue-app-root', AppShell],
-].forEach(([rootId, component, props]) => {
-  mountVueIsland(rootId, component, props);
-});
+export const pairingPage = window.location.pathname === '/pair';
+mountVueIsland('vue-app-root', pairingPage ? DevicePairingRequest : AppShell, pairingPage ? { standalone: true } : {});
 
 const appSettings = useAppSettingsStore(pinia);
 const aircraftControls = useAircraftControlsStore(pinia);

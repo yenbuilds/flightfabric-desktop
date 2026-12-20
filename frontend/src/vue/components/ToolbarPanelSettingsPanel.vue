@@ -32,7 +32,7 @@ function isBusy(row, action) {
 }
 
 function confirmRemove(row) {
-  return window.confirm(`Remove the FlightFabric toolbar package from ${row.label}?\n\nClose MSFS first. The flightfabric-toolbar package folders and all their contents are deleted, including any files added inside them. Other Community packages are left untouched.`);
+  return window.confirm(`Remove the FlightFabric toolbar package from ${row.label}?\n\nClose MSFS first. This deletes the flightfabric-toolbar package files from both Community folders. Other add-ons are left untouched.`);
 }
 
 async function remove(row) {
@@ -60,7 +60,7 @@ async function remove(row) {
     </div>
 
     <template v-else>
-      <p class="mt-3 text-xs text-muted-fg">Close MSFS before installing, updating or removing this panel.</p>
+      <p class="mt-3 text-xs text-muted-fg">Close MSFS before changing the toolbar. Back up any edits to its files first.</p>
 
       <div id="toolbar-panel-source-error" v-if="toolbarPanel.sourceError" class="mt-4 rounded-r-lg border-l-2 border-danger/70 bg-danger/5 px-4 py-3 text-xs leading-relaxed text-danger">
         {{ toolbarPanel.sourceError }}
@@ -91,7 +91,7 @@ async function remove(row) {
               v-if="row.canInstall"
               type="button"
               class="ff-button-primary text-xs disabled:cursor-not-allowed disabled:opacity-60"
-              :disabled="toolbarPanel.busy"
+              :disabled="toolbarPanel.busy || Boolean(toolbarPanel.sourceError)"
               data-toolbar-action="install"
               @click="toolbarPanel.install(row.installId)"
             >

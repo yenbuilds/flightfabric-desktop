@@ -10,7 +10,7 @@
     &nbsp;&middot;&nbsp;
     <a href="RELEASE_NOTES.md">What's new</a>
   </p>
-  <p><strong><span data-release-channel>Public alpha</span></strong> · v<span data-release-version>0.14.0</span> · Windows 64-bit · Free</p>
+  <p><strong><span data-release-channel>Public alpha</span></strong> · v<span data-release-version>0.14.1</span> · Windows 64-bit · Free</p>
   <p data-release-note>Still in development. Expect bugs and incomplete aircraft support.</p>
 </div>
 
@@ -77,12 +77,19 @@ FlightFabric. On a work or school PC, ask your administrator.
 
 To check your download, compare its SHA-256 checksum with the value GitHub
 shows beside the installer on the
-<a data-release-notes href="https://github.com/yenbuilds/flight-fabric/releases/tag/v0.14.0">release page</a>.
+<a data-release-notes href="https://github.com/yenbuilds/flight-fabric/releases/tag/v0.14.1">release page</a>.
 You don't need to do this to install the app.
 
 </details>
 
 ## Voice control
+
+**Use FlightFabric 0.14.1 or later for voice control.** In 0.10.0 through
+0.14.0, if you enabled phone and tablet access, connected browsers could
+receive desktop push-to-talk transcripts without pairing. Until you update,
+turn off **Use FlightFabric on phones and tablets** and restart FlightFabric.
+From 0.14.1, the transcript stays in the desktop app. The MSFS toolbar
+shows listening and command status without your words.
 
 The first-run introduction asks whether to turn on voice control. You can
 change that later in **Settings > Voice**, where you can also choose a
@@ -129,7 +136,8 @@ MSFS 2020 isn't supported or tested.
 ### Phone, tablet or second computer
 
 You can open FlightFabric on another device on the same private network as
-your simulator PC.
+your simulator PC. Starting with 0.14.1, every browser needs your approval
+on the PC, even for viewing only.
 
 1. On the simulator PC, choose **Connect phone** in FlightFabric.
 2. Turn on **Use FlightFabric on phones and tablets**. Keep **Allow aircraft
@@ -138,8 +146,9 @@ your simulator PC.
 3. Save, then restart FlightFabric.
 4. Scan the QR code with your phone's camera, or type the address shown. No app
    is needed.
-5. To use aircraft controls, choose **Request aircraft controls** on the device,
-   then approve the matching code on the simulator PC.
+5. Choose **Request access** on the device. Check that the six-digit code
+   matches on your PC, then approve viewing only or aircraft controls.
+   Approve again after FlightFabric restarts or the session expires.
 
 After your first tap, the page keeps the screen awake while it's open, so it
 can stay on for the whole flight.
@@ -152,9 +161,11 @@ network you trust.
 Close MSFS, then open **Settings > MSFS 2024 toolbar panel** in FlightFabric and
 choose **Install** for your MSFS 2024 installation. Next time you fly, a
 **FlightFabric** button in the in-flight toolbar opens a panel with your
-SimBrief plan, aircraft presets, voice commands and questions for the current
+SimBrief summary, aircraft presets, voice commands and questions for the current
 aircraft, push-to-talk status, your last landing and the flight phase. The panel only
-connects to FlightFabric on the same PC. Update or remove it from the same
+connects to FlightFabric on the same PC. If you see **Toolbar update required**,
+close MSFS and choose **Update** in the same settings. Compatible versions
+keep working. You can also remove the toolbar from the same
 settings section, and reinstall it if you change FlightFabric's network ports.
 The [toolbar panel guide](https://www.flightfabric.com/msfs-2024-toolbar-panel/)
 has more detail.

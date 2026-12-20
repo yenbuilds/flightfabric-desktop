@@ -260,6 +260,7 @@ test('official download URLs are broadcast and cached; unsafe URLs are suppresse
   const exports = {};
   let check;
   let manifest;
+  let offline = false;
   runInNewContext(readFileSync(runtimeFile, 'utf8'), {
     exports, Buffer, URL, console,
     require: (id) => id !== 'https' ? localRequire(id) : {
@@ -267,6 +268,10 @@ test('official download URLs are broadcast and cached; unsafe URLs are suppresse
         assert.equal(url, 'https://raw.githubusercontent.com/yenbuilds/ff-releases/main/update-manifest.json');
         const request = new EventEmitter();
         queueMicrotask(() => {
+          if (offline) {
+            request.emit('error', new Error('offline'));
+            return;
+          }
           const response = new EventEmitter();
           response.statusCode = 200;
           callback(response);
@@ -303,6 +308,12 @@ test('official download URLs are broadcast and cached; unsafe URLs are suppresse
       assert.equal(update.urgent, true);
       assert.equal(exports.getLastUpdateMsg(), update, 'requestState replays the sanitized broadcast');
     }
+    const last = messages.at(-1);
+    const beforeOffline = messages.length;
+    offline = true;
+    await check();
+    assert.equal(messages.length, beforeOffline, 'a check without internet stays silent');
+    assert.equal(exports.getLastUpdateMsg(), last, 'a failed check keeps the last known update');
   } finally {
     handle.stop();
   }

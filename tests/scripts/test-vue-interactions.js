@@ -2299,7 +2299,7 @@ async function main() {
     );
     assert.equal(sent.length, sentBeforePairing, 'read-only control attempts should not reach the websocket bridge');
     assert.equal(toasts.at(-1)?.kind, 'error', 'read-only control attempts should explain the unavailable capability');
-    assert.match(toasts.at(-1)?.message || '', /open Settings → Devices[\s\S]*Scan the QR[\s\S]*approve the matching code/, 'read-only control attempts should explain both secure PC pairing paths');
+    assert.match(toasts.at(-1)?.message || '', /Settings → Devices[\s\S]*Request controls[\s\S]*approve the matching code/, 'viewer instructions must require PC approval for controls');
 
     authorizationScope = 'aircraft-control';
     controller.updateAvailability();
@@ -8009,8 +8009,8 @@ async function main() {
   });
 
   console.log('\n--- tabs runtime ---\n');
-  await test('control pairing links land on Aircraft while explicit routes and viewer memory remain intact', async () => {
-    for (const [search, expected] of [['?aircraftControlToken=fixture', 'autopilot'],
+  await test('only explicit tab routes override viewer memory after pairing', async () => {
+    for (const [search, expected] of [['?aircraftControlToken=fixture', 'timeline'], ['?tab=autopilot', 'autopilot'],
       ['?aircraftControlToken=fixture&tab=dispatch', 'dispatch'], ['?wsPort=8099', 'timeline']]) {
       const storage = createStorage();
       storage.setItem(LAST_ACTIVE_TAB_STORAGE_KEY, 'timeline');

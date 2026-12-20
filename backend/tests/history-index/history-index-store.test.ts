@@ -706,8 +706,10 @@ test('history index reports source and landing prune counts independently', (t) 
       ],
     });
 
-    assert.deepEqual(store.pruneMissingLandingSources([]), { sourcesPruned: 1, landingsPruned: 2 });
+    // The coordinator prunes flights first, so the landing prune has to remove the source row.
     assert.deepEqual(store.pruneMissingSources([]), { sourcesPruned: 1, flightsPruned: 0 });
+    assert.deepEqual(store.getCounts(), { sources: 1, flights: 0, landings: 2 });
+    assert.deepEqual(store.pruneMissingLandingSources([]), { sourcesPruned: 1, landingsPruned: 2 });
     assert.deepEqual(store.getCounts(), { sources: 0, flights: 0, landings: 0 });
   });
 });

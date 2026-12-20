@@ -70,7 +70,8 @@
     finishing: { dot: 'listening', title: 'Recognizing' },
     sending: { dot: 'listening', title: 'Sending command' },
     transcribed: { dot: 'good', title: 'Heard' },
-    sent: { dot: 'good', title: 'Command sent' },
+    // This state also covers local readbacks and requests that needed no aircraft write.
+    sent: { dot: 'good', title: 'Request processed' },
     ready: { dot: 'good', title: 'Ready for push to talk' },
     failed: { dot: 'danger', title: 'Command failed' },
     error: { dot: 'danger', title: 'Voice error' },
@@ -335,12 +336,7 @@
     return Math.round(converted).toLocaleString() + ' ' + to;
   }
 
-  function fmtFetchedAt(ms) {
-    if (!isFiniteNumber(ms)) return '';
-    var date = new Date(ms);
-    if (isNaN(date.getTime())) return '';
-    return 'Fetched ' + pad2(date.getHours()) + ':' + pad2(date.getMinutes());
-  }
+
 
   function humanize(value) {
     var words = String(value || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_.]+/g, ' ').trim().split(/\s+/);
@@ -815,7 +811,13 @@
         updateAircraftPanels();
         return;
       case 'voiceStatus':
-        state.voice = message;
+        // Older desktop versions may include speech in several fields.
+        // Keep only the fixed state and the configured push-to-talk shortcut.
+        state.voice = {
+          status: typeof message.status === 'string' && Object.prototype.hasOwnProperty.call(VOICE_TONES, message.status)
+            ? message.status : 'unknown',
+          shortcut: typeof message.shortcut === 'string' ? message.shortcut : '',
+        };
         renderVoiceStatus();
         return;
       case 'fuelUnit':
@@ -971,20 +973,21 @@
   function renderNotice() {
     if (!state.visible) return;
     var notice = $('notice');
-    var messages = [];
-    if (state.packageVersion && state.appVersion && state.packageVersion !== state.appVersion) {
-      messages.push({ tone: '', text: 'Toolbar update needed. Installed package ' + state.packageVersion + '; FlightFabric ' + state.appVersion + '. A version mismatch can break the toolbar. Close MSFS, then open FlightFabric desktop > Settings > MSFS toolbar panel and choose Update or Reinstall. Restart MSFS afterward.' });
-    }
-    if (state.updateAvailable && typeof state.updateAvailable.latestVersion === 'string') {
-      messages.push({ tone: 'notice-accent', text: 'FlightFabric ' + state.updateAvailable.latestVersion + ' is available.' });
-    }
-    if (!messages.length) {
-      notice.className = 'notice hidden';
+    if (window.FlightFabricToolbarVersion && window.FlightFabricToolbarVersion.needsUpdate(state.packageVersion)) {
+      if (notice.classList.contains('notice-required')) return;
+      notice.className = 'notice notice-required';
       notice.textContent = '';
+      notice.appendChild(el('strong', '', 'Toolbar update required'));
+      notice.appendChild(el('span', '', 'Close MSFS. In FlightFabric, open Settings > MSFS toolbar panel, choose Update, then restart MSFS.'));
       return;
     }
-    notice.className = 'notice ' + messages[0].tone;
-    notice.textContent = toolbarText(messages[0].text);
+    if (state.updateAvailable && typeof state.updateAvailable.latestVersion === 'string') {
+      notice.className = 'notice notice-accent';
+      notice.textContent = toolbarText('FlightFabric ' + state.updateAvailable.latestVersion + ' is available.');
+    } else {
+      notice.className = 'notice hidden';
+      notice.textContent = '';
+    }
   }
 
   function availableTabs() {
@@ -1326,7 +1329,7 @@
     var restoreFocus = rememberControlFocus($('tab-plan'));
     var panel = clear($('tab-plan'));
     panel.appendChild(el('p', 'notice notice-accent plan-setup-note',
-      'In the main FlightFabric app, open SimBrief, enter your username or pilot ID, then select Fetch latest OFP.'));
+      state.plan ? 'Open SimBrief in the desktop app for the full briefing.' : 'In the main FlightFabric app, open SimBrief, enter your username or pilot ID, then select Fetch latest OFP.'));
     var plan = state.plan;
     if (!plan) {
       panel.appendChild(emptyState(
@@ -1336,7 +1339,7 @@
       return;
     }
 
-    var hero = card('Active OFP', fmtFetchedAt(plan.fetchedAt));
+    var hero = card('Flight plan', plan.aircraft || '');
     var route = el('div', 'route-hero');
     // Coherent's font fallback can render Unicode arrows as missing-glyph boxes.
     var arrowPath = 'M4 12h16M14 6l6 6-6 6';
@@ -1345,19 +1348,6 @@
     codes.appendChild(svgIcon(arrowPath, 'route-arrow'));
     codes.appendChild(el('span', '', dash(plan.destination)));
     route.appendChild(codes);
-    var names = [plan.originName, plan.destinationName].filter(Boolean);
-    if (names.length) {
-      var namesNode = el('div', 'route-names');
-      names.forEach(function (name, index) {
-        if (index) {
-          namesNode.appendChild(document.createTextNode(' '));
-          namesNode.appendChild(svgIcon(arrowPath, 'route-name-arrow'));
-          namesNode.appendChild(document.createTextNode(' '));
-        }
-        namesNode.appendChild(document.createTextNode(toolbarText(name)));
-      });
-      route.appendChild(namesNode);
-    }
     var chips = el('div', 'chips');
     if (plan.cruiseAltFl) chips.appendChild(chip('INITIAL CRUISE', plan.cruiseAltFl));
     chips.appendChild(chip('ALTN', plan.alternate || 'None'));
@@ -1372,40 +1362,17 @@
 
     var keys = card('Key figures');
     var list = el('div', 'kv-list');
-    list.appendChild(kv('Callsign', dash(plan.callsign), plan.flightNumber ? 'Flight ' + plan.flightNumber : ''));
-    list.appendChild(kv('Aircraft', dash(plan.aircraft), plan.aircraftName || plan.registration || ''));
     list.appendChild(kv('Initial cruise', [plan.cruiseAltFl, plan.cruiseMach ? 'M' + plan.cruiseMach : null].filter(Boolean).join(' / ') || '--'));
     list.appendChild(kv('ETE', fmtDuration(plan.eteSeconds), plan.blockSeconds ? 'Block ' + fmtDuration(plan.blockSeconds) : ''));
     list.appendChild(kv('Fuel (ramp)', fmtWeight(plan.fuelLbs), plan.fuel && isFiniteNumber(plan.fuel.trip) ? 'Trip ' + fmtWeight(plan.fuel.trip) : ''));
     list.appendChild(kv('Landing fuel', fmtWeight(plan.fuel ? plan.fuel.landing : null), plan.fuel && isFiniteNumber(plan.fuel.reserve) ? 'Reserve ' + fmtWeight(plan.fuel.reserve) : ''));
     list.appendChild(kv('Cost index', dash(plan.costIndex)));
-    list.appendChild(kv('Est. arrival', fmtEpoch(plan.estimatedIn || plan.scheduledIn), plan.estimatedOff ? 'Off ' + fmtEpoch(plan.estimatedOff) : ''));
-    list.appendChild(kv('Payload', fmtWeight(plan.weights ? plan.weights.payload : null), plan.weights && isFiniteNumber(plan.weights.passengers) ? fmtInt(plan.weights.passengers) + ' pax' : ''));
+    list.appendChild(kv('Est. arrival', fmtEpoch(plan.estimatedIn), plan.estimatedOff ? 'Off ' + fmtEpoch(plan.estimatedOff) : ''));
     list.appendChild(kv('Takeoff weight', fmtWeight(plan.weights ? plan.weights.takeoff : null), plan.weights && isFiniteNumber(plan.weights.landing) ? 'Landing ' + fmtWeight(plan.weights.landing) : ''));
     keys.appendChild(list);
     panel.appendChild(keys);
 
-    var routeCard = card('Route', plan.performance && isFiniteNumber(plan.performance.routeDistance) ? fmtInt(plan.performance.routeDistance, ' nm') : '');
-    routeCard.appendChild(el('div', 'route-text', dash(plan.route)));
-    panel.appendChild(routeCard);
-
     var details = card('Details');
-    var weather = plan.weather || {};
-    if (Object.keys(weather).some(function (key) { return weather[key]; })) {
-      details.appendChild(section('weather', 'Planning weather', 'OFP snapshot, not live', function (body) {
-        body.appendChild(el('div', 'kv-sub', 'Captured when this OFP was generated' + (plan.generatedAt ? ' on ' + fmtEpoch(plan.generatedAt) : '') + '.'));
-        [['Origin METAR', weather.originMetar], ['Origin TAF', weather.originTaf], ['Destination METAR', weather.destinationMetar],
-          ['Destination TAF', weather.destinationTaf], ['Alternate METAR', weather.alternateMetar], ['Alternate TAF', weather.alternateTaf],
-          ['ETOPS METAR', weather.etopsMetar], ['ETOPS TAF', weather.etopsTaf]].forEach(function (item) {
-          if (!item[1]) return;
-          var report = el('div', 'report');
-          report.appendChild(el('div', 'report-label', item[0]));
-          report.appendChild(el('div', 'report-text', item[1]));
-          body.appendChild(report);
-        });
-      }));
-    }
-
     details.appendChild(section('fuel', 'Fuel and weights', displayUnit(), function (body) {
       var fuel = plan.fuel || {};
       var weights = plan.weights || {};
@@ -1413,64 +1380,25 @@
       body.appendChild(dl([['Taxi', fuel.taxi], ['Trip', fuel.trip], ['Contingency', fuel.contingency], ['Alternate', fuel.alternate],
         ['Final reserve', fuel.reserve], ['Extra', fuel.extra], ['Takeoff', fuel.takeoff], ['Landing', fuel.landing]], fmtWeight,
       [['Endurance', plan.enduranceSeconds, fmtDuration]]));
-      body.appendChild(el('div', 'group-title', 'Weights and load'));
-      body.appendChild(dl([['Cargo', weights.cargo], ['Payload', weights.payload], ['Zero fuel', weights.zeroFuel], ['Ramp', weights.ramp],
-        ['Takeoff', weights.takeoff], ['Landing', weights.landing], ['Max takeoff', weights.maxTakeoff], ['Max landing', weights.maxLanding]], fmtWeight,
-      [['Passengers', weights.passengers, function (value) { return fmtInt(value); }]]));
+      body.appendChild(el('div', 'group-title', 'Weights'));
+      body.appendChild(dl([['Payload', weights.payload], ['Zero fuel', weights.zeroFuel],
+        ['Takeoff', weights.takeoff], ['Landing', weights.landing]], fmtWeight));
     }));
 
     details.appendChild(section('times', 'Times and performance', prefs.timeZone === 'local' ? 'local time' : 'UTC', function (body) {
       var performance = plan.performance || {};
       body.appendChild(el('div', 'group-title', 'Times'));
-      body.appendChild(dl([['Scheduled out', plan.scheduledOut], ['Scheduled off', plan.scheduledOff], ['Scheduled on', plan.scheduledOn], ['Scheduled in', plan.scheduledIn],
-        ['Estimated out', plan.estimatedOut], ['Estimated off', plan.estimatedOff], ['Estimated on', plan.estimatedOn], ['Estimated in', plan.estimatedIn]], fmtEpoch,
+      body.appendChild(dl([['Estimated out', plan.estimatedOut], ['Estimated off', plan.estimatedOff], ['Estimated on', plan.estimatedOn], ['Estimated in', plan.estimatedIn]], fmtEpoch,
       [['Block time', plan.blockSeconds, fmtDuration], ['Taxi out', plan.taxiOutSeconds, fmtDuration], ['Taxi in', plan.taxiInSeconds, fmtDuration]]));
       body.appendChild(el('div', 'group-title', 'Planning'));
       body.appendChild(dl([], null, [
-        ['AIRAC', plan.airac, dash], ['Registration', plan.registration, dash],
         ['Route distance', performance.routeDistance, function (value) { return fmtInt(value, ' nm'); }],
-        ['Air distance', performance.airDistance, function (value) { return fmtInt(value, ' nm'); }],
-        ['Great-circle', performance.greatCircleDistance, function (value) { return fmtInt(value, ' nm'); }],
         ['Cruise TAS', performance.cruiseTas, function (value) { return fmtInt(value, ' kt'); }],
         ['Average wind', isFiniteNumber(performance.averageWindDirection) || isFiniteNumber(performance.averageWindSpeed)
           ? fmtInt(performance.averageWindDirection, ' deg') + ' / ' + fmtInt(performance.averageWindSpeed, ' kt') : null, dash],
-        ['Wind component', performance.averageWindComponent, function (value) { return fmtInt(value, ' kt'); }],
-        ['Step climbs', performance.stepClimbs, dash],
       ]));
     }));
 
-    if (Array.isArray(plan.navlog) && plan.navlog.length) {
-      details.appendChild(section('navlog', 'Navlog', plan.navlog.length + ' waypoints', function (body) {
-        var wrap = el('div', 'table-wrap');
-        var table = el('table', 'data');
-        var head = el('thead');
-        var headRow = el('tr');
-        ['Fix', 'Alt', 'Wind', 'OAT', 'Leg', 'Time', 'Fuel'].forEach(function (label) { headRow.appendChild(el('th', '', label)); });
-        head.appendChild(headRow);
-        table.appendChild(head);
-        var tbody = el('tbody');
-        plan.navlog.forEach(function (fix) {
-          var row = el('tr');
-          row.appendChild(el('td', '', dash(fix.ident)));
-          row.appendChild(el('td', '', fmtInt(fix.altitude)));
-          row.appendChild(el('td', '', fmtInt(fix.windDirection, ' deg') + '/' + fmtInt(fix.windSpeed)));
-          row.appendChild(el('td', '', fmtInt(fix.temperature, ' deg')));
-          row.appendChild(el('td', '', fmtInt(fix.distance)));
-          row.appendChild(el('td', '', fmtDuration(fix.legTime)));
-          row.appendChild(el('td', '', fmtWeight(fix.fuelRemaining)));
-          tbody.appendChild(row);
-        });
-        table.appendChild(tbody);
-        wrap.appendChild(table);
-        body.appendChild(wrap);
-      }));
-    }
-
-    if (plan.icaoFlightPlan) {
-      details.appendChild(section('icao', 'ICAO flight plan', 'filed format', function (body) {
-        body.appendChild(el('div', 'report-text', plan.icaoFlightPlan));
-      }));
-    }
     panel.appendChild(details);
     restoreFocus();
   }
@@ -1520,12 +1448,6 @@
       text.appendChild(el('div', 'voice-status-detail', 'Voice control runs in the desktop app. Its status shows here while the app is open.'));
     } else {
       text.appendChild(el('div', 'voice-status-title', tone.title));
-      var detail = voice.statusText || '';
-      if (voice.status === 'transcribed' || voice.status === 'sent' || voice.status === 'unmatched' || voice.status === 'failed') {
-        if (voice.transcript) detail = '"' + voice.transcript + '"' + (detail ? ' - ' + detail : '');
-      }
-      if (detail) text.appendChild(el('div', 'voice-status-detail', detail));
-      if (voice.joystick) text.appendChild(el('div', 'voice-status-detail faint', 'Joystick: ' + voice.joystick));
       if (!voice.shortcut) text.appendChild(el('div', 'voice-status-detail faint',
         'Set a push to talk shortcut in the FlightFabric desktop app: Settings > Voice control.'));
     }

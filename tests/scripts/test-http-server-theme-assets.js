@@ -190,17 +190,14 @@ async function run() {
     assertDeepEqual(
       httpServer.buildBootstrapPayload(
         { socket: { remoteAddress: '127.0.0.1' }, headers: { host: 'localhost:8100' } },
-        'fixture-privileged-token',
-        'fixture-aircraft-token',
       ),
       {
         ok: true,
-        wsAuthToken: 'fixture-privileged-token',
-        aircraftControlToken: 'fixture-aircraft-token',
+        wsAuthToken: '',
         remoteAccessEnabled: false,
         networkInfo: { ips: [], httpPort: null, wsPort: null },
       },
-      'loopback bootstrap should expose both distinct session tokens',
+      'loopback HTTP discovery must never issue the desktop token',
     );
     assertDeepEqual(
       httpServer.buildBootstrapPayload(
@@ -208,14 +205,11 @@ async function run() {
           socket: { remoteAddress: '127.0.0.1' },
           headers: { host: 'localhost:8100', origin: 'http://localhost:3000' },
         },
-        'fixture-privileged-token',
-        'fixture-aircraft-token',
         { ips: ['192.168.50.49'], httpPort: 8100, wsPort: 9199 },
       ),
       {
         ok: true,
         wsAuthToken: '',
-        aircraftControlToken: '',
         remoteAccessEnabled: false,
         networkInfo: { ips: [], httpPort: null, wsPort: null },
       },
@@ -224,13 +218,10 @@ async function run() {
     assertDeepEqual(
       httpServer.buildBootstrapPayload(
         { socket: { remoteAddress: '192.168.50.4' }, headers: { host: '192.168.50.49:8100' } },
-        'fixture-privileged-token',
-        'fixture-aircraft-token',
       ),
       {
         ok: true,
         wsAuthToken: '',
-        aircraftControlToken: '',
         remoteAccessEnabled: false,
         networkInfo: { ips: [], httpPort: null, wsPort: null },
       },
@@ -239,14 +230,11 @@ async function run() {
     assertDeepEqual(
       httpServer.buildBootstrapPayload(
         { socket: { remoteAddress: '127.0.0.1' }, headers: { host: 'evil.example:8100' } },
-        'fixture-privileged-token',
-        'fixture-aircraft-token',
         { ips: ['192.168.50.49'], httpPort: 8100, wsPort: 9199 },
       ),
       {
         ok: true,
         wsAuthToken: '',
-        aircraftControlToken: '',
         remoteAccessEnabled: false,
         networkInfo: { ips: [], httpPort: null, wsPort: null },
       },
@@ -278,7 +266,6 @@ async function run() {
       httpPort: 0,
       remoteAccessEnable: false,
       wsAuthToken: 'fixture-privileged-token',
-      aircraftControlToken: 'fixture-aircraft-token',
       Debug: { log() {} },
     });
 
@@ -288,8 +275,8 @@ async function run() {
 
       const bootstrap = await requestText(port, '/api/bootstrap');
       const bootstrapPayload = JSON.parse(bootstrap.body);
-      assertEqual(bootstrapPayload.wsAuthToken, 'fixture-privileged-token', 'loopback HTTP bootstrap should return the privileged token');
-      assertEqual(bootstrapPayload.aircraftControlToken, 'fixture-aircraft-token', 'loopback HTTP bootstrap should return the distinct scoped token');
+      assertEqual(bootstrapPayload.wsAuthToken, '', 'loopback HTTP must not issue the desktop token');
+      assertEqual('aircraftControlToken' in bootstrapPayload, false, 'loopback bootstrap no longer issues a reusable phone credential');
       assertEqual(bootstrapPayload.remoteAccessEnabled, false, 'loopback bootstrap should report the active loopback-only binding');
       assertEqual(bootstrapPayload.networkInfo.httpPort, 0, 'loopback HTTP bootstrap should identify the configured HTTP listener port');
       assertEqual(bootstrapPayload.networkInfo.wsPort, 9199, 'loopback HTTP bootstrap should identify the configured WebSocket listener port');
@@ -316,7 +303,8 @@ async function run() {
       );
 
       const setupPage = await requestText(port, '/setup');
-      assertIncludes(setupPage.body, '?wsPort=9199&aircraftControlToken=fixture-aircraft-token', 'local setup should carry the custom WebSocket port and scoped token in its phone URL');
+      assertIncludes(setupPage.body, '?wsPort=9199', 'local setup should carry the custom WebSocket port');
+      assertEqual(setupPage.body.includes('aircraftControlToken'), false, 'setup must never include a pairing credential');
       assertEqual(setupPage.body.includes('fixture-privileged-token'), false, 'local setup must never expose the privileged token in HTML');
 
       const foreignLoopbackOriginHeaders = {
@@ -327,11 +315,11 @@ async function run() {
       const foreignLoopbackBootstrapPayload = JSON.parse(foreignLoopbackBootstrap.body);
       assertEqual(
         foreignLoopbackBootstrap.headers['access-control-allow-origin'],
-        'http://localhost:3000',
-        'other loopback origins may read non-secret bootstrap data',
+        undefined,
+        'another localhost port cannot read bootstrap through CORS',
       );
       assertEqual(foreignLoopbackBootstrapPayload.wsAuthToken, '', 'other loopback origins must not receive the privileged session token');
-      assertEqual(foreignLoopbackBootstrapPayload.aircraftControlToken, '', 'other loopback origins must not receive the aircraft-control pairing token');
+      assertEqual(foreignLoopbackBootstrapPayload.aircraftControlToken, undefined, 'other loopback origins must not receive the aircraft-control pairing token');
       assertDeepEqual(
         foreignLoopbackBootstrapPayload.networkInfo,
         { ips: [], httpPort: null, wsPort: null },
@@ -348,7 +336,7 @@ async function run() {
       const opaqueBootstrapPayload = JSON.parse(opaqueBootstrap.body);
       assertEqual(opaqueBootstrap.headers['access-control-allow-origin'], undefined, 'opaque Origin must not receive a readable CORS response');
       assertEqual(opaqueBootstrapPayload.wsAuthToken, '', 'opaque Origin must not receive the privileged session token');
-      assertEqual(opaqueBootstrapPayload.aircraftControlToken, '', 'opaque Origin must not receive the aircraft-control pairing token');
+      assertEqual(opaqueBootstrapPayload.aircraftControlToken, undefined, 'opaque Origin must not receive the aircraft-control pairing token');
       assertDeepEqual(opaqueBootstrapPayload.networkInfo, { ips: [], httpPort: null, wsPort: null }, 'opaque Origin must not receive local network details');
       const opaqueSetupPage = await requestText(port, '/setup', opaqueOriginHeaders);
       assertEqual(opaqueSetupPage.body.includes('fixture-aircraft-token'), false, 'opaque Origin setup page must remain read-only');
@@ -394,7 +382,6 @@ async function run() {
       httpPort: 0,
       remoteAccessEnable: true,
       wsAuthToken: 'fixture-privileged-token',
-      aircraftControlToken: 'fixture-aircraft-token',
       Debug: { log() {} },
     });
 
@@ -410,7 +397,8 @@ async function run() {
       assertEqual(privateLanResponse.statusCode, 200, 'private Host should reach the HTTP surface in LAN mode');
       assertEqual(privateLanResponse.headers['access-control-allow-origin'], privateOrigin, 'matching private-LAN origin should receive CORS permission');
       assertEqual(privateLanPayload.wsAuthToken, '', 'private-LAN bootstrap must not receive the privileged token');
-      assertEqual(privateLanPayload.aircraftControlToken, '', 'private-LAN bootstrap must not receive the aircraft-control token');
+      assertEqual(privateLanPayload.aircraftControlToken, undefined, 'private-LAN bootstrap must not receive the aircraft-control token');
+      assertEqual(privateLanPayload.pairingRequired, true, 'remote dashboard requires desktop approval');
       assertEqual(privateLanPayload.remoteAccessEnabled, true, 'private-LAN bootstrap should report the active trusted-LAN binding');
       const reboundLanResponse = await requestText(lanPort, '/api/bootstrap', {
         Host: 'fc00.attacker.example:8100',

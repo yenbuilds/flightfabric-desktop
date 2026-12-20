@@ -38,14 +38,13 @@ export declare function isTrustedHttpRequest(req: RequestLike, remoteAccessEnabl
 export declare function buildContentSecurityPolicy(req: RequestLike, remoteAccessEnable: boolean, options?: {
     frameAncestors?: string;
 }): string;
-export declare function buildBootstrapPayload(req: RequestLike, wsAuthToken: string, aircraftControlToken: string, networkInfo?: {
+export declare function buildBootstrapPayload(req: RequestLike, networkInfo?: {
     ips: string[];
     httpPort: number | null;
     wsPort: number | null;
 }, remoteAccessEnabled?: boolean): {
     ok: true;
     wsAuthToken: string;
-    aircraftControlToken: string;
     remoteAccessEnabled: boolean;
     networkInfo: {
         ips: string[];
@@ -53,31 +52,14 @@ export declare function buildBootstrapPayload(req: RequestLike, wsAuthToken: str
         wsPort: number | null;
     };
 };
-export declare function startHttpServer({ wsPort, httpPort, remoteAccessEnable, wsAuthToken, aircraftControlToken, devicePairing, Debug, onFatalError, isShuttingDown, }: {
+export declare function startHttpServer({ wsPort, httpPort, remoteAccessEnable, wsAuthToken, devicePairing, Debug, onFatalError, isShuttingDown, desktopOrigin, terminalApproval, }: {
     wsPort: number;
     httpPort: number | null | undefined;
     remoteAccessEnable: boolean;
     wsAuthToken?: string;
-    aircraftControlToken?: string;
-    devicePairing?: {
-        claimApprovedRequest: (id: unknown, remoteAddress: string | null | undefined) => string | null;
-        createRequest: (remoteAddress: string | null | undefined) => {
-            ok: boolean;
-            request?: {
-                confirmationCode: string;
-                createdAt: number;
-                expiresAt: number;
-                id: string;
-            };
-            error?: string;
-        };
-        getRequestStatus: (id: unknown, remoteAddress: string | null | undefined) => {
-            status: 'pending' | 'approved';
-            expiresAt: number;
-        } | {
-            status: 'expired';
-        };
-    } | null;
+    devicePairing?: ReturnType<typeof import('./device-pairing').createDevicePairingManager> | null;
+    desktopOrigin?: string;
+    terminalApproval?: boolean;
     Debug: DebugLike;
     onFatalError?: (error: Error) => void;
     isShuttingDown?: () => boolean;

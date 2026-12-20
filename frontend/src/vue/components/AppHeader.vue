@@ -74,7 +74,7 @@ async function openRecordingView(tabId, close) {
 
         <div class="header-desktop-status hidden sm:flex items-center gap-3">
           <div
-            v-if="systemHost.isElectron || systemHost.shareAircraftControlPaired"
+            v-if="systemHost.isElectron || profiles.authorizationScope === 'full-control'"
             class="header-mobile-access"
           >
             <button

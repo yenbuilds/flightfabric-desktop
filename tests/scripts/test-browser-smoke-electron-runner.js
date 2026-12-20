@@ -612,7 +612,7 @@ async function runSecondScreenSetupSmoke(windowRef) {
   assert.ok(setup.phoneUrl.includes('/phone'), 'Phone setup should render the short camera-free address');
   assert.ok(!setup.phoneUrl.includes('aircraftControlToken='), 'readable phone address should not expose the current-session token');
   assert.equal(setup.qrCount, 1, 'Phone setup should offer exactly one QR choice');
-  assert.match(setup.instructions, /Request aircraft controls/, 'phone setup still explains how to request controls');
+  assert.match(setup.instructions, /Request access/, 'phone setup still explains how to request access');
   assert.match(setup.instructions, /matching code/, 'phone setup retains explicit desktop approval');
   assert.equal(setup.microphoneActions, 0, 'built app has no phone microphone activation or certificate download');
   assert.equal(setup.qrLabel, 'Scan to connect your phone to FlightFabric', 'phone QR is the single connection entry point');
@@ -636,6 +636,42 @@ async function runSecondScreenSetupSmoke(windowRef) {
 }
 
 async function assertRemoteSecondScreenGuideLayout(windowRef) {
+  // A new device must be able to request access before it has a socket.
+  await windowRef.loadURL(new URL('/pair', targetUrl).href);
+  const button = "document.getElementById('device-pairing-request-btn')";
+  await waitFor(windowRef, `${button} && !${button}.disabled`, 'unpaired connection screen');
+  assert.equal(await evaluate(windowRef, "Boolean(document.querySelector('#vue-main-root,#tab-flight'))"), false);
+  await setContentSizeAndWait(windowRef, 320, 660, 'narrow pairing screen');
+  assert.equal(await evaluate(windowRef, `${button}.textContent.trim()`), 'Request access');
+  await evaluate(windowRef, `(() => {
+    const timer = window.setTimeout.bind(window);
+    window.setTimeout = (fn, ms, ...args) => {
+      if (ms === 10000) window.expirePairing = fn;
+      return timer(fn, ms, ...args);
+    };
+    window.pairAttempts = [];
+    window.fetch = (url, options) => {
+      if (url === '/api/device-pairing/request') {
+        return new Promise(resolve => pairAttempts.push({ resolve, signal: options.signal }));
+      }
+      if (url.startsWith('/api/device-pairing/status')) return Promise.resolve(Response.json({status:'pending'}));
+      throw new Error('Unexpected pairing request');
+    };
+    window.finishPairing = (index, code) => pairAttempts[index].resolve(Response.json({
+      confirmationCode: code, requestId: 'fixture-' + index, expiresAt: Date.now() + 120000,
+    }));
+    ${button}.click(); ${button}.click();
+  })()`);
+  assert.equal(await evaluate(windowRef, 'pairAttempts.length'), 1, 'a double tap sends one request');
+  await evaluate(windowRef, 'expirePairing(); true');
+  await waitFor(windowRef, `pairAttempts[0].signal.aborted && !${button}.disabled`, 'pairing timeout releases the request');
+  await click(windowRef, button, 'retry pairing');
+  await evaluate(windowRef, "finishPairing(0, '111111'); true");
+  assert.equal(await evaluate(windowRef, "Boolean(document.getElementById('device-pairing-code'))"), false, 'late request cannot replace a retry');
+  await evaluate(windowRef, "finishPairing(1, '234567'); true");
+  await waitFor(windowRef, "document.getElementById('device-pairing-code')?.textContent.trim() === '234567'", 'current approval code');
+  assert.equal(await evaluate(windowRef, 'document.documentElement.scrollWidth <= innerWidth'), true);
+  await evaluate(windowRef, "sessionStorage.removeItem('ff_device_pairing_request_v1'); true");
   const remoteUrl = new URL(targetUrl);
   remoteUrl.pathname = '/remote';
   await windowRef.loadURL(remoteUrl.toString());
@@ -2372,7 +2408,7 @@ async function runSupportSmoke(windowRef) {
   });
   try {
     await otherWindow.loadURL(targetUrl);
-    await waitFor(otherWindow, "document.getElementById('vue-app-root')?.__vue_app__?.config.globalProperties.$pinia?._s.has('whatsNew')", 'second window prompt store');
+    await waitFor(otherWindow, "document.getElementById('vue-app-root')?.__vue_app__?.config.globalProperties.$pinia?._s.get('settingsUi')?.initialSetupReady", 'second window welcome prompts ready');
     for (let index = 0; index < 10; index++) {
       const concurrentPayload = { version: `1.0.${index}`, highlights: [{ text: 'Concurrent window regression check' }] };
       const showCard = `document.getElementById('vue-app-root').__vue_app__.config.globalProperties.$pinia._s.get('whatsNew').show(${JSON.stringify(concurrentPayload)})`;

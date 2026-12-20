@@ -6,7 +6,8 @@ const SETUP_DISMISSED_KEY = 'ff_toolbar_setup_dismissed_v1';
 const SETUP_TASKS = Object.freeze({
   repair_required: { title: 'Repair your toolbar', action: 'Review repair', detail: 'Restore the FlightFabric panel in MSFS 2024.' },
   configuration_update_required: { title: 'Reconnect your toolbar', action: 'Update toolbar ports', detail: 'Your toolbar needs the new FlightFabric connection settings.' },
-  update_available: { title: 'Update your toolbar', action: 'Review update', detail: 'A newer MSFS 2024 toolbar package is ready to install.' },
+  update_available: { title: 'Toolbar update required', action: 'Open settings', detail: 'Close MSFS, then choose Update in FlightFabric.' },
+  duplicate: { title: 'Two toolbar copies found', action: 'Review copies', detail: 'Check the MSFS Community folders.' },
   not_installed: { title: 'Add FlightFabric to MSFS', action: 'Set up toolbar', detail: 'See your plan, voice reference and last landing inside MSFS 2024.' },
 });
 
@@ -16,7 +17,9 @@ const SETUP_TASKS = Object.freeze({
 const STATUS_PRESENTATION = Object.freeze({
   not_installed: { label: 'Not installed', tone: 'muted', action: 'Install' },
   installed: { label: 'Installed', tone: 'good', action: 'Reinstall' },
-  update_available: { label: 'Update available', tone: 'warn', action: 'Update' },
+  update_available: { label: 'Update required', tone: 'warn', action: 'Update' },
+  duplicate: { label: 'Two copies found', tone: 'warn', action: 'Reinstall' },
+  blocked: { label: 'Check toolbar folder', tone: 'danger', action: '' },
   configuration_update_required: { label: 'Ports changed', tone: 'warn', action: 'Update ports' },
   repair_required: { label: 'Needs repair', tone: 'danger', action: 'Repair' },
   foreign_package: { label: 'Folder in use by another add-on', tone: 'danger', action: '' },
@@ -34,13 +37,15 @@ function normalizeInstallRow(entry) {
   let detail = '';
   if (found && status === 'installed') detail = installedVersion ? `Version ${installedVersion}` : '';
   if (found && status === 'update_available') {
-    detail = strayCopies > 0
-      ? 'An older copy was found in another Community folder and will be cleaned up.'
-      : (installedVersion ? `Installed ${installedVersion}; this FlightFabric ships a newer package.` : '');
+    detail = (installedVersion ? `Installed ${installedVersion}. ` : '') + 'Close MSFS and choose Update before using this toolbar.';
   }
+  if (found && status === 'blocked') detail = problems[0] || 'FlightFabric could not safely check this folder.';
   if (found && status === 'configuration_update_required') detail = 'The FlightFabric network ports changed since the package was installed.';
   if (found && status === 'repair_required') detail = problems[0] || 'The installed package is incomplete.';
   if (found && status === 'foreign_package') detail = 'A package with the same folder name belongs to something else. FlightFabric will not touch it.';
+  if (found && strayCopies && status !== 'blocked' && status !== 'foreign_package') {
+    detail = (detail ? detail + ' ' : '') + 'Installing removes the other toolbar copy from Community2024.';
+  }
   return {
     key: installId || root.label || 'install',
     installId,
@@ -51,7 +56,7 @@ function normalizeInstallRow(entry) {
     tone: presentation.tone,
     actionLabel: presentation.action,
     canInstall: found && root.canInstall !== false && Boolean(presentation.action) && Boolean(installId),
-    canRemove: found && status !== 'not_installed' && status !== 'foreign_package' && Boolean(installId),
+    canRemove: found && !['not_installed', 'foreign_package', 'blocked'].includes(status) && Boolean(installId),
     communityFolder: typeof root.communityFolder === 'string' ? root.communityFolder : '',
     installedVersion,
     detail,

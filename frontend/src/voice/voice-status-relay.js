@@ -1,21 +1,18 @@
 import { watch } from 'vue';
 
-// Voice control runs only in the desktop app. Views that cannot run it, such
-// as the MSFS toolbar panel, still need to know whether push-to-talk is
-// listening and what happened to the last phrase, so the desktop app relays
-// a bounded status summary to the backend, which stores and re-broadcasts it.
-
-const MAX_TEXT = 400;
-const MAX_COMMAND = 240;
+// Relay fixed states and configuration only. Desktop voice feedback can
+// quote speech in the transcript, the command description or a status message.
+const RELAY_STATES = new Set([
+  'initializing', 'unavailable', 'disabled', 'blocked', 'ready', 'starting', 'listening',
+  'finishing', 'transcribed', 'sending', 'sent', 'failed', 'error', 'unmatched',
+]);
 
 export function voiceStatusSnapshot(voiceStore, aircraftControlsStore = null) {
   const runtime = voiceStore?.runtime || {};
+  const status = voiceStore?.status;
   return {
     type: 'voiceStatus',
-    status: String(voiceStore?.status || 'unknown'),
-    statusText: String(voiceStore?.statusText || '').slice(0, MAX_TEXT),
-    transcript: String(voiceStore?.transcript || '').slice(0, MAX_TEXT),
-    lastCommand: String(voiceStore?.lastCommand || '').slice(0, MAX_COMMAND),
+    status: RELAY_STATES.has(status) ? status : 'unknown',
     shortcut: String(runtime.shortcut || ''),
     enabled: runtime.enabled === true,
     available: voiceStore?.bridgeAvailable === true && runtime.available === true,

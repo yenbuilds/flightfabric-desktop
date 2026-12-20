@@ -449,9 +449,8 @@ export async function initAppRuntime({
     },
   });
 
-  // Relay desktop voice status (push-to-talk state, last phrase, outcome) so
-  // in-sim views such as the MSFS toolbar panel can show it. Only the
-  // privileged desktop session may relay; browsers have no voice bridge.
+  // Relay push-to-talk state and generic outcomes to the MSFS toolbar.
+  // Speech and detailed feedback stay in the desktop voice store.
   voiceStatusRelay = createVoiceStatusRelay({
     voiceStore,
     aircraftControlsStore,

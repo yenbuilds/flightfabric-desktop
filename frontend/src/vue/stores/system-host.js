@@ -162,11 +162,7 @@ export const useSystemHostStore = defineStore('systemHost', () => {
   // null means the active backend binding is not known yet. The phone URL
   // stays fail-closed until bootstrap confirms trusted-LAN access is active.
   const remoteAccessEnabled = ref(null);
-  // This token is issued only to a local browser/Electron host for building a
-  // shareable phone URL. Never populate it from the current page query: a
-  // paired phone may report its state, but its displayed share link stays
-  // read-only instead of redistributing the token it received.
-  const shareAircraftControlToken = ref('');
+
   const settingsFile = ref('');
   const busyAction = ref('');
   const lastError = ref('');
@@ -226,11 +222,6 @@ export const useSystemHostStore = defineStore('systemHost', () => {
     const query = new URLSearchParams({ wsPort: String(wsPort) });
     return `${baseUrl}?${query.toString()}`;
   });
-  const remoteControlPairingUrl = computed(() => {
-    if (!remoteViewerUrl.value || !shareAircraftControlToken.value) return '';
-    const querySeparator = remoteViewerUrl.value.includes('?') ? '&' : '?';
-    return `${remoteViewerUrl.value}${querySeparator}aircraftControlToken=${encodeURIComponent(shareAircraftControlToken.value)}&tab=autopilot`;
-  });
   const remotePhoneEntryUrl = computed(() => {
     if (remoteAccessEnabled.value !== true) return '';
     const host = phoneHosts.value[0];
@@ -241,11 +232,6 @@ export const useSystemHostStore = defineStore('systemHost', () => {
       || 8100;
     return `http://${host}:${port}/phone`;
   });
-  // Present one best phone URL to the user. A local desktop host includes the
-  // current backend-session control token; a remote browser never redistributes
-  // a token it received and therefore falls back to the read-only viewer URL.
-  const remoteBrowserUrl = computed(() => remoteControlPairingUrl.value || remoteViewerUrl.value);
-  const shareAircraftControlPaired = computed(() => Boolean(shareAircraftControlToken.value));
   const alternateIpsLabel = computed(() => {
     const ips = phoneHosts.value.slice(1);
     return ips.length ? ips.join(', ') : '';
@@ -283,9 +269,6 @@ export const useSystemHostStore = defineStore('systemHost', () => {
       remoteAccessEnabled.value = typeof bootstrap?.remoteAccessEnabled === 'boolean'
         ? bootstrap.remoteAccessEnabled
         : (bootstrap && getBrowserLanHostFallback() ? true : null);
-      shareAircraftControlToken.value = typeof bootstrap?.aircraftControlToken === 'string'
-        ? bootstrap.aircraftControlToken
-        : '';
       const bootstrapNetwork = bootstrap?.networkInfo;
       networkInfo.value = {
         ips: Array.isArray(bootstrapNetwork?.ips) ? bootstrapNetwork.ips : [],
@@ -333,11 +316,6 @@ export const useSystemHostStore = defineStore('systemHost', () => {
       if (typeof payload?.remoteAccessEnabled === 'boolean') {
         confirmedRemoteAccess = payload.remoteAccessEnabled;
       }
-      shareAircraftControlToken.value = typeof payload?.aircraftControlToken === 'string'
-        ? payload.aircraftControlToken
-        : '';
-    } else {
-      shareAircraftControlToken.value = '';
     }
     // Publish one result. A transient unknown value would retire connection-
     // owned work even when successive bootstrap checks both confirm access.
@@ -438,7 +416,6 @@ export const useSystemHostStore = defineStore('systemHost', () => {
 
   return {
     alternateIpsLabel,
-    aircraftControlToken: shareAircraftControlToken,
     backendHttpPort,
     backendLastExit,
     backendStatus,
@@ -463,11 +440,8 @@ export const useSystemHostStore = defineStore('systemHost', () => {
     phoneHosts,
     refresh,
     remoteAccessEnabled,
-    remoteBrowserUrl,
-    remoteControlPairingUrl,
     remotePhoneEntryUrl,
     remoteViewerUrl,
-    shareAircraftControlPaired,
     restartBackend,
     revealSettingsFile,
     settingsFile,

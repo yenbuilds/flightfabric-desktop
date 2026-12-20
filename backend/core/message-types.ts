@@ -123,15 +123,13 @@ const MSG = Object.freeze({
 
   // Active SimBrief OFP (client->server relay; replayed on requestState).
   // Sent by the main UI when the user fetches a new flight plan.
-  // Relayed to all connected clients (toolbar panel, mobile) so the
-  // active OFP is always available without requiring a re-fetch.
+  // Only the local desktop and authenticated MSFS toolbar receive the
+  // briefing. Other clients receive map targets and dispatch timing only.
   FLIGHT_PLAN: 'flightPlan', // { username, origin, destination, ... }
 
   // Desktop voice-control status (client->server relay; replayed on requestState).
-  // Sent by the desktop UI whenever push-to-talk state, the last transcript or
-  // the last command outcome changes, so in-sim views (the MSFS toolbar panel)
-  // can show whether a spoken command was understood without leaving the sim.
-  VOICE_STATUS: 'voiceStatus', // { status, statusText, transcript, lastCommand, shortcut, ... }
+  // Only fixed push-to-talk states and configuration may be relayed.
+  VOICE_STATUS: 'voiceStatus', // { status, shortcut, enabled, available, profileKey, updatedAt? }
 
   // Persisted UI-configurable app settings.
   APP_SETTINGS: 'appSettings',

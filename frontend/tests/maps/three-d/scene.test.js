@@ -170,6 +170,25 @@ test('a resized scene requests imagery for its new viewport without a camera ges
   } finally { harness.scene.dispose(); }
 });
 
+test('a camera that keeps gliding after a gesture requests imagery once it comes to rest', () => {
+  const harness = createHarness();
+  const settledViews = () => harness.notifications.filter(item => item.type === 'view');
+  try {
+    harness.scene.start();
+    harness.runFrames();
+    harness.notifications.length = 0;
+    for (const x of [8000, 16000, 20000]) {
+      harness.controls.target.set(x, 0, x / 2);
+      harness.runFrames();
+    }
+    assert.equal(settledViews().length, 0, 'a moving camera does not restart tile planning');
+    for (let frame = 0; frame < 10; frame += 1) harness.runFrames();
+    assert.equal(settledViews().length, 1);
+    assert.equal(settledViews()[0].view.targetX, 20000);
+    assert.equal(settledViews()[0].view.targetZ, 10000);
+  } finally { harness.scene.dispose(); }
+});
+
 test('a temporary imagery failure retries without a resize and paints when it recovers', () => {
   const harness = createHarness();
   try {

@@ -210,7 +210,55 @@ function requestPairingEndpoint(port: number, method: 'GET' | 'POST', pathname: 
   });
 }
 
-test('camera-less device pairing requires PC approval and returns only an HttpOnly session cookie', async () => {
+test('remote browser entry requires pairing before dashboard and data routes', async (t) => {
+  t.mock.method(require('node:os'), 'networkInterfaces', () => ({
+    'Wi-Fi': [{ family: 'IPv4', internal: false, address: '192.168.1.70' }],
+    Ethernet: [{ family: 'IPv4', internal: false, address: '192.168.1.20' }],
+    VPN: [{ family: 'IPv4', internal: false, address: '10.55.21.204' }],
+  }));
+  let now = 0;
+  const pairing = createDevicePairingManager({ now: () => now, sessionTtlMs: 20000 });
+  const { httpServer: server } = startHttpServer({
+    wsPort: 9199, httpPort: 0, remoteAccessEnable: true, devicePairing: pairing,
+    Debug: { log() {} },
+  });
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('test HTTP server did not bind a TCP port');
+  const get = (route: string, cookie = '') => requestText(address.port, route, {
+    Host: '192.168.1.20:8100', Origin: 'http://192.168.1.20:8100', Cookie: cookie,
+  });
+  for (const path of ['/phone', '/', '/remote?wsPort=9199&aircraftControlToken=old', '/remote.html', '/index.html', '/setup']) {
+    const entry = await get(path);
+    assert.equal(entry.statusCode, 302);
+    assert.equal(entry.headers.location, '/pair');
+  }
+  for (const path of ['/api/simbrief', '/api/toolbar/bootstrap', '/toolbar/', '/api/example', '/future']) {
+    assert.equal((await get(path)).statusCode, 403);
+  }
+  assert.equal(JSON.parse((await get('/api/bootstrap')).body).pairingRequired, true);
+  const request = pairing.createRequest('127.0.0.1');
+  if (!request.ok) throw new Error('Pairing request failed');
+  assert.ok(pairing.approveRequest(request.request.id, request.request.confirmationCode));
+  const cookie = 'ff_aircraft_pair=' + pairing.claimApprovedRequest(request.request.id, '127.0.0.1');
+  for (const path of ['/setup', '/setup?source=phone', '/other-page']) {
+    const remote = await get(path, cookie);
+    assert.equal(remote.statusCode, 200);
+    assert.match(remote.body, /href="http:\/\/192\.168\.1\.20:/);
+    assert.doesNotMatch(remote.body, /192\.168\.1\.70|10\.55\.21\.204|Other IPs/);
+  }
+  const desktop = await requestText(address.port, '/setup');
+  assert.match(desktop.body, /192\.168\.1\.70/);
+  assert.match(desktop.body, /192\.168\.1\.20/);
+  assert.equal((await get('/phone', cookie)).headers.location, '/remote?wsPort=9199');
+  assert.equal((await get('/api/simbrief', cookie)).statusCode, 400);
+  now = 20000;
+  assert.equal((await get('/api/simbrief', cookie)).statusCode, 403);
+  assert.equal((await get('/phone', cookie)).headers.location, '/pair');
+});
+
+test('browser pairing requires PC approval and returns only an HttpOnly session cookie', async () => {
   const pairing = createDevicePairingManager();
   const { httpServer: server } = startHttpServer({
     wsPort: 9199,
@@ -265,7 +313,7 @@ test('camera-less device pairing requires PC approval and returns only an HttpOn
     assert.match(cookie, /HttpOnly/);
     assert.match(cookie, /SameSite=Strict/);
     assert.match(cookie, /Max-Age=43200/);
-    assert.deepEqual(approved.body, { ok: true, status: 'approved' });
+    assert.deepEqual(approved.body, { ok: true, status: 'approved', scope: 'read-only' });
 
     const consumed = await requestPairingEndpoint(
       address.port,
@@ -276,6 +324,33 @@ test('camera-less device pairing requires PC approval and returns only an HttpOn
   } finally {
     await closeServer(server);
   }
+});
+
+test('only an interactive terminal can approve a standalone local desktop session', async t => {
+  const pairing = createDevicePairingManager();
+  const { httpServer: server } = startHttpServer({
+    wsPort: 9199, httpPort: 0, remoteAccessEnable: false, terminalApproval: true, devicePairing: pairing,
+    Debug: { log() {} },
+  });
+  await once(server, 'listening');
+  t.after(() => closeServer(server));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('test HTTP server did not bind a TCP port');
+  const { port } = address;
+  const discovery = JSON.parse((await requestText(port, '/api/bootstrap')).body);
+  assert.equal(discovery.wsAuthToken, '');
+  assert.equal(discovery.pairingRequired, true);
+  const { body } = await requestPairingEndpoint(port, 'POST', '/api/device-pairing/request');
+  assert.equal(body.terminal, true);
+  assert.equal(pairing.approveRequest(body.requestId, body.confirmationCode), false);
+  assert.equal(pairing.approveTerminalRequest('wrong'), false);
+  assert.equal(pairing.approveTerminalRequest(String(body.confirmationCode)), true);
+  assert.equal(pairing.approveTerminalRequest(String(body.confirmationCode)), false);
+  const approved = await requestPairingEndpoint(port, 'GET', `/api/device-pairing/status?requestId=${body.requestId}`);
+  assert.equal(approved.body.scope, 'full-control');
+  const lan = pairing.createRequest('192.168.1.42', true);
+  assert.ok(lan.ok);
+  if (lan.ok) assert.equal(pairing.approveTerminalRequest(lan.request.confirmationCode), false);
 });
 
 test('SimBrief limiter reserves usernames before I/O and cooldowns failed attempts', () => {
@@ -366,6 +441,28 @@ test('SimBrief limiter bounds accepted upstream attempts over time', () => {
   requireLease(limiter.acquire('four', '10.0.0.3')).release();
 });
 
+test('unexpected SimBrief response shapes are rejected without losing the listener', async () => {
+  const fakeHttps = installFakeHttps();
+  const { server, port } = await startTestServer();
+  try {
+    const invalid = requestText(port, '/api/simbrief?username=shape');
+    await waitFor(() => fakeHttps.pending.length === 1, 'missing shape request');
+    fakeHttps.pending[0].respondJson(200, [{ unexpected: true }]);
+    assert.equal((await invalid).statusCode, 502);
+    const deep = requestText(port, '/api/simbrief?username=deep');
+    await waitFor(() => fakeHttps.pending.length === 2, 'missing nested request');
+    const response = fakeHttps.pending[1].openResponse(200);
+    // Deliberately invalid provider shape exercises the serializer depth limit.
+    response.emit('data', '{"future":' + '['.repeat(30000) + '0' + ']'.repeat(30000) + '}');
+    response.emit('end');
+    assert.equal((await deep).statusCode, 502);
+    assert.equal((await requestText(port, '/api/bootstrap')).statusCode, 200);
+  } finally {
+    fakeHttps.restore();
+    await closeServer(server);
+  }
+});
+
 test('SimBrief HTTP proxy releases capacity across failures and disconnects', { timeout: 10_000 }, async () => {
   const fakeHttps = installFakeHttps();
   const { server, port } = await startTestServer();
@@ -442,7 +539,6 @@ test('MSFS toolbar page is served under a frameable CSP with an allowlisted file
     httpPort: 0,
     remoteAccessEnable: false,
     wsAuthToken: 'top-secret-ws-token',
-    aircraftControlToken: 'top-secret-control-token',
     Debug: { log() {} },
   });
   if (!server.listening) await once(server, 'listening');
@@ -473,6 +569,10 @@ test('MSFS toolbar page is served under a frameable CSP with an allowlisted file
     assert.equal(sharedSearch.statusCode, 200, 'toolbar can load shared search normalization');
     assert.match(String(sharedSearch.headers['content-type']), /javascript/);
     assert.match(sharedSearch.body, /FlightFabricAircraftSearch/);
+    const toolbarVersion = await requestText(port, '/shared/msfs-toolbar-version.js');
+    assert.equal(toolbarVersion.statusCode, 200);
+    assert.match(String(toolbarVersion.headers['content-type']), /javascript/);
+    assert.match(toolbarVersion.body, /FlightFabricToolbarVersion/);
     const reference = await requestText(port, '/toolbar/voice-reference.json');
     assert.equal(reference.statusCode, 200);
     assert.match(String(reference.headers['content-type']), /json/);

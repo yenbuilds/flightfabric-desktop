@@ -47,9 +47,11 @@ module.exports = async function checkToolbarSections({ win, page, root, click, b
       mouse('mouseUp', x, to, { button: 'left', clickCount: 1 });
       await wait(100);
     };
-    await drag(top, bottom);
+    // Grab the middle of the thumb and drag to the track edge. A fractional
+    // thumb height can leave the last row short when aiming for its new centre.
+    await drag(top, box.y + metrics.height - 1);
     await until(page, `const n = document.getElementById('content'); return n.scrollTop >= n.scrollHeight - n.clientHeight - 2;`);
-    await drag(bottom, top);
+    await drag(bottom, box.y + 1);
     await until(page, `return document.getElementById('content').scrollTop <= 2;`);
     await until(root, 'return keyboardClaimed;', false);
   };
@@ -60,35 +62,31 @@ module.exports = async function checkToolbarSections({ win, page, root, click, b
     await tab('plan');
     await page('window.focusedTab = document.activeElement;');
     const packet = await emit('plan');
-    await until(page, `return document.querySelector('#tab-plan').textContent.includes('${packet.callsign}');`);
+    await until(page, `return document.querySelector('#tab-plan').textContent.includes('${packet.cruise}');`);
     assert.equal(await page('return document.activeElement === window.focusedTab;'), true, 'plan updates retain the actual focused tab node');
     press('Right');
     await until(page, `return document.activeElement.id;`, 'tab-button-voice');
     press('Left');
     await until(page, `return document.activeElement.id;`, 'tab-button-plan');
 
-    for (const id of ['weather', 'fuel', 'times', 'navlog', 'icao']) {
+    for (const id of ['fuel', 'times']) {
       const selector = '#section-toggle-' + id;
       const before = await page(`return document.querySelector('${selector}').getAttribute('aria-expanded');`);
       await click(selector);
       assert.equal(await page(`return document.querySelector('${selector}').getAttribute('aria-expanded');`), before === 'true' ? 'false' : 'true');
       key('keyDown', 'Space'); key('char', ' '); key('keyUp', 'Space');
       await until(page, `return document.querySelector('${selector}').getAttribute('aria-expanded');`, before);
-      // Leave sections open so narrow tables and long reports are exercised.
+      // Check the expanded summary at narrow widths.
       if (before !== 'true') { key('keyDown', 'Enter'); key('char', '\r'); key('keyUp', 'Enter'); }
       assert.equal(await active(), 'section-toggle-' + id);
       await until(root, 'return keyboardClaimed;', false);
     }
     const refreshed = await emit('plan');
-    await until(page, `return document.querySelector('#tab-plan').textContent.includes('${refreshed.callsign}');`);
-    assert.equal(await active(), 'section-toggle-icao', 'plan replacement retains the focused disclosure');
-    const table = await bounds('#section-navlog .table-wrap');
-    const tableOverflow = await page(`const n = document.querySelector('#section-navlog .table-wrap'); return n.scrollWidth > n.clientWidth;`);
-    if (tableOverflow) {
-      mouse('mouseMove', table.x + table.width / 2, table.y + table.height / 2);
-      mouse('mouseWheel', table.x + table.width / 2, table.y + table.height / 2, { deltaX: -200, deltaY: 0 });
-      await until(page, `return document.querySelector('#section-navlog .table-wrap').scrollLeft > 0;`);
-    }
+    await until(page, `return document.querySelector('#tab-plan').textContent.includes('${refreshed.cruise}');`);
+    assert.equal(await active(), 'section-toggle-times', 'plan replacement retains the focused disclosure');
+    const summary = await page(`return document.querySelector('#tab-plan').textContent;`);
+    assert.match(summary, /YSSY.*YMML/);
+    assert.doesNotMatch(summary, /Callsign|Registration|QFA421|FPL-REVIEW|RAZZI|LONG_WAYPOINT|Navlog|Planning weather/);
     assert.equal(await page('return document.documentElement.scrollWidth > innerWidth;'), false, 'expanded Plan fits ' + width);
 
     await tab('voice');
@@ -115,8 +113,14 @@ module.exports = async function checkToolbarSections({ win, page, root, click, b
       ['voice-search', 'apu', 1, 2], 'capability updates preserve search focus, text and selection');
     await page('window.searchBeforeStatus = document.activeElement;');
     await emit('voice');
-    await until(page, `return document.querySelector('#tab-voice').textContent.includes('Input review phrase');`);
+    await until(page, `return document.querySelector('#tab-voice .voice-status-title').textContent === 'Listening';`);
+    await emit('voice-result');
+    await until(page, `return document.querySelector('#tab-voice .voice-status-title').textContent === 'Request processed';`);
+    const voiceText = await page("return document.querySelector('#tab-voice').textContent;");
+    assert.match(voiceText, /Ctrl\+Space/);
+    assert.doesNotMatch(voiceText, /Private spoken phrase|Input review phrase|Private command/);
     assert.equal(await page('return document.activeElement === window.searchBeforeStatus;'), true, 'voice status never replaces the search');
+    await captureVoice('voice-status-' + width);
     press('Backspace');
     await until(page, `return document.querySelector('#voice-search').value;`, 'au');
     key('keyDown', 'A', ['control']); key('keyUp', 'A', ['control']); type('no matching phrase');

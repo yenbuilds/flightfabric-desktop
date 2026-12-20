@@ -5,9 +5,11 @@ const WebSocket = require('ws');
 const { randomUUID } = require('node:crypto') as typeof import('node:crypto');
 const net = require('net') as typeof import('net');
 const { MSG } = require('./message-types');
-const {
+import {
   projectSerializedServerMessageForClient,
-} = require('./server-message-projection');
+  serializedMessageType,
+  TOOLBAR_SUBSCRIBABLE_MESSAGE_TYPES,
+} from './server-message-projection';
 const { toolbarPresetToken, createToolbarPresetStream } = require('./toolbar-presets') as typeof import('./toolbar-presets');
 const { parseCookieHeader } = require('./device-pairing');
 const { MAX_WS_BUFFERED_BYTES } = require('./ws-broadcaster') as typeof import('./ws-broadcaster');
@@ -21,30 +23,10 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 // hidden simulator browser cannot accumulate high-frequency traffic. Only
 // event-driven or once-per-second types are eligible.
 export const SUBSCRIBABLE_MESSAGE_TYPES: ReadonlyArray<string> = Object.freeze([
-  MSG.SIM_STATE,
-  MSG.PHASE,
-  MSG.FLIGHT_TIME,
-  MSG.SIM_TIME,
-  MSG.FLIGHT_PLAN,
-  MSG.VOICE_STATUS,
-  MSG.AIRCRAFT_PROFILE,
-  MSG.AIRCRAFT_CHANGED,
-  MSG.LANDING,
-  MSG.TAKEOFF,
-  MSG.TOOLBAR_FLIGHT_HISTORY,
-  MSG.TOOLBAR_PRESET_STATE,
-  MSG.TOOLBAR_TAXI_STATE,
-  MSG.PUSHBACK_STATE,
-  MSG.AIRCRAFT_COMMAND_RESULT,
+  ...TOOLBAR_SUBSCRIBABLE_MESSAGE_TYPES,
   MSG.FLIGHT_SUMMARY,
-  MSG.FLIGHT_RECORDING,
-  MSG.DATA_SOURCES,
   MSG.DESTINATION_TARGET,
   MSG.ORIGIN_TARGET,
-  MSG.FUEL_UNIT,
-  MSG.UPDATE_AVAILABLE,
-  MSG.ULTIMATE_STABILITY_SCORE,
-  MSG.FLIGHT_VIOLATION,
   MSG.OVERSPEED,
   MSG.STALL,
   MSG.FUEL_EXHAUSTED,
@@ -75,7 +57,6 @@ const SUBSCRIBABLE_MESSAGE_TYPE_SET: ReadonlySet<string> = new Set([
   ...RETIRED_SUBSCRIBABLE_MESSAGE_TYPES,
 ]);
 const MAX_SUBSCRIPTION_TYPES = 64;
-const SERIALIZED_TYPE_PREFIX = /^\{"type":"([^"\\]{1,64})"/;
 
 type DebugLike = {
   log: (scope: string, message: string, extra?: Record<string, unknown>) => void;
@@ -87,6 +68,8 @@ type WsSocketLike = {
   bufferedAmount?: number;
   readyState?: number;
   terminate?: () => void;
+  close: (code: number, reason: string) => void;
+  __ffLoopbackClient?: boolean;
   __ffPrivilegedClient?: boolean;
   __ffAircraftControlClient?: boolean;
   __ffToolbarPresetClient?: boolean;
@@ -98,6 +81,7 @@ type ClientConnectedHandler = (ws: WsSocketLike) => void;
 type ClientMessageHandler = (ws: WsSocketLike, msg: Record<string, unknown>) => Promise<void> | void;
 type RequestLike = import('http').IncomingMessage & {
   __ffWsMeta?: {
+    isLoopbackClient: boolean;
     isPrivilegedClient: boolean;
     isAircraftControlClient: boolean;
     remainingPairingMs?: () => number;
@@ -165,17 +149,6 @@ export function parseSubscriptionParameter(urlValue: string | null | undefined):
   return new Set(types);
 }
 
-function serializedMessageType(payload: string): string | null {
-  const quick = SERIALIZED_TYPE_PREFIX.exec(payload);
-  if (quick) return quick[1];
-  try {
-    const parsed = JSON.parse(payload) as { type?: unknown };
-    return parsed && typeof parsed.type === 'string' ? parsed.type : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Whether a subscribed socket should receive this serialized message. */
 export function isSubscribedMessage(subscribedTypes: ReadonlySet<string> | null | undefined, payload: string): boolean {
   if (!subscribedTypes) return true;
@@ -214,40 +187,19 @@ export function isPrivateOrLoopbackRemoteAddress(remoteAddress: string | null | 
   return Number.isFinite(parsedHextet) && (parsedHextet & 0xfe00) === 0xfc00;
 }
 
-function isTrustedWsOrigin(origin: string | null | undefined, requestHost: string, remoteAccessEnable: boolean): boolean {
-  if (!origin || origin === 'null') return false;
-
-  try {
-    const parsed = new URL(origin);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return false;
-    }
-
-    const originHost = normalizeHostname(parsed.hostname);
-    if (isLoopbackHost(originHost)) {
-      return isLoopbackHost(requestHost);
-    }
-
-    // Trusted-LAN access is intentionally IP-scoped. Merely matching Origin
-    // and Host is not enough because a public hostname can be DNS-rebound to
-    // this listener while the browser keeps that attacker-controlled origin.
-    // The supported phone URL uses a private interface address, so require the
-    // matched non-loopback host itself to be private/ULA before accepting it.
-    return remoteAccessEnable
-      && Boolean(requestHost)
-      && originHost === requestHost
-      && isPrivateOrLoopbackRemoteAddress(originHost);
-  } catch {
-    return false;
-  }
+function isDashboardOrigin(origin: string, host: string, port: number | undefined): boolean {
+  if (!port || !host || (!isLoopbackHost(host) && !isPrivateOrLoopbackRemoteAddress(host))) return false;
+  const hostname = host.includes(':') ? `[${host}]` : host;
+  return origin === `http://${hostname}${port === 80 ? '' : `:${port}`}`;
 }
 
 export function createWsServer({
   wsPort,
+  getHttpPort = () => 8100,
+  desktopOrigin = '',
   remoteAccessEnable = false,
   remoteAircraftControlEnable = false,
   wsAuthToken = '',
-  aircraftControlToken = '',
   devicePairing = null,
   Debug,
   onClientConnected,
@@ -255,13 +207,12 @@ export function createWsServer({
   onFatalError,
 }: {
   wsPort: number;
+  getHttpPort?: () => number | undefined;
+  desktopOrigin?: string;
   remoteAccessEnable?: boolean;
   remoteAircraftControlEnable?: boolean;
   wsAuthToken?: string;
-  aircraftControlToken?: string;
-  devicePairing?: {
-    remainingSessionMs: (sessionId: unknown, remoteAddress: string | null | undefined) => number;
-  } | null;
+  devicePairing?: ReturnType<typeof import('./device-pairing').createDevicePairingManager> | null;
   Debug: DebugLike;
   onClientConnected: ClientConnectedHandler;
   onClientMessage: ClientMessageHandler;
@@ -283,37 +234,33 @@ export function createWsServer({
         done(false, 410, 'Phone voice unavailable');
         return;
       }
+      if (pathname !== '/') { done(false, 404, 'Not Found'); return; }
       const requestHost = extractHostnameFromHostHeader(info.req?.headers?.host);
       const origin = typeof info.origin === 'string' ? info.origin : '';
       const token = extractTokenFromRequestUrl(info.req?.url, 'token');
-      const requestedAircraftControlToken = extractTokenFromRequestUrl(info.req?.url, 'aircraftControlToken');
       const cookies = parseCookieHeader(info.req?.headers?.cookie);
       const devicePairingSessionId = cookies.ff_aircraft_pair || '';
       const subscribedTypes = parseSubscriptionParameter(info.req?.url);
-      const hasValidToken = Boolean(wsAuthToken) && token === wsAuthToken;
       const remoteAddress = info.req?.socket?.remoteAddress || null;
       const trustedOrigin = isPrivateOrLoopbackRemoteAddress(remoteAddress)
-        && isTrustedWsOrigin(origin, requestHost, remoteAccessEnable);
+        && isDashboardOrigin(origin, requestHost, getHttpPort());
       const requestedPresetToken = extractTokenFromRequestUrl(info.req?.url, 'toolbarPresetToken');
-      const hasToolbarPresetScope = trustedOrigin && isLoopbackHost(requestHost)
-        && isLoopbackHost(String(remoteAddress || '').replace(/^::ffff:/, ''))
+      const isLoopbackClient = isLoopbackHost(requestHost)
+        && isLoopbackHost(String(remoteAddress || '').replace(/^::ffff:/, ''));
+      // Electron uses the actual frontend listener, which can move on startup.
+      // A native client still needs the private credential when Origin is absent.
+      const desktopSource = info.req.headers.origin === undefined
+        || (desktopOrigin ? origin === desktopOrigin : trustedOrigin);
+      const hasValidToken = isLoopbackClient && desktopSource && Boolean(wsAuthToken) && token === wsAuthToken;
+      const hasToolbarPresetScope = trustedOrigin && isLoopbackClient
         && Boolean(wsAuthToken) && requestedPresetToken === toolbarPresetToken(wsAuthToken);
-      const hasControlToken = Boolean(aircraftControlToken) && requestedAircraftControlToken === aircraftControlToken;
-      const remainingPairingMs = devicePairing && devicePairingSessionId
-        ? () => devicePairing.remainingSessionMs(devicePairingSessionId, remoteAddress)
-        : undefined;
-      const hasAircraftControlScope = remoteAccessEnable
-        && remoteAircraftControlEnable
-        && trustedOrigin
-        && isPrivateOrLoopbackRemoteAddress(remoteAddress)
-        && (hasControlToken || (remainingPairingMs?.() ?? 0) > 0);
-      const aircraftControlPairingStatus: AircraftControlPairingStatus = !requestedAircraftControlToken && !devicePairingSessionId
-        ? 'not-requested'
-        : (hasAircraftControlScope
-          ? 'accepted'
-          : (remoteAccessEnable && remoteAircraftControlEnable ? 'expired' : 'disabled'));
-
-      if (!trustedOrigin && !hasValidToken) {
+      // Admission precedes the WebSocket upgrade, initial state and broadcast
+      // registration. A LAN URL or a copied desktop token grants no access.
+      const scope = trustedOrigin && (isLoopbackClient || (remoteAccessEnable && !isLoopbackHost(requestHost)))
+        && devicePairing && devicePairingSessionId
+        ? devicePairing.sessionScope(devicePairingSessionId, remoteAddress) : null;
+      const admitted = hasValidToken || hasToolbarPresetScope || (scope && (scope !== 'full-control' || isLoopbackClient));
+      if (!admitted) {
         Debug.log('ws', 'Rejected websocket handshake', {
           origin: origin || null,
           requestHost: requestHost || null,
@@ -333,12 +280,16 @@ export function createWsServer({
       }
 
       if (info.req) {
+        const hasAircraftControlScope = remoteAccessEnable && remoteAircraftControlEnable && scope === 'aircraft-control';
         info.req.__ffWsMeta = {
-          isPrivilegedClient: hasValidToken && !hasToolbarPresetScope,
-          isAircraftControlClient: hasAircraftControlScope && !hasToolbarPresetScope,
-          remainingPairingMs: hasAircraftControlScope && !hasControlToken && !hasValidToken && !hasToolbarPresetScope ? remainingPairingMs : undefined,
+          isLoopbackClient,
+          isPrivilegedClient: (hasValidToken || scope === 'full-control') && !hasToolbarPresetScope,
+          isAircraftControlClient: hasAircraftControlScope && !hasToolbarPresetScope && !hasValidToken,
+          remainingPairingMs: scope && devicePairing && !hasValidToken && !hasToolbarPresetScope
+            ? () => devicePairing.remainingSessionMs(devicePairingSessionId, remoteAddress) : undefined,
           isToolbarPresetClient: hasToolbarPresetScope,
-          aircraftControlPairingStatus,
+          aircraftControlPairingStatus: hasAircraftControlScope ? 'accepted'
+            : (scope && !remoteAircraftControlEnable ? 'disabled' : 'not-requested'),
           origin: origin || null,
           remoteAddress,
           subscribedTypes,
@@ -382,30 +333,39 @@ export function createWsServer({
       } catch {}
     });
 
+    ws.__ffLoopbackClient = req?.__ffWsMeta?.isLoopbackClient === true;
     ws.__ffPrivilegedClient = req?.__ffWsMeta?.isPrivilegedClient === true;
     ws.__ffToolbarPresetClient = req?.__ffWsMeta?.isToolbarPresetClient === true;
     ws.__ffAircraftControlClient = req?.__ffWsMeta?.isAircraftControlClient === true;
     ws.__ffAircraftControlPairingStatus = req?.__ffWsMeta?.aircraftControlPairingStatus || 'not-requested';
     ws.__ffSubscribedTypes = req?.__ffWsMeta?.subscribedTypes || null;
 
-    // All command checks (including queued writes) and outbound projections read
-    // this flag. Check a cookie grant at use time even if the expiry timer runs late.
+    // A late timer must not allow even one more snapshot, broadcast or command.
     const remainingPairingMs = req?.__ffWsMeta?.remainingPairingMs;
+    function pairingExpired(): boolean {
+      if (!remainingPairingMs || remainingPairingMs() > 0) return false;
+      if (ws.readyState === WebSocket.OPEN) ws.close(4003, 'Pairing expired');
+      return true;
+    }
     if (remainingPairingMs) {
-      Object.defineProperty(ws, '__ffAircraftControlClient', { get: () => remainingPairingMs() > 0 });
+      if (ws.__ffPrivilegedClient) {
+        Object.defineProperty(ws, '__ffPrivilegedClient', { get: () => remainingPairingMs() > 0 });
+      }
+      if (ws.__ffAircraftControlClient) {
+        Object.defineProperty(ws, '__ffAircraftControlClient', { get: () => remainingPairingMs() > 0 });
+      }
       let timer: ReturnType<typeof setTimeout>;
-      const updateScope = () => {
+      const checkExpiry = () => {
         const remaining = remainingPairingMs();
         if (remaining > 0) {
-          timer = setTimeout(updateScope, remaining);
+          timer = setTimeout(checkExpiry, remaining);
           timer.unref();
         } else {
-          ws.__ffAircraftControlPairingStatus = 'expired';
-          ws.send?.(JSON.stringify({ type: MSG.AUTHORIZATION_SCOPE, scope: 'read-only', aircraftControlPairingStatus: 'expired' }));
+          pairingExpired();
         }
       };
-      timer = setTimeout(updateScope, remainingPairingMs());
-      timer.unref();
+      if (pairingExpired()) return;
+      checkExpiry();
       ws.on('close', () => clearTimeout(timer));
     }
 
@@ -419,6 +379,7 @@ export function createWsServer({
       let outboundClosed = false;
       ws.send = (payload: string, ...args: any[]) => {
         if (outboundClosed || (ws.readyState !== undefined && ws.readyState !== WebSocket.OPEN)) return;
+        if (pairingExpired()) return;
         // Direct replies and reconnect snapshots must not build an unbounded
         // queue when a client stops reading. Permit one large history reply on
         // an empty transport, but never add more replies behind a full queue.
@@ -463,6 +424,7 @@ export function createWsServer({
     }
 
     ws.on('message', async (data: { toString: () => string }) => {
+      if (pairingExpired()) return;
       const rawPayload = data.toString();
       let msg: Record<string, unknown>;
       try {

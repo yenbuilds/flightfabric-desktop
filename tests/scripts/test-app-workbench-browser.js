@@ -673,7 +673,13 @@ async function browser() {
           assert.equal(await evaluate('return document.activeElement.id;'), 'settings-phone-tablet-access', 'header retains the same pairing destination');
         }
         assert.equal(await evaluate("return !!document.getElementById('phone-setup-qr');"), false, 'access off shows no QR');
-        assert(await evaluate("return document.querySelector('.phone-setup').innerText.includes('Same trusted private network.');"), 'trusted-network guidance is visible before enabling phone access at every width');
+        assert(await evaluate(`
+          const access = document.getElementById('setting-remote-access');
+          const notice = document.getElementById(access.getAttribute('aria-describedby'));
+          return notice?.getClientRects().length > 0 && notice.scrollWidth <= notice.clientWidth + 1
+            && notice.innerText.includes('Browser connections are unencrypted.')
+            && notice.innerText.includes('Use only on a trusted private network.');
+        `), 'the access checkbox describes unencrypted browser traffic before enabling it at every width');
         assert(await evaluate("return ['setting-remote-access','setting-remote-aircraft-control'].every(id=>document.getElementById(id).getClientRects().length>0);"), 'both phone options are visible before access is enabled');
         assert(await evaluate("return document.getElementById('setting-remote-aircraft-control').disabled && document.getElementById('phone-control-access-reason').getClientRects().length>0;"), 'disabled paired-control option explains its prerequisite');
         const pairedPreference = await evaluate("return document.getElementById('setting-remote-aircraft-control').checked;");
@@ -718,10 +724,11 @@ async function browser() {
         assert.equal(await evaluate('return phoneCopied;'), 'http://192.168.1.42:8100/phone', 'copy shares only the token-free address');
         await evaluate("await workbenchTest.open('flight'); document.getElementById('vue-main-root').focus();");
         await evaluate(`workbenchTest.phoneFixture.requests=[{id:'native-phone',confirmationCode:'654321',expiresAt:Date.now()+120000}];
-          workbenchTest.emitWsMessage({type:'devicePairingRequests',enabled:true,requests:workbenchTest.phoneFixture.requests}); await workbenchTest.nextTick();`);
+          workbenchTest.emitWsMessage({type:'devicePairingRequests',enabled:true,controlsEnabled:true,requests:workbenchTest.phoneFixture.requests}); await workbenchTest.nextTick();`);
         for(let n=0;n<80 && !await evaluate('return document.querySelector("[data-device-pairing-modal]").matches(":modal");');n++) await wait(50);
         assert.equal(await evaluate('return workbenchTest.tabs.activeTabId;'), 'flight', 'pairing appears over the current workspace without navigating');
         assert.equal(await evaluate('return document.activeElement.id;'), 'device-pairing-approval-title', 'new requests focus the matching-code prompt');
+        assert(await evaluate("return document.getElementById('device-pairing-approval-description').innerText.includes('unencrypted');"), 'the PC warns about browser traffic before approval');
         assert(await evaluate('const d=document.querySelector("[data-device-pairing-modal]"),r=d.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight && d.scrollWidth<=d.clientWidth+1;'), 'native modal fits desktop and phone widths');
         await capture(`phone-linking-code-${width}`);
         win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,x:2,y:2});
@@ -732,36 +739,37 @@ async function browser() {
         await pointerActivate('[data-pairing-close]', width < 760);
         assert.equal(await evaluate('return document.querySelector("[data-device-pairing-modal]").open;'), false);
         assert.equal(await evaluate('return document.activeElement.id;'), 'vue-main-root', 'close restores the interrupted workspace focus');
-        await evaluate('workbenchTest.emitWsMessage({type:"devicePairingRequests",enabled:true,requests:workbenchTest.phoneFixture.requests}); await workbenchTest.open("settings");');
+        await evaluate('workbenchTest.emitWsMessage({type:"devicePairingRequests",enabled:true,controlsEnabled:true,requests:workbenchTest.phoneFixture.requests}); await workbenchTest.open("settings");');
         assert.equal(await evaluate('return document.querySelector("[data-device-pairing-modal]").open;'), false, 'polling and navigation do not reopen dismissed requests');
         await pointerActivate('[data-pairing-review]', width < 760);
         await pointerActivate('[data-phone-approve]', width < 760);
-        assert.deepEqual(await evaluate('return workbenchTest.phoneFixture.approvals.map(({requestId,confirmationCode})=>({requestId,confirmationCode}));'),
-          [{requestId:'native-phone',confirmationCode:'654321'}], 'explicit approval sends only the matching request and code');
+        assert.deepEqual(await evaluate('return workbenchTest.phoneFixture.approvals.map(({requestId,confirmationCode,allowControls})=>({requestId,confirmationCode,allowControls}));'),
+          [{requestId:'native-phone',confirmationCode:'654321',allowControls:true}], 'control approval includes the matching request, code and permission');
         assert(await evaluate('return !document.querySelector("[data-device-pairing-modal]").open && workbenchTest.phoneFixture.approvals[0].approvalId;'), 'confirmed approval closes the modal and carries an attempt correlation');
         assert.equal(await evaluate('return document.activeElement.id;'), 'vue-main-root', 'approval restores workspace focus when the Review requests trigger disappears');
         if (width === 1440) {
           await evaluate(`await workbenchTest.open('autopilot'); workbenchTest.voice.panelOpen=true; await workbenchTest.nextTick();
             workbenchTest.phoneFixture.requests=[{id:'multi-a',confirmationCode:'111111',expiresAt:Date.now()+120000},{id:'multi-b',confirmationCode:'222222',expiresAt:Date.now()+120000}];
-            workbenchTest.emitWsMessage({type:'devicePairingRequests',enabled:true,requests:workbenchTest.phoneFixture.requests}); await workbenchTest.nextTick();`);
+            workbenchTest.emitWsMessage({type:'devicePairingRequests',enabled:true,controlsEnabled:true,requests:workbenchTest.phoneFixture.requests}); await workbenchTest.nextTick();`);
           assert(await evaluate('const d=document.querySelector("[data-device-pairing-modal]"),r=d.getBoundingClientRect();return workbenchTest.voice.panelOpen && d.matches(":modal") && d.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));'), 'pairing is above an already-open voice dialog');
           await capture('phone-pairing-over-voice-1440');
-          await pointerActivate('[data-phone-approve]', false);
+          await pointerActivate('[data-phone-approve-view]', false);
+          assert.equal(await evaluate('return workbenchTest.phoneFixture.approvals.at(-1).allowControls;'), false);
           assert(await evaluate('return document.querySelector("[data-device-pairing-modal]").open && document.querySelectorAll("[data-phone-approve]").length===1;'), 'approving one phone leaves the other request open');
           await pointerActivate('[data-phone-approve]', false);
           assert.equal(await evaluate('return document.querySelector("[data-device-pairing-modal]").open;'), false);
           assert(await evaluate('return workbenchTest.voice.panelOpen && document.querySelector("[data-aircraft-voice-control-modal]").contains(document.activeElement);'), 'approval returns focus to the interrupted voice dialog without closing it');
           await evaluate('workbenchTest.voice.panelOpen=false;');
           await evaluate(`workbenchTest.phoneFixture.requests=[{id:'expired-phone',confirmationCode:'333333',expiresAt:Date.now()+120000}];
-            workbenchTest.emitWsMessage({type:'devicePairingRequests',enabled:true,requests:workbenchTest.phoneFixture.requests}); await workbenchTest.nextTick();
+            workbenchTest.emitWsMessage({type:'devicePairingRequests',enabled:true,controlsEnabled:true,requests:workbenchTest.phoneFixture.requests}); await workbenchTest.nextTick();
             const realNow=Date.now; Date.now=()=>realNow()+120001;
-            workbenchTest.phoneFixture.requests=[]; workbenchTest.emitWsMessage({type:'devicePairingRequests',enabled:true,requests:[]}); Date.now=realNow; await workbenchTest.nextTick();`);
+            workbenchTest.phoneFixture.requests=[]; workbenchTest.emitWsMessage({type:'devicePairingRequests',enabled:true,controlsEnabled:true,requests:[]}); Date.now=realNow; await workbenchTest.nextTick();`);
           assert(await evaluate('return document.querySelector("[data-device-pairing-modal]").open && document.querySelector("[data-phone-approve]").getAttribute("aria-disabled")==="true";'), 'expired code stays visible with disabled approval until close');
           await key('Escape');
           assert.equal(await evaluate('return document.querySelector("[data-device-pairing-modal]").open;'), false, 'Escape deliberately dismisses the expired request');
           await evaluate(`workbenchTest.phoneFixture.requests=[{id:'retired-phone',confirmationCode:'112233',expiresAt:Date.now()+120000}];
             workbenchTest.phoneFixture.holdApproval=true;
-            workbenchTest.emitWsMessage({type:'devicePairingRequests',enabled:true,requests:workbenchTest.phoneFixture.requests}); await workbenchTest.nextTick();`);
+            workbenchTest.emitWsMessage({type:'devicePairingRequests',enabled:true,controlsEnabled:true,requests:workbenchTest.phoneFixture.requests}); await workbenchTest.nextTick();`);
           await pointerActivate('[data-phone-approve]', false);
           await evaluate("workbenchTest.emitWsMessage({type:'devicePairingApprovalResult',requestId:'another-phone',ok:true});");
           assert(await evaluate('return document.querySelector("[data-phone-approve]").getAttribute("aria-disabled")==="true";'), 'another request cannot settle this approval');
@@ -1027,7 +1035,7 @@ async function browser() {
       await evaluate(`window.approvePairing=false; const originalFetch=window.fetch;
         window.fetch=async (url,options)=>{
           if(String(url)==='/api/device-pairing/request') return new Response(JSON.stringify({requestId:'orientation-fixture',confirmationCode:'123456',expiresAt:Date.now()+120000}),{status:200});
-          if(String(url).startsWith('/api/device-pairing/status?')) return new Response(JSON.stringify({status:approvePairing?'approved':'pending',expiresAt:Date.now()+120000}),{status:200});
+          if(String(url).startsWith('/api/device-pairing/status?')) return new Response(JSON.stringify({scope:'aircraft-control',status:approvePairing?'approved':'pending',expiresAt:Date.now()+120000}),{status:200});
           return originalFetch(url,options);
         };`);
       await pointerActivate('#device-pairing-request-btn', true);
@@ -1620,11 +1628,21 @@ async function browser() {
     await pointerActivate('[data-toolbar-action="install"]', false);
     assert.equal(await evaluate('return workbenchTest.toolbar.setupTask;'), null, 'successful installation clears the task');
     assert(await evaluate("return document.getElementById('toolbar-panel-result').textContent.includes('Restart');"), 'installer retains restart guidance');
-    await evaluate("workbenchTest.toolbarFixture.status='update_available'; await workbenchTest.toolbar.refresh(); await workbenchTest.open('flight'); workbenchTest.shell.sidebarCollapsed=true;");
+    await evaluate("workbenchTest.toolbarFixture.status='update_available'; await workbenchTest.toolbar.refresh(); await workbenchTest.open('flight');");
+    await capture('toolbar-update-required');
+    assert.match(await evaluate("return document.querySelector('.app-sidebar .toolbar-setup-task').innerText;"), /Toolbar update required/);
+    assert.equal(await evaluate("return Boolean(document.querySelector('.app-sidebar .toolbar-setup-meta'));"), false, 'maintenance is never presented as optional');
+    assert.equal(await evaluate('return workbenchTest.toolbarFixture.writes.length;'), 1, 'an update notice does not write any files');
+    await evaluate('workbenchTest.shell.sidebarCollapsed=true;');
     await capture('toolbar-setup-collapsed');
+    assert.match(await evaluate("return document.querySelector('.app-sidebar .toolbar-setup-open').getAttribute('aria-label');"), /Toolbar update required/, 'the collapsed control still announces the required update');
     await pointerActivate(setupButton, false);
     await settleToolbarNavigation();
     assert.equal(await evaluate('return document.activeElement.id;'), 'settings-toolbar-panel', 'collapsed rail retains the setup route');
+    assert.equal(await evaluate("return document.querySelector('[data-toolbar-status]').textContent.trim();"), 'Update required');
+    await pointerActivate('[data-toolbar-action="install"]', false);
+    assert.equal(await evaluate('return workbenchTest.toolbar.setupTask;'), null, 'the warning clears after a manual update');
+    assert.equal(await evaluate('return workbenchTest.toolbarFixture.writes.length;'), 2, 'the user selected Update once');
     await evaluate("workbenchTest.toolbarFixture.status='not_installed'; await workbenchTest.toolbar.refresh(); workbenchTest.shell.sidebarCollapsed=false;");
     await pointerActivate('.app-sidebar .toolbar-setup-meta button', false);
     assert.equal(await evaluate('return workbenchTest.toolbar.setupTask;'), null, 'Not now dismisses the optional suggestion');
@@ -1639,7 +1657,8 @@ async function browser() {
     assert.equal(await evaluate('return document.activeElement.id;'), 'settings-toolbar-panel', 'search focuses the same installation section');
     win.setContentSize(320, 700);
     await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    await evaluate("workbenchTest.toolbar.setupDismissed=false; workbenchTest.shell.sidebarCollapsed=true; await workbenchTest.open('flight'); workbenchTest.tabs.toggleMoreSheet(); await workbenchTest.nextTick();");
+    await evaluate("workbenchTest.toolbarFixture.status='update_available'; await workbenchTest.toolbar.refresh(); workbenchTest.shell.sidebarCollapsed=true; await workbenchTest.open('flight'); workbenchTest.tabs.toggleMoreSheet(); await workbenchTest.nextTick();");
+    assert.equal(await evaluate("return document.querySelector('.mobile-toolbar-setup-task strong').innerText;"), 'Toolbar update required', 'a dismissed install suggestion does not hide an update');
     await capture('toolbar-setup-phone-more');
     assert(await evaluate("const el=document.querySelector('.mobile-toolbar-setup-task strong'),r=el.getBoundingClientRect();return r.width>0 && r.left>=0 && r.right<=innerWidth;"), 'narrow More sheet shows the full task despite a collapsed desktop preference');
     await pointerActivate('.mobile-toolbar-setup-task .toolbar-setup-open', true);

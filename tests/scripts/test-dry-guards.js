@@ -715,7 +715,7 @@ test('app shell services are registered explicitly and tab runtimes watch the ta
   assert(vueMainSource.includes('export const vueRuntimeContext = {'), 'Vue bootstrap should export an explicit runtime context');
   assert(vueMainSource.includes('stores: {'), 'Vue runtime context should expose the Pinia store bundle');
   assert(!vueMainSource.includes('runtime-bridge.js'), 'Vue bootstrap should not register stores through the runtime bridge');
-  assert(appBootstrapSource.includes("import { vueRuntimeContext } from '../vue/main.js';"), 'dashboard bootstrap should import the Vue runtime context');
+  assert(appBootstrapSource.includes("import { pairingPage, vueRuntimeContext } from '../vue/main.js';"), 'dashboard bootstrap should share the Vue pairing entry and runtime context');
   assert(appBootstrapSource.includes('stores: vueRuntimeContext.stores'), 'dashboard bootstrap should pass the Vue store bundle into app runtime');
   assert(appRuntimeSource.includes('setAppServices({'));
   assert(appRuntimeSource.includes('function requireRuntimeStore(stores, storeName)'), 'app runtime should validate injected stores explicitly');
@@ -1440,21 +1440,21 @@ test('remote access defaults to local-only and LAN aircraft control is narrowly 
   assert(wsBootstrap.includes("const wsBindAddress = remoteAccessEnable ? '0.0.0.0' : '127.0.0.1'"));
   assert(wsBootstrap.includes('host: wsBindAddress'));
   assert(httpServerSource.includes('function buildBootstrapPayload'), 'HTTP bootstrap should centralize token exposure policy');
-  assert(httpServerSource.includes('isLoopbackRemoteAddress(req.socket?.remoteAddress)'), 'HTTP bootstrap should expose privileged WS token only to loopback clients');
-  assert(httpServerSource.includes("wsAuthToken: isLoopbackClient ? wsAuthToken : ''"), 'LAN remote clients should bootstrap without privileged WS token');
-  assert(httpServerSource.includes("aircraftControlToken: isLoopbackClient ? aircraftControlToken : ''"), 'LAN remote clients should not receive the aircraft-control pairing token from bootstrap');
+  assert(httpServerSource.includes('isLoopbackRemoteAddress(req.socket?.remoteAddress)'), 'local requests must check the peer address');
+  assert(httpServerSource.includes("wsAuthToken: ''") && simbridgeCore.includes('onDesktopBootstrap?.('), 'desktop secrets use private IPC only');
+  assert(!httpServerSource.includes('aircraftControlToken'), 'bootstrap and setup must not grant access via a shared URL token');
   assert(httpServerSource.includes('remoteAccessEnabled: remoteAccessEnabled === true'), 'HTTP bootstrap should report whether trusted-LAN binding is active');
   assert(httpServerSource.includes('networkInfo: isLoopbackClient'), 'only loopback bootstrap should expose LAN addresses for the desktop QR');
   assert(httpServerSource.includes("console.log('[http] Request:', req.method, requestPathname)"), 'HTTP request logging should omit query secrets');
   assert(!httpServerSource.includes("console.log('[http] Request:', req.method, requestUrl)"), 'HTTP request logging must not print aircraft pairing tokens');
   assert(simbridgeCore.includes('remoteAccessEnable: config.http?.remoteAccessEnable === true'));
-  assert(simbridgeCore.includes('remoteAircraftControlEnable: config.http?.remoteAircraftControlEnable === true'));
-  assert(simbridgeCore.includes("const aircraftControlToken = crypto.randomBytes(32).toString('hex')"), 'backend should generate a distinct per-session aircraft-control pairing token');
-  assert(wsBootstrap.includes("extractTokenFromRequestUrl(info.req?.url, 'aircraftControlToken')"), 'WS bootstrap should read the dedicated pairing query parameter');
+  assert(simbridgeCore.includes('const remoteControls = config.http?.remoteAircraftControlEnable === true'));
+  assert(simbridgeCore.includes('const devicePairing = createDevicePairingManager()'), 'local and remote browser access both need approval');
+  assert(!wsBootstrap.includes('aircraftControlToken'), 'a URL cannot pair a remote WebSocket');
   assert(wsBootstrap.includes('isAircraftControlClient: hasAircraftControlScope'), 'WS bootstrap should attach only the narrow aircraft-control scope');
   assert(wsBootstrap.includes('isPrivateOrLoopbackRemoteAddress(remoteAddress)'), 'aircraft-control scope should require a private or loopback peer address');
   assert(wsBootstrap.includes('remoteAccessEnable') && wsBootstrap.includes('remoteAircraftControlEnable'), 'aircraft-control scope should require both LAN settings');
-  assert(wsBootstrap.includes('requestedAircraftControlToken === aircraftControlToken'), 'aircraft-control scope should require the per-session pairing token');
+  assert(wsBootstrap.includes('devicePairing.sessionScope(') && wsBootstrap.includes("scope === 'aircraft-control'"), 'remote controls require a desktop-approved session');
   assert(!wsBootstrap.includes('isAircraftControlClient: hasValidToken'), 'privileged WS authentication and aircraft-control pairing must stay distinct');
   const messageHandler = readRepoFile('backend/core/client-message-handler.js');
   const messageAuthorization = readRepoFile('backend/core/client-message-authorization.js');
@@ -1464,24 +1464,23 @@ test('remote access defaults to local-only and LAN aircraft control is narrowly 
   assert(messageAuthorization.includes('client?.__ffAircraftControlClient === true'), 'authorization policy should require the scoped WS capability');
   assert(messageAuthorization.includes('TRUSTED_LAN_SAFE_READ_MESSAGE_TYPE_SET.has(messageType)'), 'LAN clients should be limited to an explicit safe-read allowlist');
   assert(/remoteAccess:\s*false/.test(launcherSource), 'launcher settings summary should default remote access to false');
-  assert(launcherSource.includes('aircraftControlToken='), 'desktop Mobile Browser URL should carry the scoped pairing token');
-  assert(launcherSource.includes('starting a new flight does not expire it'), 'launcher should distinguish backend-session pairing from a new flight');
+  assert(!launcherSource.includes('aircraftControlToken='), 'launcher links cannot grant permission');
+  assert(launcherSource.includes('Approve the matching code'), 'launcher explains desktop approval');
   assert(systemHostSource.includes('fetchBrowserBootstrap'), 'loopback browser System UI should fetch bootstrap data for its phone QR');
   assert(systemHostSource.includes('const remoteViewerUrl = computed'), 'phone URL construction should retain its token-free fallback');
-  assert(systemHostSource.includes('const remoteControlPairingUrl = computed'), 'phone URL construction should retain the current session token URL');
-  assert(systemHostSource.includes('remoteControlPairingUrl.value || remoteViewerUrl.value'), 'phone setup should choose one best URL without redistributing received tokens');
+  assert(!systemHostSource.includes('aircraftControlToken'), 'shared links must not contain credentials');
   assert(systemHostSource.includes("if (remoteAccessEnabled.value !== true) return ''"), 'phone URLs should fail closed unless the active backend confirms trusted-LAN access');
   assert(phoneSetupSource.includes('const phoneEntryUrl = computed(() => host.remotePhoneEntryUrl)')
     && phoneSetupSource.includes('id="phone-setup-qr" :value="phoneEntryUrl"')
     && phoneSetupSource.includes("profiles.authorizationScope === 'full-control'")
-    && systemTabSource.includes('computed(() => systemHost.remoteViewerUrl)'), 'phone setup shares the token-free entry page while remote System shares viewer access only');
+    && systemTabSource.includes('computed(() => systemHost.remoteViewerUrl)'), 'phone setup shares the token-free entry page and remote System shares a link requiring approval');
   assert.equal((phoneSetupSource.match(/<RemoteBrowserQr/g) || []).length, 1, 'PC setup should render only one phone QR choice');
   assert(systemTabSource.includes('After restarting FlightFabric, request a new code on your phone.')
     && !phoneSetupSource.includes('Bookmark this page'), 'connection help should explain app restart pairing without outdated QR instructions');
   assert(secondScreenGuideSource.includes('New flights appear automatically'), 'phone onboarding should explain repeat-flight behavior');
   assert(secondScreenGuideSource.includes('After restarting FlightFabric, request a new pairing code.'), 'phone onboarding should explain when control re-pairing is required');
   assert(appHeaderSource.includes('id="header-mobile-access-btn"'), 'desktop header should expose an obvious Phone setup action');
-  assert(aircraftControlSource.includes('open Settings → Devices. Scan the QR, or request controls here and approve the matching code'), 'read-only control attempts should explain both secure phone pairing paths');
+  assert(aircraftControlSource.includes('Request controls here and approve the matching code'), 'viewers need PC approval to gain controls');
 });
 
 test('remote access UI warns users to stay on trusted private networks', () => {
@@ -1489,7 +1488,7 @@ test('remote access UI warns users to stay on trusted private networks', () => {
   const httpServerSource = readRepoFile('backend/core/http-server.js');
 
   assert(phoneSetupSource.includes('Use FlightFabric on phones and tablets'), 'settings should make the phone and tablet access path explicit');
-  assert(phoneSetupSource.includes('Same trusted private network.'), 'setup should clearly restrict use to a trusted private network');
+  assert(phoneSetupSource.includes('Use only on a trusted private network.'), 'setup should clearly restrict use to a trusted private network');
   assert(phoneSetupSource.includes('Save and restart to apply your choices'), 'setup should explain the required restart');
   assert(httpServerSource.includes('Trusted LAN only.'), 'mobile setup page should warn that LAN access is trusted-network only');
   assert(httpServerSource.includes('public/shared networks'), 'mobile setup page should warn against public/shared networks');

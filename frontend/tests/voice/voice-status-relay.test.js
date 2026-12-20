@@ -20,17 +20,22 @@ function makeVoiceStore(overrides = {}) {
   };
 }
 
-test('voice status snapshot is bounded and ignores retired joystick bindings', () => {
-  const snapshot = voiceStatusSnapshot(makeVoiceStore({ transcript: 'x'.repeat(1000) }), {
-    aircraftCommandCatalogue: { profileKey: 'bundled/msfs/pmdg-737' },
-  });
-  assert.equal(snapshot.type, 'voiceStatus');
-  assert.equal(snapshot.status, 'ready');
-  assert.equal(snapshot.transcript.length, 400);
-  assert.equal(snapshot.shortcut, 'Ctrl+Shift+Space');
-  assert.equal('joystick' in snapshot, false);
-  assert.equal(snapshot.available, true);
-  assert.equal(snapshot.profileKey, 'bundled/msfs/pmdg-737');
+test('desktop and phone voice snapshots never include speech or descriptions of the command', () => {
+  const profileKey = 'bundled/msfs/pmdg-737';
+  const controls = { aircraftCommandCatalogue: { profileKey } };
+  for (const origin of ['desktop', 'phone']) {
+    for (const status of ['ready', 'listening', 'transcribed', 'sending', 'sent', 'error', 'failed', 'unmatched']) {
+      const store = makeVoiceStore({
+        origin, status, transcript: 'set heading two seven zero',
+        statusText: 'Heading 270 set.', lastCommand: 'Selected heading 270',
+      });
+      assert.deepEqual(voiceStatusSnapshot(store, controls), {
+        type: 'voiceStatus', status, shortcut: 'Ctrl+Shift+Space', enabled: true, available: true, profileKey,
+      });
+      assert.equal(store.transcript, 'set heading two seven zero', 'the local desktop keeps its own feedback');
+    }
+  }
+  assert.equal(voiceStatusSnapshot(makeVoiceStore({ status: 'set heading two seven zero' })).status, 'unknown');
   assert.equal(voiceStatusSnapshot({ bridgeAvailable: false, runtime: {} }).available, false);
 });
 
@@ -50,8 +55,13 @@ test('relay publishes on change, dedupes repeats, and resyncs on demand', () => 
   watcher.callback(watcher.source());
   assert.equal(sent.length, 2);
   assert.equal(sent[1].status, 'listening');
+  const beforeSpeech = watcher.source();
+  Object.assign(voiceStore, { transcript: 'set heading', lastCommand: 'Heading 270', statusText: 'Heard set heading' });
+  assert.equal(watcher.source(), beforeSpeech, 'partial speech does not trigger the relay');
+  assert.equal(relay.publish(), false);
   assert.equal(relay.resync(), true, 'reconnect replays the current status');
   assert.equal(sent.length, 3);
+  assert.deepEqual(sent[2], sent[1]);
   relay.stop();
   assert.equal(watcher, null);
 });

@@ -42,6 +42,50 @@ async function testSecurePhoneConnectionStaysOnItsOrigin() {
   assert.equal(connection.getAuthorizationScope(), 'aircraft-control');
 }
 
+async function testMessageErrorsKeepPayloadsPrivate() {
+  const { createConnection } = await loadConnectionModule();
+  const received = [];
+  class Socket {
+    static OPEN = 1;
+    constructor() { this.readyState = Socket.OPEN; }
+    close() {}
+    send(data) { throw new Error(data); }
+  }
+  const connection = createConnection({
+    WebSocketRef: Socket,
+    windowRef: {
+      location: { hostname: '127.0.0.1', protocol: 'http:', port: '8101' },
+      electronAPI: { getBackendBootstrap: async () => ({ wsAuthToken: 'fixture' }) },
+    },
+    params: new URLSearchParams('wsPort=8100&httpPort=8101'),
+    onMessage(message) {
+      if (message.type === 'flightPlan') throw new Error(message.username);
+      received.push(message);
+    },
+  });
+  await connection.initialize();
+  const socket = connection.getWs();
+  const diagnostics = [];
+  const capture = (...args) => diagnostics.push(args);
+  const errors = mock.method(console, 'error', capture);
+  const warnings = mock.method(console, 'warn', capture);
+  try {
+    const plan = { type: 'flightPlan', username: 'example-private-pilot' };
+    socket.onmessage({ data: 'example-private-pilot is invalid JSON' });
+    socket.onmessage({ data: JSON.stringify(plan) });
+    assert.equal(connection.send(plan), false);
+    socket.onmessage({ data: JSON.stringify({ type: 'simState', connected: true }) });
+    assert.deepEqual(received, [{ type: 'simState', connected: true }]);
+    assert.equal(diagnostics.length, 3);
+    for (const args of diagnostics) {
+      assert.ok(args.every(arg => typeof arg === 'string' && !arg.includes(plan.username)));
+    }
+  } finally {
+    warnings.mock.restore();
+    errors.mock.restore();
+  }
+}
+
 async function testPortMismatchBootstrapFallback() {
   const { createConnection } = await loadConnectionModule();
   let openedUrl = '';
@@ -99,7 +143,7 @@ async function testPortMismatchBootstrapFallback() {
     'http://localhost:8000/api/bootstrap',
     'http://localhost:8100/api/bootstrap',
   ]);
-  assert.equal(openedUrl, 'ws://localhost:8099?token=fixture-token&aircraftControlToken=fixture-aircraft-token');
+  assert.equal(openedUrl, 'ws://localhost:8099?token=fixture-token');
   assert.equal(connection.getBackendHttpBase(), 'http://localhost:8100');
   assert.equal(connection.getAuthorizationScope(), 'read-only', 'credentials alone must not grant UI capability');
   assert.equal(connection.isAuthorizationAcknowledged(), false, 'a socket and credentials do not acknowledge access');
@@ -202,7 +246,7 @@ async function testPairedLanUrlKeepsAircraftScopeSeparate() {
   await connection.initialize();
   await wait(10);
 
-  assert.equal(openedUrl, 'ws://192.168.50.49:8099?aircraftControlToken=paired-lan-token');
+  assert.equal(openedUrl, 'ws://192.168.50.49:8099');
   assert.equal(openedUrl.includes('?token='), false, 'aircraft pairing must not become the privileged websocket token');
   assert.equal(connection.getAuthorizationScope(), 'read-only', 'an unacknowledged pairing claim must remain read-only');
   acknowledgeScope(connection, 'aircraft-control');
@@ -251,7 +295,7 @@ async function testPairedLanUrlUsesExplicitCustomWsPort() {
   await connection.initialize();
   await wait(10);
 
-  assert.equal(openedUrl, 'ws://192.168.50.49:9199?aircraftControlToken=paired-lan-token');
+  assert.equal(openedUrl, 'ws://192.168.50.49:9199');
 }
 
 async function testElectronLoopbackBootstrapFallback() {
@@ -391,7 +435,7 @@ async function testElectronPrefersIpcBootstrap() {
 
   assert.deepEqual(fetchCalls, [], 'Electron should not request session secrets through browser fetch');
   assert.deepEqual(ipcCalls, ['backend-bootstrap']);
-  assert.equal(openedUrl, 'ws://127.0.0.1:8099?token=ipc-token&aircraftControlToken=ipc-aircraft-token');
+  assert.equal(openedUrl, 'ws://127.0.0.1:8099?token=ipc-token');
   assert.equal(connection.getBackendHttpBase(), 'http://127.0.0.1:8100');
   acknowledgeScope(connection, 'full-control');
   assert.equal(connection.getAuthorizationScope(), 'full-control');
@@ -899,6 +943,7 @@ async function testDesktopRecoversAgainstBackendWithRotatedToken() {
   let bootstrapCalls = 0;
   const wss = createWsServer({
     wsPort: 0,
+    desktopOrigin: 'http://127.0.0.1:8000',
     wsAuthToken: 'current-backend-session',
     Debug: { log() {} },
     onClientConnected: socket => serverScopes.push(socket.__ffPrivilegedClient ? 'full-control' : 'read-only'),
@@ -932,7 +977,7 @@ async function testDesktopRecoversAgainstBackendWithRotatedToken() {
         deadline = setTimeout(() => reject(new Error('Desktop remained a viewer after the backend token changed')), 2000);
       })]);
     } finally { clearTimeout(deadline); }
-    assert.deepEqual(serverScopes, ['read-only', 'full-control'], 'the real backend accepts stale local credentials as a viewer, then grants access after fresh bootstrap');
+    assert.deepEqual(serverScopes, ['full-control'], 'the real backend rejects stale local credentials before any snapshot and accepts a fresh desktop bootstrap');
     assert.equal(bootstrapCalls, 2);
     assert.equal(connection.getAuthorizationScope(), 'full-control');
     assert.equal(connection.isAuthorizationAcknowledged(), true);
@@ -983,7 +1028,6 @@ async function testBrowserReconnectsAcrossBackendRestart() {
         remoteAccessEnable: true,
         remoteAircraftControlEnable: true,
         wsAuthToken: 'fixture-desktop-session-' + generation,
-        aircraftControlToken: 'fixture-phone-session-' + generation,
         devicePairing: pairing,
         Debug: { log() {} },
         onClientConnected: socket => socket.send(JSON.stringify({
@@ -1005,10 +1049,10 @@ async function testBrowserReconnectsAcrossBackendRestart() {
     await new Promise(resolve => server.close(resolve));
   }
 
-  function approvePhone() {
+  function approvePhone(controls) {
     const created = pairing.createRequest('127.0.0.1');
     assert.equal(created.ok, true);
-    assert.equal(pairing.approveRequest(created.request.id, created.request.confirmationCode), true);
+    assert.equal(pairing.approveRequest(created.request.id, created.request.confirmationCode, controls), true);
     const session = pairing.claimApprovedRequest(created.request.id, '127.0.0.1');
     assert.ok(session);
     return 'ff_aircraft_pair=' + session;
@@ -1018,17 +1062,18 @@ async function testBrowserReconnectsAcrossBackendRestart() {
     const client = { connection: null, cookie, messages: [], closes: 0 };
     class PhoneWebSocket extends WebSocket {
       constructor(url) {
-        super(url, { origin: 'http://127.0.0.1:8100', headers: { Cookie: client.cookie } });
+        super(url, { origin: 'http://192.168.1.20:8100', headers: { Host: '192.168.1.20:' + port, Cookie: client.cookie } });
       }
     }
     client.connection = createConnection({
       windowRef: {
-        location: { search, hostname: '127.0.0.1', protocol: 'http:', port: '8100' },
+        location: { search, hostname: '127.0.0.1', protocol: 'http:', port: '8100', replace: path => { client.redirect = path; } },
         // LAN bootstrap intentionally does not disclose either session token.
         // This isolates the real WebSocket restart and pairing contract from
         // HTTP routing, browser rendering and operating-system installation.
         fetch: async () => ({ ok: true, json: async () => ({
-          wsAuthToken: '', aircraftControlToken: '', networkInfo: { wsPort: port },
+          wsAuthToken: '', networkInfo: { wsPort: port },
+          pairingRequired: Boolean(server?.address()) && !pairing.sessionScope(client.cookie.split('=')[1], '127.0.0.1'),
         }) }),
       },
       WebSocketRef: PhoneWebSocket,
@@ -1044,12 +1089,10 @@ async function testBrowserReconnectsAcrossBackendRestart() {
 
   try {
     await startBackendTransport();
-    const viewer = await openBrowser();
-    const qrPhone = await openBrowser({ search: '?aircraftControlToken=fixture-phone-session-1' });
-    const approvedPhone = await openBrowser({ cookie: approvePhone() });
+    const viewer = await openBrowser({ cookie: approvePhone(false) });
+    const approvedPhone = await openBrowser({ cookie: approvePhone(true) });
     await until(() => clients.every(client => client.messages.some(message => message.generation === 1)), 'Initial phone state was not delivered');
     assert.equal(viewer.connection.getAuthorizationScope(), 'read-only');
-    assert.equal(qrPhone.connection.getAuthorizationScope(), 'aircraft-control');
     assert.equal(approvedPhone.connection.getAuthorizationScope(), 'aircraft-control');
 
     await stopBackendTransport();
@@ -1060,24 +1103,18 @@ async function testBrowserReconnectsAcrossBackendRestart() {
     }
     await until(() => failedConnections > 0, 'The test must cover at least one reconnect while the backend is unavailable');
     await startBackendTransport();
-    await until(() => clients.every(client => client.messages.some(message => message.generation === 2)), 'Already loaded browsers did not receive replacement-backend state');
+    await until(() => clients.every(client => client.redirect === '/pair'), 'Restart should require fresh desktop approval');
     for (const client of clients) {
-      assert.equal(client.connection.getAuthorizationScope(), 'read-only');
-      assert.equal(client.connection.isAuthorizationAcknowledged(), true);
+      assert.equal(client.connection.isAuthorizationAcknowledged(), false);
+      assert.equal(client.messages.some(msg => msg.generation === 2), false, 'old cookies cannot receive replacement-backend data');
     }
-    for (const client of [qrPhone, approvedPhone]) {
-      const acknowledgement = client.messages.filter(message => message.type === 'authorizationScope').at(-1);
-      assert.equal(acknowledgement.aircraftControlPairingStatus, 'expired', 'old QR and approval sessions must be identified as expired after restart');
-    }
-
-    approvedPhone.cookie = approvePhone();
-    approvedPhone.connection.reconnect();
-    const currentQrPhone = await openBrowser({ search: '?aircraftControlToken=fixture-phone-session-2' });
-    await until(() => approvedPhone.connection.getAuthorizationScope() === 'aircraft-control'
-      && currentQrPhone.connection.getAuthorizationScope() === 'aircraft-control', 'Fresh approval or the current QR did not restore control');
-    assert.equal(viewer.connection.getAuthorizationScope(), 'read-only', 'restoring one phone must not grant viewer controls');
-    assert.equal(qrPhone.connection.getAuthorizationScope(), 'read-only', 'an old QR remains expired until replaced');
-    console.log('PASS: loaded browser reconnects after backend downtime; old QR/cookie expire; fresh approval/current QR restore aircraft control');
+    const oldQr = await openBrowser({ search: '?aircraftControlToken=fixture-phone-session-1' });
+    assert.equal(oldQr.redirect, '/pair');
+    assert.equal(oldQr.connection.getWs(), null, 'a saved QR cannot open a remote socket');
+    const freshPhone = await openBrowser({ cookie: approvePhone(true) });
+    await until(() => freshPhone.connection.getAuthorizationScope() === 'aircraft-control', 'Fresh approval did not restore control');
+    assert.equal(viewer.connection.isAuthorizationAcknowledged(), false);
+    console.log('PASS: restart requires fresh approval for viewers and controls, saved links stay locked');
   } finally {
     for (const client of clients) {
       const socket = client.connection.getWs();
@@ -1095,6 +1132,7 @@ async function testBrowserReconnectsAcrossBackendRestart() {
 
 async function run() {
   await testSecurePhoneConnectionStaysOnItsOrigin();
+  await testMessageErrorsKeepPayloadsPrivate();
   const args = process.argv.slice(2);
   if (args.some(arg => arg !== '--lifecycle-only')) throw new Error('Unknown option. Use --lifecycle-only or no arguments.');
   await testPortMismatchBootstrapFallback();

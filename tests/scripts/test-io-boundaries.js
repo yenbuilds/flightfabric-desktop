@@ -33,7 +33,8 @@ const EXPECTED_FS_BOUNDARIES = [
   // are covered by aircraft-config.test.ts. No simulator package writes.
   ['backend/autotaxi/aircraft-config.ts', 'bounded-installed-aircraft-config', 'closeSync=1,existsSync=10,fstatSync=1,opendirSync=1,openSync=1,readSync=1,realpathSync=9'],
   ['backend/aircraft/control/control-evidence.ts', 'guarded-diagnostics', 'promises.appendFile=1,promises.mkdir=1,promises.rename=1,promises.stat=1'],
-  ['backend/core/http-server.ts', 'validated-static-assets', 'close=2,createReadStream=1,existsSync=2,fstat=1,lstatSync=2,open=1,readFile=1,realpathSync=2'],
+  // HTML pages use the same checked descriptor stream as every other asset here and in electron/main.js.
+  ['backend/core/http-server.ts', 'validated-static-assets', 'close=1,createReadStream=1,existsSync=2,fstat=1,lstatSync=2,open=1,realpathSync=2'],
   ['backend/core/user-settings.ts', 'guarded-settings', 'existsSync=2,readFileSync=1'],
   ['backend/events/timeline-csv-helpers.ts', 'recording-storage', 'promises.lstat=1'],
   ['backend/events/timeline-generator.ts', 'recording-storage', 'closeSync=5,existsSync=4,fstatSync=1,lstatSync=3,openSync=1,readFileSync=2,readSync=2'],
@@ -82,7 +83,7 @@ const EXPECTED_FS_BOUNDARIES = [
   // installer authorization still requires the signed feed and verified bytes.
   // Its automatic-check preference reads the existing settings-store path only,
   // without writing settings or accepting a renderer-supplied path.
-  ['electron/main.js', 'desktop-runtime', 'appendFileSync=2,close=3,closeSync=1,createReadStream=1,existsSync=24,fstat=1,lstatSync=2,mkdirSync=1,open=1,openSync=1,readFile=1,readFileSync=1,readSync=1,realpathSync=2,statSync=3,writeFileSync=2'],
+  ['electron/main.js', 'desktop-runtime', 'appendFileSync=2,close=2,closeSync=1,createReadStream=1,existsSync=24,fstat=1,lstatSync=2,mkdirSync=1,open=1,openSync=1,readFileSync=1,readSync=1,realpathSync=2,statSync=3,writeFileSync=2'],
   // Desktop placement read is size-bounded and rejects links/non-files; writes
   // reuse safeReplaceTextFileSync under the Electron profile (covered by the
   // main-window-state behavioral checks).

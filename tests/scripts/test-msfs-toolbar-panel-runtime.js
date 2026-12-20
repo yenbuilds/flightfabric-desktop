@@ -167,6 +167,8 @@ function page({ storage = new Map(), takeoffScoringEnabled } = {}) {
   const context = { document, window, WebSocket, XMLHttpRequest, setTimeout: timer.setTimeout, clearTimeout: timer.clearTimeout };
   vm.runInNewContext(read('shared/app-settings-shared.js'), context);
   vm.runInNewContext(read('shared/aircraft-search.js'), context);
+  vm.runInNewContext(read('shared/msfs-toolbar-version.js'), context);
+  window.FlightFabricToolbarVersion = context.FlightFabricToolbarVersion;
   window.FlightFabricAppSettings = takeoffScoringEnabled === undefined
     ? context.FlightFabricAppSettings
     : { ...context.FlightFabricAppSettings, TAKEOFF_SCORING_ENABLED: takeoffScoringEnabled };
@@ -616,9 +618,13 @@ test('toolbar formats received punctuation without changing names, source data o
 
   runtime.api.selectTab('voice');
   const transcript = '“São Paulo” · heading 090° → 180°…';
-  runtime.api.receive({ type: 'voiceStatus', status: 'transcribed', transcript, statusText: 'Waiting…' });
-  assert.ok(runtime.document.getElementById('tab-voice').text().includes('"São Paulo" | heading 090 deg -> 180 deg...'));
-  assert.equal(runtime.api.state.voice.transcript, transcript, 'raw transcript stays intact');
+  runtime.api.receive({ type: 'voiceStatus', status: 'transcribed', transcript, statusText: 'Waiting…',
+    lastCommand: 'Heading 180', shortcut: 'Ctrl+Space' });
+  const voice = runtime.document.getElementById('tab-voice').text();
+  assert.match(voice, /Heard/);
+  assert.match(voice, /Ctrl\+Space/);
+  assert.doesNotMatch(voice, /São Paulo|Waiting|Heading 180/, 'legacy speech details are never displayed');
+  assert.deepEqual({ ...runtime.api.state.voice }, { status: 'transcribed', shortcut: 'Ctrl+Space' });
 
   runtime.document.getElementById('taxi-airport').value = '';
   runtime.document.getElementById('taxi-runway').value = '';
@@ -800,7 +806,7 @@ test('toolbar loader waits for parsed children and starts when the panel opens',
 test('toolbar scripts parse as ES2017 and the loader is deferred until the document is parsed', () => {
   const { Linter } = require('eslint');
   const parser = new Linter();
-  for (const file of ['shared/app-settings-shared.js', 'shared/aircraft-search.js', 'shared/aircraft-presets.js', 'frontend/toolbar/presets.js', 'frontend/toolbar/taxi.js', 'frontend/toolbar/toolbar.js', 'msfs-toolbar-panel/package/html_ui/InGamePanels/FlightFabric/FlightFabric.js']) {
+  for (const file of ['shared/app-settings-shared.js', 'shared/aircraft-search.js', 'shared/msfs-toolbar-version.js', 'shared/aircraft-presets.js', 'frontend/toolbar/presets.js', 'frontend/toolbar/taxi.js', 'frontend/toolbar/toolbar.js', 'msfs-toolbar-panel/package/html_ui/InGamePanels/FlightFabric/FlightFabric.js']) {
     const errors = parser.verify(read(file), { parserOptions: { ecmaVersion: 2017, sourceType: 'script' } }).filter(message => message.fatal);
     assert.deepEqual(errors, [], file);
   }
@@ -808,6 +814,7 @@ test('toolbar scripts parse as ES2017 and the loader is deferred until the docum
   assert.match(html, /<script\b[^>]*\bdefer\b[^>]*src="FlightFabric\.js"/);
   assert.match(read('frontend/toolbar/index.html'), /src="\/shared\/app-settings-shared\.js"[\s\S]*src="\/toolbar\/toolbar\.js"/, 'toolbar loads the shared gate before its consumer');
   assert.match(read('frontend/toolbar/index.html'), /src="\/shared\/aircraft-search\.js"[\s\S]*src="\/toolbar\/toolbar\.js"/, 'toolbar loads search normalization before its consumer');
+  assert.match(read('frontend/toolbar/index.html'), /src="\/shared\/msfs-toolbar-version\.js"[\s\S]*src="\/toolbar\/toolbar\.js"/, 'the toolbar uses the installer compatibility rule');
 });
 
 test('recording byte updates retain the flight view while status transitions remain immediate', () => {
@@ -882,8 +889,16 @@ test('toolbar Voice keeps command alternatives and status without suggested phra
   assert.ok(text.includes('off / steady / strobe'), text);
   assert.doesNotMatch(text, /Try saying|Questions you can ask|About the aircraft|About the flight plan/);
   assert.doesNotMatch(text, /[\u00b7\u2013-\u201f\ufffd]/);
-  runtime.api.receive({ type: 'voiceStatus', status: 'sent', transcript: 'strobe lights on', statusText: 'Command sent' });
-  assert.ok(runtime.document.getElementById('tab-voice').text().includes('"strobe lights on" - Command sent'));
+  for (const [transcript, statusText] of [
+    ['strobe lights on', 'Sent strobe lights on.'],
+    ['what is the selected heading', 'Heading 270'],
+  ]) {
+    runtime.api.receive({ type: 'voiceStatus', status: 'sent', transcript, statusText });
+    const updated = runtime.document.getElementById('tab-voice').text();
+    assert.match(updated, /Request processed/);
+    assert.ok(!updated.includes(transcript) && !updated.includes(statusText));
+    assert.doesNotMatch(updated, /Command sent/, 'local readbacks also use the sent state');
+  }
   // These literals previously rendered as boxes in Coherent even though the
   // document was already UTF-8. Dynamic aircraft/airport names stay untouched.
   for (const file of ['frontend/toolbar/toolbar.js', 'frontend/toolbar/index.html']) {
@@ -1145,38 +1160,29 @@ test('toolbar page announces readiness before the WebSocket is available', () =>
   assert.ok(runtime.requests.some(request => request.url.startsWith('/api/toolbar/bootstrap')));
 });
 
-for (const packageVersion of ['0.9.8', '0.10.0']) {
-  test(`toolbar explains a package ${packageVersion} mismatch and preserves it through reopening`, () => {
+for (const packageVersion of ['0.9.9', '0.10.2']) {
+  test(`toolbar warns about unsupported package ${packageVersion} across tabs and reconnects`, () => {
     const runtime = page();
     runtime.window.location.search = '?packageVersion=' + packageVersion;
     runtime.api.boot();
     const notice = runtime.document.getElementById('notice');
-    assert.equal(runtime.api.state.packageVersion, packageVersion, 'the installed version comes from the real boot query');
-    assert.equal(notice.textContent, '', 'a package version alone cannot establish a mismatch');
-    runtime.api.receive({ type: 'updateAvailable', latestVersion: '0.10.1' });
-    assert.equal(notice.textContent, 'FlightFabric 0.10.1 is available.');
+    const heading = notice.querySelector('strong');
+    assert.equal(heading.textContent, 'Toolbar update required');
+    assert.match(notice.text(), /Close MSFS.*Settings > MSFS toolbar panel.*choose Update.*restart MSFS/);
     runtime.requests.find(request => request.url.startsWith('/api/toolbar/bootstrap')).succeed();
     runtime.sockets[0].onopen();
-    assert.equal(runtime.api.state.appVersion, '0.9.9', 'the desktop version comes from bootstrap');
-    const expected = 'Toolbar update needed. Installed package ' + packageVersion + '; FlightFabric 0.9.9. '
-      + 'A version mismatch can break the toolbar. Close MSFS, then open FlightFabric desktop > Settings > MSFS toolbar panel '
-      + 'and choose Update or Reinstall. Restart MSFS afterward.';
-    assert.equal(notice.textContent, expected);
-    assert.equal(notice.classList.contains('hidden'), false);
-    runtime.api.receive({ type: 'updateAvailable', latestVersion: '0.10.2' });
-    assert.equal(notice.textContent, expected, 'package compatibility takes priority over an app update notice');
+    runtime.api.receive({ type: 'updateAvailable', latestVersion: '0.20.0' });
     runtime.api.selectTab('taxi'); runtime.api.selectTab('flight');
-    assert.equal(notice.textContent, expected, 'changing tabs preserves the mismatch notice');
     runtime.api.setVisible(false); runtime.timer.advance(20001); runtime.api.setVisible(true);
     runtime.requests.filter(request => request.url.startsWith('/api/toolbar/bootstrap')).at(-1).succeed();
     runtime.sockets.at(-1).onopen();
-    assert.equal(notice.textContent, expected, 'reopening and reconnecting preserve the mismatch notice');
+    assert.equal(notice.querySelector('strong'), heading, 'replay never rebuilds or displaces the warning');
     assert.equal(notice.classList.contains('hidden'), false);
   });
 }
 
-for (const packageVersion of ['0.9.9', '']) {
-  test(`toolbar has no false mismatch warning for ${packageVersion ? 'a matching package' : 'a standalone page without a package version'}`, () => {
+for (const packageVersion of ['0.11.0', '0.13.3', '0.14.0', '1.0.0', '', 'invalid']) {
+  test(`no false toolbar update notice for ${packageVersion || 'a standalone page'}`, () => {
     const runtime = page();
     runtime.window.location.search = packageVersion ? '?packageVersion=' + packageVersion : '';
     runtime.api.boot();
@@ -1184,12 +1190,11 @@ for (const packageVersion of ['0.9.9', '']) {
     runtime.sockets[0].onopen();
     const notice = runtime.document.getElementById('notice');
     assert.equal(runtime.api.state.packageVersion, packageVersion);
-    assert.equal(runtime.api.state.appVersion, '0.9.9');
-    assert.equal(notice.textContent, '');
+    assert.equal(runtime.api.state.appVersion, '0.9.9', 'desktop version is independent');
+    assert.equal(notice.text(), '');
     assert.equal(notice.classList.contains('hidden'), true);
-    runtime.api.receive({ type: 'updateAvailable', latestVersion: '0.10.1' });
-    assert.equal(notice.textContent, 'FlightFabric 0.10.1 is available.', 'ordinary update notices still work');
-    assert.equal(notice.classList.contains('hidden'), false);
+    runtime.api.receive({ type: 'updateAvailable', latestVersion: '0.20.0' });
+    assert.equal(notice.textContent, 'FlightFabric 0.20.0 is available.', 'ordinary update notices still work');
   });
 }
 
@@ -1338,11 +1343,12 @@ test('toolbar defers hidden tab and hidden panel rendering while retaining the l
   const hiddenCount = runtime.nodes.length;
   for (let index = 0; index < 100; index += 1) {
     runtime.api.receive({ type: 'simState', inMenu: false, simconnectConnected: true });
-    runtime.api.receive({ type: 'voiceStatus', status: 'sent', statusText: 'Command ' + index });
+    runtime.api.receive({ type: 'voiceStatus', status: index === 99 ? 'sent' : 'sending', statusText: 'Command ' + index });
   }
   assert.equal(runtime.nodes.length, hiddenCount, 'hidden panel performs no DOM construction');
   runtime.api.setVisible(true); runtime.api.selectTab('voice');
-  assert.match(runtime.document.getElementById('tab-voice').text(), /Command 99/, 'opening displays the latest retained status');
+  assert.match(runtime.document.getElementById('tab-voice').text(), /Request processed/, 'opening displays the latest retained status');
+  assert.doesNotMatch(runtime.document.getElementById('tab-voice').text(), /Command 99/);
 });
 
 test('toolbar voice status updates preserve the searchable command catalogue', () => {
@@ -1358,7 +1364,8 @@ test('toolbar voice status updates preserve the searchable command catalogue', (
   runtime.api.receive({ type: 'voiceStatus', status: 'listening', statusText: 'Listening now' });
   assert.equal(voice.querySelector('input'), input, 'the focused input is not detached by push to talk');
   assert.equal(input.value, 'taxi');
-  assert.match(voice.text(), /Listening now/);
+  assert.match(voice.text(), /Listening/);
+  assert.doesNotMatch(voice.text(), /Listening now/);
   assert.ok(runtime.nodes.length - count < 20, 'a status update only rebuilds its small status card');
 });
 

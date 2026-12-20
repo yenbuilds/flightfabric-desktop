@@ -416,10 +416,9 @@ function wireBackendLifecycle(backendChild) {
     forceSignalFallback('SIGTERM');
   });
 
-  // Tests and other redirected launches can send the same structured shutdown
-  // command used by Electron. Do not propagate wrapper stdin EOF: redirected
-  // input ending is not proof that the wrapper itself died.
-  if (!process.stdin.isTTY && backendChild.stdin) {
+  // Forward standalone browser approvals and structured shutdown commands.
+  // EOF on redirected input does not mean that the wrapper itself died.
+  if (backendChild.stdin) {
     process.stdin.pipe(backendChild.stdin, { end: false });
   }
 

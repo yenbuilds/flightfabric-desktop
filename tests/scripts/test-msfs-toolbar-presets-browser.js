@@ -41,7 +41,7 @@ function inputHost(httpPort, wsPort) {
     }, on(name, fn) { handlers.set(name, fn); }, off(name) { handlers.delete(name); }, fire(name) { if (handlers.has(name)) handlers.get(name)(); } };
     class TemplateElement extends HTMLElement { connectedCallback() {} disconnectedCallback() {} }
     function checkAutoload() {}
-    var FLIGHTFABRIC_TOOLBAR_CONFIG = { httpPort: ${httpPort}, wsPort: ${wsPort}, packageVersion: '0.11.0-fixture' };
+    var FLIGHTFABRIC_TOOLBAR_CONFIG = { httpPort: ${httpPort}, wsPort: ${wsPort}, packageVersion: '0.13.3' };
     var host = document.querySelector('ingame-ui'); host.active = true;
     // The installed ingameUi uses these same enter/leave events to report the
     // panel's mouse boundary through its toolbar listener.
@@ -229,7 +229,20 @@ async function browser() {
     throw new Error('Browser condition did not settle: ' + code);
   }
   try {
-    await win.loadURL(process.env.FF_TOOLBAR_PRESETS_TEST_URL);
+    await win.loadURL(process.env.FF_TOOLBAR_PRESETS_TEST_URL + '?packageVersion=0.10.2');
+    await until("return document.querySelector('#notice strong')?.textContent;", 'Toolbar update required');
+    for (const width of [1200, 375, 320]) {
+      win.setContentSize(width, 520);
+      await wait(100);
+      assert.ok(await evaluate(`const n = document.querySelector('#notice');
+        return n.offsetHeight > 0 && n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1
+          && document.querySelector('#content').clientHeight > 120;`), width + ': update steps fit above the usable toolbar');
+      fs.writeFileSync(path.join(OUTPUT, 'update-required-' + width + '.png'), (await capture(win)).toPNG());
+    }
+    win.setContentSize(1200, 1000);
+    await win.loadURL(process.env.FF_TOOLBAR_PRESETS_TEST_URL + '?packageVersion=0.13.3');
+    await until("return document.querySelector('#connection-pill').textContent;", 'Connected');
+    assert.ok(await evaluate("return document.querySelector('#notice').classList.contains('hidden');"), 'compatible loader needs no update');
     win.webContents.debugger.attach('1.3');
     await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
     for (const aircraft of AIRCRAFT) {
@@ -345,7 +358,7 @@ async function main() {
     if (plan) socket.send(JSON.stringify(plan));
   }
   select('pmdg-737');
-  const wss = createWsServer({ wsPort: 0, wsAuthToken: sessionToken, Debug: { log() {} }, onClientConnected: replay,
+  const wss = createWsServer({ wsPort: 0, getHttpPort: () => http.address().port, wsAuthToken: sessionToken, Debug: { log() {} }, onClientConnected: replay,
     onClientMessage(socket, message) {
       if (message.type === 'requestState') replay(socket);
       if (message.type === 'pushback') {
@@ -450,15 +463,17 @@ async function main() {
       const broadcast = message => { for (const socket of wss.clients) if (socket.readyState === 1) socket.send(JSON.stringify(message)); };
       const event = url.searchParams.get('event');
       if (event === 'plan') {
-        plan = { type: 'flightPlan', origin: 'YSSY', destination: 'YMML', callsign: 'REVIEW' + (++planRevision), aircraft: 'B738',
-          route: 'DCT RAZZI Q29 ML DCT', cruiseAltFl: 'FL350', eteSeconds: 5400, fuelLbs: 17000,
+        plan = { type: 'flightPlan', origin: 'YSSY', destination: 'YMML', callsign: 'QFA421', aircraft: 'B738',
+          route: 'DCT RAZZI Q29 ML DCT', cruiseAltFl: ++planRevision % 2 ? 'FL350' : 'FL370', eteSeconds: 5400, fuelLbs: 17000, weightUnit: 'lbs',
           weather: { originMetar: 'YSSY 250400Z 05010KT 9999 SCT020 22/12 Q1015', destinationTaf: 'YMML 250400Z 2506/2606 03008KT 9999 SCT025' },
           fuel: { taxi: 200, trip: 12000, reserve: 2000 }, weights: { payload: 22000, takeoff: 145000 },
           navlog: [{ ident: 'LONG_WAYPOINT_NAME', altitude: 35000, windDirection: 270, windSpeed: 35, temperature: -40, distance: 120, legTime: 900, fuelRemaining: 15000 }],
           icaoFlightPlan: '(FPL-REVIEW-IS-B738/M-SDE2E3FGHIRWXY/LB1-YSSY0400-N0450F350 DCT RAZZI Q29 ML DCT-YMML0130)' };
-        broadcast(plan); return json({ callsign: plan.callsign });
+        broadcast(plan); return json({ cruise: plan.cruiseAltFl });
       }
-      if (event === 'voice') broadcast({ type: 'voiceStatus', status: 'listening', statusText: 'Input review phrase' });
+      if (event === 'voice' || event === 'voice-result') broadcast({ type: 'voiceStatus',
+        status: event === 'voice' ? 'listening' : 'sent', shortcut: 'Ctrl+Space',
+        transcript: 'Private spoken phrase', statusText: 'Input review phrase', lastCommand: 'Private command' });
       if (event === 'capabilities') broadcast({ type: 'dataSources', profileKey: fixture.capabilities.aircraftCommands.profileKey,
         profileRevision: revision, controlCapabilities: fixture.capabilities });
       if (event === 'update') appVersion = '0.11.0-updated-fixture';
@@ -481,6 +496,7 @@ async function main() {
     if (url.pathname === '/fixture/stale') { stale = true; return json({ ok: true }); }
     if (url.pathname === '/shared/app-settings-shared.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(fs.readFileSync(path.join(ROOT, 'shared/app-settings-shared.js'))); }
     if (url.pathname === '/shared/aircraft-search.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(fs.readFileSync(path.join(ROOT, 'shared/aircraft-search.js'))); }
+    if (url.pathname === '/shared/msfs-toolbar-version.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(fs.readFileSync(path.join(ROOT, 'shared/msfs-toolbar-version.js'))); }
     const asset = assets[url.pathname];
     if (!asset) { res.statusCode = 404; return res.end(); }
     res.setHeader('Content-Type', asset[1]); res.end(assetBytes.get(url.pathname));

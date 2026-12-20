@@ -310,7 +310,7 @@ onUnmounted(() => {
       <section v-else id="system-pc-managed-note" class="settings-panel" aria-labelledby="system-connection-title">
         <h3 id="system-connection-title" class="settings-panel-title">This device</h3>
         <p id="system-connection-status" class="mt-3 text-sm text-gray-100" role="status">{{ connectionLabel }}</p>
-        <p class="mt-2 text-sm text-muted-fg">{{ profiles.authorizationScope === 'aircraft-control' ? 'Aircraft controls are paired on this device.' : 'This device has viewer access. To pair aircraft controls, use Request aircraft controls on this device and approve the code on your PC.' }}</p>
+        <p class="mt-2 text-sm text-muted-fg">{{ profiles.authorizationScope === 'aircraft-control' ? 'Aircraft controls are paired on this device.' : 'This device has viewer access.' }}</p>
         <p class="mt-4 text-sm text-muted-fg">Services, recordings and flight history are managed in FlightFabric on your simulator PC.</p>
       </section>
 
@@ -325,11 +325,12 @@ onUnmounted(() => {
           </template>
           <template v-else>
             <h3 class="settings-panel-title">Phone &amp; tablet</h3>
-            <p id="system-mobile-pairing-note" class="mt-2 text-sm text-muted-fg">{{ profiles.authorizationScope === 'aircraft-control' ? 'This device is paired for aircraft controls. Other devices that open this address can only view.' : 'This device has view-only access.' }}</p>
+            <p id="system-mobile-pairing-note" class="mt-2 text-sm text-muted-fg">{{ profiles.authorizationScope === 'aircraft-control' ? 'This device is paired for aircraft controls.' : 'This device has view-only access.' }} Each new device needs approval on the PC.</p>
             <p class="mt-2 text-sm text-muted-fg">Open Settings → Devices in FlightFabric on your PC to connect a phone or tablet.</p>
             <template v-if="phoneSetupUrl">
+              <p class="mt-2 text-sm text-warning">Browser connections are unencrypted. Use only on a trusted private network.</p>
               <p id="system-phone-entry-url" class="my-3 break-all text-sm">{{ systemHost.remotePhoneEntryUrl }}</p>
-              <RemoteBrowserQr id="system-mobile-qr" :value="phoneSetupUrl" label="QR code for FlightFabric viewer access" />
+              <RemoteBrowserQr id="system-mobile-qr" :value="phoneSetupUrl" label="QR code to request FlightFabric access" />
               <button id="system-mobile-copy-btn" type="button" class="ff-button-secondary mt-3" @click="copyMobileLink(systemHost.remotePhoneEntryUrl)">{{ copiedMobileLink ? 'Address copied' : 'Copy address' }}</button>
             </template>
           </template>

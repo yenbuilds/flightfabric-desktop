@@ -7,6 +7,8 @@ const MAX_PENDING_REQUESTS = 8;
 const MAX_PENDING_REQUESTS_PER_ADDRESS = 2;
 
 type PairingRequest = {
+  allowControls: boolean;
+  terminal: boolean;
   confirmationCode: string;
   createdAt: number;
   expiresAt: number;
@@ -16,6 +18,8 @@ type PairingRequest = {
 };
 
 type PairingSession = {
+  allowControls: boolean;
+  terminal: boolean;
   expiresAt: number;
   remoteAddress: string;
 };
@@ -76,7 +80,7 @@ export function createDevicePairingManager({
     }
   }
 
-  function createRequest(remoteAddress: string | null | undefined):
+  function createRequest(remoteAddress: string | null | undefined, terminal = false):
     | { ok: true; request: PairingRequest }
     | { ok: false; error: 'too_many_requests' } {
     purgeExpired();
@@ -95,6 +99,8 @@ export function createDevicePairingManager({
 
     const createdAt = now();
     const request: PairingRequest = {
+      allowControls: false,
+      terminal: terminal && ['127.0.0.1', '::1'].includes(normalizedAddress),
       confirmationCode,
       createdAt,
       expiresAt: createdAt + requestTtlMs,
@@ -109,7 +115,7 @@ export function createDevicePairingManager({
   function listPendingRequests(): Array<Pick<PairingRequest, 'confirmationCode' | 'createdAt' | 'expiresAt' | 'id' | 'remoteAddress'>> {
     purgeExpired();
     return [...requests.values()]
-      .filter((request) => request.status === 'pending')
+      .filter((request) => request.status === 'pending' && !request.terminal)
       .sort((a, b) => b.createdAt - a.createdAt)
       .map(({ confirmationCode, createdAt, expiresAt, id, remoteAddress }) => ({
         confirmationCode,
@@ -120,19 +126,33 @@ export function createDevicePairingManager({
       }));
   }
 
-  function approveRequest(id: unknown, confirmationCode: unknown): boolean {
+  function approveRequest(id: unknown, confirmationCode: unknown, allowControls = false): boolean {
     purgeExpired();
     const request = typeof id === 'string' ? requests.get(id) : null;
     if (
       !request
+      || request.terminal
       || request.status !== 'pending'
       || typeof confirmationCode !== 'string'
       || confirmationCode !== request.confirmationCode
     ) {
       return false;
     }
+    request.allowControls = allowControls === true;
     request.status = 'approved';
     return true;
+  }
+
+  // Only an interactive standalone backend supplies this action to its terminal.
+  function approveTerminalRequest(code: string): boolean {
+    purgeExpired();
+    for (const request of requests.values()) {
+      if (request.terminal && request.status === 'pending' && request.confirmationCode === code) {
+        request.status = 'approved';
+        return true;
+      }
+    }
+    return false;
   }
 
   function getRequestStatus(id: unknown, remoteAddress: string | null | undefined):
@@ -157,6 +177,8 @@ export function createDevicePairingManager({
     requests.delete(request.id);
     const sessionId = createOpaqueId();
     sessions.set(sessionId, {
+      allowControls: request.allowControls,
+      terminal: request.terminal,
       expiresAt: now() + sessionTtlMs,
       remoteAddress: request.remoteAddress,
     });
@@ -173,12 +195,21 @@ export function createDevicePairingManager({
     return 0;
   }
 
+  function sessionScope(sessionId: string, remoteAddress: string | null | undefined): 'full-control' | 'aircraft-control' | 'read-only' | null {
+    if (!remainingSessionMs(sessionId, remoteAddress)) return null;
+    const session = sessions.get(sessionId);
+    if (session?.terminal) return 'full-control';
+    return session?.allowControls ? 'aircraft-control' : 'read-only';
+  }
+
   return {
     approveRequest,
+    approveTerminalRequest,
     claimApprovedRequest,
     createRequest,
     getRequestStatus,
     remainingSessionMs,
+    sessionScope,
     listPendingRequests,
   };
 }

@@ -1,4 +1,5 @@
 const { toolbarPresetToken } = require('./toolbar-presets') as typeof import('./toolbar-presets');
+import { parseCookieHeader } from './device-pairing';
 const http = require('http') as typeof import('http');
 const https = require('https') as typeof import('https');
 const net = require('net') as typeof import('net');
@@ -379,7 +380,7 @@ function extractHostnameFromHostHeader(value: string | string[] | null | undefin
   return normalizeHostname(trimmed);
 }
 
-function formatCspHostSource(hostname: string): string {
+function formatUrlHost(hostname: string): string {
   return hostname.includes(':') ? `[${hostname}]` : hostname;
 }
 
@@ -435,48 +436,16 @@ function isLoopbackRequest(req: RequestLike): boolean {
 }
 
 function isLoopbackSecretRequest(req: RequestLike): boolean {
-  // Browser requests from another localhost origin carry an Origin header and
-  // must not inherit desktop session secrets merely because both peers use
-  // loopback. Same-origin browser GETs and the Electron main-process proxy do
-  // not send Origin, preserving the supported local bootstrap paths.
+  // This limits the automatic toolbar and local network discovery to loopback.
+  // A local native application can also omit Origin. Never return desktop
+  // credentials based on this check.
   return (req.socket as import('tls').TLSSocket)?.encrypted !== true && isLoopbackRequest(req) && req.headers.origin === undefined;
 }
 
-function resolveCorsAllowOrigin(
-  origin: string | null | undefined,
-  req: RequestLike,
-  remoteAccessEnable: boolean,
-): string | null {
-  if (!origin) return null;
-  if (origin === 'null') {
-    return null;
-  }
-
-  try {
-    const parsed = new URL(origin);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return null;
-    }
-
-    const originHost = normalizeHostname(parsed.hostname);
-    const requestHost = extractHostnameFromHostHeader(req.headers.host);
-    if (isLoopbackHost(originHost)) {
-      return isLoopbackHost(requestHost) ? origin : null;
-    }
-
-    if (
-      remoteAccessEnable
-      && requestHost
-      && originHost === requestHost
-      && isPrivateNetworkAddress(requestHost)
-    ) {
-      return origin;
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
+function matchesBrowserOrigin(req: RequestLike, origin: string): boolean {
+  // Trust checks on the peer and Host run first. Include the port so another
+  // service on the same machine cannot use the dashboard's browser session.
+  return origin === `http://${req.headers.host}`;
 }
 
 export function buildContentSecurityPolicy(
@@ -498,7 +467,7 @@ export function buildContentSecurityPolicy(
   ]);
   const requestHost = extractHostnameFromHostHeader(req.headers.host);
   if (remoteAccessEnable && isPrivateLanIpv4(requestHost)) {
-    const hostSource = formatCspHostSource(requestHost);
+    const hostSource = formatUrlHost(requestHost);
     connectSources.add(`http://${hostSource}:*`);
     connectSources.add(`ws://${hostSource}:*`);
     connectSources.add(`wss://${hostSource}:*`);
@@ -526,26 +495,20 @@ export function buildContentSecurityPolicy(
 
 export function buildBootstrapPayload(
   req: RequestLike,
-  wsAuthToken: string,
-  aircraftControlToken: string,
   networkInfo: { ips: string[]; httpPort: number | null; wsPort: number | null } = { ips: [], httpPort: null, wsPort: null },
   remoteAccessEnabled = false,
 ): {
   ok: true;
   wsAuthToken: string;
-  aircraftControlToken: string;
   remoteAccessEnabled: boolean;
   networkInfo: { ips: string[]; httpPort: number | null; wsPort: number | null };
 } {
-  // The peer address alone is insufficient: under DNS rebinding or a second
-  // localhost web app, a browser can reach this listener with another Origin.
-  // Keep session secrets local only when the peer and Host are loopback and
-  // the request is not a cross-origin browser request.
+  // Even a local native client can omit Origin. Only the private child
+  // channel carries desktop credentials. This endpoint is discovery only.
   const isLoopbackClient = isLoopbackSecretRequest(req);
   return {
     ok: true,
-    wsAuthToken: isLoopbackClient ? wsAuthToken : '',
-    aircraftControlToken: isLoopbackClient ? aircraftControlToken : '',
+    wsAuthToken: '',
     remoteAccessEnabled: remoteAccessEnabled === true,
     networkInfo: isLoopbackClient
       ? {
@@ -561,15 +524,10 @@ function buildMobileBrowserUrl(
   host: string,
   httpPort: number,
   wsPort: number,
-  aircraftControlToken: string,
-  exposeAircraftControlToken: boolean,
 ): string {
   const baseUrl = `http://${host}:${httpPort}/remote`;
   const query = new URLSearchParams();
   if (Number.isInteger(wsPort) && wsPort > 0) query.set('wsPort', String(wsPort));
-  if (exposeAircraftControlToken && aircraftControlToken) {
-    query.set('aircraftControlToken', aircraftControlToken);
-  }
   const serializedQuery = query.toString();
   return serializedQuery ? `${baseUrl}?${serializedQuery}` : baseUrl;
 }
@@ -640,22 +598,20 @@ export function startHttpServer({
   httpPort,
   remoteAccessEnable,
   wsAuthToken = '',
-  aircraftControlToken = '',
   devicePairing = null,
   Debug,
   onFatalError,
   isShuttingDown = () => false,
+  desktopOrigin = '',
+  terminalApproval = false,
 }: {
   wsPort: number;
   httpPort: number | null | undefined;
   remoteAccessEnable: boolean;
   wsAuthToken?: string;
-  aircraftControlToken?: string;
-  devicePairing?: {
-    claimApprovedRequest: (id: unknown, remoteAddress: string | null | undefined) => string | null;
-    createRequest: (remoteAddress: string | null | undefined) => { ok: boolean; request?: { confirmationCode: string; createdAt: number; expiresAt: number; id: string }; error?: string };
-    getRequestStatus: (id: unknown, remoteAddress: string | null | undefined) => { status: 'pending' | 'approved'; expiresAt: number } | { status: 'expired' };
-  } | null;
+  devicePairing?: ReturnType<typeof import('./device-pairing').createDevicePairingManager> | null;
+  desktopOrigin?: string;
+  terminalApproval?: boolean;
   Debug: DebugLike;
   onFatalError?: (error: Error) => void;
   isShuttingDown?: () => boolean;
@@ -693,22 +649,20 @@ export function startHttpServer({
       requestPathname = new URL(requestUrl, 'http://localhost').pathname;
     } catch {}
     console.log('[http] Request:', req.method, requestPathname);
-    const localIPs = getLocalIPs();
-    const primaryIP = localIPs[0] || 'localhost';
+    // Only the PC needs a choice of adapters. Remote setup and fallback pages
+    // use the private IP already validated by isTrustedHttpRequest, without a
+    // zone identifier or any other text from the original Host header.
+    const local = isLoopbackRequest(req);
+    const localIPs = local ? getLocalIPs() : [];
+    const primaryIP = local
+      ? localIPs[0] || 'localhost'
+      : formatUrlHost(extractHostnameFromHostHeader(req.headers.host).split('%', 1)[0]);
 
-    // CORS: allow localhost/loopback origins always; allow private-LAN origins
-    // when remote access is enabled; block public (internet) origins.
+    // The Electron frontend and backend have different listener ports.
     const origin = req.headers.origin;
-    if (origin) {
-      const allowOrigin = resolveCorsAllowOrigin(origin, req, remoteAccessEnable);
-      if (allowOrigin) {
-        res.setHeader('Access-Control-Allow-Origin', allowOrigin);
-        res.setHeader('Vary', 'Origin');
-      }
-    } else {
-      // No Origin header: native/mobile apps or same-origin Electron requests.
-      // Allow by omitting the ACAO header - browser same-origin policy does not
-      // apply when there is no Origin, so this is safe.
+    if (origin && (matchesBrowserOrigin(req, origin) || (isLoopbackRequest(req) && origin === desktopOrigin))) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Flight-Fabric-Pairing, X-FlightFabric-Token');
@@ -719,22 +673,27 @@ export function startHttpServer({
       return;
     }
 
+    const session = parseCookieHeader(req.headers.cookie).ff_aircraft_pair;
+    const paired = session && devicePairing?.sessionScope(session, req.socket.remoteAddress);
+    const needsPairing = !local && !paired;
     if (req.method === 'GET' && requestUrl === '/api/bootstrap') {
       res.writeHead(200, {
         'Content-Type': 'application/json',
         'Cache-Control': 'no-store, max-age=0',
       });
-      res.end(JSON.stringify(buildBootstrapPayload(
+      const bootstrap = buildBootstrapPayload(
         req,
-        wsAuthToken,
-        aircraftControlToken,
         {
           ips: localIPs.filter(isPrivateLanIpv4),
           httpPort: resolvedHttpPort,
           wsPort,
         },
         remoteAccessEnable,
-      )));
+      );
+      res.end(JSON.stringify({
+        ...bootstrap,
+        ...(!paired && { pairingRequired: true }),
+      }));
       return;
     }
 
@@ -747,25 +706,24 @@ export function startHttpServer({
       return;
     }
 
-    // Camera-less device setup: the phone first opens the short /phone URL in
-    // read-only mode, then asks the local PC to approve aircraft controls.
+    // Both the QR and typed address use the same PC-approved access flow.
     // Approval creates a host-only HttpOnly cookie; the bearer credential is
     // never placed in a URL, copied to a clipboard, or exposed to JavaScript.
     if (req.method === 'POST' && requestPathname === '/api/device-pairing/request') {
       // A custom header makes browser requests preflight when they originate
       // from another site. The server grants CORS only to its own trusted
       // origin, preventing a random webpage from filling the pairing queue.
-      if (req.headers['x-flight-fabric-pairing'] !== '1') {
+      if (req.headers['x-flight-fabric-pairing'] !== '1' || (origin && !matchesBrowserOrigin(req, origin))) {
         res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store, max-age=0' });
         res.end(JSON.stringify({ ok: false, error: 'pairing_request_not_allowed' }));
         return;
       }
       if (!devicePairing) {
         res.writeHead(409, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store, max-age=0' });
-        res.end(JSON.stringify({ ok: false, error: 'aircraft_controls_disabled' }));
+        res.end(JSON.stringify({ ok: false, error: 'pairing_disabled' }));
         return;
       }
-      const result = devicePairing.createRequest(req.socket?.remoteAddress || null);
+      const result = devicePairing.createRequest(req.socket?.remoteAddress || null, local && terminalApproval);
       if (!result.ok || !result.request) {
         res.writeHead(429, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store, max-age=0', 'Retry-After': '120' });
         res.end(JSON.stringify({ ok: false, error: 'too_many_requests' }));
@@ -775,6 +733,7 @@ export function startHttpServer({
       res.end(JSON.stringify({
         ok: true,
         requestId: result.request.id,
+        ...(result.request.terminal && { terminal: true }),
         confirmationCode: result.request.confirmationCode,
         expiresAt: result.request.expiresAt,
       }));
@@ -794,7 +753,7 @@ export function startHttpServer({
       if (sessionId) {
         res.setHeader('Set-Cookie', `ff_aircraft_pair=${encodeURIComponent(sessionId)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`);
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store, max-age=0' });
-        res.end(JSON.stringify({ ok: true, status: 'approved' }));
+        res.end(JSON.stringify({ ok: true, status: 'approved', scope: devicePairing?.sessionScope(sessionId, req.socket.remoteAddress) }));
         return;
       }
       const pairingStatus = requestId.length <= 128
@@ -802,6 +761,29 @@ export function startHttpServer({
         : { status: 'expired' as const };
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store, max-age=0' });
       res.end(JSON.stringify({ ok: true, ...pairingStatus }));
+      return;
+    }
+
+    // Only the pairing screen and its static dependencies are public. All
+    // data routes, including future handlers, require an approved session.
+    if (needsPairing || (local && !paired && requestPathname === '/pair')) {
+      const pathOnly = requestUrl.split('?')[0];
+      if (req.method === 'GET' && pathOnly === '/pair') {
+        res.setHeader('Referrer-Policy', 'no-referrer');
+        streamFirstExistingFile(res, resolveFrontendAssetCandidates('index.html'), 'text/html');
+        return;
+      }
+      if (req.method === 'GET' && ['/', '/index.html', '/phone', '/remote', '/remote.html', '/setup'].includes(pathOnly)) {
+        res.writeHead(302, { Location: '/pair', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+        res.end();
+        return;
+      }
+      if (req.method === 'GET' && ['/main.js', '/tailwind.css', '/main.css', '/assets/app-mark.svg'].includes(pathOnly)) {
+        streamFirstExistingFile(res, resolveFrontendAssetCandidates(pathOnly.slice(1)), STATIC_MIME_TYPES[path.extname(pathOnly)]);
+        return;
+      }
+      res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: false, error: 'pairing_required' }));
       return;
     }
 
@@ -850,13 +832,21 @@ export function startHttpServer({
         admission.release();
 
         if (statusCode === undefined || res.destroyed || res.writableEnded) return;
+        // A deeply nested response can parse successfully but overflow the
+        // serializer. Reject it without taking down the local HTTP listener.
+        let body: string;
+        try { body = JSON.stringify(payload); }
+        catch {
+          statusCode = 502;
+          body = JSON.stringify({ ok: false, error: 'Unexpected SimBrief response format.' });
+        }
         if (!res.headersSent) {
           res.writeHead(statusCode, {
             'Content-Type': 'application/json',
             'Cache-Control': 'no-store, max-age=0',
           });
         }
-        res.end(JSON.stringify(payload));
+        res.end(body);
       };
 
       const cancelForClientDisconnect = (): void => {
@@ -924,8 +914,13 @@ export function startHttpServer({
               // the actual error text is e.g. "Error: Unknown UserID", not
               // "Not Found". Use the HTTP status code as the authoritative signal.
               if (sbRes.statusCode !== 200) {
-                const errMsg = ofp?.fetch?.status || `SimBrief error (HTTP ${sbRes.statusCode})`;
+                const status = ofp?.fetch?.status;
+                const errMsg = typeof status === 'string' && status ? status.slice(0, 300) : `SimBrief error (HTTP ${sbRes.statusCode})`;
                 finish(404, { ok: false, error: errMsg });
+                return;
+              }
+              if (!ofp || typeof ofp !== 'object' || Array.isArray(ofp)) {
+                finish(502, { ok: false, error: 'Unexpected SimBrief response format.' });
                 return;
               }
               finish(200, { ok: true, ofp });
@@ -990,9 +985,10 @@ export function startHttpServer({
       return;
     }
 
-    if (req.method === 'GET' && requestPathname === '/phone') {
+    if (req.method === 'GET' && (requestPathname === '/phone' || requestPathname === '/pair')) {
       const query = new URLSearchParams();
       if (Number.isInteger(wsPort) && wsPort > 0) query.set('wsPort', String(wsPort));
+      if (paired === 'aircraft-control' && requestUrl === '/phone?tab=autopilot') query.set('tab', 'autopilot');
       res.writeHead(302, {
         'Cache-Control': 'no-store, max-age=0',
         Location: `/remote?${query.toString()}`,
@@ -1007,8 +1003,6 @@ export function startHttpServer({
         primaryIP,
         resolvedHttpPort,
         wsPort,
-        aircraftControlToken,
-        isLoopbackSecretRequest(req),
       );
       res.writeHead(200, {
         'Content-Type': 'text/html',
@@ -1048,19 +1042,13 @@ export function startHttpServer({
     <div class="url"><a href="${browserUrl}">${browserUrl}</a></div>
   </div>
   <div class="card warn">
-    <b>Trusted LAN only.</b> Use this setup page only on a private home network you trust.
+    <b>Trusted LAN only.</b> Browser connections are unencrypted.
     Do not use FlightFabric remote access on hotel, airport, school, workplace, hotspot, or other public/shared networks.
   </div>
   <div class="card steps">
     <b>1.</b> Connect your phone to the <b>same WiFi</b> network<br>
     <b>2.</b> Open the URL above in your phone browser<br>
-    <b>3.</b> The live dashboard will appear
-  </div>
-  <div class="card">
-    <div style="color:#8b949e;font-size:0.95rem;line-height:1.6;">
-      When this page is opened on the simulator PC, its phone URL includes a session-only aircraft-control pairing token.
-      Treat the URL as private. A setup page opened from another device shows a read-only URL instead.
-    </div>
+    <b>3.</b> Request access and approve the matching code on your PC.
   </div>
   <!-- browser link for programmatic use, not shown prominently -->
   <div style="display:none;"><a href="${browserUrl}">${browserUrl}</a></div>
@@ -1070,8 +1058,7 @@ export function startHttpServer({
 
     if (requestUrl === '/' || requestUrl === '/remote' || requestUrl === '/remote.html' || requestUrl.startsWith('/remote?') || requestUrl.startsWith('/?')) {
       // OpenStreetMap requires web tile requests to carry a valid Referer.
-      // Origin-only cross-site referrers identify this dashboard without
-      // exposing a session pairing token from the document query string.
+      // Keep dashboard query parameters out of cross-site referrers.
       res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
       streamFirstExistingFile(res, resolveFrontendAssetCandidates('index.html'), 'text/html');
       return;
@@ -1116,8 +1103,6 @@ export function startHttpServer({
       primaryIP,
       resolvedHttpPort,
       wsPort,
-      aircraftControlToken,
-      isLoopbackSecretRequest(req),
     );
     res.writeHead(200, {
       'Content-Type': 'text/html',
@@ -1148,10 +1133,11 @@ export function startHttpServer({
   </div>
   <div class="box">
     <h3>Connect from your phone:</h3>
+    <div class="step"><b>Browser connections are unencrypted.</b> Use only on a trusted private network.</div>
     <div class="step">1. Ensure your phone is on the same WiFi network</div>
     <div class="step">2. Open this URL in your phone browser:</div>
     <div class="step"><a href="${browserUrl}"><code>${browserUrl}</code></a></div>
-    <div class="step">3. The live dashboard will appear</div>
+    <div class="step">3. Request access and approve the matching code on your PC.</div>
   </div>
   <div class="box">
     <div>WebSocket endpoint for custom apps:</div>
