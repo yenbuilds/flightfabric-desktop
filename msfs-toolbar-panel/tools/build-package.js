@@ -23,16 +23,17 @@ const { renderToolbarIcon } = require('./toolbar-icon');
 const ROOT = path.resolve(__dirname, '..', '..');
 const PACKAGE_DIR = path.join(ROOT, 'msfs-toolbar-panel', 'package');
 const DEFINITION_FILE = path.join(ROOT, 'msfs-toolbar-panel', 'panel-definition.json');
-const ROOT_PACKAGE_JSON = path.join(ROOT, 'package.json');
+const toolbarVersion = require('../../shared/msfs-toolbar-version');
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
 function packageVersion() {
-  const version = readJson(ROOT_PACKAGE_JSON).version;
-  if (!contract.isValidPackageVersion(version)) {
-    throw new Error(`Root package.json version is not MAJOR.MINOR.PATCH: ${String(version)}`);
+  const version = toolbarVersion.packageVersion;
+  if (!contract.isValidPackageVersion(version) || !contract.isValidPackageVersion(toolbarVersion.minimumVersion)
+      || toolbarVersion.needsUpdate(version)) {
+    throw new Error('Invalid MSFS toolbar package version or minimum compatible version');
   }
   return version;
 }
@@ -137,7 +138,7 @@ function check() {
       problems.push('layout.json does not match the payload on disk');
     }
     if (JSON.stringify(committedManifest) !== JSON.stringify(manifest)) {
-      problems.push('manifest.json does not match the payload on disk or the app version');
+      problems.push('manifest.json does not match the payload on disk or the toolbar package version');
     }
   }
   return problems;

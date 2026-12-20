@@ -1,5 +1,5 @@
-// Central outbound WebSocket projection for clients that do not hold the
-// full per-session token.
+// Central outbound WebSocket projection. Voice status always goes through
+// the same speech-free schema, including for full-control connections.
 //
 // The Trusted-LAN connection is intentionally useful for live dashboards, but
 // it must not inherit local filesystem paths, privileged mutation results, or
@@ -13,6 +13,7 @@ const { sanitizeVoiceStatusFields } = require('./voice-status-relay') as typeof 
 const { sanitizeToolbarFlightHistory } = require('./toolbar-flight-history') as typeof import('./toolbar-flight-history');
 
 type ClientScopeFlags = {
+  __ffLoopbackClient?: boolean;
   __ffPrivilegedClient?: boolean;
   __ffAircraftControlClient?: boolean;
   __ffToolbarPresetClient?: boolean;
@@ -23,7 +24,48 @@ type ServerMessage = Record<string, any>;
 const PRIVILEGE_REQUIRED_ERROR = 'Privileged session required for this action.';
 const AIRCRAFT_CONTROL_AUTH_ERROR =
   'Aircraft controls need the desktop app or a paired phone or tablet.';
-const LOCAL_SETTINGS_LABEL = 'Stored on this PC in FlightFabric\'s settings folder';
+export const PUBLIC_STORAGE_LABELS = Object.freeze({
+  appDataDir: 'Stored on this PC in FlightFabric\'s app data folder',
+  settingsFile: 'Stored on this PC in FlightFabric\'s settings folder',
+  bundledAircraftProfilesDir: 'Installed with FlightFabric; read only',
+  destinationTargetFile: 'Previous versions stored the destination here',
+  originTargetFile: 'Previous versions stored the origin here',
+  flightLogsDir: 'Stored on this PC in your flight logs folder',
+});
+
+export function isLocalDesktop(client: ClientScopeFlags | null | undefined): boolean {
+  return client?.__ffLoopbackClient === true && client.__ffPrivilegedClient === true;
+}
+
+// The toolbar may narrow these types with a subscription. The same limit
+// applies to direct replies, snapshots and broadcasts without a subscription.
+export const TOOLBAR_SUBSCRIBABLE_MESSAGE_TYPES: readonly string[] = Object.freeze([
+  MSG.SIM_STATE,
+  MSG.PHASE,
+  MSG.FLIGHT_TIME,
+  MSG.SIM_TIME,
+  MSG.FLIGHT_PLAN,
+  MSG.VOICE_STATUS,
+  MSG.AIRCRAFT_PROFILE,
+  MSG.AIRCRAFT_CHANGED,
+  MSG.DATA_SOURCES,
+  MSG.LANDING,
+  MSG.TAKEOFF,
+  MSG.ULTIMATE_STABILITY_SCORE,
+  MSG.TOOLBAR_FLIGHT_HISTORY,
+  MSG.TOOLBAR_PRESET_STATE,
+  MSG.TOOLBAR_TAXI_STATE,
+  MSG.PUSHBACK_STATE,
+  MSG.AIRCRAFT_COMMAND_RESULT,
+  MSG.FLIGHT_RECORDING,
+  MSG.FLIGHT_VIOLATION,
+  MSG.FUEL_UNIT,
+  MSG.UPDATE_AVAILABLE,
+]);
+const TOOLBAR_MESSAGE_TYPE_SET: ReadonlySet<string> = new Set([
+  MSG.AUTHORIZATION_SCOPE,
+  ...TOOLBAR_SUBSCRIBABLE_MESSAGE_TYPES,
+]);
 
 // Every MSG value must live in exactly one of these lists. The regression test
 // compares their union with MSG so a new server message fails closed until its
@@ -67,7 +109,6 @@ export const UNPAIRED_PASSTHROUGH_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = 
   MSG.FUEL_EXHAUSTED,
   MSG.ENVIRONMENT,
   MSG.AUTOPILOT,
-  MSG.DISK_WARNING,
   MSG.UPDATE_AVAILABLE,
   // Public supporter goal from the update manifest; safe for any viewer.
   MSG.SUPPORT_GOAL,
@@ -84,6 +125,7 @@ export const UNPAIRED_PROJECTED_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = Ob
   MSG.FLIGHT_SUMMARY,
   MSG.FLIGHT_TIME,
   MSG.FLIGHT_RECORDING,
+  MSG.DISK_WARNING,
   MSG.RECORDING_STATE,
   MSG.FLIGHT_STATUS,
   MSG.DELETE_FLIGHT_CSV_RESULT,
@@ -526,39 +568,77 @@ function projectDataSources(message: ServerMessage): ServerMessage {
   return projected;
 }
 
-// Drop any relayed string that looks like a local path or URL so a mislabelled
-// OFP field can never carry filesystem details to an unpaired client.
-function scrubPathLikeStrings(value: unknown): void {
-  if (!value || typeof value !== 'object') return;
-  for (const [key, entry] of Object.entries(value as ServerMessage)) {
-    if (typeof entry === 'string') {
-      if (isSensitivePathLike(entry)) delete (value as ServerMessage)[key];
-    } else if (entry && typeof entry === 'object') {
-      scrubPathLikeStrings(entry);
+// The toolbar has a smaller contract than the desktop briefing. Build every
+// nested group from known fields so a new provider field cannot be forwarded.
+function projectToolbarPlan(message: ServerMessage): ServerMessage {
+  const plan: ServerMessage = { type: MSG.FLIGHT_PLAN };
+  const copyCodes = (target: ServerMessage, source: ServerMessage, fields: string[], pattern: RegExp) => {
+    for (const field of fields) {
+      const value = source[field];
+      if (hasOwn(source, field) && typeof value === 'string' && pattern.test(value)) target[field] = value;
     }
+  };
+  const copyNumbers = (target: ServerMessage, source: ServerMessage, fields: string[]) => {
+    for (const field of fields) {
+      if (hasOwn(source, field) && Number.isFinite(source[field])) target[field] = source[field];
+    }
+  };
+  copyCodes(plan, message, ['origin', 'destination', 'alternate'], /^[A-Z0-9]{3,4}$/);
+  if (!plan.origin || !plan.destination) return { type: MSG.FLIGHT_PLAN, cleared: true };
+  copyCodes(plan, message, ['departureRunway', 'arrivalRunway'], /^(?:0?[1-9]|[12][0-9]|3[0-6])[LCR]?$/);
+  copyCodes(plan, message, ['aircraft'], /^[A-Z0-9]{2,4}$/);
+  copyCodes(plan, message, ['cruiseAltFl'], /^FL[0-9]{1,3}$/);
+  copyCodes(plan, message, ['cruiseMach'], /^(?:[0-9]{1,2}|[0-9]?\.[0-9]{1,3})$/);
+  copyNumbers(plan, message, ['eteSeconds', 'blockSeconds', 'enduranceSeconds', 'taxiOutSeconds', 'taxiInSeconds',
+    'estimatedOut', 'estimatedOff', 'estimatedOn', 'estimatedIn', 'costIndex']);
+  const procedures = message.procedures;
+  if (procedures && typeof procedures === 'object' && !Array.isArray(procedures)) {
+    const group = {};
+    copyCodes(group, procedures, ['sid', 'sidTransition', 'star', 'starTransition'], /^[A-Z0-9]{1,10}$/);
+    if (Object.keys(group).length) plan.procedures = group;
   }
+  function numericGroup(name: string, fields: string[]) {
+    const source = message[name];
+    if (!source || typeof source !== 'object' || Array.isArray(source)) return;
+    const group = {};
+    copyNumbers(group, source, fields);
+    if (Object.keys(group).length) plan[name] = group;
+  }
+  numericGroup('performance', ['routeDistance', 'cruiseTas', 'averageWindDirection', 'averageWindSpeed']);
+  if (message.weightUnit === 'kg' || message.weightUnit === 'lbs') {
+    plan.weightUnit = message.weightUnit;
+    copyNumbers(plan, message, ['fuelLbs']);
+    numericGroup('fuel', ['taxi', 'trip', 'contingency', 'alternate', 'reserve', 'extra', 'takeoff', 'landing']);
+    numericGroup('weights', ['payload', 'zeroFuel', 'takeoff', 'landing']);
+  }
+  return plan;
 }
 
-function projectFlightPlan(message: ServerMessage): ServerMessage {
-  // The SimBrief username stays with the privileged desktop session; every
-  // other field is re-bounded by the shared relay schema.
+function projectFlightPlan(client: ClientScopeFlags | null | undefined, message: ServerMessage): ServerMessage {
+  if (message.cleared === true) return { type: message.type, cleared: true };
+  if (client?.__ffLoopbackClient === true && client.__ffToolbarPresetClient === true) return projectToolbarPlan(message);
+
+  // Map clients distinguish a new dispatch on the same route by generatedAt.
   const projected: ServerMessage = { type: message.type };
   if (Array.isArray(message.mapTargetOverrides)) {
     projected.mapTargetOverrides = ['origin', 'destination'].filter(leg => message.mapTargetOverrides.includes(leg));
   }
   if (typeof message.cleared === 'boolean') projected.cleared = message.cleared;
-  if (hasOwn(message, 'fetchedAt')) {
-    projected.fetchedAt = message.fetchedAt === null ? null : safeFiniteNumber(message.fetchedAt);
+  const map: ServerMessage = {};
+  for (const key of ['origin', 'destination', 'departureRunway', 'arrivalRunway', 'generatedAt']) {
+    if (hasOwn(message, key)) map[key] = message[key];
   }
-  const fields = sanitizeFlightPlanFields(message);
-  scrubPathLikeStrings(fields);
-  return Object.assign(projected, fields);
+  return Object.assign(projected, sanitizeFlightPlanFields(map));
 }
 
-function projectVoiceStatus(message: ServerMessage): ServerMessage | null {
+function projectVoiceStatus(client: ClientScopeFlags | null | undefined, message: ServerMessage): ServerMessage | null {
   const fields = sanitizeVoiceStatusFields(message);
   if (!fields) return null;
-  const projected: ServerMessage = { type: message.type, ...fields };
+  // Only the local desktop and toolbar need the voice configuration.
+  const projected: ServerMessage = { type: message.type, status: fields.status };
+  if (client?.__ffLoopbackClient === true && (client.__ffToolbarPresetClient === true || client.__ffPrivilegedClient === true)) {
+    Object.assign(projected, fields);
+  }
   const updatedAt = safeFiniteNumber(message.updatedAt);
   if (updatedAt !== null) projected.updatedAt = updatedAt;
   return projected;
@@ -652,25 +732,26 @@ function projectFlightTime(message: ServerMessage): ServerMessage {
 
 function projectFlightRecording(message: ServerMessage): ServerMessage {
   const projected: ServerMessage = { type: message.type };
-  for (const key of [
-    'status',
-    'flightId',
-    'recordingSessionId',
-    'rowsWritten',
-    'rowCount',
-  ]) {
+  for (const key of ['status', 'flightId', 'recordingSessionId']) {
+    if (hasOwn(message, key)) projected[key] = message[key];
+  }
+  if (hasOwn(message, 'endReason')) {
+    projected.endReason = sanitizeEndReason(message.endReason);
+  }
+  // Recording failures can repeat the disk check's full diagnostic in text,
+  // including on the toolbar, which does not subscribe to diskWarning.
+  if (message.status === 'failed' || message.status === 'error' || message.error) {
+    projected.error = 'Recording failed. Check FlightFabric on your PC.';
+    return projected;
+  }
+  for (const key of ['rowsWritten', 'rowCount']) {
     if (hasOwn(message, key)) projected[key] = message[key];
   }
   const fileName = safeFileName(message.fileName);
   if (hasOwn(message, 'sizeBytes')) {
     projected.sizeBytes = Number.isSafeInteger(message.sizeBytes) && message.sizeBytes >= 0 ? message.sizeBytes : null;
   }
-  const error = safeBoundedString(message.error, 300);
   if (fileName) projected.fileName = fileName;
-  if (error) projected.error = error;
-  if (hasOwn(message, 'endReason')) {
-    projected.endReason = sanitizeEndReason(message.endReason);
-  }
   return projected;
 }
 
@@ -972,24 +1053,11 @@ function projectAppSettings(message: ServerMessage): ServerMessage {
     (settings.aircraft as ServerMessage).profile = profile || 'auto';
   }
 
-  const storage = message.storage && typeof message.storage === 'object' && !Array.isArray(message.storage)
-    ? message.storage as ServerMessage
-    : {};
   return {
     type: message.type,
     settings,
-    settingsFile: LOCAL_SETTINGS_LABEL,
-    storage: {
-      appDataDir: 'Stored on this PC in FlightFabric\'s app data folder',
-      settingsFile: LOCAL_SETTINGS_LABEL,
-      bundledAircraftProfilesDir: 'Installed with FlightFabric; read only',
-      destinationTargetFile: 'Previous versions stored the destination here',
-      originTargetFile: 'Previous versions stored the origin here',
-      flightLogsDir: 'Stored on this PC in your flight logs folder',
-      flightLogsExists: storage.flightLogsExists === true,
-      flightLogsFileCount: safeFiniteNumber(storage.flightLogsFileCount) || 0,
-      flightLogsTotalBytes: safeFiniteNumber(storage.flightLogsTotalBytes) || 0,
-    },
+    settingsFile: PUBLIC_STORAGE_LABELS.settingsFile,
+    storage: PUBLIC_STORAGE_LABELS,
     backendVersion: safeBoundedString(message.backendVersion, 80) || '',
   };
 }
@@ -1014,7 +1082,7 @@ function projectPrivilegeDeniedResult(message: ServerMessage): ServerMessage | n
         requestId,
         ok: false,
         error: PRIVILEGE_REQUIRED_ERROR,
-        settingsFile: LOCAL_SETTINGS_LABEL,
+        settingsFile: PUBLIC_STORAGE_LABELS.settingsFile,
       };
     case MSG.START_FLIGHT_RESULT:
     case MSG.END_FLIGHT_RESULT:
@@ -1043,19 +1111,35 @@ function projectPrivilegeDeniedResult(message: ServerMessage): ServerMessage | n
   }
 }
 
+function canSkipProjectionForFullControl(client: ClientScopeFlags, type: unknown): boolean {
+  if (client.__ffToolbarPresetClient || type === MSG.VOICE_STATUS) return false;
+  return isLocalDesktop(client) ||
+    (type !== MSG.FLIGHT_PLAN && type !== MSG.APP_SETTINGS && type !== MSG.APP_SETTINGS_SAVED
+      && type !== MSG.DISK_WARNING && type !== MSG.FLIGHT_RECORDING);
+}
+
 export function projectServerMessageForClient(
   client: ClientScopeFlags | null | undefined,
   message: unknown,
 ): ServerMessage | null {
-  if (client?.__ffPrivilegedClient === true) {
-    return message && typeof message === 'object' && !Array.isArray(message)
-      ? message as ServerMessage
-      : null;
-  }
   if (!message || typeof message !== 'object' || Array.isArray(message)) return null;
 
   const value = message as ServerMessage;
   const type = typeof value.type === 'string' ? value.type : '';
+  if (client?.__ffToolbarPresetClient && !TOOLBAR_MESSAGE_TYPE_SET.has(type)) return null;
+  if (client?.__ffPrivilegedClient === true) {
+    if (canSkipProjectionForFullControl(client, value.type)) return value;
+    if (value.type === MSG.APP_SETTINGS_SAVED) {
+      // A filesystem error can include the desktop settings path.
+      if (value.ok !== true) {
+        return {
+          type: value.type, requestId: safeTimelineRequestId(value.requestId), ok: false,
+          error: 'Failed to save settings', settingsFile: PUBLIC_STORAGE_LABELS.settingsFile,
+        };
+      }
+      return { ...value, settingsFile: PUBLIC_STORAGE_LABELS.settingsFile, storage: PUBLIC_STORAGE_LABELS };
+    }
+  }
   if (!type || SUPPRESSED_UNPAIRED_MESSAGE_TYPE_SET.has(type)) return null;
   if (PASSTHROUGH_UNPAIRED_MESSAGE_TYPE_SET.has(type)) {
     return stripKnownSensitiveFields(value) as ServerMessage;
@@ -1091,6 +1175,12 @@ export function projectServerMessageForClient(
       return projectFlightTime(value);
     case MSG.FLIGHT_RECORDING:
       return projectFlightRecording(value);
+    case MSG.DISK_WARNING:
+      return {
+        type,
+        level: value.level === 'critical' ? 'critical' : 'warning',
+        message: 'Check free disk space on the FlightFabric PC.',
+      };
     case MSG.RECORDING_STATE:
       return projectRecordingState(value);
     case MSG.FLIGHT_STATUS:
@@ -1108,9 +1198,9 @@ export function projectServerMessageForClient(
     case MSG.CDU_STATE:
       return projectCduState(value);
     case MSG.FLIGHT_PLAN:
-      return projectFlightPlan(value);
+      return projectFlightPlan(client, value);
     case MSG.VOICE_STATUS:
-      return projectVoiceStatus(value);
+      return projectVoiceStatus(client, value);
     case MSG.DESTINATION_TARGET:
     case MSG.ORIGIN_TARGET:
       return projectRouteTarget(value);
@@ -1130,11 +1220,27 @@ export function projectServerMessageForClient(
   }
 }
 
+const SERIALIZED_TYPE_PREFIX = /^\{"type":"([^"\\]{1,64})"/;
+
+/** Read the type for subscription filtering and projection without parsing every telemetry tick. */
+export function serializedMessageType(payload: string): string | null {
+  const quick = SERIALIZED_TYPE_PREFIX.exec(payload);
+  if (quick) return quick[1];
+  try {
+    const parsed = JSON.parse(payload) as { type?: unknown };
+    return parsed && typeof parsed.type === 'string' ? parsed.type : null;
+  } catch {
+    return null;
+  }
+}
+
 export function projectSerializedServerMessageForClient(
   client: ClientScopeFlags | null | undefined,
   payload: string,
 ): string | null {
-  if (client?.__ffPrivilegedClient === true) return payload;
+  if (client?.__ffPrivilegedClient === true && canSkipProjectionForFullControl(client, serializedMessageType(payload))) {
+    return payload;
+  }
 
   let parsed: unknown;
   try {

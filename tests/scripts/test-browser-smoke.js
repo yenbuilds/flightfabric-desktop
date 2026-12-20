@@ -150,7 +150,7 @@ function createStaticFrontendServer(rootDir, { bootstrapPayload = null } = {}) {
     }
 
     let relativePath = decodeURIComponent(requestUrl.pathname || '/');
-    if (relativePath === '/' || relativePath === '/remote' || relativePath === '/remote.html') {
+    if (relativePath === '/' || relativePath === '/remote' || relativePath === '/remote.html' || relativePath === '/pair') {
       relativePath = '/index.html';
     }
 
@@ -604,7 +604,7 @@ function createFixtureBackend() {
         break;
 
       case 'requestDevicePairingRequests':
-        sendJson(ws, { type: 'devicePairingRequests', enabled: true, requests: [] });
+        sendJson(ws, { type: 'devicePairingRequests', enabled: true, controlsEnabled: true, requests: [] });
         break;
 
       case 'saveAppSettings':

@@ -30,6 +30,9 @@ type RunSimbridgeCore = (options: {
   logIntervalMs: number;
   wsPort: number;
   httpPort: number | null;
+  desktopOrigin?: string;
+  onTerminalApproval?: (approve: (code: string) => boolean) => void;
+  onDesktopBootstrap?: (payload: { wsAuthToken: string; remoteAccessEnabled: boolean }) => void;
   shutdownSignal?: AbortSignal;
   onFatalError?: (source: string, error: unknown) => void;
   onUpdateReadiness?: (check: (() => string) | null) => void;
@@ -163,6 +166,19 @@ process.on('SIGINT', () => { void handleShutdown('SIGINT'); }); // Ctrl+C
 process.on('SIGTERM', () => { void handleShutdown('SIGTERM'); }); // kill command
 process.on('SIGHUP', () => { void handleShutdown('SIGHUP'); }); // terminal closed
 
+// Standalone launches have no Electron window to approve the local browser.
+// The npm launcher owns a pipe even when its parent has an interactive terminal.
+let approveLocalBrowser: ((code: string) => boolean) | null = null;
+const electronOwned = process.argv.includes('--ff-launch-owner=electron');
+const interactive = process.stdin.isTTY && !electronOwned;
+const standalone = !electronOwned && (interactive || process.argv.includes('--ff-launch-owner=batch'));
+function handleBrowserApproval(line: string): boolean {
+  const command = standalone && /^approve (\d{6})$/.exec(line.trim());
+  if (!command) return false;
+  console.log(approveLocalBrowser?.(command[1]) ? 'Local browser approved.' : 'No matching local request.');
+  return true;
+}
+
 // Electron opts into a stdin lifeline when it launches the backend. A structured
 // command provides the normal graceful-shutdown path on Windows, where signals
 // can terminate the child abruptly. EOF covers Electron crashes and hard exits.
@@ -175,6 +191,7 @@ if (config.env.parentStdinLifeline && !process.stdin.isTTY) {
   });
 
   parentInput.on('line', (line: string) => {
+    if (handleBrowserApproval(line)) return;
     let message: { type?: unknown; reason?: unknown; id?: unknown } | null = null;
     try {
       message = JSON.parse(line);
@@ -213,12 +230,13 @@ if (config.env.parentStdinLifeline && !process.stdin.isTTY) {
   });
 }
 
-// Windows-specific: handle Ctrl+C and window close (interactive terminals only)
-if (process.platform === 'win32' && process.stdin.isTTY) {
+if (interactive) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  rl.on('line', handleBrowserApproval);
   rl.on('SIGINT', () => { void handleShutdown('SIGINT'); });
   rl.on('close', () => { void handleShutdown('close'); });
-
+}
+if (process.platform === 'win32' && interactive) {
   // Enable raw mode to ensure Ctrl+C is captured even in tight loops
   process.stdin.setRawMode(true);
   process.stdin.resume();
@@ -264,6 +282,8 @@ void (async () => {
 
   const httpPortArgRaw = Number.parseInt(readArgValue('--http-port') || 'NaN', 10);
   const httpPort = Number.isFinite(httpPortArgRaw) ? httpPortArgRaw : null;
+  const desktopPort = Number(readArgValue('--ff-desktop-port'));
+  const electronChild = electronOwned && typeof process.send === 'function';
 
   coreRunPromise = runSimbridgeCore({
     provider,
@@ -271,6 +291,13 @@ void (async () => {
     logIntervalMs: LOG_INTERVAL_MS,
     wsPort,
     httpPort,
+    ...(standalone && { onTerminalApproval: (approve) => { approveLocalBrowser = approve; } }),
+    ...(electronChild && {
+      desktopOrigin: `http://127.0.0.1:${desktopPort}`,
+      onDesktopBootstrap: (payload) => {
+        if (process.connected) process.send?.({ type: 'desktop-bootstrap', ...payload });
+      },
+    }),
     shutdownSignal: shutdownController.signal,
     onUpdateReadiness: (check) => { updateReadiness = check; },
     onFatalError: (source, error) => {

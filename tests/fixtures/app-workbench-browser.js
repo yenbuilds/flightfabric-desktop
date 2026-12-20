@@ -223,14 +223,14 @@ function send(message) {
     setupFixture.requests.push({ patch: message.settings, requestId: message.requestId });
   }
   else if (query.get('phoneSetup') === '1' && scope === 'full-control' && message.type === 'requestDevicePairingRequests') {
-    queueMicrotask(() => emitWsMessage({ type: 'devicePairingRequests', enabled: phoneFixture.controls, requests: phoneFixture.requests }));
+    queueMicrotask(() => emitWsMessage({ type: 'devicePairingRequests', enabled: true, controlsEnabled: phoneFixture.active && phoneFixture.controls, requests: phoneFixture.requests }));
   }
   else if (query.get('phoneSetup') === '1' && scope === 'full-control' && message.type === 'approveDevicePairingRequest') {
     phoneFixture.approvals.push(message);
     if (!phoneFixture.holdApproval) queueMicrotask(() => {
       phoneFixture.requests = phoneFixture.requests.filter(request => request.id !== message.requestId);
       emitWsMessage({ type: 'devicePairingApprovalResult', requestId: message.requestId, approvalId: message.approvalId, ok: true });
-      emitWsMessage({ type: 'devicePairingRequests', enabled: phoneFixture.controls, requests: phoneFixture.requests });
+      emitWsMessage({ type: 'devicePairingRequests', enabled: true, controlsEnabled: phoneFixture.active && phoneFixture.controls, requests: phoneFixture.requests });
     });
   }
   else return false;

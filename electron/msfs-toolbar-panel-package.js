@@ -1,5 +1,7 @@
 'use strict';
 
+const { isValidPackageVersion } = require('../shared/msfs-toolbar-version');
+
 /**
  * Contract for the FlightFabric MSFS 2024 toolbar package.
  *
@@ -45,6 +47,10 @@ const PACKAGE_PAYLOAD_FILES = Object.freeze([
   `html_ui/Textures/Menu/toolbar/${PANEL_ICON_ID}.svg`,
 ]);
 
+// Pinned to the reviewed files shipped in the Community package. Layout dates
+// and configured ports differ per install and are verified separately.
+const PACKAGE_PAYLOAD_SHA256 = '83496350446a818371c58b1a4d2d6d19ff4a67a7fcb482102e16024ee63f5397';
+
 const HTTP_PORT_PLACEHOLDER = '__FF_HTTP_PORT__';
 const WS_PORT_PLACEHOLDER = '__FF_WS_PORT__';
 const CONFIG_GLOBAL = 'FLIGHTFABRIC_TOOLBAR_CONFIG';
@@ -60,10 +66,6 @@ function toFileTime(mtimeMs) {
 
 function isValidTcpPort(value) {
   return Number.isInteger(value) && value >= 1024 && value <= 65535;
-}
-
-function isValidPackageVersion(value) {
-  return typeof value === 'string' && /^\d+\.\d+\.\d+$/.test(value);
 }
 
 function assertPorts(ports) {
@@ -211,6 +213,7 @@ function isOwnedManifest(manifest) {
   return Boolean(manifest)
     && typeof manifest === 'object'
     && manifest.title === PACKAGE_IDENTITY.title
+    && manifest.manufacturer === PACKAGE_IDENTITY.manufacturer
     && manifest.creator === PACKAGE_IDENTITY.creator;
 }
 
@@ -222,6 +225,7 @@ module.exports = {
   PACKAGE_DIRECTORY_NAME,
   PACKAGE_IDENTITY,
   PACKAGE_PAYLOAD_FILES,
+  PACKAGE_PAYLOAD_SHA256,
   PANEL_ICON_ID,
   PANEL_ID,
   PANEL_NAME,

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha256-V7F323rg+siDpgj2R4eeofXBQnBwOeELRIOEkm8o94E='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; font-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha256-ZvgfSlhPlOuipASlC3uxDVP6FkDylfjnlpdV0UA5//E='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; font-src 'self' data:">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <title>FlightFabric</title>
   <link rel="stylesheet" href="style.css" id="main-css">
@@ -153,7 +153,7 @@
     </section>
 
     <footer>
-      <p>FlightFabric / <span id="version">v0.14.0</span></p>
+      <p>FlightFabric / <span id="version">v0.14.1</span></p>
     </footer>
   </div>
 
@@ -183,10 +183,11 @@
           <div id="remote-pairing-note" style="font-size:0.78rem;color:var(--text-secondary);margin-top:0.5rem;line-height:1.5;"></div>
           <div id="remote-alt-ips" style="font-size:0.8rem;color:var(--text-secondary);margin-top:0.25rem;"></div>
           <div style="margin-top:1.25rem;text-align:left;line-height:1.9;font-size:0.9rem;color:var(--text-secondary);">
+            <b style="color:var(--warning);">Browser connections are unencrypted.</b> Use only on a trusted private network.<br>
             <b style="color:var(--success);">1.</b> Connect your phone to the <b>same WiFi</b> network as this PC<br>
             <b style="color:var(--success);">2.</b> Scan the QR above with your camera<br>
-            <b style="color:var(--success);">3.</b> In FlightFabric, choose <b>Phone</b> whenever you need to scan again<br>
-            <b style="color:var(--success);">4.</b> New flights need no scan; only a backend restart requires one fresh scan
+            <b style="color:var(--success);">3.</b> Choose <b>Request access</b> on the phone<br>
+            <b style="color:var(--success);">4.</b> Approve the matching code in FlightFabric on this PC
           </div>
           <!-- Hidden: browser URL for advanced/debug use -->
           <div id="remote-url" style="display:none;"></div>
@@ -384,21 +385,7 @@
       if (window.electronAPI && window.electronAPI.getNetworkInfo) {
         const networkInfoPromise = window.electronAPI.getNetworkInfo()
           .catch(() => ({ ips: [], httpPort: 8100, wsPort: 8099 }));
-        const bootstrapPromise = typeof window.electronAPI.getBackendBootstrap === 'function'
-          ? window.electronAPI.getBackendBootstrap().catch(() => null)
-          : Promise.resolve(null);
-        Promise.all([networkInfoPromise, bootstrapPromise])
-          .then(([info, bootstrap]) => {
-            const payload = bootstrap && bootstrap.body && typeof bootstrap.body === 'object'
-              ? bootstrap.body
-              : bootstrap;
-            populateRemoteModal({
-              ...info,
-              aircraftControlToken: typeof payload?.aircraftControlToken === 'string'
-                ? payload.aircraftControlToken
-                : '',
-            });
-          });
+        networkInfoPromise.then(populateRemoteModal);
       } else {
         // Standalone mode cannot inspect LAN adapters; show an unavailable
         // fallback instead of a phone URL that points at the phone itself.
@@ -448,17 +435,14 @@
         .map(({ host }) => host);
     }
 
-    function populateRemoteModal({ ips, httpPort, wsPort, aircraftControlToken = '' }) {
+    function populateRemoteModal({ ips, httpPort, wsPort }) {
       const remoteIps = rankRemoteHosts(ips);
       const primaryIP = remoteIps[0] || '';
       const port = httpPort || 8100;
       const socketPort = wsPort || 8099;
       const remoteAccessEnabled = currentSettings.remoteAccess === true;
-      const pairingQuery = aircraftControlToken
-        ? '&aircraftControlToken=' + encodeURIComponent(aircraftControlToken)
-        : '';
       const browserUrl = remoteAccessEnabled && primaryIP
-        ? 'http://' + primaryIP + ':' + port + '/remote?mobile=1&wsPort=' + encodeURIComponent(socketPort) + pairingQuery
+        ? 'http://' + primaryIP + ':' + port + '/remote?mobile=1&wsPort=' + encodeURIComponent(socketPort)
         : '';
       _remoteUrl = browserUrl;
 
@@ -480,9 +464,7 @@
         fallback.textContent = 'LAN IP unavailable - use the setup page on this PC after connecting to WiFi.';
         fallback.style.display = 'block';
       } else {
-        if (instruction) instruction.textContent = aircraftControlToken
-          ? 'Scan to open the dashboard and pair aircraft controls for this backend session'
-          : 'Scan to open the dashboard in viewer mode';
+        if (instruction) instruction.textContent = 'Scan to request access on this PC';
         if (urlLabel) urlLabel.textContent = '...or type this URL in your phone browser:';
         try {
           fallback.textContent = 'QR unavailable - use the URL below instead.';
@@ -519,9 +501,7 @@
       document.getElementById('remote-url').textContent = browserUrl;
       const pairingNote = document.getElementById('remote-pairing-note');
       if (pairingNote) {
-        pairingNote.textContent = aircraftControlToken
-          ? 'Private pairing link. It expires when the FlightFabric backend restarts; starting a new flight does not expire it. Aircraft commands still require the LAN control setting.'
-          : 'View only link. Start the backend and reopen Mobile Browser to get a pairing link for this session.';
+        pairingNote.textContent = 'Approval lasts up to 12 hours or until FlightFabric restarts.';
       }
 
       // Show browser fallback URL

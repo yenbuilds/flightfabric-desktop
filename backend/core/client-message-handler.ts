@@ -38,11 +38,13 @@ const { getLastUpdateMsg, getLastSupportGoalMsg } = require('./update-checker');
 const aircraftControlService = require('../aircraft/control/aircraft-control-service');
 const { isClientMessageAuthorized } = require('./client-message-authorization');
 import { createFlightPlanRelay, normalizeRouteAirportCode, sanitizeFlightPlanFields } from './flight-plan-relay';
+import { isLocalDesktop, PUBLIC_STORAGE_LABELS } from './server-message-projection';
 const { sanitizeVoiceStatusFields } = require('./voice-status-relay') as typeof import('./voice-status-relay');
 
 type AnyRecord = Record<string, any>;
 type WsLike = {
   send: (_payload: string) => void;
+  __ffLoopbackClient?: boolean;
   __ffPrivilegedClient?: boolean;
   __ffAircraftControlClient?: boolean;
   __ffSubscribedTypes?: ReadonlySet<string> | null;
@@ -160,33 +162,18 @@ function sanitizeVoiceStatus(payload) {
   return { type: MSG.VOICE_STATUS, updatedAt: timeSource.now(), ...fields };
 }
 const profileLoader = require('../aircraft/profiles/aircraft-profile-loader');
-const SETTINGS_FILE_LABEL = 'Stored on this PC in FlightFabric\'s settings folder';
+const SETTINGS_FILE_LABEL = PUBLIC_STORAGE_LABELS.settingsFile;
 
 function buildStorageSummary(options: { includeLocalPaths?: boolean } = {}) {
+  if (options.includeLocalPaths !== true) return PUBLIC_STORAGE_LABELS;
   const flightLogs = getFlightLogsStorageInfo();
-  const includeLocalPaths = options.includeLocalPaths === true;
-
-  if (includeLocalPaths) {
-    return {
-      appDataDir: APP_DATA_DIR,
-      settingsFile: SETTINGS_FILE,
-      bundledAircraftProfilesDir: profileLoader.BUILTIN_BUNDLED_DIR,
-      destinationTargetFile: DESTINATION_TARGET_FILE,
-      originTargetFile: ORIGIN_TARGET_FILE,
-      flightLogsDir: flightLogs.dir,
-      flightLogsExists: flightLogs.exists === true,
-      flightLogsFileCount: Number(flightLogs.fileCount) || 0,
-      flightLogsTotalBytes: Number(flightLogs.totalBytes) || 0,
-    };
-  }
-
   return {
-    appDataDir: 'Stored on this PC in FlightFabric\'s app data folder',
-    settingsFile: SETTINGS_FILE_LABEL,
-    bundledAircraftProfilesDir: 'Installed with FlightFabric; read only',
-    destinationTargetFile: 'Previous versions stored the destination here',
-    originTargetFile: 'Previous versions stored the origin here',
-    flightLogsDir: 'Stored on this PC in your flight logs folder',
+    appDataDir: APP_DATA_DIR,
+    settingsFile: SETTINGS_FILE,
+    bundledAircraftProfilesDir: profileLoader.BUILTIN_BUNDLED_DIR,
+    destinationTargetFile: DESTINATION_TARGET_FILE,
+    originTargetFile: ORIGIN_TARGET_FILE,
+    flightLogsDir: flightLogs.dir,
     flightLogsExists: flightLogs.exists === true,
     flightLogsFileCount: Number(flightLogs.fileCount) || 0,
     flightLogsTotalBytes: Number(flightLogs.totalBytes) || 0,
@@ -330,7 +317,7 @@ function sendRequestStateSnapshot(ws: WsLike, {
   }
 
   ws.send(JSON.stringify(refreshAppSettingsMessage({
-    includeLocalPaths: ws.__ffPrivilegedClient === true,
+    includeLocalPaths: isLocalDesktop(ws),
   })));
 }
 
@@ -781,7 +768,7 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
 
     case 'requestAppSettings': {
       ws.send(JSON.stringify(refreshAppSettingsMessage({
-        includeLocalPaths: ws.__ffPrivilegedClient === true,
+        includeLocalPaths: isLocalDesktop(ws),
       })));
       break;
     }
@@ -799,7 +786,7 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
 
         lastAppSettings = buildAppSettingsMessage(savedSettings);
         const clientAppSettings = buildAppSettingsMessage(savedSettings, {
-          includeLocalPaths: ws.__ffPrivilegedClient === true,
+          includeLocalPaths: isLocalDesktop(ws),
         });
 
         broadcast(lastAppSettings);
@@ -843,8 +830,8 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     // ========================================
 
     case MSG.FLIGHT_PLAN: {
-      // Sanitize and relay the active flight plan to all clients.
-      // Stored in memory so strip overlays receive it on reconnect (requestState replay).
+      // Keep one bounded plan in memory for reconnects. Each socket receives
+      // the briefing or just the map fields through the outbound projection.
       const plan = sanitizeFlightPlan(msg);
       if (!plan) break;
       if (plan === clearedFlightPlan) {

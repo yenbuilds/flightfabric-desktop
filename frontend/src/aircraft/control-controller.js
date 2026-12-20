@@ -144,7 +144,7 @@ export function createAircraftControlController({
       return {
         enabled: false,
         reason: 'This browser can only view.',
-        toast: 'On the FlightFabric PC, open Settings → Devices. Scan the QR, or request controls here and approve the matching code.',
+        toast: 'Enable aircraft controls in Settings → Devices on your PC. Request controls here and approve the matching code on the PC.',
       };
     }
 

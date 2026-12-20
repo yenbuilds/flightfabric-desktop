@@ -111,9 +111,10 @@ async function capture({ win, evaluate }) {
   await evaluate("workbenchTest.voice.setVoiceTestState({phase:'complete',transcript:'set heading two seven zero',recognized:true,heardAudio:true,playbackAvailable:true,message:'Phrase recognized. No command was sent.'}); await workbenchTest.nextTick();");
   await save('voice-test');
   await save('voice-test-window', '#settings-voice-control');
-  await evaluate(`await workbenchTest.toolbar.refresh(); workbenchTest.toolbar.packageVersion=${JSON.stringify(require('../../package.json').version)}; const {focusSettingsSection}=await import('/frontend/src/vue/settings-navigation.js'); await focusSettingsSection('settings-toolbar-panel');`);
+  const toolbarVersion = JSON.stringify(require('../../shared/msfs-toolbar-version').packageVersion);
+  await evaluate(`await workbenchTest.toolbar.refresh(); workbenchTest.toolbar.packageVersion=${toolbarVersion}; const {focusSettingsSection}=await import('/frontend/src/vue/settings-navigation.js'); await focusSettingsSection('settings-toolbar-panel');`);
   await save('toolbar-window', '#settings-toolbar-panel');
-  await evaluate(`workbenchTest.toolbarFixture.status='installed'; await workbenchTest.toolbar.refresh(); workbenchTest.toolbar.packageVersion=${JSON.stringify(require('../../package.json').version)}; await workbenchTest.nextTick();`);
+  await evaluate(`workbenchTest.toolbarFixture.status='installed'; await workbenchTest.toolbar.refresh(); workbenchTest.toolbar.packageVersion=${toolbarVersion}; await workbenchTest.nextTick();`);
   await save('toolbar-installed-window', '#settings-toolbar-panel');
   await evaluate("await workbenchTest.open('flight'); workbenchTest.settingsUi.requestIntro(); await workbenchTest.nextTick();");
   win.setContentSize(1440, 900);

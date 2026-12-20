@@ -978,22 +978,17 @@ export type VoiceStatusValue =
   | 'finishing' | 'transcribed' | 'sending' | 'sent' | 'failed' | 'error' | 'unmatched' | 'unknown';
 
 /**
- * Desktop voice-control status, relayed by the desktop app whenever the
- * push-to-talk state, transcript or outcome changes and replayed on
- * `requestState`. Strings are bounded; `updatedAt` is backend time.
+ * Push-to-talk state and outcome. Only the local desktop and MSFS toolbar
+ * receive configuration. No recognized speech is relayed.
  */
 export interface VoiceStatusMessage extends BaseMessage {
   type: 'voiceStatus';
   updatedAt?: number;
   status: VoiceStatusValue;
-  statusText: string;
-  transcript: string;
-  lastCommand: string;
-  shortcut: string;
-  joystick: string;
-  enabled: boolean;
-  available: boolean;
-  profileKey: string;
+  shortcut?: string;
+  enabled?: boolean;
+  available?: boolean;
+  profileKey?: string;
 }
 
 // ============================================================================

@@ -45,33 +45,27 @@ function displayValue(value) {
 }
 
 function finiteNumber(value) {
-  if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
 
 function textValue(value) {
-  return value !== null && value !== undefined && String(value).trim() !== ''
-    ? String(value).trim()
-    : null;
+  return typeof value === 'string' || Number.isFinite(value) ? String(value).trim() || null : null;
 }
 
-function weatherReportValue(value) {
-  if (Array.isArray(value)) {
-    const reports = value.map(weatherReportValue).filter(Boolean);
-    return reports.length ? reports.join('\n') : null;
-  }
+function weatherReportValue(value, depth = 0) {
   if (value && typeof value === 'object') {
-    const reports = Object.values(value).map(weatherReportValue).filter(Boolean);
+    if (depth >= 3) return null;
+    const reports = Object.values(value).map(item => weatherReportValue(item, depth + 1)).filter(Boolean);
     return reports.length ? reports.join('\n') : null;
   }
   return textValue(value);
 }
 
 function normalizeCollection(value) {
-  if (Array.isArray(value)) return value;
   if (!value || typeof value !== 'object') return [];
-  return Object.values(value).filter((item) => item && typeof item === 'object');
+  return Object.values(value).filter((item) => item && typeof item === 'object' && !Array.isArray(item));
 }
 
 function normalizeScalarFields(value) {
@@ -113,8 +107,7 @@ function normalizeTlrSection(section) {
 }
 
 function normalizeRunwayValue(value) {
-  if (value === null || value === undefined) return null;
-  const normalized = String(value).trim().toUpperCase().replace(/^RWY\s+/i, '');
+  const normalized = textValue(value)?.toUpperCase().replace(/^RWY\s+/i, '');
   if (!normalized || normalized === '0' || normalized === 'NONE' || normalized === 'N/A' || normalized === '--') {
     return null;
   }
@@ -123,8 +116,7 @@ function normalizeRunwayValue(value) {
 
 /** SimBrief writes an empty ident when no SID, STAR or transition is planned. */
 function normalizeProcedureValue(value) {
-  if (value === null || value === undefined) return null;
-  const normalized = String(value).trim().toUpperCase();
+  const normalized = textValue(value)?.toUpperCase();
   if (!normalized || ['0', 'NONE', 'N/A', '--', 'DCT'].includes(normalized)) return null;
   return /^[A-Z0-9]{1,10}$/.test(normalized) ? normalized : null;
 }
@@ -138,7 +130,12 @@ function firstRunwayValue(...values) {
 }
 
 function normalizeOfp(ofp, username) {
-  if (!ofp) return null;
+  if (!ofp || typeof ofp !== 'object' || Array.isArray(ofp)) return null;
+  const airport = value => typeof value === 'string' && /^[A-Za-z0-9]{3,7}$/.test(value.trim())
+    ? value.trim().toUpperCase() : null;
+  const departure = airport(ofp.origin?.icao_code);
+  const arrival = airport(ofp.destination?.icao_code);
+  if (!departure || !arrival) return null;
 
   const general = ofp.general || {};
   const origin = ofp.origin || {};
@@ -146,28 +143,23 @@ function normalizeOfp(ofp, username) {
   const alternate = ofp.alternate || {};
   const aircraft = ofp.aircraft || {};
   const times = ofp.times || {};
-  const fuel = ofp.fuel || {};
-  const weights = ofp.weights || {};
   const atc = ofp.atc || {};
   const weather = ofp.weather || {};
   const params = ofp.params || {};
 
-  const eteSeconds = times.est_time_enroute ? parseInt(times.est_time_enroute, 10) : null;
-  const fuelLbs = fuel.plan_ramp ? parseFloat(fuel.plan_ramp) : null;
-  let cruiseAltFl = null;
-
-  if (general.initial_altitude) {
-    const feet = parseInt(general.initial_altitude, 10);
-    cruiseAltFl = Number.isFinite(feet) ? `FL${Math.round(feet / 100)}` : String(general.initial_altitude);
-  }
-
-  const costIndex = general.costindex ? parseInt(general.costindex, 10) : null;
+  const units = textValue(params.units)?.toLowerCase();
+  const weightUnit = ['kg', 'kgs'].includes(units) ? 'kg' : ['lb', 'lbs'].includes(units) ? 'lbs' : null;
+  const fuel = weightUnit && ofp.fuel || {};
+  const weights = weightUnit && ofp.weights || {};
+  const feet = finiteNumber(general.initial_altitude);
+  const level = textValue(general.initial_altitude);
+  const cruiseAltFl = feet !== null ? `FL${Math.round(feet / 100)}` : /^FL\d{1,3}$/.test(level) ? level : null;
 
   return {
     username: String(username || ''),
     fetchedAt: Date.now(),
-    origin: (origin.icao_code || '').toUpperCase() || null,
-    originName: origin.name || null,
+    origin: departure,
+    originName: textValue(origin.name),
     departureRunway: firstRunwayValue(
       origin.plan_rwy,
       origin.runway,
@@ -179,8 +171,8 @@ function normalizeOfp(ofp, username) {
       atc.dep_runway,
       atc.dep_rwy,
     ),
-    destination: (destination.icao_code || '').toUpperCase() || null,
-    destinationName: destination.name || null,
+    destination: arrival,
+    destinationName: textValue(destination.name),
     arrivalRunway: firstRunwayValue(
       destination.plan_rwy,
       destination.runway,
@@ -198,18 +190,18 @@ function normalizeOfp(ofp, username) {
       star: normalizeProcedureValue(general.star_ident),
       starTransition: normalizeProcedureValue(general.star_trans),
     },
-    alternate: (alternate.icao_code || '').toUpperCase() || null,
-    aircraft: (aircraft.icaocode || '').toUpperCase() || null,
-    aircraftName: aircraft.name || null,
-    callsign: (atc.callsign || '').toUpperCase() || null,
-    flightNumber: (general.flight_number || '').toUpperCase() || null,
-    route: general.route || null,
+    alternate: airport(alternate.icao_code),
+    aircraft: textValue(aircraft.icaocode)?.toUpperCase() || null,
+    aircraftName: textValue(aircraft.name),
+    callsign: textValue(atc.callsign)?.toUpperCase() || null,
+    flightNumber: textValue(general.flight_number)?.toUpperCase() || null,
+    route: textValue(general.route),
     cruiseAltFl,
-    cruiseMach: general.cruise_mach ? String(general.cruise_mach) : null,
-    eteSeconds: Number.isFinite(eteSeconds) ? eteSeconds : null,
-    fuelLbs: Number.isFinite(fuelLbs) ? fuelLbs : null,
-    costIndex: Number.isFinite(costIndex) ? costIndex : null,
-    weightUnit: String(params.units || '').toLowerCase() === 'kgs' ? 'kg' : 'lbs',
+    cruiseMach: textValue(general.cruise_mach),
+    eteSeconds: finiteNumber(times.est_time_enroute),
+    fuelLbs: finiteNumber(fuel.plan_ramp),
+    costIndex: finiteNumber(general.costindex),
+    weightUnit,
     registration: textValue(aircraft.reg),
     airac: textValue(params.airac),
     generatedAt: finiteNumber(params.time_generated),
@@ -481,18 +473,20 @@ export const useSimbriefStore = defineStore('simbrief', () => {
     error.value = '';
 
     try {
-      const { ok, status: responseStatus, body } = await fetchOfpJson(sanitizedUsername, request.signal);
+      const { ok, body } = await fetchOfpJson(sanitizedUsername, request.signal);
       if (activeFetch !== request) return;
 
-      if (!ok || !body.ok) {
-        error.value = body.error || `HTTP ${responseStatus}`;
+      if (!ok || body?.ok !== true) {
+        error.value = typeof body?.error === 'string' ? body.error : 'Unexpected SimBrief response. Try again later.';
         setStatus('', false);
         return;
       }
 
       const nextPlan = normalizeOfp(body.ofp, sanitizedUsername);
       if (!nextPlan) {
-        error.value = 'OFP data could not be parsed.';
+        error.value = plan.value
+          ? 'SimBrief returned an unrecognised flight plan. The previous plan is still loaded.'
+          : 'SimBrief returned an unrecognised flight plan. No plan was loaded.';
         setStatus('', false);
         return;
       }

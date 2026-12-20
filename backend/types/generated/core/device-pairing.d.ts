@@ -1,4 +1,6 @@
 type PairingRequest = {
+    allowControls: boolean;
+    terminal: boolean;
     confirmationCode: string;
     createdAt: number;
     expiresAt: number;
@@ -12,9 +14,10 @@ export declare function createDevicePairingManager({ now, requestTtlMs, sessionT
     requestTtlMs?: number;
     sessionTtlMs?: number;
 }): {
-    approveRequest: (id: unknown, confirmationCode: unknown) => boolean;
+    approveRequest: (id: unknown, confirmationCode: unknown, allowControls?: boolean) => boolean;
+    approveTerminalRequest: (code: string) => boolean;
     claimApprovedRequest: (id: unknown, remoteAddress: string | null | undefined) => string | null;
-    createRequest: (remoteAddress: string | null | undefined) => {
+    createRequest: (remoteAddress: string | null | undefined, terminal?: boolean) => {
         ok: true;
         request: PairingRequest;
     } | {
@@ -31,6 +34,7 @@ export declare function createDevicePairingManager({ now, requestTtlMs, sessionT
         status: "expired";
     };
     remainingSessionMs: (sessionId: unknown, remoteAddress: string | null | undefined) => number;
+    sessionScope: (sessionId: string, remoteAddress: string | null | undefined) => "full-control" | "aircraft-control" | "read-only" | null;
     listPendingRequests: () => Array<Pick<PairingRequest, "confirmationCode" | "createdAt" | "expiresAt" | "id" | "remoteAddress">>;
 };
 export {};

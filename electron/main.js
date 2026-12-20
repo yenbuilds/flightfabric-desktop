@@ -628,6 +628,18 @@ function getBackendRuntimePorts() {
 
 function activateBackendLaunch(proc, ports) {
   activeBackendLaunch = Object.freeze({ process: proc, ports });
+  // Only the child we started can publish this launch's desktop credential.
+  // Keep it off HTTP, the command line, environment and captured output.
+  proc.on('message', message => {
+    if (proc !== backendProcess || activeBackendLaunch?.process !== proc || activeBackendLaunch.bootstrap
+        || message?.type !== 'desktop-bootstrap' || typeof message.wsAuthToken !== 'string'
+        || !/^[a-f0-9]{64}$/.test(message.wsAuthToken)) return;
+    const bootstrap = Object.freeze({
+      wsAuthToken: message.wsAuthToken,
+      remoteAccessEnabled: message.remoteAccessEnabled === true,
+    });
+    activeBackendLaunch = Object.freeze({ process: proc, ports, bootstrap });
+  });
 }
 
 function clearActiveBackendLaunch(proc) {
@@ -1202,65 +1214,18 @@ function fetchSimbriefViaBackend(username) {
 }
 
 function fetchBackendBootstrapViaBackend() {
-  const port = Number(getBackendRuntimePorts().httpPort);
-  if (!Number.isFinite(port) || port <= 0) {
-    return Promise.resolve({
-      ok: false,
-      status: 0,
-      port: 0,
-      body: { ok: false, error: 'Backend HTTP port is unavailable' },
-    });
+  const launch = activeBackendLaunch;
+  if (!launch || launch.process !== backendProcess || !launch.bootstrap || !isBackendProcessAlive(backendProcess)) {
+    return { ok: false, status: 0, body: { ok: false, error: 'Desktop connection is not ready.' } };
   }
-
-  return new Promise((resolve) => {
-    const req = http.get({
-      hostname: '127.0.0.1',
-      port,
-      path: '/api/bootstrap',
-      timeout: 5000,
-      headers: {
-        Accept: 'application/json',
-      },
-    }, (res) => {
-      let data = '';
-      res.on('data', (chunk) => {
-        data += String(chunk);
-        if (data.length > 64 * 1024) {
-          req.destroy(new Error('Backend bootstrap response too large'));
-        }
-      });
-      res.on('end', () => {
-        let body;
-        try {
-          body = data ? JSON.parse(data) : {};
-        } catch {
-          body = { ok: false, error: 'Backend returned a non-JSON bootstrap response' };
-        }
-        const status = Number(res.statusCode) || 0;
-        resolve({
-          ok: status >= 200 && status < 300 && body?.ok !== false,
-          status,
-          port,
-          body,
-        });
-      });
-    });
-
-    req.on('timeout', () => {
-      req.destroy(new Error('Backend bootstrap timed out'));
-    });
-    req.on('error', (err) => {
-      resolve({
-        ok: false,
-        status: 0,
-        port,
-        body: {
-          ok: false,
-          error: `Could not reach local backend bootstrap on port ${port}: ${err.message}`,
-        },
-      });
-    });
-  });
+  const { httpPort, wsPort } = launch.ports;
+  return {
+    ok: true, status: 200, port: httpPort,
+    body: {
+      ok: true, ...launch.bootstrap,
+      networkInfo: { ips: getLocalIPv4AddressesFromInterfaces(os.networkInterfaces()), httpPort, wsPort },
+    },
+  };
 }
 
 function probePortAvailability(port, host = '127.0.0.1') {
@@ -2032,6 +1997,7 @@ async function startBackendOnce(attemptId) {
   const backendArgs = [
     '--ws-port', String(launchPorts.wsPort),
     '--http-port', String(launchPorts.httpPort),
+    '--ff-desktop-port', String(frontendPort),
     '--ff-launch-owner=electron',
   ];
   // Keep packaged identity independent of .env.local overrides in the backend.
@@ -2099,7 +2065,7 @@ async function startBackendOnce(attemptId) {
       proc = spawn(exePath, [BACKEND_SCRIPT, ...backendArgs], {
         cwd,
         env,
-        stdio: ['pipe', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
       });
     }
     backendProcess = proc;
@@ -3055,7 +3021,6 @@ const toolbarPanelInstaller = createToolbarPanelInstaller({
     const { httpPort, wsPort } = getBackendRuntimePorts();
     return { httpPort, wsPort };
   },
-  packageVersion: app.getVersion(),
   logger: (...args) => debugLog(...args),
 });
 registerTrustedIpcHandler('toolbar-panel-status', () => toolbarPanelInstaller.getStatus());

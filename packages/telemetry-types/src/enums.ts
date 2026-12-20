@@ -153,7 +153,7 @@ export const MSG = {
   // Active SimBrief OFP relay
   FLIGHT_PLAN: 'flightPlan',
 
-  // Desktop voice-control status relay (push-to-talk state, last transcript, outcome)
+  // Desktop voice-control status relay (push-to-talk state and outcome)
   VOICE_STATUS: 'voiceStatus',
 
   // Persisted app settings

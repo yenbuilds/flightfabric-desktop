@@ -1,10 +1,11 @@
 // ES module - strict mode is implicit in modules.
 import '../maps/runtime.js';
 import '../../../shared/app-settings-shared.js';
-import { vueRuntimeContext } from '../vue/main.js';
+import { pairingPage, vueRuntimeContext } from '../vue/main.js';
 import { initAppRuntime } from './runtime.js';
 
 export async function initDashboardBootstrap() {
+  if (pairingPage) return;
   await initAppRuntime({
     stores: vueRuntimeContext.stores,
   });

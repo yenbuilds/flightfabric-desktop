@@ -40,18 +40,21 @@ watch(() => pairing.displayed.map(request => request.id).join(','), async () => 
     <header class="device-pairing-heading">
       <SetupIllustration kind="phone" />
       <div>
-        <h2 id="device-pairing-approval-title" ref="heading" tabindex="-1">Allow aircraft controls?</h2>
-        <p id="device-pairing-approval-description">A phone or tablet wants to control your aircraft. Approve only the code shown on your device.</p>
+        <h2 id="device-pairing-approval-title" ref="heading" tabindex="-1">Allow this device to connect?</h2>
+        <p id="device-pairing-approval-description">Browser connections are unencrypted. Approve only the code shown on your device. {{ pairing.controlsEnabled ? 'Choose viewing only or allow aircraft controls too.' : 'This device can view the dashboard only.' }}</p>
       </div>
     </header>
     <div v-for="request in pairing.displayed" :key="request.id" class="device-pairing-request">
       <p class="device-pairing-code" :aria-label="`Pairing code ${request.confirmationCode.split('').join(' ')}`">{{ request.confirmationCode }}</p>
       <p v-if="pairing.waiting(request)" class="device-pairing-note">Expires in {{ Math.max(0, Math.ceil((request.expiresAt - pairing.now) / 1000)) }}s</p>
       <p v-else class="device-pairing-note">This request expired or is no longer waiting. Request a new code on your device.</p>
-      <button type="button" class="ff-button-primary" data-phone-approve
-        :aria-disabled="!pairing.canApprove(request)" :aria-busy="pairing.approvingId === request.id" @click="pairing.approve(request)">
-        {{ pairing.approvingId === request.id ? 'Approving…' : 'Approve controls' }}
-      </button>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" :class="pairing.controlsEnabled ? 'ff-button-secondary' : 'ff-button-primary'" data-phone-approve-view
+          :aria-disabled="!pairing.canApprove(request)" @click="pairing.approve(request)">Approve viewing only</button>
+        <button v-if="pairing.controlsEnabled" type="button" class="ff-button-primary" data-phone-approve
+          :aria-disabled="!pairing.canApprove(request)" @click="pairing.approve(request, true)">Approve controls</button>
+      </div>
+      <p v-if="pairing.approvingId === request.id" role="status" class="device-pairing-note">Approving…</p>
     </div>
     <p v-if="pairing.error" class="device-pairing-error" role="alert">{{ pairing.error }}</p>
     <footer>

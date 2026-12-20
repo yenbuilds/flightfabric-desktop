@@ -84,6 +84,13 @@ You don't need to do this to install the app.
 
 ## Voice control
 
+**Use FlightFabric 0.14.1 or later for voice control.** In 0.10.0 through
+0.14.0, if you enabled phone and tablet access, connected browsers could
+receive desktop push-to-talk transcripts without pairing. Until you update,
+turn off **Use FlightFabric on phones and tablets** and restart FlightFabric.
+From 0.14.1, the transcript stays in the desktop app. The MSFS toolbar
+shows listening and command status without your words.
+
 The first-run introduction asks whether to turn on voice control. You can
 change that later in **Settings > Voice**, where you can also choose a
 push-to-talk key or controller button. The talk button is on the **Aircraft**
@@ -138,8 +145,9 @@ your simulator PC.
 3. Save, then restart FlightFabric.
 4. Scan the QR code with your phone's camera, or type the address shown. No app
    is needed.
-5. To use aircraft controls, choose **Request aircraft controls** on the device,
-   then approve the matching code on the simulator PC.
+5. Choose **Request access** on the device. Check that the six-digit code
+   matches on your PC, then approve viewing only or aircraft controls.
+   Approve again after FlightFabric restarts or the session expires.
 
 After your first tap, the page keeps the screen awake while it's open, so it
 can stay on for the whole flight.
@@ -152,9 +160,11 @@ network you trust.
 Close MSFS, then open **Settings > MSFS 2024 toolbar panel** in FlightFabric and
 choose **Install** for your MSFS 2024 installation. Next time you fly, a
 **FlightFabric** button in the in-flight toolbar opens a panel with your
-SimBrief plan, aircraft presets, voice commands and questions for the current
+SimBrief summary, aircraft presets, voice commands and questions for the current
 aircraft, push-to-talk status, your last landing and the flight phase. The panel only
-connects to FlightFabric on the same PC. Update or remove it from the same
+connects to FlightFabric on the same PC. If you see **Toolbar update required**,
+close MSFS and choose **Update** in the same settings. Compatible versions
+keep working. You can also remove the toolbar from the same
 settings section, and reinstall it if you change FlightFabric's network ports.
 The [toolbar panel guide](https://www.flightfabric.com/msfs-2024-toolbar-panel/)
 has more detail.

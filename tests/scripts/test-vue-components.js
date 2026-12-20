@@ -1709,7 +1709,7 @@ async function main() {
     );
     assert.doesNotMatch(html, /Cabin audio|setting-cabin-announcements/, 'retired cabin announcements should leave no settings or navigation');
     assert.doesNotMatch(html, /settings-debug-panel|setting-debug-mode|Backend Debug Logging/, 'settings should not expose backend debug logging');
-    assert.match(html, /Same trusted private network/, 'remote access setup should retain the same trusted-network requirement');
+    assert.match(html, /Use only on a trusted private network\./, 'remote access setup should restrict use to a trusted private network');
     assert.equal(html.includes('at startup and daily'), true, 'settings explain automatic update checks');
     assert.match(html, /OpenStreetMap/, 'online map help should identify the basemap provider');
     assert.match(html, /standard labeled basemap/, 'online map help should identify the labeled map style');
@@ -2327,7 +2327,8 @@ async function main() {
 
       assert.match(html, /id="device-pairing-request"/, 'remote viewer should render the pairing action');
       assert.match(html, /Enable controls on this device/, 'pairing action should explain the safe initial state');
-      assert.match(html, /approve its matching code in the prompt/, 'pairing action should explain the PC verification step');
+      assert.match(html, /approve the matching code on your FlightFabric PC/, 'pairing action should explain the PC verification step');
+      assert.match(html, /Browser connections are unencrypted\./, 'the device should warn before requesting access');
       assert.match(html, /id="device-pairing-request-btn"/, 'pairing action should expose one clear request button');
       assert.doesNotMatch(html, /aircraftControlToken=/, 'camera-free pairing UI must not render a bearer token');
     } finally {
@@ -3396,8 +3397,8 @@ async function main() {
     );
     assert.doesNotMatch(html, /id="toolbar-panel-desktop-only"/, 'desktop sessions should not see the browser hint');
     assert.match(html, /data-toolbar-install="msfs2024-steam"/, 'found installs should render as rows');
-    assert.match(html, /Update available/, 'installer status labels should render');
-    assert.match(html, /Installed 0\.9\.8; this FlightFabric ships a newer package\./, 'status detail should render');
+    assert.match(html, /Update required/, 'incompatible installations show the maintenance warning');
+    assert.match(html, /Installed 0\.9\.8\. Close MSFS and choose Update/, 'status gives the next step');
     assert.match(html, /D:\/MSFS\/Packages\/Community/, 'the resolved Community folder should be shown');
     assert.match(html, /data-toolbar-action="install"[^>]*>\s*Update\s*</, 'update action label should render');
     assert.match(html, /data-toolbar-action="uninstall"[^>]*>\s*Remove\s*</, 'remove action should render');

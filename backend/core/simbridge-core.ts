@@ -555,6 +555,9 @@ async function runSimbridgeCore({
   pollRateMs = 100,
   wsPort = 8099,
   httpPort = null,
+  desktopOrigin = '',
+  onDesktopBootstrap = null,
+  onTerminalApproval = null,
   shutdownSignal = null,
   onFatalError = null,
   onUpdateReadiness = null,
@@ -692,17 +695,18 @@ async function runSimbridgeCore({
   // WEBSOCKET SERVER
   let broadcast: (_message?: AnyRecord) => void = () => {};
   const wsAuthToken = crypto.randomBytes(32).toString('hex');
-  const aircraftControlToken = crypto.randomBytes(32).toString('hex');
-  const devicePairing = config.http?.remoteAircraftControlEnable === true
-    ? createDevicePairingManager()
-    : null;
+  const remoteControls = config.http?.remoteAircraftControlEnable === true;
+  const devicePairing = createDevicePairingManager();
+  const terminalApproval = typeof onTerminalApproval === 'function' && !onDesktopBootstrap;
+  if (terminalApproval) onTerminalApproval(devicePairing.approveTerminalRequest);
 
   const wss = createWsServer({
     wsPort,
+    desktopOrigin,
+    getHttpPort: () => httpServerHandle?.httpServer?.address()?.port,
     remoteAccessEnable: config.http?.remoteAccessEnable === true,
-    remoteAircraftControlEnable: config.http?.remoteAircraftControlEnable === true,
+    remoteAircraftControlEnable: remoteControls,
     wsAuthToken,
-    aircraftControlToken,
     devicePairing,
     Debug,
     onFatalError: typeof onFatalError === 'function'
@@ -809,6 +813,7 @@ async function runSimbridgeCore({
         ws.send(JSON.stringify({
           type: MSG.DEVICE_PAIRING_REQUESTS,
           enabled: Boolean(devicePairing),
+          controlsEnabled: remoteControls,
           requests: devicePairing?.listPendingRequests?.() || [],
         }));
         return;
@@ -820,7 +825,9 @@ async function runSimbridgeCore({
         return;
       }
       if (msg.type === 'approveDevicePairingRequest') {
-        const approved = devicePairing?.approveRequest?.(msg.requestId, msg.confirmationCode) === true;
+        const allowControls = msg.allowControls === true;
+        const approved = (!allowControls || remoteControls)
+          && devicePairing?.approveRequest(msg.requestId, msg.confirmationCode, allowControls) === true;
         ws.send(JSON.stringify({
           type: MSG.DEVICE_PAIRING_APPROVAL_RESULT,
           ok: approved,
@@ -830,6 +837,7 @@ async function runSimbridgeCore({
         ws.send(JSON.stringify({
           type: MSG.DEVICE_PAIRING_REQUESTS,
           enabled: Boolean(devicePairing),
+          controlsEnabled: remoteControls,
           requests: devicePairing?.listPendingRequests?.() || [],
         }));
         return;
@@ -942,12 +950,13 @@ async function runSimbridgeCore({
 
   // HTTP server (remote device access)
   httpServerHandle = startHttpServer({
+    desktopOrigin,
+    terminalApproval,
     isShuttingDown: () => isShutdownRequested(shutdownSignal),
     wsPort,
     httpPort: httpPort ?? config.http?.port,
     remoteAccessEnable: config.http?.remoteAccessEnable,
     wsAuthToken,
-    aircraftControlToken,
     devicePairing,
     Debug,
     onFatalError: typeof onFatalError === 'function'
@@ -1770,6 +1779,9 @@ async function runSimbridgeCore({
   }
   try {
     await Promise.all([wsListeningPromise, httpListeningPromise]);
+    onDesktopBootstrap?.({
+      wsAuthToken, remoteAccessEnabled: config.http?.remoteAccessEnable === true,
+    });
     await provider.start();
   } catch (error) {
     // Startup is transactional. Several optional components start before the

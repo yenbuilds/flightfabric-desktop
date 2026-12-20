@@ -94,6 +94,7 @@ function buildWs(options: { privileged?: boolean; aircraftControl?: boolean } = 
   const messages = [];
   return {
     messages,
+    __ffLoopbackClient: options.privileged === true,
     __ffPrivilegedClient: options.privileged === true,
     __ffAircraftControlClient: options.aircraftControl === true,
     send(payload) {
@@ -1081,22 +1082,30 @@ test('endFlightManual broadcasts recording error when CSV finalization fails', a
   });
 });
 
-test('requestAppSettings redacts local paths from unprivileged websocket snapshots', async () => {
+test('requestAppSettings omits local paths and log statistics outside the desktop', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const ws = buildWs();
-
-    await handleClientMessage(
-      ws,
-      { type: 'requestAppSettings' },
-      buildContext(null)
-    );
-
-    assert.equal(ws.messages.length, 1);
-    assert.equal(ws.messages[0].type, 'appSettings');
-    assert.equal(ws.messages[0].settingsFile, "Stored on this PC in FlightFabric's settings folder");
-    assert.match(ws.messages[0].storage.settingsFile, /Stored on this PC/);
-    assert.doesNotMatch(ws.messages[0].storage.flightLogsDir, /AppData|Users|FlightLogs/);
+    const remoteFull = { ...buildWs({ privileged: true }), __ffLoopbackClient: false };
+    for (const ws of [buildWs(), buildWs({ aircraftControl: true }), remoteFull]) {
+      await handleClientMessage(ws, { type: 'requestAppSettings' }, buildContext(null));
+      assert.equal(ws.messages.length, 1);
+      const [settings] = ws.messages;
+      assert.equal(settings.type, 'appSettings');
+      assert.equal(settings.settingsFile, "Stored on this PC in FlightFabric's settings folder");
+      assert.match(settings.storage.settingsFile, /Stored on this PC/);
+      assert.doesNotMatch(settings.storage.flightLogsDir, /AppData|Users|FlightLogs/);
+      for (const key of ['flightLogsExists', 'flightLogsFileCount', 'flightLogsTotalBytes']) {
+        assert.equal(key in settings.storage, false);
+      }
+    }
+    const broadcasts = [];
+    await handleClientMessage(remoteFull, { type: 'saveAppSettings', settings: {}, requestId: 'save' },
+      buildContext(null, { broadcast: message => broadcasts.push(message) }));
+    const saved = remoteFull.messages.at(-1);
+    assert.equal(saved.ok, true);
+    assert.equal(saved.requestId, 'save');
+    assert.deepEqual(saved.storage, remoteFull.messages[0].storage);
+    assert.deepEqual(broadcasts[0].storage, saved.storage);
   });
 });
 
@@ -1126,6 +1135,9 @@ test('requestAppSettings exposes resolved storage paths to privileged websocket 
     assert.equal(ws.messages[0].storage.destinationTargetFile, storagePaths.getDestinationTargetFilePath());
     assert.equal(ws.messages[0].storage.originTargetFile, storagePaths.getOriginTargetFilePath());
     assert.equal(ws.messages[0].storage.flightLogsDir, flightLogsDir.resolveFlightLogsDir());
+    assert.equal(typeof ws.messages[0].storage.flightLogsExists, 'boolean');
+    assert.equal(typeof ws.messages[0].storage.flightLogsFileCount, 'number');
+    assert.equal(typeof ws.messages[0].storage.flightLogsTotalBytes, 'number');
   });
 });
 

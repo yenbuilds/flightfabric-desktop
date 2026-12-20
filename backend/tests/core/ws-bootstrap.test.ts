@@ -91,11 +91,12 @@ for (const invalidFrame of [
   { name: 'invalid UTF-8', payload: Buffer.from([0xff]), closeCode: 1007, errorCode: 'WS_ERR_INVALID_UTF8' },
 ]) {
   test(`read-only client ${invalidFrame.name} closes only that connection`, { timeout: 5000 }, async (t) => {
+    const pairing = createDevicePairingManager();
     const errors: unknown[] = [];
     let resolveHandled: (() => void) | undefined;
     const handled = new Promise<void>((resolve) => { resolveHandled = resolve; });
     const wss = createWsServer({
-      wsPort: 0,
+      wsPort: 0, devicePairing: pairing,
       Debug: { log(_scope, message, metadata) {
         if (message === 'WebSocket client error') errors.push(metadata);
       } },
@@ -116,7 +117,7 @@ for (const invalidFrame of [
     });
     await once(wss, 'listening');
     const url = `ws://127.0.0.1:${wss.address().port}`;
-    const options = { origin: 'http://127.0.0.1:8100' };
+    const options = { origin: 'http://127.0.0.1:8100', headers: { Cookie: approveBrowser(pairing, false) } };
     const healthy = new WebSocket(url, options);
     await once(healthy, 'open');
     const offender = new WebSocket(url, options);
@@ -687,7 +688,7 @@ test('outbound projection scrubs path values in generic, route, and flight-plan 
     },
   });
 
-  assert.deepEqual(projectServerMessageForClient({}, {
+  assert.deepEqual(projectServerMessageForClient({ __ffLoopbackClient: true, __ffToolbarPresetClient: true }, {
     type: 'flightPlan',
     fetchedAt: 1234,
     origin: 'YSSY',
@@ -700,12 +701,8 @@ test('outbound projection scrubs path values in generic, route, and flight-plan 
     username: 'private-user',
   }), {
     type: 'flightPlan',
-    destinationName: 'Melbourne',
-    route: 'DCT RIVET Q29 LIZZI',
     origin: 'YSSY',
-    mapTargetOverrides: ['origin'],
     destination: 'YMML',
-    fetchedAt: 1234,
   });
 
   assert.deepEqual(projectServerMessageForClient({}, {
@@ -730,6 +727,33 @@ test('outbound projection scrubs path values in generic, route, and flight-plan 
       initialDistanceNm: 42,
     },
   });
+});
+
+test('settings save acknowledgements retain storage details only for the local desktop', () => {
+  const desktop = { __ffLoopbackClient: true, __ffPrivilegedClient: true };
+  const remote = { __ffLoopbackClient: false, __ffPrivilegedClient: true };
+  const saved = {
+    type: MSG.APP_SETTINGS_SAVED, ok: true, requestId: 'settings-1', restartRequired: true,
+    restartReasons: ['Automatic recording'], settingsFile: 'C:/Fixture/settings.json',
+    storage: { flightLogsDir: 'C:/Fixture/Logs', flightLogsExists: true, flightLogsFileCount: 4, flightLogsTotalBytes: 1024 },
+  };
+  const payload = JSON.stringify(saved);
+  assert.equal(projectSerializedServerMessageForClient(desktop, payload), payload);
+  assert.equal(projectSerializedServerMessageForClient({ __ffAircraftControlClient: true }, payload), null);
+  const result = JSON.parse(projectSerializedServerMessageForClient(remote, payload) || 'null');
+  assert.equal(result.ok, true);
+  assert.equal(result.requestId, saved.requestId);
+  assert.equal(result.restartRequired, true);
+  assert.deepEqual(result.restartReasons, saved.restartReasons);
+  assert.match(result.settingsFile, /Stored on this PC/);
+  assert.match(result.storage.flightLogsDir, /Stored on this PC/);
+  assert.equal('flightLogsFileCount' in result.storage, false);
+  const failed = { type: saved.type, ok: false, requestId: saved.requestId, error: 'Cannot write ' + saved.settingsFile };
+  assert.deepEqual(projectServerMessageForClient(desktop, failed), failed);
+  const failure = projectServerMessageForClient(remote, failed);
+  assert.equal(failure?.ok, false);
+  assert.equal(failure?.requestId, saved.requestId);
+  assert.equal(JSON.stringify(failure).includes(saved.settingsFile), false);
 });
 
 test('outbound projection narrows app settings and aircraft-control responses by capability', () => {
@@ -757,6 +781,9 @@ test('outbound projection narrows app settings and aircraft-control responses by
     projectedSettings?.storage.appDataDir,
     "Stored on this PC in FlightFabric's app data folder",
   );
+  for (const key of ['flightLogsExists', 'flightLogsFileCount', 'flightLogsTotalBytes']) {
+    assert.equal(key in projectedSettings?.storage, false);
+  }
   assert.equal(JSON.stringify(projectedSettings).includes('C:\\Users\\pilot'), false);
 
   const controlResult = {
@@ -924,9 +951,10 @@ test('outbound projection narrows app settings and aircraft-control responses by
 
 test('createWsServer installs outbound projection before connection-time state is sent', async (t) => {
   let client: any = null;
+  const pairing = createDevicePairingManager();
   let serverClient: any = null;
   const wss = createWsServer({
-    wsPort: 0,
+    wsPort: 0, devicePairing: pairing,
     remoteAccessEnable: true,
     wsAuthToken: 'fixture-token',
     Debug: { log() {} },
@@ -959,7 +987,7 @@ test('createWsServer installs outbound projection before connection-time state i
   client = new WebSocket(`ws://127.0.0.1:${port}`, {
     headers: {
       Host: `127.0.0.1:${port}`,
-      Origin: `http://127.0.0.1:${port}`,
+      Origin: 'http://127.0.0.1:8100', Cookie: approveBrowser(pairing, false),
     },
   });
   const initialMessages = await new Promise<any[]>((resolve, reject) => {
@@ -981,7 +1009,7 @@ test('createWsServer installs outbound projection before connection-time state i
   assert.deepEqual(authorization, {
     type: 'authorizationScope',
     scope: 'read-only',
-    aircraftControlPairingStatus: 'not-requested',
+    aircraftControlPairingStatus: 'disabled',
   });
   const message = initialMessages[1];
   assert.equal(message.profile.aircraftConfigPath, undefined);
@@ -998,7 +1026,6 @@ test('createWsServer installs outbound projection before connection-time state i
   const [directPayload] = await directPayloadPromise;
   assert.deepEqual(JSON.parse(directPayload.toString()), {
     type: 'flightPlan',
-    destinationName: 'Melbourne',
     origin: 'YSSY',
     destination: 'YMML',
   });
@@ -1094,7 +1121,6 @@ test('createWsServer rejects untrusted browser origins without a session token',
     remoteAccessEnable: true,
     remoteAircraftControlEnable: true,
     wsAuthToken: 'fixture-token',
-    aircraftControlToken: 'fixture-aircraft-token',
     Debug: { log() {} },
     onClientConnected() {},
     onClientMessage() {},
@@ -1136,7 +1162,6 @@ test('createWsServer rejects a DNS-rebound public hostname even when Origin and 
     remoteAccessEnable: true,
     remoteAircraftControlEnable: true,
     wsAuthToken: 'fixture-token',
-    aircraftControlToken: 'fixture-aircraft-token',
     Debug: { log() {} },
     onClientConnected() {},
     onClientMessage() {},
@@ -1183,7 +1208,7 @@ test('an approved device cookie grants control until expiry on the same open soc
   const request = pairing.createRequest('127.0.0.1');
   assert.equal(request.ok, true);
   if (!request.ok) return;
-  assert.equal(pairing.approveRequest(request.request.id, request.request.confirmationCode), true);
+  assert.equal(pairing.approveRequest(request.request.id, request.request.confirmationCode, true), true);
   const sessionId = pairing.claimApprovedRequest(request.request.id, '127.0.0.1');
   assert.ok(sessionId);
 
@@ -1217,12 +1242,9 @@ test('an approved device cookie grants control until expiry on the same open soc
   assert.equal(isClientMessageAuthorized(peer, 'executeAircraftCommand'), true);
   now = ttl;
   assert.equal(isClientMessageAuthorized(peer, 'executeAircraftCommand'), false);
-  const updated = once(client, 'message');
+  const closed = once(client, 'close');
   t.mock.timers.tick(ttl);
-  const [message] = await updated;
-  assert.deepEqual(JSON.parse(message.toString()), {
-    type: MSG.AUTHORIZATION_SCOPE, scope: 'read-only', aircraftControlPairingStatus: 'expired',
-  });
+  assert.equal((await closed)[0], 4003);
 });
 
 test('createWsServer rejects a loopback origin aimed at a LAN host without a session token', async (t) => {
@@ -1231,7 +1253,6 @@ test('createWsServer rejects a loopback origin aimed at a LAN host without a ses
     remoteAccessEnable: true,
     remoteAircraftControlEnable: true,
     wsAuthToken: 'fixture-token',
-    aircraftControlToken: 'fixture-aircraft-token',
     Debug: { log() {} },
     onClientConnected() {},
     onClientMessage() {},
@@ -1270,163 +1291,107 @@ test('createWsServer rejects a loopback origin aimed at a LAN host without a ses
   });
 });
 
-test('createWsServer keeps trusted-origin clients read-only when LAN access is disabled', async (t) => {
-  let privilegedFlag = null;
-  let aircraftControlFlag = null;
+test('local connections require approval or the private desktop credential and the correct browser origin', async t => {
+  const pairing = createDevicePairingManager();
+  const desktopOrigin = 'http://127.0.0.1:8021';
+  const browserOrigin = 'http://127.0.0.1:9100';
+  const cookie = approveBrowser(pairing, false);
+  const scopes: boolean[] = [];
   const wss = createWsServer({
-    wsPort: 0,
-    remoteAccessEnable: false,
-    remoteAircraftControlEnable: true,
-    wsAuthToken: 'fixture-token',
-    aircraftControlToken: 'fixture-aircraft-token',
-    Debug: { log() {} },
-    onClientConnected(ws) {
-      privilegedFlag = ws.__ffPrivilegedClient === true;
-      aircraftControlFlag = ws.__ffAircraftControlClient === true;
-    },
+    wsPort: 0, remoteAccessEnable: false, desktopOrigin, getHttpPort: () => 9100,
+    wsAuthToken: 'fixture-token', devicePairing: pairing, Debug: { log() {} },
+    onClientConnected(ws) { scopes.push(ws.__ffPrivilegedClient === true); },
     onClientMessage() {},
-  }) as {
-    on: (eventName: string, handler: (...args: unknown[]) => void) => void;
-    address: () => { port: number };
-    close: (cb?: (error?: Error) => void) => void;
-  };
-
+  }) as any;
   t.after(async () => {
+    for (const socket of wss.clients) socket.terminate();
     await closeServer(wss);
   });
-
   await once(wss, 'listening');
-  const { port } = wss.address();
-
-  const client = new WebSocket(`ws://127.0.0.1:${port}?aircraftControlToken=fixture-aircraft-token`, {
-    headers: { Origin: 'http://localhost:8100' },
-  });
-  await once(client, 'open');
-  assert.equal(privilegedFlag, false);
-  assert.equal(aircraftControlFlag, false);
-  client.close();
+  const connect = (origin?: string, query = '', session = '') =>
+    new WebSocket(`ws://127.0.0.1:${wss.address().port}/?${query}`, { origin, headers: { Cookie: session } });
+  const token = 'token=fixture-token';
+  await Promise.all([
+    connect(), connect(browserOrigin), connect(desktopOrigin), connect(browserOrigin, 'aircraftControlToken=old'),
+    connect('http://127.0.0.1:8000', token), connect('https://other.example', token), connect('null', token),
+    connect('http://127.0.0.1:8000', '', cookie), connect('http://localhost:9100', '', cookie),
+    connect('https://other.example', '', cookie), connect(undefined, '', cookie),
+  ].map(socket => assert.rejects(once(socket, 'open'), /401/)));
+  assert.deepEqual(scopes, [], 'no initial state reaches unapproved connections');
+  await once(connect(desktopOrigin, token), 'open');
+  await once(connect(browserOrigin, '', cookie), 'open');
+  assert.deepEqual(scopes, [true, false]);
 });
 
-test('createWsServer keeps opted-in trusted-LAN clients read-only without the pairing token', async (t) => {
-  let privilegedFlag = null;
-  let aircraftControlFlag = null;
-  const wss = createWsServer({
-    wsPort: 0,
-    remoteAccessEnable: true,
-    remoteAircraftControlEnable: true,
-    wsAuthToken: 'fixture-token',
-    aircraftControlToken: 'fixture-aircraft-token',
-    Debug: { log() {} },
-    onClientConnected(ws) {
-      privilegedFlag = ws.__ffPrivilegedClient === true;
-      aircraftControlFlag = ws.__ffAircraftControlClient === true;
-    },
-    onClientMessage() {},
-  }) as {
-    on: (eventName: string, handler: (...args: unknown[]) => void) => void;
-    address: () => { port: number };
-    close: (cb?: (error?: Error) => void) => void;
-  };
+function approveBrowser(pairing: ReturnType<typeof createDevicePairingManager>, controls: boolean, address = '127.0.0.1') {
+  const created = pairing.createRequest(address);
+  if (!created.ok) throw new Error('Pairing request was rejected');
+  const { id, confirmationCode } = created.request;
+  assert.equal(pairing.approveRequest(id, confirmationCode, controls), true);
+  const session = pairing.claimApprovedRequest(id, address);
+  assert.ok(session);
+  return `ff_aircraft_pair=${session}`;
+}
 
-  t.after(async () => {
-    await closeServer(wss);
+for (const controlsEnabled of [true, false]) {
+  test(`remote viewing needs PC approval with aircraft controls ${controlsEnabled ? 'on' : 'off'}`, { timeout: 5000 }, async t => {
+    let now = 0;
+    const pairing = createDevicePairingManager({ now: () => now, sessionTtlMs: 30000 });
+    const old = approveBrowser(pairing, true);
+    now += 30000;
+    const wrongDevice = approveBrowser(pairing, true, '192.168.1.30');
+    let connections = 0;
+    const wss = createWsServer({
+      wsPort: 0, remoteAccessEnable: true, remoteAircraftControlEnable: controlsEnabled,
+      wsAuthToken: 'desktop', devicePairing: pairing, Debug: { log() {} },
+      onClientConnected(ws) {
+        connections++;
+        ws.send?.(JSON.stringify({ type: 'simState', connected: true }));
+      },
+      onClientMessage() { assert.fail('Expired session dispatched a request'); },
+    }) as any;
+    await once(wss, 'listening');
+    t.after(async () => {
+      for (const socket of wss.clients) socket.terminate();
+      await closeServer(wss);
+    });
+    const port = wss.address().port;
+    const connect = (cookie = '', query = '', origin = 'http://192.168.1.20:8100') =>
+      new WebSocket(`ws://127.0.0.1:${port}/?${query}`, {
+        headers: { Host: `192.168.1.20:${port}`, Origin: origin, Cookie: cookie },
+      });
+    const viewer = approveBrowser(pairing, false);
+    const controller = approveBrowser(pairing, true);
+    await Promise.all([
+      connect(), connect(old), connect(wrongDevice), connect('', 'subscribe=flightPlan'),
+      connect('', 'aircraftControlToken=old-link'), connect('', 'token=desktop'), connect(viewer, '', 'https://other.example'),
+    ].map(client => assert.rejects(once(client, 'open'), /401/)));
+    assert.equal(connections, 0, 'unapproved sockets get neither initial state nor broadcasts');
+
+    for (const [cookie, scope] of [[viewer, 'read-only'], [controller, controlsEnabled ? 'aircraft-control' : 'read-only']] as const) {
+      const client = connect(cookie, 'token=desktop&aircraftControlToken=old-link');
+      const received = [];
+      client.on('message', data => received.push(JSON.parse(data.toString())));
+      await new Promise<void>(resolve => client.on('message', () => { if (received.length === 2) resolve(); }));
+      assert.equal(received[0].scope, scope);
+      assert.equal(received[1].type, 'simState');
+      const closed = once(client, 'close');
+      client.close();
+      await closed;
+    }
+    const client = connect(viewer);
+    const received = [];
+    client.on('message', data => received.push(JSON.parse(data.toString())));
+    await new Promise<void>(resolve => client.on('message', () => { if (received.length === 2) resolve(); }));
+    now += 30000;
+    const closed = once(client, 'close');
+    const broadcast = createBroadcast({ wss, eventBus: { emit() {} }, Debug: { log() {} } });
+    broadcast({ type: 'simState', connected: false });
+    assert.equal((await closed)[0], 4003);
+    assert.equal(received.length, 2, 'late expiry timer cannot leak a final update');
+    await assert.rejects(once(connect(viewer), 'open'), /401/);
   });
-
-  await once(wss, 'listening');
-  const { port } = wss.address();
-
-  const client = new WebSocket(`ws://127.0.0.1:${port}`, {
-    headers: {
-      Host: `192.168.1.20:${port}`,
-      Origin: 'http://192.168.1.20:8100',
-    },
-  });
-  await once(client, 'open');
-  assert.equal(privilegedFlag, false);
-  assert.equal(aircraftControlFlag, false);
-  client.close();
-});
-
-test('createWsServer identifies an expired trusted-LAN aircraft-control pairing', async (t) => {
-  const wss = createWsServer({
-    wsPort: 0,
-    remoteAccessEnable: true,
-    remoteAircraftControlEnable: true,
-    wsAuthToken: 'fixture-token',
-    aircraftControlToken: 'current-aircraft-token',
-    Debug: { log() {} },
-    onClientConnected() {},
-    onClientMessage() {},
-  }) as {
-    on: (eventName: string, handler: (...args: unknown[]) => void) => void;
-    address: () => { port: number };
-    close: (cb?: (error?: Error) => void) => void;
-  };
-
-  t.after(async () => {
-    await closeServer(wss);
-  });
-
-  await once(wss, 'listening');
-  const { port } = wss.address();
-  const client = new WebSocket(`ws://127.0.0.1:${port}?aircraftControlToken=expired-aircraft-token`, {
-    headers: {
-      Host: `192.168.1.20:${port}`,
-      Origin: 'http://192.168.1.20:8100',
-    },
-  });
-  const authorizationMessage = once(client, 'message');
-  await once(client, 'open');
-  const [payload] = await authorizationMessage;
-  const { backendInstanceId, ...authorization } = JSON.parse(payload.toString());
-  assert.match(backendInstanceId, /^[a-f0-9-]{36}$/);
-  assert.deepEqual(authorization, {
-    type: 'authorizationScope',
-    scope: 'read-only',
-    aircraftControlPairingStatus: 'expired',
-  });
-  client.close();
-});
-
-test('createWsServer grants only the aircraft-control scope to paired opted-in trusted-LAN clients', async (t) => {
-  let privilegedFlag = null;
-  let aircraftControlFlag = null;
-  const wss = createWsServer({
-    wsPort: 0,
-    remoteAccessEnable: true,
-    remoteAircraftControlEnable: true,
-    wsAuthToken: 'fixture-token',
-    aircraftControlToken: 'fixture-aircraft-token',
-    Debug: { log() {} },
-    onClientConnected(ws) {
-      privilegedFlag = ws.__ffPrivilegedClient === true;
-      aircraftControlFlag = ws.__ffAircraftControlClient === true;
-    },
-    onClientMessage() {},
-  }) as {
-    on: (eventName: string, handler: (...args: unknown[]) => void) => void;
-    address: () => { port: number };
-    close: (cb?: (error?: Error) => void) => void;
-  };
-
-  t.after(async () => {
-    await closeServer(wss);
-  });
-
-  await once(wss, 'listening');
-  const { port } = wss.address();
-
-  const client = new WebSocket(`ws://127.0.0.1:${port}?aircraftControlToken=fixture-aircraft-token`, {
-    headers: {
-      Host: `192.168.1.20:${port}`,
-      Origin: 'http://192.168.1.20:8100',
-    },
-  });
-  await once(client, 'open');
-  assert.equal(privilegedFlag, false);
-  assert.equal(aircraftControlFlag, true);
-  client.close();
-});
+}
 
 test('createWsServer marks token-authenticated clients as privileged even without an origin header', async (t) => {
   let privilegedFlag = null;
@@ -1613,8 +1578,10 @@ test('subscribed read-only client receives only the requested low-rate types', {
   assert.equal(isSubscribedMessage(subscription, 'not json'), false);
   assert.equal(isSubscribedMessage(null, JSON.stringify({ type: MSG.IAS })), true, 'unsubscribed sockets keep the full stream');
 
+  const pairing = createDevicePairingManager();
+  const headers = { Origin: 'http://127.0.0.1:8100', Cookie: approveBrowser(pairing, false) };
   const wss = createWsServer({
-    wsPort: 0,
+    wsPort: 0, devicePairing: pairing,
     Debug: { log() {} },
     onClientConnected(socket) {
       // Connection-time state goes through the same filter as broadcasts.
@@ -1634,14 +1601,14 @@ test('subscribed read-only client receives only the requested low-rate types', {
   await once(wss as unknown as import('node:events').EventEmitter, 'listening');
   const port = wss.address().port;
 
-  const rejected = new WebSocket(`ws://127.0.0.1:${port}/?subscribe=ias`, { headers: { Origin: `http://127.0.0.1:${port}` } });
+  const rejected = new WebSocket(`ws://127.0.0.1:${port}/?subscribe=ias`, { headers });
   const rejectionStatus = await new Promise<number>((resolve) => {
     rejected.on('unexpected-response', (_req, res) => { resolve(res.statusCode || 0); res.resume(); });
     rejected.on('error', () => {});
   });
   assert.equal(rejectionStatus, 400);
 
-  const client = new WebSocket(`ws://127.0.0.1:${port}/?subscribe=flightPlan,landing`, { headers: { Origin: `http://127.0.0.1:${port}` } });
+  const client = new WebSocket(`ws://127.0.0.1:${port}/?subscribe=flightPlan,landing`, { headers });
   const received: Record<string, unknown>[] = [];
   client.on('message', (data) => { received.push(JSON.parse(data.toString())); });
   await once(client, 'open');
@@ -1655,35 +1622,196 @@ test('subscribed read-only client receives only the requested low-rate types', {
 });
 
 
+test('toolbar briefing uses a closed field list even when the incoming structure changes', () => {
+  const toolbar = { __ffLoopbackClient: true, __ffToolbarPresetClient: true };
+  const core = { type: MSG.FLIGHT_PLAN, origin: 'YSSY', destination: 'YMML' };
+  const summary = {
+    ...core, alternate: 'YMAV', departureRunway: '16R', arrivalRunway: '27', aircraft: 'B738',
+    procedures: { sid: 'DEENA7', star: 'LIZZI2' }, cruiseAltFl: 'FL350', cruiseMach: '0.78',
+    weightUnit: 'kg', fuelLbs: 7100, fuel: { trip: 4200, reserve: 1250 }, weights: { takeoff: 66000 },
+    eteSeconds: 4500, performance: { routeDistance: 392 }, costIndex: 0,
+  };
+  const extra = { note: 'private', future: { email: 'private' } };
+  assert.deepEqual(projectServerMessageForClient(toolbar, {
+    ...summary, ...extra, username: 'private', registration: 'VH-ABC', callsign: 'QFA421', flightNumber: '421',
+    route: 'SY H65 RAZZI Q29 ML', icaoFlightPlan: 'RMK/PRIVATE', navlog: [{ ident: 'ML' }],
+    weather: { originMetar: 'private' }, aircraftName: 'private', fetchedAt: 1795212030000,
+    procedures: { ...summary.procedures, ...extra }, fuel: { ...summary.fuel, ...extra },
+    weights: { ...summary.weights, ...extra, passengers: 100 }, performance: { ...summary.performance, ...extra },
+  }), summary);
+  assert.deepEqual(projectServerMessageForClient(toolbar, {
+    ...core, procedures: ['private'], aircraft: { name: 'private' }, alternate: 1234, departureRunway: 'private',
+    cruiseAltFl: 'contact me', cruiseMach: ['0.80'], costIndex: true, eteSeconds: 'private',
+    weightUnit: 'kg', fuel: { reserve: ['500'], taxi: { toString: 'private' } }, performance: { routeDistance: Infinity },
+    weights: null, navlog: { fixes: [] },
+  }), { ...core, weightUnit: 'kg' });
+  assert.deepEqual(projectServerMessageForClient(toolbar, { ...core, origin: { code: 'YSSY' } }),
+    { type: MSG.FLIGHT_PLAN, cleared: true });
+});
+
+test('live messages and replay restrict voice, SimBrief and storage details by client', { timeout: 5000 }, async (t) => {
+  const { toolbarPresetToken } = require('../../core/toolbar-presets');
+  const configuration = { shortcut: 'Ctrl+Space', enabled: true, available: true, profileKey: '' };
+  const partial = {
+    type: MSG.VOICE_STATUS, updatedAt: 100, status: 'listening', statusText: 'Listening',
+    transcript: 'set heading two', lastCommand: '', ...configuration,
+  };
+  const final = {
+    ...partial, updatedAt: 200, status: 'unmatched', transcript: 'set heading two seven',
+    statusText: 'Interpreted as heading 27', lastCommand: 'Heading 27',
+  };
+  const mapPlan = {
+    type: MSG.FLIGHT_PLAN, origin: 'YSSY', destination: 'YMML', departureRunway: '16R', arrivalRunway: '27',
+    generatedAt: 1795212000, mapTargetOverrides: ['origin'],
+  };
+  const briefing = {
+    ...mapPlan, callsign: 'QFA421', registration: 'VH-ABC', icaoFlightPlan: '(FPL-QFA421-IS ... RMK/TRAINING)',
+    navlog: [{ ident: 'RAZZI' }], route: 'SY H65 RAZZI Q29 ML', fetchedAt: 1795212030000,
+  };
+  const desktopPlan = { ...briefing, username: 'example-pilot' };
+  const settings = {
+    type: MSG.APP_SETTINGS, settings: { aircraft: { profile: 'auto' } },
+    storage: { flightLogsDir: 'C:/Fixture/Logs', flightLogsExists: true, flightLogsFileCount: 4, flightLogsTotalBytes: 1024 },
+  };
+  const pairing = createDevicePairingManager();
+  let snapshot: Record<string, unknown>[];
+  const wss = createWsServer({
+    wsPort: 0, wsAuthToken: 'desktop', remoteAccessEnable: true,
+    remoteAircraftControlEnable: true, devicePairing: pairing,
+    Debug: { log() {} }, onClientConnected() {},
+    onClientMessage(socket, msg) {
+      if (msg.type === 'requestState') {
+        for (const message of snapshot) socket.send?.(JSON.stringify(message));
+      }
+    },
+  }) as any;
+  t.after(async () => {
+    for (const socket of wss.clients) socket.terminate();
+    await closeServer(wss);
+  });
+  await once(wss, 'listening');
+  const broadcast = createBroadcast({ wss, eventBus: { emit() {} }, Debug: { log() {} } });
+  const local = '127.0.0.1';
+  const lan = '192.168.1.25';
+  const subscribe = 'subscribe=voiceStatus,flightPlan,appSettings,diskWarning,flightRecording';
+  for (const [host, query, scope, localApp] of [
+    [lan, '', 'read-only', false],
+    [lan, subscribe, 'aircraft-control', false],
+    [lan, 'token=desktop', 'read-only', false],
+    [local, subscribe, 'read-only', false],
+    [local, 'token=desktop', 'full-control', true],
+    [local, `toolbarPresetToken=${toolbarPresetToken('desktop')}`, 'toolbar-presets', true],
+    [local, `${subscribe},toolbarPresetState&toolbarPresetToken=${toolbarPresetToken('desktop')}`, 'toolbar-presets', true],
+  ] as const) {
+    const client = new WebSocket(`ws://127.0.0.1:${wss.address().port}/?${query}`, {
+      headers: { Host: `${host}:${wss.address().port}`, Origin: `http://${host}:8100`,
+        Cookie: localApp ? '' : approveBrowser(pairing, scope === 'aircraft-control') },
+    });
+    const receive = async () => JSON.parse((await once(client, 'message'))[0].toString());
+    assert.equal((await receive()).scope, scope);
+    const live = (...messages: Record<string, unknown>[]) => {
+      const result = receive();
+      for (const message of messages) broadcast(message);
+      return result;
+    };
+    const replay = (...messages: Record<string, unknown>[]) => {
+      snapshot = messages;
+      const result = receive();
+      client.send(JSON.stringify({ type: 'requestState' }));
+      return result;
+    };
+    const shared = { type: MSG.VOICE_STATUS, ...(localApp ? configuration : {}) };
+    assert.deepEqual(await live(partial), { ...shared, updatedAt: 100, status: 'listening' });
+    assert.deepEqual(await replay(final), { ...shared, updatedAt: 200, status: 'unmatched' });
+    const desktop = localApp && scope === 'full-control';
+    const warning = {
+      type: MSG.DISK_WARNING, level: 'critical', freeDiskGb: 1.25, minFreeGb: 2, resumeFreeGb: 3,
+      message: 'Low disk space: 1.25 GB free', fileName: 'private.csv', rowsWritten: 481,
+    };
+    const failed = {
+      type: MSG.FLIGHT_RECORDING, status: 'failed', error: warning.message, recordingSessionId: 'current',
+      sizeBytes: 24105, fileName: warning.fileName, rowsWritten: warning.rowsWritten,
+    };
+    const publicFailure = {
+      type: MSG.FLIGHT_RECORDING, status: 'failed', recordingSessionId: 'current',
+      error: 'Recording failed. Check FlightFabric on your PC.',
+    };
+    if (scope === 'toolbar-presets') {
+      // A toolbar never receives diskWarning, even when requesting it.
+      assert.deepEqual(await live(warning, failed), publicFailure);
+      assert.deepEqual(await replay(warning, failed), publicFailure);
+    } else {
+      const expectedWarning = desktop ? warning : {
+        type: MSG.DISK_WARNING, level: 'critical', message: 'Check free disk space on the FlightFabric PC.',
+      };
+      assert.deepEqual(await live(warning), expectedWarning);
+      assert.deepEqual(await replay(warning), expectedWarning);
+      assert.deepEqual(await live(failed), desktop ? failed : publicFailure);
+      assert.deepEqual(await replay(failed), desktop ? failed : publicFailure);
+    }
+    const toolbarPlan = { type: MSG.FLIGHT_PLAN, origin: 'YSSY', destination: 'YMML', departureRunway: '16R', arrivalRunway: '27' };
+    const expectedPlan = desktop ? desktopPlan : localApp ? toolbarPlan : mapPlan;
+    assert.deepEqual(await live(desktopPlan), expectedPlan);
+    assert.deepEqual(await replay({ username: desktopPlan.username, ...briefing }), expectedPlan);
+    const cleared = { type: MSG.FLIGHT_PLAN, cleared: true };
+    assert.deepEqual(await replay({ ...cleared, username: '' }), desktop ? { ...cleared, username: '' } : cleared);
+    if (scope === 'toolbar-presets') {
+      // The allowed message must arrive first, with or without an explicit subscription.
+      const position = { type: MSG.POSITION, lat: -33.94, lon: 151.18 };
+      assert.deepEqual(await live(settings, position, cleared), cleared);
+      assert.deepEqual(await replay(settings, position, cleared), cleared);
+      client.close();
+      continue;
+    }
+    const projected = await replay(settings);
+    assert.deepEqual(await live(settings), projected);
+    if (desktop) assert.deepEqual(projected.storage, settings.storage);
+    else {
+      assert.match(projected.storage.flightLogsDir, /Stored on this PC/);
+      for (const key of ['flightLogsExists', 'flightLogsFileCount', 'flightLogsTotalBytes']) {
+        assert.equal(key in projected.storage, false);
+      }
+    }
+    client.close();
+  }
+});
+
 test('toolbar handshake grants preset-only access and projects command results without desktop secrets', async (t) => {
   const { toolbarPresetToken } = require('../../core/toolbar-presets');
   const flags = [];
   const wss = createWsServer({ wsPort: 0, wsAuthToken: 'desktop-secret', remoteAccessEnable: true,
-    remoteAircraftControlEnable: true, aircraftControlToken: 'paired-secret',
+    remoteAircraftControlEnable: true,
     Debug: { log() {} }, onClientMessage() {},
     onClientConnected(socket) {
       flags.push([socket.__ffToolbarPresetClient, socket.__ffPrivilegedClient, socket.__ffAircraftControlClient]);
+      socket.send?.(JSON.stringify({ type: MSG.APP_SETTINGS, settings: {} }));
+      socket.send?.(JSON.stringify({ type: MSG.PHASE, value: 'cruise' }));
       socket.send?.(JSON.stringify({ type: MSG.AIRCRAFT_COMMAND_RESULT, requestId: 'preset-1',
         ok: true, commandId: 'configuration.apu.start', code: 'sent_unconfirmed', diagnosticPath: 'C:\\private\\secret.txt' }));
     },
   }) as any;
   t.after(async () => { for (const socket of wss.clients) socket.terminate(); await closeServer(wss); });
   await once(wss, 'listening');
-  for (const [token, expected] of [[toolbarPresetToken('desktop-secret'), 'toolbar-presets'], ['wrong-token', 'read-only'], ['', 'read-only']]) {
-    const extra = expected === 'toolbar-presets' ? '&aircraftControlToken=paired-secret&token=desktop-secret' : '';
-    const client = new WebSocket(`ws://127.0.0.1:${wss.address().port}/?subscribe=aircraftCommandResult&toolbarPresetToken=${token}${extra}`, {
-      headers: { Origin: 'http://127.0.0.1:8101' },
+  for (const token of [toolbarPresetToken('desktop-secret'), 'wrong-token', '']) {
+    const valid = token === toolbarPresetToken('desktop-secret');
+    const extra = valid ? '&aircraftControlToken=paired-secret&token=desktop-secret' : '';
+    const client = new WebSocket(`ws://127.0.0.1:${wss.address().port}/?subscribe=aircraftCommandResult,appSettings&toolbarPresetToken=${token}${extra}`, {
+      headers: { Origin: 'http://127.0.0.1:8100' },
     });
+    if (!valid) {
+      await assert.rejects(once(client, 'open'), /401/);
+      continue;
+    }
     const messages = [];
     client.on('message', payload => messages.push(JSON.parse(payload.toString())));
     await once(client, 'open'); await new Promise(resolve => setTimeout(resolve, 30));
-    assert.equal(messages[0].scope, expected);
-    if (expected === 'toolbar-presets') {
-      assert.deepEqual(flags.at(-1), [true, false, false]);
-      assert.equal(messages[1].requestId, 'preset-1');
-      assert.equal(messages[1].code, 'sent_unconfirmed');
-      assert.equal(JSON.stringify(messages).includes('private'), false);
-    } else assert.equal(messages.length, 1, 'read-only client gets no preset result');
+    assert.equal(messages[0].scope, 'toolbar-presets');
+    assert.deepEqual(messages.map(message => message.type), [MSG.AUTHORIZATION_SCOPE, MSG.AIRCRAFT_COMMAND_RESULT],
+      'the initial snapshot excludes both forbidden settings and unrequested phase');
+    assert.deepEqual(flags.at(-1), [true, false, false]);
+    assert.equal(messages[1].requestId, 'preset-1');
+    assert.equal(messages[1].code, 'sent_unconfirmed');
+    assert.equal(JSON.stringify(messages).includes('private'), false);
     client.close();
   }
 });

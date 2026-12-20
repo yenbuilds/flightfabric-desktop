@@ -61,6 +61,9 @@
 .sidebar-collapsed .app-sidebar .toolbar-setup-open { justify-content: center; align-items: center; }
 .sidebar-collapsed .app-sidebar .toolbar-setup-open > svg { margin: 0; }
 .mobile-toolbar-setup-task { margin: 0 1rem .6rem; }
+.toolbar-maintenance { border-color: rgb(var(--warning) / .65); background: rgb(var(--warning) / .09); }
+.toolbar-maintenance .toolbar-setup-open > svg, .toolbar-maintenance .toolbar-setup-open strong, .toolbar-maintenance .toolbar-setup-open b { color: rgb(var(--warning)); }
+.toolbar-maintenance .toolbar-setup-open:focus-visible { outline-color: rgb(var(--warning)); }
 .voice-setup-task { border-color: rgb(var(--warning) / .4); background: rgb(var(--warning) / .06); }
 .voice-setup-task .toolbar-setup-open > svg, .voice-setup-task .toolbar-setup-open b { color: rgb(var(--warning)); }
 .voice-setup-task .toolbar-setup-open:focus-visible { outline-color: rgb(var(--warning)); }

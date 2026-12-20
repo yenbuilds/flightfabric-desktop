@@ -33,11 +33,11 @@ let copyTimer = null, revision = 0;
 const needsRestart = computed(() => host.remoteAccessEnabled !== null && (
   (savedNetwork.value.remoteAccess === true) !== host.remoteAccessEnabled
   || (host.remoteAccessEnabled === true && pairing.loaded
-    && (savedNetwork.value.remoteAircraftControl !== false) !== pairing.enabled)
+    && (savedNetwork.value.remoteAircraftControl !== false) !== pairing.controlsEnabled)
 ));
 const shareReady = computed(() => canManage.value && status.websocket === 'ready'
   && host.remoteAccessEnabled === true && !networkChanged.value && !needsRestart.value
-  && !form.saveBusy && Boolean(host.remoteBrowserUrl));
+  && !form.saveBusy && Boolean(phoneEntryUrl.value));
 
 function retire() {
   revision++;
@@ -73,17 +73,18 @@ onUnmounted(retire);
     class="settings-panel settings-panel--wide phone-setup" aria-labelledby="phone-setup-title">
     <div class="setup-test-heading">
       <SetupIllustration kind="phone" />
-      <div>
-        <h3 id="phone-setup-title" class="settings-panel-title">Connect a phone or tablet</h3>
-        <p class="phone-setup-copy">Same trusted private network. Keep FlightFabric running.</p>
-      </div>
+      <h3 id="phone-setup-title" class="settings-panel-title">Connect a phone or tablet</h3>
     </div>
 
     <div class="phone-setup-options" role="group" aria-label="Phone connection settings">
       <label class="phone-setup-choice">
-        <input form="settings-form" id="setting-remote-access" v-model="settings.remoteAccess" type="checkbox" />
+        <input form="settings-form" id="setting-remote-access" v-model="settings.remoteAccess" type="checkbox"
+          aria-describedby="phone-access-privacy" />
         <span>Use FlightFabric on phones and tablets</span>
       </label>
+      <p id="phone-access-privacy" class="phone-setup-copy phone-setup-privacy">
+        <strong class="text-warning">Browser connections are unencrypted.</strong> Use only on a trusted private network.
+      </p>
       <label class="phone-setup-choice">
         <input form="settings-form" id="setting-remote-aircraft-control" v-model="settings.remoteAircraftControl" type="checkbox"
           :disabled="!settings.remoteAccess" :aria-describedby="!settings.remoteAccess ? 'phone-control-access-reason' : undefined" />
@@ -120,15 +121,15 @@ onUnmounted(retire);
           <button type="button" class="ff-button-secondary" data-phone-copy @click="copyAddress">{{ copied ? 'Address copied' : 'Copy address' }}</button>
         </div>
         <p v-if="copyError" class="phone-setup-copy" role="status">{{ copyError }}</p>
-        <p v-if="pairing.enabled" class="phone-setup-copy">To use controls, choose Request aircraft controls on the phone. Approve its matching code in the desktop prompt.</p>
-      </div>
-      <div v-if="pairing.pendingCount" class="phone-setup-requests">
-        <p class="phone-setup-copy">{{ pairing.pendingCount }} device request{{ pairing.pendingCount === 1 ? '' : 's' }} waiting for approval.</p>
-        <button type="button" class="ff-button-secondary" data-pairing-review @click="pairing.review()">Review requests</button>
+        <p class="phone-setup-copy">Choose <strong>Request access</strong> on the device, then approve its matching code on this PC.</p>
       </div>
     </template>
     <p v-else-if="status.websocket !== 'ready' || host.remoteAccessEnabled === null" class="phone-setup-copy" role="status">Waiting for FlightFabric to connect. Your setup will continue here.</p>
     <p v-else-if="host.remoteAccessEnabled === true && !networkChanged && !needsRestart" class="phone-setup-copy" role="status">No home network address found. Connect your PC to your home network.</p>
+    <div v-if="pairing.pendingCount" class="phone-setup-requests">
+      <p class="phone-setup-copy">{{ pairing.pendingCount }} device request{{ pairing.pendingCount === 1 ? '' : 's' }} waiting for approval.</p>
+      <button type="button" class="ff-button-secondary" data-pairing-review @click="pairing.review()">Review requests</button>
+    </div>
   </section>
 </template>
 
@@ -141,6 +142,7 @@ onUnmounted(retire);
 .phone-setup-options { margin-block: .75rem; }
 .phone-setup-choice { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; font-size: .875rem; cursor: pointer; }
 .phone-setup-choice input { flex: none; width: 1.15rem; height: 1.15rem; accent-color: rgb(var(--primary)); }
+.phone-setup-privacy { margin: 0 0 .5rem 1.9rem; }
 .phone-setup-scan { display: flex; align-items: flex-start; gap: 1.5rem; padding-block: 1.25rem; }
 .phone-setup-scan :deep(#phone-setup-qr) { width: 12rem; height: 12rem; box-shadow: none; }
 .phone-setup-scan-copy { min-width: 0; max-width: 42rem; }
