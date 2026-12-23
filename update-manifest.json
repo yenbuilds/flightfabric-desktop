@@ -1,6 +1,6 @@
 {
-  "version": "0.14.1",
-  "downloadUrl": "https://github.com/yenbuilds/flight-fabric/releases/download/v0.14.1/FlightFabric.Setup.0.14.1.exe",
-  "message": "Public alpha · Update for voice privacy. Desktop push-to-talk transcripts stay in the app. All browsers now need approval, even for viewing.",
+  "version": "0.15.0",
+  "downloadUrl": "https://github.com/yenbuilds/flight-fabric/releases/download/v0.15.0/FlightFabric.Setup.0.15.0.exe",
+  "message": "Public alpha · Build your own cockpit panels in Panel Studio and use them full screen on phones and tablets. This update also adds aircraft controls and improves flight recording.",
   "urgent": false
 }
