@@ -49,6 +49,7 @@ test('every advertised exact flap target has a reviewed lever source rather than
     'pmdg-777': { type: 'sdk', adapter: 'clientdata-manifest', path: 'flaps.label' },
     'fenix-a32x': { type: 'lvar', name: 'L:S_FC_FLAPS' },
     'fbw-a32nx': { type: 'lvar', name: 'L:A32NX_FLAPS_HANDLE_INDEX' },
+    'fbw-a380x': { type: 'lvar', name: 'L:A32NX_FLAPS_HANDLE_INDEX' },
     'inibuilds-a350': { type: 'simvar', name: 'FLAPS HANDLE PERCENT' },
     'inibuilds-a380': { type: 'simvar', name: 'FLAPS HANDLE INDEX' },
     'tfdi-md-11': { type: 'lvar', name: 'L:MD11_FLAP_RNG' },
@@ -88,7 +89,7 @@ test('every advertised exact flap target has a reviewed lever source rather than
     }
   }
   assert.deepEqual([...covered].sort(), [
-    ...families['pmdg-737'], ...families['pmdg-777'], ...families['fenix-a32x'], ...families['inibuilds-a350'], ...families['tfdi-md-11'], 'fbw-a32nx', 'inibuilds-a380-800-rr',
+    ...families['pmdg-737'], ...families['pmdg-777'], ...families['fenix-a32x'], ...families['inibuilds-a350'], ...families['tfdi-md-11'], 'fbw-a32nx', 'fbw-a380x', 'inibuilds-a380-800-rr',
   ].sort(), 'fixed flap coverage must not disappear silently');
 });
 
