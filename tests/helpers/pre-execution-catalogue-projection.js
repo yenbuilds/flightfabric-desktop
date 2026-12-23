@@ -39,6 +39,10 @@ function projectPreExecutionCatalogue(definition, expectedData = module.exports.
   // 12 December 2026; the command matrix and parity tests cover them.
   delete projected.commands;
   if (definition.id === 'fbw-a380x') {
+    const flapLever = projected.fields['controls.flapsIndex'].sources[0];
+    assert.deepEqual(flapLever.decode, { type: 'enum', values: { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4 } });
+    // Before exact selections, the relative commands read a rounded handle index.
+    flapLever.decode = { type: 'number', precision: 0 };
     // Stable v2024.1.0. Check the unit, indication and exact button for
     // each change before comparing the rest with the migration snapshot.
     for (const id of expectedData.fbw380Parked) {

@@ -2285,6 +2285,12 @@ try {
       }, path.relative(stagedModules, sourcePath));
     },
   });
+  // The aircraft state projections load the same shared flight phases as the packaged backend.
+  copySharedRuntimeAssets(
+    path.join(projectRoot, 'dist', 'shared'),
+    path.join(resourcesRoot, 'shared'),
+    aircraftExecutionPackagingFixture,
+  );
   const runtimeModules = [
     ['aircraft/integration-engine/index.js', ['createAircraftIntegrationRegistry']],
     ['aircraft/integration-engine/registry.js', ['createAircraftIntegrationRegistry', 'defineAircraftIntegration']],
@@ -2386,7 +2392,10 @@ try {
     assert(getAircraftReadbackFailureHint('pmdg-777', 'controls.parkingBrake.on').includes('both toe brakes'));
     assert.equal(getAircraftReadbackFailureHint('pmdg-777', 'lights.taxi.on'), '');
     assert.equal(getAircraftReadbackFailureHint('pmdg-737', 'controls.parkingBrake.on'), '');
+    const sharedPhases = path.resolve(process.cwd(), '..', 'shared', 'flight-phases.js');
+    assert(Object.hasOwn(require.cache, sharedPhases), 'Expected the packaged shared flight phases');
     for (const loadedPath of Object.keys(require.cache)) {
+      if (loadedPath === sharedPhases) continue;
       const relative = path.relative(process.cwd(), loadedPath);
       assert(relative && !relative.startsWith('..') && !path.isAbsolute(relative),
         'Runtime dependency escaped the packaged backend: ' + loadedPath);
