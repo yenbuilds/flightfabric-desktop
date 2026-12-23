@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const rcedit = require('rcedit');
+const { assertAircraftReleaseFiles } = require('../../scripts/release-profile-loader');
 
 const REQUIRED_SHARED_RUNTIME_FILES = [
   'app-settings-shared.js',
@@ -395,6 +396,15 @@ async function finalizeWindowsExecutables(context) {
   }
 }
 
+function verifyPackagedAircraft(backendRoot) {
+  const directory = path.join(backendRoot, 'aircraft', 'aircraft-integrations');
+  const files = fs.readdirSync(directory, { withFileTypes: true }).map(entry => {
+    if (!entry.isFile()) throw new Error(`[afterPack] Expected a regular aircraft definition: ${entry.name}`);
+    return entry.name;
+  });
+  assertAircraftReleaseFiles(files);
+}
+
 async function afterPack(context) {
   const backendPackageSrc = path.resolve(__dirname, '..', '..', 'backend-build', 'package.json');
   const backendModulesSrc = path.resolve(__dirname, '..', '..', 'backend-build', 'node_modules');
@@ -402,6 +412,8 @@ async function afterPack(context) {
   const backendPackageDest = path.join(context.appOutDir, 'resources', 'backend', 'package.json');
   const backendModulesDest = path.join(context.appOutDir, 'resources', 'backend', 'node_modules');
   const sharedRuntimeDest = path.join(context.appOutDir, 'resources', 'shared');
+
+  verifyPackagedAircraft(path.dirname(backendPackageDest));
 
   const sourceDeps = assertRuntimeModules({
     label: 'backend-build',
@@ -445,6 +457,7 @@ async function afterPack(context) {
 }
 
 module.exports = afterPack;
+module.exports.verifyPackagedAircraft = verifyPackagedAircraft;
 module.exports.copySharedRuntimeAssets = copySharedRuntimeAssets;
 module.exports.isRuntimeLegalNotice = isRuntimeLegalNotice;
 module.exports.shouldExcludeRuntimeModuleEntry = shouldExcludeRuntimeModuleEntry;

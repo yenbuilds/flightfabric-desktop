@@ -80,6 +80,28 @@ function resolveProfile(name, visited = new Set()) {
   };
 }
 
+// The source, compiled and packaged catalogues all use the same release list.
+function assertAircraftReleaseFiles(files) {
+  const prefix = 'aircraft/aircraft-integrations/';
+  const expected = new Set();
+  for (const entry of resolveProfile('user').include.backend) {
+    if (!entry.startsWith(prefix)) continue;
+    const file = entry.slice(prefix.length);
+    if (expected.has(file)) throw new Error(`Duplicate aircraft definition in release-profiles/user.json: ${file}`);
+    expected.add(file);
+  }
+  const actual = new Set(files);
+  const missing = [...expected].filter(file => !actual.has(file));
+  const unlisted = files.filter(file => !expected.has(file));
+  if (missing.length || unlisted.length) {
+    throw new Error([
+      'Aircraft definitions differ from release-profiles/user.json',
+      missing.length && `missing files: ${missing.join(', ')}`,
+      unlisted.length && `missing release entries: ${unlisted.join(', ')}`,
+    ].filter(Boolean).join('; '));
+  }
+}
+
 /**
  * List all available profiles
  */
@@ -224,6 +246,7 @@ function listFilesRecursive(dir) {
 module.exports = {
   loadProfile,
   resolveProfile,
+  assertAircraftReleaseFiles,
   listProfiles,
   validateProfile,
   getProfileFiles,

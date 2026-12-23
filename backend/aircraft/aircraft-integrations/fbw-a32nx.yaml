@@ -2661,149 +2661,45 @@ integration:
             expectedValue: true
             timeoutMs: 3000
       verification: untested
-    lights.beacon.off:
-      id: lights.beacon.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.lights.beacon
-        retry: never
-      routes:
-        - id: fbwA32nx.lights.beacon.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: BEACON_SET
-              value: 0
-          readback:
-            fieldId: lights.beacon
-            expectedValue: false
-            timeoutMs: 3000
+    lights.beacon:
+      routePrefix: fbwA32nx
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA32nx.lights.beacon, retry: never }
+      write: { via: simconnect-sequence, type: event, name: BEACON_SET }
+      readback: { fieldId: lights.beacon, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.beacon.on:
-      id: lights.beacon.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.lights.beacon
-        retry: never
-      routes:
-        - id: fbwA32nx.lights.beacon.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: BEACON_SET
-              value: 1
-          readback:
-            fieldId: lights.beacon
-            expectedValue: true
-            timeoutMs: 3000
+    lights.wing:
+      routePrefix: fbwA32nx
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA32nx.lights.wing, retry: never }
+      write: { via: simconnect-sequence, type: event, name: WING_LIGHTS_SET }
+      readback: { fieldId: lights.wing, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.wing.off:
-      id: lights.wing.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.lights.wing
-        retry: never
-      routes:
-        - id: fbwA32nx.lights.wing.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: WING_LIGHTS_SET
-              value: 0
-          readback:
-            fieldId: lights.wing
-            expectedValue: false
-            timeoutMs: 3000
+    lights.nav:
+      routePrefix: fbwA32nx
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA32nx.lights.nav, retry: never }
+      write: { via: simconnect-sequence, type: event, name: NAV_LIGHTS_SET }
+      readback: { fieldId: lights.nav, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.wing.on:
-      id: lights.wing.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.lights.wing
-        retry: never
-      routes:
-        - id: fbwA32nx.lights.wing.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: WING_LIGHTS_SET
-              value: 1
-          readback:
-            fieldId: lights.wing
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    lights.nav.off:
-      id: lights.nav.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.lights.nav
-        retry: never
-      routes:
-        - id: fbwA32nx.lights.nav.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: NAV_LIGHTS_SET
-              value: 0
-          readback:
-            fieldId: lights.nav
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    lights.nav.on:
-      id: lights.nav.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.lights.nav
-        retry: never
-      routes:
-        - id: fbwA32nx.lights.nav.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: NAV_LIGHTS_SET
-              value: 1
-          readback:
-            fieldId: lights.nav
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    lights.logo.off:
-      id: lights.logo.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.lights.logo
-        retry: never
-      routes:
-        - id: fbwA32nx.lights.logo.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LOGO_LIGHTS_SET
-              value: 0
-          readback:
-            fieldId: lights.logo
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    lights.logo.on:
-      id: lights.logo.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.lights.logo
-        retry: never
-      routes:
-        - id: fbwA32nx.lights.logo.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LOGO_LIGHTS_SET
-              value: 1
-          readback:
-            fieldId: lights.logo
-            expectedValue: true
-            timeoutMs: 3000
+    lights.logo:
+      routePrefix: fbwA32nx
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA32nx.lights.logo, retry: never }
+      write: { via: simconnect-sequence, type: event, name: LOGO_LIGHTS_SET }
+      readback: { fieldId: lights.logo, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
     lights.nose.off:
       id: lights.nose.off
@@ -3111,107 +3007,27 @@ integration:
       verification: untested
 
     # cabin
-    cabin.noSmoking.off:
-      id: cabin.noSmoking.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.cabin.noSmoking
-        retry: never
-      routes:
-        - id: fbwA32nx.cabin.noSmoking.off.lvar
-          transport: lvar
-          lvar: L:XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_POSITION
-          unit: Number
-          value: 2
-          readback:
-            fieldId: cabin.noSmokingMode
-            expectedValue: off
-            timeoutMs: 3000
+    cabin.noSmoking:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.cabin.noSmoking, retry: never }
+      write: { via: lvar, lvar: L:XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_POSITION, unit: Number }
+      readback: { fieldId: cabin.noSmokingMode, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 2, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "on", value: 0, expected: "on" }
       verification: untested
-    cabin.noSmoking.auto:
-      id: cabin.noSmoking.auto
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.cabin.noSmoking
-        retry: never
-      routes:
-        - id: fbwA32nx.cabin.noSmoking.auto.lvar
-          transport: lvar
-          lvar: L:XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_POSITION
-          unit: Number
-          value: 1
-          readback:
-            fieldId: cabin.noSmokingMode
-            expectedValue: auto
-            timeoutMs: 3000
-      verification: untested
-    cabin.noSmoking.on:
-      id: cabin.noSmoking.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.cabin.noSmoking
-        retry: never
-      routes:
-        - id: fbwA32nx.cabin.noSmoking.on.lvar
-          transport: lvar
-          lvar: L:XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_POSITION
-          unit: Number
-          value: 0
-          readback:
-            fieldId: cabin.noSmokingMode
-            expectedValue: on
-            timeoutMs: 3000
-      verification: untested
-    cabin.emergencyExit.off:
-      id: cabin.emergencyExit.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.cabin.emergencyExit
-        retry: never
-      routes:
-        - id: fbwA32nx.cabin.emergencyExit.off.lvar
-          transport: lvar
-          lvar: L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_POSITION
-          unit: Number
-          value: 2
-          readback:
-            fieldId: cabin.emergencyExitMode
-            expectedValue: off
-            timeoutMs: 3000
-      verification: untested
-    cabin.emergencyExit.auto:
-      id: cabin.emergencyExit.auto
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.cabin.emergencyExit
-        retry: never
-      routes:
-        - id: fbwA32nx.cabin.emergencyExit.auto.lvar
-          transport: lvar
-          lvar: L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_POSITION
-          unit: Number
-          value: 1
-          readback:
-            fieldId: cabin.emergencyExitMode
-            expectedValue: auto
-            timeoutMs: 3000
-      verification: untested
-    cabin.emergencyExit.on:
-      id: cabin.emergencyExit.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.cabin.emergencyExit
-        retry: never
-      routes:
-        - id: fbwA32nx.cabin.emergencyExit.on.lvar
-          transport: lvar
-          lvar: L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_POSITION
-          unit: Number
-          value: 0
-          readback:
-            fieldId: cabin.emergencyExitMode
-            expectedValue: on
-            timeoutMs: 3000
+    cabin.emergencyExit:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.cabin.emergencyExit, retry: never }
+      write: { via: lvar, lvar: L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_POSITION, unit: Number }
+      readback: { fieldId: cabin.emergencyExitMode, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 2, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "on", value: 0, expected: "on" }
       verification: untested
     cabin.seatBelts.off:
       id: cabin.seatBelts.off
@@ -3251,243 +3067,75 @@ integration:
       verification: untested
 
     # systems
-    systems.battery1.off:
-      id: systems.battery1.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.battery1
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.battery1.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_BAT_1_PB_IS_AUTO
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.battery1
-            expectedValue: false
-            timeoutMs: 3000
+    systems.battery1:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.battery1, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ELEC_BAT_1_PB_IS_AUTO, unit: Number }
+      readback: { fieldId: systems.battery1, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: auto, value: 1, expected: true }
       verification: untested
-    systems.battery1.auto:
-      id: systems.battery1.auto
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.battery1
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.battery1.auto.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_BAT_1_PB_IS_AUTO
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.battery1
-            expectedValue: true
-            timeoutMs: 3000
+    systems.battery2:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.battery2, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ELEC_BAT_2_PB_IS_AUTO, unit: Number }
+      readback: { fieldId: systems.battery2, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: auto, value: 1, expected: true }
       verification: untested
-    systems.battery2.off:
-      id: systems.battery2.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.battery2
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.battery2.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_BAT_2_PB_IS_AUTO
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.battery2
-            expectedValue: false
-            timeoutMs: 3000
+    systems.externalPower:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.externalPower, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ELEC_EXT_PWR_PB_IS_ON, unit: Number }
+      readback: { fieldId: systems.externalPower, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    systems.battery2.auto:
-      id: systems.battery2.auto
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.battery2
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.battery2.auto.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_BAT_2_PB_IS_AUTO
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.battery2
-            expectedValue: true
-            timeoutMs: 3000
+    systems.busTie:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.busTie, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ELEC_BUS_TIE_PB_IS_AUTO, unit: Number }
+      readback: { fieldId: systems.busTie, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: auto, value: 1, expected: true }
       verification: untested
-    systems.externalPower.off:
-      id: systems.externalPower.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.externalPower
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.externalPower.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_EXT_PWR_PB_IS_ON
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.externalPower
-            expectedValue: false
-            timeoutMs: 3000
+    systems.acEssFeed:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.acEssFeed, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ELEC_AC_ESS_FEED_PB_IS_NORMAL, unit: Number }
+      readback: { fieldId: systems.acEssFeed, timeoutMs: 3000 }
+      settings:
+        - { name: alternate, value: 0, expected: false }
+        - { name: normal, value: 1, expected: true }
       verification: untested
-    systems.externalPower.on:
-      id: systems.externalPower.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.externalPower
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.externalPower.on.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_EXT_PWR_PB_IS_ON
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.externalPower
-            expectedValue: true
-            timeoutMs: 3000
+    systems.galleyAndCabin:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.galleyAndCabin, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ELEC_GALY_AND_CAB_PB_IS_AUTO, unit: Number }
+      readback: { fieldId: systems.galleyAndCabin, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: auto, value: 1, expected: true }
       verification: untested
-    systems.busTie.off:
-      id: systems.busTie.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.busTie
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.busTie.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_BUS_TIE_PB_IS_AUTO
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.busTie
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    systems.busTie.auto:
-      id: systems.busTie.auto
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.busTie
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.busTie.auto.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_BUS_TIE_PB_IS_AUTO
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.busTie
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    systems.acEssFeed.alternate:
-      id: systems.acEssFeed.alternate
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.acEssFeed
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.acEssFeed.alternate.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_AC_ESS_FEED_PB_IS_NORMAL
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.acEssFeed
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    systems.acEssFeed.normal:
-      id: systems.acEssFeed.normal
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.acEssFeed
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.acEssFeed.normal.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_AC_ESS_FEED_PB_IS_NORMAL
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.acEssFeed
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    systems.galleyAndCabin.off:
-      id: systems.galleyAndCabin.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.galleyAndCabin
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.galleyAndCabin.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_GALY_AND_CAB_PB_IS_AUTO
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.galleyAndCabin
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    systems.galleyAndCabin.auto:
-      id: systems.galleyAndCabin.auto
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.galleyAndCabin
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.galleyAndCabin.auto.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_GALY_AND_CAB_PB_IS_AUTO
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.galleyAndCabin
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    systems.commercial.off:
-      id: systems.commercial.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.commercial
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.commercial.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_COMMERCIAL_PB_IS_AUTO
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.commercial
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    systems.commercial.auto:
-      id: systems.commercial.auto
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.commercial
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.commercial.auto.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ELEC_COMMERCIAL_PB_IS_AUTO
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.commercial
-            expectedValue: true
-            timeoutMs: 3000
+    systems.commercial:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.commercial, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ELEC_COMMERCIAL_PB_IS_AUTO, unit: Number }
+      readback: { fieldId: systems.commercial, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: auto, value: 1, expected: true }
       verification: untested
     systems.apuMaster.off:
       id: systems.apuMaster.off
@@ -3565,988 +3213,272 @@ integration:
               unit: Number
               value: 1
       verification: untested
-    systems.apuBleed.off:
-      id: systems.apuBleed.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.apuBleed
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.apuBleed.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_PNEU_APU_BLEED_PB_IS_ON
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.apuBleed
-            expectedValue: false
-            timeoutMs: 3000
+    systems.apuBleed:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.apuBleed, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_PNEU_APU_BLEED_PB_IS_ON, unit: Number }
+      readback: { fieldId: systems.apuBleed, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    systems.apuBleed.on:
-      id: systems.apuBleed.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.apuBleed
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.apuBleed.on.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_PNEU_APU_BLEED_PB_IS_ON
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.apuBleed
-            expectedValue: true
-            timeoutMs: 3000
+    systems.pack1:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.pack1, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_COND_PACK_1_PB_IS_ON, unit: Number }
+      readback: { fieldId: systems.pack1, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    systems.pack1.off:
-      id: systems.pack1.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.pack1
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.pack1.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_COND_PACK_1_PB_IS_ON
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.pack1
-            expectedValue: false
-            timeoutMs: 3000
+    systems.pack2:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.pack2, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_COND_PACK_2_PB_IS_ON, unit: Number }
+      readback: { fieldId: systems.pack2, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    systems.pack1.on:
-      id: systems.pack1.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.pack1
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.pack1.on.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_COND_PACK_1_PB_IS_ON
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.pack1
-            expectedValue: true
-            timeoutMs: 3000
+    systems.hotAir:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.hotAir, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_COND_HOT_AIR_PB_IS_ON, unit: Number }
+      readback: { fieldId: systems.hotAir, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    systems.pack2.off:
-      id: systems.pack2.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.pack2
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.pack2.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_COND_PACK_2_PB_IS_ON
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.pack2
-            expectedValue: false
-            timeoutMs: 3000
+    systems.ramAir:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.ramAir, retry: never }
+      write: { via: lvar, lvar: L:A32NX_AIRCOND_RAMAIR_TOGGLE, unit: Number }
+      readback: { fieldId: systems.ramAir, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    systems.pack2.on:
-      id: systems.pack2.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.pack2
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.pack2.on.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_COND_PACK_2_PB_IS_ON
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.pack2
-            expectedValue: true
-            timeoutMs: 3000
+    systems.probeWindowHeat:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.probeWindowHeat, retry: never }
+      write: { via: lvar, lvar: L:A32NX_MAN_PITOT_HEAT, unit: Number }
+      readback: { fieldId: systems.probeWindowHeat, timeoutMs: 3000 }
+      settings:
+        - { name: auto, value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    systems.hotAir.off:
-      id: systems.hotAir.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.hotAir
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.hotAir.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_COND_HOT_AIR_PB_IS_ON
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.hotAir
-            expectedValue: false
-            timeoutMs: 3000
+    systems.adr1:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.adr1, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ADIRS_ADR_1_PB_IS_ON, unit: Number }
+      readback: { fieldId: systems.adr1, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    systems.hotAir.on:
-      id: systems.hotAir.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.hotAir
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.hotAir.on.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_COND_HOT_AIR_PB_IS_ON
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.hotAir
-            expectedValue: true
-            timeoutMs: 3000
+    systems.adr2:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.adr2, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ADIRS_ADR_2_PB_IS_ON, unit: Number }
+      readback: { fieldId: systems.adr2, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    systems.ramAir.off:
-      id: systems.ramAir.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.ramAir
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.ramAir.off.lvar
-          transport: lvar
-          lvar: L:A32NX_AIRCOND_RAMAIR_TOGGLE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.ramAir
-            expectedValue: false
-            timeoutMs: 3000
+    systems.adr3:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.adr3, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ADIRS_ADR_3_PB_IS_ON, unit: Number }
+      readback: { fieldId: systems.adr3, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    systems.ramAir.on:
-      id: systems.ramAir.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.ramAir
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.ramAir.on.lvar
-          transport: lvar
-          lvar: L:A32NX_AIRCOND_RAMAIR_TOGGLE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.ramAir
-            expectedValue: true
-            timeoutMs: 3000
+    systems.brakeFan:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.brakeFan, retry: never }
+      write: { via: lvar, lvar: L:A32NX_BRAKE_FAN_BTN_PRESSED, unit: Number }
+      readback: { fieldId: systems.brakeFan, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    systems.probeWindowHeat.auto:
-      id: systems.probeWindowHeat.auto
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.probeWindowHeat
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.probeWindowHeat.auto.lvar
-          transport: lvar
-          lvar: L:A32NX_MAN_PITOT_HEAT
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.probeWindowHeat
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    systems.probeWindowHeat.on:
-      id: systems.probeWindowHeat.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.probeWindowHeat
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.probeWindowHeat.on.lvar
-          transport: lvar
-          lvar: L:A32NX_MAN_PITOT_HEAT
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.probeWindowHeat
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    systems.adr1.off:
-      id: systems.adr1.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.adr1
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.adr1.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_ADR_1_PB_IS_ON
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.adr1
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    systems.adr1.on:
-      id: systems.adr1.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.adr1
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.adr1.on.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_ADR_1_PB_IS_ON
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.adr1
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    systems.adr2.off:
-      id: systems.adr2.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.adr2
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.adr2.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_ADR_2_PB_IS_ON
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.adr2
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    systems.adr2.on:
-      id: systems.adr2.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.adr2
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.adr2.on.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_ADR_2_PB_IS_ON
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.adr2
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    systems.adr3.off:
-      id: systems.adr3.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.adr3
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.adr3.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_ADR_3_PB_IS_ON
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.adr3
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    systems.adr3.on:
-      id: systems.adr3.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.adr3
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.adr3.on.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_ADR_3_PB_IS_ON
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.adr3
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    systems.brakeFan.off:
-      id: systems.brakeFan.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.brakeFan
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.brakeFan.off.lvar
-          transport: lvar
-          lvar: L:A32NX_BRAKE_FAN_BTN_PRESSED
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.brakeFan
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    systems.brakeFan.on:
-      id: systems.brakeFan.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.brakeFan
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.brakeFan.on.lvar
-          transport: lvar
-          lvar: L:A32NX_BRAKE_FAN_BTN_PRESSED
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.brakeFan
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    systems.parkingBrake.released:
-      id: systems.parkingBrake.released
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.parkingBrake
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.parkingBrake.released.lvar
-          transport: lvar
-          lvar: L:A32NX_PARK_BRAKE_LEVER_POS
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.parkingBrake
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    systems.parkingBrake.set:
-      id: systems.parkingBrake.set
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.parkingBrake
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.parkingBrake.set.lvar
-          transport: lvar
-          lvar: L:A32NX_PARK_BRAKE_LEVER_POS
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.parkingBrake
-            expectedValue: true
-            timeoutMs: 3000
+    systems.parkingBrake:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.parkingBrake, retry: never }
+      write: { via: lvar, lvar: L:A32NX_PARK_BRAKE_LEVER_POS, unit: Number }
+      readback: { fieldId: systems.parkingBrake, timeoutMs: 3000 }
+      settings:
+        - { name: released, value: 0, expected: false }
+        - { name: set, value: 1, expected: true }
       verification: untested
 
     # navigation
-    navigation.terrainCaptain.off:
-      id: navigation.terrainCaptain.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.terrainCaptain
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.terrainCaptain.off.lvar
-          transport: lvar
-          lvar: L:A32NX_EFIS_TERR_L_ACTIVE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: navigation.terrainCaptain
-            expectedValue: false
-            timeoutMs: 3000
+    navigation.terrainCaptain:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.navigation.terrainCaptain, retry: never }
+      write: { via: lvar, lvar: L:A32NX_EFIS_TERR_L_ACTIVE, unit: Number }
+      readback: { fieldId: navigation.terrainCaptain, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    navigation.terrainCaptain.on:
-      id: navigation.terrainCaptain.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.terrainCaptain
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.terrainCaptain.on.lvar
-          transport: lvar
-          lvar: L:A32NX_EFIS_TERR_L_ACTIVE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: navigation.terrainCaptain
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    navigation.terrainFirstOfficer.off:
-      id: navigation.terrainFirstOfficer.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.terrainFirstOfficer
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.terrainFirstOfficer.off.lvar
-          transport: lvar
-          lvar: L:A32NX_EFIS_TERR_R_ACTIVE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: navigation.terrainFirstOfficer
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    navigation.terrainFirstOfficer.on:
-      id: navigation.terrainFirstOfficer.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.terrainFirstOfficer
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.terrainFirstOfficer.on.lvar
-          transport: lvar
-          lvar: L:A32NX_EFIS_TERR_R_ACTIVE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: navigation.terrainFirstOfficer
-            expectedValue: true
-            timeoutMs: 3000
+    navigation.terrainFirstOfficer:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.navigation.terrainFirstOfficer, retry: never }
+      write: { via: lvar, lvar: L:A32NX_EFIS_TERR_R_ACTIVE, unit: Number }
+      readback: { fieldId: navigation.terrainFirstOfficer, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
 
     # surveillance
-    surveillance.weatherRadarPws.off:
-      id: surveillance.weatherRadarPws.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.weatherRadarPws
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.weatherRadarPws.off.lvar
-          transport: lvar
-          lvar: L:A32NX_SWITCH_RADAR_PWS_POSITION
-          unit: Number
-          value: 0
-          readback:
-            fieldId: surveillance.weatherRadarPws
-            expectedValue: false
-            timeoutMs: 3000
+    surveillance.weatherRadarPws:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.surveillance.weatherRadarPws, retry: never }
+      write: { via: lvar, lvar: L:A32NX_SWITCH_RADAR_PWS_POSITION, unit: Number }
+      readback: { fieldId: surveillance.weatherRadarPws, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: auto, value: 1, expected: true }
       verification: untested
-    surveillance.weatherRadarPws.auto:
-      id: surveillance.weatherRadarPws.auto
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.weatherRadarPws
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.weatherRadarPws.auto.lvar
-          transport: lvar
-          lvar: L:A32NX_SWITCH_RADAR_PWS_POSITION
-          unit: Number
-          value: 1
-          readback:
-            fieldId: surveillance.weatherRadarPws
-            expectedValue: true
-            timeoutMs: 3000
+    surveillance.altitudeReporting:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.surveillance.altitudeReporting, retry: never }
+      write: { via: lvar, lvar: L:A32NX_SWITCH_ATC_ALT, unit: Number }
+      readback: { fieldId: surveillance.altitudeReporting, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    surveillance.altitudeReporting.off:
-      id: surveillance.altitudeReporting.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.altitudeReporting
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.altitudeReporting.off.lvar
-          transport: lvar
-          lvar: L:A32NX_SWITCH_ATC_ALT
-          unit: Number
-          value: 0
-          readback:
-            fieldId: surveillance.altitudeReporting
-            expectedValue: false
-            timeoutMs: 3000
+    surveillance.rmpCaptainPower:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.surveillance.rmpCaptainPower, retry: never }
+      write: { via: lvar, lvar: L:A32NX_RMP_L_TOGGLE_SWITCH, unit: Number }
+      readback: { fieldId: surveillance.rmpCaptainPower, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    surveillance.altitudeReporting.on:
-      id: surveillance.altitudeReporting.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.altitudeReporting
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.altitudeReporting.on.lvar
-          transport: lvar
-          lvar: L:A32NX_SWITCH_ATC_ALT
-          unit: Number
-          value: 1
-          readback:
-            fieldId: surveillance.altitudeReporting
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    surveillance.rmpCaptainPower.off:
-      id: surveillance.rmpCaptainPower.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.rmpCaptainPower
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.rmpCaptainPower.off.lvar
-          transport: lvar
-          lvar: L:A32NX_RMP_L_TOGGLE_SWITCH
-          unit: Number
-          value: 0
-          readback:
-            fieldId: surveillance.rmpCaptainPower
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    surveillance.rmpCaptainPower.on:
-      id: surveillance.rmpCaptainPower.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.rmpCaptainPower
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.rmpCaptainPower.on.lvar
-          transport: lvar
-          lvar: L:A32NX_RMP_L_TOGGLE_SWITCH
-          unit: Number
-          value: 1
-          readback:
-            fieldId: surveillance.rmpCaptainPower
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    surveillance.rmpFirstOfficerPower.off:
-      id: surveillance.rmpFirstOfficerPower.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.rmpFirstOfficerPower
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.rmpFirstOfficerPower.off.lvar
-          transport: lvar
-          lvar: L:A32NX_RMP_R_TOGGLE_SWITCH
-          unit: Number
-          value: 0
-          readback:
-            fieldId: surveillance.rmpFirstOfficerPower
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    surveillance.rmpFirstOfficerPower.on:
-      id: surveillance.rmpFirstOfficerPower.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.rmpFirstOfficerPower
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.rmpFirstOfficerPower.on.lvar
-          transport: lvar
-          lvar: L:A32NX_RMP_R_TOGGLE_SWITCH
-          unit: Number
-          value: 1
-          readback:
-            fieldId: surveillance.rmpFirstOfficerPower
-            expectedValue: true
-            timeoutMs: 3000
+    surveillance.rmpFirstOfficerPower:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.surveillance.rmpFirstOfficerPower, retry: never }
+      write: { via: lvar, lvar: L:A32NX_RMP_R_TOGGLE_SWITCH, unit: Number }
+      readback: { fieldId: surveillance.rmpFirstOfficerPower, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
 
     # controls
-    controls.cockpitDoorLocked.unlocked:
-      id: controls.cockpitDoorLocked.unlocked
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.controls.cockpitDoorLocked
-        retry: never
-      routes:
-        - id: fbwA32nx.controls.cockpitDoorLocked.unlocked.lvar
-          transport: lvar
-          lvar: L:A32NX_COCKPIT_DOOR_LOCKED
-          unit: Number
-          value: 0
-          readback:
-            fieldId: controls.cockpitDoorLocked
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    controls.cockpitDoorLocked.locked:
-      id: controls.cockpitDoorLocked.locked
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.controls.cockpitDoorLocked
-        retry: never
-      routes:
-        - id: fbwA32nx.controls.cockpitDoorLocked.locked.lvar
-          transport: lvar
-          lvar: L:A32NX_COCKPIT_DOOR_LOCKED
-          unit: Number
-          value: 1
-          readback:
-            fieldId: controls.cockpitDoorLocked
-            expectedValue: true
-            timeoutMs: 3000
+    controls.cockpitDoorLocked:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.controls.cockpitDoorLocked, retry: never }
+      write: { via: lvar, lvar: L:A32NX_COCKPIT_DOOR_LOCKED, unit: Number }
+      readback: { fieldId: controls.cockpitDoorLocked, timeoutMs: 3000 }
+      settings:
+        - { name: unlocked, value: 0, expected: false }
+        - { name: locked, value: 1, expected: true }
       verification: untested
 
     # systems
-    systems.ir1.off:
-      id: systems.ir1.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.ir1
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.ir1.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.ir1Mode
-            expectedValue: off
-            timeoutMs: 3000
+    systems.ir1:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.ir1, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB, unit: Number }
+      readback: { fieldId: systems.ir1Mode, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: nav, value: 1, expected: nav }
+        - { name: att, value: 2, expected: att }
       verification: untested
-    systems.ir1.nav:
-      id: systems.ir1.nav
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.ir1
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.ir1.nav.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.ir1Mode
-            expectedValue: nav
-            timeoutMs: 3000
+    systems.ir2:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.ir2, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB, unit: Number }
+      readback: { fieldId: systems.ir2Mode, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: nav, value: 1, expected: nav }
+        - { name: att, value: 2, expected: att }
       verification: untested
-    systems.ir1.att:
-      id: systems.ir1.att
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.ir1
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.ir1.att.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB
-          unit: Number
-          value: 2
-          readback:
-            fieldId: systems.ir1Mode
-            expectedValue: att
-            timeoutMs: 3000
+    systems.ir3:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.ir3, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB, unit: Number }
+      readback: { fieldId: systems.ir3Mode, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: nav, value: 1, expected: nav }
+        - { name: att, value: 2, expected: att }
       verification: untested
-    systems.ir2.off:
-      id: systems.ir2.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.ir2
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.ir2.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.ir2Mode
-            expectedValue: off
-            timeoutMs: 3000
+    systems.crossBleed:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.crossBleed, retry: never }
+      write: { via: lvar, lvar: L:A32NX_KNOB_OVHD_AIRCOND_XBLEED_POSITION, unit: Number }
+      readback: { fieldId: systems.crossBleedMode, timeoutMs: 3000 }
+      settings:
+        - { name: closed, value: 0, expected: closed }
+        - { name: auto, value: 1, expected: auto }
+        - { name: open, value: 2, expected: open }
       verification: untested
-    systems.ir2.nav:
-      id: systems.ir2.nav
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.ir2
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.ir2.nav.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.ir2Mode
-            expectedValue: nav
-            timeoutMs: 3000
+    systems.packFlow:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.packFlow, retry: never }
+      write: { via: lvar, lvar: L:A32NX_KNOB_OVHD_AIRCOND_PACKFLOW_POSITION, unit: Number }
+      readback: { fieldId: systems.packFlowMode, timeoutMs: 3000 }
+      settings:
+        - { name: low, value: 0, expected: low }
+        - { name: normal, value: 1, expected: normal }
+        - { name: high, value: 2, expected: high }
       verification: untested
-    systems.ir2.att:
-      id: systems.ir2.att
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.ir2
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.ir2.att.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB
-          unit: Number
-          value: 2
-          readback:
-            fieldId: systems.ir2Mode
-            expectedValue: att
-            timeoutMs: 3000
-      verification: untested
-    systems.ir3.off:
-      id: systems.ir3.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.ir3
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.ir3.off.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.ir3Mode
-            expectedValue: off
-            timeoutMs: 3000
-      verification: untested
-    systems.ir3.nav:
-      id: systems.ir3.nav
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.ir3
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.ir3.nav.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.ir3Mode
-            expectedValue: nav
-            timeoutMs: 3000
-      verification: untested
-    systems.ir3.att:
-      id: systems.ir3.att
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.ir3
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.ir3.att.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB
-          unit: Number
-          value: 2
-          readback:
-            fieldId: systems.ir3Mode
-            expectedValue: att
-            timeoutMs: 3000
-      verification: untested
-    systems.crossBleed.closed:
-      id: systems.crossBleed.closed
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.crossBleed
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.crossBleed.closed.lvar
-          transport: lvar
-          lvar: L:A32NX_KNOB_OVHD_AIRCOND_XBLEED_POSITION
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.crossBleedMode
-            expectedValue: closed
-            timeoutMs: 3000
-      verification: untested
-    systems.crossBleed.auto:
-      id: systems.crossBleed.auto
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.crossBleed
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.crossBleed.auto.lvar
-          transport: lvar
-          lvar: L:A32NX_KNOB_OVHD_AIRCOND_XBLEED_POSITION
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.crossBleedMode
-            expectedValue: auto
-            timeoutMs: 3000
-      verification: untested
-    systems.crossBleed.open:
-      id: systems.crossBleed.open
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.crossBleed
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.crossBleed.open.lvar
-          transport: lvar
-          lvar: L:A32NX_KNOB_OVHD_AIRCOND_XBLEED_POSITION
-          unit: Number
-          value: 2
-          readback:
-            fieldId: systems.crossBleedMode
-            expectedValue: open
-            timeoutMs: 3000
-      verification: untested
-    systems.packFlow.low:
-      id: systems.packFlow.low
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.packFlow
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.packFlow.low.lvar
-          transport: lvar
-          lvar: L:A32NX_KNOB_OVHD_AIRCOND_PACKFLOW_POSITION
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.packFlowMode
-            expectedValue: low
-            timeoutMs: 3000
-      verification: untested
-    systems.packFlow.normal:
-      id: systems.packFlow.normal
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.packFlow
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.packFlow.normal.lvar
-          transport: lvar
-          lvar: L:A32NX_KNOB_OVHD_AIRCOND_PACKFLOW_POSITION
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.packFlowMode
-            expectedValue: normal
-            timeoutMs: 3000
-      verification: untested
-    systems.packFlow.high:
-      id: systems.packFlow.high
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.packFlow
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.packFlow.high.lvar
-          transport: lvar
-          lvar: L:A32NX_KNOB_OVHD_AIRCOND_PACKFLOW_POSITION
-          unit: Number
-          value: 2
-          readback:
-            fieldId: systems.packFlowMode
-            expectedValue: high
-            timeoutMs: 3000
-      verification: untested
-    systems.autobrake.disarm:
-      id: systems.autobrake.disarm
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.autobrake
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.autobrake.disarm.lvar
-          transport: lvar
-          lvar: L:A32NX_AUTOBRAKES_ARMED_MODE_SET
-          unit: Number
-          value: 0
-          readback:
-            fieldId: systems.autobrakeMode
-            expectedValue: disarmed
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    systems.autobrake.low:
-      id: systems.autobrake.low
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.autobrake
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.autobrake.low.lvar
-          transport: lvar
-          lvar: L:A32NX_AUTOBRAKES_ARMED_MODE_SET
-          unit: Number
-          value: 1
-          readback:
-            fieldId: systems.autobrakeMode
-            expectedValue: low
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    systems.autobrake.medium:
-      id: systems.autobrake.medium
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.autobrake
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.autobrake.medium.lvar
-          transport: lvar
-          lvar: L:A32NX_AUTOBRAKES_ARMED_MODE_SET
-          unit: Number
-          value: 2
-          readback:
-            fieldId: systems.autobrakeMode
-            expectedValue: medium
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    systems.autobrake.max:
-      id: systems.autobrake.max
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.systems.autobrake
-        retry: never
-      routes:
-        - id: fbwA32nx.systems.autobrake.max.lvar
-          transport: lvar
-          lvar: L:A32NX_AUTOBRAKES_ARMED_MODE_SET
-          unit: Number
-          value: 3
-          readback:
-            fieldId: systems.autobrakeMode
-            expectedValue: max
-            timeoutMs: 3000
-            freshness: field
+    systems.autobrake:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.systems.autobrake, retry: never }
+      write: { via: lvar, lvar: L:A32NX_AUTOBRAKES_ARMED_MODE_SET, unit: Number }
+      readback: { fieldId: systems.autobrakeMode, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: disarm, value: 0, expected: disarmed }
+        - { name: low, value: 1, expected: low }
+        - { name: medium, value: 2, expected: medium }
+        - { name: max, value: 3, expected: max }
       verification: untested
 
     # flightGuidance
-    flightGuidance.altitudeIncrement.hundred:
-      id: flightGuidance.altitudeIncrement.hundred
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.flightGuidance.altitudeSelector
-        retry: never
-      routes:
-        - id: fbwA32nx.flightGuidance.altitudeIncrement.hundred.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_ALT_INCREMENT_1000
-          unit: Number
-          value: 0
-          readback:
-            fieldId: flightGuidance.altitudeIncrementMode
-            expectedValue: hundred
-            timeoutMs: 3000
-      verification: untested
-    flightGuidance.altitudeIncrement.thousand:
-      id: flightGuidance.altitudeIncrement.thousand
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.flightGuidance.altitudeSelector
-        retry: never
-      routes:
-        - id: fbwA32nx.flightGuidance.altitudeIncrement.thousand.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_ALT_INCREMENT_1000
-          unit: Number
-          value: 1
-          readback:
-            fieldId: flightGuidance.altitudeIncrementMode
-            expectedValue: thousand
-            timeoutMs: 3000
+    flightGuidance.altitudeIncrement:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.flightGuidance.altitudeSelector, retry: never }
+      write: { via: lvar, lvar: L:A32NX_FCU_ALT_INCREMENT_1000, unit: Number }
+      readback: { fieldId: flightGuidance.altitudeIncrementMode, timeoutMs: 3000 }
+      settings:
+        - { name: hundred, value: 0, expected: hundred }
+        - { name: thousand, value: 1, expected: thousand }
       verification: untested
     flightGuidance.speed.set:
       id: flightGuidance.speed.set
@@ -4859,1623 +3791,299 @@ integration:
             expectedValue: true
             timeoutMs: 3000
       verification: untested
-    flightGuidance.baroUnitCaptain.hpa:
-      id: flightGuidance.baroUnitCaptain.hpa
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.baro
-        retry: never
-      routes:
-        - id: fbwA32nx.flightGuidance.baroUnitCaptain.hpa.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_BARO_IS_INHG
-          unit: Number
-          value: 0
-          readback:
-            fieldId: flightGuidance.baroUnitCaptain
-            expectedValue: false
-            timeoutMs: 3000
+    flightGuidance.baroUnitCaptain:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.baro, retry: never }
+      write: { via: lvar, lvar: L:A32NX_FCU_EFIS_L_BARO_IS_INHG, unit: Number }
+      readback: { fieldId: flightGuidance.baroUnitCaptain, timeoutMs: 3000 }
+      settings:
+        - { name: hpa, value: 0, expected: false }
+        - { name: inhg, value: 1, expected: true }
       verification: untested
-    flightGuidance.baroUnitCaptain.inhg:
-      id: flightGuidance.baroUnitCaptain.inhg
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.baro
-        retry: never
-      routes:
-        - id: fbwA32nx.flightGuidance.baroUnitCaptain.inhg.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_BARO_IS_INHG
-          unit: Number
-          value: 1
-          readback:
-            fieldId: flightGuidance.baroUnitCaptain
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    flightGuidance.baroUnitFirstOfficer.hpa:
-      id: flightGuidance.baroUnitFirstOfficer.hpa
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.baro
-        retry: never
-      routes:
-        - id: fbwA32nx.flightGuidance.baroUnitFirstOfficer.hpa.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_BARO_IS_INHG
-          unit: Number
-          value: 0
-          readback:
-            fieldId: flightGuidance.baroUnitFirstOfficer
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    flightGuidance.baroUnitFirstOfficer.inhg:
-      id: flightGuidance.baroUnitFirstOfficer.inhg
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.baro
-        retry: never
-      routes:
-        - id: fbwA32nx.flightGuidance.baroUnitFirstOfficer.inhg.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_BARO_IS_INHG
-          unit: Number
-          value: 1
-          readback:
-            fieldId: flightGuidance.baroUnitFirstOfficer
-            expectedValue: true
-            timeoutMs: 3000
+    flightGuidance.baroUnitFirstOfficer:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.baro, retry: never }
+      write: { via: lvar, lvar: L:A32NX_FCU_EFIS_R_BARO_IS_INHG, unit: Number }
+      readback: { fieldId: flightGuidance.baroUnitFirstOfficer, timeoutMs: 3000 }
+      settings:
+        - { name: hpa, value: 0, expected: false }
+        - { name: inhg, value: 1, expected: true }
       verification: untested
 
     # navigation
-    navigation.ndCaptainMode.roseIls:
-      id: navigation.ndCaptainMode.roseIls
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndCaptainMode
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndCaptainMode.roseIls.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_EFIS_MODE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: navigation.ndCaptainMode
-            expectedValue: roseIls
-            timeoutMs: 3000
+    navigation.ndCaptainMode:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.navigation.ndCaptainMode, retry: never }
+      write: { via: lvar, lvar: L:A32NX_FCU_EFIS_L_EFIS_MODE, unit: Number }
+      readback: { fieldId: navigation.ndCaptainMode, timeoutMs: 3000 }
+      settings:
+        - { name: roseIls, value: 0, expected: roseIls }
+        - { name: roseVor, value: 1, expected: roseVor }
+        - { name: roseNav, value: 2, expected: roseNav }
+        - { name: arc, value: 3, expected: arc }
+        - { name: plan, value: 4, expected: plan }
       verification: untested
-    navigation.ndCaptainMode.roseVor:
-      id: navigation.ndCaptainMode.roseVor
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndCaptainMode
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndCaptainMode.roseVor.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_EFIS_MODE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: navigation.ndCaptainMode
-            expectedValue: roseVor
-            timeoutMs: 3000
+    navigation.ndFirstOfficerMode:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.navigation.ndFirstOfficerMode, retry: never }
+      write: { via: lvar, lvar: L:A32NX_FCU_EFIS_R_EFIS_MODE, unit: Number }
+      readback: { fieldId: navigation.ndFirstOfficerMode, timeoutMs: 3000 }
+      settings:
+        - { name: roseIls, value: 0, expected: roseIls }
+        - { name: roseVor, value: 1, expected: roseVor }
+        - { name: roseNav, value: 2, expected: roseNav }
+        - { name: arc, value: 3, expected: arc }
+        - { name: plan, value: 4, expected: plan }
       verification: untested
-    navigation.ndCaptainMode.roseNav:
-      id: navigation.ndCaptainMode.roseNav
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndCaptainMode
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndCaptainMode.roseNav.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_EFIS_MODE
-          unit: Number
-          value: 2
-          readback:
-            fieldId: navigation.ndCaptainMode
-            expectedValue: roseNav
-            timeoutMs: 3000
+    navigation.ndCaptainRange:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.navigation.ndCaptainRange, retry: never }
+      write: { via: lvar, lvar: L:A32NX_FCU_EFIS_L_EFIS_RANGE, unit: Number }
+      readback: { fieldId: navigation.ndCaptainRange, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: nm10, value: 0, expected: "10" }
+        - { name: nm20, value: 1, expected: "20" }
+        - { name: nm40, value: 2, expected: "40" }
+        - { name: nm80, value: 3, expected: "80" }
+        - { name: nm160, value: 4, expected: "160" }
+        - { name: nm320, value: 5, expected: "320" }
       verification: untested
-    navigation.ndCaptainMode.arc:
-      id: navigation.ndCaptainMode.arc
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndCaptainMode
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndCaptainMode.arc.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_EFIS_MODE
-          unit: Number
-          value: 3
-          readback:
-            fieldId: navigation.ndCaptainMode
-            expectedValue: arc
-            timeoutMs: 3000
+    navigation.ndFirstOfficerRange:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.navigation.ndFirstOfficerRange, retry: never }
+      write: { via: lvar, lvar: L:A32NX_FCU_EFIS_R_EFIS_RANGE, unit: Number }
+      readback: { fieldId: navigation.ndFirstOfficerRange, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: nm10, value: 0, expected: "10" }
+        - { name: nm20, value: 1, expected: "20" }
+        - { name: nm40, value: 2, expected: "40" }
+        - { name: nm80, value: 3, expected: "80" }
+        - { name: nm160, value: 4, expected: "160" }
+        - { name: nm320, value: 5, expected: "320" }
       verification: untested
-    navigation.ndCaptainMode.plan:
-      id: navigation.ndCaptainMode.plan
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndCaptainMode
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndCaptainMode.plan.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_EFIS_MODE
-          unit: Number
-          value: 4
-          readback:
-            fieldId: navigation.ndCaptainMode
-            expectedValue: plan
-            timeoutMs: 3000
+    navigation.navaidCaptain1:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.navigation.navaidCaptain1, retry: never }
+      write: { via: lvar, lvar: L:A32NX_FCU_EFIS_L_NAVAID_1_MODE, unit: Number }
+      readback: { fieldId: navigation.navaidCaptain1, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: adf, value: 1, expected: adf }
+        - { name: vor, value: 2, expected: vor }
       verification: untested
-    navigation.ndFirstOfficerMode.roseIls:
-      id: navigation.ndFirstOfficerMode.roseIls
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndFirstOfficerMode
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndFirstOfficerMode.roseIls.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_EFIS_MODE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: navigation.ndFirstOfficerMode
-            expectedValue: roseIls
-            timeoutMs: 3000
+    navigation.navaidCaptain2:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.navigation.navaidCaptain2, retry: never }
+      write: { via: lvar, lvar: L:A32NX_FCU_EFIS_L_NAVAID_2_MODE, unit: Number }
+      readback: { fieldId: navigation.navaidCaptain2, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: adf, value: 1, expected: adf }
+        - { name: vor, value: 2, expected: vor }
       verification: untested
-    navigation.ndFirstOfficerMode.roseVor:
-      id: navigation.ndFirstOfficerMode.roseVor
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndFirstOfficerMode
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndFirstOfficerMode.roseVor.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_EFIS_MODE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: navigation.ndFirstOfficerMode
-            expectedValue: roseVor
-            timeoutMs: 3000
+    navigation.navaidFirstOfficer1:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.navigation.navaidFirstOfficer1, retry: never }
+      write: { via: lvar, lvar: L:A32NX_FCU_EFIS_R_NAVAID_1_MODE, unit: Number }
+      readback: { fieldId: navigation.navaidFirstOfficer1, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: adf, value: 1, expected: adf }
+        - { name: vor, value: 2, expected: vor }
       verification: untested
-    navigation.ndFirstOfficerMode.roseNav:
-      id: navigation.ndFirstOfficerMode.roseNav
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndFirstOfficerMode
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndFirstOfficerMode.roseNav.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_EFIS_MODE
-          unit: Number
-          value: 2
-          readback:
-            fieldId: navigation.ndFirstOfficerMode
-            expectedValue: roseNav
-            timeoutMs: 3000
-      verification: untested
-    navigation.ndFirstOfficerMode.arc:
-      id: navigation.ndFirstOfficerMode.arc
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndFirstOfficerMode
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndFirstOfficerMode.arc.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_EFIS_MODE
-          unit: Number
-          value: 3
-          readback:
-            fieldId: navigation.ndFirstOfficerMode
-            expectedValue: arc
-            timeoutMs: 3000
-      verification: untested
-    navigation.ndFirstOfficerMode.plan:
-      id: navigation.ndFirstOfficerMode.plan
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndFirstOfficerMode
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndFirstOfficerMode.plan.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_EFIS_MODE
-          unit: Number
-          value: 4
-          readback:
-            fieldId: navigation.ndFirstOfficerMode
-            expectedValue: plan
-            timeoutMs: 3000
-      verification: untested
-    navigation.ndCaptainRange.nm10:
-      id: navigation.ndCaptainRange.nm10
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndCaptainRange
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndCaptainRange.nm10.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_EFIS_RANGE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: navigation.ndCaptainRange
-            expectedValue: "10"
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    navigation.ndCaptainRange.nm20:
-      id: navigation.ndCaptainRange.nm20
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndCaptainRange
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndCaptainRange.nm20.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_EFIS_RANGE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: navigation.ndCaptainRange
-            expectedValue: "20"
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    navigation.ndCaptainRange.nm40:
-      id: navigation.ndCaptainRange.nm40
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndCaptainRange
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndCaptainRange.nm40.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_EFIS_RANGE
-          unit: Number
-          value: 2
-          readback:
-            fieldId: navigation.ndCaptainRange
-            expectedValue: "40"
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    navigation.ndCaptainRange.nm80:
-      id: navigation.ndCaptainRange.nm80
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndCaptainRange
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndCaptainRange.nm80.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_EFIS_RANGE
-          unit: Number
-          value: 3
-          readback:
-            fieldId: navigation.ndCaptainRange
-            expectedValue: "80"
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    navigation.ndCaptainRange.nm160:
-      id: navigation.ndCaptainRange.nm160
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndCaptainRange
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndCaptainRange.nm160.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_EFIS_RANGE
-          unit: Number
-          value: 4
-          readback:
-            fieldId: navigation.ndCaptainRange
-            expectedValue: "160"
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    navigation.ndCaptainRange.nm320:
-      id: navigation.ndCaptainRange.nm320
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndCaptainRange
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndCaptainRange.nm320.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_EFIS_RANGE
-          unit: Number
-          value: 5
-          readback:
-            fieldId: navigation.ndCaptainRange
-            expectedValue: "320"
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    navigation.ndFirstOfficerRange.nm10:
-      id: navigation.ndFirstOfficerRange.nm10
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndFirstOfficerRange
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndFirstOfficerRange.nm10.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_EFIS_RANGE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: navigation.ndFirstOfficerRange
-            expectedValue: "10"
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    navigation.ndFirstOfficerRange.nm20:
-      id: navigation.ndFirstOfficerRange.nm20
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndFirstOfficerRange
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndFirstOfficerRange.nm20.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_EFIS_RANGE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: navigation.ndFirstOfficerRange
-            expectedValue: "20"
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    navigation.ndFirstOfficerRange.nm40:
-      id: navigation.ndFirstOfficerRange.nm40
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndFirstOfficerRange
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndFirstOfficerRange.nm40.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_EFIS_RANGE
-          unit: Number
-          value: 2
-          readback:
-            fieldId: navigation.ndFirstOfficerRange
-            expectedValue: "40"
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    navigation.ndFirstOfficerRange.nm80:
-      id: navigation.ndFirstOfficerRange.nm80
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndFirstOfficerRange
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndFirstOfficerRange.nm80.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_EFIS_RANGE
-          unit: Number
-          value: 3
-          readback:
-            fieldId: navigation.ndFirstOfficerRange
-            expectedValue: "80"
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    navigation.ndFirstOfficerRange.nm160:
-      id: navigation.ndFirstOfficerRange.nm160
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndFirstOfficerRange
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndFirstOfficerRange.nm160.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_EFIS_RANGE
-          unit: Number
-          value: 4
-          readback:
-            fieldId: navigation.ndFirstOfficerRange
-            expectedValue: "160"
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    navigation.ndFirstOfficerRange.nm320:
-      id: navigation.ndFirstOfficerRange.nm320
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.ndFirstOfficerRange
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.ndFirstOfficerRange.nm320.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_EFIS_RANGE
-          unit: Number
-          value: 5
-          readback:
-            fieldId: navigation.ndFirstOfficerRange
-            expectedValue: "320"
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    navigation.navaidCaptain1.off:
-      id: navigation.navaidCaptain1.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.navaidCaptain1
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.navaidCaptain1.off.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_NAVAID_1_MODE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: navigation.navaidCaptain1
-            expectedValue: off
-            timeoutMs: 3000
-      verification: untested
-    navigation.navaidCaptain1.adf:
-      id: navigation.navaidCaptain1.adf
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.navaidCaptain1
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.navaidCaptain1.adf.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_NAVAID_1_MODE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: navigation.navaidCaptain1
-            expectedValue: adf
-            timeoutMs: 3000
-      verification: untested
-    navigation.navaidCaptain1.vor:
-      id: navigation.navaidCaptain1.vor
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.navaidCaptain1
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.navaidCaptain1.vor.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_NAVAID_1_MODE
-          unit: Number
-          value: 2
-          readback:
-            fieldId: navigation.navaidCaptain1
-            expectedValue: vor
-            timeoutMs: 3000
-      verification: untested
-    navigation.navaidCaptain2.off:
-      id: navigation.navaidCaptain2.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.navaidCaptain2
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.navaidCaptain2.off.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_NAVAID_2_MODE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: navigation.navaidCaptain2
-            expectedValue: off
-            timeoutMs: 3000
-      verification: untested
-    navigation.navaidCaptain2.adf:
-      id: navigation.navaidCaptain2.adf
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.navaidCaptain2
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.navaidCaptain2.adf.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_NAVAID_2_MODE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: navigation.navaidCaptain2
-            expectedValue: adf
-            timeoutMs: 3000
-      verification: untested
-    navigation.navaidCaptain2.vor:
-      id: navigation.navaidCaptain2.vor
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.navaidCaptain2
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.navaidCaptain2.vor.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_L_NAVAID_2_MODE
-          unit: Number
-          value: 2
-          readback:
-            fieldId: navigation.navaidCaptain2
-            expectedValue: vor
-            timeoutMs: 3000
-      verification: untested
-    navigation.navaidFirstOfficer1.off:
-      id: navigation.navaidFirstOfficer1.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.navaidFirstOfficer1
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.navaidFirstOfficer1.off.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_NAVAID_1_MODE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: navigation.navaidFirstOfficer1
-            expectedValue: off
-            timeoutMs: 3000
-      verification: untested
-    navigation.navaidFirstOfficer1.adf:
-      id: navigation.navaidFirstOfficer1.adf
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.navaidFirstOfficer1
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.navaidFirstOfficer1.adf.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_NAVAID_1_MODE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: navigation.navaidFirstOfficer1
-            expectedValue: adf
-            timeoutMs: 3000
-      verification: untested
-    navigation.navaidFirstOfficer1.vor:
-      id: navigation.navaidFirstOfficer1.vor
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.navaidFirstOfficer1
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.navaidFirstOfficer1.vor.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_NAVAID_1_MODE
-          unit: Number
-          value: 2
-          readback:
-            fieldId: navigation.navaidFirstOfficer1
-            expectedValue: vor
-            timeoutMs: 3000
-      verification: untested
-    navigation.navaidFirstOfficer2.off:
-      id: navigation.navaidFirstOfficer2.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.navaidFirstOfficer2
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.navaidFirstOfficer2.off.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_NAVAID_2_MODE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: navigation.navaidFirstOfficer2
-            expectedValue: off
-            timeoutMs: 3000
-      verification: untested
-    navigation.navaidFirstOfficer2.adf:
-      id: navigation.navaidFirstOfficer2.adf
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.navaidFirstOfficer2
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.navaidFirstOfficer2.adf.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_NAVAID_2_MODE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: navigation.navaidFirstOfficer2
-            expectedValue: adf
-            timeoutMs: 3000
-      verification: untested
-    navigation.navaidFirstOfficer2.vor:
-      id: navigation.navaidFirstOfficer2.vor
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.navigation.navaidFirstOfficer2
-        retry: never
-      routes:
-        - id: fbwA32nx.navigation.navaidFirstOfficer2.vor.lvar
-          transport: lvar
-          lvar: L:A32NX_FCU_EFIS_R_NAVAID_2_MODE
-          unit: Number
-          value: 2
-          readback:
-            fieldId: navigation.navaidFirstOfficer2
-            expectedValue: vor
-            timeoutMs: 3000
+    navigation.navaidFirstOfficer2:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.navigation.navaidFirstOfficer2, retry: never }
+      write: { via: lvar, lvar: L:A32NX_FCU_EFIS_R_NAVAID_2_MODE, unit: Number }
+      readback: { fieldId: navigation.navaidFirstOfficer2, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: adf, value: 1, expected: adf }
+        - { name: vor, value: 2, expected: vor }
       verification: untested
 
     # switching
-    switching.attitudeHeading.captain:
-      id: switching.attitudeHeading.captain
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.switching.attitudeHeading
-        retry: never
-      routes:
-        - id: fbwA32nx.switching.attitudeHeading.captain.lvar
-          transport: lvar
-          lvar: L:A32NX_ATT_HDG_SWITCHING_KNOB
-          unit: Number
-          value: 0
-          readback:
-            fieldId: switching.attitudeHeading
-            expectedValue: captain
-            timeoutMs: 3000
+    switching.attitudeHeading:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.switching.attitudeHeading, retry: never }
+      write: { via: lvar, lvar: L:A32NX_ATT_HDG_SWITCHING_KNOB, unit: Number }
+      readback: { fieldId: switching.attitudeHeading, timeoutMs: 3000 }
+      settings:
+        - { name: captain, value: 0, expected: captain }
+        - { name: normal, value: 1, expected: normal }
+        - { name: firstOfficer, value: 2, expected: firstOfficer }
       verification: untested
-    switching.attitudeHeading.normal:
-      id: switching.attitudeHeading.normal
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.switching.attitudeHeading
-        retry: never
-      routes:
-        - id: fbwA32nx.switching.attitudeHeading.normal.lvar
-          transport: lvar
-          lvar: L:A32NX_ATT_HDG_SWITCHING_KNOB
-          unit: Number
-          value: 1
-          readback:
-            fieldId: switching.attitudeHeading
-            expectedValue: normal
-            timeoutMs: 3000
+    switching.airData:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.switching.airData, retry: never }
+      write: { via: lvar, lvar: L:A32NX_AIR_DATA_SWITCHING_KNOB, unit: Number }
+      readback: { fieldId: switching.airData, timeoutMs: 3000 }
+      settings:
+        - { name: captain, value: 0, expected: captain }
+        - { name: normal, value: 1, expected: normal }
+        - { name: firstOfficer, value: 2, expected: firstOfficer }
       verification: untested
-    switching.attitudeHeading.firstOfficer:
-      id: switching.attitudeHeading.firstOfficer
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.switching.attitudeHeading
-        retry: never
-      routes:
-        - id: fbwA32nx.switching.attitudeHeading.firstOfficer.lvar
-          transport: lvar
-          lvar: L:A32NX_ATT_HDG_SWITCHING_KNOB
-          unit: Number
-          value: 2
-          readback:
-            fieldId: switching.attitudeHeading
-            expectedValue: firstOfficer
-            timeoutMs: 3000
+    switching.eisDmc:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.switching.eisDmc, retry: never }
+      write: { via: lvar, lvar: L:A32NX_EIS_DMC_SWITCHING_KNOB, unit: Number }
+      readback: { fieldId: switching.eisDmc, timeoutMs: 3000 }
+      settings:
+        - { name: captain, value: 0, expected: captain }
+        - { name: normal, value: 1, expected: normal }
+        - { name: firstOfficer, value: 2, expected: firstOfficer }
       verification: untested
-    switching.airData.captain:
-      id: switching.airData.captain
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.switching.airData
-        retry: never
-      routes:
-        - id: fbwA32nx.switching.airData.captain.lvar
-          transport: lvar
-          lvar: L:A32NX_AIR_DATA_SWITCHING_KNOB
-          unit: Number
-          value: 0
-          readback:
-            fieldId: switching.airData
-            expectedValue: captain
-            timeoutMs: 3000
-      verification: untested
-    switching.airData.normal:
-      id: switching.airData.normal
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.switching.airData
-        retry: never
-      routes:
-        - id: fbwA32nx.switching.airData.normal.lvar
-          transport: lvar
-          lvar: L:A32NX_AIR_DATA_SWITCHING_KNOB
-          unit: Number
-          value: 1
-          readback:
-            fieldId: switching.airData
-            expectedValue: normal
-            timeoutMs: 3000
-      verification: untested
-    switching.airData.firstOfficer:
-      id: switching.airData.firstOfficer
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.switching.airData
-        retry: never
-      routes:
-        - id: fbwA32nx.switching.airData.firstOfficer.lvar
-          transport: lvar
-          lvar: L:A32NX_AIR_DATA_SWITCHING_KNOB
-          unit: Number
-          value: 2
-          readback:
-            fieldId: switching.airData
-            expectedValue: firstOfficer
-            timeoutMs: 3000
-      verification: untested
-    switching.eisDmc.captain:
-      id: switching.eisDmc.captain
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.switching.eisDmc
-        retry: never
-      routes:
-        - id: fbwA32nx.switching.eisDmc.captain.lvar
-          transport: lvar
-          lvar: L:A32NX_EIS_DMC_SWITCHING_KNOB
-          unit: Number
-          value: 0
-          readback:
-            fieldId: switching.eisDmc
-            expectedValue: captain
-            timeoutMs: 3000
-      verification: untested
-    switching.eisDmc.normal:
-      id: switching.eisDmc.normal
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.switching.eisDmc
-        retry: never
-      routes:
-        - id: fbwA32nx.switching.eisDmc.normal.lvar
-          transport: lvar
-          lvar: L:A32NX_EIS_DMC_SWITCHING_KNOB
-          unit: Number
-          value: 1
-          readback:
-            fieldId: switching.eisDmc
-            expectedValue: normal
-            timeoutMs: 3000
-      verification: untested
-    switching.eisDmc.firstOfficer:
-      id: switching.eisDmc.firstOfficer
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.switching.eisDmc
-        retry: never
-      routes:
-        - id: fbwA32nx.switching.eisDmc.firstOfficer.lvar
-          transport: lvar
-          lvar: L:A32NX_EIS_DMC_SWITCHING_KNOB
-          unit: Number
-          value: 2
-          readback:
-            fieldId: switching.eisDmc
-            expectedValue: firstOfficer
-            timeoutMs: 3000
-      verification: untested
-    switching.ecamNd.captain:
-      id: switching.ecamNd.captain
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.switching.ecamNd
-        retry: never
-      routes:
-        - id: fbwA32nx.switching.ecamNd.captain.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_ND_XFR_SWITCHING_KNOB
-          unit: Number
-          value: 0
-          readback:
-            fieldId: switching.ecamNd
-            expectedValue: captain
-            timeoutMs: 3000
-      verification: untested
-    switching.ecamNd.normal:
-      id: switching.ecamNd.normal
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.switching.ecamNd
-        retry: never
-      routes:
-        - id: fbwA32nx.switching.ecamNd.normal.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_ND_XFR_SWITCHING_KNOB
-          unit: Number
-          value: 1
-          readback:
-            fieldId: switching.ecamNd
-            expectedValue: normal
-            timeoutMs: 3000
-      verification: untested
-    switching.ecamNd.firstOfficer:
-      id: switching.ecamNd.firstOfficer
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.switching.ecamNd
-        retry: never
-      routes:
-        - id: fbwA32nx.switching.ecamNd.firstOfficer.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_ND_XFR_SWITCHING_KNOB
-          unit: Number
-          value: 2
-          readback:
-            fieldId: switching.ecamNd
-            expectedValue: firstOfficer
-            timeoutMs: 3000
+    switching.ecamNd:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.switching.ecamNd, retry: never }
+      write: { via: lvar, lvar: L:A32NX_ECAM_ND_XFR_SWITCHING_KNOB, unit: Number }
+      readback: { fieldId: switching.ecamNd, timeoutMs: 3000 }
+      settings:
+        - { name: captain, value: 0, expected: captain }
+        - { name: normal, value: 1, expected: normal }
+        - { name: firstOfficer, value: 2, expected: firstOfficer }
       verification: untested
 
     # surveillance
-    surveillance.weatherRadarSystem.system1:
-      id: surveillance.weatherRadarSystem.system1
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.weatherRadarSystem
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.weatherRadarSystem.system1.lvar
-          transport: lvar
-          lvar: L:XMLVAR_A320_WEATHERRADAR_SYS
-          unit: Number
-          value: 0
-          readback:
-            fieldId: surveillance.weatherRadarSystem
-            expectedValue: system1
-            timeoutMs: 3000
+    surveillance.weatherRadarSystem:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.surveillance.weatherRadarSystem, retry: never }
+      write: { via: lvar, lvar: L:XMLVAR_A320_WEATHERRADAR_SYS, unit: Number }
+      readback: { fieldId: surveillance.weatherRadarSystem, timeoutMs: 3000 }
+      settings:
+        - { name: system1, value: 0, expected: system1 }
+        - { name: "off", value: 1, expected: "off" }
+        - { name: system2, value: 2, expected: system2 }
       verification: untested
-    surveillance.weatherRadarSystem.off:
-      id: surveillance.weatherRadarSystem.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.weatherRadarSystem
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.weatherRadarSystem.off.lvar
-          transport: lvar
-          lvar: L:XMLVAR_A320_WEATHERRADAR_SYS
-          unit: Number
-          value: 1
-          readback:
-            fieldId: surveillance.weatherRadarSystem
-            expectedValue: off
-            timeoutMs: 3000
+    surveillance.weatherRadarMode:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.surveillance.weatherRadarMode, retry: never }
+      write: { via: lvar, lvar: L:XMLVAR_A320_WEATHERRADAR_MODE, unit: Number }
+      readback: { fieldId: surveillance.weatherRadarMode, timeoutMs: 3000 }
+      settings:
+        - { name: weather, value: 0, expected: weather }
+        - { name: weatherTerrain, value: 1, expected: weatherTerrain }
+        - { name: turbulence, value: 2, expected: turbulence }
+        - { name: map, value: 3, expected: map }
       verification: untested
-    surveillance.weatherRadarSystem.system2:
-      id: surveillance.weatherRadarSystem.system2
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.weatherRadarSystem
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.weatherRadarSystem.system2.lvar
-          transport: lvar
-          lvar: L:XMLVAR_A320_WEATHERRADAR_SYS
-          unit: Number
-          value: 2
-          readback:
-            fieldId: surveillance.weatherRadarSystem
-            expectedValue: system2
-            timeoutMs: 3000
+    surveillance.transponderMode:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.surveillance.transponderMode, retry: never }
+      write: { via: lvar, lvar: L:A32NX_TRANSPONDER_MODE, unit: Number }
+      readback: { fieldId: surveillance.transponderMode, timeoutMs: 3000 }
+      settings:
+        - { name: standby, value: 0, expected: standby }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "on", value: 2, expected: "on" }
       verification: untested
-    surveillance.weatherRadarMode.weather:
-      id: surveillance.weatherRadarMode.weather
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.weatherRadarMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.weatherRadarMode.weather.lvar
-          transport: lvar
-          lvar: L:XMLVAR_A320_WEATHERRADAR_MODE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: surveillance.weatherRadarMode
-            expectedValue: weather
-            timeoutMs: 3000
+    surveillance.transponderSystem:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.surveillance.transponderSystem, retry: never }
+      write: { via: lvar, lvar: L:A32NX_TRANSPONDER_SYSTEM, unit: Number }
+      readback: { fieldId: surveillance.transponderSystem, timeoutMs: 3000 }
+      settings:
+        - { name: system1, value: 0, expected: system1 }
+        - { name: system2, value: 1, expected: system2 }
       verification: untested
-    surveillance.weatherRadarMode.weatherTerrain:
-      id: surveillance.weatherRadarMode.weatherTerrain
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.weatherRadarMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.weatherRadarMode.weatherTerrain.lvar
-          transport: lvar
-          lvar: L:XMLVAR_A320_WEATHERRADAR_MODE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: surveillance.weatherRadarMode
-            expectedValue: weatherTerrain
-            timeoutMs: 3000
+    surveillance.tcasFilter:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.surveillance.tcasFilter, retry: never }
+      write: { via: lvar, lvar: L:A32NX_SWITCH_TCAS_TRAFFIC_POSITION, unit: Number }
+      readback: { fieldId: surveillance.tcasFilterMode, timeoutMs: 3000 }
+      settings:
+        - { name: threat, value: 0, expected: threat }
+        - { name: all, value: 1, expected: all }
+        - { name: above, value: 2, expected: above }
+        - { name: below, value: 3, expected: below }
       verification: untested
-    surveillance.weatherRadarMode.turbulence:
-      id: surveillance.weatherRadarMode.turbulence
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.weatherRadarMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.weatherRadarMode.turbulence.lvar
-          transport: lvar
-          lvar: L:XMLVAR_A320_WEATHERRADAR_MODE
-          unit: Number
-          value: 2
-          readback:
-            fieldId: surveillance.weatherRadarMode
-            expectedValue: turbulence
-            timeoutMs: 3000
+    surveillance.tcasMode:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.surveillance.tcasMode, retry: never }
+      write: { via: lvar, lvar: L:A32NX_SWITCH_TCAS_POSITION, unit: Number }
+      readback: { fieldId: surveillance.tcasMode, timeoutMs: 3000 }
+      settings:
+        - { name: standby, value: 0, expected: standby }
+        - { name: ta, value: 1, expected: ta }
+        - { name: taRa, value: 2, expected: taRa }
       verification: untested
-    surveillance.weatherRadarMode.map:
-      id: surveillance.weatherRadarMode.map
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.weatherRadarMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.weatherRadarMode.map.lvar
-          transport: lvar
-          lvar: L:XMLVAR_A320_WEATHERRADAR_MODE
-          unit: Number
-          value: 3
-          readback:
-            fieldId: surveillance.weatherRadarMode
-            expectedValue: map
-            timeoutMs: 3000
+    surveillance.rmpCaptainMode:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.surveillance.rmpCaptainMode, retry: never }
+      write: { via: lvar, lvar: L:A32NX_RMP_L_SELECTED_MODE, unit: Number }
+      readback: { fieldId: surveillance.rmpCaptainMode, timeoutMs: 3000 }
+      settings:
+        - { name: select, value: 0, expected: select }
+        - { name: vhf1, value: 1, expected: vhf1 }
+        - { name: vhf2, value: 2, expected: vhf2 }
+        - { name: vhf3, value: 3, expected: vhf3 }
       verification: untested
-    surveillance.transponderMode.standby:
-      id: surveillance.transponderMode.standby
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.transponderMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.transponderMode.standby.lvar
-          transport: lvar
-          lvar: L:A32NX_TRANSPONDER_MODE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: surveillance.transponderMode
-            expectedValue: standby
-            timeoutMs: 3000
-      verification: untested
-    surveillance.transponderMode.auto:
-      id: surveillance.transponderMode.auto
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.transponderMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.transponderMode.auto.lvar
-          transport: lvar
-          lvar: L:A32NX_TRANSPONDER_MODE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: surveillance.transponderMode
-            expectedValue: auto
-            timeoutMs: 3000
-      verification: untested
-    surveillance.transponderMode.on:
-      id: surveillance.transponderMode.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.transponderMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.transponderMode.on.lvar
-          transport: lvar
-          lvar: L:A32NX_TRANSPONDER_MODE
-          unit: Number
-          value: 2
-          readback:
-            fieldId: surveillance.transponderMode
-            expectedValue: on
-            timeoutMs: 3000
-      verification: untested
-    surveillance.transponderSystem.system1:
-      id: surveillance.transponderSystem.system1
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.transponderSystem
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.transponderSystem.system1.lvar
-          transport: lvar
-          lvar: L:A32NX_TRANSPONDER_SYSTEM
-          unit: Number
-          value: 0
-          readback:
-            fieldId: surveillance.transponderSystem
-            expectedValue: system1
-            timeoutMs: 3000
-      verification: untested
-    surveillance.transponderSystem.system2:
-      id: surveillance.transponderSystem.system2
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.transponderSystem
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.transponderSystem.system2.lvar
-          transport: lvar
-          lvar: L:A32NX_TRANSPONDER_SYSTEM
-          unit: Number
-          value: 1
-          readback:
-            fieldId: surveillance.transponderSystem
-            expectedValue: system2
-            timeoutMs: 3000
-      verification: untested
-    surveillance.tcasFilter.threat:
-      id: surveillance.tcasFilter.threat
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.tcasFilter
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.tcasFilter.threat.lvar
-          transport: lvar
-          lvar: L:A32NX_SWITCH_TCAS_TRAFFIC_POSITION
-          unit: Number
-          value: 0
-          readback:
-            fieldId: surveillance.tcasFilterMode
-            expectedValue: threat
-            timeoutMs: 3000
-      verification: untested
-    surveillance.tcasFilter.all:
-      id: surveillance.tcasFilter.all
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.tcasFilter
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.tcasFilter.all.lvar
-          transport: lvar
-          lvar: L:A32NX_SWITCH_TCAS_TRAFFIC_POSITION
-          unit: Number
-          value: 1
-          readback:
-            fieldId: surveillance.tcasFilterMode
-            expectedValue: all
-            timeoutMs: 3000
-      verification: untested
-    surveillance.tcasFilter.above:
-      id: surveillance.tcasFilter.above
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.tcasFilter
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.tcasFilter.above.lvar
-          transport: lvar
-          lvar: L:A32NX_SWITCH_TCAS_TRAFFIC_POSITION
-          unit: Number
-          value: 2
-          readback:
-            fieldId: surveillance.tcasFilterMode
-            expectedValue: above
-            timeoutMs: 3000
-      verification: untested
-    surveillance.tcasFilter.below:
-      id: surveillance.tcasFilter.below
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.tcasFilter
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.tcasFilter.below.lvar
-          transport: lvar
-          lvar: L:A32NX_SWITCH_TCAS_TRAFFIC_POSITION
-          unit: Number
-          value: 3
-          readback:
-            fieldId: surveillance.tcasFilterMode
-            expectedValue: below
-            timeoutMs: 3000
-      verification: untested
-    surveillance.tcasMode.standby:
-      id: surveillance.tcasMode.standby
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.tcasMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.tcasMode.standby.lvar
-          transport: lvar
-          lvar: L:A32NX_SWITCH_TCAS_POSITION
-          unit: Number
-          value: 0
-          readback:
-            fieldId: surveillance.tcasMode
-            expectedValue: standby
-            timeoutMs: 3000
-      verification: untested
-    surveillance.tcasMode.ta:
-      id: surveillance.tcasMode.ta
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.tcasMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.tcasMode.ta.lvar
-          transport: lvar
-          lvar: L:A32NX_SWITCH_TCAS_POSITION
-          unit: Number
-          value: 1
-          readback:
-            fieldId: surveillance.tcasMode
-            expectedValue: ta
-            timeoutMs: 3000
-      verification: untested
-    surveillance.tcasMode.taRa:
-      id: surveillance.tcasMode.taRa
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.tcasMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.tcasMode.taRa.lvar
-          transport: lvar
-          lvar: L:A32NX_SWITCH_TCAS_POSITION
-          unit: Number
-          value: 2
-          readback:
-            fieldId: surveillance.tcasMode
-            expectedValue: taRa
-            timeoutMs: 3000
-      verification: untested
-    surveillance.rmpCaptainMode.select:
-      id: surveillance.rmpCaptainMode.select
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.rmpCaptainMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.rmpCaptainMode.select.lvar
-          transport: lvar
-          lvar: L:A32NX_RMP_L_SELECTED_MODE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: surveillance.rmpCaptainMode
-            expectedValue: select
-            timeoutMs: 3000
-      verification: untested
-    surveillance.rmpCaptainMode.vhf1:
-      id: surveillance.rmpCaptainMode.vhf1
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.rmpCaptainMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.rmpCaptainMode.vhf1.lvar
-          transport: lvar
-          lvar: L:A32NX_RMP_L_SELECTED_MODE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: surveillance.rmpCaptainMode
-            expectedValue: vhf1
-            timeoutMs: 3000
-      verification: untested
-    surveillance.rmpCaptainMode.vhf2:
-      id: surveillance.rmpCaptainMode.vhf2
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.rmpCaptainMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.rmpCaptainMode.vhf2.lvar
-          transport: lvar
-          lvar: L:A32NX_RMP_L_SELECTED_MODE
-          unit: Number
-          value: 2
-          readback:
-            fieldId: surveillance.rmpCaptainMode
-            expectedValue: vhf2
-            timeoutMs: 3000
-      verification: untested
-    surveillance.rmpCaptainMode.vhf3:
-      id: surveillance.rmpCaptainMode.vhf3
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.rmpCaptainMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.rmpCaptainMode.vhf3.lvar
-          transport: lvar
-          lvar: L:A32NX_RMP_L_SELECTED_MODE
-          unit: Number
-          value: 3
-          readback:
-            fieldId: surveillance.rmpCaptainMode
-            expectedValue: vhf3
-            timeoutMs: 3000
-      verification: untested
-    surveillance.rmpFirstOfficerMode.select:
-      id: surveillance.rmpFirstOfficerMode.select
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.rmpFirstOfficerMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.rmpFirstOfficerMode.select.lvar
-          transport: lvar
-          lvar: L:A32NX_RMP_R_SELECTED_MODE
-          unit: Number
-          value: 0
-          readback:
-            fieldId: surveillance.rmpFirstOfficerMode
-            expectedValue: select
-            timeoutMs: 3000
-      verification: untested
-    surveillance.rmpFirstOfficerMode.vhf1:
-      id: surveillance.rmpFirstOfficerMode.vhf1
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.rmpFirstOfficerMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.rmpFirstOfficerMode.vhf1.lvar
-          transport: lvar
-          lvar: L:A32NX_RMP_R_SELECTED_MODE
-          unit: Number
-          value: 1
-          readback:
-            fieldId: surveillance.rmpFirstOfficerMode
-            expectedValue: vhf1
-            timeoutMs: 3000
-      verification: untested
-    surveillance.rmpFirstOfficerMode.vhf2:
-      id: surveillance.rmpFirstOfficerMode.vhf2
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.rmpFirstOfficerMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.rmpFirstOfficerMode.vhf2.lvar
-          transport: lvar
-          lvar: L:A32NX_RMP_R_SELECTED_MODE
-          unit: Number
-          value: 2
-          readback:
-            fieldId: surveillance.rmpFirstOfficerMode
-            expectedValue: vhf2
-            timeoutMs: 3000
-      verification: untested
-    surveillance.rmpFirstOfficerMode.vhf3:
-      id: surveillance.rmpFirstOfficerMode.vhf3
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.surveillance.rmpFirstOfficerMode
-        retry: never
-      routes:
-        - id: fbwA32nx.surveillance.rmpFirstOfficerMode.vhf3.lvar
-          transport: lvar
-          lvar: L:A32NX_RMP_R_SELECTED_MODE
-          unit: Number
-          value: 3
-          readback:
-            fieldId: surveillance.rmpFirstOfficerMode
-            expectedValue: vhf3
-            timeoutMs: 3000
+    surveillance.rmpFirstOfficerMode:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.surveillance.rmpFirstOfficerMode, retry: never }
+      write: { via: lvar, lvar: L:A32NX_RMP_R_SELECTED_MODE, unit: Number }
+      readback: { fieldId: surveillance.rmpFirstOfficerMode, timeoutMs: 3000 }
+      settings:
+        - { name: select, value: 0, expected: select }
+        - { name: vhf1, value: 1, expected: vhf1 }
+        - { name: vhf2, value: 2, expected: vhf2 }
+        - { name: vhf3, value: 3, expected: vhf3 }
       verification: untested
 
     # displays
-    displays.annunciator.test:
-      id: displays.annunciator.test
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.annunciator
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.annunciator.test.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_INTLT_ANN
-          unit: Number
-          value: 0
-          readback:
-            fieldId: displays.annunciatorMode
-            expectedValue: test
-            timeoutMs: 3000
+    displays.annunciator:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.displays.annunciator, retry: never }
+      write: { via: lvar, lvar: L:A32NX_OVHD_INTLT_ANN, unit: Number }
+      readback: { fieldId: displays.annunciatorMode, timeoutMs: 3000 }
+      settings:
+        - { name: test, value: 0, expected: test }
+        - { name: bright, value: 1, expected: bright }
+        - { name: dim, value: 2, expected: dim }
       verification: untested
-    displays.annunciator.bright:
-      id: displays.annunciator.bright
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.annunciator
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.annunciator.bright.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_INTLT_ANN
-          unit: Number
-          value: 1
-          readback:
-            fieldId: displays.annunciatorMode
-            expectedValue: bright
-            timeoutMs: 3000
-      verification: untested
-    displays.annunciator.dim:
-      id: displays.annunciator.dim
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.annunciator
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.annunciator.dim.lvar
-          transport: lvar
-          lvar: L:A32NX_OVHD_INTLT_ANN
-          unit: Number
-          value: 2
-          readback:
-            fieldId: displays.annunciatorMode
-            expectedValue: dim
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.none:
-      id: displays.ecamPage.none
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.none.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: -1
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: none
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.engine:
-      id: displays.ecamPage.engine
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.engine.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 0
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: engine
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.bleed:
-      id: displays.ecamPage.bleed
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.bleed.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 1
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: bleed
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.press:
-      id: displays.ecamPage.press
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.press.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 2
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: press
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.electrical:
-      id: displays.ecamPage.electrical
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.electrical.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 3
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: electrical
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.hydraulic:
-      id: displays.ecamPage.hydraulic
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.hydraulic.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 4
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: hydraulic
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.fuel:
-      id: displays.ecamPage.fuel
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.fuel.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 5
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: fuel
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.apu:
-      id: displays.ecamPage.apu
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.apu.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 6
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: apu
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.conditioning:
-      id: displays.ecamPage.conditioning
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.conditioning.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 7
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: conditioning
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.door:
-      id: displays.ecamPage.door
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.door.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 8
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: door
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.wheel:
-      id: displays.ecamPage.wheel
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.wheel.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 9
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: wheel
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.flightControls:
-      id: displays.ecamPage.flightControls
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.flightControls.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 10
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: flightControls
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.status:
-      id: displays.ecamPage.status
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.status.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 11
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: status
-            timeoutMs: 3000
-      verification: untested
-    displays.ecamPage.cruise:
-      id: displays.ecamPage.cruise
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.displays.ecamPage
-        retry: never
-      routes:
-        - id: fbwA32nx.displays.ecamPage.cruise.lvar
-          transport: lvar
-          lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX
-          unit: Number
-          value: 12
-          readback:
-            fieldId: displays.ecamPage
-            expectedValue: cruise
-            timeoutMs: 3000
+    displays.ecamPage:
+      routePrefix: fbwA32nx
+      routeSuffix: lvar
+      guard: { cooldownMs: 750, groupId: fbwA32nx.displays.ecamPage, retry: never }
+      write: { via: lvar, lvar: L:A32NX_ECAM_SD_CURRENT_PAGE_INDEX, unit: Number }
+      readback: { fieldId: displays.ecamPage, timeoutMs: 3000 }
+      settings:
+        - { name: none, value: -1, expected: none }
+        - { name: engine, value: 0, expected: engine }
+        - { name: bleed, value: 1, expected: bleed }
+        - { name: press, value: 2, expected: press }
+        - { name: electrical, value: 3, expected: electrical }
+        - { name: hydraulic, value: 4, expected: hydraulic }
+        - { name: fuel, value: 5, expected: fuel }
+        - { name: apu, value: 6, expected: apu }
+        - { name: conditioning, value: 7, expected: conditioning }
+        - { name: door, value: 8, expected: door }
+        - { name: wheel, value: 9, expected: wheel }
+        - { name: flightControls, value: 10, expected: flightControls }
+        - { name: status, value: 11, expected: status }
+        - { name: cruise, value: 12, expected: cruise }
       verification: untested
     displays.masterCaution.clear:
       id: displays.masterCaution.clear
@@ -7250,100 +4858,18 @@ integration:
             expectedValue: ignition
             timeoutMs: 3000
       verification: untested
-    controls.spoilers.retracted:
-      id: controls.spoilers.retracted
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.controls.spoilers
-        retry: never
-      routes:
-        - id: fbwA32nx.controls.spoilers.retracted.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: SPOILERS_SET
-              value: 0
-          readback:
-            fieldId: controls.spoilersHandle
-            expectedValue: 0
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    controls.spoilers.quarter:
-      id: controls.spoilers.quarter
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.controls.spoilers
-        retry: never
-      routes:
-        - id: fbwA32nx.controls.spoilers.quarter.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: SPOILERS_SET
-              value: 4096
-          readback:
-            fieldId: controls.spoilersHandle
-            expectedValue: 0.25
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    controls.spoilers.half:
-      id: controls.spoilers.half
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.controls.spoilers
-        retry: never
-      routes:
-        - id: fbwA32nx.controls.spoilers.half.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: SPOILERS_SET
-              value: 8192
-          readback:
-            fieldId: controls.spoilersHandle
-            expectedValue: 0.5
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    controls.spoilers.threeQuarter:
-      id: controls.spoilers.threeQuarter
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.controls.spoilers
-        retry: never
-      routes:
-        - id: fbwA32nx.controls.spoilers.threeQuarter.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: SPOILERS_SET
-              value: 12288
-          readback:
-            fieldId: controls.spoilersHandle
-            expectedValue: 0.75
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    controls.spoilers.full:
-      id: controls.spoilers.full
-      guard:
-        cooldownMs: 750
-        groupId: fbwA32nx.controls.spoilers
-        retry: never
-      routes:
-        - id: fbwA32nx.controls.spoilers.full.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: SPOILERS_SET
-              value: 16384
-          readback:
-            fieldId: controls.spoilersHandle
-            expectedValue: 1
-            timeoutMs: 3000
-            freshness: field
+    controls.spoilers:
+      routePrefix: fbwA32nx
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA32nx.controls.spoilers, retry: never }
+      write: { via: simconnect-sequence, type: event, name: SPOILERS_SET }
+      readback: { fieldId: controls.spoilersHandle, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: retracted, value: 0, expected: 0 }
+        - { name: quarter, value: 4096, expected: 0.25 }
+        - { name: half, value: 8192, expected: 0.5 }
+        - { name: threeQuarter, value: 12288, expected: 0.75 }
+        - { name: full, value: 16384, expected: 1 }
       verification: untested
     controls.flaps.up:
       id: controls.flaps.up
@@ -7621,130 +5147,15 @@ integration:
         step: 1
       routes:
         - id: fbwA32nx.baro.captain.qnhHpa
-          stagedControl:
-            sampling: raw
-            freshnessMs: 2000
-            prerequisites:
-              - fieldId: baro.healthy
-                type: boolean01
-                equals: true
-            targets:
-              - id: captain
-                observations:
-                  mode:
-                    fieldId: baro.captain.mode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  valueMode:
-                    fieldId: baro.captain.valueMode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  value:
-                    fieldId: baro.captain.value
-                    type: number
-                    rounding:
-                      property: unitInHg
-                      equals: true
-                      scale: 100
-                      otherwise: 1
-                  unitInHg:
-                    fieldId: flightGuidance.baroUnitCaptain
-                    type: boolean01
-                writes:
-                  selectUnits: 0
-                  selectMode: 1
-                  setValue: 2
-            input:
-              min: 948
-              max: 1084
-              step: 1
-              validation: offset-step
-              scale: 1
-            stages:
-              - kind: ensure
-                phase: units
-                property: unitInHg
-                conditions:
-                  - property: unitInHg
-                    equals: false
-                write: selectUnits
-                confirmation: written
-                invalidate: value
-                freeze:
-                  conditions:
-                    - property: unitInHg
-                      equals: false
-                  message: Barometer units changed during the request.
-              - kind: transition
-                phase: QNH mode
-                property: mode
-                conditions:
-                  - property: mode
-                    equals: 1
-                write: selectMode
-                maxTransitions: 2
-                completion:
-                  - property: mode
-                    equals: 1
-                  - property: valueMode
-                    equals: 1
-                invalidate: value
-                freeze:
-                  conditions:
-                    - property: mode
-                      equals: 1
-                  message: Barometer mode changed during the request.
-              - kind: ensure
-                phase: pressure
-                property: value
-                conditions:
-                  - property: mode
-                    equals: 1
-                  - property: valueMode
-                    equals: 1
-                  - property: unitInHg
-                    equals: false
-                  - property: value
-                    input: true
-                write: setValue
-                confirmation: written
-                invalidate: value
-            final:
-              - property: mode
-                equals: 1
-              - property: valueMode
-                equals: 1
-              - property: unitInHg
-                equals: false
-              - property: value
-                input: true
-            timing:
-              readbackTimeoutMs: 2500
-              pollMs: 50
-            errors:
-              staleContext: Aircraft or simulator connection changed. No further barometer writes were sent.
-              failed: Barometer control failed.
-              unavailable: Fresh barometer data and a healthy FCU are required.
-              transportRejected: SimConnect rejected the barometer control.
-              writeRejected: The sidecar did not accept the barometer write.
-              invalidInput: Enter a valid pressure in the selected units.
-              timeout: Barometer {phase} was not confirmed. No automatic retry was sent.
-              timeLimit: Barometer adjustment reached its time limit. No automatic retry was sent.
-              finalChanged: Barometer changed before final confirmation.
-              outOfRange: The selected pressure readback is unavailable or outside the supported range.
-              missingValue: Fresh pressure data is required.
-              unexpectedStep: Pressure moved by an unexpected amount. Check altimeter linking or knob acceleration.
-              valueChanged: Pressure changed during the request.
           transport: simconnect-sequence
           baro:
             target: captain
             operation: qnhHpa
+            adjustment: absolute
+            freshnessMs: 2000
+            modes: { std: 0, qnh: 1, qfe: 2 }
+            display: { std: 0, hpa: 1, inhg: 2 }
+            maxPushes: 2
           operations:
             - type: lvar
               name: L:A32NX_FCU_EFIS_L_BARO_IS_INHG
@@ -7789,130 +5200,15 @@ integration:
         step: 0.01
       routes:
         - id: fbwA32nx.baro.captain.qnhInHg
-          stagedControl:
-            sampling: raw
-            freshnessMs: 2000
-            prerequisites:
-              - fieldId: baro.healthy
-                type: boolean01
-                equals: true
-            targets:
-              - id: captain
-                observations:
-                  mode:
-                    fieldId: baro.captain.mode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  valueMode:
-                    fieldId: baro.captain.valueMode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  value:
-                    fieldId: baro.captain.value
-                    type: number
-                    rounding:
-                      property: unitInHg
-                      equals: true
-                      scale: 100
-                      otherwise: 1
-                  unitInHg:
-                    fieldId: flightGuidance.baroUnitCaptain
-                    type: boolean01
-                writes:
-                  selectUnits: 0
-                  selectMode: 1
-                  setValue: 2
-            input:
-              min: 27.99
-              max: 32.01
-              step: 0.01
-              validation: offset-step
-              scale: 100
-            stages:
-              - kind: ensure
-                phase: units
-                property: unitInHg
-                conditions:
-                  - property: unitInHg
-                    equals: true
-                write: selectUnits
-                confirmation: written
-                invalidate: value
-                freeze:
-                  conditions:
-                    - property: unitInHg
-                      equals: true
-                  message: Barometer units changed during the request.
-              - kind: transition
-                phase: QNH mode
-                property: mode
-                conditions:
-                  - property: mode
-                    equals: 1
-                write: selectMode
-                maxTransitions: 2
-                completion:
-                  - property: mode
-                    equals: 1
-                  - property: valueMode
-                    equals: 2
-                invalidate: value
-                freeze:
-                  conditions:
-                    - property: mode
-                      equals: 1
-                  message: Barometer mode changed during the request.
-              - kind: ensure
-                phase: pressure
-                property: value
-                conditions:
-                  - property: mode
-                    equals: 1
-                  - property: valueMode
-                    equals: 2
-                  - property: unitInHg
-                    equals: true
-                  - property: value
-                    input: true
-                write: setValue
-                confirmation: written
-                invalidate: value
-            final:
-              - property: mode
-                equals: 1
-              - property: valueMode
-                equals: 2
-              - property: unitInHg
-                equals: true
-              - property: value
-                input: true
-            timing:
-              readbackTimeoutMs: 2500
-              pollMs: 50
-            errors:
-              staleContext: Aircraft or simulator connection changed. No further barometer writes were sent.
-              failed: Barometer control failed.
-              unavailable: Fresh barometer data and a healthy FCU are required.
-              transportRejected: SimConnect rejected the barometer control.
-              writeRejected: The sidecar did not accept the barometer write.
-              invalidInput: Enter a valid pressure in the selected units.
-              timeout: Barometer {phase} was not confirmed. No automatic retry was sent.
-              timeLimit: Barometer adjustment reached its time limit. No automatic retry was sent.
-              finalChanged: Barometer changed before final confirmation.
-              outOfRange: The selected pressure readback is unavailable or outside the supported range.
-              missingValue: Fresh pressure data is required.
-              unexpectedStep: Pressure moved by an unexpected amount. Check altimeter linking or knob acceleration.
-              valueChanged: Pressure changed during the request.
           transport: simconnect-sequence
           baro:
             target: captain
             operation: qnhInHg
+            adjustment: absolute
+            freshnessMs: 2000
+            modes: { std: 0, qnh: 1, qfe: 2 }
+            display: { std: 0, hpa: 1, inhg: 2 }
+            maxPushes: 2
           operations:
             - type: lvar
               name: L:A32NX_FCU_EFIS_L_BARO_IS_INHG
@@ -7971,80 +5267,14 @@ integration:
         retry: never
       routes:
         - id: fbwA32nx.baro.captain.std
-          stagedControl:
-            sampling: raw
-            freshnessMs: 2000
-            prerequisites:
-              - fieldId: baro.healthy
-                type: boolean01
-                equals: true
-            targets:
-              - id: captain
-                observations:
-                  mode:
-                    fieldId: baro.captain.mode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  valueMode:
-                    fieldId: baro.captain.valueMode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  value:
-                    fieldId: baro.captain.value
-                    type: number
-                    rounding:
-                      property: unitInHg
-                      equals: true
-                      scale: 100
-                      otherwise: 1
-                  unitInHg:
-                    fieldId: flightGuidance.baroUnitCaptain
-                    type: boolean01
-                writes:
-                  selectMode: 0
-            stages:
-              - kind: ensure
-                phase: STD mode
-                property: mode
-                conditions:
-                  - property: mode
-                    equals: 0
-                  - property: valueMode
-                    equals: 0
-                write: selectMode
-                confirmation: written
-            final:
-              - property: mode
-                equals: 0
-              - property: valueMode
-                equals: 0
-            timing:
-              readbackTimeoutMs: 2500
-              pollMs: 50
-            errors:
-              staleContext: Aircraft or simulator connection changed. No further barometer writes were sent.
-              failed: Barometer control failed.
-              unavailable: Fresh barometer data and a healthy FCU are required.
-              transportRejected: SimConnect rejected the barometer control.
-              writeRejected: The sidecar did not accept the barometer write.
-              invalidInput: Enter a valid pressure in the selected units.
-              timeout: Barometer {phase} was not confirmed. No automatic retry was sent.
-              timeLimit: Barometer adjustment reached its time limit. No automatic retry was sent.
-              finalChanged: Barometer changed before final confirmation.
-              outOfRange: The selected pressure readback is unavailable or outside the supported range.
-              missingValue: Fresh pressure data is required.
-              unexpectedStep: Pressure moved by an unexpected amount. Check altimeter linking or knob acceleration.
-              valueChanged: Pressure changed during the request.
           transport: simconnect-sequence
           baro:
             target: captain
             operation: std
+            adjustment: absolute
+            freshnessMs: 2000
+            modes: { std: 0, qnh: 1, qfe: 2 }
+            display: { std: 0, hpa: 1, inhg: 2 }
           operations:
             - type: event
               name: A32NX.FCU_EFIS_L_BARO_PULL
@@ -8073,130 +5303,15 @@ integration:
         step: 1
       routes:
         - id: fbwA32nx.baro.firstOfficer.qnhHpa
-          stagedControl:
-            sampling: raw
-            freshnessMs: 2000
-            prerequisites:
-              - fieldId: baro.healthy
-                type: boolean01
-                equals: true
-            targets:
-              - id: firstOfficer
-                observations:
-                  mode:
-                    fieldId: baro.firstOfficer.mode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  valueMode:
-                    fieldId: baro.firstOfficer.valueMode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  value:
-                    fieldId: baro.firstOfficer.value
-                    type: number
-                    rounding:
-                      property: unitInHg
-                      equals: true
-                      scale: 100
-                      otherwise: 1
-                  unitInHg:
-                    fieldId: flightGuidance.baroUnitFirstOfficer
-                    type: boolean01
-                writes:
-                  selectUnits: 0
-                  selectMode: 1
-                  setValue: 2
-            input:
-              min: 948
-              max: 1084
-              step: 1
-              validation: offset-step
-              scale: 1
-            stages:
-              - kind: ensure
-                phase: units
-                property: unitInHg
-                conditions:
-                  - property: unitInHg
-                    equals: false
-                write: selectUnits
-                confirmation: written
-                invalidate: value
-                freeze:
-                  conditions:
-                    - property: unitInHg
-                      equals: false
-                  message: Barometer units changed during the request.
-              - kind: transition
-                phase: QNH mode
-                property: mode
-                conditions:
-                  - property: mode
-                    equals: 1
-                write: selectMode
-                maxTransitions: 2
-                completion:
-                  - property: mode
-                    equals: 1
-                  - property: valueMode
-                    equals: 1
-                invalidate: value
-                freeze:
-                  conditions:
-                    - property: mode
-                      equals: 1
-                  message: Barometer mode changed during the request.
-              - kind: ensure
-                phase: pressure
-                property: value
-                conditions:
-                  - property: mode
-                    equals: 1
-                  - property: valueMode
-                    equals: 1
-                  - property: unitInHg
-                    equals: false
-                  - property: value
-                    input: true
-                write: setValue
-                confirmation: written
-                invalidate: value
-            final:
-              - property: mode
-                equals: 1
-              - property: valueMode
-                equals: 1
-              - property: unitInHg
-                equals: false
-              - property: value
-                input: true
-            timing:
-              readbackTimeoutMs: 2500
-              pollMs: 50
-            errors:
-              staleContext: Aircraft or simulator connection changed. No further barometer writes were sent.
-              failed: Barometer control failed.
-              unavailable: Fresh barometer data and a healthy FCU are required.
-              transportRejected: SimConnect rejected the barometer control.
-              writeRejected: The sidecar did not accept the barometer write.
-              invalidInput: Enter a valid pressure in the selected units.
-              timeout: Barometer {phase} was not confirmed. No automatic retry was sent.
-              timeLimit: Barometer adjustment reached its time limit. No automatic retry was sent.
-              finalChanged: Barometer changed before final confirmation.
-              outOfRange: The selected pressure readback is unavailable or outside the supported range.
-              missingValue: Fresh pressure data is required.
-              unexpectedStep: Pressure moved by an unexpected amount. Check altimeter linking or knob acceleration.
-              valueChanged: Pressure changed during the request.
           transport: simconnect-sequence
           baro:
             target: firstOfficer
             operation: qnhHpa
+            adjustment: absolute
+            freshnessMs: 2000
+            modes: { std: 0, qnh: 1, qfe: 2 }
+            display: { std: 0, hpa: 1, inhg: 2 }
+            maxPushes: 2
           operations:
             - type: lvar
               name: L:A32NX_FCU_EFIS_R_BARO_IS_INHG
@@ -8241,130 +5356,15 @@ integration:
         step: 0.01
       routes:
         - id: fbwA32nx.baro.firstOfficer.qnhInHg
-          stagedControl:
-            sampling: raw
-            freshnessMs: 2000
-            prerequisites:
-              - fieldId: baro.healthy
-                type: boolean01
-                equals: true
-            targets:
-              - id: firstOfficer
-                observations:
-                  mode:
-                    fieldId: baro.firstOfficer.mode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  valueMode:
-                    fieldId: baro.firstOfficer.valueMode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  value:
-                    fieldId: baro.firstOfficer.value
-                    type: number
-                    rounding:
-                      property: unitInHg
-                      equals: true
-                      scale: 100
-                      otherwise: 1
-                  unitInHg:
-                    fieldId: flightGuidance.baroUnitFirstOfficer
-                    type: boolean01
-                writes:
-                  selectUnits: 0
-                  selectMode: 1
-                  setValue: 2
-            input:
-              min: 27.99
-              max: 32.01
-              step: 0.01
-              validation: offset-step
-              scale: 100
-            stages:
-              - kind: ensure
-                phase: units
-                property: unitInHg
-                conditions:
-                  - property: unitInHg
-                    equals: true
-                write: selectUnits
-                confirmation: written
-                invalidate: value
-                freeze:
-                  conditions:
-                    - property: unitInHg
-                      equals: true
-                  message: Barometer units changed during the request.
-              - kind: transition
-                phase: QNH mode
-                property: mode
-                conditions:
-                  - property: mode
-                    equals: 1
-                write: selectMode
-                maxTransitions: 2
-                completion:
-                  - property: mode
-                    equals: 1
-                  - property: valueMode
-                    equals: 2
-                invalidate: value
-                freeze:
-                  conditions:
-                    - property: mode
-                      equals: 1
-                  message: Barometer mode changed during the request.
-              - kind: ensure
-                phase: pressure
-                property: value
-                conditions:
-                  - property: mode
-                    equals: 1
-                  - property: valueMode
-                    equals: 2
-                  - property: unitInHg
-                    equals: true
-                  - property: value
-                    input: true
-                write: setValue
-                confirmation: written
-                invalidate: value
-            final:
-              - property: mode
-                equals: 1
-              - property: valueMode
-                equals: 2
-              - property: unitInHg
-                equals: true
-              - property: value
-                input: true
-            timing:
-              readbackTimeoutMs: 2500
-              pollMs: 50
-            errors:
-              staleContext: Aircraft or simulator connection changed. No further barometer writes were sent.
-              failed: Barometer control failed.
-              unavailable: Fresh barometer data and a healthy FCU are required.
-              transportRejected: SimConnect rejected the barometer control.
-              writeRejected: The sidecar did not accept the barometer write.
-              invalidInput: Enter a valid pressure in the selected units.
-              timeout: Barometer {phase} was not confirmed. No automatic retry was sent.
-              timeLimit: Barometer adjustment reached its time limit. No automatic retry was sent.
-              finalChanged: Barometer changed before final confirmation.
-              outOfRange: The selected pressure readback is unavailable or outside the supported range.
-              missingValue: Fresh pressure data is required.
-              unexpectedStep: Pressure moved by an unexpected amount. Check altimeter linking or knob acceleration.
-              valueChanged: Pressure changed during the request.
           transport: simconnect-sequence
           baro:
             target: firstOfficer
             operation: qnhInHg
+            adjustment: absolute
+            freshnessMs: 2000
+            modes: { std: 0, qnh: 1, qfe: 2 }
+            display: { std: 0, hpa: 1, inhg: 2 }
+            maxPushes: 2
           operations:
             - type: lvar
               name: L:A32NX_FCU_EFIS_R_BARO_IS_INHG
@@ -8423,80 +5423,14 @@ integration:
         retry: never
       routes:
         - id: fbwA32nx.baro.firstOfficer.std
-          stagedControl:
-            sampling: raw
-            freshnessMs: 2000
-            prerequisites:
-              - fieldId: baro.healthy
-                type: boolean01
-                equals: true
-            targets:
-              - id: firstOfficer
-                observations:
-                  mode:
-                    fieldId: baro.firstOfficer.mode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  valueMode:
-                    fieldId: baro.firstOfficer.valueMode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  value:
-                    fieldId: baro.firstOfficer.value
-                    type: number
-                    rounding:
-                      property: unitInHg
-                      equals: true
-                      scale: 100
-                      otherwise: 1
-                  unitInHg:
-                    fieldId: flightGuidance.baroUnitFirstOfficer
-                    type: boolean01
-                writes:
-                  selectMode: 0
-            stages:
-              - kind: ensure
-                phase: STD mode
-                property: mode
-                conditions:
-                  - property: mode
-                    equals: 0
-                  - property: valueMode
-                    equals: 0
-                write: selectMode
-                confirmation: written
-            final:
-              - property: mode
-                equals: 0
-              - property: valueMode
-                equals: 0
-            timing:
-              readbackTimeoutMs: 2500
-              pollMs: 50
-            errors:
-              staleContext: Aircraft or simulator connection changed. No further barometer writes were sent.
-              failed: Barometer control failed.
-              unavailable: Fresh barometer data and a healthy FCU are required.
-              transportRejected: SimConnect rejected the barometer control.
-              writeRejected: The sidecar did not accept the barometer write.
-              invalidInput: Enter a valid pressure in the selected units.
-              timeout: Barometer {phase} was not confirmed. No automatic retry was sent.
-              timeLimit: Barometer adjustment reached its time limit. No automatic retry was sent.
-              finalChanged: Barometer changed before final confirmation.
-              outOfRange: The selected pressure readback is unavailable or outside the supported range.
-              missingValue: Fresh pressure data is required.
-              unexpectedStep: Pressure moved by an unexpected amount. Check altimeter linking or knob acceleration.
-              valueChanged: Pressure changed during the request.
           transport: simconnect-sequence
           baro:
             target: firstOfficer
             operation: std
+            adjustment: absolute
+            freshnessMs: 2000
+            modes: { std: 0, qnh: 1, qfe: 2 }
+            display: { std: 0, hpa: 1, inhg: 2 }
           operations:
             - type: event
               name: A32NX.FCU_EFIS_R_BARO_PULL
@@ -8525,161 +5459,15 @@ integration:
         step: 1
       routes:
         - id: fbwA32nx.baro.both.qnhHpa
-          stagedControl:
-            sampling: raw
-            freshnessMs: 2000
-            prerequisites:
-              - fieldId: baro.healthy
-                type: boolean01
-                equals: true
-            targets:
-              - id: captain
-                observations:
-                  mode:
-                    fieldId: baro.captain.mode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  valueMode:
-                    fieldId: baro.captain.valueMode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  value:
-                    fieldId: baro.captain.value
-                    type: number
-                    rounding:
-                      property: unitInHg
-                      equals: true
-                      scale: 100
-                      otherwise: 1
-                  unitInHg:
-                    fieldId: flightGuidance.baroUnitCaptain
-                    type: boolean01
-                writes:
-                  selectUnits: 0
-                  selectMode: 1
-                  setValue: 2
-              - id: firstOfficer
-                observations:
-                  mode:
-                    fieldId: baro.firstOfficer.mode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  valueMode:
-                    fieldId: baro.firstOfficer.valueMode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  value:
-                    fieldId: baro.firstOfficer.value
-                    type: number
-                    rounding:
-                      property: unitInHg
-                      equals: true
-                      scale: 100
-                      otherwise: 1
-                  unitInHg:
-                    fieldId: flightGuidance.baroUnitFirstOfficer
-                    type: boolean01
-                writes:
-                  selectUnits: 3
-                  selectMode: 4
-                  setValue: 5
-            input:
-              min: 948
-              max: 1084
-              step: 1
-              validation: offset-step
-              scale: 1
-            stages:
-              - kind: ensure
-                phase: units
-                property: unitInHg
-                conditions:
-                  - property: unitInHg
-                    equals: false
-                write: selectUnits
-                confirmation: written
-                invalidate: value
-                freeze:
-                  conditions:
-                    - property: unitInHg
-                      equals: false
-                  message: Barometer units changed during the request.
-              - kind: transition
-                phase: QNH mode
-                property: mode
-                conditions:
-                  - property: mode
-                    equals: 1
-                write: selectMode
-                maxTransitions: 2
-                completion:
-                  - property: mode
-                    equals: 1
-                  - property: valueMode
-                    equals: 1
-                invalidate: value
-                freeze:
-                  conditions:
-                    - property: mode
-                      equals: 1
-                  message: Barometer mode changed during the request.
-              - kind: ensure
-                phase: pressure
-                property: value
-                conditions:
-                  - property: mode
-                    equals: 1
-                  - property: valueMode
-                    equals: 1
-                  - property: unitInHg
-                    equals: false
-                  - property: value
-                    input: true
-                write: setValue
-                confirmation: written
-                invalidate: value
-            final:
-              - property: mode
-                equals: 1
-              - property: valueMode
-                equals: 1
-              - property: unitInHg
-                equals: false
-              - property: value
-                input: true
-            timing:
-              readbackTimeoutMs: 2500
-              pollMs: 50
-            errors:
-              staleContext: Aircraft or simulator connection changed. No further barometer writes were sent.
-              failed: Barometer control failed.
-              unavailable: Fresh barometer data and a healthy FCU are required.
-              transportRejected: SimConnect rejected the barometer control.
-              writeRejected: The sidecar did not accept the barometer write.
-              invalidInput: Enter a valid pressure in the selected units.
-              timeout: Barometer {phase} was not confirmed. No automatic retry was sent.
-              timeLimit: Barometer adjustment reached its time limit. No automatic retry was sent.
-              finalChanged: Barometer changed before final confirmation.
-              outOfRange: The selected pressure readback is unavailable or outside the supported range.
-              missingValue: Fresh pressure data is required.
-              unexpectedStep: Pressure moved by an unexpected amount. Check altimeter linking or knob acceleration.
-              valueChanged: Pressure changed during the request.
           transport: simconnect-sequence
           baro:
             target: both
             operation: qnhHpa
+            adjustment: absolute
+            freshnessMs: 2000
+            modes: { std: 0, qnh: 1, qfe: 2 }
+            display: { std: 0, hpa: 1, inhg: 2 }
+            maxPushes: 2
           operations:
             - type: lvar
               name: L:A32NX_FCU_EFIS_L_BARO_IS_INHG
@@ -8749,161 +5537,15 @@ integration:
         step: 0.01
       routes:
         - id: fbwA32nx.baro.both.qnhInHg
-          stagedControl:
-            sampling: raw
-            freshnessMs: 2000
-            prerequisites:
-              - fieldId: baro.healthy
-                type: boolean01
-                equals: true
-            targets:
-              - id: captain
-                observations:
-                  mode:
-                    fieldId: baro.captain.mode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  valueMode:
-                    fieldId: baro.captain.valueMode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  value:
-                    fieldId: baro.captain.value
-                    type: number
-                    rounding:
-                      property: unitInHg
-                      equals: true
-                      scale: 100
-                      otherwise: 1
-                  unitInHg:
-                    fieldId: flightGuidance.baroUnitCaptain
-                    type: boolean01
-                writes:
-                  selectUnits: 0
-                  selectMode: 1
-                  setValue: 2
-              - id: firstOfficer
-                observations:
-                  mode:
-                    fieldId: baro.firstOfficer.mode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  valueMode:
-                    fieldId: baro.firstOfficer.valueMode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  value:
-                    fieldId: baro.firstOfficer.value
-                    type: number
-                    rounding:
-                      property: unitInHg
-                      equals: true
-                      scale: 100
-                      otherwise: 1
-                  unitInHg:
-                    fieldId: flightGuidance.baroUnitFirstOfficer
-                    type: boolean01
-                writes:
-                  selectUnits: 3
-                  selectMode: 4
-                  setValue: 5
-            input:
-              min: 27.99
-              max: 32.01
-              step: 0.01
-              validation: offset-step
-              scale: 100
-            stages:
-              - kind: ensure
-                phase: units
-                property: unitInHg
-                conditions:
-                  - property: unitInHg
-                    equals: true
-                write: selectUnits
-                confirmation: written
-                invalidate: value
-                freeze:
-                  conditions:
-                    - property: unitInHg
-                      equals: true
-                  message: Barometer units changed during the request.
-              - kind: transition
-                phase: QNH mode
-                property: mode
-                conditions:
-                  - property: mode
-                    equals: 1
-                write: selectMode
-                maxTransitions: 2
-                completion:
-                  - property: mode
-                    equals: 1
-                  - property: valueMode
-                    equals: 2
-                invalidate: value
-                freeze:
-                  conditions:
-                    - property: mode
-                      equals: 1
-                  message: Barometer mode changed during the request.
-              - kind: ensure
-                phase: pressure
-                property: value
-                conditions:
-                  - property: mode
-                    equals: 1
-                  - property: valueMode
-                    equals: 2
-                  - property: unitInHg
-                    equals: true
-                  - property: value
-                    input: true
-                write: setValue
-                confirmation: written
-                invalidate: value
-            final:
-              - property: mode
-                equals: 1
-              - property: valueMode
-                equals: 2
-              - property: unitInHg
-                equals: true
-              - property: value
-                input: true
-            timing:
-              readbackTimeoutMs: 2500
-              pollMs: 50
-            errors:
-              staleContext: Aircraft or simulator connection changed. No further barometer writes were sent.
-              failed: Barometer control failed.
-              unavailable: Fresh barometer data and a healthy FCU are required.
-              transportRejected: SimConnect rejected the barometer control.
-              writeRejected: The sidecar did not accept the barometer write.
-              invalidInput: Enter a valid pressure in the selected units.
-              timeout: Barometer {phase} was not confirmed. No automatic retry was sent.
-              timeLimit: Barometer adjustment reached its time limit. No automatic retry was sent.
-              finalChanged: Barometer changed before final confirmation.
-              outOfRange: The selected pressure readback is unavailable or outside the supported range.
-              missingValue: Fresh pressure data is required.
-              unexpectedStep: Pressure moved by an unexpected amount. Check altimeter linking or knob acceleration.
-              valueChanged: Pressure changed during the request.
           transport: simconnect-sequence
           baro:
             target: both
             operation: qnhInHg
+            adjustment: absolute
+            freshnessMs: 2000
+            modes: { std: 0, qnh: 1, qfe: 2 }
+            display: { std: 0, hpa: 1, inhg: 2 }
+            maxPushes: 2
           operations:
             - type: lvar
               name: L:A32NX_FCU_EFIS_L_BARO_IS_INHG
@@ -8968,109 +5610,14 @@ integration:
         retry: never
       routes:
         - id: fbwA32nx.baro.both.std
-          stagedControl:
-            sampling: raw
-            freshnessMs: 2000
-            prerequisites:
-              - fieldId: baro.healthy
-                type: boolean01
-                equals: true
-            targets:
-              - id: captain
-                observations:
-                  mode:
-                    fieldId: baro.captain.mode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  valueMode:
-                    fieldId: baro.captain.valueMode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  value:
-                    fieldId: baro.captain.value
-                    type: number
-                    rounding:
-                      property: unitInHg
-                      equals: true
-                      scale: 100
-                      otherwise: 1
-                  unitInHg:
-                    fieldId: flightGuidance.baroUnitCaptain
-                    type: boolean01
-                writes:
-                  selectMode: 0
-              - id: firstOfficer
-                observations:
-                  mode:
-                    fieldId: baro.firstOfficer.mode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  valueMode:
-                    fieldId: baro.firstOfficer.valueMode
-                    type: enum
-                    values:
-                      - 0
-                      - 1
-                      - 2
-                  value:
-                    fieldId: baro.firstOfficer.value
-                    type: number
-                    rounding:
-                      property: unitInHg
-                      equals: true
-                      scale: 100
-                      otherwise: 1
-                  unitInHg:
-                    fieldId: flightGuidance.baroUnitFirstOfficer
-                    type: boolean01
-                writes:
-                  selectMode: 1
-            stages:
-              - kind: ensure
-                phase: STD mode
-                property: mode
-                conditions:
-                  - property: mode
-                    equals: 0
-                  - property: valueMode
-                    equals: 0
-                write: selectMode
-                confirmation: written
-            final:
-              - property: mode
-                equals: 0
-              - property: valueMode
-                equals: 0
-            timing:
-              readbackTimeoutMs: 2500
-              pollMs: 50
-            errors:
-              staleContext: Aircraft or simulator connection changed. No further barometer writes were sent.
-              failed: Barometer control failed.
-              unavailable: Fresh barometer data and a healthy FCU are required.
-              transportRejected: SimConnect rejected the barometer control.
-              writeRejected: The sidecar did not accept the barometer write.
-              invalidInput: Enter a valid pressure in the selected units.
-              timeout: Barometer {phase} was not confirmed. No automatic retry was sent.
-              timeLimit: Barometer adjustment reached its time limit. No automatic retry was sent.
-              finalChanged: Barometer changed before final confirmation.
-              outOfRange: The selected pressure readback is unavailable or outside the supported range.
-              missingValue: Fresh pressure data is required.
-              unexpectedStep: Pressure moved by an unexpected amount. Check altimeter linking or knob acceleration.
-              valueChanged: Pressure changed during the request.
           transport: simconnect-sequence
           baro:
             target: both
             operation: std
+            adjustment: absolute
+            freshnessMs: 2000
+            modes: { std: 0, qnh: 1, qfe: 2 }
+            display: { std: 0, hpa: 1, inhg: 2 }
           operations:
             - type: event
               name: A32NX.FCU_EFIS_L_BARO_PULL
@@ -9263,7 +5810,7 @@ integration:
           transport: simbridge-mcdu
           target: baro
           # Remote MCDU PERF APPR entry; never navigate, clear pilot input or retry a key.
-          displayEntry:
+          mcduMinimums:
             channel: left
             input:
               min: 0
@@ -9333,7 +5880,7 @@ integration:
           transport: simbridge-mcdu
           target: radio
           # Remote MCDU PERF APPR entry; never navigate, clear pilot input or retry a key.
-          displayEntry:
+          mcduMinimums:
             channel: left
             input:
               min: 0

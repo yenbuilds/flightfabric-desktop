@@ -1242,341 +1242,87 @@ integration:
               timeoutMs: 3000
               freshness: field
       verification: partial
-    flightGuidance.flightDirector.off:
-      id: flightGuidance.flightDirector.off
-      guard:
-        groupId: microsoftIniBuildsA32x.flightGuidance.flightDirector
-        cooldownMs: 750
-        retry: never
-      routes:
-        - id: microsoftIniBuildsA32x.flightGuidance.flightDirector.off.native
-          transport: simconnect-sequence
-          operations:
-            - type: lvar
-              name: L:INI_FD1_ON
-              unit: Bool
-              value: 0
-          readback:
-            fieldId: flightGuidance.flightDirector
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
-      verification: partial
-    flightGuidance.flightDirector.on:
-      id: flightGuidance.flightDirector.on
-      guard:
-        groupId: microsoftIniBuildsA32x.flightGuidance.flightDirector
-        cooldownMs: 750
-        retry: never
-      routes:
-        - id: microsoftIniBuildsA32x.flightGuidance.flightDirector.on.native
-          transport: simconnect-sequence
-          operations:
-            - type: lvar
-              name: L:INI_FD1_ON
-              unit: Bool
-              value: 1
-          readback:
-            fieldId: flightGuidance.flightDirector
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
+    flightGuidance.flightDirector:
+      routePrefix: microsoftIniBuildsA32x
+      routeSuffix: native
+      guard: { groupId: microsoftIniBuildsA32x.flightGuidance.flightDirector, cooldownMs: 750, retry: never }
+      write: { via: simconnect-sequence, type: lvar, name: L:INI_FD1_ON, unit: Bool }
+      readback: { fieldId: flightGuidance.flightDirector, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: partial
 
     # lights
-    lights.strobe.off:
-      id: lights.strobe.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.strobe
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.strobe.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: STROBES_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.strobe
-            expectedValue: false
-            timeoutMs: 3000
+    lights.strobe:
+      routePrefix: microsoftIniBuildsA32x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: microsoftIniBuildsA32x.lights.strobe, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: STROBES_SET, parameters: [0] }
+      readback: { fieldId: lights.strobe, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.strobe.on:
-      id: lights.strobe.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.strobe
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.strobe.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: STROBES_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.strobe
-            expectedValue: true
-            timeoutMs: 3000
+    lights.beacon:
+      routePrefix: microsoftIniBuildsA32x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: microsoftIniBuildsA32x.lights.beacon, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: BEACON_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.beacon, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.beacon.off:
-      id: lights.beacon.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.beacon
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.beacon.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: BEACON_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.beacon
-            expectedValue: false
-            timeoutMs: 3000
+    lights.nav:
+      routePrefix: microsoftIniBuildsA32x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: microsoftIniBuildsA32x.lights.nav, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: NAV_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.nav, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.beacon.on:
-      id: lights.beacon.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.beacon
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.beacon.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: BEACON_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.beacon
-            expectedValue: true
-            timeoutMs: 3000
+    lights.logo:
+      routePrefix: microsoftIniBuildsA32x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: microsoftIniBuildsA32x.lights.logo, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: LOGO_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.logo, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.nav.off:
-      id: lights.nav.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.nav
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.nav.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: NAV_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.nav
-            expectedValue: false
-            timeoutMs: 3000
+    lights.wing:
+      routePrefix: microsoftIniBuildsA32x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: microsoftIniBuildsA32x.lights.wing, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: WING_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.wing, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.nav.on:
-      id: lights.nav.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.nav
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.nav.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: NAV_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.nav
-            expectedValue: true
-            timeoutMs: 3000
+    lights.landing:
+      routePrefix: microsoftIniBuildsA32x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: microsoftIniBuildsA32x.lights.landing, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: LANDING_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.landing, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.logo.off:
-      id: lights.logo.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.logo
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.logo.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LOGO_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.logo
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    lights.logo.on:
-      id: lights.logo.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.logo
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.logo.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LOGO_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.logo
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    lights.wing.off:
-      id: lights.wing.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.wing
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.wing.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: WING_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.wing
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    lights.wing.on:
-      id: lights.wing.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.wing
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.wing.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: WING_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.wing
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    lights.landing.off:
-      id: lights.landing.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.landing
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.landing.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LANDING_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.landing
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    lights.landing.on:
-      id: lights.landing.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.landing
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.landing.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LANDING_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.landing
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    lights.taxi.off:
-      id: lights.taxi.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.taxi
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.taxi.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: TAXI_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.taxi
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    lights.taxi.on:
-      id: lights.taxi.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.lights.taxi
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoftIniBuildsA32x.lights.taxi.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: TAXI_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.taxi
-            expectedValue: true
-            timeoutMs: 3000
+    lights.taxi:
+      routePrefix: microsoftIniBuildsA32x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: microsoftIniBuildsA32x.lights.taxi, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: TAXI_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.taxi, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
 
     # controls
@@ -1654,41 +1400,15 @@ integration:
             confirmation: changed
             timeoutMs: 3000
       verification: untested
-    controls.parkingBrake.off:
-      id: controls.parkingBrake.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.controls.parkingBrake
-        retry: never
-      routes:
-        - id: microsoftIniBuildsA32x.controls.parkingBrake.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: PARKING_BRAKE_SET
-              value: 0
-          readback:
-            fieldId: controls.parkingBrake
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    controls.parkingBrake.on:
-      id: controls.parkingBrake.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoftIniBuildsA32x.controls.parkingBrake
-        retry: never
-      routes:
-        - id: microsoftIniBuildsA32x.controls.parkingBrake.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: PARKING_BRAKE_SET
-              value: 1
-          readback:
-            fieldId: controls.parkingBrake
-            expectedValue: true
-            timeoutMs: 3000
+    controls.parkingBrake:
+      routePrefix: microsoftIniBuildsA32x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: microsoftIniBuildsA32x.controls.parkingBrake, retry: never }
+      write: { via: simconnect-sequence, type: event, name: PARKING_BRAKE_SET }
+      readback: { fieldId: controls.parkingBrake, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
   catalogue:
     order: 14

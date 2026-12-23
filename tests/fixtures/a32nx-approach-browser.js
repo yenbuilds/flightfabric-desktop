@@ -2,7 +2,7 @@ import { createApp, h, nextTick, reactive } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import Panel from '../../frontend/src/vue/components/aircraft-specific/templates/FbwA32nxAircraftPanel.vue';
 import Transponder from '../../frontend/src/vue/components/TransponderControls.vue';
-import Minimums from '../../frontend/src/vue/components/MinimumsControls.vue';
+import FbwA32nxMcduMinimums from '../../frontend/src/vue/components/aircraft-specific/FbwA32nxMcduMinimums.vue';
 import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft-specific.js';
 import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft-controls.js';
 import '../../frontend/index.css';
@@ -33,6 +33,6 @@ window.atcTest = { specific, sent: atcSent, async scenario(patch = {}, stale = f
     valueUpdatedAt: Object.fromEntries(Object.keys(values).map((id) => [id, stale ? new Date(Date.now() - 60000).toISOString() : now])) });
   await nextTick();
 } };
-createApp({ render: () => h('div', { class: 'space-y-4' }, [h(Transponder), h(Minimums), h(Panel, props)]) }).use(pinia).mount('#app');
+createApp({ render: () => h('div', { class: 'space-y-4' }, [h(Transponder), h(FbwA32nxMcduMinimums), h(Panel, props)]) }).use(pinia).mount('#app');
 await window.atcTest.scenario();
 await nextTick();

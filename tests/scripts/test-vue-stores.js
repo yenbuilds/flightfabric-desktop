@@ -131,6 +131,7 @@ async function main() {
   const {
     buildTimelineSummaryState,
     countViolationMoments,
+    normalizeTimelineForUI,
   } = await import(toFrontendUrl('src', 'timeline', 'model.js'));
   const { setAppService } = await import(toFrontendUrl('app-shared.js'));
 
@@ -2148,39 +2149,25 @@ async function main() {
     assert.equal(Object.prototype.hasOwnProperty.call(detail, 'scoreVisible'), false, 'timeline detail state should not carry unused score-impact display flags');
   });
 
-  await test('PMDG flight-guidance rows use their own lane, provenance, context, and map layer', () => {
-    const event = {
-      type: 'flight_guidance_event',
-      timestampMs: 2500,
-      eventType: 'guidance_mode_selected',
-      label: 'LOC selected',
-      summary: '',
-      confidence: 'profile-confirmed',
-      raFt: 1800,
-      phase: 'APPROACH',
-      context: {
-        field_id: 'flightGuidance.localizer',
-        previous: false,
-        current: true,
-        confidence: 'profile-confirmed',
-        ra_ft: 1800,
-        phase: 'APPROACH',
-      },
+  await test('older timelines hide retired flight guidance while preserving automation, scores and event selection', () => {
+    const saved = {
+      aircraftProfileId: 'pmdg-777', eventCount: 3, worstMoment: { index: 1 },
+      events: [
+        { type: 'flight_guidance_event', timestampMs: 1000, label: 'LOC selected' },
+        { type: 'violation_start', timestampMs: 5000, id: 'alert' },
+        { type: 'automation_event', timestampMs: 8000, eventType: 'ap_disengaged' },
+      ],
     };
-    const row = buildTimelineEventRowState(event, 0, 1000);
-
-    assert.equal(row.type, 'flight-guidance');
-    assert.equal(row.title, 'LOC selected');
-    assert.ok(row.badges.some((badge) => badge.text === 'Profile data'));
-    assert.ok(row.badges.some((badge) => badge.text === '1800ft RA'));
-    assert.ok(row.badges.some((badge) => badge.text === 'APPROACH'));
-
-    const detail = buildTimelineEventDetailState(event);
-    assert.equal(detail.type, 'Flight Guidance');
-    assert.equal(detail.title, 'LOC selected');
-    assert.equal(eventCategory(event), 'flightGuidance');
-    assert.equal(eventPassesMapFilter(event, { flightGuidance: true }), true);
-    assert.equal(getTimelineEventMarkerVisual(event).glyph, 'FG');
+    const view = normalizeTimelineForUI(saved);
+    assert.deepEqual(view.events, saved.events.slice(1));
+    assert.equal(view.eventCount, 2);
+    assert.equal(view.worstMoment.index, 0);
+    assert.equal(saved.events.length, 3);
+    assert.equal(saved.worstMoment.index, 1);
+    const automation = view.events[1];
+    assert.equal(eventCategory(automation), 'automation');
+    assert.equal(eventPassesMapFilter(automation, { automation: true }), true);
+    assert.ok(getTimelineEventMarkerVisual(automation).glyph);
   });
 
   await test('timeline flap rows show direction, detents, and profile provenance', () => {
@@ -5999,7 +5986,8 @@ async function main() {
 
   await test('timeline store filters flights, persists UI state, and drives websocket actions', () => {
     const storage = createStorage({
-      'flightFabric.timelineMapFilters.v1': JSON.stringify({ landing: true, markers: true }),
+      'flightFabric.timelineMapFilters.v1': JSON.stringify({ landing: true, markers: true, flightGuidance: true }),
+      'flightFabric.timelineEventFilters.v1': JSON.stringify({ flight_guidance_event: false, automation_event: false }),
       'ff-pfd-overlay-collapsed': '1',
     });
     resetStoreTestContext({ storage });
@@ -6024,7 +6012,9 @@ async function main() {
     });
     assert.equal(store.mapFilters.landing, true, 'stored map filters should hydrate into the store');
     assert.equal(store.mapFilters.markers, true, 'stored map filters should preserve explicit values');
-    assert.equal(store.mapFilters.flightGuidance, false, 'new flight-guidance map layer should default off');
+    assert.equal(Object.hasOwn(store.mapFilters, 'flightGuidance'), false);
+    assert.equal(Object.hasOwn(store.inspectorFilters, 'flight_guidance_event'), false);
+    assert.equal(store.inspectorFilters.automation_event, false);
     assert.equal(store.pfdCollapsed, true, 'stored PFD collapse state should hydrate into the store');
     assert.equal(store.requestListActionBound, true, 'runtime-bound timeline list requests should report as bound');
     assert.equal(store.requestTimelineActionBound, true, 'runtime-bound timeline detail requests should report as bound');
@@ -6381,10 +6371,9 @@ async function main() {
     assert.match(store.detailTopdownProfileHtml, /<circle/, 'setDetail should preserve generated top-down profile markup');
 
     store.setMapFilter('scores', true);
-    store.setMapFilter('flightGuidance', true);
     const persistedFilters = JSON.parse(storage.getItem('flightFabric.timelineMapFilters.v1'));
     assert.equal(persistedFilters.scores, true, 'setMapFilter should persist the new filter state');
-    assert.equal(persistedFilters.flightGuidance, true, 'flight-guidance map filter should persist independently');
+    assert.equal(Object.hasOwn(persistedFilters, 'flightGuidance'), false);
 
     store.togglePfdCollapsed();
     assert.equal(storage.getItem('ff-pfd-overlay-collapsed'), '0', 'togglePfdCollapsed should persist the collapsed state');
@@ -6407,12 +6396,11 @@ async function main() {
     }));
     const rows = [...configurationRows, ...importantRows,
       { rowKey: 'automation', event: { type: 'automation_event' } },
-      { rowKey: 'guidance', event: { type: 'flight_guidance_event' } },
       { rowKey: 'landing', event: { type: 'landing' } },
     ];
     assert.ok(Object.values(store.inspectorFilters).every(value => value === true));
     store.setInspectorState({ rows, emptyVisible: false });
-    store.setSummary({ eventCountText: '603', violationCountText: '300' });
+    store.setSummary({ eventCountText: '602', violationCountText: '300' });
     const originalSummary = [store.eventCountText, store.violationCountText];
     store.selectEventRow('flap-0');
     store.setDetail({ visible: true, title: 'Flaps extended' });
@@ -6423,11 +6411,10 @@ async function main() {
     assert.equal(store.inspectorSelectedRowKey, '');
     assert.equal(store.detailVisible, false, 'close a selected event that was hidden');
     store.showMoreInspectorRows();
-    assert.equal(store.inspectorRows.length, 303);
+    assert.equal(store.inspectorRows.length, 302);
     assert.equal(store.hasMoreInspectorRows, false);
     store.setInspectorFilter('automation_event', false);
-    store.setInspectorFilter('flight_guidance_event', false);
-    assert.equal(store.inspectorHiddenRowCount, 302);
+    assert.equal(store.inspectorHiddenRowCount, 301);
     assert.equal(store.selectEventRow('landing'), true);
     assert.equal(store.inspectorRows.at(-1).rowKey, 'landing', 'landing selection expands the filtered page');
     assert.equal(store.ensureInspectorRowVisible('flap-0'), false, 'map/replay selection must not silently enable hidden event types');

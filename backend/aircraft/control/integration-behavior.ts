@@ -1,6 +1,6 @@
 const { defaultAircraftIntegrationRegistry } = require('../integration-engine');
 const { decodeAircraftSpecificValue } = require('../state/aircraft-specific-state.js');
-import type { LightingOverlayRecipe } from '../integration-engine/behavior-schema.js';
+import type { LightingOverlayRecipe } from '../integration-engine/schemas/behavior-schema.js';
 
 // Runtime resolvers for an integration's `behavior` section: key-event policy,
 // readback advice and telemetry overlays. Providers call these instead of

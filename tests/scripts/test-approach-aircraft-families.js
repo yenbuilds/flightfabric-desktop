@@ -455,7 +455,7 @@ test('PMDG fixed SDK speedbrake targets use a complete click and confirm the mat
 });
 
 test('state-selected pulse definitions reject malformed conditions and unsafe or incompatible routes', () => {
-  const { defineAircraftIntegration } = require(runtime('aircraft/integration-engine/registry.js'));
+  const { defineAircraftIntegration } = require(runtime('aircraft/integration-engine/integration-registry.js'));
   const { FENIX_A32X_INTEGRATION } = require(runtime('aircraft/integration-engine/index.js'));
   assert.equal(typeof defineAircraftIntegration, 'function');
   for (const mutate of [

@@ -192,7 +192,8 @@ export function normalizeTimelineForUI(timeline) {
   const normalizedEvents = timeline.events.map(normalizeEvent).filter(Boolean);
   // Saved analysis snapshots can bypass CSV readers' retired-rule filtering.
   // Hide their legacy events without rewriting the snapshot or its scores.
-  const events = normalizedEvents.filter(event => (event.ruleId ?? event.rule_id) !== VIOLATION_RULE.CONVECTIVE_EXPOSURE);
+  const events = normalizedEvents.filter(event => event.type !== 'flight_guidance_event'
+    && (event.ruleId ?? event.rule_id) !== VIOLATION_RULE.CONVECTIVE_EXPOSURE);
   const removedRetiredEvents = events.length !== normalizedEvents.length;
   let worstMoment = timeline.worstMoment;
 

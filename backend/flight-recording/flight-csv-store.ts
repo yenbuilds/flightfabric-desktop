@@ -57,9 +57,7 @@ const timelineGenerator = require('../events/timeline-generator') as {
   getFlightLogsStorageInfo: (_options?: { allowedCsvPaths?: string[] }) => AnyRecord;
   listCSVFlights: (_options?: { allowedCsvPaths?: string[]; skipDeleteRecovery?: boolean }) => AnyRecord[];
   buildListedCsvFlightFromPath: (_filePath: string) => AnyRecord | null;
-  mergeRecordedAircraftTimelineProjections: (_savedTimeline: AnyRecord, _recordedTimeline: AnyRecord) => AnyRecord;
   recoverInterruptedBundleDeletes: (_dir: string) => void;
-  timelineNeedsAircraftProjectionRefresh: (_timeline: AnyRecord) => boolean;
 };
 const {
   getFlightRecordsFromCSVs,
@@ -253,6 +251,28 @@ function isSafeFlightId(value: unknown): value is string {
     && value.trim().length > 0
     && value.trim().length <= 512
     && /^[a-zA-Z0-9_.:+\-]+$/.test(value.trim());
+}
+
+// Filter only the verified read view. The original snapshot and its fingerprint
+// remain intact for Restore, including any automation gaps in the saved flight.
+function visibleSavedTimeline(snapshot: AnyRecord): AnyRecord {
+  const hasGuidance = snapshot.events.some((event: AnyRecord) => event.type === 'flight_guidance_event');
+  if (!hasGuidance && !snapshot.aircraftTimelineProjections
+    && snapshot.automationSummary?.suppressedByAircraftProjection === undefined) return snapshot;
+
+  const timeline = { ...snapshot };
+  delete timeline.aircraftTimelineProjections;
+  if (timeline.automationSummary?.suppressedByAircraftProjection !== undefined) {
+    timeline.automationSummary = { ...timeline.automationSummary };
+    delete timeline.automationSummary.suppressedByAircraftProjection;
+  }
+  if (!hasGuidance) return timeline;
+  const events = snapshot.events.filter((event: AnyRecord) => event.type !== 'flight_guidance_event');
+  if (Number.isInteger(snapshot.worstMoment?.index)) {
+    const index = events.indexOf(snapshot.events[snapshot.worstMoment.index]);
+    timeline.worstMoment = index < 0 ? null : { ...snapshot.worstMoment, index };
+  }
+  return { ...timeline, events, eventCount: events.length };
 }
 
 function analysisMetricText(value: unknown): string {
@@ -958,23 +978,10 @@ function createFlightCsvStore(options: StoreOptions = {}) {
         flightLogsDir: timelineGenerator.getFlightLogsDir(),
       });
       if (saved?.valid === true && saved?.document?.timeline) {
-        let savedTimeline = saved.document.timeline;
-        // Rescore snapshots own landing-analysis results, not aircraft-specific
-        // interpretation. Refresh any registered derived aircraft lanes from
-        // the canonical recording when their projection contracts advance.
-        if (timelineGenerator.timelineNeedsAircraftProjectionRefresh(savedTimeline)) {
-          const recorded = await timelineGenerator.generateFromCSV(csvPath, { scoringMode: 'recorded' });
-          if (recorded.success && recorded.timeline) {
-            savedTimeline = timelineGenerator.mergeRecordedAircraftTimelineProjections(
-              savedTimeline,
-              recorded.timeline,
-            );
-          }
-        }
         return {
           success: true,
           timeline: {
-            ...savedTimeline,
+            ...visibleSavedTimeline(saved.document.timeline),
             filePath: csvPath,
             analysisRescore: {
               applied: true,

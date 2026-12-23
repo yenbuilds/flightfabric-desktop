@@ -102,6 +102,27 @@ function spokenValue(pattern, input, value) {
   return pattern.replace('{value}', spoken);
 }
 
+test('a saved beacon switch and voice resolve the same Fenix actions and indication', async () => {
+  const { parsePanelContents, parsePanelJson } = require('../../shared/aircraft-panel.js');
+  const { interpretAircraftVoiceCommand } = await import('../../frontend/src/voice/command-interpreter.js');
+  const panel = parsePanelContents(parsePanelJson('{"name":"Overhead","commandIds":["lights.beacon.set"]}'));
+  const [commandId] = panel.commandIds;
+  for (const variant of ['fenix-a319', 'fenix-a320', 'fenix-a321']) {
+    const profile = loader.loadProfile(`bundled/msfs/${variant}`);
+    const options = { profile, capabilities: msfsCapabilities, profileRevision: 1 };
+    const catalogue = buildAircraftControlCapabilities(profile, options).aircraftCommands;
+    assert.deepEqual(catalogue.commands.find(command => command.id === commandId).indication.fields, ['lights.beacon']);
+    for (const [name, value] of [['off', false], ['on', true]]) {
+      const intent = interpretAircraftVoiceCommand(`beacon lights ${name}`, catalogue);
+      const request = { commandId, input: { value } };
+      assert.deepEqual({ commandId: intent.commandId, input: intent.input }, request);
+      const resolved = resolveAircraftCommand(request, options);
+      assert.equal(resolved.controlRequest.actionId, `lights.beacon.${name}`, variant);
+      assert.equal(resolved.action.verification, 'untested');
+    }
+  }
+});
+
 test('Synaptic A220 exposes six absolute flap positions through the catalogue and voice', async () => {
   const { interpretAircraftVoiceCommand } = await import('../../frontend/src/voice/command-interpreter.js');
   const { flapResultText } = await import('../../frontend/src/aircraft/command-result-presentation.js');

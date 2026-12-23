@@ -345,17 +345,14 @@ function main() {
   }
   for (const hit of findViolations(controlProvider, /(?:executeA32nxMinimums|a32nx-minimums-control|fbw-a32nx[\\/]minimums-control)/)) {
     failures.push({ rule: 'minimums-adapter-ownership', file: normalizeRel(controlProvider), ...hit,
-      message: 'Minimums aircraft selection and procedures belong behind aircraft/recipes/guarded-display-entry.ts.',
+      message: 'Minimums aircraft selection and procedures belong behind aircraft/recipes/fbw-a32nx-mcdu-minimums.ts.',
     });
   }
   const aircraftControlOwners = [
     'backend/aircraft/control/integration-behavior.ts',
     'backend/aircraft/recipes/barometer-execution.ts',
-    'backend/aircraft/recipes/conditional-write-execution.ts',
-    'backend/aircraft/recipes/staged-control-contract.ts', 'backend/aircraft/recipes/staged-control-execution.ts',
-    'backend/aircraft/recipes/guarded-display-entry-contract.ts', 'backend/aircraft/recipes/guarded-display-entry.ts',
-    'backend/aircraft/integration-engine/behavior-schema.ts',
-    'backend/aircraft/state/flight-guidance-projection.ts',
+    'backend/aircraft/recipes/fbw-a32nx-mcdu-minimums-contract.ts', 'backend/aircraft/recipes/fbw-a32nx-mcdu-minimums.ts',
+    'backend/aircraft/integration-engine/schemas/behavior-schema.ts',
   ];
   for (const hit of findViolations(controlProvider,
     /(?:INIBUILDS_TRISTAR|PMDG_777_INTEGRATION_ID|inibuilds-tristar|["']pmdg-777["']|TriStar AFCS|PMDG Realistic|aircraft-integrations[\\/])/)) {
@@ -379,11 +376,11 @@ function main() {
     );
     for (const hit of directIntegrationImports) {
       failures.push({
-        rule: 'aircraft-timeline-projection-boundary',
+        rule: 'aircraft-timeline-import-boundary',
         file: rel,
         line: hit.line,
         code: hit.code,
-        message: 'General Timeline and recording services must use the aircraft Timeline projection registry, not a concrete aircraft integration.',
+        message: 'General Timeline and recording services must stay independent of aircraft integrations.',
       });
     }
     const concreteAircraftNames = findViolations(
@@ -396,7 +393,7 @@ function main() {
         file: rel,
         line: hit.line,
         code: hit.code,
-        message: 'Concrete aircraft matching and policy belong behind the aircraft Timeline projection registry.',
+        message: 'Keep aircraft matching and policy in aircraft integrations.',
       });
     }
   }

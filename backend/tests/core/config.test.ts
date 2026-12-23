@@ -3,6 +3,8 @@
 
 'use strict';
 
+import { execFileSync } from 'node:child_process';
+
 const fs = require('fs') as typeof import('fs');
 const os = require('os') as typeof import('os');
 const path = require('path') as typeof import('path');
@@ -81,6 +83,8 @@ delete process.env.FF_PARENT_STDIN_LIFELINE;
 delete process.env.RUST_SIMVARS_MAX_VARS;
 delete process.env.RECORDING_AUTO_START;
 delete process.env.DEBUG_ENABLE;
+delete process.env.FLIGHT_LIFECYCLE_CONSOLE_LOG;
+delete process.env.FLIGHT_LIFECYCLE_CONSOLE_VERBOSE;
 delete process.env.FF_ENABLE_EXPERIMENTAL_XPLANE;
 delete process.env.SIMCONNECT_PROTOCOL;
 delete process.env.POLL_RATE_MS;
@@ -120,8 +124,33 @@ test('Retired cabin announcement options are not part of the config', () => {
   assertFalse(Object.hasOwn(devConfig, 'cabinAnnouncements'), 'cabinAnnouncements');
 });
 
-test('Backend debug events should default disabled', () => {
-  assertFalse(devConfig.debug.enable, 'debug.enable');
+test('Backend diagnostics should default disabled', () => {
+  assertFalse(Object.values(devConfig.debug).some(Boolean), 'debug flags');
+});
+
+test('Production and packaged runtimes ignore diagnostic opt-ins even with a dev override', () => {
+  // Each launch needs fresh config and its own process flags.
+  const configPath = require.resolve('../../core/config');
+  const optIn = {
+    ...process.env, FLIGHT_ENV_MODE: 'dev', DEBUG_ENABLE: '1',
+    FLIGHT_LIFECYCLE_CONSOLE_LOG: '1', FLIGHT_LIFECYCLE_CONSOLE_VERBOSE: '1',
+  };
+  for (const [mode, overrides] of Object.entries({
+    production: { NODE_ENV: 'production' },
+    packaged: { FLIGHT_ENV_MODE: 'packaged' },
+    electron: { ELECTRON_PACKAGED: '1' },
+    launchFlag: {},
+    standalone: {},
+  })) {
+    const source = `
+      if (${mode === 'standalone'}) process.pkg = {};
+      const { debug } = require(${JSON.stringify(configPath)});
+      require('node:assert/strict').equal(Object.values(debug).some(Boolean), false, '${mode}');
+    `;
+    execFileSync(process.execPath, ['-e', source, '--', ...(mode === 'launchFlag' ? ['--ff-packaged'] : [])], {
+      env: { ...optIn, ...overrides }, timeout: 15000, windowsHide: true,
+    });
+  }
 });
 
 test('telemetry polling should be fixed at 100ms', () => {

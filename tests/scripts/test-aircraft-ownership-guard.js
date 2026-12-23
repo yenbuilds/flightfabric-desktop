@@ -150,6 +150,24 @@ test('exact exceptions reject growth, changed bodies, copies, duplicates and mis
   assert.ok(checkOwnership(root, baseline).some(hit => hit.file.endsWith('new-adapters.ts')));
 });
 
+test('A32NX MCDU minimums names allow only the reviewed paths and imports', t => {
+  const { root, write } = fixture(t);
+  const baseline = require('./aircraft-ownership-baseline.json');
+  const provider = 'backend/telemetry-provider/simconnect-telemetry-provider.ts';
+  const executor = 'backend/aircraft/recipes/fbw-a32nx-mcdu-minimums.ts';
+  const resolver = "import { resolveMinimumsExecution } from '../aircraft/recipes/fbw-a32nx-mcdu-minimums.js';";
+  write(provider, resolver);
+  write(executor, "import type { McduMinimumsRecipe } from './fbw-a32nx-mcdu-minimums-contract.js';");
+  assert.deepEqual(checkOwnership(root, baseline), []);
+
+  write(provider, resolver.replace('resolveMinimumsExecution', 'executeMcduMinimums'));
+  write(executor, "if (adapterId === 'fbw-a32nx') send(1);");
+  assert.deepEqual(checkOwnership(root, baseline).map(hit => [hit.file, hit.rule]), [
+    [executor, 'aircraft-source-placement'],
+    [provider, 'aircraft-source-placement'],
+  ]);
+});
+
 test('the real parking-brake exception passes unchanged and rejects added families and changed sources', t => {
   const { root, write } = fixture(t);
   const baseline = require('./aircraft-ownership-baseline.json');

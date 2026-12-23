@@ -1288,147 +1288,29 @@ integration:
       verification: verified
 
     # controls
-    controls.flaps.up:
-      id: controls.flaps.up
-      guard:
-        groupId: controls.flaps
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.controls.flaps.up.native
-          transport: input-event
-          inputEvent: AIRLINER_FLAPS
-          value: 0
-          readback:
-            fieldId: controls.flaps
-            expectedValue: up
-            timeoutMs: 3000
-            freshness: field
+    controls.flaps:
+      routePrefix: iniA380
+      routeSuffix: native
+      guard: { groupId: controls.flaps, cooldownMs: 300, retry: never }
+      write: { via: input-event, inputEvent: AIRLINER_FLAPS }
+      readback: { fieldId: controls.flaps, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: up, value: 0, expected: up }
+        - { name: one, value: 4096, expected: "1" }
+        - { name: two, value: 8192, expected: "2" }
+        - { name: three, value: 12288, expected: "3" }
+        - { name: full, value: 16384, expected: full }
       verification: verified
-    controls.flaps.one:
-      id: controls.flaps.one
-      guard:
-        groupId: controls.flaps
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.controls.flaps.one.native
-          transport: input-event
-          inputEvent: AIRLINER_FLAPS
-          value: 4096
-          readback:
-            fieldId: controls.flaps
-            expectedValue: "1"
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    controls.flaps.two:
-      id: controls.flaps.two
-      guard:
-        groupId: controls.flaps
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.controls.flaps.two.native
-          transport: input-event
-          inputEvent: AIRLINER_FLAPS
-          value: 8192
-          readback:
-            fieldId: controls.flaps
-            expectedValue: "2"
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    controls.flaps.three:
-      id: controls.flaps.three
-      guard:
-        groupId: controls.flaps
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.controls.flaps.three.native
-          transport: input-event
-          inputEvent: AIRLINER_FLAPS
-          value: 12288
-          readback:
-            fieldId: controls.flaps
-            expectedValue: "3"
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    controls.flaps.full:
-      id: controls.flaps.full
-      guard:
-        groupId: controls.flaps
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.controls.flaps.full.native
-          transport: input-event
-          inputEvent: AIRLINER_FLAPS
-          value: 16384
-          readback:
-            fieldId: controls.flaps
-            expectedValue: full
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    controls.speedbrake.stowed:
-      id: controls.speedbrake.stowed
-      guard:
-        groupId: controls.speedbrake
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.controls.speedbrake.stowed.event
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: INI.SPOILERS_SET
-              value: 0
-          readback:
-            fieldId: controls.speedbrake
-            expectedValue: retracted
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    controls.speedbrake.half:
-      id: controls.speedbrake.half
-      guard:
-        groupId: controls.speedbrake
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.controls.speedbrake.half.event
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: INI.SPOILERS_SET
-              value: 8192
-          readback:
-            fieldId: controls.speedbrake
-            expectedValue: half
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    controls.speedbrake.full:
-      id: controls.speedbrake.full
-      guard:
-        groupId: controls.speedbrake
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.controls.speedbrake.full.event
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: INI.SPOILERS_SET
-              value: 16384
-          readback:
-            fieldId: controls.speedbrake
-            expectedValue: full
-            timeoutMs: 3000
-            freshness: field
+    controls.speedbrake:
+      routePrefix: iniA380
+      routeSuffix: event
+      guard: { groupId: controls.speedbrake, cooldownMs: 300, retry: never }
+      write: { via: simconnect-sequence, type: event, name: INI.SPOILERS_SET }
+      readback: { fieldId: controls.speedbrake, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: stowed, value: 0, expected: retracted }
+        - { name: half, value: 8192, expected: half }
+        - { name: full, value: 16384, expected: full }
       verification: verified
     controls.spoilersArmed.on:
       id: controls.spoilersArmed.on
@@ -1867,483 +1749,123 @@ integration:
       verification: verified
 
     # lights
-    lights.beacon.on:
-      id: lights.beacon.on
-      guard:
-        groupId: lights.beacon
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.beacon.on.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_BEACON
-          value: 0
-          readback:
-            fieldId: lights.beacon
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
+    lights.beacon:
+      routePrefix: iniA380
+      routeSuffix: native
+      guard: { groupId: lights.beacon, cooldownMs: 300, retry: never }
+      write: { via: input-event, inputEvent: AIRLINER_LIGHTS_EXT_BEACON }
+      readback: { fieldId: lights.beacon, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 0, expected: true }
+        - { name: "off", value: 1, expected: false }
       verification: verified
-    lights.beacon.off:
-      id: lights.beacon.off
-      guard:
-        groupId: lights.beacon
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.beacon.off.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_BEACON
-          value: 1
-          readback:
-            fieldId: lights.beacon
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
+    lights.nav:
+      routePrefix: iniA380
+      routeSuffix: native
+      guard: { groupId: lights.nav, cooldownMs: 300, retry: never }
+      write: { via: input-event, inputEvent: AIRLINER_LIGHTS_EXT_NAV }
+      readback: { fieldId: lights.nav, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 0, expected: true }
+        - { name: "off", value: 1, expected: false }
       verification: verified
-    lights.nav.on:
-      id: lights.nav.on
-      guard:
-        groupId: lights.nav
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.nav.on.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_NAV
-          value: 0
-          readback:
-            fieldId: lights.nav
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
+    lights.landing:
+      routePrefix: iniA380
+      routeSuffix: native
+      guard: { groupId: lights.landing, cooldownMs: 300, retry: never }
+      write: { via: input-event, inputEvent: AIRLINER_LIGHTS_EXT_LANDING }
+      readback: { fieldId: lights.landing, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 0, expected: true }
+        - { name: "off", value: 1, expected: false }
       verification: verified
-    lights.nav.off:
-      id: lights.nav.off
-      guard:
-        groupId: lights.nav
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.nav.off.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_NAV
-          value: 1
-          readback:
-            fieldId: lights.nav
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
+    lights.wing:
+      routePrefix: iniA380
+      routeSuffix: native
+      guard: { groupId: lights.wing, cooldownMs: 300, retry: never }
+      write: { via: input-event, inputEvent: AIRLINER_LIGHTS_EXT_WING }
+      readback: { fieldId: lights.wing, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 0, expected: true }
+        - { name: "off", value: 1, expected: false }
       verification: verified
-    lights.landing.on:
-      id: lights.landing.on
-      guard:
-        groupId: lights.landing
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.landing.on.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_LANDING
-          value: 0
-          readback:
-            fieldId: lights.landing
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
+    lights.runwayTurnoff:
+      routePrefix: iniA380
+      routeSuffix: native
+      guard: { groupId: lights.runwayTurnoff, cooldownMs: 300, retry: never }
+      write: { via: input-event, inputEvent: AIRLINER_LIGHTS_EXT_TURNOFF }
+      readback: { fieldId: lights.runwayTurnoff, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 0, expected: true }
+        - { name: "off", value: 1, expected: false }
       verification: verified
-    lights.landing.off:
-      id: lights.landing.off
-      guard:
-        groupId: lights.landing
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.landing.off.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_LANDING
-          value: 1
-          readback:
-            fieldId: lights.landing
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
+    lights.strobe:
+      routePrefix: iniA380
+      routeSuffix: native
+      guard: { groupId: lights.strobe, cooldownMs: 300, retry: never }
+      write: { via: input-event, inputEvent: AIRLINER_LIGHTS_EXT_STROBE }
+      readback: { fieldId: lights.strobeMode, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 0, expected: "on" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "off", value: 2, expected: "off" }
       verification: verified
-    lights.wing.on:
-      id: lights.wing.on
-      guard:
-        groupId: lights.wing
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.wing.on.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_WING
-          value: 0
-          readback:
-            fieldId: lights.wing
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
+    lights.logo:
+      routePrefix: iniA380
+      routeSuffix: native
+      guard: { groupId: lights.logo, cooldownMs: 300, retry: never }
+      write: { via: input-event, inputEvent: AIRLINER_LIGHTS_EXT_LOGO }
+      readback: { fieldId: lights.logoMode, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 0, expected: "on" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "off", value: 2, expected: "off" }
       verification: verified
-    lights.wing.off:
-      id: lights.wing.off
-      guard:
-        groupId: lights.wing
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.wing.off.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_WING
-          value: 1
-          readback:
-            fieldId: lights.wing
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    lights.runwayTurnoff.on:
-      id: lights.runwayTurnoff.on
-      guard:
-        groupId: lights.runwayTurnoff
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.runwayTurnoff.on.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_TURNOFF
-          value: 0
-          readback:
-            fieldId: lights.runwayTurnoff
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    lights.runwayTurnoff.off:
-      id: lights.runwayTurnoff.off
-      guard:
-        groupId: lights.runwayTurnoff
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.runwayTurnoff.off.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_TURNOFF
-          value: 1
-          readback:
-            fieldId: lights.runwayTurnoff
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    lights.strobe.on:
-      id: lights.strobe.on
-      guard:
-        groupId: lights.strobe
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.strobe.on.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_STROBE
-          value: 0
-          readback:
-            fieldId: lights.strobeMode
-            expectedValue: on
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    lights.strobe.auto:
-      id: lights.strobe.auto
-      guard:
-        groupId: lights.strobe
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.strobe.auto.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_STROBE
-          value: 1
-          readback:
-            fieldId: lights.strobeMode
-            expectedValue: auto
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    lights.strobe.off:
-      id: lights.strobe.off
-      guard:
-        groupId: lights.strobe
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.strobe.off.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_STROBE
-          value: 2
-          readback:
-            fieldId: lights.strobeMode
-            expectedValue: off
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    lights.logo.on:
-      id: lights.logo.on
-      guard:
-        groupId: lights.logo
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.logo.on.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_LOGO
-          value: 0
-          readback:
-            fieldId: lights.logoMode
-            expectedValue: on
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    lights.logo.auto:
-      id: lights.logo.auto
-      guard:
-        groupId: lights.logo
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.logo.auto.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_LOGO
-          value: 1
-          readback:
-            fieldId: lights.logoMode
-            expectedValue: auto
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    lights.logo.off:
-      id: lights.logo.off
-      guard:
-        groupId: lights.logo
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.logo.off.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_LOGO
-          value: 2
-          readback:
-            fieldId: lights.logoMode
-            expectedValue: off
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    lights.nose.takeoff:
-      id: lights.nose.takeoff
-      guard:
-        groupId: lights.nose
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.nose.takeoff.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_NOSE
-          value: 0
-          readback:
-            fieldId: lights.noseMode
-            expectedValue: takeoff
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    lights.nose.taxi:
-      id: lights.nose.taxi
-      guard:
-        groupId: lights.nose
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.nose.taxi.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_NOSE
-          value: 1
-          readback:
-            fieldId: lights.noseMode
-            expectedValue: taxi
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    lights.nose.off:
-      id: lights.nose.off
-      guard:
-        groupId: lights.nose
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.lights.nose.off.native
-          transport: input-event
-          inputEvent: AIRLINER_LIGHTS_EXT_NOSE
-          value: 2
-          readback:
-            fieldId: lights.noseMode
-            expectedValue: off
-            timeoutMs: 3000
-            freshness: field
+    lights.nose:
+      routePrefix: iniA380
+      routeSuffix: native
+      guard: { groupId: lights.nose, cooldownMs: 300, retry: never }
+      write: { via: input-event, inputEvent: AIRLINER_LIGHTS_EXT_NOSE }
+      readback: { fieldId: lights.noseMode, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: takeoff, value: 0, expected: takeoff }
+        - { name: taxi, value: 1, expected: taxi }
+        - { name: "off", value: 2, expected: "off" }
       verification: verified
 
     # cabin
-    cabin.seatBelts.on:
-      id: cabin.seatBelts.on
-      guard:
-        groupId: cabin.seatBelts
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.cabin.seatBelts.on.native
-          transport: input-event
-          inputEvent: AIRLINER_SIGNS_SEAT_BELTS
-          value: 0
-          readback:
-            fieldId: cabin.seatBeltsMode
-            expectedValue: on
-            timeoutMs: 3000
-            freshness: field
+    cabin.seatBelts:
+      routePrefix: iniA380
+      routeSuffix: native
+      guard: { groupId: cabin.seatBelts, cooldownMs: 300, retry: never }
+      write: { via: input-event, inputEvent: AIRLINER_SIGNS_SEAT_BELTS }
+      readback: { fieldId: cabin.seatBeltsMode, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 0, expected: "on" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "off", value: 2, expected: "off" }
       verification: verified
-    cabin.seatBelts.auto:
-      id: cabin.seatBelts.auto
-      guard:
-        groupId: cabin.seatBelts
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.cabin.seatBelts.auto.native
-          transport: input-event
-          inputEvent: AIRLINER_SIGNS_SEAT_BELTS
-          value: 1
-          readback:
-            fieldId: cabin.seatBeltsMode
-            expectedValue: auto
-            timeoutMs: 3000
-            freshness: field
+    cabin.noMobile:
+      routePrefix: iniA380
+      routeSuffix: native
+      guard: { groupId: cabin.noMobile, cooldownMs: 300, retry: never }
+      write: { via: input-event, inputEvent: AIRLINER_SIGNS_NO_MOBILE }
+      readback: { fieldId: cabin.noMobileMode, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 0, expected: "on" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "off", value: 2, expected: "off" }
       verification: verified
-    cabin.seatBelts.off:
-      id: cabin.seatBelts.off
-      guard:
-        groupId: cabin.seatBelts
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.cabin.seatBelts.off.native
-          transport: input-event
-          inputEvent: AIRLINER_SIGNS_SEAT_BELTS
-          value: 2
-          readback:
-            fieldId: cabin.seatBeltsMode
-            expectedValue: off
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    cabin.noMobile.on:
-      id: cabin.noMobile.on
-      guard:
-        groupId: cabin.noMobile
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.cabin.noMobile.on.native
-          transport: input-event
-          inputEvent: AIRLINER_SIGNS_NO_MOBILE
-          value: 0
-          readback:
-            fieldId: cabin.noMobileMode
-            expectedValue: on
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    cabin.noMobile.auto:
-      id: cabin.noMobile.auto
-      guard:
-        groupId: cabin.noMobile
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.cabin.noMobile.auto.native
-          transport: input-event
-          inputEvent: AIRLINER_SIGNS_NO_MOBILE
-          value: 1
-          readback:
-            fieldId: cabin.noMobileMode
-            expectedValue: auto
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    cabin.noMobile.off:
-      id: cabin.noMobile.off
-      guard:
-        groupId: cabin.noMobile
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.cabin.noMobile.off.native
-          transport: input-event
-          inputEvent: AIRLINER_SIGNS_NO_MOBILE
-          value: 2
-          readback:
-            fieldId: cabin.noMobileMode
-            expectedValue: off
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    cabin.emergencyExit.on:
-      id: cabin.emergencyExit.on
-      guard:
-        groupId: cabin.emergencyExit
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.cabin.emergencyExit.on.native
-          transport: input-event
-          inputEvent: AIRLINER_SIGNS_EMER_EXIT
-          value: 0
-          readback:
-            fieldId: cabin.emergencyExitMode
-            expectedValue: on
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    cabin.emergencyExit.arm:
-      id: cabin.emergencyExit.arm
-      guard:
-        groupId: cabin.emergencyExit
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.cabin.emergencyExit.arm.native
-          transport: input-event
-          inputEvent: AIRLINER_SIGNS_EMER_EXIT
-          value: 1
-          readback:
-            fieldId: cabin.emergencyExitMode
-            expectedValue: arm
-            timeoutMs: 3000
-            freshness: field
-      verification: verified
-    cabin.emergencyExit.off:
-      id: cabin.emergencyExit.off
-      guard:
-        groupId: cabin.emergencyExit
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: iniA380.cabin.emergencyExit.off.native
-          transport: input-event
-          inputEvent: AIRLINER_SIGNS_EMER_EXIT
-          value: 2
-          readback:
-            fieldId: cabin.emergencyExitMode
-            expectedValue: off
-            timeoutMs: 3000
-            freshness: field
+    cabin.emergencyExit:
+      routePrefix: iniA380
+      routeSuffix: native
+      guard: { groupId: cabin.emergencyExit, cooldownMs: 300, retry: never }
+      write: { via: input-event, inputEvent: AIRLINER_SIGNS_EMER_EXIT }
+      readback: { fieldId: cabin.emergencyExitMode, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 0, expected: "on" }
+        - { name: arm, value: 1, expected: arm }
+        - { name: "off", value: 2, expected: "off" }
       verification: verified
 
     # systems

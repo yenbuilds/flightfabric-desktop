@@ -3,7 +3,7 @@ import { StallWarningFilter } from './stall-warning-filter';
 import {
   NAV_RADIO_FIELDS, captureNavRadios, integrationNavIntent, planIntegrationNavReadback, planNavRadioChange,
 } from './nav-radio-state';
-import { resolveMinimumsExecution } from '../aircraft/recipes/guarded-display-entry.js';
+import { resolveMinimumsExecution } from '../aircraft/recipes/fbw-a32nx-mcdu-minimums.js';
 import { getAircraftReadbackFailureHint, resolveProfileKeyEventPolicy, resolveSpoilerLever } from '../aircraft/control/integration-behavior.js';
 import { createProviderCdu } from './cdu/provider.js';
 import { createTaxiGuidance } from './aircraft-taxi-ground.js';
@@ -3181,7 +3181,7 @@ class SimConnectTelemetryProvider {
       } finally { this._aircraftIntegrationActionsInFlight.delete(guardKey); }
     }
 
-    const barometer = resolveBarometerExecution(adapterId, route);
+    const barometer = resolveBarometerExecution(integrationAction.input, route);
     if (barometer) {
       const guardKey = `${profileKey}:${adapterId}:${integrationAction.guard.groupId}`;
       if (this._aircraftIntegrationActionsInFlight.has(guardKey)) {

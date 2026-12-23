@@ -1710,113 +1710,23 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: untested
-    cabin.emergencyExit.arm:
-      id: cabin.emergencyExit.arm
-      guard:
-        cooldownMs: 300
-        groupId: cabin.emergencyExit
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 10
-          value: 1
-          readback:
-            fieldId: cabin.emergencyExit
-            expectedValue: arm
-            timeoutMs: 1500
-            freshness: field
+    cabin.emergencyExit:
+      guard: { cooldownMs: 300, groupId: cabin.emergencyExit, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/OHPLightSwitches, index: 10 }
+      readback: { fieldId: cabin.emergencyExit, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: arm, value: 1, expected: arm }
+        - { name: "off", value: 0, expected: "off" }
+        - { name: "on", value: 2, expected: "on" }
       verification: verified
-    cabin.emergencyExit.off:
-      id: cabin.emergencyExit.off
-      guard:
-        cooldownMs: 300
-        groupId: cabin.emergencyExit
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 10
-          value: 0
-          readback:
-            fieldId: cabin.emergencyExit
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    cabin.emergencyExit.on:
-      id: cabin.emergencyExit.on
-      guard:
-        cooldownMs: 300
-        groupId: cabin.emergencyExit
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 10
-          value: 2
-          readback:
-            fieldId: cabin.emergencyExit
-            expectedValue: on
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    cabin.noSmoking.auto:
-      id: cabin.noSmoking.auto
-      guard:
-        cooldownMs: 300
-        groupId: cabin.noSmoking
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 12
-          value: 1
-          readback:
-            fieldId: cabin.noSmoking
-            expectedValue: auto
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    cabin.noSmoking.off:
-      id: cabin.noSmoking.off
-      guard:
-        cooldownMs: 300
-        groupId: cabin.noSmoking
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 12
-          value: 0
-          readback:
-            fieldId: cabin.noSmoking
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    cabin.noSmoking.on:
-      id: cabin.noSmoking.on
-      guard:
-        cooldownMs: 300
-        groupId: cabin.noSmoking
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 12
-          value: 2
-          readback:
-            fieldId: cabin.noSmoking
-            expectedValue: on
-            timeoutMs: 1500
-            freshness: field
+    cabin.noSmoking:
+      guard: { cooldownMs: 300, groupId: cabin.noSmoking, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/OHPLightSwitches, index: 12 }
+      readback: { fieldId: cabin.noSmoking, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: auto, value: 1, expected: auto }
+        - { name: "off", value: 0, expected: "off" }
+        - { name: "on", value: 2, expected: "on" }
       verification: verified
     cabin.seatBelts.off:
       id: cabin.seatBelts.off
@@ -1946,90 +1856,16 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: verified
-    controls.flaps.full:
-      id: controls.flaps.full
-      guard:
-        cooldownMs: 300
-        groupId: controls.flaps
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/FlapLeverRatio
-          value: 1
-          readback:
-            fieldId: controls.flaps
-            expectedValue: full
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    controls.flaps.one:
-      id: controls.flaps.one
-      guard:
-        cooldownMs: 300
-        groupId: controls.flaps
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/FlapLeverRatio
-          value: 0.25
-          readback:
-            fieldId: controls.flaps
-            expectedValue: "1"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    controls.flaps.three:
-      id: controls.flaps.three
-      guard:
-        cooldownMs: 300
-        groupId: controls.flaps
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/FlapLeverRatio
-          value: 0.75
-          readback:
-            fieldId: controls.flaps
-            expectedValue: "3"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    controls.flaps.two:
-      id: controls.flaps.two
-      guard:
-        cooldownMs: 300
-        groupId: controls.flaps
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/FlapLeverRatio
-          value: 0.5
-          readback:
-            fieldId: controls.flaps
-            expectedValue: "2"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    controls.flaps.up:
-      id: controls.flaps.up
-      guard:
-        cooldownMs: 300
-        groupId: controls.flaps
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/FlapLeverRatio
-          value: 0
-          readback:
-            fieldId: controls.flaps
-            expectedValue: up
-            timeoutMs: 1500
-            freshness: field
+    controls.flaps:
+      guard: { cooldownMs: 300, groupId: controls.flaps, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/FlapLeverRatio }
+      readback: { fieldId: controls.flaps, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: full, value: 1, expected: full }
+        - { name: one, value: 0.25, expected: "1" }
+        - { name: three, value: 0.75, expected: "3" }
+        - { name: two, value: 0.5, expected: "2" }
+        - { name: up, value: 0, expected: up }
       verification: verified
     controls.gear.down:
       id: controls.gear.down
@@ -2063,39 +1899,13 @@ integration:
             timeoutMs: 3000
             freshness: field
       verification: untested
-    controls.speedbrake.armed:
-      id: controls.speedbrake.armed
-      guard:
-        cooldownMs: 300
-        groupId: controls.speedbrake
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/controls/speedbrake_ratio
-          value: -0.5
-          readback:
-            fieldId: controls.speedbrake
-            expectedValue: armed
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    controls.speedbrake.retracted:
-      id: controls.speedbrake.retracted
-      guard:
-        cooldownMs: 300
-        groupId: controls.speedbrake
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/controls/speedbrake_ratio
-          value: 0
-          readback:
-            fieldId: controls.speedbrake
-            expectedValue: retracted
-            timeoutMs: 1500
-            freshness: field
+    controls.speedbrake:
+      guard: { cooldownMs: 300, groupId: controls.speedbrake, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/controls/speedbrake_ratio }
+      readback: { fieldId: controls.speedbrake, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: armed, value: -0.5, expected: armed }
+        - { name: retracted, value: 0, expected: retracted }
       verification: partial
     flightGuidance.altitude.set:
       id: flightGuidance.altitude.set
@@ -2710,59 +2520,14 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: partial
-    lighting.dome.bright:
-      id: lighting.dome.bright
-      guard:
-        cooldownMs: 300
-        groupId: lighting.dome
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 8
-          value: 2
-          readback:
-            fieldId: lighting.dome
-            expectedValue: bright
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    lighting.dome.dim:
-      id: lighting.dome.dim
-      guard:
-        cooldownMs: 300
-        groupId: lighting.dome
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 8
-          value: 1
-          readback:
-            fieldId: lighting.dome
-            expectedValue: dim
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    lighting.dome.off:
-      id: lighting.dome.off
-      guard:
-        cooldownMs: 300
-        groupId: lighting.dome
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 8
-          value: 0
-          readback:
-            fieldId: lighting.dome
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
+    lighting.dome:
+      guard: { cooldownMs: 300, groupId: lighting.dome, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/OHPLightSwitches, index: 8 }
+      readback: { fieldId: lighting.dome, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: bright, value: 2, expected: bright }
+        - { name: dim, value: 1, expected: dim }
+        - { name: "off", value: 0, expected: "off" }
       verification: untested
     lighting.fcuDisplay.set:
       id: lighting.fcuDisplay.set
@@ -2942,203 +2707,40 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: verified
-    lights.landingLeft.off:
-      id: lights.landingLeft.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingLeft
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 4
-          value: 1
-          readback:
-            fieldId: lights.landingLeft
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
+    lights.landingLeft:
+      guard: { cooldownMs: 300, groupId: lights.landingLeft, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/OHPLightSwitches, index: 4 }
+      readback: { fieldId: lights.landingLeft, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 1, expected: "off" }
+        - { name: "on", value: 2, expected: "on" }
+        - { name: retract, value: 0, expected: retract }
       verification: verified
-    lights.landingLeft.on:
-      id: lights.landingLeft.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingLeft
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 4
-          value: 2
-          readback:
-            fieldId: lights.landingLeft
-            expectedValue: on
-            timeoutMs: 1500
-            freshness: field
+    lights.landingRight:
+      guard: { cooldownMs: 300, groupId: lights.landingRight, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/OHPLightSwitches, index: 5 }
+      readback: { fieldId: lights.landingRight, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 1, expected: "off" }
+        - { name: "on", value: 2, expected: "on" }
+        - { name: retract, value: 0, expected: retract }
       verification: verified
-    lights.landingLeft.retract:
-      id: lights.landingLeft.retract
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingLeft
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 4
-          value: 0
-          readback:
-            fieldId: lights.landingLeft
-            expectedValue: retract
-            timeoutMs: 1500
-            freshness: field
+    lights.navLogo:
+      guard: { cooldownMs: 300, groupId: lights.navLogo, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/OHPLightSwitches, index: 2 }
+      readback: { fieldId: lights.navLogoOn, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: verified
-    lights.landingRight.off:
-      id: lights.landingRight.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingRight
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 5
-          value: 1
-          readback:
-            fieldId: lights.landingRight
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.landingRight.on:
-      id: lights.landingRight.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingRight
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 5
-          value: 2
-          readback:
-            fieldId: lights.landingRight
-            expectedValue: on
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.landingRight.retract:
-      id: lights.landingRight.retract
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingRight
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 5
-          value: 0
-          readback:
-            fieldId: lights.landingRight
-            expectedValue: retract
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.navLogo.off:
-      id: lights.navLogo.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.navLogo
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 2
-          value: 0
-          readback:
-            fieldId: lights.navLogoOn
-            expectedValue: false
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.navLogo.on:
-      id: lights.navLogo.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.navLogo
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 2
-          value: 1
-          readback:
-            fieldId: lights.navLogoOn
-            expectedValue: true
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.nose.off:
-      id: lights.nose.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.nose
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 3
-          value: 0
-          readback:
-            fieldId: lights.nose
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.nose.takeoff:
-      id: lights.nose.takeoff
-      guard:
-        cooldownMs: 300
-        groupId: lights.nose
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 3
-          value: 2
-          readback:
-            fieldId: lights.nose
-            expectedValue: takeoff
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.nose.taxi:
-      id: lights.nose.taxi
-      guard:
-        cooldownMs: 300
-        groupId: lights.nose
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 3
-          value: 1
-          readback:
-            fieldId: lights.nose
-            expectedValue: taxi
-            timeoutMs: 1500
-            freshness: field
+    lights.nose:
+      guard: { cooldownMs: 300, groupId: lights.nose, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/OHPLightSwitches, index: 3 }
+      readback: { fieldId: lights.nose, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: takeoff, value: 2, expected: takeoff }
+        - { name: taxi, value: 1, expected: taxi }
       verification: verified
     lights.runwayTurnoff.off:
       id: lights.runwayTurnoff.off
@@ -3172,59 +2774,14 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: verified
-    lights.strobe.auto:
-      id: lights.strobe.auto
-      guard:
-        cooldownMs: 300
-        groupId: lights.strobe
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 7
-          value: 1
-          readback:
-            fieldId: lights.strobe
-            expectedValue: auto
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.strobe.off:
-      id: lights.strobe.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.strobe
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 7
-          value: 0
-          readback:
-            fieldId: lights.strobe
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.strobe.on:
-      id: lights.strobe.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.strobe
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/OHPLightSwitches
-          index: 7
-          value: 2
-          readback:
-            fieldId: lights.strobe
-            expectedValue: on
-            timeoutMs: 1500
-            freshness: field
+    lights.strobe:
+      guard: { cooldownMs: 300, groupId: lights.strobe, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/OHPLightSwitches, index: 7 }
+      readback: { fieldId: lights.strobe, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: auto, value: 1, expected: auto }
+        - { name: "off", value: 0, expected: "off" }
+        - { name: "on", value: 2, expected: "on" }
       verification: verified
     lights.wing.off:
       id: lights.wing.off
@@ -3258,447 +2815,67 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: verified
-    navigation.captain.ls.off:
-      id: navigation.captain.ls.off
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.ls
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/ILSonCapt
-          value: 0
-          readback:
-            fieldId: navigation.captain.ls
-            expectedValue: false
-            timeoutMs: 1500
-            freshness: field
+    navigation.captain.ls:
+      guard: { cooldownMs: 300, groupId: navigation.captain.ls, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/ILSonCapt }
+      readback: { fieldId: navigation.captain.ls, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: partial
-    navigation.captain.ls.on:
-      id: navigation.captain.ls.on
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.ls
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/ILSonCapt
-          value: 1
-          readback:
-            fieldId: navigation.captain.ls
-            expectedValue: true
-            timeoutMs: 1500
-            freshness: field
+    navigation.captain.mode:
+      guard: { cooldownMs: 300, groupId: navigation.captain.mode, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/NDmodeCapt }
+      readback: { fieldId: navigation.captain.mode, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: arc, value: 3, expected: arc }
+        - { name: ils, value: 0, expected: ils }
+        - { name: nav, value: 2, expected: nav }
+        - { name: plan, value: 4, expected: plan }
+        - { name: vor, value: 1, expected: vor }
       verification: partial
-    navigation.captain.mode.arc:
-      id: navigation.captain.mode.arc
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDmodeCapt
-          value: 3
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: arc
-            timeoutMs: 1500
-            freshness: field
+    navigation.captain.range:
+      guard: { cooldownMs: 300, groupId: navigation.captain.range, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/NDrangeCapt }
+      readback: { fieldId: navigation.captain.range, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: nm10, value: 0, expected: "10" }
+        - { name: nm160, value: 4, expected: "160" }
+        - { name: nm20, value: 1, expected: "20" }
+        - { name: nm320, value: 5, expected: "320" }
+        - { name: nm40, value: 2, expected: "40" }
+        - { name: nm80, value: 3, expected: "80" }
       verification: partial
-    navigation.captain.mode.ils:
-      id: navigation.captain.mode.ils
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDmodeCapt
-          value: 0
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: ils
-            timeoutMs: 1500
-            freshness: field
+    navigation.firstOfficer.ls:
+      guard: { cooldownMs: 300, groupId: navigation.firstOfficer.ls, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/ILSonFO }
+      readback: { fieldId: navigation.firstOfficer.ls, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: partial
-    navigation.captain.mode.nav:
-      id: navigation.captain.mode.nav
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDmodeCapt
-          value: 2
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: nav
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.mode.plan:
-      id: navigation.captain.mode.plan
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDmodeCapt
-          value: 4
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: plan
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.mode.vor:
-      id: navigation.captain.mode.vor
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDmodeCapt
-          value: 1
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: vor
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm10:
-      id: navigation.captain.range.nm10
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDrangeCapt
-          value: 0
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "10"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm160:
-      id: navigation.captain.range.nm160
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDrangeCapt
-          value: 4
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "160"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm20:
-      id: navigation.captain.range.nm20
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDrangeCapt
-          value: 1
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "20"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm320:
-      id: navigation.captain.range.nm320
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDrangeCapt
-          value: 5
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "320"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm40:
-      id: navigation.captain.range.nm40
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDrangeCapt
-          value: 2
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "40"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm80:
-      id: navigation.captain.range.nm80
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDrangeCapt
-          value: 3
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "80"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.ls.off:
-      id: navigation.firstOfficer.ls.off
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.ls
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/ILSonFO
-          value: 0
-          readback:
-            fieldId: navigation.firstOfficer.ls
-            expectedValue: false
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.ls.on:
-      id: navigation.firstOfficer.ls.on
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.ls
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/ILSonFO
-          value: 1
-          readback:
-            fieldId: navigation.firstOfficer.ls
-            expectedValue: true
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.mode.arc:
-      id: navigation.firstOfficer.mode.arc
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDmodeFO
-          value: 3
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: arc
-            timeoutMs: 1500
-            freshness: field
+    navigation.firstOfficer.mode:
+      guard: { cooldownMs: 300, groupId: navigation.firstOfficer.mode, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/NDmodeFO }
+      readback: { fieldId: navigation.firstOfficer.mode, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: arc, value: 3, expected: arc }
+        - { name: ils, value: 0, expected: ils }
+        - { name: nav, value: 2, expected: nav }
+        - { name: plan, value: 4, expected: plan }
+        - { name: vor, value: 1, expected: vor }
       verification: untested
-    navigation.firstOfficer.mode.ils:
-      id: navigation.firstOfficer.mode.ils
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDmodeFO
-          value: 0
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: ils
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    navigation.firstOfficer.mode.nav:
-      id: navigation.firstOfficer.mode.nav
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDmodeFO
-          value: 2
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: nav
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    navigation.firstOfficer.mode.plan:
-      id: navigation.firstOfficer.mode.plan
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDmodeFO
-          value: 4
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: plan
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    navigation.firstOfficer.mode.vor:
-      id: navigation.firstOfficer.mode.vor
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDmodeFO
-          value: 1
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: vor
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    navigation.firstOfficer.range.nm10:
-      id: navigation.firstOfficer.range.nm10
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDrangeFO
-          value: 0
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "10"
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    navigation.firstOfficer.range.nm160:
-      id: navigation.firstOfficer.range.nm160
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDrangeFO
-          value: 4
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "160"
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    navigation.firstOfficer.range.nm20:
-      id: navigation.firstOfficer.range.nm20
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDrangeFO
-          value: 1
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "20"
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    navigation.firstOfficer.range.nm320:
-      id: navigation.firstOfficer.range.nm320
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDrangeFO
-          value: 5
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "320"
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    navigation.firstOfficer.range.nm40:
-      id: navigation.firstOfficer.range.nm40
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDrangeFO
-          value: 2
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "40"
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    navigation.firstOfficer.range.nm80:
-      id: navigation.firstOfficer.range.nm80
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/NDrangeFO
-          value: 3
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "80"
-            timeoutMs: 1500
-            freshness: field
+    navigation.firstOfficer.range:
+      guard: { cooldownMs: 300, groupId: navigation.firstOfficer.range, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/NDrangeFO }
+      readback: { fieldId: navigation.firstOfficer.range, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: nm10, value: 0, expected: "10" }
+        - { name: nm160, value: 4, expected: "160" }
+        - { name: nm20, value: 1, expected: "20" }
+        - { name: nm320, value: 5, expected: "320" }
+        - { name: nm40, value: 2, expected: "40" }
+        - { name: nm80, value: 3, expected: "80" }
       verification: untested
     systems.apuBleed.off:
       id: systems.apuBleed.off
@@ -3788,39 +2965,13 @@ integration:
             timeoutMs: 2500
             freshness: field
       verification: untested
-    systems.brakeFan.off:
-      id: systems.brakeFan.off
-      guard:
-        cooldownMs: 300
-        groupId: systems.brakeFan
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/BrakeFan
-          value: 0
-          readback:
-            fieldId: systems.brakeFan
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    systems.brakeFan.on:
-      id: systems.brakeFan.on
-      guard:
-        cooldownMs: 300
-        groupId: systems.brakeFan
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/BrakeFan
-          value: 1
-          readback:
-            fieldId: systems.brakeFan
-            expectedValue: on
-            timeoutMs: 1500
-            freshness: field
+    systems.brakeFan:
+      guard: { cooldownMs: 300, groupId: systems.brakeFan, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/BrakeFan }
+      readback: { fieldId: systems.brakeFan, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: "on", value: 1, expected: "on" }
       verification: partial
     systems.engineAntiIce1.off:
       id: systems.engineAntiIce1.off
@@ -3886,73 +3037,21 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: verified
-    systems.engineBleed1.off:
-      id: systems.engineBleed1.off
-      guard:
-        cooldownMs: 300
-        groupId: systems.engineBleed1
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/ENG1BleedSwitch
-          value: 0
-          readback:
-            fieldId: systems.engineBleed1
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
+    systems.engineBleed1:
+      guard: { cooldownMs: 300, groupId: systems.engineBleed1, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/ENG1BleedSwitch }
+      readback: { fieldId: systems.engineBleed1, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: "on", value: 1, expected: "on" }
       verification: partial
-    systems.engineBleed1.on:
-      id: systems.engineBleed1.on
-      guard:
-        cooldownMs: 300
-        groupId: systems.engineBleed1
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/ENG1BleedSwitch
-          value: 1
-          readback:
-            fieldId: systems.engineBleed1
-            expectedValue: on
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    systems.engineBleed2.off:
-      id: systems.engineBleed2.off
-      guard:
-        cooldownMs: 300
-        groupId: systems.engineBleed2
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/ENG2BleedSwitch
-          value: 0
-          readback:
-            fieldId: systems.engineBleed2
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    systems.engineBleed2.on:
-      id: systems.engineBleed2.on
-      guard:
-        cooldownMs: 300
-        groupId: systems.engineBleed2
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/ENG2BleedSwitch
-          value: 1
-          readback:
-            fieldId: systems.engineBleed2
-            expectedValue: on
-            timeoutMs: 1500
-            freshness: field
+    systems.engineBleed2:
+      guard: { cooldownMs: 300, groupId: systems.engineBleed2, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/ENG2BleedSwitch }
+      readback: { fieldId: systems.engineBleed2, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: "on", value: 1, expected: "on" }
       verification: partial
     systems.pack1.off:
       id: systems.pack1.off
@@ -4050,73 +3149,21 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: untested
-    systems.probeHeat.auto:
-      id: systems.probeHeat.auto
-      guard:
-        cooldownMs: 300
-        groupId: systems.probeHeat
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/ProbeHeatSwitch
-          value: 0
-          readback:
-            fieldId: systems.probeHeat
-            expectedValue: auto
-            timeoutMs: 1500
-            freshness: field
+    systems.probeHeat:
+      guard: { cooldownMs: 300, groupId: systems.probeHeat, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/ProbeHeatSwitch }
+      readback: { fieldId: systems.probeHeat, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: auto, value: 0, expected: auto }
+        - { name: "on", value: 1, expected: "on" }
       verification: verified
-    systems.probeHeat.on:
-      id: systems.probeHeat.on
-      guard:
-        cooldownMs: 300
-        groupId: systems.probeHeat
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/ProbeHeatSwitch
-          value: 1
-          readback:
-            fieldId: systems.probeHeat
-            expectedValue: on
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    systems.ramAir.off:
-      id: systems.ramAir.off
-      guard:
-        cooldownMs: 300
-        groupId: systems.ramAir
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/RamAirSwitch
-          value: 0
-          readback:
-            fieldId: systems.ramAir
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    systems.ramAir.on:
-      id: systems.ramAir.on
-      guard:
-        cooldownMs: 300
-        groupId: systems.ramAir
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/RamAirSwitch
-          value: 1
-          readback:
-            fieldId: systems.ramAir
-            expectedValue: on
-            timeoutMs: 1500
-            freshness: field
+    systems.ramAir:
+      guard: { cooldownMs: 300, groupId: systems.ramAir, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/RamAirSwitch }
+      readback: { fieldId: systems.ramAir, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: "on", value: 1, expected: "on" }
       verification: verified
     systems.wingAntiIce.off:
       id: systems.wingAntiIce.off
@@ -4150,107 +3197,23 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: verified
-    visibility.wiperCaptain.fast:
-      id: visibility.wiperCaptain.fast
-      guard:
-        cooldownMs: 300
-        groupId: visibility.wiperCaptain
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/LeftWiperSwitch
-          value: 2
-          readback:
-            fieldId: visibility.wiperCaptain
-            expectedValue: fast
-            timeoutMs: 1500
-            freshness: field
+    visibility.wiperCaptain:
+      guard: { cooldownMs: 300, groupId: visibility.wiperCaptain, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/LeftWiperSwitch }
+      readback: { fieldId: visibility.wiperCaptain, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: fast, value: 2, expected: fast }
+        - { name: "off", value: 0, expected: "off" }
+        - { name: slow, value: 1, expected: slow }
       verification: partial
-    visibility.wiperCaptain.off:
-      id: visibility.wiperCaptain.off
-      guard:
-        cooldownMs: 300
-        groupId: visibility.wiperCaptain
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/LeftWiperSwitch
-          value: 0
-          readback:
-            fieldId: visibility.wiperCaptain
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    visibility.wiperCaptain.slow:
-      id: visibility.wiperCaptain.slow
-      guard:
-        cooldownMs: 300
-        groupId: visibility.wiperCaptain
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/LeftWiperSwitch
-          value: 1
-          readback:
-            fieldId: visibility.wiperCaptain
-            expectedValue: slow
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    visibility.wiperFirstOfficer.fast:
-      id: visibility.wiperFirstOfficer.fast
-      guard:
-        cooldownMs: 300
-        groupId: visibility.wiperFirstOfficer
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/RightWiperSwitch
-          value: 2
-          readback:
-            fieldId: visibility.wiperFirstOfficer
-            expectedValue: fast
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    visibility.wiperFirstOfficer.off:
-      id: visibility.wiperFirstOfficer.off
-      guard:
-        cooldownMs: 300
-        groupId: visibility.wiperFirstOfficer
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/RightWiperSwitch
-          value: 0
-          readback:
-            fieldId: visibility.wiperFirstOfficer
-            expectedValue: off
-            timeoutMs: 1500
-            freshness: field
-      verification: untested
-    visibility.wiperFirstOfficer.slow:
-      id: visibility.wiperFirstOfficer.slow
-      guard:
-        cooldownMs: 300
-        groupId: visibility.wiperFirstOfficer
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: AirbusFBW/RightWiperSwitch
-          value: 1
-          readback:
-            fieldId: visibility.wiperFirstOfficer
-            expectedValue: slow
-            timeoutMs: 1500
-            freshness: field
+    visibility.wiperFirstOfficer:
+      guard: { cooldownMs: 300, groupId: visibility.wiperFirstOfficer, retry: never }
+      write: { via: xplane-dataref, dataref: AirbusFBW/RightWiperSwitch }
+      readback: { fieldId: visibility.wiperFirstOfficer, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: fast, value: 2, expected: fast }
+        - { name: "off", value: 0, expected: "off" }
+        - { name: slow, value: 1, expected: slow }
       verification: untested
     warnings.ecamClear.press:
       id: warnings.ecamClear.press

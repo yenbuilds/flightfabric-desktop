@@ -3763,298 +3763,66 @@ integration:
             expectedValue: true
             timeoutMs: 2500
       verification: untested
-    lights.emergency.off:
-      id: lights.emergency.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.lights.emergency
-        retry: never
-      routes:
-        - id: pmdg777.lights.emergency.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69681"
-          value: 0
-          readback:
-            fieldId: lights.emergencyMode
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    lights.emergency.armed:
-      id: lights.emergency.armed
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.lights.emergency
-        retry: never
-      routes:
-        - id: pmdg777.lights.emergency.armed.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69681"
-          value: 1
-          readback:
-            fieldId: lights.emergencyMode
-            expectedValue: armed
-            timeoutMs: 2500
-      verification: untested
-    lights.emergency.on:
-      id: lights.emergency.on
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.lights.emergency
-        retry: never
-      routes:
-        - id: pmdg777.lights.emergency.on.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69681"
-          value: 2
-          readback:
-            fieldId: lights.emergencyMode
-            expectedValue: on
-            timeoutMs: 2500
+    lights.emergency:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.lights.emergency, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69681" }
+      readback: { fieldId: lights.emergencyMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: armed, value: 1, expected: armed }
+        - { name: "on", value: 2, expected: "on" }
       verification: untested
 
     # cabin
-    cabin.noSmoking.off:
-      id: cabin.noSmoking.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.cabin.noSmoking
-        retry: never
-      routes:
-        - id: pmdg777.cabin.noSmoking.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69661"
-          value: 0
-          readback:
-            fieldId: cabin.noSmokingMode
-            expectedValue: off
-            timeoutMs: 2500
+    cabin.noSmoking:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.cabin.noSmoking, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69661" }
+      readback: { fieldId: cabin.noSmokingMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "on", value: 2, expected: "on" }
       verification: untested
-    cabin.noSmoking.auto:
-      id: cabin.noSmoking.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.cabin.noSmoking
-        retry: never
-      routes:
-        - id: pmdg777.cabin.noSmoking.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69661"
-          value: 1
-          readback:
-            fieldId: cabin.noSmokingMode
-            expectedValue: auto
-            timeoutMs: 2500
-      verification: untested
-    cabin.noSmoking.on:
-      id: cabin.noSmoking.on
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.cabin.noSmoking
-        retry: never
-      routes:
-        - id: pmdg777.cabin.noSmoking.on.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69661"
-          value: 2
-          readback:
-            fieldId: cabin.noSmokingMode
-            expectedValue: on
-            timeoutMs: 2500
-      verification: untested
-    cabin.seatBelts.off:
-      id: cabin.seatBelts.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.cabin.seatBelts
-        retry: never
-      routes:
-        - id: pmdg777.cabin.seatBelts.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69662"
-          value: 0
-          readback:
-            fieldId: cabin.seatBeltsMode
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    cabin.seatBelts.auto:
-      id: cabin.seatBelts.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.cabin.seatBelts
-        retry: never
-      routes:
-        - id: pmdg777.cabin.seatBelts.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69662"
-          value: 1
-          readback:
-            fieldId: cabin.seatBeltsMode
-            expectedValue: auto
-            timeoutMs: 2500
-      verification: untested
-    cabin.seatBelts.on:
-      id: cabin.seatBelts.on
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.cabin.seatBelts
-        retry: never
-      routes:
-        - id: pmdg777.cabin.seatBelts.on.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69662"
-          value: 2
-          readback:
-            fieldId: cabin.seatBeltsMode
-            expectedValue: on
-            timeoutMs: 2500
+    cabin.seatBelts:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.cabin.seatBelts, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69662" }
+      readback: { fieldId: cabin.seatBeltsMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "on", value: 2, expected: "on" }
       verification: untested
 
     # visibility
-    visibility.wiperLeft.off:
-      id: visibility.wiperLeft.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.visibility.wiperLeft
-        retry: never
-      routes:
-        - id: pmdg777.visibility.wiperLeft.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69652"
-          value: 0
-          readback:
-            fieldId: visibility.wiperLeftMode
-            expectedValue: off
-            timeoutMs: 2500
+    visibility.wiperLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.visibility.wiperLeft, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69652" }
+      readback: { fieldId: visibility.wiperLeftMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: intermittent, value: 1, expected: intermittent }
+        - { name: low, value: 2, expected: low }
+        - { name: high, value: 3, expected: high }
       verification: untested
-    visibility.wiperLeft.intermittent:
-      id: visibility.wiperLeft.intermittent
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.visibility.wiperLeft
-        retry: never
-      routes:
-        - id: pmdg777.visibility.wiperLeft.intermittent.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69652"
-          value: 1
-          readback:
-            fieldId: visibility.wiperLeftMode
-            expectedValue: intermittent
-            timeoutMs: 2500
-      verification: untested
-    visibility.wiperLeft.low:
-      id: visibility.wiperLeft.low
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.visibility.wiperLeft
-        retry: never
-      routes:
-        - id: pmdg777.visibility.wiperLeft.low.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69652"
-          value: 2
-          readback:
-            fieldId: visibility.wiperLeftMode
-            expectedValue: low
-            timeoutMs: 2500
-      verification: untested
-    visibility.wiperLeft.high:
-      id: visibility.wiperLeft.high
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.visibility.wiperLeft
-        retry: never
-      routes:
-        - id: pmdg777.visibility.wiperLeft.high.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69652"
-          value: 3
-          readback:
-            fieldId: visibility.wiperLeftMode
-            expectedValue: high
-            timeoutMs: 2500
-      verification: untested
-    visibility.wiperRight.off:
-      id: visibility.wiperRight.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.visibility.wiperRight
-        retry: never
-      routes:
-        - id: pmdg777.visibility.wiperRight.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69755"
-          value: 0
-          readback:
-            fieldId: visibility.wiperRightMode
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    visibility.wiperRight.intermittent:
-      id: visibility.wiperRight.intermittent
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.visibility.wiperRight
-        retry: never
-      routes:
-        - id: pmdg777.visibility.wiperRight.intermittent.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69755"
-          value: 1
-          readback:
-            fieldId: visibility.wiperRightMode
-            expectedValue: intermittent
-            timeoutMs: 2500
-      verification: untested
-    visibility.wiperRight.low:
-      id: visibility.wiperRight.low
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.visibility.wiperRight
-        retry: never
-      routes:
-        - id: pmdg777.visibility.wiperRight.low.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69755"
-          value: 2
-          readback:
-            fieldId: visibility.wiperRightMode
-            expectedValue: low
-            timeoutMs: 2500
-      verification: untested
-    visibility.wiperRight.high:
-      id: visibility.wiperRight.high
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.visibility.wiperRight
-        retry: never
-      routes:
-        - id: pmdg777.visibility.wiperRight.high.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69755"
-          value: 3
-          readback:
-            fieldId: visibility.wiperRightMode
-            expectedValue: high
-            timeoutMs: 2500
+    visibility.wiperRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.visibility.wiperRight, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69755" }
+      readback: { fieldId: visibility.wiperRightMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: intermittent, value: 1, expected: intermittent }
+        - { name: low, value: 2, expected: low }
+        - { name: high, value: 3, expected: high }
       verification: untested
 
     # systems
@@ -5274,1059 +5042,283 @@ integration:
             expectedValue: true
             timeoutMs: 2500
       verification: untested
-    systems.electrical.busTieLeft.off:
-      id: systems.electrical.busTieLeft.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.electrical.busTieLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.electrical.busTieLeft.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69637"
-          value: 0
-          readback:
-            fieldId: systems.electrical.busTieLeftMode
-            expectedValue: off
-            timeoutMs: 2500
+    systems.electrical.busTieLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.electrical.busTieLeft, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69637" }
+      readback: { fieldId: systems.electrical.busTieLeftMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
       verification: untested
-    systems.electrical.busTieLeft.auto:
-      id: systems.electrical.busTieLeft.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.electrical.busTieLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.electrical.busTieLeft.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69637"
-          value: 1
-          readback:
-            fieldId: systems.electrical.busTieLeftMode
-            expectedValue: auto
-            timeoutMs: 2500
+    systems.electrical.busTieRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.electrical.busTieRight, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69638" }
+      readback: { fieldId: systems.electrical.busTieRightMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
       verification: untested
-    systems.electrical.busTieRight.off:
-      id: systems.electrical.busTieRight.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.electrical.busTieRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.electrical.busTieRight.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69638"
-          value: 0
-          readback:
-            fieldId: systems.electrical.busTieRightMode
-            expectedValue: off
-            timeoutMs: 2500
+    systems.air.packLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.air.packLeft, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69767" }
+      readback: { fieldId: systems.packLeft, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
       verification: untested
-    systems.electrical.busTieRight.auto:
-      id: systems.electrical.busTieRight.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.electrical.busTieRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.electrical.busTieRight.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69638"
-          value: 1
-          readback:
-            fieldId: systems.electrical.busTieRightMode
-            expectedValue: auto
-            timeoutMs: 2500
+    systems.air.packRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.air.packRight, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69768" }
+      readback: { fieldId: systems.packRight, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
       verification: untested
-    systems.air.packLeft.off:
-      id: systems.air.packLeft.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.packLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.packLeft.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69767"
-          value: 0
-          readback:
-            fieldId: systems.packLeft
-            expectedValue: off
-            timeoutMs: 2500
+    systems.air.engineBleedLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.air.engineBleedLeft, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69761" }
+      readback: { fieldId: systems.engineBleedLeft, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
       verification: untested
-    systems.air.packLeft.auto:
-      id: systems.air.packLeft.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.packLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.packLeft.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69767"
-          value: 1
-          readback:
-            fieldId: systems.packLeft
-            expectedValue: auto
-            timeoutMs: 2500
+    systems.air.engineBleedRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.air.engineBleedRight, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69762" }
+      readback: { fieldId: systems.engineBleedRight, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
       verification: untested
-    systems.air.packRight.off:
-      id: systems.air.packRight.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.packRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.packRight.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69768"
-          value: 0
-          readback:
-            fieldId: systems.packRight
-            expectedValue: off
-            timeoutMs: 2500
+    systems.air.apuBleed:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.air.apuBleed, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69763" }
+      readback: { fieldId: systems.apuBleed, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
       verification: untested
-    systems.air.packRight.auto:
-      id: systems.air.packRight.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.packRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.packRight.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69768"
-          value: 1
-          readback:
-            fieldId: systems.packRight
-            expectedValue: auto
-            timeoutMs: 2500
+    systems.electrical.standbyPower:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.electrical.standbyPower, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69713" }
+      readback: { fieldId: systems.electrical.standbyPowerMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: battery, value: 2, expected: battery }
       verification: untested
-    systems.air.engineBleedLeft.off:
-      id: systems.air.engineBleedLeft.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.engineBleedLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.engineBleedLeft.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69761"
-          value: 0
-          readback:
-            fieldId: systems.engineBleedLeft
-            expectedValue: off
-            timeoutMs: 2500
+    systems.apuSelector:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.apuSelector, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69635" }
+      readback: { fieldId: systems.apuSelectorMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: "on", value: 1, expected: "on" }
       verification: untested
-    systems.air.engineBleedLeft.auto:
-      id: systems.air.engineBleedLeft.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.engineBleedLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.engineBleedLeft.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69761"
-          value: 1
-          readback:
-            fieldId: systems.engineBleedLeft
-            expectedValue: auto
-            timeoutMs: 2500
+    systems.thrustAsymComp:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.thrustAsymComp, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69686" }
+      readback: { fieldId: systems.thrustAsymCompMode, timeoutMs: 2500 }
+      settings:
+        - { name: disconnect, value: 0, expected: disconnect }
+        - { name: auto, value: 1, expected: auto }
       verification: untested
-    systems.air.engineBleedRight.off:
-      id: systems.air.engineBleedRight.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.engineBleedRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.engineBleedRight.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69762"
-          value: 0
-          readback:
-            fieldId: systems.engineBleedRight
-            expectedValue: off
-            timeoutMs: 2500
+    systems.hydraulics.demandElectricLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.hydraulics.demandElectricLeft, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69667" }
+      readback: { fieldId: systems.hydraulics.demandElectricLeftMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "on", value: 2, expected: "on" }
       verification: untested
-    systems.air.engineBleedRight.auto:
-      id: systems.air.engineBleedRight.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.engineBleedRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.engineBleedRight.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69762"
-          value: 1
-          readback:
-            fieldId: systems.engineBleedRight
-            expectedValue: auto
-            timeoutMs: 2500
+    systems.hydraulics.demandElectricRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.hydraulics.demandElectricRight, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69670" }
+      readback: { fieldId: systems.hydraulics.demandElectricRightMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "on", value: 2, expected: "on" }
       verification: untested
-    systems.air.apuBleed.off:
-      id: systems.air.apuBleed.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.apuBleed
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.apuBleed.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69763"
-          value: 0
-          readback:
-            fieldId: systems.apuBleed
-            expectedValue: off
-            timeoutMs: 2500
+    systems.hydraulics.demandAirLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.hydraulics.demandAirLeft, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69668" }
+      readback: { fieldId: systems.hydraulics.demandAirLeftMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "on", value: 2, expected: "on" }
       verification: untested
-    systems.air.apuBleed.auto:
-      id: systems.air.apuBleed.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.apuBleed
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.apuBleed.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69763"
-          value: 1
-          readback:
-            fieldId: systems.apuBleed
-            expectedValue: auto
-            timeoutMs: 2500
+    systems.hydraulics.demandAirRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.hydraulics.demandAirRight, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69669" }
+      readback: { fieldId: systems.hydraulics.demandAirRightMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "on", value: 2, expected: "on" }
       verification: untested
-    systems.electrical.standbyPower.off:
-      id: systems.electrical.standbyPower.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.electrical.standbyPower
-        retry: never
-      routes:
-        - id: pmdg777.systems.electrical.standbyPower.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69713"
-          value: 0
-          readback:
-            fieldId: systems.electrical.standbyPowerMode
-            expectedValue: off
-            timeoutMs: 2500
+    systems.antiIce.wing:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.antiIce.wing, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69743" }
+      readback: { fieldId: systems.wingAntiIce, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "on", value: 2, expected: "on" }
       verification: untested
-    systems.electrical.standbyPower.auto:
-      id: systems.electrical.standbyPower.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.electrical.standbyPower
-        retry: never
-      routes:
-        - id: pmdg777.systems.electrical.standbyPower.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69713"
-          value: 1
-          readback:
-            fieldId: systems.electrical.standbyPowerMode
-            expectedValue: auto
-            timeoutMs: 2500
+    systems.antiIce.engineLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.antiIce.engineLeft, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69744" }
+      readback: { fieldId: systems.engineAntiIceLeft, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "on", value: 2, expected: "on" }
       verification: untested
-    systems.electrical.standbyPower.battery:
-      id: systems.electrical.standbyPower.battery
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.electrical.standbyPower
-        retry: never
-      routes:
-        - id: pmdg777.systems.electrical.standbyPower.battery.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69713"
-          value: 2
-          readback:
-            fieldId: systems.electrical.standbyPowerMode
-            expectedValue: battery
-            timeoutMs: 2500
+    systems.antiIce.engineRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.antiIce.engineRight, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69745" }
+      readback: { fieldId: systems.engineAntiIceRight, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: auto, value: 1, expected: auto }
+        - { name: "on", value: 2, expected: "on" }
       verification: untested
-    systems.apuSelector.off:
-      id: systems.apuSelector.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.apuSelector
-        retry: never
-      routes:
-        - id: pmdg777.systems.apuSelector.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69635"
-          value: 0
-          readback:
-            fieldId: systems.apuSelectorMode
-            expectedValue: off
-            timeoutMs: 2500
+    systems.air.equipmentCooling:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.air.equipmentCooling, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69776" }
+      readback: { fieldId: systems.air.equipmentCoolingMode, timeoutMs: 2500 }
+      settings:
+        - { name: override, value: 0, expected: override }
+        - { name: auto, value: 1, expected: auto }
       verification: untested
-    systems.apuSelector.on:
-      id: systems.apuSelector.on
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.apuSelector
-        retry: never
-      routes:
-        - id: pmdg777.systems.apuSelector.on.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69635"
-          value: 1
-          readback:
-            fieldId: systems.apuSelectorMode
-            expectedValue: on
-            timeoutMs: 2500
+    systems.air.outflowForward:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.air.outflowForward, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69759" }
+      readback: { fieldId: systems.air.outflowForwardMode, timeoutMs: 2500 }
+      settings:
+        - { name: manual, value: 0, expected: manual }
+        - { name: auto, value: 1, expected: auto }
       verification: untested
-    systems.thrustAsymComp.disconnect:
-      id: systems.thrustAsymComp.disconnect
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.thrustAsymComp
-        retry: never
-      routes:
-        - id: pmdg777.systems.thrustAsymComp.disconnect.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69686"
-          value: 0
-          readback:
-            fieldId: systems.thrustAsymCompMode
-            expectedValue: disconnect
-            timeoutMs: 2500
+    systems.air.outflowAft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.air.outflowAft, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69760" }
+      readback: { fieldId: systems.air.outflowAftMode, timeoutMs: 2500 }
+      settings:
+        - { name: manual, value: 0, expected: manual }
+        - { name: auto, value: 1, expected: auto }
       verification: untested
-    systems.thrustAsymComp.auto:
-      id: systems.thrustAsymComp.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.thrustAsymComp
-        retry: never
-      routes:
-        - id: pmdg777.systems.thrustAsymComp.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69686"
-          value: 1
-          readback:
-            fieldId: systems.thrustAsymCompMode
-            expectedValue: auto
-            timeoutMs: 2500
+    systems.air.mainDeckFlow:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.air.mainDeckFlow, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#70685" }
+      readback: { fieldId: systems.air.mainDeckFlowMode, timeoutMs: 2500 }
+      settings:
+        - { name: high, value: 0, expected: high }
+        - { name: normal, value: 1, expected: normal }
       verification: untested
-    systems.hydraulics.demandElectricLeft.off:
-      id: systems.hydraulics.demandElectricLeft.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.hydraulics.demandElectricLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.hydraulics.demandElectricLeft.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69667"
-          value: 0
-          readback:
-            fieldId: systems.hydraulics.demandElectricLeftMode
-            expectedValue: off
-            timeoutMs: 2500
+    systems.engine.eecLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.engine.eecLeft, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69722" }
+      readback: { fieldId: systems.engine.eecLeftMode, timeoutMs: 2500 }
+      settings:
+        - { name: alternate, value: 0, expected: alternate }
+        - { name: normal, value: 1, expected: normal }
       verification: untested
-    systems.hydraulics.demandElectricLeft.auto:
-      id: systems.hydraulics.demandElectricLeft.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.hydraulics.demandElectricLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.hydraulics.demandElectricLeft.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69667"
-          value: 1
-          readback:
-            fieldId: systems.hydraulics.demandElectricLeftMode
-            expectedValue: auto
-            timeoutMs: 2500
+    systems.engine.eecRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.engine.eecRight, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69724" }
+      readback: { fieldId: systems.engine.eecRightMode, timeoutMs: 2500 }
+      settings:
+        - { name: alternate, value: 0, expected: alternate }
+        - { name: normal, value: 1, expected: normal }
       verification: untested
-    systems.hydraulics.demandElectricLeft.on:
-      id: systems.hydraulics.demandElectricLeft.on
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.hydraulics.demandElectricLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.hydraulics.demandElectricLeft.on.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69667"
-          value: 2
-          readback:
-            fieldId: systems.hydraulics.demandElectricLeftMode
-            expectedValue: on
-            timeoutMs: 2500
+    systems.engine.startLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.engine.startLeft, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69726" }
+      readback: { fieldId: systems.engine.startLeftMode, timeoutMs: 2500 }
+      settings:
+        - { name: start, value: 0, expected: start }
+        - { name: normal, value: 1, expected: normal }
       verification: untested
-    systems.hydraulics.demandElectricRight.off:
-      id: systems.hydraulics.demandElectricRight.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.hydraulics.demandElectricRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.hydraulics.demandElectricRight.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69670"
-          value: 0
-          readback:
-            fieldId: systems.hydraulics.demandElectricRightMode
-            expectedValue: off
-            timeoutMs: 2500
+    systems.engine.startRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.engine.startRight, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69727" }
+      readback: { fieldId: systems.engine.startRightMode, timeoutMs: 2500 }
+      settings:
+        - { name: start, value: 0, expected: start }
+        - { name: normal, value: 1, expected: normal }
       verification: untested
-    systems.hydraulics.demandElectricRight.auto:
-      id: systems.hydraulics.demandElectricRight.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.hydraulics.demandElectricRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.hydraulics.demandElectricRight.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69670"
-          value: 1
-          readback:
-            fieldId: systems.hydraulics.demandElectricRightMode
-            expectedValue: auto
-            timeoutMs: 2500
+    systems.engine.fuelControlLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.engine.fuelControlLeft, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#70152" }
+      readback: { fieldId: systems.engine.fuelControlLeftMode, timeoutMs: 2500 }
+      settings:
+        - { name: cutoff, value: 0, expected: cutoff }
+        - { name: run, value: 1, expected: run }
       verification: untested
-    systems.hydraulics.demandElectricRight.on:
-      id: systems.hydraulics.demandElectricRight.on
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.hydraulics.demandElectricRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.hydraulics.demandElectricRight.on.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69670"
-          value: 2
-          readback:
-            fieldId: systems.hydraulics.demandElectricRightMode
-            expectedValue: on
-            timeoutMs: 2500
-      verification: untested
-    systems.hydraulics.demandAirLeft.off:
-      id: systems.hydraulics.demandAirLeft.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.hydraulics.demandAirLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.hydraulics.demandAirLeft.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69668"
-          value: 0
-          readback:
-            fieldId: systems.hydraulics.demandAirLeftMode
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    systems.hydraulics.demandAirLeft.auto:
-      id: systems.hydraulics.demandAirLeft.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.hydraulics.demandAirLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.hydraulics.demandAirLeft.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69668"
-          value: 1
-          readback:
-            fieldId: systems.hydraulics.demandAirLeftMode
-            expectedValue: auto
-            timeoutMs: 2500
-      verification: untested
-    systems.hydraulics.demandAirLeft.on:
-      id: systems.hydraulics.demandAirLeft.on
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.hydraulics.demandAirLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.hydraulics.demandAirLeft.on.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69668"
-          value: 2
-          readback:
-            fieldId: systems.hydraulics.demandAirLeftMode
-            expectedValue: on
-            timeoutMs: 2500
-      verification: untested
-    systems.hydraulics.demandAirRight.off:
-      id: systems.hydraulics.demandAirRight.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.hydraulics.demandAirRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.hydraulics.demandAirRight.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69669"
-          value: 0
-          readback:
-            fieldId: systems.hydraulics.demandAirRightMode
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    systems.hydraulics.demandAirRight.auto:
-      id: systems.hydraulics.demandAirRight.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.hydraulics.demandAirRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.hydraulics.demandAirRight.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69669"
-          value: 1
-          readback:
-            fieldId: systems.hydraulics.demandAirRightMode
-            expectedValue: auto
-            timeoutMs: 2500
-      verification: untested
-    systems.hydraulics.demandAirRight.on:
-      id: systems.hydraulics.demandAirRight.on
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.hydraulics.demandAirRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.hydraulics.demandAirRight.on.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69669"
-          value: 2
-          readback:
-            fieldId: systems.hydraulics.demandAirRightMode
-            expectedValue: on
-            timeoutMs: 2500
-      verification: untested
-    systems.antiIce.wing.off:
-      id: systems.antiIce.wing.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.antiIce.wing
-        retry: never
-      routes:
-        - id: pmdg777.systems.antiIce.wing.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69743"
-          value: 0
-          readback:
-            fieldId: systems.wingAntiIce
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    systems.antiIce.wing.auto:
-      id: systems.antiIce.wing.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.antiIce.wing
-        retry: never
-      routes:
-        - id: pmdg777.systems.antiIce.wing.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69743"
-          value: 1
-          readback:
-            fieldId: systems.wingAntiIce
-            expectedValue: auto
-            timeoutMs: 2500
-      verification: untested
-    systems.antiIce.wing.on:
-      id: systems.antiIce.wing.on
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.antiIce.wing
-        retry: never
-      routes:
-        - id: pmdg777.systems.antiIce.wing.on.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69743"
-          value: 2
-          readback:
-            fieldId: systems.wingAntiIce
-            expectedValue: on
-            timeoutMs: 2500
-      verification: untested
-    systems.antiIce.engineLeft.off:
-      id: systems.antiIce.engineLeft.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.antiIce.engineLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.antiIce.engineLeft.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69744"
-          value: 0
-          readback:
-            fieldId: systems.engineAntiIceLeft
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    systems.antiIce.engineLeft.auto:
-      id: systems.antiIce.engineLeft.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.antiIce.engineLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.antiIce.engineLeft.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69744"
-          value: 1
-          readback:
-            fieldId: systems.engineAntiIceLeft
-            expectedValue: auto
-            timeoutMs: 2500
-      verification: untested
-    systems.antiIce.engineLeft.on:
-      id: systems.antiIce.engineLeft.on
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.antiIce.engineLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.antiIce.engineLeft.on.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69744"
-          value: 2
-          readback:
-            fieldId: systems.engineAntiIceLeft
-            expectedValue: on
-            timeoutMs: 2500
-      verification: untested
-    systems.antiIce.engineRight.off:
-      id: systems.antiIce.engineRight.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.antiIce.engineRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.antiIce.engineRight.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69745"
-          value: 0
-          readback:
-            fieldId: systems.engineAntiIceRight
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    systems.antiIce.engineRight.auto:
-      id: systems.antiIce.engineRight.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.antiIce.engineRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.antiIce.engineRight.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69745"
-          value: 1
-          readback:
-            fieldId: systems.engineAntiIceRight
-            expectedValue: auto
-            timeoutMs: 2500
-      verification: untested
-    systems.antiIce.engineRight.on:
-      id: systems.antiIce.engineRight.on
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.antiIce.engineRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.antiIce.engineRight.on.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69745"
-          value: 2
-          readback:
-            fieldId: systems.engineAntiIceRight
-            expectedValue: on
-            timeoutMs: 2500
-      verification: untested
-    systems.air.equipmentCooling.override:
-      id: systems.air.equipmentCooling.override
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.equipmentCooling
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.equipmentCooling.override.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69776"
-          value: 0
-          readback:
-            fieldId: systems.air.equipmentCoolingMode
-            expectedValue: override
-            timeoutMs: 2500
-      verification: untested
-    systems.air.equipmentCooling.auto:
-      id: systems.air.equipmentCooling.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.equipmentCooling
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.equipmentCooling.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69776"
-          value: 1
-          readback:
-            fieldId: systems.air.equipmentCoolingMode
-            expectedValue: auto
-            timeoutMs: 2500
-      verification: untested
-    systems.air.outflowForward.manual:
-      id: systems.air.outflowForward.manual
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.outflowForward
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.outflowForward.manual.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69759"
-          value: 0
-          readback:
-            fieldId: systems.air.outflowForwardMode
-            expectedValue: manual
-            timeoutMs: 2500
-      verification: untested
-    systems.air.outflowForward.auto:
-      id: systems.air.outflowForward.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.outflowForward
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.outflowForward.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69759"
-          value: 1
-          readback:
-            fieldId: systems.air.outflowForwardMode
-            expectedValue: auto
-            timeoutMs: 2500
-      verification: untested
-    systems.air.outflowAft.manual:
-      id: systems.air.outflowAft.manual
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.outflowAft
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.outflowAft.manual.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69760"
-          value: 0
-          readback:
-            fieldId: systems.air.outflowAftMode
-            expectedValue: manual
-            timeoutMs: 2500
-      verification: untested
-    systems.air.outflowAft.auto:
-      id: systems.air.outflowAft.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.outflowAft
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.outflowAft.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69760"
-          value: 1
-          readback:
-            fieldId: systems.air.outflowAftMode
-            expectedValue: auto
-            timeoutMs: 2500
-      verification: untested
-    systems.air.mainDeckFlow.high:
-      id: systems.air.mainDeckFlow.high
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.mainDeckFlow
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.mainDeckFlow.high.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70685"
-          value: 0
-          readback:
-            fieldId: systems.air.mainDeckFlowMode
-            expectedValue: high
-            timeoutMs: 2500
-      verification: untested
-    systems.air.mainDeckFlow.normal:
-      id: systems.air.mainDeckFlow.normal
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.air.mainDeckFlow
-        retry: never
-      routes:
-        - id: pmdg777.systems.air.mainDeckFlow.normal.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70685"
-          value: 1
-          readback:
-            fieldId: systems.air.mainDeckFlowMode
-            expectedValue: normal
-            timeoutMs: 2500
-      verification: untested
-    systems.engine.eecLeft.alternate:
-      id: systems.engine.eecLeft.alternate
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.engine.eecLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.engine.eecLeft.alternate.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69722"
-          value: 0
-          readback:
-            fieldId: systems.engine.eecLeftMode
-            expectedValue: alternate
-            timeoutMs: 2500
-      verification: untested
-    systems.engine.eecLeft.normal:
-      id: systems.engine.eecLeft.normal
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.engine.eecLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.engine.eecLeft.normal.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69722"
-          value: 1
-          readback:
-            fieldId: systems.engine.eecLeftMode
-            expectedValue: normal
-            timeoutMs: 2500
-      verification: untested
-    systems.engine.eecRight.alternate:
-      id: systems.engine.eecRight.alternate
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.engine.eecRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.engine.eecRight.alternate.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69724"
-          value: 0
-          readback:
-            fieldId: systems.engine.eecRightMode
-            expectedValue: alternate
-            timeoutMs: 2500
-      verification: untested
-    systems.engine.eecRight.normal:
-      id: systems.engine.eecRight.normal
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.engine.eecRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.engine.eecRight.normal.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69724"
-          value: 1
-          readback:
-            fieldId: systems.engine.eecRightMode
-            expectedValue: normal
-            timeoutMs: 2500
-      verification: untested
-    systems.engine.startLeft.start:
-      id: systems.engine.startLeft.start
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.engine.startLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.engine.startLeft.start.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69726"
-          value: 0
-          readback:
-            fieldId: systems.engine.startLeftMode
-            expectedValue: start
-            timeoutMs: 2500
-      verification: untested
-    systems.engine.startLeft.normal:
-      id: systems.engine.startLeft.normal
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.engine.startLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.engine.startLeft.normal.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69726"
-          value: 1
-          readback:
-            fieldId: systems.engine.startLeftMode
-            expectedValue: normal
-            timeoutMs: 2500
-      verification: untested
-    systems.engine.startRight.start:
-      id: systems.engine.startRight.start
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.engine.startRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.engine.startRight.start.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69727"
-          value: 0
-          readback:
-            fieldId: systems.engine.startRightMode
-            expectedValue: start
-            timeoutMs: 2500
-      verification: untested
-    systems.engine.startRight.normal:
-      id: systems.engine.startRight.normal
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.engine.startRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.engine.startRight.normal.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69727"
-          value: 1
-          readback:
-            fieldId: systems.engine.startRightMode
-            expectedValue: normal
-            timeoutMs: 2500
-      verification: untested
-    systems.engine.fuelControlLeft.cutoff:
-      id: systems.engine.fuelControlLeft.cutoff
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.engine.fuelControlLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.engine.fuelControlLeft.cutoff.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70152"
-          value: 0
-          readback:
-            fieldId: systems.engine.fuelControlLeftMode
-            expectedValue: cutoff
-            timeoutMs: 2500
-      verification: untested
-    systems.engine.fuelControlLeft.run:
-      id: systems.engine.fuelControlLeft.run
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.engine.fuelControlLeft
-        retry: never
-      routes:
-        - id: pmdg777.systems.engine.fuelControlLeft.run.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70152"
-          value: 1
-          readback:
-            fieldId: systems.engine.fuelControlLeftMode
-            expectedValue: run
-            timeoutMs: 2500
-      verification: untested
-    systems.engine.fuelControlRight.cutoff:
-      id: systems.engine.fuelControlRight.cutoff
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.engine.fuelControlRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.engine.fuelControlRight.cutoff.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70153"
-          value: 0
-          readback:
-            fieldId: systems.engine.fuelControlRightMode
-            expectedValue: cutoff
-            timeoutMs: 2500
-      verification: untested
-    systems.engine.fuelControlRight.run:
-      id: systems.engine.fuelControlRight.run
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.systems.engine.fuelControlRight
-        retry: never
-      routes:
-        - id: pmdg777.systems.engine.fuelControlRight.run.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70153"
-          value: 1
-          readback:
-            fieldId: systems.engine.fuelControlRightMode
-            expectedValue: run
-            timeoutMs: 2500
+    systems.engine.fuelControlRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.systems.engine.fuelControlRight, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#70153" }
+      readback: { fieldId: systems.engine.fuelControlRightMode, timeoutMs: 2500 }
+      settings:
+        - { name: cutoff, value: 0, expected: cutoff }
+        - { name: run, value: 1, expected: run }
       verification: untested
     systems.electrical.externalPowerPrimary.off:
       id: systems.electrical.externalPowerPrimary.off
@@ -6444,107 +5436,19 @@ integration:
             fieldId: controls.gearDown
             expectedValue: true
             timeoutMs: 2500
-    controls.autobrake.rto:
-      id: controls.autobrake.rto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.controls.autobrake
-        retry: never
-      routes:
-        - id: pmdg777.controls.autobrake.rto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69924"
-          value: 0
-          readback:
-            fieldId: controls.autobrakeMode
-            expectedValue: rto
-            timeoutMs: 2500
-      verification: untested
-    controls.autobrake.off:
-      id: controls.autobrake.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.controls.autobrake
-        retry: never
-      routes:
-        - id: pmdg777.controls.autobrake.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69924"
-          value: 1
-          readback:
-            fieldId: controls.autobrakeMode
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    controls.autobrake.disarm:
-      id: controls.autobrake.disarm
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.controls.autobrake
-        retry: never
-      routes:
-        - id: pmdg777.controls.autobrake.disarm.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69924"
-          value: 2
-          readback:
-            fieldId: controls.autobrakeMode
-            expectedValue: disarm
-            timeoutMs: 2500
-      verification: untested
-    controls.autobrake.one:
-      id: controls.autobrake.one
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.controls.autobrake
-        retry: never
-      routes:
-        - id: pmdg777.controls.autobrake.one.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69924"
-          value: 3
-          readback:
-            fieldId: controls.autobrakeMode
-            expectedValue: "1"
-            timeoutMs: 2500
-      verification: untested
-    controls.autobrake.two:
-      id: controls.autobrake.two
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.controls.autobrake
-        retry: never
-      routes:
-        - id: pmdg777.controls.autobrake.two.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69924"
-          value: 4
-          readback:
-            fieldId: controls.autobrakeMode
-            expectedValue: "2"
-            timeoutMs: 2500
-      verification: untested
-    controls.autobrake.max:
-      id: controls.autobrake.max
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.controls.autobrake
-        retry: never
-      routes:
-        - id: pmdg777.controls.autobrake.max.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69924"
-          value: 5
-          readback:
-            fieldId: controls.autobrakeMode
-            expectedValue: max
-            timeoutMs: 2500
+    controls.autobrake:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.controls.autobrake, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69924" }
+      readback: { fieldId: controls.autobrakeMode, timeoutMs: 2500 }
+      settings:
+        - { name: rto, value: 0, expected: rto }
+        - { name: "off", value: 1, expected: "off" }
+        - { name: disarm, value: 2, expected: disarm }
+        - { name: one, value: 3, expected: "1" }
+        - { name: two, value: 4, expected: "2" }
+        - { name: max, value: 5, expected: max }
       verification: untested
     # Observe the selected SDK lever detent, not physical flap travel. The
     # 2026-10-17 -300ER trace took 2.8-3.5 s; return immediately on readback.
@@ -6798,1475 +5702,307 @@ integration:
       verification: untested
 
     # displays
-    displays.inboardLeft.nd:
-      id: displays.inboardLeft.nd
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.displays.inboardLeft
-        retry: never
-      routes:
-        - id: pmdg777.displays.inboardLeft.nd.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69947"
-          value: 0
-          readback:
-            fieldId: displays.inboardLeftMode
-            expectedValue: nd
-            timeoutMs: 2500
+    displays.inboardLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.displays.inboardLeft, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69947" }
+      readback: { fieldId: displays.inboardLeftMode, timeoutMs: 2500 }
+      settings:
+        - { name: nd, value: 0, expected: nd }
+        - { name: nav, value: 1, expected: nav }
+        - { name: mfd, value: 2, expected: mfd }
+        - { name: eicas, value: 3, expected: eicas }
       verification: untested
-    displays.inboardLeft.nav:
-      id: displays.inboardLeft.nav
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.displays.inboardLeft
-        retry: never
-      routes:
-        - id: pmdg777.displays.inboardLeft.nav.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69947"
-          value: 1
-          readback:
-            fieldId: displays.inboardLeftMode
-            expectedValue: nav
-            timeoutMs: 2500
+    displays.inboardRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.displays.inboardRight, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69922" }
+      readback: { fieldId: displays.inboardRightMode, timeoutMs: 2500 }
+      settings:
+        - { name: eicas, value: 0, expected: eicas }
+        - { name: mfd, value: 1, expected: mfd }
+        - { name: nd, value: 2, expected: nd }
+        - { name: pfd, value: 3, expected: pfd }
       verification: untested
-    displays.inboardLeft.mfd:
-      id: displays.inboardLeft.mfd
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.displays.inboardLeft
-        retry: never
-      routes:
-        - id: pmdg777.displays.inboardLeft.mfd.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69947"
-          value: 2
-          readback:
-            fieldId: displays.inboardLeftMode
-            expectedValue: mfd
-            timeoutMs: 2500
-      verification: untested
-    displays.inboardLeft.eicas:
-      id: displays.inboardLeft.eicas
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.displays.inboardLeft
-        retry: never
-      routes:
-        - id: pmdg777.displays.inboardLeft.eicas.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69947"
-          value: 3
-          readback:
-            fieldId: displays.inboardLeftMode
-            expectedValue: eicas
-            timeoutMs: 2500
-      verification: untested
-    displays.inboardRight.eicas:
-      id: displays.inboardRight.eicas
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.displays.inboardRight
-        retry: never
-      routes:
-        - id: pmdg777.displays.inboardRight.eicas.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69922"
-          value: 0
-          readback:
-            fieldId: displays.inboardRightMode
-            expectedValue: eicas
-            timeoutMs: 2500
-      verification: untested
-    displays.inboardRight.mfd:
-      id: displays.inboardRight.mfd
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.displays.inboardRight
-        retry: never
-      routes:
-        - id: pmdg777.displays.inboardRight.mfd.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69922"
-          value: 1
-          readback:
-            fieldId: displays.inboardRightMode
-            expectedValue: mfd
-            timeoutMs: 2500
-      verification: untested
-    displays.inboardRight.nd:
-      id: displays.inboardRight.nd
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.displays.inboardRight
-        retry: never
-      routes:
-        - id: pmdg777.displays.inboardRight.nd.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69922"
-          value: 2
-          readback:
-            fieldId: displays.inboardRightMode
-            expectedValue: nd
-            timeoutMs: 2500
-      verification: untested
-    displays.inboardRight.pfd:
-      id: displays.inboardRight.pfd
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.displays.inboardRight
-        retry: never
-      routes:
-        - id: pmdg777.displays.inboardRight.pfd.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69922"
-          value: 3
-          readback:
-            fieldId: displays.inboardRightMode
-            expectedValue: pfd
-            timeoutMs: 2500
-      verification: untested
-    displays.fmcSource.left:
-      id: displays.fmcSource.left
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.displays.fmcSource
-        retry: never
-      routes:
-        - id: pmdg777.displays.fmcSource.left.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69923"
-          value: 0
-          readback:
-            fieldId: displays.fmcSourceMode
-            expectedValue: left
-            timeoutMs: 2500
-      verification: untested
-    displays.fmcSource.auto:
-      id: displays.fmcSource.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.displays.fmcSource
-        retry: never
-      routes:
-        - id: pmdg777.displays.fmcSource.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69923"
-          value: 1
-          readback:
-            fieldId: displays.fmcSourceMode
-            expectedValue: auto
-            timeoutMs: 2500
-      verification: untested
-    displays.fmcSource.right:
-      id: displays.fmcSource.right
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.displays.fmcSource
-        retry: never
-      routes:
-        - id: pmdg777.displays.fmcSource.right.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69923"
-          value: 2
-          readback:
-            fieldId: displays.fmcSourceMode
-            expectedValue: right
-            timeoutMs: 2500
+    displays.fmcSource:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.displays.fmcSource, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69923" }
+      readback: { fieldId: displays.fmcSourceMode, timeoutMs: 2500 }
+      settings:
+        - { name: left, value: 0, expected: left }
+        - { name: auto, value: 1, expected: auto }
+        - { name: right, value: 2, expected: right }
       verification: untested
 
     # efis
-    efis.captain.minimums.radio:
-      id: efis.captain.minimums.radio
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.minimums
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.minimums.radio.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69813"
-          value: 0
-          readback:
-            fieldId: efis.captain.minimumsMode
-            expectedValue: radio
-            timeoutMs: 2500
+    efis.captain.minimums:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.efis.captain.minimums, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69813" }
+      readback: { fieldId: efis.captain.minimumsMode, timeoutMs: 2500 }
+      settings:
+        - { name: radio, value: 0, expected: radio }
+        - { name: baro, value: 1, expected: baro }
       verification: untested
-    efis.captain.minimums.baro:
-      id: efis.captain.minimums.baro
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.minimums
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.minimums.baro.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69813"
-          value: 1
-          readback:
-            fieldId: efis.captain.minimumsMode
-            expectedValue: baro
-            timeoutMs: 2500
+    efis.captain.baroUnits:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.efis.captain.baroUnits, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69822" }
+      readback: { fieldId: efis.captain.baroUnitsMode, timeoutMs: 2500 }
+      settings:
+        - { name: inhg, value: 0, expected: inhg }
+        - { name: hpa, value: 1, expected: hpa }
       verification: untested
-    efis.captain.baroUnits.inhg:
-      id: efis.captain.baroUnits.inhg
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.baroUnits
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.baroUnits.inhg.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69822"
-          value: 0
-          readback:
-            fieldId: efis.captain.baroUnitsMode
-            expectedValue: inhg
-            timeoutMs: 2500
+    efis.captain.bearingLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.efis.captain.bearing.left, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69816" }
+      readback: { fieldId: efis.captain.bearingLeftMode, timeoutMs: 2500 }
+      settings:
+        - { name: vor, value: 0, expected: vor }
+        - { name: "off", value: 1, expected: "off" }
+        - { name: adf, value: 2, expected: adf }
       verification: untested
-    efis.captain.baroUnits.hpa:
-      id: efis.captain.baroUnits.hpa
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.baroUnits
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.baroUnits.hpa.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69822"
-          value: 1
-          readback:
-            fieldId: efis.captain.baroUnitsMode
-            expectedValue: hpa
-            timeoutMs: 2500
+    efis.captain.bearingRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.efis.captain.bearing.right, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69821" }
+      readback: { fieldId: efis.captain.bearingRightMode, timeoutMs: 2500 }
+      settings:
+        - { name: vor, value: 0, expected: vor }
+        - { name: "off", value: 1, expected: "off" }
+        - { name: adf, value: 2, expected: adf }
       verification: untested
-    efis.captain.bearingLeft.vor:
-      id: efis.captain.bearingLeft.vor
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.bearing.left
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.bearingLeft.vor.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69816"
-          value: 0
-          readback:
-            fieldId: efis.captain.bearingLeftMode
-            expectedValue: vor
-            timeoutMs: 2500
+    efis.captain.mapMode:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.efis.captain.mapMode, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69817" }
+      readback: { fieldId: efis.captain.mapMode, timeoutMs: 2500 }
+      settings:
+        - { name: approach, value: 0, expected: approach }
+        - { name: vor, value: 1, expected: vor }
+        - { name: map, value: 2, expected: map }
+        - { name: plan, value: 3, expected: plan }
       verification: untested
-    efis.captain.bearingLeft.off:
-      id: efis.captain.bearingLeft.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.bearing.left
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.bearingLeft.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69816"
-          value: 1
-          readback:
-            fieldId: efis.captain.bearingLeftMode
-            expectedValue: off
-            timeoutMs: 2500
+    efis.captain.range:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.efis.captain.range, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69819" }
+      readback: { fieldId: efis.captain.rangeNm, timeoutMs: 2500 }
+      settings:
+        - { name: ten, value: 0, expected: "10" }
+        - { name: twenty, value: 1, expected: "20" }
+        - { name: forty, value: 2, expected: "40" }
+        - { name: eighty, value: 3, expected: "80" }
+        - { name: oneSixty, value: 4, expected: "160" }
+        - { name: threeTwenty, value: 5, expected: "320" }
+        - { name: sixForty, value: 6, expected: "640" }
       verification: untested
-    efis.captain.bearingLeft.adf:
-      id: efis.captain.bearingLeft.adf
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.bearing.left
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.bearingLeft.adf.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69816"
-          value: 2
-          readback:
-            fieldId: efis.captain.bearingLeftMode
-            expectedValue: adf
-            timeoutMs: 2500
+    efis.firstOfficer.minimums:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.efis.firstOfficer.minimums, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69880" }
+      readback: { fieldId: efis.firstOfficer.minimumsMode, timeoutMs: 2500 }
+      settings:
+        - { name: radio, value: 0, expected: radio }
+        - { name: baro, value: 1, expected: baro }
       verification: untested
-    efis.captain.bearingRight.vor:
-      id: efis.captain.bearingRight.vor
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.bearing.right
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.bearingRight.vor.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69821"
-          value: 0
-          readback:
-            fieldId: efis.captain.bearingRightMode
-            expectedValue: vor
-            timeoutMs: 2500
+    efis.firstOfficer.baroUnits:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.efis.firstOfficer.baroUnits, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69889" }
+      readback: { fieldId: efis.firstOfficer.baroUnitsMode, timeoutMs: 2500 }
+      settings:
+        - { name: inhg, value: 0, expected: inhg }
+        - { name: hpa, value: 1, expected: hpa }
       verification: untested
-    efis.captain.bearingRight.off:
-      id: efis.captain.bearingRight.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.bearing.right
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.bearingRight.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69821"
-          value: 1
-          readback:
-            fieldId: efis.captain.bearingRightMode
-            expectedValue: off
-            timeoutMs: 2500
+    efis.firstOfficer.bearingLeft:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.efis.firstOfficer.bearing.left, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69883" }
+      readback: { fieldId: efis.firstOfficer.bearingLeftMode, timeoutMs: 2500 }
+      settings:
+        - { name: vor, value: 0, expected: vor }
+        - { name: "off", value: 1, expected: "off" }
+        - { name: adf, value: 2, expected: adf }
       verification: untested
-    efis.captain.bearingRight.adf:
-      id: efis.captain.bearingRight.adf
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.bearing.right
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.bearingRight.adf.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69821"
-          value: 2
-          readback:
-            fieldId: efis.captain.bearingRightMode
-            expectedValue: adf
-            timeoutMs: 2500
+    efis.firstOfficer.bearingRight:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.efis.firstOfficer.bearing.right, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69888" }
+      readback: { fieldId: efis.firstOfficer.bearingRightMode, timeoutMs: 2500 }
+      settings:
+        - { name: vor, value: 0, expected: vor }
+        - { name: "off", value: 1, expected: "off" }
+        - { name: adf, value: 2, expected: adf }
       verification: untested
-    efis.captain.mapMode.approach:
-      id: efis.captain.mapMode.approach
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.mapMode
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.mapMode.approach.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69817"
-          value: 0
-          readback:
-            fieldId: efis.captain.mapMode
-            expectedValue: approach
-            timeoutMs: 2500
+    efis.firstOfficer.mapMode:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.efis.firstOfficer.mapMode, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69884" }
+      readback: { fieldId: efis.firstOfficer.mapMode, timeoutMs: 2500 }
+      settings:
+        - { name: approach, value: 0, expected: approach }
+        - { name: vor, value: 1, expected: vor }
+        - { name: map, value: 2, expected: map }
+        - { name: plan, value: 3, expected: plan }
       verification: untested
-    efis.captain.mapMode.vor:
-      id: efis.captain.mapMode.vor
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.mapMode
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.mapMode.vor.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69817"
-          value: 1
-          readback:
-            fieldId: efis.captain.mapMode
-            expectedValue: vor
-            timeoutMs: 2500
-      verification: untested
-    efis.captain.mapMode.map:
-      id: efis.captain.mapMode.map
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.mapMode
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.mapMode.map.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69817"
-          value: 2
-          readback:
-            fieldId: efis.captain.mapMode
-            expectedValue: map
-            timeoutMs: 2500
-      verification: untested
-    efis.captain.mapMode.plan:
-      id: efis.captain.mapMode.plan
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.mapMode
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.mapMode.plan.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69817"
-          value: 3
-          readback:
-            fieldId: efis.captain.mapMode
-            expectedValue: plan
-            timeoutMs: 2500
-      verification: untested
-    efis.captain.range.ten:
-      id: efis.captain.range.ten
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.range.ten.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69819"
-          value: 0
-          readback:
-            fieldId: efis.captain.rangeNm
-            expectedValue: "10"
-            timeoutMs: 2500
-      verification: untested
-    efis.captain.range.twenty:
-      id: efis.captain.range.twenty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.range.twenty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69819"
-          value: 1
-          readback:
-            fieldId: efis.captain.rangeNm
-            expectedValue: "20"
-            timeoutMs: 2500
-      verification: untested
-    efis.captain.range.forty:
-      id: efis.captain.range.forty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.range.forty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69819"
-          value: 2
-          readback:
-            fieldId: efis.captain.rangeNm
-            expectedValue: "40"
-            timeoutMs: 2500
-      verification: untested
-    efis.captain.range.eighty:
-      id: efis.captain.range.eighty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.range.eighty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69819"
-          value: 3
-          readback:
-            fieldId: efis.captain.rangeNm
-            expectedValue: "80"
-            timeoutMs: 2500
-      verification: untested
-    efis.captain.range.oneSixty:
-      id: efis.captain.range.oneSixty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.range.oneSixty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69819"
-          value: 4
-          readback:
-            fieldId: efis.captain.rangeNm
-            expectedValue: "160"
-            timeoutMs: 2500
-      verification: untested
-    efis.captain.range.threeTwenty:
-      id: efis.captain.range.threeTwenty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.range.threeTwenty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69819"
-          value: 5
-          readback:
-            fieldId: efis.captain.rangeNm
-            expectedValue: "320"
-            timeoutMs: 2500
-      verification: untested
-    efis.captain.range.sixForty:
-      id: efis.captain.range.sixForty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.captain.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.captain.range.sixForty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69819"
-          value: 6
-          readback:
-            fieldId: efis.captain.rangeNm
-            expectedValue: "640"
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.minimums.radio:
-      id: efis.firstOfficer.minimums.radio
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.minimums
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.minimums.radio.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69880"
-          value: 0
-          readback:
-            fieldId: efis.firstOfficer.minimumsMode
-            expectedValue: radio
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.minimums.baro:
-      id: efis.firstOfficer.minimums.baro
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.minimums
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.minimums.baro.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69880"
-          value: 1
-          readback:
-            fieldId: efis.firstOfficer.minimumsMode
-            expectedValue: baro
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.baroUnits.inhg:
-      id: efis.firstOfficer.baroUnits.inhg
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.baroUnits
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.baroUnits.inhg.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69889"
-          value: 0
-          readback:
-            fieldId: efis.firstOfficer.baroUnitsMode
-            expectedValue: inhg
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.baroUnits.hpa:
-      id: efis.firstOfficer.baroUnits.hpa
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.baroUnits
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.baroUnits.hpa.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69889"
-          value: 1
-          readback:
-            fieldId: efis.firstOfficer.baroUnitsMode
-            expectedValue: hpa
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.bearingLeft.vor:
-      id: efis.firstOfficer.bearingLeft.vor
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.bearing.left
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.bearingLeft.vor.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69883"
-          value: 0
-          readback:
-            fieldId: efis.firstOfficer.bearingLeftMode
-            expectedValue: vor
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.bearingLeft.off:
-      id: efis.firstOfficer.bearingLeft.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.bearing.left
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.bearingLeft.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69883"
-          value: 1
-          readback:
-            fieldId: efis.firstOfficer.bearingLeftMode
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.bearingLeft.adf:
-      id: efis.firstOfficer.bearingLeft.adf
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.bearing.left
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.bearingLeft.adf.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69883"
-          value: 2
-          readback:
-            fieldId: efis.firstOfficer.bearingLeftMode
-            expectedValue: adf
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.bearingRight.vor:
-      id: efis.firstOfficer.bearingRight.vor
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.bearing.right
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.bearingRight.vor.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69888"
-          value: 0
-          readback:
-            fieldId: efis.firstOfficer.bearingRightMode
-            expectedValue: vor
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.bearingRight.off:
-      id: efis.firstOfficer.bearingRight.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.bearing.right
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.bearingRight.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69888"
-          value: 1
-          readback:
-            fieldId: efis.firstOfficer.bearingRightMode
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.bearingRight.adf:
-      id: efis.firstOfficer.bearingRight.adf
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.bearing.right
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.bearingRight.adf.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69888"
-          value: 2
-          readback:
-            fieldId: efis.firstOfficer.bearingRightMode
-            expectedValue: adf
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.mapMode.approach:
-      id: efis.firstOfficer.mapMode.approach
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.mapMode
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.mapMode.approach.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69884"
-          value: 0
-          readback:
-            fieldId: efis.firstOfficer.mapMode
-            expectedValue: approach
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.mapMode.vor:
-      id: efis.firstOfficer.mapMode.vor
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.mapMode
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.mapMode.vor.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69884"
-          value: 1
-          readback:
-            fieldId: efis.firstOfficer.mapMode
-            expectedValue: vor
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.mapMode.map:
-      id: efis.firstOfficer.mapMode.map
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.mapMode
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.mapMode.map.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69884"
-          value: 2
-          readback:
-            fieldId: efis.firstOfficer.mapMode
-            expectedValue: map
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.mapMode.plan:
-      id: efis.firstOfficer.mapMode.plan
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.mapMode
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.mapMode.plan.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69884"
-          value: 3
-          readback:
-            fieldId: efis.firstOfficer.mapMode
-            expectedValue: plan
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.range.ten:
-      id: efis.firstOfficer.range.ten
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.range.ten.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69886"
-          value: 0
-          readback:
-            fieldId: efis.firstOfficer.rangeNm
-            expectedValue: "10"
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.range.twenty:
-      id: efis.firstOfficer.range.twenty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.range.twenty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69886"
-          value: 1
-          readback:
-            fieldId: efis.firstOfficer.rangeNm
-            expectedValue: "20"
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.range.forty:
-      id: efis.firstOfficer.range.forty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.range.forty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69886"
-          value: 2
-          readback:
-            fieldId: efis.firstOfficer.rangeNm
-            expectedValue: "40"
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.range.eighty:
-      id: efis.firstOfficer.range.eighty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.range.eighty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69886"
-          value: 3
-          readback:
-            fieldId: efis.firstOfficer.rangeNm
-            expectedValue: "80"
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.range.oneSixty:
-      id: efis.firstOfficer.range.oneSixty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.range.oneSixty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69886"
-          value: 4
-          readback:
-            fieldId: efis.firstOfficer.rangeNm
-            expectedValue: "160"
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.range.threeTwenty:
-      id: efis.firstOfficer.range.threeTwenty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.range.threeTwenty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69886"
-          value: 5
-          readback:
-            fieldId: efis.firstOfficer.rangeNm
-            expectedValue: "320"
-            timeoutMs: 2500
-      verification: untested
-    efis.firstOfficer.range.sixForty:
-      id: efis.firstOfficer.range.sixForty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.efis.firstOfficer.range
-        retry: never
-      routes:
-        - id: pmdg777.efis.firstOfficer.range.sixForty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69886"
-          value: 6
-          readback:
-            fieldId: efis.firstOfficer.rangeNm
-            expectedValue: "640"
-            timeoutMs: 2500
+    efis.firstOfficer.range:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.efis.firstOfficer.range, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69886" }
+      readback: { fieldId: efis.firstOfficer.rangeNm, timeoutMs: 2500 }
+      settings:
+        - { name: ten, value: 0, expected: "10" }
+        - { name: twenty, value: 1, expected: "20" }
+        - { name: forty, value: 2, expected: "40" }
+        - { name: eighty, value: 3, expected: "80" }
+        - { name: oneSixty, value: 4, expected: "160" }
+        - { name: threeTwenty, value: 5, expected: "320" }
+        - { name: sixForty, value: 6, expected: "640" }
       verification: untested
 
     # mcp
-    mcp.bankLimit.auto:
-      id: mcp.bankLimit.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.mcp.heading
-        retry: never
-      routes:
-        - id: pmdg777.mcp.bankLimit.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#71813"
-          value: 0
-          readback:
-            fieldId: flightGuidance.bankLimitMode
-            expectedValue: auto
-            timeoutMs: 2500
+    mcp.bankLimit:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.mcp.heading, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#71813" }
+      readback: { fieldId: flightGuidance.bankLimitMode, timeoutMs: 2500 }
+      settings:
+        - { name: auto, value: 0, expected: auto }
+        - { name: five, value: 1, expected: "5" }
+        - { name: ten, value: 2, expected: "10" }
+        - { name: fifteen, value: 3, expected: "15" }
+        - { name: twenty, value: 4, expected: "20" }
+        - { name: twentyFive, value: 5, expected: "25" }
       verification: untested
-    mcp.bankLimit.five:
-      id: mcp.bankLimit.five
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.mcp.heading
-        retry: never
-      routes:
-        - id: pmdg777.mcp.bankLimit.five.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#71813"
-          value: 1
-          readback:
-            fieldId: flightGuidance.bankLimitMode
-            expectedValue: "5"
-            timeoutMs: 2500
-      verification: untested
-    mcp.bankLimit.ten:
-      id: mcp.bankLimit.ten
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.mcp.heading
-        retry: never
-      routes:
-        - id: pmdg777.mcp.bankLimit.ten.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#71813"
-          value: 2
-          readback:
-            fieldId: flightGuidance.bankLimitMode
-            expectedValue: "10"
-            timeoutMs: 2500
-      verification: untested
-    mcp.bankLimit.fifteen:
-      id: mcp.bankLimit.fifteen
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.mcp.heading
-        retry: never
-      routes:
-        - id: pmdg777.mcp.bankLimit.fifteen.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#71813"
-          value: 3
-          readback:
-            fieldId: flightGuidance.bankLimitMode
-            expectedValue: "15"
-            timeoutMs: 2500
-      verification: untested
-    mcp.bankLimit.twenty:
-      id: mcp.bankLimit.twenty
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.mcp.heading
-        retry: never
-      routes:
-        - id: pmdg777.mcp.bankLimit.twenty.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#71813"
-          value: 4
-          readback:
-            fieldId: flightGuidance.bankLimitMode
-            expectedValue: "20"
-            timeoutMs: 2500
-      verification: untested
-    mcp.bankLimit.twentyFive:
-      id: mcp.bankLimit.twentyFive
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.mcp.heading
-        retry: never
-      routes:
-        - id: pmdg777.mcp.bankLimit.twentyFive.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#71813"
-          value: 5
-          readback:
-            fieldId: flightGuidance.bankLimitMode
-            expectedValue: "25"
-            timeoutMs: 2500
-      verification: untested
-    mcp.altitudeIncrement.auto:
-      id: mcp.altitudeIncrement.auto
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.mcp.altitude
-        retry: never
-      routes:
-        - id: pmdg777.mcp.altitudeIncrement.auto.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69857"
-          value: 0
-          readback:
-            fieldId: flightGuidance.altitudeIncrementMode
-            expectedValue: auto
-            timeoutMs: 2500
-      verification: untested
-    mcp.altitudeIncrement.thousand:
-      id: mcp.altitudeIncrement.thousand
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.mcp.altitude
-        retry: never
-      routes:
-        - id: pmdg777.mcp.altitudeIncrement.thousand.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69857"
-          value: 1
-          readback:
-            fieldId: flightGuidance.altitudeIncrementMode
-            expectedValue: "1000"
-            timeoutMs: 2500
+    mcp.altitudeIncrement:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.mcp.altitude, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69857" }
+      readback: { fieldId: flightGuidance.altitudeIncrementMode, timeoutMs: 2500 }
+      settings:
+        - { name: auto, value: 0, expected: auto }
+        - { name: thousand, value: 1, expected: "1000" }
       verification: untested
 
     # chronometer
-    chronometer.captain.timeDate.utc:
-      id: chronometer.captain.timeDate.utc
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.captain.timeDate
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.captain.timeDate.utc.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69804"
-          value: 0
-          readback:
-            fieldId: chronometer.captain.timeDateMode
-            expectedValue: utc
-            timeoutMs: 2500
+    chronometer.captain.timeDate:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.chronometer.captain.timeDate, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69804" }
+      readback: { fieldId: chronometer.captain.timeDateMode, timeoutMs: 2500 }
+      settings:
+        - { name: utc, value: 0, expected: utc }
+        - { name: manual, value: 1, expected: manual }
       verification: untested
-    chronometer.captain.timeDate.manual:
-      id: chronometer.captain.timeDate.manual
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.captain.timeDate
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.captain.timeDate.manual.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69804"
-          value: 1
-          readback:
-            fieldId: chronometer.captain.timeDateMode
-            expectedValue: manual
-            timeoutMs: 2500
+    chronometer.captain.set:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.chronometer.captain.set, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69806" }
+      readback: { fieldId: chronometer.captain.setMode, timeoutMs: 2500 }
+      settings:
+        - { name: run, value: 0, expected: run }
+        - { name: holdYear, value: 1, expected: hold-year }
+        - { name: minutes, value: 2, expected: minutes }
+        - { name: hoursDate, value: 3, expected: hours-date }
       verification: untested
-    chronometer.captain.set.run:
-      id: chronometer.captain.set.run
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.captain.set
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.captain.set.run.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69806"
-          value: 0
-          readback:
-            fieldId: chronometer.captain.setMode
-            expectedValue: run
-            timeoutMs: 2500
+    chronometer.captain.elapsed:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.chronometer.captain.elapsed, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69805" }
+      readback: { fieldId: chronometer.captain.elapsedMode, timeoutMs: 2500 }
+      settings:
+        - { name: hold, value: 1, expected: hold }
+        - { name: run, value: 2, expected: run }
       verification: untested
-    chronometer.captain.set.holdYear:
-      id: chronometer.captain.set.holdYear
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.captain.set
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.captain.set.holdYear.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69806"
-          value: 1
-          readback:
-            fieldId: chronometer.captain.setMode
-            expectedValue: hold-year
-            timeoutMs: 2500
+    chronometer.firstOfficer.timeDate:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.chronometer.firstOfficer.timeDate, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69912" }
+      readback: { fieldId: chronometer.firstOfficer.timeDateMode, timeoutMs: 2500 }
+      settings:
+        - { name: utc, value: 0, expected: utc }
+        - { name: manual, value: 1, expected: manual }
       verification: untested
-    chronometer.captain.set.minutes:
-      id: chronometer.captain.set.minutes
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.captain.set
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.captain.set.minutes.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69806"
-          value: 2
-          readback:
-            fieldId: chronometer.captain.setMode
-            expectedValue: minutes
-            timeoutMs: 2500
+    chronometer.firstOfficer.set:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.chronometer.firstOfficer.set, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69914" }
+      readback: { fieldId: chronometer.firstOfficer.setMode, timeoutMs: 2500 }
+      settings:
+        - { name: run, value: 0, expected: run }
+        - { name: holdYear, value: 1, expected: hold-year }
+        - { name: minutes, value: 2, expected: minutes }
+        - { name: hoursDate, value: 3, expected: hours-date }
       verification: untested
-    chronometer.captain.set.hoursDate:
-      id: chronometer.captain.set.hoursDate
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.captain.set
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.captain.set.hoursDate.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69806"
-          value: 3
-          readback:
-            fieldId: chronometer.captain.setMode
-            expectedValue: hours-date
-            timeoutMs: 2500
-      verification: untested
-    chronometer.captain.elapsed.hold:
-      id: chronometer.captain.elapsed.hold
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.captain.elapsed
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.captain.elapsed.hold.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69805"
-          value: 1
-          readback:
-            fieldId: chronometer.captain.elapsedMode
-            expectedValue: hold
-            timeoutMs: 2500
-      verification: untested
-    chronometer.captain.elapsed.run:
-      id: chronometer.captain.elapsed.run
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.captain.elapsed
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.captain.elapsed.run.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69805"
-          value: 2
-          readback:
-            fieldId: chronometer.captain.elapsedMode
-            expectedValue: run
-            timeoutMs: 2500
-      verification: untested
-    chronometer.firstOfficer.timeDate.utc:
-      id: chronometer.firstOfficer.timeDate.utc
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.firstOfficer.timeDate
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.firstOfficer.timeDate.utc.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69912"
-          value: 0
-          readback:
-            fieldId: chronometer.firstOfficer.timeDateMode
-            expectedValue: utc
-            timeoutMs: 2500
-      verification: untested
-    chronometer.firstOfficer.timeDate.manual:
-      id: chronometer.firstOfficer.timeDate.manual
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.firstOfficer.timeDate
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.firstOfficer.timeDate.manual.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69912"
-          value: 1
-          readback:
-            fieldId: chronometer.firstOfficer.timeDateMode
-            expectedValue: manual
-            timeoutMs: 2500
-      verification: untested
-    chronometer.firstOfficer.set.run:
-      id: chronometer.firstOfficer.set.run
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.firstOfficer.set
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.firstOfficer.set.run.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69914"
-          value: 0
-          readback:
-            fieldId: chronometer.firstOfficer.setMode
-            expectedValue: run
-            timeoutMs: 2500
-      verification: untested
-    chronometer.firstOfficer.set.holdYear:
-      id: chronometer.firstOfficer.set.holdYear
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.firstOfficer.set
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.firstOfficer.set.holdYear.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69914"
-          value: 1
-          readback:
-            fieldId: chronometer.firstOfficer.setMode
-            expectedValue: hold-year
-            timeoutMs: 2500
-      verification: untested
-    chronometer.firstOfficer.set.minutes:
-      id: chronometer.firstOfficer.set.minutes
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.firstOfficer.set
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.firstOfficer.set.minutes.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69914"
-          value: 2
-          readback:
-            fieldId: chronometer.firstOfficer.setMode
-            expectedValue: minutes
-            timeoutMs: 2500
-      verification: untested
-    chronometer.firstOfficer.set.hoursDate:
-      id: chronometer.firstOfficer.set.hoursDate
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.firstOfficer.set
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.firstOfficer.set.hoursDate.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69914"
-          value: 3
-          readback:
-            fieldId: chronometer.firstOfficer.setMode
-            expectedValue: hours-date
-            timeoutMs: 2500
-      verification: untested
-    chronometer.firstOfficer.elapsed.hold:
-      id: chronometer.firstOfficer.elapsed.hold
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.firstOfficer.elapsed
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.firstOfficer.elapsed.hold.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69913"
-          value: 1
-          readback:
-            fieldId: chronometer.firstOfficer.elapsedMode
-            expectedValue: hold
-            timeoutMs: 2500
-      verification: untested
-    chronometer.firstOfficer.elapsed.run:
-      id: chronometer.firstOfficer.elapsed.run
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.chronometer.firstOfficer.elapsed
-        retry: never
-      routes:
-        - id: pmdg777.chronometer.firstOfficer.elapsed.run.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69913"
-          value: 2
-          readback:
-            fieldId: chronometer.firstOfficer.elapsedMode
-            expectedValue: run
-            timeoutMs: 2500
+    chronometer.firstOfficer.elapsed:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.chronometer.firstOfficer.elapsed, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69913" }
+      readback: { fieldId: chronometer.firstOfficer.elapsedMode, timeoutMs: 2500 }
+      settings:
+        - { name: hold, value: 1, expected: hold }
+        - { name: run, value: 2, expected: run }
       verification: untested
 
     # transponder
-    transponder.source.left:
-      id: transponder.source.left
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.transponder.source
-        retry: never
-      routes:
-        - id: pmdg777.transponder.source.left.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70383"
-          value: 0
-          readback:
-            fieldId: transponder.sourceMode
-            expectedValue: left
-            timeoutMs: 2500
+    transponder.source:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.transponder.source, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#70383" }
+      readback: { fieldId: transponder.sourceMode, timeoutMs: 2500 }
+      settings:
+        - { name: left, value: 0, expected: left }
+        - { name: right, value: 1, expected: right }
       verification: untested
-    transponder.source.right:
-      id: transponder.source.right
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.transponder.source
-        retry: never
-      routes:
-        - id: pmdg777.transponder.source.right.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70383"
-          value: 1
-          readback:
-            fieldId: transponder.sourceMode
-            expectedValue: right
-            timeoutMs: 2500
+    transponder.altitudeSource:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.transponder.altitudeSource, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#70375" }
+      readback: { fieldId: transponder.altitudeSourceMode, timeoutMs: 2500 }
+      settings:
+        - { name: normal, value: 0, expected: normal }
+        - { name: alternate, value: 1, expected: alternate }
       verification: untested
-    transponder.altitudeSource.normal:
-      id: transponder.altitudeSource.normal
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.transponder.altitudeSource
-        retry: never
-      routes:
-        - id: pmdg777.transponder.altitudeSource.normal.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70375"
-          value: 0
-          readback:
-            fieldId: transponder.altitudeSourceMode
-            expectedValue: normal
-            timeoutMs: 2500
-      verification: untested
-    transponder.altitudeSource.alternate:
-      id: transponder.altitudeSource.alternate
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.transponder.altitudeSource
-        retry: never
-      routes:
-        - id: pmdg777.transponder.altitudeSource.alternate.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70375"
-          value: 1
-          readback:
-            fieldId: transponder.altitudeSourceMode
-            expectedValue: alternate
-            timeoutMs: 2500
-      verification: untested
-    transponder.mode.standby:
-      id: transponder.mode.standby
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.transponder.mode
-        retry: never
-      routes:
-        - id: pmdg777.transponder.mode.standby.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70381"
-          value: 0
-          readback:
-            fieldId: transponder.mode
-            expectedValue: standby
-            timeoutMs: 2500
-      verification: untested
-    transponder.mode.altitudeOff:
-      id: transponder.mode.altitudeOff
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.transponder.mode
-        retry: never
-      routes:
-        - id: pmdg777.transponder.mode.altitudeOff.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70381"
-          value: 1
-          readback:
-            fieldId: transponder.mode
-            expectedValue: altitude-off
-            timeoutMs: 2500
-      verification: untested
-    transponder.mode.transponder:
-      id: transponder.mode.transponder
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.transponder.mode
-        retry: never
-      routes:
-        - id: pmdg777.transponder.mode.transponder.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70381"
-          value: 2
-          readback:
-            fieldId: transponder.mode
-            expectedValue: transponder
-            timeoutMs: 2500
-      verification: untested
-    transponder.mode.taOnly:
-      id: transponder.mode.taOnly
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.transponder.mode
-        retry: never
-      routes:
-        - id: pmdg777.transponder.mode.taOnly.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70381"
-          value: 3
-          readback:
-            fieldId: transponder.mode
-            expectedValue: ta-only
-            timeoutMs: 2500
-      verification: untested
-    transponder.mode.taRa:
-      id: transponder.mode.taRa
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.transponder.mode
-        retry: never
-      routes:
-        - id: pmdg777.transponder.mode.taRa.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70381"
-          value: 4
-          readback:
-            fieldId: transponder.mode
-            expectedValue: ta-ra
-            timeoutMs: 2500
+    transponder.mode:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.transponder.mode, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#70381" }
+      readback: { fieldId: transponder.mode, timeoutMs: 2500 }
+      settings:
+        - { name: standby, value: 0, expected: standby }
+        - { name: altitudeOff, value: 1, expected: altitude-off }
+        - { name: transponder, value: 2, expected: transponder }
+        - { name: taOnly, value: 3, expected: ta-only }
+        - { name: taRa, value: 4, expected: ta-ra }
       verification: untested
 
     # lighting
@@ -8346,107 +6082,27 @@ integration:
             expectedValue: true
             timeoutMs: 2500
       verification: untested
-    lighting.indicatorLights.test:
-      id: lighting.indicatorLights.test
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.lighting.indicatorLights
-        retry: never
-      routes:
-        - id: pmdg777.lighting.indicatorLights.test.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69750"
-          value: 0
-          readback:
-            fieldId: lighting.indicatorLightsMode
-            expectedValue: test
-            timeoutMs: 2500
+    lighting.indicatorLights:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.lighting.indicatorLights, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69750" }
+      readback: { fieldId: lighting.indicatorLightsMode, timeoutMs: 2500 }
+      settings:
+        - { name: test, value: 0, expected: test }
+        - { name: bright, value: 1, expected: bright }
+        - { name: dim, value: 2, expected: dim }
       verification: untested
-    lighting.indicatorLights.bright:
-      id: lighting.indicatorLights.bright
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.lighting.indicatorLights
-        retry: never
-      routes:
-        - id: pmdg777.lighting.indicatorLights.bright.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69750"
-          value: 1
-          readback:
-            fieldId: lighting.indicatorLightsMode
-            expectedValue: bright
-            timeoutMs: 2500
-      verification: untested
-    lighting.indicatorLights.dim:
-      id: lighting.indicatorLights.dim
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.lighting.indicatorLights
-        retry: never
-      routes:
-        - id: pmdg777.lighting.indicatorLights.dim.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69750"
-          value: 2
-          readback:
-            fieldId: lighting.indicatorLightsMode
-            expectedValue: dim
-            timeoutMs: 2500
-      verification: untested
-    lighting.floor.bright:
-      id: lighting.floor.bright
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.lighting.floor
-        retry: never
-      routes:
-        - id: pmdg777.lighting.floor.bright.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70367"
-          value: 0
-          readback:
-            fieldId: lighting.floorMode
-            expectedValue: bright
-            timeoutMs: 2500
-      verification: untested
-    lighting.floor.off:
-      id: lighting.floor.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.lighting.floor
-        retry: never
-      routes:
-        - id: pmdg777.lighting.floor.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70367"
-          value: 1
-          readback:
-            fieldId: lighting.floorMode
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    lighting.floor.dim:
-      id: lighting.floor.dim
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.lighting.floor
-        retry: never
-      routes:
-        - id: pmdg777.lighting.floor.dim.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#70367"
-          value: 2
-          readback:
-            fieldId: lighting.floorMode
-            expectedValue: dim
-            timeoutMs: 2500
+    lighting.floor:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.lighting.floor, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#70367" }
+      readback: { fieldId: lighting.floorMode, timeoutMs: 2500 }
+      settings:
+        - { name: bright, value: 0, expected: bright }
+        - { name: "off", value: 1, expected: "off" }
+        - { name: dim, value: 2, expected: dim }
       verification: untested
     lighting.dome.set:
       id: lighting.dome.set
@@ -9014,107 +6670,27 @@ integration:
             expectedInput: true
             timeoutMs: 2500
       verification: untested
-    comfort.leftFootHeat.off:
-      id: comfort.leftFootHeat.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.comfort.leftFootHeat
-        retry: never
-      routes:
-        - id: pmdg777.comfort.leftFootHeat.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69951"
-          value: 0
-          readback:
-            fieldId: comfort.leftFootHeatMode
-            expectedValue: off
-            timeoutMs: 2500
+    comfort.leftFootHeat:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.comfort.leftFootHeat, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69951" }
+      readback: { fieldId: comfort.leftFootHeatMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: low, value: 1, expected: low }
+        - { name: high, value: 2, expected: high }
       verification: untested
-    comfort.leftFootHeat.low:
-      id: comfort.leftFootHeat.low
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.comfort.leftFootHeat
-        retry: never
-      routes:
-        - id: pmdg777.comfort.leftFootHeat.low.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69951"
-          value: 1
-          readback:
-            fieldId: comfort.leftFootHeatMode
-            expectedValue: low
-            timeoutMs: 2500
-      verification: untested
-    comfort.leftFootHeat.high:
-      id: comfort.leftFootHeat.high
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.comfort.leftFootHeat
-        retry: never
-      routes:
-        - id: pmdg777.comfort.leftFootHeat.high.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69951"
-          value: 2
-          readback:
-            fieldId: comfort.leftFootHeatMode
-            expectedValue: high
-            timeoutMs: 2500
-      verification: untested
-    comfort.rightFootHeat.off:
-      id: comfort.rightFootHeat.off
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.comfort.rightFootHeat
-        retry: never
-      routes:
-        - id: pmdg777.comfort.rightFootHeat.off.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69920"
-          value: 0
-          readback:
-            fieldId: comfort.rightFootHeatMode
-            expectedValue: off
-            timeoutMs: 2500
-      verification: untested
-    comfort.rightFootHeat.low:
-      id: comfort.rightFootHeat.low
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.comfort.rightFootHeat
-        retry: never
-      routes:
-        - id: pmdg777.comfort.rightFootHeat.low.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69920"
-          value: 1
-          readback:
-            fieldId: comfort.rightFootHeatMode
-            expectedValue: low
-            timeoutMs: 2500
-      verification: untested
-    comfort.rightFootHeat.high:
-      id: comfort.rightFootHeat.high
-      guard:
-        cooldownMs: 650
-        groupId: pmdg777.comfort.rightFootHeat
-        retry: never
-      routes:
-        - id: pmdg777.comfort.rightFootHeat.high.sdk
-          transport: sdk
-          adapter: clientdata-manifest
-          command: "#69920"
-          value: 2
-          readback:
-            fieldId: comfort.rightFootHeatMode
-            expectedValue: high
-            timeoutMs: 2500
+    comfort.rightFootHeat:
+      routePrefix: pmdg777
+      routeSuffix: sdk
+      guard: { cooldownMs: 650, groupId: pmdg777.comfort.rightFootHeat, retry: never }
+      write: { via: sdk, adapter: clientdata-manifest, command: "#69920" }
+      readback: { fieldId: comfort.rightFootHeatMode, timeoutMs: 2500 }
+      settings:
+        - { name: "off", value: 0, expected: "off" }
+        - { name: low, value: 1, expected: low }
+        - { name: high, value: 2, expected: high }
       verification: untested
 
     # surveillance
@@ -9174,77 +6750,6 @@ integration:
     readbackFailureHints:
       - actionPrefix: controls.parkingBrake.
         text: " PMDG Realistic parking-brake mode can require both toe brakes to be held before the lever accepts SET; releasing may be controlled by pedal input."
-    flightGuidanceProjection:
-      id: pmdg-777.flight-guidance
-      version: 1
-      eventType: flight_guidance_event
-      lane: flight-guidance
-      source: sdk
-      profileLeaves:
-        - pmdg-777
-        - pmdg-777-200er
-        - pmdg-777-200lr
-        - pmdg-777f
-      modeSettleMs: 500
-      targetSettleMs: 1500
-      maxEvents: 2000
-      maxCoverageIntervals: 2048
-      dedupeWindowMs: 2500
-      lateralModes:
-        - LNAV
-        - HDG HOLD
-        - TRK HOLD
-        - LOC
-        - APP
-      verticalModes:
-        - VNAV
-        - FLCH
-        - V/S
-        - FPA
-        - ALT HOLD
-        - APP
-      automationModeAliases:
-        HDG: HDG HOLD
-        LVL_CHG: FLCH
-        VS: V/S
-        ALT: ALT HOLD
-      fields:
-        apEngaged: flightGuidance.apEngaged
-        athrArmed: flightGuidance.autothrottleArmed
-        lnav: flightGuidance.lnav
-        vnav: flightGuidance.vnav
-        flch: flightGuidance.flch
-        headingHold: flightGuidance.headingHold
-        verticalSpeed: flightGuidance.verticalSpeed
-        altitudeHold: flightGuidance.altitudeHold
-        localizer: flightGuidance.localizer
-        approach: flightGuidance.approach
-        speedKts: flightGuidance.speedKts
-        mach: flightGuidance.mach
-        headingDeg: flightGuidance.headingDeg
-        altitudeFt: flightGuidance.altitudeFt
-        vsFpm: flightGuidance.vsFpm
-        fpaDeg: flightGuidance.fpaDeg
-        headingMode: flightGuidance.headingMode
-        verticalMode: flightGuidance.verticalMode
-      booleanModes:
-        - fieldId: flightGuidance.lnav
-          label: LNAV
-        - fieldId: flightGuidance.vnav
-          label: VNAV
-        - fieldId: flightGuidance.flch
-          label: FLCH
-        - fieldId: flightGuidance.headingHold
-          label: HDG/TRK HOLD
-        - fieldId: flightGuidance.verticalSpeed
-          label: V/S/FPA
-        - fieldId: flightGuidance.altitudeHold
-          label: ALT HOLD
-        - fieldId: flightGuidance.localizer
-          label: LOC
-        - fieldId: flightGuidance.approach
-          label: APP
-      targetLabelPrefix: MCP
   catalogue:
     order: 16
     legacyExports:

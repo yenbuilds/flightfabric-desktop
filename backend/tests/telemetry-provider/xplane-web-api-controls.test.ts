@@ -12,7 +12,6 @@ const { isDeepStrictEqual } = require('node:util');
 const { WebSocketServer } = require('ws');
 
 process.env.FF_ENABLE_EXPERIMENTAL_XPLANE = '1';
-process.env.FF_CONTROL_EVIDENCE = '0';
 process.env.SIMCONNECT_PROTOCOL = 'XPLANE_WEB';
 process.env.AIRCRAFT_PROFILE = 'auto';
 const { XPlaneTelemetryProvider } = require('../../telemetry-provider/xplane-telemetry-provider');

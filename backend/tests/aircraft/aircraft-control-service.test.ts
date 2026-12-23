@@ -2765,6 +2765,27 @@ test('resolveAircraftControl allows standard surface fallback without broad fall
   assert.equal(autopilotResult.code, 'unmapped_control');
 });
 
+test('PMDG profile identifiers override conflicting generic and surface fallback settings', () => {
+  const controls = { genericFallback: true, standardSurfaceFallback: true };
+  for (const identity of [
+    { id: 'pmdg-737' },
+    { _profileKey: 'PMDG-777' },
+    { _qualifiedId: 'bundled/msfs/pmdg-777f' },
+    { meta: { developer: 'PMDG Simulations' } },
+    { integration: { controls: { backend: 'pmdg' } } },
+    { integration: { telemetry: { preferred: 'pmdg-737-ng3-clientdata' }, controls } },
+    { dataSource: { preferred: 'sdk-pmdg-777' } },
+  ]) {
+    const profile = buildLoadedProfile({ id: 'airliner', simulator: 'msfs', control: controls, ...identity });
+    const label = JSON.stringify(identity);
+    assert.equal(profile.integration.controls.genericFallback, false, label);
+    assert.equal(profile.integration.controls.standardSurfaceFallback, false, label);
+    assert.equal(resolveAircraftControl({ control: 'flaps', operation: 'decrement' }, { profile }).code,
+      'unmapped_control', label);
+  }
+  assert.deepEqual(controls, { genericFallback: true, standardSurfaceFallback: true });
+});
+
 test('profile normalization preserves an ordinary profile fallback choice', () => {
   const profile = buildLoadedProfile({
     id: 'ordinary-addon',

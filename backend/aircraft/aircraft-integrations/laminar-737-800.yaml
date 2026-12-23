@@ -1953,185 +1953,45 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: verified
-    lights.landingBellyLeft.off:
-      id: lights.landingBellyLeft.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingBellyLeft
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/landing_lights_switch
-          index: 1
-          value: 0
-          readback:
-            fieldId: lights.landingBellyLeft
-            expectedValue: false
-            timeoutMs: 1500
-            freshness: field
+    lights.landingBellyLeft:
+      guard: { cooldownMs: 300, groupId: lights.landingBellyLeft, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/switches/landing_lights_switch, index: 1 }
+      readback: { fieldId: lights.landingBellyLeft, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: verified
-    lights.landingBellyLeft.on:
-      id: lights.landingBellyLeft.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingBellyLeft
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/landing_lights_switch
-          index: 1
-          value: 1
-          readback:
-            fieldId: lights.landingBellyLeft
-            expectedValue: true
-            timeoutMs: 1500
-            freshness: field
+    lights.landingBellyRight:
+      guard: { cooldownMs: 300, groupId: lights.landingBellyRight, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/switches/landing_lights_switch, index: 2 }
+      readback: { fieldId: lights.landingBellyRight, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: verified
-    lights.landingBellyRight.off:
-      id: lights.landingBellyRight.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingBellyRight
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/landing_lights_switch
-          index: 2
-          value: 0
-          readback:
-            fieldId: lights.landingBellyRight
-            expectedValue: false
-            timeoutMs: 1500
-            freshness: field
+    lights.landingWingrootLeft:
+      guard: { cooldownMs: 300, groupId: lights.landingWingrootLeft, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/switches/landing_lights_switch, index: 0 }
+      readback: { fieldId: lights.landingWingrootLeft, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: verified
-    lights.landingBellyRight.on:
-      id: lights.landingBellyRight.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingBellyRight
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/landing_lights_switch
-          index: 2
-          value: 1
-          readback:
-            fieldId: lights.landingBellyRight
-            expectedValue: true
-            timeoutMs: 1500
-            freshness: field
+    lights.landingWingrootRight:
+      guard: { cooldownMs: 300, groupId: lights.landingWingrootRight, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/switches/landing_lights_switch, index: 3 }
+      readback: { fieldId: lights.landingWingrootRight, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: verified
-    lights.landingWingrootLeft.off:
-      id: lights.landingWingrootLeft.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingWingrootLeft
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/landing_lights_switch
-          index: 0
-          value: 0
-          readback:
-            fieldId: lights.landingWingrootLeft
-            expectedValue: false
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.landingWingrootLeft.on:
-      id: lights.landingWingrootLeft.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingWingrootLeft
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/landing_lights_switch
-          index: 0
-          value: 1
-          readback:
-            fieldId: lights.landingWingrootLeft
-            expectedValue: true
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.landingWingrootRight.off:
-      id: lights.landingWingrootRight.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingWingrootRight
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/landing_lights_switch
-          index: 3
-          value: 0
-          readback:
-            fieldId: lights.landingWingrootRight
-            expectedValue: false
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.landingWingrootRight.on:
-      id: lights.landingWingrootRight.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.landingWingrootRight
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/landing_lights_switch
-          index: 3
-          value: 1
-          readback:
-            fieldId: lights.landingWingrootRight
-            expectedValue: true
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.logo.off:
-      id: lights.logo.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.logo
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/generic_lights_switch
-          index: 1
-          value: 0
-          readback:
-            fieldId: lights.logo
-            expectedValue: false
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.logo.on:
-      id: lights.logo.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.logo
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/generic_lights_switch
-          index: 1
-          value: 1
-          readback:
-            fieldId: lights.logo
-            expectedValue: true
-            timeoutMs: 1500
-            freshness: field
+    lights.logo:
+      guard: { cooldownMs: 300, groupId: lights.logo, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/switches/generic_lights_switch, index: 1 }
+      readback: { fieldId: lights.logo, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: verified
     lights.nav.off:
       id: lights.nav.off
@@ -2317,557 +2177,85 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: verified
-    lights.turnoffLeft.off:
-      id: lights.turnoffLeft.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.turnoffLeft
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/generic_lights_switch
-          index: 2
-          value: 0
-          readback:
-            fieldId: lights.turnoffLeft
-            expectedValue: false
-            timeoutMs: 1500
-            freshness: field
+    lights.turnoffLeft:
+      guard: { cooldownMs: 300, groupId: lights.turnoffLeft, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/switches/generic_lights_switch, index: 2 }
+      readback: { fieldId: lights.turnoffLeft, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: verified
-    lights.turnoffLeft.on:
-      id: lights.turnoffLeft.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.turnoffLeft
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/generic_lights_switch
-          index: 2
-          value: 1
-          readback:
-            fieldId: lights.turnoffLeft
-            expectedValue: true
-            timeoutMs: 1500
-            freshness: field
+    lights.turnoffRight:
+      guard: { cooldownMs: 300, groupId: lights.turnoffRight, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/switches/generic_lights_switch, index: 3 }
+      readback: { fieldId: lights.turnoffRight, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: verified
-    lights.turnoffRight.off:
-      id: lights.turnoffRight.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.turnoffRight
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/generic_lights_switch
-          index: 3
-          value: 0
-          readback:
-            fieldId: lights.turnoffRight
-            expectedValue: false
-            timeoutMs: 1500
-            freshness: field
+    lights.wheelWell:
+      guard: { cooldownMs: 300, groupId: lights.wheelWell, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/switches/generic_lights_switch, index: 5 }
+      readback: { fieldId: lights.wheelWell, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: verified
-    lights.turnoffRight.on:
-      id: lights.turnoffRight.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.turnoffRight
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/generic_lights_switch
-          index: 3
-          value: 1
-          readback:
-            fieldId: lights.turnoffRight
-            expectedValue: true
-            timeoutMs: 1500
-            freshness: field
+    lights.wing:
+      guard: { cooldownMs: 300, groupId: lights.wing, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/switches/generic_lights_switch, index: 0 }
+      readback: { fieldId: lights.wing, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: verified
-    lights.wheelWell.off:
-      id: lights.wheelWell.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.wheelWell
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/generic_lights_switch
-          index: 5
-          value: 0
-          readback:
-            fieldId: lights.wheelWell
-            expectedValue: false
-            timeoutMs: 1500
-            freshness: field
+    navigation.captain.mode:
+      guard: { cooldownMs: 300, groupId: navigation.captain.mode, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/EFIS/map_mode }
+      readback: { fieldId: navigation.captain.mode, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: approach, value: 0, expected: approach }
+        - { name: map, value: 2, expected: map }
+        - { name: plan, value: 4, expected: plan }
+        - { name: vor, value: 1, expected: vor }
       verification: verified
-    lights.wheelWell.on:
-      id: lights.wheelWell.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.wheelWell
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/generic_lights_switch
-          index: 5
-          value: 1
-          readback:
-            fieldId: lights.wheelWell
-            expectedValue: true
-            timeoutMs: 1500
-            freshness: field
+    navigation.captain.range:
+      guard: { cooldownMs: 300, groupId: navigation.captain.range, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/EFIS/map_range }
+      readback: { fieldId: navigation.captain.range, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: nm10, value: 1, expected: "10" }
+        - { name: nm160, value: 5, expected: "160" }
+        - { name: nm20, value: 2, expected: "20" }
+        - { name: nm320, value: 6, expected: "320" }
+        - { name: nm40, value: 3, expected: "40" }
+        - { name: nm5, value: 0, expected: "5" }
+        - { name: nm640, value: 7, expected: "640" }
+        - { name: nm80, value: 4, expected: "80" }
       verification: verified
-    lights.wing.off:
-      id: lights.wing.off
-      guard:
-        cooldownMs: 300
-        groupId: lights.wing
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/generic_lights_switch
-          index: 0
-          value: 0
-          readback:
-            fieldId: lights.wing
-            expectedValue: false
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    lights.wing.on:
-      id: lights.wing.on
-      guard:
-        cooldownMs: 300
-        groupId: lights.wing
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/switches/generic_lights_switch
-          index: 0
-          value: 1
-          readback:
-            fieldId: lights.wing
-            expectedValue: true
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.mode.approach:
-      id: navigation.captain.mode.approach
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_mode
-          value: 0
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: approach
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.mode.map:
-      id: navigation.captain.mode.map
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_mode
-          value: 2
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: map
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.mode.plan:
-      id: navigation.captain.mode.plan
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_mode
-          value: 4
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: plan
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.mode.vor:
-      id: navigation.captain.mode.vor
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_mode
-          value: 1
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: vor
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm10:
-      id: navigation.captain.range.nm10
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 1
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "10"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm160:
-      id: navigation.captain.range.nm160
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 5
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "160"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm20:
-      id: navigation.captain.range.nm20
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 2
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "20"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm320:
-      id: navigation.captain.range.nm320
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 6
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "320"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm40:
-      id: navigation.captain.range.nm40
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 3
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "40"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm5:
-      id: navigation.captain.range.nm5
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 0
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "5"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm640:
-      id: navigation.captain.range.nm640
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 7
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "640"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm80:
-      id: navigation.captain.range.nm80
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 4
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "80"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.mode.approach:
-      id: navigation.firstOfficer.mode.approach
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_mode_copilot
-          value: 0
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: approach
-            timeoutMs: 1500
-            freshness: field
+    navigation.firstOfficer.mode:
+      guard: { cooldownMs: 300, groupId: navigation.firstOfficer.mode, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/EFIS/map_mode_copilot }
+      readback: { fieldId: navigation.firstOfficer.mode, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: approach, value: 0, expected: approach }
+        - { name: map, value: 2, expected: map }
+        - { name: plan, value: 4, expected: plan }
+        - { name: vor, value: 1, expected: vor }
       verification: partial
-    navigation.firstOfficer.mode.map:
-      id: navigation.firstOfficer.mode.map
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_mode_copilot
-          value: 2
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: map
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.mode.plan:
-      id: navigation.firstOfficer.mode.plan
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_mode_copilot
-          value: 4
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: plan
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.mode.vor:
-      id: navigation.firstOfficer.mode.vor
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_mode_copilot
-          value: 1
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: vor
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.range.nm10:
-      id: navigation.firstOfficer.range.nm10
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 1
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "10"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm160:
-      id: navigation.firstOfficer.range.nm160
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 5
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "160"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm20:
-      id: navigation.firstOfficer.range.nm20
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 2
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "20"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm320:
-      id: navigation.firstOfficer.range.nm320
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 6
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "320"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm40:
-      id: navigation.firstOfficer.range.nm40
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 3
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "40"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm5:
-      id: navigation.firstOfficer.range.nm5
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 0
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "5"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm640:
-      id: navigation.firstOfficer.range.nm640
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 7
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "640"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm80:
-      id: navigation.firstOfficer.range.nm80
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 4
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "80"
-            timeoutMs: 1500
-            freshness: field
+    navigation.firstOfficer.range:
+      guard: { cooldownMs: 300, groupId: navigation.firstOfficer.range, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/EFIS/map_range_copilot }
+      readback: { fieldId: navigation.firstOfficer.range, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: nm10, value: 1, expected: "10" }
+        - { name: nm160, value: 5, expected: "160" }
+        - { name: nm20, value: 2, expected: "20" }
+        - { name: nm320, value: 6, expected: "320" }
+        - { name: nm40, value: 3, expected: "40" }
+        - { name: nm5, value: 0, expected: "5" }
+        - { name: nm640, value: 7, expected: "640" }
+        - { name: nm80, value: 4, expected: "80" }
       verification: verified
     systems.apuBleed.off:
       id: systems.apuBleed.off

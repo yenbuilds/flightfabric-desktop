@@ -6,9 +6,9 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import Ajv from 'ajv';
-import { actionDefinitionSchema } from '../../../aircraft/integration-engine/action-definition-schema.js';
+import { actionDefinitionSchema } from '../../../aircraft/integration-engine/schemas/action-definition-schema.js';
 import { MOBIFLIGHT_MAX_CALCULATOR_CODE_LENGTH } from '../../../utils/mobiflight-protocol.js';
-import type { AircraftIntegrationAction, AircraftIntegrationActionRoute, AircraftIntegrationDefinition } from '../../../aircraft/integration-engine/types.js';
+import type { AircraftIntegrationAction, AircraftIntegrationActionRoute, AircraftIntegrationDefinition } from '../../../aircraft/integration-engine/integration-types.js';
 
 const { defaultAircraftIntegrationRegistry } = require('../../../aircraft/integration-engine/index.js') as {
   defaultAircraftIntegrationRegistry: { list(): readonly AircraftIntegrationDefinition[] };
@@ -21,8 +21,8 @@ const allActions = definitions.flatMap(definition => Object.values(definition.ac
 test('runtime action validation keeps transport alternatives out of one oversized generated function', () => {
   const result = spawnSync(process.execPath, ['-e', `
     const assert = require('node:assert/strict');
-    const { createDocumentValidator } = require(${JSON.stringify(join(ORIGINAL_SOURCE_DIR, 'definition-yaml.js'))});
-    const { actionDefinitionSchema } = require(${JSON.stringify(join(ORIGINAL_SOURCE_DIR, 'action-definition-schema.js'))});
+    const { createDocumentValidator } = require(${JSON.stringify(join(ORIGINAL_SOURCE_DIR, 'yaml-reader.js'))});
+    const { actionDefinitionSchema } = require(${JSON.stringify(join(ORIGINAL_SOURCE_DIR, 'schemas', 'action-definition-schema.js'))});
     const validate = createDocumentValidator(actionDefinitionSchema);
     assert(validate.toString().length < 100_000, 'transport validators must remain referenced, not expanded inline');
   `], { encoding: 'utf8', windowsHide: true, timeout: 15000 });

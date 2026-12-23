@@ -1,7 +1,7 @@
 <script setup>
-import { computed, reactive, watch } from 'vue';
+import { computed } from 'vue';
 import { useAircraftControlsStore } from '../../../stores/aircraft-controls.js';
-import { parseMcpDraftNumber, submitMcpDraft, reconcileMcpNumericDraftState } from '../mcp-input.js';
+import { parseMcpDraftNumber, submitMcpDraft, useMcpNumericDrafts } from '../mcp-input.js';
 
 const props = defineProps({
   profileKey: { type: String, default: '' },
@@ -97,10 +97,6 @@ const flapControl = Object.freeze({
   increaseActionId: 'controls.flaps.increase',
 });
 
-const selectorDrafts = reactive({});
-const selectorDirty = reactive({});
-const selectorErrors = reactive({});
-
 function hasValue(id) {
   return !unavailableFields.value.has(id)
     && Object.prototype.hasOwnProperty.call(props.values, id);
@@ -124,28 +120,7 @@ function groupPending(groupId) {
   return props.isActionPending(groupId) === true;
 }
 
-for (const control of selectorControls) {
-  watch(
-    () => [
-      props.values[control.fieldId],
-      props.unavailable.includes(control.fieldId),
-      props.profileKey,
-      props.sourceStatus,
-      groupPending(control.groupId),
-    ],
-    ([rawValue, unavailable, profileKey, sourceStatus, pending], previous = []) => {
-      const next = reconcileMcpNumericDraftState({
-        draft: selectorDrafts[control.id],
-        dirty: selectorDirty[control.id],
-        error: selectorErrors[control.id],
-      }, { rawValue, unavailable, profileKey, sourceStatus, pending }, previous);
-      selectorDrafts[control.id] = next.draft;
-      selectorDirty[control.id] = next.dirty;
-      selectorErrors[control.id] = next.error;
-    },
-    { immediate: true },
-  );
-}
+const { selectorDrafts, selectorDirty, selectorErrors, updateNumericDraft } = useMcpNumericDrafts(props, selectorControls);
 
 function integerText(id, fallback = '--') {
   const current = numberValue(id);
@@ -267,12 +242,6 @@ function numericLiveText(control) {
   if (control.id === 'heading') return String(Math.round(current)).padStart(3, '0');
   const rounded = Math.round(current);
   return `${control.id === 'vertical-speed' && rounded > 0 ? '+' : ''}${rounded.toLocaleString('en-US')}`;
-}
-
-function updateNumericDraft(control, event) {
-  selectorDrafts[control.id] = event?.target?.value ?? '';
-  selectorDirty[control.id] = true;
-  selectorErrors[control.id] = '';
 }
 
 function submitNumeric(control) {

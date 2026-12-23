@@ -859,6 +859,113 @@ async function main() {
     assert.equal(enabled, 28); assert.equal(turnoff, 16);
   });
 
+  await test('X-Plane cockpit targets and switches follow live values, capability and pending state', async () => {
+    const { createRenderer, h, nextTick, reactive } = await import(vueModuleUrl);
+    const savedWindow = globalThis.window, savedDocument = globalThis.document;
+    const events = { addEventListener() {}, removeEventListener() {} };
+    globalThis.window = { ...events, setTimeout, clearTimeout };
+    globalThis.document = { ...events, getElementById: () => null };
+    try {
+      for (const [panel, altitude, autopilot] of [
+        ['Laminar737', 'mcp.altitude', 'flightGuidance.cmdA'],
+        ['Zibo737', 'mcp.altitude', 'flightGuidance.cmdA'],
+        ['LaminarA330', 'fcu.altitudeFt', 'flightGuidance.ap1'],
+        ['TolissA320', 'fcu.altitudeFt', 'flightGuidance.ap1'],
+      ]) {
+        const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
+          'src/vue/components/aircraft-specific/templates', panel + 'AircraftPanel.vue'))).href)).default;
+        const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
+        const sent = [];
+        const state = reactive({
+          values: { [altitude]: 12000, [autopilot]: false, 'systems.apuBleed': false, 'lights.position': 'off',
+            'lights.navLogoOn': false, 'lights.navLogo': 'off' },
+          unavailable: [], sourceStatus: 'connected', profileKey: panel, pending: '', accepted: true, supported: true,
+        });
+        const app = renderer.createApp({ setup: () => () => h(component, {
+          values: state.values, unavailable: state.unavailable, sourceStatus: state.sourceStatus, profileKey: state.profileKey,
+          isCommandSupported: () => state.supported, isActionPending: id => id === state.pending,
+          actionCapabilities: { 'lights.position.set': true },
+          requestCommand: (...args) => { sent.push(args); return state.accepted; },
+          requestAction: (...args) => { sent.push(args); return true; },
+        }) }).use(createPinia());
+        try {
+          app.mount(makeNode('root'));
+          const input = nodes.find(node => node.kind === 'input' && node.props['data-aircraft-command'] === 'flightGuidance.altitude.set');
+          const form = nodes.find(node => node.kind === 'form' && node.props['data-aircraft-control-group'] === 'flightGuidance.altitude');
+          const submit = () => form.props.onSubmit({ preventDefault() {} });
+          const edit = async value => { input.props.onInput({ target: { value } }); await nextTick(); };
+          await edit('13000');
+          assert.equal(input.value, '13000', panel + ' shows the first draft before telemetry changes');
+          submit();
+          await nextTick();
+          assert.equal(Number(input.value), 12000, panel + ' restores the last reading without waiting for telemetry');
+          assert.deepEqual(sent.pop(), ['flightGuidance.altitude.set', 'flightGuidance.altitude', { value: 13000 }]);
+          state.accepted = false;
+          await edit('12050');
+          submit();
+          assert.equal(sent.length, 0, panel + ' rejects a target between steps');
+          await edit('13000');
+          submit();
+          state.values[altitude] = 12500;
+          await nextTick();
+          assert.equal(input.value, '13000', panel + ' retains a rejected draft');
+          state.accepted = true;
+          submit();
+          await nextTick();
+          assert.equal(Number(input.value), 12500, panel + ' resumes readback after sending');
+          assert.deepEqual(sent.splice(0), Array(2).fill(['flightGuidance.altitude.set', 'flightGuidance.altitude', { value: 13000 }]));
+          await edit('14000');
+          state.profileKey += '-replacement';
+          await nextTick();
+          assert.equal(Number(input.value), 12500, panel + ' clears drafts on profile change');
+
+          const onButton = id => nodes.find(node => node.text === 'ON' && node.props['data-aircraft-command'] === id);
+          onButton('systems.apuBleed.set').props.onClick();
+          assert.deepEqual(sent.pop(), ['systems.apuBleed.set', 'systems.apuBleed', { value: 'on' }]);
+          if (panel === 'TolissA320') {
+            onButton('lights.nav.set').props.onClick();
+            assert.deepEqual(sent.pop(), ['lights.nav.set', 'lights.navLogo', { value: true }]);
+          }
+          const on = onButton('flightGuidance.autopilot1.set');
+          on.props.onClick();
+          assert.deepEqual(sent.pop(), ['flightGuidance.autopilot1.set', autopilot, { value: true }]);
+          assert.equal(on.props['aria-pressed'], false, panel + ' waits for the actual switch');
+          state.pending = autopilot;
+          await nextTick();
+          assert.equal(on.props.title, 'Command in progress.');
+          assert.ok(nodes.some(node => node.props.id === on.props['aria-describedby'] && node.text === on.props.title));
+          on.props.onClick();
+          state.pending = '';
+          state.values[autopilot] = true;
+          state.supported = false;
+          await nextTick();
+          assert.equal(on.props['aria-pressed'], true);
+          on.props.onClick();
+          state.supported = true;
+          state.unavailable = [autopilot, altitude];
+          await nextTick();
+          assert.equal(on.props.title, 'Waiting for aircraft data.');
+          on.props.onClick();
+          submit();
+          assert.equal(sent.length, 0, panel + ' blocks pending, unsupported and missing data');
+          if (panel === 'Laminar737') {
+            nodes.find(node => node.props['aria-label'] === 'POSITION STEADY').props.onClick();
+            assert.deepEqual(sent.pop(), ['lights.position.set', 'lights.position', -1]);
+          }
+          state.unavailable = [];
+          state.sourceStatus = 'stale';
+          await nextTick();
+          on.props.onClick();
+          submit();
+          assert.equal(sent.length, 0, panel + ' blocks stale data');
+        } finally { app.unmount(); }
+      }
+    } finally {
+      globalThis.window = savedWindow;
+      globalThis.document = savedDocument;
+    }
+  });
+
   await test('mounted exterior light ON/OFF buttons use canonical voice commands and block overlaps', async () => {
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
@@ -10472,7 +10579,8 @@ async function main() {
     assert.match(html, /No events match these filters/);
     assert.match(html, /Enable an event type above/);
     assert.doesNotMatch(html, /data-row-key="flaps"/);
-    assert.equal((html.match(/data-timeline-event-filter=/g) || []).length, 3);
+    assert.deepEqual(Array.from(html.matchAll(/data-timeline-event-filter="([^"]+)"/g), match => match[1]),
+      ['configuration_event', 'automation_event']);
   });
 
   await test('TimelineInspectorShell renders timeline controller targets', async () => {

@@ -28,7 +28,7 @@ function fixture(t) {
   write('scripts/validate-aircraft-definitions.js', 'require("fs").writeFileSync("unexpected-mutation", "validator entered");');
   write('scripts/build-toolbar-presets.mjs', 'import fs from "node:fs"; fs.writeFileSync("unexpected-mutation", "frontend preflight entered");');
   write('frontend/package.json', '{"type":"module"}');
-  const sentinel = write('dist/backend/aircraft/integration-engine/definition-files.js', 'Existing compiled catalogue');
+  const sentinel = write('dist/backend/aircraft/integration-engine/definition-discovery.js', 'Existing compiled catalogue');
   write('frontend-dist/index.html', 'Existing frontend');
   write('dist/electron/previous-installer.exe', 'Existing verified installer');
   return { root, write, copy, sentinel };

@@ -1,4 +1,4 @@
-import type { AircraftIntegrationDefinition } from '../integration-engine/types.js';
+import type { AircraftIntegrationDefinition } from '../integration-engine/integration-types.js';
 export declare const COM_RADIO_INPUT: Readonly<{
     readonly type: "number";
     readonly min: 118;

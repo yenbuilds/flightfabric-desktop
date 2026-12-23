@@ -5,7 +5,7 @@ import ComRadios from './ComRadios.vue';
 import GenericNavRadios from './GenericNavRadios.vue';
 import BaroControls from './BaroControls.vue';
 import TransponderControls from './TransponderControls.vue';
-import MinimumsControls from './MinimumsControls.vue';
+import FbwA32nxMcduMinimums from './aircraft-specific/FbwA32nxMcduMinimums.vue';
 import EfisControls from './EfisControls.vue';
 
 const controls = useAircraftControlsStore();
@@ -24,7 +24,7 @@ const supported = computed(() => ['radios.com1.setStandby', 'radios.com2.setStan
       <GenericNavRadios v-if="controls.getAircraftCommand('radios.nav1.setStandby')?.msfsRadio" />
       <BaroControls id="aircraft-page-baro" />
       <TransponderControls id="aircraft-page-transponder" />
-      <MinimumsControls id="aircraft-page-minimums" />
+      <FbwA32nxMcduMinimums id="aircraft-page-minimums" />
       <EfisControls id="aircraft-page-efis" />
     </div>
   </section>

@@ -15,24 +15,22 @@ const RUST_ROOT = path.join(BACKEND_ROOT, 'telemetry-provider', 'rust-simconnect
 // A new file, primitive, or call site fails until this manifest is consciously
 // reviewed and updated alongside its boundary tests.
 const EXPECTED_FS_BOUNDARIES = [
-  // Bundled YAML and its file manifest share a regular-file/size check before
+  // Bundled YAML uses a regular-file/size check before
   // allocation, bounded descriptor reads, changed-size rejection and finally-close.
-  // Limits remain 64 KiB default / 2 MiB definition / 32 KiB filename manifest.
+  // Limits remain 64 KiB default / 2 MiB definition.
   // No writes or fallback. Loader tests cover missing/invalid/oversized assets;
   // Electron startup tests check the actual packaged asset/dependency selection.
-  ['backend/aircraft/integration-engine/definition-yaml.ts', 'release-owned-content', 'closeSync=1,fstatSync=2,lstatSync=1,openSync=1,readSync=1'],
-  // Profile documents now share the bounded YAML parser above. The source index
-  // reads a fixed 32 KiB filename manifest, rejects missing/unlisted/non-file
-  // definitions and caches only validated release-owned data. No profile writes.
+  ['backend/aircraft/integration-engine/yaml-reader.ts', 'release-owned-content', 'closeSync=1,fstatSync=2,lstatSync=1,openSync=1,readSync=1'],
+  // Both loaders scan the bundled directory for up to 256 regular YAML files.
+  // Profiles cache only validated release-owned data. No profile writes.
   // Loader retains bounded aircraft.cfg identity reads; registry reads its schema.
   ['backend/aircraft/profiles/aircraft-profile-loader.ts', 'release-owned-content', 'existsSync=1,readFileSync=1,statSync=1'],
   ['backend/aircraft/profiles/aircraft-profile-registry.ts', 'release-owned-content', 'readFileSync=2'],
-  ['backend/aircraft/integration-engine/definition-files.ts', 'release-owned-content', 'existsSync=1,lstatSync=1,readdirSync=1'],
+  ['backend/aircraft/integration-engine/definition-discovery.ts', 'release-owned-content', 'readdirSync=1'],
   // Read-only installed aircraft sources: bounded handles, total bytes, package
   // enumeration and graph traversal; realpath containment and VFS ambiguity
   // are covered by aircraft-config.test.ts. No simulator package writes.
   ['backend/autotaxi/aircraft-config.ts', 'bounded-installed-aircraft-config', 'closeSync=1,existsSync=10,fstatSync=1,opendirSync=1,openSync=1,readSync=1,realpathSync=9'],
-  ['backend/aircraft/control/control-evidence.ts', 'guarded-diagnostics', 'promises.appendFile=1,promises.mkdir=1,promises.rename=1,promises.stat=1'],
   // HTML pages use the same checked descriptor stream as every other asset here and in electron/main.js.
   ['backend/core/http-server.ts', 'validated-static-assets', 'close=1,createReadStream=1,existsSync=2,fstat=1,lstatSync=2,open=1,realpathSync=2'],
   // Phone app identity and paired-phone hashes: two fixed basenames under the

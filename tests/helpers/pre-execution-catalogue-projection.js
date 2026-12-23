@@ -264,16 +264,24 @@ function projectPreExecutionCatalogue(definition, expectedData = module.exports.
   }
   for (const action of Object.values(projected.actions)) {
     for (const route of action.routes) {
-      const staged = expectedData.staged[route.id];
-      if (staged) {
-        assertAndRemove(route, 'stagedControl', staged, `${route.id}: reviewed staged control`);
+      // Keep the original mapping fingerprints. Independently verify the compact
+      // barometer settings before projecting the historical target and operation.
+      if (route.baro && ['fenix-a32x', 'fbw-a32nx'].includes(definition.id)) {
+        const { target, operation, ...settings } = route.baro;
+        const std = operation === 'std';
         if (definition.id === 'fenix-a32x') {
-          assert.equal(route.mode, 'staged-control');
+          assert.deepStrictEqual(settings, { adjustment: 'detents', freshnessMs: 2000, totalTimeoutMs: 25000,
+            ...(!std && { maxSteps: 403 }) });
+          assert.equal(route.mode, 'barometer');
           route.mode = 'fenix-baro';
+        } else {
+          assert.deepStrictEqual(settings, { adjustment: 'absolute', freshnessMs: 2000,
+            modes: { std: 0, qnh: 1, qfe: 2 }, display: { std: 0, hpa: 1, inhg: 2 }, ...(!std && { maxPushes: 2 }) });
         }
+        route.baro = { target, operation };
       }
-      const displayEntry = expectedData.displayEntry[route.id];
-      if (displayEntry) assertAndRemove(route, 'displayEntry', displayEntry, `${route.id}: reviewed display entry`);
+      const mcduMinimums = expectedData.mcduMinimums[route.id];
+      if (mcduMinimums) assertAndRemove(route, 'mcduMinimums', mcduMinimums, `${route.id}: reviewed A32NX MCDU minimums`);
     }
   }
   for (const [actionId, descriptor] of Object.entries(definition.id === 'fbw-a380x' ? expected : {})) {
@@ -281,8 +289,8 @@ function projectPreExecutionCatalogue(definition, expectedData = module.exports.
     assert.equal(action.routes.length, 1, `${actionId}: one reviewed route`);
     const route = action.routes[0];
     assert.equal(route.id, `fbwA380x.${actionId}`);
-    assert.deepStrictEqual(route.conditionalWrites, descriptor, `${actionId}: reviewed conditional-write descriptor`);
-    delete route.conditionalWrites;
+    assert.deepStrictEqual(route.efisStdSelection, descriptor, `${actionId}: reviewed EFIS STD selection`);
+    delete route.efisStdSelection;
   }
   // 2026-10-17 -300ER live correction. Assert only the reviewed changes before
   // comparing everything else with the frozen pre-migration catalogue.
@@ -482,8 +490,7 @@ const executionBaseline = {
   lighting: require('../fixtures/cockpit-lighting-groups-baseline.json'),
   // 2026-12-11: dome switches follow the flood and all-cockpit presets.
   lightingSwitches: require('../fixtures/cockpit-lighting-switches-baseline.json'),
-  staged: require('../fixtures/staged-control-recipes-baseline.json').recipes,
-  displayEntry: require('../fixtures/guarded-display-entry-recipes-baseline.json').recipes,
+  mcduMinimums: require('../fixtures/fbw-a32nx-mcdu-minimums-recipes-baseline.json').recipes,
 };
 
 // Compare both the loader and the packaged catalogue with the same reviewed profiles.

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
-const { captureStagedControlState, executeStagedControl } = require(runtime('aircraft/recipes/staged-control-execution.js'));
+const { resolveBarometerExecution } = require(runtime('aircraft/recipes/barometer-execution.js'));
 const { defaultAircraftIntegrationRegistry } = require(runtime('aircraft/integration-engine/index.js'));
 const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
 const { buildAircraftControlCapabilities, resolveAircraftCommand } = require(runtime('aircraft/control/aircraft-control-service.js'));
@@ -10,15 +10,22 @@ const sides = ['captain', 'firstOfficer'];
 
 const integration = () => defaultAircraftIntegrationRegistry.list().find(item => item.id === 'fenix-a32x');
 const routeFor = (target, operation) => integration().actions[`baro.${target}.${operation}`].routes[0];
-// Preserve the independent physical fixture while exercising the neutral engine.
-// Public result formatting remains covered through the real provider and unchanged provider parity suite.
 function executeRecipe(params) {
-  const route = routeFor(params.target, params.operation);
-  return executeStagedControl({ ...params, recipe: route.stagedControl, capture: () => {
+  const { input, routes: [route] } = integration().actions[`baro.${params.target}.${params.operation}`];
+  // Leave enough freshness for frozen fixture fields to exercise the timeout path.
+  const readbacks = route.readbacks.map(r => ({ ...r, timeoutMs: 1500 }));
+  return resolveBarometerExecution(input, { ...route, readbacks }).execute({ ...params, capture: () => {
     const state = params.capture();
-    return state && { available: state.healthy, targets: Object.fromEntries(Object.entries(state.sides).map(([id, s]) =>
-      [id, { values: { qnh: s.qnh, units: s.units, pressure: s.pressure }, times: s.times }])) };
-  }, write: (id, key) => params.executeCode(route.codes[route.stagedControl.targets.find(t => t.id === id).writes[key]]) });
+    const samples = { 'baro.healthy': { observed: state.healthy, updatedAtMs: params.now() } };
+    for (const [side, s] of Object.entries(state.sides)) {
+      samples[`baro.${side}.qnh`] = { observed: s.qnh, updatedAtMs: s.times.qnh };
+      samples[`flightGuidance.baroUnit${side === 'captain' ? 'Captain' : 'FirstOfficer'}`] =
+        { observed: s.units, updatedAtMs: s.times.units };
+      samples[`baro.${side}.${params.operation === 'qnhInHg' ? 'inhg' : 'hpa'}`] =
+        { observed: s.pressure, updatedAtMs: s.times.pressure };
+    }
+    return { decoded: id => ({ ...samples[id], fresh: true }) };
+  } });
 }
 
 function harness(operation = 'qnhHpa', value = 1016, target = 'both') {
@@ -42,7 +49,7 @@ function harness(operation = 'qnhHpa', value = 1016, target = 'both') {
     run: (patch = {}) => executeRecipe({ target, operation, value, capture: () => structuredClone(state),
       isCurrent: () => current, executeCode: code => h.write(code), now: () => time, sleep: async ms => {
         time += ms;
-        if (!h.after) for (const side of sides) state.sides[side].times.pressure = time;
+        if (!h.after) for (const side of sides) state.sides[side].times = { qnh: time, units: time, pressure: time };
       }, ...patch }),
   };
   return h;
@@ -57,7 +64,7 @@ test('Fenix QNH confirms units, leaves STD once and steps each side to hPa/inHg 
     assert.equal(h.calls.filter(c => c.includes('_MODE')).length, count);
     assert.equal(h.calls.filter(c => c.includes('_STD')).length, count);
     assert.equal(h.calls.filter(c => c.includes('(L:E_')).length, count * 3);
-    assert.deepEqual(r.confirmedTargets, target === 'both' ? sides : [target]);
+    assert.deepEqual(r.baro.confirmedSides, target === 'both' ? sides : [target]);
     if (target !== 'both') assert.ok(h.calls.every(c => c.includes(target === 'captain' ? 'EFIS1' : 'EFIS2')));
   }
 });
@@ -100,7 +107,7 @@ test('QNH cannot confirm cached matching pressure from before a mode or unit cha
     };
     const r = await h.run();
     assert.equal(r.ok, refresh === 'both', `${linked}/${transition}/${refresh}: ${JSON.stringify(r)}`);
-    assert.deepEqual(r.confirmedTargets, refresh === 'both' ? sides : refresh === 'captain' ? ['captain'] : []);
+    assert.deepEqual(r.baro.confirmedSides, refresh === 'both' ? sides : refresh === 'captain' ? ['captain'] : []);
     assert.equal(h.calls.length, linked ? 1 : 2, 'missing pressure updates must not cause knob input or retries');
   }
 });
@@ -113,8 +120,8 @@ test('missing or stale detent confirmation is not retried or counted as success'
       h.update(side, 'pressure', confirmed || outcome === 'stale' ? 1014 : 1013, confirmed);
       return { ok: true };
     };
-    const r = await h.run(); assert.equal(r.ok, false); assert.equal(r.code, 'readback_timeout');
-    assert.deepEqual(r.confirmedTargets, target === 'both' ? ['captain'] : []);
+    const r = await h.run(); assert.equal(r.ok, false); assert.equal(r.code, 'baro_readback_timeout');
+    assert.deepEqual(r.baro.confirmedSides, target === 'both' ? ['captain'] : []);
     assert.equal(h.calls.length, 1, 'no retry or peer detent based on an old sample');
   }
 });
@@ -156,7 +163,7 @@ test('linked altimeters wait for a dispatched detent before deciding whether the
     } });
     assert.equal(r.ok, true, `${operation}: ${JSON.stringify(r)}`);
     assert.equal(h.calls.length, 3, 'one confirmed input per linked detent');
-    assert.deepEqual(r.confirmedTargets, sides);
+    assert.deepEqual(r.baro.confirmedSides, sides);
     assert.ok(sides.every(side => h.state.sides[side].pressure === value));
   }
 });
@@ -210,26 +217,63 @@ test('a mirrored pressure or mode value with an old own timestamp cannot confirm
       return { ok: true };
     };
     const r = await h.run();
-    assert.equal(r.ok, false); assert.equal(r.code, 'readback_timeout');
-    assert.deepEqual(r.confirmedTargets, ['captain']); assert.equal(h.calls.length, 1);
+    assert.equal(r.ok, false); assert.equal(r.code, 'baro_readback_timeout');
+    assert.deepEqual(r.baro.confirmedSides, ['captain']); assert.equal(h.calls.length, 1);
   }
 });
 
 test('Fenix pressure bounds reject invalid input before writing and full range remains bounded', async () => {
   for (const [op, values] of [['qnhHpa', [947, 1085, 1016.5, NaN]], ['qnhInHg', [27.98, 32.02, 29.921]]]) for (const value of values) {
-    const h = harness(op, value); assert.equal((await h.run()).code, 'invalid_value'); assert.deepEqual(h.calls, []);
+    const h = harness(op, value); assert.equal((await h.run()).code, 'invalid_baro_value'); assert.deepEqual(h.calls, []);
   }
   const h = harness('qnhInHg', 32.01); for (const side of sides) h.state.sides[side] = { ...h.state.sides[side], units: 'inhg', pressure: 27.99 };
   assert.equal((await h.run()).ok, true); assert.equal(h.calls.length, 804);
 });
 
-test('capture requires independently recent mode, units and power; STD permits a blank pressure', () => {
+test('a pending knob write times out without a second input even when the acknowledgement arrives later', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness('qnhHpa', 1015, 'captain');
+  let entered, release;
+  const started = new Promise(resolve => { entered = resolve; });
+  h.after = () => new Promise(resolve => { release = resolve; entered(); });
+  const pending = h.run();
+  await started;
+  h.advance(25000);
+  t.mock.timers.tick(25000);
+  const result = await pending;
+  assert.equal(result.code, 'baro_readback_timeout');
+  assert.deepEqual(result.baro.confirmedSides, []);
+  release({ ok: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.calls.length, 1);
+});
+
+test('the final knob acknowledgement cannot extend the total deadline or confirm late pressure', async () => {
+  for (const delay of [990, 1010]) {
+    const h = harness('qnhHpa', 1038, 'captain');
+    h.after = async (_code, side) => {
+      h.advance(delay - 3);
+      h.update(side, 'qnh', true);
+      h.update(side, 'units', 'hpa');
+      h.update(side, 'pressure', h.state.sides[side].pressure + 1);
+      return { ok: true };
+    };
+    const result = await h.run();
+    assert.equal(h.calls.length, 25);
+    assert.equal(result.code, delay === 990 ? 'executed' : 'baro_readback_timeout');
+    assert.deepEqual(result.baro.confirmedSides, delay === 990 ? ['captain'] : []);
+  }
+});
+
+test('capture requires independently recent mode, units and power; STD permits a blank pressure', async () => {
   const values = { 'baro.healthy': true, 'baro.captain.qnh': false, 'flightGuidance.baroUnitCaptain': 'hpa' };
   const sample = id => ({ observed: values[id], fresh: true, updatedAtMs: 9000 });
-  const capture = decoded => captureStagedControlState(routeFor('captain', 'std').stagedControl, { decoded, raw: () => null }, 10000);
-  assert.equal(capture(sample).targets.captain.values.pressure, null);
+  const capture = decoded => resolveBarometerExecution(undefined, routeFor('captain', 'std')).execute({
+    now: () => 10000, isCurrent: () => true, capture: () => ({ decoded }),
+  });
+  assert.equal((await capture(sample)).noOp, true);
   for (const id of Object.keys(values)) for (const patch of [{ fresh: false }, { updatedAtMs: 7000 }, { updatedAtMs: 10001 }, { observed: null }]) {
-    assert.equal(capture(key => ({ ...sample(key), ...(key === id ? patch : {}) })), null);
+    assert.equal((await capture(key => ({ ...sample(key), ...(key === id ? patch : {}) }))).code, 'baro_unavailable');
   }
   const h = harness('std'); h.state.healthy = false;
   return h.run().then(r => { assert.equal(r.ok, false); assert.deepEqual(h.calls, []); });
@@ -252,8 +296,8 @@ test('all three Fenix profiles expose nine spoken baro commands and two manual r
   }
 });
 
-test('shipped Fenix writes remain independently specified; malformed staged contracts fail closed', () => {
-  const { defineAircraftIntegration } = require(runtime('aircraft/integration-engine/registry.js'));
+test('shipped Fenix writes remain independently specified; malformed barometer contracts fail closed', () => {
+  const { defineAircraftIntegration } = require(runtime('aircraft/integration-engine/integration-registry.js'));
   const FENIX_A32X_INTEGRATION = integration();
   for (const target of [...sides, 'both']) for (const operation of ['qnhHpa', 'qnhInHg', 'std']) {
     const action = FENIX_A32X_INTEGRATION.actions[`baro.${target}.${operation}`];
@@ -268,13 +312,14 @@ test('shipped Fenix writes remain independently specified; malformed staged cont
         `(L:E_FCU_EFIS${number}_BARO, Number) ++ (>L:E_FCU_EFIS${number}_BARO, Number)`]));
   }
   for (const mutate of [
-    a => { a.routes[0].stagedControl.targets[0].writes.decrease = 99; }, a => { a.routes[0].readbacks.pop(); },
+    a => { a.routes[0].codes.pop(); }, a => { a.routes[0].readbacks.pop(); },
+    a => { a.routes[0].readbacks = a.routes[0].readbacks.filter(r => !r.expectedInput); },
     a => { a.guard.retry = 'automatic'; }, a => { a.input.max = 9999; }, a => { delete a.routes[0].baro; },
-    a => { a.routes[0].stagedControl.stages[2].maxSteps = 1001; },
-    a => { a.routes[0].stagedControl.targets[0].observations.qnh.fieldId = 'missing.mode'; },
+    a => { a.routes[0].baro.maxSteps = 1001; },
+    a => { a.routes[0].readbacks[1].fieldId = 'missing.mode'; },
   ]) {
     const integration = structuredClone(FENIX_A32X_INTEGRATION); mutate(integration.actions['baro.both.qnhHpa']);
-    assert.throws(() => defineAircraftIntegration(integration), /barometer|calculator|invalid action|staged.control|dispatch guard/);
+    assert.throws(() => defineAircraftIntegration(integration), /barometer|calculator|invalid action|dispatch guard/);
   }
   for (const side of ['Captain', 'FirstOfficer']) for (const unit of ['hpa', 'inhg']) {
     assert.equal(FENIX_A32X_INTEGRATION.actions[`flightGuidance.baroUnit${side}.${unit}`].guard.groupId, 'fenixA32x.baro');

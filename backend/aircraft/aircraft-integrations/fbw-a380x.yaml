@@ -1280,7 +1280,7 @@ integration:
           baro:
             target: captain
             operation: std
-          conditionalWrites:
+          efisStdSelection:
             freshnessMs: 2000
             targets:
               - id: captain
@@ -1331,7 +1331,7 @@ integration:
           baro:
             target: firstOfficer
             operation: std
-          conditionalWrites:
+          efisStdSelection:
             freshnessMs: 2000
             targets:
               - id: firstOfficer
@@ -1367,7 +1367,7 @@ integration:
             operation: std
           # Each active EFIS panel selects STD only when needed. Confirm its
           # newer STD observation; a transport acknowledgement is not readback.
-          conditionalWrites:
+          efisStdSelection:
             freshnessMs: 2000
             targets:
               - id: captain
@@ -1486,25 +1486,15 @@ integration:
             - { type: event, name: A32NX.FCU_TRK_FPA_TOGGLE_PUSH, value: 0 }
           readback: { fieldId: flightGuidance.trkFpaMode, expectedValue: true, timeoutMs: 3000, freshness: field }
       verification: partial
-    flightGuidance.metricAltitude.off:
-      id: flightGuidance.metricAltitude.off
+    flightGuidance.metricAltitude:
+      routePrefix: fbwA380x
+      routeSuffix: simconnectSequence
       guard: { groupId: fbwA380x.flightGuidance.metricAltitude, cooldownMs: 750, retry: never }
-      routes:
-        - id: fbwA380x.flightGuidance.metricAltitude.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - { type: lvar, name: 'L:A32NX_METRIC_ALT_TOGGLE', unit: Number, value: 0 }
-          readback: { fieldId: flightGuidance.metricAltitude, expectedValue: false, timeoutMs: 3000, freshness: field }
-      verification: partial
-    flightGuidance.metricAltitude.on:
-      id: flightGuidance.metricAltitude.on
-      guard: { groupId: fbwA380x.flightGuidance.metricAltitude, cooldownMs: 750, retry: never }
-      routes:
-        - id: fbwA380x.flightGuidance.metricAltitude.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - { type: lvar, name: 'L:A32NX_METRIC_ALT_TOGGLE', unit: Number, value: 1 }
-          readback: { fieldId: flightGuidance.metricAltitude, expectedValue: true, timeoutMs: 3000, freshness: field }
+      write: { via: simconnect-sequence, type: lvar, name: L:A32NX_METRIC_ALT_TOGGLE, unit: Number }
+      readback: { fieldId: flightGuidance.metricAltitude, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: partial
     flightGuidance.ap1.off:
       id: flightGuidance.ap1.off
@@ -1954,337 +1944,87 @@ integration:
       verification: untested
 
     # lights
-    lights.strobe.off:
-      id: lights.strobe.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.strobe
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.strobe.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: STROBES_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.strobe
-            expectedValue: false
-            timeoutMs: 3000
+    lights.strobe:
+      routePrefix: fbwA380x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA380x.lights.strobe, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: STROBES_SET, parameters: [0] }
+      readback: { fieldId: lights.strobe, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: partial
-    lights.strobe.on:
-      id: lights.strobe.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.strobe
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.strobe.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: STROBES_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.strobe
-            expectedValue: true
-            timeoutMs: 3000
+    lights.beacon:
+      routePrefix: fbwA380x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA380x.lights.beacon, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: BEACON_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.beacon, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: partial
-    lights.beacon.off:
-      id: lights.beacon.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.beacon
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.beacon.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: BEACON_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.beacon
-            expectedValue: false
-            timeoutMs: 3000
+    lights.nav:
+      routePrefix: fbwA380x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA380x.lights.nav, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: NAV_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.nav, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: partial
-    lights.beacon.on:
-      id: lights.beacon.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.beacon
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.beacon.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: BEACON_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.beacon
-            expectedValue: true
-            timeoutMs: 3000
+    lights.logo:
+      routePrefix: fbwA380x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA380x.lights.logo, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: LOGO_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.logo, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: partial
-    lights.nav.off:
-      id: lights.nav.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.nav
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.nav.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: NAV_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.nav
-            expectedValue: false
-            timeoutMs: 3000
+    lights.wing:
+      routePrefix: fbwA380x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA380x.lights.wing, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: WING_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.wing, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: partial
-    lights.nav.on:
-      id: lights.nav.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.nav
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.nav.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: NAV_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.nav
-            expectedValue: true
-            timeoutMs: 3000
-      verification: partial
-    lights.logo.off:
-      id: lights.logo.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.logo
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.logo.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LOGO_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.logo
-            expectedValue: false
-            timeoutMs: 3000
-      verification: partial
-    lights.logo.on:
-      id: lights.logo.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.logo
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.logo.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LOGO_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.logo
-            expectedValue: true
-            timeoutMs: 3000
-      verification: partial
-    lights.wing.off:
-      id: lights.wing.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.wing
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.wing.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: WING_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.wing
-            expectedValue: false
-            timeoutMs: 3000
-      verification: partial
-    lights.wing.on:
-      id: lights.wing.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.wing
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.wing.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: WING_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.wing
-            expectedValue: true
-            timeoutMs: 3000
-      verification: partial
-    lights.landing.off:
-      id: lights.landing.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.landing
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.landing.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LANDING_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.landing
-            expectedValue: false
-            timeoutMs: 3000
+    lights.landing:
+      routePrefix: fbwA380x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA380x.lights.landing, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: LANDING_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.landing, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.landing.on:
-      id: lights.landing.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.landing
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.landing.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LANDING_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.landing
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    lights.taxi.off:
-      id: lights.taxi.off
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.taxi
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.taxi.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: TAXI_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.taxi
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    lights.taxi.on:
-      id: lights.taxi.on
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.lights.taxi
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: fbwA380x.lights.taxi.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: TAXI_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.taxi
-            expectedValue: true
-            timeoutMs: 3000
+    lights.taxi:
+      routePrefix: fbwA380x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA380x.lights.taxi, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: TAXI_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.taxi, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
 
     # controls
-    controls.parkingBrake.released:
-      id: controls.parkingBrake.released
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.controls.parkingBrake
-        retry: never
-      routes:
-        - id: fbwA380x.controls.parkingBrake.released.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: PARKING_BRAKE_SET
-              value: 0
-          readback:
-            fieldId: controls.parkingBrake
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    controls.parkingBrake.set:
-      id: controls.parkingBrake.set
-      guard:
-        cooldownMs: 750
-        groupId: fbwA380x.controls.parkingBrake
-        retry: never
-      routes:
-        - id: fbwA380x.controls.parkingBrake.set.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: PARKING_BRAKE_SET
-              value: 1
-          readback:
-            fieldId: controls.parkingBrake
-            expectedValue: true
-            timeoutMs: 3000
+    controls.parkingBrake:
+      routePrefix: fbwA380x
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: fbwA380x.controls.parkingBrake, retry: never }
+      write: { via: simconnect-sequence, type: event, name: PARKING_BRAKE_SET }
+      readback: { fieldId: controls.parkingBrake, timeoutMs: 3000 }
+      settings:
+        - { name: released, value: 0, expected: false }
+        - { name: set, value: 1, expected: true }
       verification: untested
     controls.spoilersArmed.off:
       id: controls.spoilersArmed.off
@@ -2785,89 +2525,23 @@ integration:
       verification: untested
 
     # lights
-    lights.individual.landing.off:
-      id: lights.individual.landing.off
-      guard:
-        groupId: fbwA380x.lights.landing
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: fbw-a380x.lights.individual.landing.off
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LANDING_LIGHTS_SET
-              value: 0
-              parameters:
-                - 2
-          readback:
-            fieldId: lights.individual.landing2
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
+    lights.individual.landing:
+      routePrefix: fbw-a380x
+      guard: { groupId: fbwA380x.lights.landing, cooldownMs: 300, retry: never }
+      write: { via: simconnect-sequence, type: event, name: LANDING_LIGHTS_SET, parameters: [2] }
+      readback: { fieldId: lights.individual.landing2, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: partial
-    lights.individual.landing.on:
-      id: lights.individual.landing.on
-      guard:
-        groupId: fbwA380x.lights.landing
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: fbw-a380x.lights.individual.landing.on
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LANDING_LIGHTS_SET
-              value: 1
-              parameters:
-                - 2
-          readback:
-            fieldId: lights.individual.landing2
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
-      verification: partial
-    lights.individual.taxi.off:
-      id: lights.individual.taxi.off
-      guard:
-        groupId: fbwA380x.lights.taxi
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: fbw-a380x.lights.individual.taxi.off
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: TAXI_LIGHTS_SET
-              value: 0
-              parameters:
-                - 1
-          readback:
-            fieldId: lights.individual.taxi1
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
-      verification: partial
-    lights.individual.taxi.on:
-      id: lights.individual.taxi.on
-      guard:
-        groupId: fbwA380x.lights.taxi
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: fbw-a380x.lights.individual.taxi.on
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: TAXI_LIGHTS_SET
-              value: 1
-              parameters:
-                - 1
-          readback:
-            fieldId: lights.individual.taxi1
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
+    lights.individual.taxi:
+      routePrefix: fbw-a380x
+      guard: { groupId: fbwA380x.lights.taxi, cooldownMs: 300, retry: never }
+      write: { via: simconnect-sequence, type: event, name: TAXI_LIGHTS_SET, parameters: [1] }
+      readback: { fieldId: lights.individual.taxi1, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: partial
     lights.individual.runwayTurnoff.off:
       id: lights.individual.runwayTurnoff.off

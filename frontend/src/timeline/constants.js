@@ -5,7 +5,6 @@ export const { VIOLATION_RULE } = globalThis.FlightFabricViolationRules;
 export const INSPECTOR_FILTER_OPTIONS = Object.freeze([
   { key: 'configuration_event', label: 'Configuration changes', detail: 'Flaps, gear and spoilers' },
   { key: 'automation_event', label: 'Automation', detail: 'Autopilot and autothrottle changes' },
-  { key: 'flight_guidance_event', label: 'Flight guidance', detail: 'Selected targets and guidance modes' },
 ]);
 
 export const TYPE_LABELS = Object.freeze({
@@ -17,7 +16,6 @@ export const TYPE_LABELS = Object.freeze({
   score_change: 'Score',
   score_final: 'Final Score',
   automation_event: 'Automation',
-  flight_guidance_event: 'Flight Guidance',
   configuration_event: 'Configuration',
   marker: 'Marker',
   worst_moment: 'Worst Moment',

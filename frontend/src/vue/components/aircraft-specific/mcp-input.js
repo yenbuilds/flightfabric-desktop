@@ -1,3 +1,5 @@
+import { reactive, watch } from 'vue';
+
 export function mcpDraftKey(config, fallbackId = '') {
   const fieldId = typeof config?.fieldId === 'string' && config.fieldId
     ? config.fieldId
@@ -75,4 +77,41 @@ export function reconcileMcpNumericDraftState(state = {}, snapshot = {}, previou
   if (!contextChanged && previous[4] !== undefined && pending) return next;
   if (!next.dirty) next.draft = formatMcpNumericDraft(rawValue);
   return next;
+}
+
+export function useMcpNumericDrafts(props, controls) {
+  const selectorDrafts = reactive({});
+  const selectorDirty = reactive({});
+  const selectorErrors = reactive({});
+
+  for (const { id, fieldId, groupId } of controls) {
+    watch(
+      () => [
+        props.values[fieldId],
+        props.unavailable.includes(fieldId),
+        props.profileKey,
+        props.sourceStatus,
+        props.isActionPending(groupId) === true,
+      ],
+      ([rawValue, unavailable, profileKey, sourceStatus, pending], previous = []) => {
+        const next = reconcileMcpNumericDraftState({
+          draft: selectorDrafts[id],
+          dirty: selectorDirty[id],
+          error: selectorErrors[id],
+        }, { rawValue, unavailable, profileKey, sourceStatus, pending }, previous);
+        selectorDrafts[id] = next.draft;
+        selectorDirty[id] = next.dirty;
+        selectorErrors[id] = next.error;
+      },
+      { immediate: true },
+    );
+  }
+
+  function updateNumericDraft(control, event) {
+    selectorDrafts[control.id] = event?.target?.value ?? '';
+    selectorDirty[control.id] = true;
+    selectorErrors[control.id] = '';
+  }
+
+  return { selectorDrafts, selectorDirty, selectorErrors, updateNumericDraft };
 }

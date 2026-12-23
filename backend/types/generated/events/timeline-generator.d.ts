@@ -31,7 +31,6 @@ type GeneratedTimeline = {
     sampleCount?: number;
     worstMoment?: AnyRecord | null;
     automationSummary?: AnyRecord;
-    aircraftTimelineProjections?: Record<string, AnyRecord>;
     analysisRescore?: {
         mode: 'recorded' | 'current-preview';
         scope: 'full-landing-analysis';

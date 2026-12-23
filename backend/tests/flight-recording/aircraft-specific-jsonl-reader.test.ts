@@ -12,7 +12,6 @@ const {
     _csvPath: string,
     _options?: {
       retainRows?: number;
-      onCommittedRow?: (_row: Record<string, any>) => void;
     },
   ) => Promise<Record<string, any>>;
 };
@@ -291,8 +290,8 @@ test('accepts compact v2 rows and validates sequential config references', async
   assert.equal(result.rows[3].flightId, undefined);
 });
 
-test('projects every committed row while retaining only the requested bounded prefix', async () => {
-  const csvPath = createCsv('stream-project-v2');
+test('validates the entire aircraft stream while retaining only the manifest', async () => {
+  const csvPath = createCsv('validate-stream-v2');
   const rows = [
     row({ schemaVersion: 2, bundleStatusRequired: true }),
     {
@@ -320,21 +319,15 @@ test('projects every committed row while retaining only the requested bounded pr
   ];
   writeRows(csvPath, rows);
 
-  const projected: string[] = [];
-  const result = await readAircraftSpecificRowsForCsv(csvPath, {
-    retainRows: 1,
-    onCommittedRow(projectedRow) {
-      projected.push(projectedRow.type);
-    },
-  });
-
+  const result = await readAircraftSpecificRowsForCsv(csvPath, { retainRows: 1 });
   assert.equal(result.error, undefined);
-  assert.equal(result.rows.length, 1);
-  assert.deepEqual(projected, [
-    'aircraft_specific_manifest',
-    'aircraft_specific_config',
-    'aircraft_specific_checkpoint',
-  ]);
+  assert.deepEqual(result.rows, [rows[0]]);
+  assert.equal(result.lineCount, rows.length);
+
+  // A broken checkpoint beyond the retained prefix still invalidates the bundle.
+  writeRows(csvPath, [rows[0], rows[1], { ...rows[2], configId: 2 }]);
+  const invalid = await readAircraftSpecificRowsForCsv(csvPath, { retainRows: 1 });
+  assert.match(invalid.error, /checkpoint does not commit the pending config/i);
 });
 
 test('rejects compact v2 config gaps, uncommitted deltas, and mixed schemas', async () => {

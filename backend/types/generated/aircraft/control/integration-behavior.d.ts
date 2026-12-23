@@ -1,4 +1,4 @@
-import type { LightingOverlayRecipe } from '../integration-engine/behavior-schema.js';
+import type { LightingOverlayRecipe } from '../integration-engine/schemas/behavior-schema.js';
 /** Compatibility policy for already-validated profile key-event requests. */
 export declare function resolveProfileKeyEventPolicy(profileKey: string, eventName: string): {
     groupId: any;

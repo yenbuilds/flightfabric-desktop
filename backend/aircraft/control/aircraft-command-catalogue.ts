@@ -2,8 +2,8 @@
 
 import { normalizeComFrequencyMhz } from '../../utils/radio-frequency.js';
 import { encodeSquawkBco16 } from '../../utils/transponder-code.js';
-import type { AircraftIntegrationDefinition } from '../integration-engine/types.js';
-import type { LightingPresetGroup, LightingPresetSwitch } from '../integration-engine/cockpit-lighting-schema.js';
+import type { AircraftIntegrationDefinition } from '../integration-engine/integration-types.js';
+import type { LightingPresetGroup, LightingPresetSwitch } from '../integration-engine/schemas/cockpit-lighting-schema.js';
 import type {
   AircraftCommandBinding,
   AircraftCommandDefinition,
@@ -11,7 +11,7 @@ import type {
   AircraftCommandInputStep,
   AircraftCommandRequest,
   AircraftCommandSet,
-} from '../integration-engine/command-schema.js';
+} from '../integration-engine/schemas/command-schema.js';
 
 // Command vocabulary and per-aircraft bindings are data: see
 // aircraft-integrations/shared-commands.yaml and each integration's `commands`

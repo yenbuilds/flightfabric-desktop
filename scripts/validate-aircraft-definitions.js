@@ -3,6 +3,7 @@
 
 const path = require('node:path');
 const { loadTypeScriptCommonJs } = require('./typescript-source-loader');
+const { assertAircraftReleaseFiles } = require('./release-profile-loader');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -13,14 +14,15 @@ function validateAircraftDefinitions({ compiled = false, directory } = {}) {
   const load = name => compiled
     ? require(path.join(backend, `${name}.js`))
     : loadTypeScriptCommonJs(path.join(backend, `${name}.ts`), modules);
-  const { isIntegrationDefinitionFile, readAircraftDefinitionFiles, SHARED_COMMANDS_FILE } = load('aircraft/integration-engine/definition-files');
-  const { loadAircraftIntegrationDefinition } = load('aircraft/integration-engine/integration-yaml');
-  const { buildIntegrationCatalogue } = load('aircraft/integration-engine/catalogue-schema');
-  const { createAircraftCommandSet, loadSharedCommands } = load('aircraft/integration-engine/command-schema');
-  const { createAircraftIntegrationRegistry } = load('aircraft/integration-engine/registry');
+  const { isIntegrationDefinitionFile, readAircraftDefinitionFiles, SHARED_COMMANDS_FILE } = load('aircraft/integration-engine/definition-discovery');
+  const { loadAircraftIntegrationDefinition } = load('aircraft/integration-engine/integration-loader');
+  const { buildIntegrationCatalogue } = load('aircraft/integration-engine/schemas/catalogue-schema');
+  const { createAircraftCommandSet, loadSharedCommands } = load('aircraft/integration-engine/schemas/command-schema');
+  const { createAircraftIntegrationRegistry } = load('aircraft/integration-engine/integration-registry');
   const { listBundledProfileSources, clearBundledProfileSourceCache } = load('aircraft/profiles/aircraft-profile-sources');
   const definitionDirectory = directory || path.join(backend, 'aircraft/aircraft-integrations');
   const files = readAircraftDefinitionFiles(definitionDirectory);
+  if (!directory) assertAircraftReleaseFiles(files);
   const catalogue = buildIntegrationCatalogue(files.filter(isIntegrationDefinitionFile)
     .map(file => loadAircraftIntegrationDefinition(path.join(definitionDirectory, file), file.slice(0, -5))));
   const definitions = createAircraftIntegrationRegistry(catalogue.definitions).list();

@@ -185,7 +185,7 @@ function writeIndexedTimelineCsv(filePath, options: Record<string, any> = {}) {
   fs.utimesSync(filePath, mtime, mtime);
 }
 
-function writeManifestBundle(logsDir: string, baseName: string, bundleStatusRequired: boolean) {
+function writeManifestBundle(logsDir: string, baseName: string, bundleStatusRequired: boolean, profile = 'bundled/msfs/fbw-a32nx') {
   const recordingStartEpochMs = Date.parse('2026-05-25T00:00:00.000Z');
   const recordingStartIso = new Date(recordingStartEpochMs).toISOString();
   const identity = {
@@ -275,7 +275,7 @@ function writeManifestBundle(logsDir: string, baseName: string, bundleStatusRequ
       '35',
       'Opt-out Cache Test',
       6,
-      'bundled/msfs/fbw-a32nx',
+      profile,
       3,
       landingMs - recordingStartEpochMs,
       landingMs - recordingStartEpochMs,
@@ -315,53 +315,63 @@ function fileIdentity(filePath) {
   };
 }
 
-test('saved landing rescores receive current registered aircraft projections without retaining ambiguous automation', () => {
-  const {
-    mergeRecordedAircraftTimelineProjections,
-    timelineNeedsAircraftProjectionRefresh,
-  } = require(resolveBackendPath('events', 'timeline-generator.js'));
-  const savedTimeline = {
-    aircraftProfileId: 'pmdg-777',
-    events: [
-      { type: 'landing', timestampMs: 3000, landingGrade: 'EXCELLENT' },
-      { type: 'automation_event', eventType: 'loc_captured', timestampMs: 1500, elapsedMs: 1500 },
-      { type: 'automation_event', eventType: 'ap_engaged', timestampMs: 1600, elapsedMs: 1600 },
-      { type: 'automation_event', eventType: 'gear_changed', timestampMs: 1700, elapsedMs: 1700 },
-    ],
-    eventCount: 4,
-  };
-  const recordedTimeline = {
-    events: [{
-      type: 'flight_guidance_event',
-      eventType: 'guidance_mode_selected',
-      label: 'LOC selected',
-      mode: 'LOC',
-      aircraftProjectionId: 'pmdg-777.flight-guidance',
-      aircraftProjectionVersion: 1,
-      timestampMs: 1500,
-      elapsedMs: 1500,
-    }],
-    aircraftTimelineProjections: {
-      'pmdg-777.flight-guidance': {
-        version: 1,
-        integrationId: 'pmdg-777',
-        eventCount: 1,
-        coverage: [{ startElapsedMs: 1000, endElapsedMs: 2000 }],
+test('a saved 777 rescore opens without retired events and restores with its original fingerprint', async () => {
+  await withTempAppData(async () => {
+    const { getFlightLogsDir } = require(resolveBackendPath('events', 'timeline-generator.js'));
+    const { saveFlightAnalysisRescore } = require(resolveBackendPath('flight-recording', 'flight-analysis-rescore-sidecar.js'));
+    const { createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
+    const logsDir = getFlightLogsDir();
+    const name = '2026-05-25_00-00-00Z--legacy-777';
+    const profile = 'bundled/msfs/pmdg-777';
+    const { csvPath, identity } = writeManifestBundle(logsDir, name, true, profile);
+    const { publishRecordingBundleStatus } = require(resolveBackendPath('flight-recording', 'recording-bundle-status.js'));
+    await publishRecordingBundleStatus({
+      ...identity, outputDir: logsDir, bundleBaseName: name, status: 'complete',
+      finalizedAtEpochMs: identity.recordingStartEpochMs + 2_000,
+      finalizedAtIso: new Date(identity.recordingStartEpochMs + 2_000).toISOString(),
+      endReason: 'test_end',
+    });
+    const landing = { landingKey: '6', aircraftProfileId: profile, grade: 'GOOD', vsFpm: -320 };
+    const saved = saveFlightAnalysisRescore({
+      csvPath, flightLogsDir: logsDir,
+      analysisContract: { id: 'flight-fabric-landing-analysis', version: 12, scope: 'full-landing-analysis' },
+      landings: [landing],
+      timeline: {
+        flightId: identity.flightId, aircraftProfileId: profile, track: [],
+        events: [
+          { type: 'flight_guidance_event', label: 'MCP altitude changed', aircraftProjectionId: 'pmdg-777.flight-guidance' },
+          { type: 'automation_event', eventType: 'ap_disengaged' },
+          { type: 'violation_start', id: 'alert' },
+          { type: 'landing', ...landing },
+        ],
+        eventCount: 4, worstMoment: { index: 2, violationCount: 1 },
+        aircraftTimelineProjections: { 'pmdg-777.flight-guidance': { version: 1 } },
+        automationSummary: { eventCount: 1, suppressedByAircraftProjection: 1 },
       },
-    },
-    automationSummary: { eventCount: 1, suppressedByAircraftProjection: 1 },
-  };
-
-  assert.equal(timelineNeedsAircraftProjectionRefresh(savedTimeline), true);
-  const merged = mergeRecordedAircraftTimelineProjections(savedTimeline, recordedTimeline);
-  assert.equal(merged.events.some((event) => event.eventType === 'loc_captured'), false);
-  assert.equal(merged.events.some((event) => event.eventType === 'ap_engaged'), true);
-  assert.equal(merged.events.some((event) => event.eventType === 'gear_changed'), true);
-  assert.equal(merged.events.some((event) => event.label === 'LOC selected'), true);
-  assert.equal(merged.events.find((event) => event.type === 'landing').landingGrade, 'EXCELLENT');
-  assert.equal(merged.eventCount, 4);
-  assert.equal(merged.aircraftTimelineProjections['pmdg-777.flight-guidance'].integrationId, 'pmdg-777');
-  assert.equal(timelineNeedsAircraftProjectionRefresh(merged), false);
+    });
+    assert.equal(saved.success, true, saved.error);
+    const paths = makeBundlePaths(logsDir, name);
+    const snapshot = fs.readFileSync(paths.analysisRescore);
+    const store = createFlightCsvStore();
+    const result = await store.generateTimelineFromFile(csvPath);
+    assert.equal(result.success, true, result.error);
+    const view = result.timeline;
+    assert.deepEqual(view.events.map(event => event.type), ['automation_event', 'violation_start', 'landing']);
+    assert.equal(view.eventCount, 3);
+    assert.deepEqual(view.worstMoment, { index: 1, violationCount: 1 });
+    assert.deepEqual(view.automationSummary, { eventCount: 1 });
+    assert.equal(view.aircraftTimelineProjections, undefined);
+    assert.equal(view.events[2].grade, 'GOOD');
+    assert.equal(view.analysisRescore.applied, true);
+    assert.equal(view.analysisRescore.snapshotFingerprint, saved.snapshotFingerprint);
+    assert.deepEqual(fs.readFileSync(paths.analysisRescore), snapshot);
+    const restored = store.revertFlightAnalysisRescore({
+      filePath: csvPath, flightId: identity.flightId,
+      expectedRevision: view.analysisRescore.revision,
+      expectedSnapshotFingerprint: view.analysisRescore.snapshotFingerprint,
+    });
+    assert.equal(restored.reverted, true, restored.error);
+  });
 });
 
 test('resolveCsvInsideFlightLogs accepts only canonical bundle telemetry', async () => {

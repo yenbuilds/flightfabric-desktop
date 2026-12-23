@@ -1178,221 +1178,67 @@ integration:
       verification: untested
 
     # lights
-    lights.beacon.off:
-      id: lights.beacon.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoft737Max8.lights.beacon
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoft737Max8.lights.beacon.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: BEACON_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.beacon
-            expectedValue: false
-            timeoutMs: 3000
+    lights.beacon:
+      routePrefix: microsoft737Max8
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: microsoft737Max8.lights.beacon, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: BEACON_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.beacon, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.beacon.on:
-      id: lights.beacon.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoft737Max8.lights.beacon
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoft737Max8.lights.beacon.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: BEACON_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.beacon
-            expectedValue: true
-            timeoutMs: 3000
+    lights.logo:
+      routePrefix: microsoft737Max8
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: microsoft737Max8.lights.logo, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: LOGO_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.logo, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.logo.off:
-      id: lights.logo.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoft737Max8.lights.logo
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoft737Max8.lights.logo.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LOGO_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.logo
-            expectedValue: false
-            timeoutMs: 3000
+    lights.wing:
+      routePrefix: microsoft737Max8
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: microsoft737Max8.lights.wing, retry: never, skipIfSatisfied: false }
+      write: { via: simconnect-sequence, type: event, name: WING_LIGHTS_SET, parameters: [0] }
+      readback: { fieldId: lights.wing, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
-    lights.logo.on:
-      id: lights.logo.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoft737Max8.lights.logo
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoft737Max8.lights.logo.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: LOGO_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.logo
-            expectedValue: true
-            timeoutMs: 3000
-      verification: untested
-    lights.wing.off:
-      id: lights.wing.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoft737Max8.lights.wing
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoft737Max8.lights.wing.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: WING_LIGHTS_SET
-              value: 0
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.wing
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    lights.wing.on:
-      id: lights.wing.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoft737Max8.lights.wing
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoft737Max8.lights.wing.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: WING_LIGHTS_SET
-              value: 1
-              parameters:
-                - 0
-          readback:
-            fieldId: lights.wing
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    lights.nav.on:
-      id: lights.nav.on
+    lights.nav:
+      routePrefix: microsoft737Max8
+      routeSuffix: native
       guard:
         cooldownMs: 750
         groupId: microsoft737Max8.lights.position
         retry: never
         skipIfSatisfied: false
         requires:
-          - fieldId: lights.strobe
-            expectedValue: false
-            freshness: field
-      routes:
-        - id: microsoft737Max8.lights.nav.on.native
-          transport: input-event
-          inputEvent: LIGHTING_POSITION_LIGHT
-          value: 0
-          readback:
-            fieldId: lights.nav
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
+          - { fieldId: lights.strobe, expectedValue: false, freshness: field }
+      write: { via: input-event, inputEvent: LIGHTING_POSITION_LIGHT }
+      readback: { fieldId: lights.nav, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 0, expected: true }
+        - { name: "off", value: 1, expected: false }
       verification: untested
-    lights.nav.off:
-      id: lights.nav.off
+    lights.strobe:
+      routePrefix: microsoft737Max8
+      routeSuffix: native
       guard:
         cooldownMs: 750
         groupId: microsoft737Max8.lights.position
         retry: never
         skipIfSatisfied: false
         requires:
-          - fieldId: lights.strobe
-            expectedValue: false
-            freshness: field
-      routes:
-        - id: microsoft737Max8.lights.nav.off.native
-          transport: input-event
-          inputEvent: LIGHTING_POSITION_LIGHT
-          value: 1
-          readback:
-            fieldId: lights.nav
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    lights.strobe.on:
-      id: lights.strobe.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoft737Max8.lights.position
-        retry: never
-        skipIfSatisfied: false
-        requires:
-          - fieldId: lights.nav
-            expectedValue: true
-            freshness: field
-      routes:
-        - id: microsoft737Max8.lights.strobe.on.native
-          transport: input-event
-          inputEvent: LIGHTING_POSITION_LIGHT
-          value: 2
-          readback:
-            fieldId: lights.strobe
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    lights.strobe.off:
-      id: lights.strobe.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoft737Max8.lights.position
-        retry: never
-        skipIfSatisfied: false
-        requires:
-          - fieldId: lights.nav
-            expectedValue: true
-            freshness: field
-      routes:
-        - id: microsoft737Max8.lights.strobe.off.native
-          transport: input-event
-          inputEvent: LIGHTING_POSITION_LIGHT
-          value: 0
-          readback:
-            fieldId: lights.strobe
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
+          - { fieldId: lights.nav, expectedValue: true, freshness: field }
+      write: { via: input-event, inputEvent: LIGHTING_POSITION_LIGHT }
+      readback: { fieldId: lights.strobe, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 2, expected: true }
+        - { name: "off", value: 0, expected: false }
       verification: untested
     lights.landing.on:
       id: lights.landing.on
@@ -1444,41 +1290,15 @@ integration:
               timeoutMs: 3000
               freshness: field
       verification: untested
-    lights.taxi.on:
-      id: lights.taxi.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoft737Max8.lights.taxi
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoft737Max8.lights.taxi.on.native
-          transport: input-event
-          inputEvent: LIGHTING_TAXI_LIGHT_GEAR
-          value: 0
-          readback:
-            fieldId: lights.taxi
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    lights.taxi.off:
-      id: lights.taxi.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoft737Max8.lights.taxi
-        retry: never
-        skipIfSatisfied: false
-      routes:
-        - id: microsoft737Max8.lights.taxi.off.native
-          transport: input-event
-          inputEvent: LIGHTING_TAXI_LIGHT_GEAR
-          value: 1
-          readback:
-            fieldId: lights.taxi
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
+    lights.taxi:
+      routePrefix: microsoft737Max8
+      routeSuffix: native
+      guard: { cooldownMs: 750, groupId: microsoft737Max8.lights.taxi, retry: never, skipIfSatisfied: false }
+      write: { via: input-event, inputEvent: LIGHTING_TAXI_LIGHT_GEAR }
+      readback: { fieldId: lights.taxi, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "on", value: 0, expected: true }
+        - { name: "off", value: 1, expected: false }
       verification: untested
     lights.position.steady:
       id: lights.position.steady
@@ -1600,41 +1420,15 @@ integration:
             confirmation: changed
             timeoutMs: 3000
       verification: untested
-    controls.parkingBrake.off:
-      id: controls.parkingBrake.off
-      guard:
-        cooldownMs: 750
-        groupId: microsoft737Max8.controls.parkingBrake
-        retry: never
-      routes:
-        - id: microsoft737Max8.controls.parkingBrake.off.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: PARKING_BRAKE_SET
-              value: 0
-          readback:
-            fieldId: controls.parkingBrake
-            expectedValue: false
-            timeoutMs: 3000
-      verification: untested
-    controls.parkingBrake.on:
-      id: controls.parkingBrake.on
-      guard:
-        cooldownMs: 750
-        groupId: microsoft737Max8.controls.parkingBrake
-        retry: never
-      routes:
-        - id: microsoft737Max8.controls.parkingBrake.on.simconnectSequence
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: PARKING_BRAKE_SET
-              value: 1
-          readback:
-            fieldId: controls.parkingBrake
-            expectedValue: true
-            timeoutMs: 3000
+    controls.parkingBrake:
+      routePrefix: microsoft737Max8
+      routeSuffix: simconnectSequence
+      guard: { cooldownMs: 750, groupId: microsoft737Max8.controls.parkingBrake, retry: never }
+      write: { via: simconnect-sequence, type: event, name: PARKING_BRAKE_SET }
+      readback: { fieldId: controls.parkingBrake, timeoutMs: 3000 }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
   catalogue:
     order: 12

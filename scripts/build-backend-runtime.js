@@ -184,7 +184,6 @@ function shouldSkipBackendFile(srcPath, relativeFile) {
   if (isDocOrJunkFile(base)) return true;
   if (base.endsWith('.test.js')) return true;
   if (base.endsWith('.ts') || base.endsWith('.d.ts')) return true;
-  if (/^_(?:quickstart|template).*\.json$/i.test(base)) return true;
   if (rel === 'package-lock.json') return true;
   if (rel.startsWith('types/') || rel.startsWith('test-support/')) return true;
   if (rel.startsWith('test/')) return true;
@@ -392,8 +391,8 @@ function normalizeAircraftDefinitionAssets(
   source = path.join(BACKEND_SRC, 'aircraft/aircraft-integrations'),
   destination = path.join(BACKEND_DIST, 'aircraft/aircraft-integrations'),
 ) {
-  const { readAircraftDefinitionFiles } = require(path.join(BACKEND_DIST, 'aircraft/integration-engine/definition-files.js'));
-  const { loadYamlDocument, AIRCRAFT_DEFINITION_MAX_BYTES } = require(path.join(BACKEND_DIST, 'aircraft/integration-engine/definition-yaml.js'));
+  const { readAircraftDefinitionFiles } = require(path.join(BACKEND_DIST, 'aircraft/integration-engine/definition-discovery.js'));
+  const { loadYamlDocument, AIRCRAFT_DEFINITION_MAX_BYTES } = require(path.join(BACKEND_DIST, 'aircraft/integration-engine/yaml-reader.js'));
   for (const file of readAircraftDefinitionFiles(source)) {
     const data = loadYamlDocument(path.join(source, file), () => true, AIRCRAFT_DEFINITION_MAX_BYTES);
     const canonical = JSON.stringify(data);

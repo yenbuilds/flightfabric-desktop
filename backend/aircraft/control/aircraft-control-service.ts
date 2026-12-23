@@ -2,11 +2,9 @@
 
 import { encodeFrequencyBcd16Mhz, normalizeNavFrequencyMhz } from '../../utils/radio-frequency';
 
-const controlEvidence = require('./control-evidence') as typeof import('./control-evidence');
 const profileLoader = require('../profiles/aircraft-profile-loader.js') as {
   getActiveProfile: () => Record<string, any> | null;
   getActiveProfileRevision?: () => number;
-  getLastDetectedTitle?: () => string | null;
 };
 const {
   defaultAircraftIntegrationRegistry,
@@ -1743,7 +1741,6 @@ async function executeAircraftControl(
   }
 
   let result: unknown;
-  const startedAtMs = Date.now();
   try {
     result = await provider.executeAircraftControlAction(resolved.action, {
       request: resolved.request,
@@ -1756,29 +1753,15 @@ async function executeAircraftControl(
     });
   } catch (error) {
     const err = error as Error;
-    const failed = {
+    return {
       ok: false,
       code: 'provider_error',
       error: err && err.message ? err.message : String(err),
       ...buildResolvedResultBase(resolved),
     };
-    keepControlEvidence(failed, resolved, startedAtMs);
-    return failed;
   }
 
-  const normalized = normalizeProviderExecutionResult(result, resolved);
-  keepControlEvidence(normalized, resolved, startedAtMs);
-  return normalized;
-}
-
-// Optional developer evidence per executed command (see control-evidence.ts). A
-// problem here must never reach the caller, so everything is guarded.
-function keepControlEvidence(result: GenericRecord, resolved: GenericRecord, startedAtMs: number): void {
-  try {
-    if (!controlEvidence.isControlEvidenceEnabled()) return;
-    const title = typeof profileLoader.getLastDetectedTitle === 'function' ? profileLoader.getLastDetectedTitle() : null;
-    controlEvidence.recordControlEvidence(controlEvidence.buildControlEvidence(result, resolved, { elapsedMs: Date.now() - startedAtMs, aircraftTitle: title }));
-  } catch { /* best effort */ }
+  return normalizeProviderExecutionResult(result, resolved);
 }
 
 async function executeAircraftCommandSteps(

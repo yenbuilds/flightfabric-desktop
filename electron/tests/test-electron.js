@@ -52,6 +52,7 @@ const { getFileMatchers } = require('app-builder-lib/out/fileMatcher');
 const { ZIPFORMER_MODEL } = require('../voice/voice-model-manifest');
 const {
   copySharedRuntimeAssets,
+  verifyPackagedAircraft,
   shouldExcludeRuntimeModuleEntry,
 } = require('../scripts/after-pack');
 const {
@@ -2025,12 +2026,13 @@ try {
     },
   });
 
-  const yamlAssets = require('../../backend/aircraft/aircraft-definition-files.json');
+  const yamlAssets = fs.readdirSync(path.join(projectRoot, 'backend/aircraft/aircraft-integrations'))
+    .filter(file => file.endsWith('.yaml')).sort();
   const migrationBaseline = require('../../tests/fixtures/aircraft-yaml-catalogue-baseline.json');
   const { projectPreExecutionCatalogue, projectPreSurfaceCorrectionProfile, executionBaseline, reviewedProfileFingerprints } = require('../../tests/helpers/pre-execution-catalogue-projection');
-  test('packaging retains the complete aircraft definition manifest',
-    fs.readFileSync(path.join(packagedRoot, 'aircraft/aircraft-definition-files.json')).equals(
-      fs.readFileSync(path.join(projectRoot, 'backend/aircraft/aircraft-definition-files.json'))));
+  verifyPackagedAircraft(packagedRoot);
+  test('packaging retains exactly the authored YAML definitions',
+    JSON.stringify(fs.readdirSync(path.join(packagedRoot, 'aircraft/aircraft-integrations')).sort()) === JSON.stringify(yamlAssets));
   const yamlPath = (root, asset) => path.join(root, 'aircraft', 'aircraft-integrations', asset);
   const restoreYaml = (asset) => fs.copyFileSync(yamlPath(stagedRoot, asset), yamlPath(packagedRoot, asset));
   for (const asset of yamlAssets) {
@@ -2204,11 +2206,13 @@ try {
   restoreYaml('pmdg-737.yaml');
   for (const asset of yamlAssets) {
     fs.unlinkSync(yamlPath(packagedRoot, asset));
-    expectStartupFailure(
-      `packaged adapter startup fails clearly without ${asset}`,
-      (stderr) => stderr.includes(path.basename(asset))
-        && (/Invalid aircraft .*ENOENT/s.test(stderr) || stderr.includes('Missing aircraft definition')),
-    );
+    let error;
+    try { verifyPackagedAircraft(packagedRoot); } catch (failure) { error = failure; }
+    test(`afterPack rejects a package missing ${asset}`, error?.message.includes(`missing files: ${asset}`));
+    if (asset === 'shared-commands.yaml') {
+      expectStartupFailure('packaged registry still requires the shared commands',
+        stderr => stderr.includes(asset) && stderr.includes('ENOENT'));
+    }
     restoreYaml(asset);
   }
   fs.copyFileSync(yamlPath(path.join(projectRoot, 'backend'), 'pmdg-737.yaml'), yamlPath(packagedRoot, 'pmdg-737.yaml'));
@@ -2293,29 +2297,25 @@ try {
   );
   const runtimeModules = [
     ['aircraft/integration-engine/index.js', ['createAircraftIntegrationRegistry']],
-    ['aircraft/integration-engine/registry.js', ['createAircraftIntegrationRegistry', 'defineAircraftIntegration']],
-    ['aircraft/integration-engine/definition-yaml.js', ['loadYamlDocument', 'readBundledDefinitionBytes']],
-    ['aircraft/integration-engine/integration-yaml.js', ['loadAircraftIntegrationDefinition']],
-    ['aircraft/integration-engine/action-definition-schema.js', []],
-    ['aircraft/integration-engine/field-definition-schema.js', []],
-    ['aircraft/integration-engine/catalogue-schema.js', ['buildIntegrationCatalogue']],
-    ['aircraft/integration-engine/cockpit-lighting-schema.js', ['hasValidCockpitLightingGroups']],
-    ['aircraft/integration-engine/command-schema.js', ['createAircraftCommandSet', 'loadSharedCommands']],
-    ['aircraft/integration-engine/definition-files.js', ['readAircraftDefinitionFiles', 'isIntegrationDefinitionFile']],
+    ['aircraft/integration-engine/integration-registry.js', ['createAircraftIntegrationRegistry', 'defineAircraftIntegration']],
+    ['aircraft/integration-engine/yaml-reader.js', ['loadYamlDocument', 'readBundledDefinitionBytes']],
+    ['aircraft/integration-engine/integration-loader.js', ['loadAircraftIntegrationDefinition']],
+    ['aircraft/integration-engine/schemas/action-definition-schema.js', ['isBarometerControl']],
+    ['aircraft/integration-engine/schemas/field-definition-schema.js', []],
+    ['aircraft/integration-engine/schemas/catalogue-schema.js', ['buildIntegrationCatalogue']],
+    ['aircraft/integration-engine/schemas/cockpit-lighting-schema.js', ['hasValidCockpitLightingGroups']],
+    ['aircraft/integration-engine/schemas/command-schema.js', ['createAircraftCommandSet', 'loadSharedCommands']],
+    ['aircraft/integration-engine/definition-discovery.js', ['readAircraftDefinitionFiles', 'isIntegrationDefinitionFile']],
     ['aircraft/integration-engine/enum-number-ranges.js', ['hasValidEnumNumberRanges']],
-    ['aircraft/integration-engine/behavior-schema.js', ['assertIntegrationBehavior']],
+    ['aircraft/integration-engine/schemas/behavior-schema.js', ['assertIntegrationBehavior']],
+    ['aircraft/profiles/aircraft-profile-model.js', ['normalizeProfileDocument']],
     ['aircraft/recipes/com-radio-contract.js', ['comRadioOperations']],
     ['aircraft/control/aircraft-command-catalogue.js', ['buildAircraftCommandCatalogue', 'cockpitLightingGroups']],
     ['aircraft/recipes/barometer-execution.js', ['resolveBarometerExecution']],
-    ['aircraft/recipes/conditional-write-execution.js', ['captureConditionalWriteState', 'executeConditionalWrites']],
-    ['aircraft/recipes/staged-control-contract.js', ['hasValidStagedControl']],
-    ['aircraft/recipes/staged-control-execution.js', ['captureStagedControlState', 'executeStagedControl']],
-    ['aircraft/recipes/guarded-display-entry-contract.js', ['hasValidGuardedDisplayEntryRecipe']],
-    ['aircraft/recipes/guarded-display-entry.js', ['readDisplayEntryPage', 'executeGuardedDisplayEntry', 'resolveMinimumsExecution']],
+    ['aircraft/recipes/fbw-a32nx-mcdu-minimums-contract.js', ['hasValidMcduMinimumsRecipe']],
+    ['aircraft/recipes/fbw-a32nx-mcdu-minimums.js', ['readMcduMinimumsPage', 'executeMcduMinimums', 'resolveMinimumsExecution']],
     ['aircraft/control/integration-behavior.js', ['resolveProfileKeyEventPolicy', 'getAircraftReadbackFailureHint',
       'getLightingOverlayRecipe', 'resolveLightingOverlay']],
-    ['aircraft/state/flight-guidance-projection.js', ['createFlightGuidanceProjection']],
-    ['aircraft/state/aircraft-timeline-projections.js', ['createAircraftTimelineProjectionRegistry']],
   ];
   for (const [relativePath] of runtimeModules) {
     test(
@@ -2363,14 +2363,17 @@ try {
     ]) {
       const adapter = defaultAircraftIntegrationRegistry.resolveForProfile('bundled/msfs/' + profile);
       assert.equal(adapter.id, adapterId);
-      const action = adapter.actions['baro.both.std'];
-      assert(action, profile + ' STD action is missing');
-      const execution = resolveBarometerExecution(adapterId, action.routes[0]);
-      assert(execution, profile + ' STD executor is missing');
-      assert.equal(execution.requiresCalculatorTransport, calculator);
-      assert.equal(typeof execution.execute, 'function');
+      const operations = adapterId === 'fbw-a380x' ? ['std'] : ['std', 'qnhHpa', 'qnhInHg'];
+      for (const operation of operations) {
+        const action = adapter.actions['baro.both.' + operation];
+        assert(action, profile + ' ' + operation + ' action is missing');
+        const execution = resolveBarometerExecution(action.input, action.routes[0]);
+        assert(execution, profile + ' ' + operation + ' executor is missing');
+        assert.equal(execution.requiresCalculatorTransport, calculator);
+        assert.equal(typeof execution.execute, 'function');
+      }
     }
-    const { resolveMinimumsExecution } = require('./aircraft/recipes/guarded-display-entry');
+    const { resolveMinimumsExecution } = require('./aircraft/recipes/fbw-a32nx-mcdu-minimums');
     const a32nx = defaultAircraftIntegrationRegistry.resolveForProfile('bundled/msfs/fbw-a32nx');
     for (const target of ['baro', 'radio']) {
       const action = a32nx.actions['approach.minimums.' + target];

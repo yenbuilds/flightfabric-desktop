@@ -2,7 +2,7 @@ import { createApp, h, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import Efis from '../../frontend/src/vue/components/EfisControls.vue';
 import Transponder from '../../frontend/src/vue/components/TransponderControls.vue';
-import Minimums from '../../frontend/src/vue/components/MinimumsControls.vue';
+import FbwA32nxMcduMinimums from '../../frontend/src/vue/components/aircraft-specific/FbwA32nxMcduMinimums.vue';
 import AircraftTabShell from '../../frontend/src/vue/components/AircraftTabShell.vue';
 import { useTabsStore } from '../../frontend/src/vue/stores/tabs.js';
 import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft-controls.js';
@@ -39,6 +39,6 @@ window.familiesTest = test;
 const shell = new URLSearchParams(location.search).has('shell');
 createApp({ render: () => shell
   ? h('main', { id: 'vue-main-root', style: 'height: calc(100dvh - 32px); overflow-y: auto;' }, [h(AircraftTabShell)])
-  : h('div', { class: 'grid gap-3 lg:grid-cols-2' }, [h(Transponder), h(Minimums), h(Efis)]) }).use(pinia).mount('#app');
+  : h('div', { class: 'grid gap-3 lg:grid-cols-2' }, [h(Transponder), h(FbwA32nxMcduMinimums), h(Efis)]) }).use(pinia).mount('#app');
 await test.select('pmdg-737');
 window.familiesReady = true;

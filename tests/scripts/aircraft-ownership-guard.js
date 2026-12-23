@@ -25,7 +25,7 @@ function isTest(file) {
 }
 
 function mappingOwner(file) {
-  // profiles/ owns profile data (JSON templates, schema and reference data).
+  // profiles/ owns the profile schema and vendor fallback exclusions.
   // Its loading code moved there on 12 December 2026 and follows the ordinary
   // rules, so only the data files keep the mapping-owner exception.
   return file.startsWith('backend/aircraft/aircraft-integrations/')

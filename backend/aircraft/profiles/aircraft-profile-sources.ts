@@ -1,5 +1,5 @@
-import { AIRCRAFT_DEFINITION_MAX_BYTES, bundledProfileKeySchema, createDocumentValidator, loadYamlDocument, strictObject } from '../integration-engine/definition-yaml.js';
-import { readAircraftDefinitionFiles, SHARED_COMMANDS_FILE } from '../integration-engine/definition-files.js';
+import { AIRCRAFT_DEFINITION_MAX_BYTES, bundledProfileKeySchema, createDocumentValidator, loadYamlDocument, strictObject } from '../integration-engine/yaml-reader.js';
+import { readAircraftDefinitionFiles, SHARED_COMMANDS_FILE } from '../integration-engine/definition-discovery.js';
 
 const path: typeof import('node:path') = require('node:path');
 

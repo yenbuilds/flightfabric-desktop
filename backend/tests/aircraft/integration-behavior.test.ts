@@ -9,35 +9,10 @@ function changed(id, mutate) {
   return definition;
 }
 
-test('malformed projection authoring cannot select a mode outside its visible field catalogue', () => {
-  // Deliberately invalid authoring: the field exists in the integration, but the
-  // projector only reads its explicitly selected projection.fields catalogue.
-  const invalid = changed('pmdg-777', behavior => {
-    behavior.flightGuidanceProjection.booleanModes.push({ fieldId: 'lights.nav', label: 'NAV' });
-  });
-  assert.ok(invalid.fields['lights.nav']);
-  assert.throws(() => defineAircraftIntegration(invalid), /flight guidance references/);
-});
-
-test('malformed projection authoring cannot claim another family through its historical profile leaf', () => {
-  const invalid = changed('pmdg-777', behavior => {
-    behavior.flightGuidanceProjection.profileLeaves.push('fbw-a32nx');
-  });
-  assert.throws(() => defineAircraftIntegration(invalid), /flight guidance references/);
-  const supported = changed('pmdg-777', behavior => {
-    behavior.flightGuidanceProjection.profileLeaves = ['pmdg-777f'];
-  });
-  assert.doesNotThrow(() => defineAircraftIntegration(supported), 'a declared trusted variant remains supported');
-});
-
-test('behavior definitions reject closed-shape, range, field-reference and duplicate-mode mistakes', () => {
-  for (const mutate of [
-    behavior => { behavior.flightGuidanceProjection.maxEvents = 100001; },
-    behavior => { behavior.flightGuidanceProjection.modeSettleMs = -1; },
-    behavior => { behavior.flightGuidanceProjection.fields.headingDeg = 'missing.heading'; },
-    behavior => { behavior.flightGuidanceProjection.booleanModes.push(behavior.flightGuidanceProjection.booleanModes[0]); },
-    behavior => { behavior.flightGuidanceProjection.execute = 'arbitrary'; },
-  ]) assert.throws(() => defineAircraftIntegration(changed('pmdg-777', mutate)), /integration behavior|flight guidance references/);
+test('behavior definitions reject unsupported settings, bad ranges and invalid field references', () => {
+  assert.throws(() => defineAircraftIntegration(changed('pmdg-777', behavior => {
+    behavior.flightGuidanceProjection = {};
+  })), /integration behavior/);
   for (const mutate of [
     behavior => { behavior.lightingOverlay.inputs.power.min = 131; },
     behavior => { behavior.lightingOverlay.outputs.nav.any[0].input = 'missing'; },

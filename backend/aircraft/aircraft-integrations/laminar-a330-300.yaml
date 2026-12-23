@@ -2178,124 +2178,18 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: verified
-    navigation.captain.range.nm10:
-      id: navigation.captain.range.nm10
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 0
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "10"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm160:
-      id: navigation.captain.range.nm160
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 4
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "160"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm20:
-      id: navigation.captain.range.nm20
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 1
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "20"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm320:
-      id: navigation.captain.range.nm320
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 5
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "320"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm40:
-      id: navigation.captain.range.nm40
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 2
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "40"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm640:
-      id: navigation.captain.range.nm640
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 6
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "640"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.captain.range.nm80:
-      id: navigation.captain.range.nm80
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range
-          value: 3
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "80"
-            timeoutMs: 1500
-            freshness: field
+    navigation.captain.range:
+      guard: { cooldownMs: 300, groupId: navigation.captain.range, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/EFIS/map_range }
+      readback: { fieldId: navigation.captain.range, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: nm10, value: 0, expected: "10" }
+        - { name: nm160, value: 4, expected: "160" }
+        - { name: nm20, value: 1, expected: "20" }
+        - { name: nm320, value: 5, expected: "320" }
+        - { name: nm40, value: 2, expected: "40" }
+        - { name: nm640, value: 6, expected: "640" }
+        - { name: nm80, value: 3, expected: "80" }
       verification: verified
     navigation.firstOfficer.mode.set:
       id: navigation.firstOfficer.mode.set
@@ -2322,124 +2216,18 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: partial
-    navigation.firstOfficer.range.nm10:
-      id: navigation.firstOfficer.range.nm10
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 0
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "10"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm160:
-      id: navigation.firstOfficer.range.nm160
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 4
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "160"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm20:
-      id: navigation.firstOfficer.range.nm20
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 1
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "20"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm320:
-      id: navigation.firstOfficer.range.nm320
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 5
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "320"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm40:
-      id: navigation.firstOfficer.range.nm40
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 2
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "40"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm640:
-      id: navigation.firstOfficer.range.nm640
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 6
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "640"
-            timeoutMs: 1500
-            freshness: field
-      verification: verified
-    navigation.firstOfficer.range.nm80:
-      id: navigation.firstOfficer.range.nm80
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: sim/cockpit2/EFIS/map_range_copilot
-          value: 3
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "80"
-            timeoutMs: 1500
-            freshness: field
+    navigation.firstOfficer.range:
+      guard: { cooldownMs: 300, groupId: navigation.firstOfficer.range, retry: never }
+      write: { via: xplane-dataref, dataref: sim/cockpit2/EFIS/map_range_copilot }
+      readback: { fieldId: navigation.firstOfficer.range, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: nm10, value: 0, expected: "10" }
+        - { name: nm160, value: 4, expected: "160" }
+        - { name: nm20, value: 1, expected: "20" }
+        - { name: nm320, value: 5, expected: "320" }
+        - { name: nm40, value: 2, expected: "40" }
+        - { name: nm640, value: 6, expected: "640" }
+        - { name: nm80, value: 3, expected: "80" }
       verification: verified
     systems.apuBleed.off:
       id: systems.apuBleed.off

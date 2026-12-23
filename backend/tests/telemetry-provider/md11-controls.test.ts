@@ -402,23 +402,17 @@ test('MD-11 overview uses the same fresh switch fields and rejects stale or unpo
 test('MD-11 paired light commands complete both sides despite the shared CEVENT cooldown', async () => {
   const loader = require('../../aircraft/profiles/aircraft-profile-loader');
   const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
-  const previous = process.env.FF_CONTROL_EVIDENCE;
-  process.env.FF_CONTROL_EVIDENCE = '0';
-  try {
-    for (const light of ['landing', 'runwayTurnoff']) {
-      const f = fixture();
-      const provider = { executeAircraftControlAction: (_action, options) => f.execute(options.request.actionId, options.request.value) };
-      const result = await executeAircraftCommand(provider, { commandId: `lights.${light}.set`, input: { value: light !== 'landing' } }, {
-        profile: loader.loadProfile(profileKey), profileRevision: 3,
-        capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration'], integrationTransports: ['simconnect-sequence', 'mobiflight-calculator'] },
-        simState: { simconnectConnected: true, inMenu: false },
-      });
-      assert.equal(result.ok, true, JSON.stringify(result));
-      assert.equal(result.completedStepCount, 2);
-      for (const side of ['Left', 'Right']) assert.equal(f.values[light === 'landing' ? `lights.landing${side}Position` : `lights.turnoff${side}`], light === 'landing' ? 0 : true);
-    }
-  } finally {
-    if (previous === undefined) delete process.env.FF_CONTROL_EVIDENCE; else process.env.FF_CONTROL_EVIDENCE = previous;
+  for (const light of ['landing', 'runwayTurnoff']) {
+    const f = fixture();
+    const provider = { executeAircraftControlAction: (_action, options) => f.execute(options.request.actionId, options.request.value) };
+    const result = await executeAircraftCommand(provider, { commandId: `lights.${light}.set`, input: { value: light !== 'landing' } }, {
+      profile: loader.loadProfile(profileKey), profileRevision: 3,
+      capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration'], integrationTransports: ['simconnect-sequence', 'mobiflight-calculator'] },
+      simState: { simconnectConnected: true, inMenu: false },
+    });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.completedStepCount, 2);
+    for (const side of ['Left', 'Right']) assert.equal(f.values[light === 'landing' ? `lights.landing${side}Position` : `lights.turnoff${side}`], light === 'landing' ? 0 : true);
   }
 });
 test('MD-11 stops minimums movement if power or RADIO reference changes between detents', async () => {
@@ -460,66 +454,59 @@ test('MD-11 overlapping CEVENT requests reject the second and profile changes st
 test('MD-11 lighting presets confirm each side, retain untouched lights and repeat without toggling', async () => {
   const loader = require('../../aircraft/profiles/aircraft-profile-loader');
   const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
-  const f = fixture(), previous = process.env.FF_CONTROL_EVIDENCE;
+  const f = fixture();
   f.values['lights.nav'] = false;
   f.values['lights.turnoffLeft'] = true;
   f.values['lights.turnoffRight'] = true;
-  process.env.FF_CONTROL_EVIDENCE = '0';
   const provider = { executeAircraftControlAction: (_action, options) => f.execute(options.request.actionId, options.request.value) };
-  try {
-    let lastWrites = 0;
-    for (const [phase, expected] of [
-      ['afterTakeoff', [0, 0, false, false, 0, false, false]],
-      ['takeoff', [2, 2, true, true, 2, true, true]],
-      ['landing', [2, 2, true, true, 2, true, true]],
-      ['afterTakeoff', [0, 0, false, false, 0, true, true]],
-      ['afterLanding', [0, 0, true, true, 1, false, true]],
-    ] as const) {
-      const result = await executeAircraftCommand(provider, { commandId: `configuration.lights.${phase}`, input: {} }, {
-        profile: loader.loadProfile(profileKey), profileRevision: 3,
-        capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration'], integrationTransports: ['mobiflight-calculator'] },
-        simState: { simconnectConnected: true, inMenu: false },
-      });
-      assert.equal(result.ok, true, JSON.stringify(result));
-      assert.equal(result.completedStepCount, result.stepCount);
-      assert.deepEqual(['landingLeftPosition', 'landingRightPosition', 'turnoffLeft', 'turnoffRight', 'nosePosition', 'strobe', 'nav']
-        .map(light => f.values[`lights.${light}`]), expected, phase);
-      assert.equal(f.values['lights.beacon'], true); assert.equal(f.values['lights.logo'], false);
-      if (phase === 'landing') assert.equal(f.calls.length, lastWrites, 'already satisfied lights send no toggles');
-      lastWrites = f.calls.length;
-      await new Promise(resolve => setTimeout(resolve, 410));
-    }
-  } finally { if (previous === undefined) delete process.env.FF_CONTROL_EVIDENCE; else process.env.FF_CONTROL_EVIDENCE = previous; }
+  let lastWrites = 0;
+  for (const [phase, expected] of [
+    ['afterTakeoff', [0, 0, false, false, 0, false, false]],
+    ['takeoff', [2, 2, true, true, 2, true, true]],
+    ['landing', [2, 2, true, true, 2, true, true]],
+    ['afterTakeoff', [0, 0, false, false, 0, true, true]],
+    ['afterLanding', [0, 0, true, true, 1, false, true]],
+  ] as const) {
+    const result = await executeAircraftCommand(provider, { commandId: `configuration.lights.${phase}`, input: {} }, {
+      profile: loader.loadProfile(profileKey), profileRevision: 3,
+      capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration'], integrationTransports: ['mobiflight-calculator'] },
+      simState: { simconnectConnected: true, inMenu: false },
+    });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.completedStepCount, result.stepCount);
+    assert.deepEqual(['landingLeftPosition', 'landingRightPosition', 'turnoffLeft', 'turnoffRight', 'nosePosition', 'strobe', 'nav']
+      .map(light => f.values[`lights.${light}`]), expected, phase);
+    assert.equal(f.values['lights.beacon'], true); assert.equal(f.values['lights.logo'], false);
+    if (phase === 'landing') assert.equal(f.calls.length, lastWrites, 'already satisfied lights send no toggles');
+    lastWrites = f.calls.length;
+    await new Promise(resolve => setTimeout(resolve, 410));
+  }
 });
 
 test('MD-11 lighting preset reports partial progress and stops on lost power or readback', async () => {
   const loader = require('../../aircraft/profiles/aircraft-profile-loader');
   const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
-  const previous = process.env.FF_CONTROL_EVIDENCE; process.env.FF_CONTROL_EVIDENCE = '0';
-  try {
-    for (const options of [
-      { afterWrite: values => { values['systems.busVoltage'] = 0; } },
-      { noReadback: true },
-      { stale: 'lights.landingRightPosition' },
-    ]) {
-      const f = fixture(options), provider = { executeAircraftControlAction: (_action, request) => f.execute(request.request.actionId, request.request.value) };
-      const result = await executeAircraftCommand(provider, { commandId: 'configuration.lights.afterTakeoff', input: {} }, {
-        profile: loader.loadProfile(profileKey), profileRevision: 3,
-        capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration'], integrationTransports: ['mobiflight-calculator'] },
-        simState: { simconnectConnected: true, inMenu: false },
-      });
-      assert.equal(result.ok, false); assert.equal(result.executionStarted, true);
-      assert.equal(result.completedStepCount, options.stale ? 1 : 0);
-      assert.ok(f.calls.every(call => call === '90257 (>L:CEVENT, Number)'), 'no later lights dispatched');
-      assert.equal(f.values['lights.nosePosition'], 2);
-    }
-  } finally { if (previous === undefined) delete process.env.FF_CONTROL_EVIDENCE; else process.env.FF_CONTROL_EVIDENCE = previous; }
+  for (const options of [
+    { afterWrite: values => { values['systems.busVoltage'] = 0; } },
+    { noReadback: true },
+    { stale: 'lights.landingRightPosition' },
+  ]) {
+    const f = fixture(options), provider = { executeAircraftControlAction: (_action, request) => f.execute(request.request.actionId, request.request.value) };
+    const result = await executeAircraftCommand(provider, { commandId: 'configuration.lights.afterTakeoff', input: {} }, {
+      profile: loader.loadProfile(profileKey), profileRevision: 3,
+      capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration'], integrationTransports: ['mobiflight-calculator'] },
+      simState: { simconnectConnected: true, inMenu: false },
+    });
+    assert.equal(result.ok, false); assert.equal(result.executionStarted, true);
+    assert.equal(result.completedStepCount, options.stale ? 1 : 0);
+    assert.ok(f.calls.every(call => call === '90257 (>L:CEVENT, Number)'), 'no later lights dispatched');
+    assert.equal(f.values['lights.nosePosition'], 2);
+  }
 });
 test('MD-11 preset blocks overlapping light requests and stops between steps when the caller disconnects', async () => {
   const loader = require('../../aircraft/profiles/aircraft-profile-loader');
   const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
-  const f = fixture(), previous = process.env.FF_CONTROL_EVIDENCE;
-  process.env.FF_CONTROL_EVIDENCE = '0';
+  const f = fixture();
   let connected = true, signalFirst;
   const firstAction = new Promise(resolve => { signalFirst = resolve; });
   const provider = { executeAircraftControlAction: async (_action, options) => {
@@ -529,20 +516,18 @@ test('MD-11 preset blocks overlapping light requests and stops between steps whe
   const options = { profile: loader.loadProfile(profileKey), profileRevision: 3, canExecute: () => connected,
     capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration'], integrationTransports: ['mobiflight-calculator'] },
     simState: { simconnectConnected: true, inMenu: false } };
-  try {
-    const pending = executeAircraftCommand(provider, { commandId: 'configuration.lights.afterTakeoff', input: {} }, options);
-    await firstAction;
-    const overlapping = await executeAircraftCommand(provider, { commandId: 'lights.nav.set', input: { value: false } }, options);
-    assert.equal(overlapping.code, 'action_in_flight');
-    connected = false;
-    const result = await pending;
-    assert.equal(result.ok, false); assert.equal(result.code, 'auth_required');
-    assert.equal(result.completedStepCount, 1); assert.equal(result.failedStepIndex, 1);
-    assert.deepEqual(f.calls, ['90257 (>L:CEVENT, Number)', '90257 (>L:CEVENT, Number)']);
-    assert.equal(f.values['lights.landingRightPosition'], 2); assert.equal(f.values['lights.nav'], true);
-    connected = true;
-    const recovered = await executeAircraftCommand(provider, { commandId: 'lights.nav.set', input: { value: false } }, options);
-    assert.equal(recovered.ok, true, 'a stopped preset releases the canonical light lock');
-  } finally { if (previous === undefined) delete process.env.FF_CONTROL_EVIDENCE; else process.env.FF_CONTROL_EVIDENCE = previous; }
+  const pending = executeAircraftCommand(provider, { commandId: 'configuration.lights.afterTakeoff', input: {} }, options);
+  await firstAction;
+  const overlapping = await executeAircraftCommand(provider, { commandId: 'lights.nav.set', input: { value: false } }, options);
+  assert.equal(overlapping.code, 'action_in_flight');
+  connected = false;
+  const result = await pending;
+  assert.equal(result.ok, false); assert.equal(result.code, 'auth_required');
+  assert.equal(result.completedStepCount, 1); assert.equal(result.failedStepIndex, 1);
+  assert.deepEqual(f.calls, ['90257 (>L:CEVENT, Number)', '90257 (>L:CEVENT, Number)']);
+  assert.equal(f.values['lights.landingRightPosition'], 2); assert.equal(f.values['lights.nav'], true);
+  connected = true;
+  const recovered = await executeAircraftCommand(provider, { commandId: 'lights.nav.set', input: { value: false } }, options);
+  assert.equal(recovered.ok, true, 'a stopped preset releases the canonical light lock');
 });
 export {};

@@ -404,7 +404,7 @@ async function browser() {
       await evaluate(`document.documentElement.style.fontSize='${fontSize}px';`); await wait(150);
       for (const filtersOpen of [false, true]) {
         await evaluate(`document.querySelector('#vue-timeline-inspector-shell-root details').open=${filtersOpen}; document.querySelector('.logbook-review-content').scrollTop=0; await logbookTest.settle();`);
-        const targets = filtersOpen ? ['[data-timeline-event-filter="configuration_event"]', '[data-timeline-event-filter="flight_guidance_event"]', '.timeline-event-item:last-child .timeline-event'] : ['.timeline-event', '.timeline-event-item:last-child .timeline-event'];
+        const targets = filtersOpen ? ['[data-timeline-event-filter="configuration_event"]', '[data-timeline-event-filter="automation_event"]', '.timeline-event-item:last-child .timeline-event'] : ['.timeline-event', '.timeline-event-item:last-child .timeline-event'];
         for (const selector of targets) {
           const visible = await evaluate(`const target=document.querySelector(${JSON.stringify(selector)}); target.scrollIntoView({block:'center'}); await logbookTest.settle(); const r=target.getBoundingClientRect(), clip=document.querySelector('.logbook-review-content').getBoundingClientRect(); return {top:r.top,bottom:r.bottom,clipTop:clip.top,clipBottom:clip.bottom,scroll:document.querySelector('.logbook-review-content').scrollTop};`);
           assert(visible.top >= visible.clipTop-1 && visible.bottom <= visible.clipBottom+1, `${width}x${height}/${fontSize}px filters=${filtersOpen}: ${selector} is reachable without clipping: ${JSON.stringify(visible)}`);

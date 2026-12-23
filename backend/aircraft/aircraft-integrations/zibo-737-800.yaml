@@ -2575,413 +2575,53 @@ integration:
             timeoutMs: 1500
             freshness: field
       verification: verified
-    navigation.captain.mode.approach:
-      id: navigation.captain.mode.approach
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS_control/capt/map_mode_pos
-          value: 0
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: approach
-            timeoutMs: 1500
-            freshness: field
+    navigation.captain.mode:
+      guard: { cooldownMs: 300, groupId: navigation.captain.mode, retry: never }
+      write: { via: xplane-dataref, dataref: laminar/B738/EFIS_control/capt/map_mode_pos }
+      readback: { fieldId: navigation.captain.mode, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: approach, value: 0, expected: approach }
+        - { name: map, value: 2, expected: map }
+        - { name: plan, value: 3, expected: plan }
+        - { name: vor, value: 1, expected: vor }
       verification: partial
-    navigation.captain.mode.map:
-      id: navigation.captain.mode.map
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS_control/capt/map_mode_pos
-          value: 2
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: map
-            timeoutMs: 1500
-            freshness: field
+    navigation.captain.range:
+      guard: { cooldownMs: 300, groupId: navigation.captain.range, retry: never }
+      write: { via: xplane-dataref, dataref: laminar/B738/EFIS/capt/map_range }
+      readback: { fieldId: navigation.captain.range, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: nm10, value: 1, expected: "10" }
+        - { name: nm160, value: 5, expected: "160" }
+        - { name: nm20, value: 2, expected: "20" }
+        - { name: nm320, value: 6, expected: "320" }
+        - { name: nm40, value: 3, expected: "40" }
+        - { name: nm5, value: 0, expected: "5" }
+        - { name: nm640, value: 7, expected: "640" }
+        - { name: nm80, value: 4, expected: "80" }
       verification: partial
-    navigation.captain.mode.plan:
-      id: navigation.captain.mode.plan
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS_control/capt/map_mode_pos
-          value: 3
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: plan
-            timeoutMs: 1500
-            freshness: field
+    navigation.firstOfficer.mode:
+      guard: { cooldownMs: 300, groupId: navigation.firstOfficer.mode, retry: never }
+      write: { via: xplane-dataref, dataref: laminar/B738/EFIS_control/fo/map_mode_pos }
+      readback: { fieldId: navigation.firstOfficer.mode, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: approach, value: 0, expected: approach }
+        - { name: map, value: 2, expected: map }
+        - { name: plan, value: 3, expected: plan }
+        - { name: vor, value: 1, expected: vor }
       verification: partial
-    navigation.captain.mode.vor:
-      id: navigation.captain.mode.vor
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS_control/capt/map_mode_pos
-          value: 1
-          readback:
-            fieldId: navigation.captain.mode
-            expectedValue: vor
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm10:
-      id: navigation.captain.range.nm10
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/capt/map_range
-          value: 1
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "10"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm160:
-      id: navigation.captain.range.nm160
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/capt/map_range
-          value: 5
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "160"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm20:
-      id: navigation.captain.range.nm20
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/capt/map_range
-          value: 2
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "20"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm320:
-      id: navigation.captain.range.nm320
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/capt/map_range
-          value: 6
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "320"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm40:
-      id: navigation.captain.range.nm40
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/capt/map_range
-          value: 3
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "40"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm5:
-      id: navigation.captain.range.nm5
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/capt/map_range
-          value: 0
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "5"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm640:
-      id: navigation.captain.range.nm640
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/capt/map_range
-          value: 7
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "640"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.captain.range.nm80:
-      id: navigation.captain.range.nm80
-      guard:
-        cooldownMs: 300
-        groupId: navigation.captain.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/capt/map_range
-          value: 4
-          readback:
-            fieldId: navigation.captain.range
-            expectedValue: "80"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.mode.approach:
-      id: navigation.firstOfficer.mode.approach
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS_control/fo/map_mode_pos
-          value: 0
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: approach
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.mode.map:
-      id: navigation.firstOfficer.mode.map
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS_control/fo/map_mode_pos
-          value: 2
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: map
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.mode.plan:
-      id: navigation.firstOfficer.mode.plan
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS_control/fo/map_mode_pos
-          value: 3
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: plan
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.mode.vor:
-      id: navigation.firstOfficer.mode.vor
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.mode
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS_control/fo/map_mode_pos
-          value: 1
-          readback:
-            fieldId: navigation.firstOfficer.mode
-            expectedValue: vor
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.range.nm10:
-      id: navigation.firstOfficer.range.nm10
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/fo/map_range
-          value: 1
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "10"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.range.nm160:
-      id: navigation.firstOfficer.range.nm160
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/fo/map_range
-          value: 5
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "160"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.range.nm20:
-      id: navigation.firstOfficer.range.nm20
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/fo/map_range
-          value: 2
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "20"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.range.nm320:
-      id: navigation.firstOfficer.range.nm320
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/fo/map_range
-          value: 6
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "320"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.range.nm40:
-      id: navigation.firstOfficer.range.nm40
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/fo/map_range
-          value: 3
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "40"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.range.nm5:
-      id: navigation.firstOfficer.range.nm5
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/fo/map_range
-          value: 0
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "5"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.range.nm640:
-      id: navigation.firstOfficer.range.nm640
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/fo/map_range
-          value: 7
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "640"
-            timeoutMs: 1500
-            freshness: field
-      verification: partial
-    navigation.firstOfficer.range.nm80:
-      id: navigation.firstOfficer.range.nm80
-      guard:
-        cooldownMs: 300
-        groupId: navigation.firstOfficer.range
-        retry: never
-      routes:
-        - id: xplane-dataref
-          transport: xplane-dataref
-          dataref: laminar/B738/EFIS/fo/map_range
-          value: 4
-          readback:
-            fieldId: navigation.firstOfficer.range
-            expectedValue: "80"
-            timeoutMs: 1500
-            freshness: field
+    navigation.firstOfficer.range:
+      guard: { cooldownMs: 300, groupId: navigation.firstOfficer.range, retry: never }
+      write: { via: xplane-dataref, dataref: laminar/B738/EFIS/fo/map_range }
+      readback: { fieldId: navigation.firstOfficer.range, timeoutMs: 1500, freshness: field }
+      settings:
+        - { name: nm10, value: 1, expected: "10" }
+        - { name: nm160, value: 5, expected: "160" }
+        - { name: nm20, value: 2, expected: "20" }
+        - { name: nm320, value: 6, expected: "320" }
+        - { name: nm40, value: 3, expected: "40" }
+        - { name: nm5, value: 0, expected: "5" }
+        - { name: nm640, value: 7, expected: "640" }
+        - { name: nm80, value: 4, expected: "80" }
       verification: partial
     systems.apuBleed.off:
       id: systems.apuBleed.off

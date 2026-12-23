@@ -184,7 +184,6 @@ function timelineMapEventMarkerPriority(event) {
   if (type === 'landing' || type === 'worst_moment') return 0;
   if (type === 'violation_start' || type === 'violation_end') return 1;
   if (type === 'automation_event') return 2;
-  if (type === 'flight_guidance_event') return 2;
   if (type === 'configuration_event') return 2;
   if (type === 'marker') return 2;
   return 3;

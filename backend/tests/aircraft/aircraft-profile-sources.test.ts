@@ -7,17 +7,16 @@ import {
   listBundledProfileSources, readBundledProfile,
 } from '../../aircraft/profiles/aircraft-profile-sources.js';
 
-function withDefinitions(documents: Record<string, unknown>, run: (directory: string, root: string) => void): void {
+function withDefinitions(documents: Record<string, unknown>, run: (directory: string) => void): void {
   const scratch = path.resolve('.tmp');
   fs.mkdirSync(scratch, { recursive: true });
   const root = fs.mkdtempSync(path.join(scratch, 'profile-sources-'));
   const directory = path.join(root, 'aircraft-integrations');
   fs.mkdirSync(directory);
-  fs.writeFileSync(path.join(root, 'aircraft-definition-files.json'), JSON.stringify(Object.keys(documents)));
   for (const [name, document] of Object.entries(documents)) {
     fs.writeFileSync(path.join(directory, name), typeof document === 'string' ? document : JSON.stringify(document));
   }
-  try { run(directory, root); } finally {
+  try { run(directory); } finally {
     clearBundledProfileSourceCache();
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -69,16 +68,27 @@ test('bundled YAML profiles reject duplicate keys and mismatched document identi
   });
 });
 
-test('bundled YAML profile file manifest rejects missing, unlisted and unsafe paths', () => {
-  for (const scenario of ['missing', 'unlisted', 'traversal', 'duplicate']) {
-    withDefinitions({ 'example.yaml': documentFor('bundled/msfs/example', { id: 'example' }) }, (directory, root) => {
-      if (scenario === 'missing') fs.unlinkSync(path.join(directory, 'example.yaml'));
-      if (scenario === 'unlisted') fs.writeFileSync(path.join(directory, 'unlisted.yaml'), '{}');
-      if (scenario === 'traversal') fs.writeFileSync(path.join(root, 'aircraft-definition-files.json'), '["../example.yaml"]');
-      if (scenario === 'duplicate') fs.writeFileSync(path.join(root, 'aircraft-definition-files.json'), '["example.yaml","example.yaml"]');
-      assert.throws(() => listBundledProfileSources(directory), /Missing aircraft definition|Unlisted aircraft definition|Invalid aircraft definition file manifest/);
-    });
-  }
+test('discovery ignores unrelated files and rejects empty, invalid or non-file YAML entries', () => {
+  withDefinitions({ 'notes.txt': 'not YAML' }, directory => {
+    assert.throws(() => listBundledProfileSources(directory), /No aircraft definitions/);
+    const invalid = path.join(directory, 'invalid name.yaml');
+    fs.writeFileSync(invalid, '{}');
+    assert.throws(() => listBundledProfileSources(directory), /Invalid aircraft definition file.*invalid name\.yaml/);
+    fs.unlinkSync(invalid);
+    fs.mkdirSync(path.join(directory, 'nested.yaml'));
+    assert.throws(() => listBundledProfileSources(directory), /Invalid aircraft definition file.*nested\.yaml/);
+  });
+});
+
+test('discovery picks up new profile files on refresh without recursing into subdirectories', () => {
+  withDefinitions({ 'one.yaml': documentFor('bundled/msfs/one', { id: 'one' }), 'notes.txt': 'not YAML' }, directory => {
+    fs.mkdirSync(path.join(directory, 'drafts'));
+    fs.writeFileSync(path.join(directory, 'drafts', 'invalid.yaml'), '{broken');
+    assert.deepEqual(listBundledProfileSources(directory).map(source => source.id), ['one']);
+    fs.writeFileSync(path.join(directory, 'profile-two.yaml'), JSON.stringify(documentFor('bundled/msfs/two', { id: 'two' })));
+    clearBundledProfileSourceCache();
+    assert.deepEqual(listBundledProfileSources(directory).map(source => source.id), ['one', 'two']);
+  });
 });
 
 for (const failure of ['malformed', 'missing'] as const) {
@@ -90,8 +100,13 @@ for (const failure of ['malformed', 'missing'] as const) {
       const firstPath = path.join(directory, 'first.yaml');
       const secondPath = path.join(directory, 'second.yaml');
       if (failure === 'malformed') fs.writeFileSync(secondPath, '{broken');
-      else fs.unlinkSync(secondPath);
-      assert.throws(() => listBundledProfileSources(directory), /Invalid aircraft definition|Missing aircraft definition/);
+      else {
+        // The directory scan succeeded, but a file vanished before it could be read.
+        const entries = fs.readdirSync(directory, { withFileTypes: true });
+        fs.unlinkSync(secondPath);
+        t.mock.method(fs, 'readdirSync', () => entries, { times: 1 });
+      }
+      assert.throws(() => listBundledProfileSources(directory), /Invalid aircraft definition.*second\.yaml/);
 
       // Updating the earlier valid entry proves a retry does not retain data
       // parsed before the later failure. Repair needs no explicit cache clear.
@@ -103,25 +118,22 @@ for (const failure of ['malformed', 'missing'] as const) {
         ['first', 'After repair'], ['second', 'Repaired'],
       ]);
       assert.equal(scans.mock.callCount(), 1);
-      assert.equal(opens.mock.callCount(), 3, 'one manifest and two definition reads rebuild the complete index');
+      assert.equal(opens.mock.callCount(), 2, 'each definition is read once to rebuild the complete index');
 
       listBundledProfileSources(directory);
       assert.equal(getBundledProfileSource('bundled/msfs/first', directory)!.rawProfile.name, 'After repair');
       assert.equal(readBundledProfile('bundled/msfs/second', directory)!.name, 'Repaired');
       assert.equal(scans.mock.callCount(), 1, 'successful source snapshots avoid repeated directory scans');
-      assert.equal(opens.mock.callCount(), 3, 'successful source snapshots avoid repeated file reads');
+      assert.equal(opens.mock.callCount(), 2, 'successful source snapshots avoid repeated file reads');
     });
   });
 }
 
-test('oversized definition manifest is rejected before its content is opened or allocated', t => {
-  withDefinitions({ 'example.yaml': documentFor('bundled/msfs/example', { id: 'example' }) }, (directory, root) => {
-    fs.writeFileSync(path.join(root, 'aircraft-definition-files.json'), ' '.repeat(32 * 1024 + 1));
+test('oversized definition sets are rejected before opening YAML files', t => {
+  withDefinitions(Object.fromEntries(Array.from({ length: 257 }, (_, i) => [`file-${i}.yaml`, '{}'])), directory => {
     const open = t.mock.method(fs, 'openSync');
-    const allocate = t.mock.method(Buffer, 'alloc');
-    assert.throws(() => listBundledProfileSources(directory), /aircraft-definition-files\.json.*exceeds 32768 bytes/);
+    assert.throws(() => listBundledProfileSources(directory), /More than 256 aircraft definitions/);
     assert.equal(open.mock.callCount(), 0);
-    assert.equal(allocate.mock.callCount(), 0);
   });
 });
 

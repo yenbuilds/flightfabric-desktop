@@ -1,6 +1,7 @@
-import type { AircraftIntegrationAction, AircraftIntegrationDefinition, AircraftIntegrationField } from '../integration-engine/types.js';
+// Define COM1 and COM2 tuning limits and SimConnect events. Only integrations
+// that opt in through YAML receive the standard MSFS radio banks.
+import type { AircraftIntegrationAction, AircraftIntegrationDefinition, AircraftIntegrationField } from '../integration-engine/integration-types.js';
 
-// Standard COM radio bounds and event contract shared by the registry and executor.
 export const COM_RADIO_INPUT = Object.freeze({ type: 'number', min: 118, max: 136.99, step: 0.005 } as const);
 export const COM_RADIO_PROPERTIES = ['installed', 'status', 'spacingMode', 'activeMhz', 'standbyMhz'] as const;
 

@@ -8,12 +8,13 @@ has a key in the form `namespace/simulator/id`, for example
 ## Where profiles live
 
 Profiles are written in YAML under `backend/aircraft/aircraft-integrations/`,
-next to each aircraft's fields, actions and command bindings. Every file must be
-listed in `backend/aircraft/aircraft-definition-files.json`. Validation fails on
-a missing or unlisted file and on duplicate profile keys.
+next to each aircraft's fields, actions and command bindings. FlightFabric
+discovers YAML files directly. Validation checks for duplicate profile keys
+and compares filenames with the release profile in `release-profiles/user.json`.
 
-This folder holds the code that loads and matches profiles, the JSON schema
-(`aircraft-profile.schema.json`) and the starter templates.
+This folder holds the code that loads and matches profiles, the
+[profile schema](aircraft-profile.schema.json) and the
+[vendor list for disabling generic fallback](no-generic-fallback-vendors.json).
 
 FlightFabric loads only the `bundled/...` profiles that ship with a release.
 Profiles can't be imported, edited or overridden from a user folder, and files
@@ -191,7 +192,9 @@ integration:
   down and toggle and flaps up or down one step. `genericFallback: true` allows
   broad simulator controls. `genericFallback: false` blocks even gear and flaps
   unless `standardSurfaceFallback: true` is also set. `standardLightFallback:
-  true` adds the standard light controls.
+  true` adds the standard light controls. For PMDG, profile normalization
+  always disables both generic and standard surface fallback. Explicitly
+  mapped controls still work.
 - **Verification:** every active action needs `verification`. Use `untested`
   when a source exists but nothing has been tried in the sim, `partial` when
   only part of the chain has been checked, and `verified` when the name is in
@@ -240,9 +243,10 @@ uses this for the A320neo.
 ## Adding a profile
 
 Add the profile to its family's YAML file, or create a profile-only file in
-`aircraft-integrations/` and list it in `aircraft-definition-files.json`.
-`_template.json` (MSFS) and `_template-xplane.json` (X-Plane) show the full
-field set. A minimal profile looks like this:
+`aircraft-integrations/` and add its path to `include.backend` in `release-profiles/user.json`.
+See the [MSFS](../aircraft-integrations/profile-msfs-generic.yaml) and
+[X-Plane](../aircraft-integrations/profile-xplane-generic.yaml) profiles for
+working examples. Start with the smallest set of fields your aircraft needs.
 
 ```yaml
 schemaVersion: 1

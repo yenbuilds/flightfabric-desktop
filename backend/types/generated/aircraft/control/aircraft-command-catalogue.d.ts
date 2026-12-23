@@ -1,5 +1,5 @@
-import type { LightingPresetGroup } from '../integration-engine/cockpit-lighting-schema.js';
-import type { AircraftCommandBinding, AircraftCommandInput } from '../integration-engine/command-schema.js';
+import type { LightingPresetGroup } from '../integration-engine/schemas/cockpit-lighting-schema.js';
+import type { AircraftCommandBinding, AircraftCommandInput } from '../integration-engine/schemas/command-schema.js';
 /** Return independent presentation values; callers cannot mutate the frozen catalogue. */
 export declare function cockpitLightingGroups(adapterId: string): readonly LightingPresetGroup[];
 type GenericRecord = Record<string, any>;

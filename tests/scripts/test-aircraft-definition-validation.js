@@ -11,13 +11,15 @@ const { validateAircraftDefinitions } = require('../../scripts/validate-aircraft
 const ROOT = path.resolve(__dirname, '../..');
 const validator = path.join(ROOT, 'scripts/validate-aircraft-definitions.js');
 const sourceDirectory = path.join(ROOT, 'backend/aircraft/aircraft-integrations');
+const sourceFiles = fs.readdirSync(sourceDirectory).filter(file => file.endsWith('.yaml')).sort();
 
 test('built aircraft assets are canonical JSON-compatible YAML with unchanged authored data', () => {
-  const files = require('../../backend/aircraft/aircraft-definition-files.json');
+  const runtimeDirectory = path.join(ROOT, 'dist/backend/aircraft/aircraft-integrations');
+  assert.deepEqual(fs.readdirSync(runtimeDirectory).filter(file => file.endsWith('.yaml')).sort(), sourceFiles);
   const { parse } = require('yaml');
-  for (const file of files) {
+  for (const file of sourceFiles) {
     const authored = parse(fs.readFileSync(path.join(sourceDirectory, file), 'utf8'));
-    const runtime = fs.readFileSync(path.join(ROOT, 'dist/backend/aircraft/aircraft-integrations', file), 'utf8');
+    const runtime = fs.readFileSync(path.join(runtimeDirectory, file), 'utf8');
     assert.equal(runtime, JSON.stringify(authored), file);
   }
 });
@@ -33,7 +35,6 @@ function fixture(t) {
   fs.mkdirSync(directory);
   // The PMDG 737 command bindings refer to the shared command vocabulary.
   for (const file of ['pmdg-737.yaml', 'shared-commands.yaml']) fs.copyFileSync(path.join(sourceDirectory, file), path.join(directory, file));
-  fs.writeFileSync(path.join(root, 'aircraft-definition-files.json'), JSON.stringify(['pmdg-737.yaml', 'shared-commands.yaml', 'profile-test.yaml']));
   const profileFile = path.join(directory, 'profile-test.yaml');
   const profile = 'schemaVersion: 1\nprofiles:\n  bundled/msfs/test-aircraft:\n    id: test-aircraft\n';
   fs.writeFileSync(profileFile, profile);
@@ -73,11 +74,38 @@ test('source and compiled preflight validate the complete catalogue without hist
   for (const file of ['toliss-a320-family.yaml', 'zibo-737-800.yaml', 'laminar-737-800.yaml', 'laminar-a330-300.yaml']) {
     const { integration } = parse(fs.readFileSync(path.join(sourceDirectory, file), 'utf8'));
     expected.integrations += 1;
-    for (const key of ['fields', 'actions']) expected[key] += Object.keys(integration[key]).length;
+    expected.fields += Object.keys(integration.fields).length;
+    for (const entry of Object.values(integration.actions)) expected.actions += entry.settings?.length ?? 1;
   }
   for (const key of ['integrations', 'profiles', 'fields', 'actions']) assert.equal(source[key], expected[key], key);
-  assert.equal(source.documents, require('../../backend/aircraft/aircraft-definition-files.json').length);
+  assert.equal(source.documents, sourceFiles.length);
   assert.ok(source.routes >= source.actions);
+});
+
+test('source and compiled checks report both sides of a release filename mismatch', t => {
+  const read = fs.readFileSync;
+  const releaseFile = path.join(ROOT, 'release-profiles/user.json');
+  const release = JSON.parse(read(releaseFile, 'utf8'));
+  const index = release.include.backend.indexOf('aircraft/aircraft-integrations/pmdg-737.yaml');
+  assert.notEqual(index, -1);
+  release.include.backend[index] = 'aircraft/aircraft-integrations/old-name.yaml';
+  t.mock.method(fs, 'readFileSync', (file, ...args) =>
+    file === releaseFile ? JSON.stringify(release) : read(file, ...args));
+  for (const compiled of [false, true]) {
+    assert.throws(() => validateAircraftDefinitions({ compiled }),
+      /release-profiles\/user\.json.*missing files: old-name\.yaml.*missing release entries: pmdg-737\.yaml/);
+  }
+  release.include.backend[index] = 'aircraft/aircraft-integrations/pmdg-737.yaml';
+  release.include.backend.push(release.include.backend[index]);
+  assert.throws(() => validateAircraftDefinitions({ compiled: true }), /Duplicate aircraft definition.*pmdg-737\.yaml/);
+});
+
+test('discovery uses a stable filename order even when directory entries are reversed', t => {
+  const { readAircraftDefinitionFiles } = require('../../dist/backend/aircraft/integration-engine/definition-discovery');
+  const entries = fs.readdirSync(sourceDirectory, { withFileTypes: true })
+    .sort((a, b) => a.name < b.name ? 1 : -1);
+  t.mock.method(fs, 'readdirSync', () => entries);
+  assert.deepEqual(readAircraftDefinitionFiles(sourceDirectory), sourceFiles);
 });
 
 test('build normalization preserves YAML values that JSON cannot represent losslessly', context => {
@@ -88,7 +116,7 @@ test('build normalization preserves YAML values that JSON cannot represent lossl
   fs.cpSync(directory, destination, { recursive: true });
   require('../../scripts/build-backend-runtime').normalizeAircraftDefinitionAssets(directory, destination);
   assert.equal(fs.readFileSync(path.join(destination, 'profile-test.yaml'), 'utf8'), source);
-  const { loadYamlDocument } = require('../../dist/backend/aircraft/integration-engine/definition-yaml');
+  const { loadYamlDocument } = require('../../dist/backend/aircraft/integration-engine/yaml-reader');
   const loaded = loadYamlDocument(path.join(destination, 'profile-test.yaml'), () => true);
   assert(Object.is(loaded.profiles['bundled/msfs/test-aircraft'].threshold, -0));
   const integration = fs.readFileSync(path.join(destination, 'pmdg-737.yaml'), 'utf8');

@@ -1,8 +1,45 @@
 {
+  "backend/aircraft/recipes/fbw-a32nx-mcdu-minimums-contract.ts": {
+    "reason": "Filename only. The contract names the sole A32NX MCDU minimums workflow. Page layout, ranges and keys remain in fbw-a32nx.yaml.",
+    "accepted": [
+      "aircraft-file-placement:path"
+    ]
+  },
+  "backend/aircraft/recipes/fbw-a32nx-mcdu-minimums.ts": {
+    "reason": "Filename and matching recipe type import only. This SimBridge executor serves A32NX MCDU minimums. It still takes the validated route without aircraft selection.",
+    "accepted": [
+      "aircraft-file-placement:path",
+      "aircraft-source-placement:91806ed2ea7e7f989bb4cfaecb85e908893088dd4f1fc5bfda94067793be90ed"
+    ]
+  },
+  "backend/aircraft/integration-engine/integration-registry.ts": {
+    "reason": "Only the import of the A32NX MCDU minimums validator. The registry validates the SimBridge route by transport.",
+    "accepted": [
+      "aircraft-source-placement:e3af824ca094cf8fae48712bc842b65645889c3b475c8e980340f5e77a27b53f"
+    ]
+  },
+  "backend/aircraft/integration-engine/integration-types.ts": {
+    "reason": "Only the type import for the A32NX MCDU minimums recipe on the SimBridge route.",
+    "accepted": [
+      "aircraft-source-placement:611268a421ced3cb05f7820c7e340280bbdc2c3499019e44f9db237a538f8ba0"
+    ]
+  },
+  "backend/aircraft/integration-engine/schemas/action-definition-schema.ts": {
+    "reason": "Only the import of the A32NX MCDU minimums schema. Definition validation stays independent of the WebSocket client.",
+    "accepted": [
+      "aircraft-source-placement:d01b5bf8ff12f3b55360325641b377d497aba162e8186e77793780a527a7becf"
+    ]
+  },
   "backend/telemetry-provider/aircraft-taxi-ground.ts": {
     "reason": "Read-only parking-brake source for pushback, kept from the removed Autotaxi factory (backend/telemetry-provider/aircraft-autotaxi.ts, 12 December 2026). The simulator brake variable does not report the cockpit lever on these aircraft, so Fenix A319/A320/A321 read the integration-owned systems.parkingBrake field and PMDG 777 variants read their SDK channel. Only this map is accepted: no commands, readiness rules or further families. Move it to the integration or profile owner when a parking-brake resolver exists there. backend/tests/autotaxi/taxi-ground.test.ts covers each source.",
     "accepted": [
       "aircraft-source-placement:31732da3d1a519314b1487dd70316a88dee6b734d414a1cf6e7898e7ad7071de"
+    ]
+  },
+  "backend/telemetry-provider/simconnect-telemetry-provider.ts": {
+    "reason": "Only the existing resolveMinimumsExecution import from the renamed A32NX MCDU minimums module. The provider cannot import the key sequence directly or select an aircraft.",
+    "accepted": [
+      "aircraft-source-placement:b42511d55ef158e73d62a534dd4fb14cbfff1c45d068424bc964427447606a1d"
     ]
   },
   "electron/main.js": {
@@ -52,6 +89,12 @@
     "accepted": [
       "aircraft-source-placement:2b7c69599c3653cbbea1e32621ad7935298dbc34bda2ff1682c4df8dbdb949ce",
       "aircraft-source-placement:cfe3623c81924aade05a1bf69a8c4a2f1b7909188209a3552e909376eb4d03bd"
+    ]
+  },
+  "frontend/src/vue/components/AircraftAvionics.vue": {
+    "reason": "Only the existing minimums control import, now named FbwA32nxMcduMinimums in the aircraft-specific presentation folder. AircraftAvionics keeps the same slot and the component checks command support. No aircraft selection or command mapping lives in the parent.",
+    "accepted": [
+      "aircraft-source-placement:d92ad5b8d7e13ab9ace54b954dbea808b7b369eef6e3abb128d781464cad6427"
     ]
   },
   "frontend/src/vue/components/AircraftCduModal.vue": {

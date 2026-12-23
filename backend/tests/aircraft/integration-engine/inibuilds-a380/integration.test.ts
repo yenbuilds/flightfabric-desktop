@@ -1,4 +1,4 @@
-import type { AircraftIntegrationDefinition } from '../../../../aircraft/integration-engine/types.js';
+import type { AircraftIntegrationDefinition } from '../../../../aircraft/integration-engine/integration-types.js';
 process.env.SIMCONNECT_PROTOCOL = 'KittyHawk';
 const { INIBUILDS_A380_INTEGRATION: integration, INIBUILDS_A380_PROFILE_KEY: profileKey } = require('../../../../aircraft/integration-engine/index.js') as {
   INIBUILDS_A380_INTEGRATION: AircraftIntegrationDefinition;

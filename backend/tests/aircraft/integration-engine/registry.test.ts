@@ -88,7 +88,7 @@ test('declared catalogue order and compatibility exports preserve the pre-cleanu
 });
 
 test('catalogue rejects cross-definition ambiguity and aliases outside trusted profiles', () => {
-  const { buildIntegrationCatalogue } = require('../../../aircraft/integration-engine/catalogue-schema.js');
+  const { buildIntegrationCatalogue } = require('../../../aircraft/integration-engine/schemas/catalogue-schema.js');
   const source = defaultAircraftIntegrationRegistry.list();
   const first = structuredClone(source[0]), second = structuredClone(source[1]);
   second.catalogue.order = first.catalogue.order;
@@ -1389,7 +1389,7 @@ test('Fenix A32x adapter shares one trusted contract across exact family profile
     }
     if (actionId.startsWith('baro.')) {
       if (actionId.endsWith('.exitStd')) assert.equal(action.routes[0].transport, 'mobiflight-calculator');
-      else assert.equal(action.routes[0].mode, 'staged-control');
+      else assert.equal(action.routes[0].mode, 'barometer');
       assert.equal(action.guard.groupId, 'fenixA32x.baro');
       assert.ok(action.routes[0].readbacks.every(r => r.freshness === 'field' && FENIX_A32X_INTEGRATION.fields[r.fieldId]));
       continue;
@@ -1809,8 +1809,8 @@ test('registry clones and deeply freezes integration data', () => {
 });
 
 test('command bindings are checked against their integration and the shared vocabulary', () => {
-  const { createAircraftCommandSet } = require('../../../aircraft/integration-engine/command-schema.js') as
-    typeof import('../../../aircraft/integration-engine/command-schema.js');
+  const { createAircraftCommandSet } = require('../../../aircraft/integration-engine/schemas/command-schema.js') as
+    typeof import('../../../aircraft/integration-engine/schemas/command-schema.js');
   const shared: any = {
     schemaVersion: 1,
     commands: {

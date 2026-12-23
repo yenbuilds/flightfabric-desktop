@@ -8,9 +8,9 @@ import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AIRCRAFT_DEFINITION_MAX_BYTES, loadAircraftIntegrationDefinition } from '../../../aircraft/integration-engine/integration-yaml.js';
+import { AIRCRAFT_DEFINITION_MAX_BYTES, loadAircraftIntegrationDefinition } from '../../../aircraft/integration-engine/integration-loader.js';
 import { clearBundledProfileSourceCache, listBundledProfileSources, readBundledProfile } from '../../../aircraft/profiles/aircraft-profile-sources.js';
-import { loadYamlDocument, readBundledDefinitionBytes } from '../../../aircraft/integration-engine/definition-yaml.js';
+import { loadYamlDocument, readBundledDefinitionBytes } from '../../../aircraft/integration-engine/yaml-reader.js';
 
 const { defaultAircraftIntegrationRegistry, createAircraftIntegrationRegistry } = require('../../../aircraft/integration-engine/index');
 const pmdgPath = join(ORIGINAL_SOURCE_DIR, '../aircraft-integrations', 'pmdg-737.yaml');
@@ -61,19 +61,78 @@ test('all migrated integrations retain the independent pre-conversion catalogue 
   }
 });
 
+test('fixed settings retain distinct writes, confirmation values and route preference', () => {
+  const fenix = defaultAircraftIntegrationRegistry.getById('fenix-a32x');
+  const off = fenix.actions['lights.beacon.off'];
+  const readback = { fieldId: 'lights.beacon', expectedValue: false, timeoutMs: 3000 };
+  assert.deepEqual(off.routes, [
+    { id: 'fenixA32x.lights.beacon.off.mobiflight', transport: 'mobiflight-calculator',
+      code: '0 (>L:S_OH_EXT_LT_BEACON, Number)', readback },
+    { id: 'fenixA32x.lights.beacon.off.lvar', transport: 'lvar',
+      lvar: 'L:S_OH_EXT_LT_BEACON', unit: 'Number', value: 0, readback },
+  ]);
+  assert.ok(Object.isFrozen(off.routes[0].readback));
+  assert.equal(fenix.actions['lights.strobe.auto'].routes[1].readback.expectedValue, 'auto');
+  const laminar = defaultAircraftIntegrationRegistry.getById('laminar-737-800');
+  assert.deepEqual(laminar.actions['lights.landingBellyLeft.on'].routes, [{
+    id: 'xplane-dataref', transport: 'xplane-dataref', dataref: 'sim/cockpit2/switches/landing_lights_switch',
+    index: 1, value: 1, readback: { fieldId: 'lights.landingBellyLeft', expectedValue: true, timeoutMs: 1500, freshness: 'field' },
+  }]);
+});
+
+test('fixed controls reject ambiguous settings, extra instructions and collisions with explicit actions', () => {
+  const { id, aircraft, trustedProfileKeys, presentation, fields, actions } = defaultAircraftIntegrationRegistry.getById('fenix-a32x');
+  const explicit = { 'lights.beacon.off': actions['lights.beacon.off'] };
+  const control = {
+    routePrefix: 'fenixA32x', guard: actions['lights.beacon.off'].guard, verification: 'untested',
+    write: { via: ['mobiflight-calculator', 'lvar'], lvar: 'L:S_OH_EXT_LT_BEACON', unit: 'Number' },
+    readback: { fieldId: 'lights.beacon', timeoutMs: 3000 },
+    settings: [{ name: 'off', value: 0, expected: false }, { name: 'on', value: 1, expected: true }],
+  };
+  const document = (entries: object) => JSON.stringify({ schemaVersion: 1, integration: {
+    id, aircraft, trustedProfileKeys, presentation: { templateId: presentation.templateId },
+    fields: { 'lights.beacon': fields['lights.beacon'] }, actions: entries,
+  } });
+  const grouped = { 'lights.beacon': control };
+  withFile(document(grouped), path => {
+    const loaded = loadAircraftIntegrationDefinition(path);
+    assert.deepEqual(Object.keys(loaded.actions), ['lights.beacon.off', 'lights.beacon.on']);
+    assert.deepEqual(loaded.actions['lights.beacon.off'], explicit['lights.beacon.off']);
+  });
+  for (const entries of [{ ...explicit, ...grouped }, { ...grouped, ...explicit }]) {
+    rejects(document(entries), /duplicate action "lights.beacon.off"/);
+  }
+  const [off, on] = control.settings;
+  for (const [override, reason] of [
+    [{ settings: [off, { ...on, name: 'off' }] }, /duplicate action/],
+    [{ settings: [off, { ...on, value: 0 }] }, /distinct write values/],
+    [{ settings: [off, { name: 'on', expected: true }] }, /required property 'value'/],
+    [{ settings: [off, { name: 'on', value: 1 }] }, /required property 'expected'/],
+    [{ settings: [off, { ...on, value: '1' }] }, /must be number/],
+    [{ write: { ...control.write, code: 'custom' } }, /additional properties/],
+    [{ write: { ...control.write, via: ['lvar', 'mobiflight-calculator'] } }, /constant/],
+    [{ write: { ...control.write, lvar: 'L:NAME) (>L:OTHER' } }, /pattern/],
+    [{ routeSuffix: 'extra' }, /suffixes are fixed/],
+    [{ write: { via: 'input-event', inputEvent: 'TEST_SWITCH' } }, /freshness/],
+    [{ readback: { ...control.readback, fieldId: 'unknown.field' } }, /invalid action readback/],
+  ] as const) {
+    rejects(document({ 'lights.beacon': { ...control, ...override } }), reason);
+  }
+});
+
 test('execution-stage baseline projection asserts exact new descriptors and preserves unrelated changes', () => {
   const { projectPreExecutionCatalogue } = require(join(process.cwd(), 'tests/helpers/pre-execution-catalogue-projection.js'));
   const definition = defaultAircraftIntegrationRegistry.getById('fbw-a380x');
   const changedDescriptor = structuredClone(definition);
-  changedDescriptor.actions['baro.both.std'].routes[0].conditionalWrites.freshnessMs = 2001;
-  assert.throws(() => projectPreExecutionCatalogue(changedDescriptor), /reviewed conditional-write descriptor/);
+  changedDescriptor.actions['baro.both.std'].routes[0].efisStdSelection.freshnessMs = 2001;
+  assert.throws(() => projectPreExecutionCatalogue(changedDescriptor), /reviewed EFIS STD selection/);
   const changedOriginal = structuredClone(definition);
   changedOriginal.actions['baro.both.std'].routes[0].operations[0].name = 'A32NX.FCU_EFIS_L_BARO_PULL';
   assert.notDeepEqual(projectPreExecutionCatalogue(changedOriginal), projectPreExecutionCatalogue(definition));
   const unrelated = structuredClone(defaultAircraftIntegrationRegistry.getById('fenix-a32x'));
-  unrelated.actions['lights.wing.on'].routes[0].conditionalWrites = { unexpected: true };
-  assert.deepEqual(projectPreExecutionCatalogue(unrelated).actions['lights.wing.on'].routes[0].conditionalWrites, { unexpected: true }, 'no unreviewed descriptor is erased');
-  assert.equal(Object.hasOwn(definition.actions['baro.both.std'].routes[0], 'conditionalWrites'), true,
+  unrelated.actions['lights.wing.on'].routes[0].efisStdSelection = { unexpected: true };
+  assert.deepEqual(projectPreExecutionCatalogue(unrelated).actions['lights.wing.on'].routes[0].efisStdSelection, { unexpected: true }, 'no unreviewed descriptor is erased');
+  assert.equal(Object.hasOwn(definition.actions['baro.both.std'].routes[0], 'efisStdSelection'), true,
     'projection must not mutate the registered definition');
 });
 
@@ -227,7 +286,7 @@ test('canonical runtime definitions load without the YAML parser and retain vali
         if (name === 'yaml') throw new Error('Canonical runtime definitions must not load the YAML parser');
         return originalLoad.call(this, name, ...args);
       };
-      const { loadAircraftIntegrationDefinition } = require(${JSON.stringify(join(ORIGINAL_SOURCE_DIR, 'integration-yaml.js'))});
+      const { loadAircraftIntegrationDefinition } = require(${JSON.stringify(join(ORIGINAL_SOURCE_DIR, 'integration-loader.js'))});
       const definition = loadAircraftIntegrationDefinition(${JSON.stringify(filePath)}, 'pmdg-737');
       assert(Object.isFrozen(definition.actions['mcp.ias.set'].routes));
       assert.throws(() => loadAircraftIntegrationDefinition(${JSON.stringify(filePath)}, 'wrong-aircraft'), /expected integration/);
@@ -303,27 +362,27 @@ test('missing and oversized complete definitions cannot fall back to legacy code
   rejects(`#${' '.repeat(AIRCRAFT_DEFINITION_MAX_BYTES)}`, /exceeds 2097152 bytes/);
 });
 
-test('conditional write descriptors reject malformed shapes and metadata the executor cannot consume', () => {
+test('EFIS STD selection rejects malformed settings and metadata the executor cannot consume', () => {
   for (const mutate of [
-    route => { route.conditionalWrites.freshnessMs = '2000'; },
-    route => { route.conditionalWrites.freshnessMs = 0; },
-    route => { route.conditionalWrites.freshnessMs = 30001; },
-    route => { route.conditionalWrites.retry = true; },
-    route => { route.conditionalWrites.targets = []; },
-    route => { route.conditionalWrites.targets[0].operationIndex = 0.5; },
-    route => { route.conditionalWrites.targets[0].operationIndex = -1; },
-    route => { route.conditionalWrites.targets[0].optional = true; },
-    route => { route.conditionalWrites.targets[0].readbackFieldId = 'missing.field'; },
-    route => { route.conditionalWrites.targets[0].prerequisiteFieldIds = []; },
-    route => { route.conditionalWrites.targets[0].prerequisiteFieldIds.push('baro.captain.active'); },
-    route => { route.conditionalWrites.targets[0].id = 'captain\n'; },
+    route => { route.efisStdSelection.freshnessMs = '2000'; },
+    route => { route.efisStdSelection.freshnessMs = 0; },
+    route => { route.efisStdSelection.freshnessMs = 30001; },
+    route => { route.efisStdSelection.retry = true; },
+    route => { route.efisStdSelection.targets = []; },
+    route => { route.efisStdSelection.targets[0].operationIndex = 0.5; },
+    route => { route.efisStdSelection.targets[0].operationIndex = -1; },
+    route => { route.efisStdSelection.targets[0].optional = true; },
+    route => { route.efisStdSelection.targets[0].readbackFieldId = 'missing.field'; },
+    route => { route.efisStdSelection.targets[0].prerequisiteFieldIds = []; },
+    route => { route.efisStdSelection.targets[0].prerequisiteFieldIds.push('baro.captain.active'); },
+    route => { route.efisStdSelection.targets[0].id = 'captain\n'; },
     route => { route.precondition = { fieldId: 'baro.captain.active', expectedValue: true }; },
     route => { route.confirmation = 'transport-acknowledged'; },
     route => { route.requiredSdkAdapter = 'pmdg-737'; },
   ]) {
     const document = { schemaVersion: 1, integration: structuredClone(defaultAircraftIntegrationRegistry.getById('fbw-a380x')) };
     mutate(document.integration.actions['baro.both.std'].routes[0]);
-    rejects(JSON.stringify(document), /definition|conditional|barometer/i);
+    rejects(JSON.stringify(document), /definition|EFIS STD|barometer/i);
   }
 });
 
@@ -424,7 +483,6 @@ test('co-located underscore profile IDs load consistently without granting integ
   } };
   try {
     mkdirSync(directory);
-    writeFileSync(join(root, 'aircraft-definition-files.json'), JSON.stringify(['pmdg-737.yaml']));
     const filePath = join(directory, 'pmdg-737.yaml');
     writeFileSync(filePath, JSON.stringify(document));
     const definition = loadAircraftIntegrationDefinition(filePath, 'pmdg-737');
@@ -468,7 +526,7 @@ test('recipe semantics reject invalid metadata while independent fingerprints de
     action => { action.guard.cooldownMs = -1; },
     action => { action.guard.skipIfSatisfied = true; },
     action => { delete action.input.step; },
-    action => { action.routes[0].stagedControl.targets[0].writes.setValue = 999; },
+    action => { action.routes[0].baro.modes.qnh = action.routes[0].baro.modes.qfe; },
     action => { action.routes.push(structuredClone(action.routes[0])); },
   ]) {
     const document = { schemaVersion: 1, integration: structuredClone(original) };

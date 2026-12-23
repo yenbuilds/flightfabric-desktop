@@ -117,7 +117,7 @@ const isPkgPackaged = Boolean((process as NodeJS.Process & { pkg?: unknown }).pk
 const envMode = envModeRaw === 'auto'
   ? ((isElectronPackaged || isPkgPackaged) ? 'packaged' : 'dev')
   : envModeRaw;
-// A mode override must never turn a shipped binary into a diagnostic recorder.
+// A mode override must never enable debug logging in a shipped binary.
 const allowDiagnostics = envMode === 'dev' && !isElectronPackaged && !isPkgPackaged
   && env.NODE_ENV !== 'production';
 const simConnectProvider = normalizeSimConnectProvider(str('SIMCONNECT_PROVIDER', 'auto'));
@@ -163,7 +163,6 @@ const config = Object.freeze({
   // Debug & Logging
   // ---------------------------------------------------------------------------
   debug: Object.freeze({
-    controlEvidence: allowDiagnostics && env.FF_CONTROL_EVIDENCE === '1',
     enable: allowDiagnostics && bool('DEBUG_ENABLE', false),
     flightLifecycleConsoleLog: allowDiagnostics && bool('FLIGHT_LIFECYCLE_CONSOLE_LOG', false),
     flightLifecycleConsoleVerbose: allowDiagnostics && bool('FLIGHT_LIFECYCLE_CONSOLE_VERBOSE', false),

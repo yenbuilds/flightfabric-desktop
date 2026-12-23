@@ -1,28 +1,20 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
-import { mcpDraftKey, parseMcpDraftNumber, submitMcpDraft } from '../mcp-input.js';
+import { command, detents, onOff, optionClass, useXPlaneCockpit, xplaneCockpitProps } from '../xplane-cockpit-controls.js';
+import XPlaneTargetInput from '../XPlaneTargetInput.vue';
+import XPlaneControlGroup from '../XPlaneControlGroup.vue';
 import AircraftSectionRibbon from '../AircraftSectionRibbon.vue';
 
 // ToLiss A320 family on X-Plane 12. Every control below runs the same catalogue
 // command as voice, or the integration's own action, and each one that changes
 // aircraft state is confirmed by reading the aircraft back.
-const props = defineProps({
-  profileKey: { type: String, default: '' },
-  values: { type: Object, default: () => ({}) },
-  unavailable: { type: Array, default: () => [] },
-  sourceStatus: { type: String, default: 'awaiting-values' },
-  sourceStatuses: { type: Object, default: () => ({}) },
-  actionCapabilities: { type: Object, default: () => ({}) },
-  requestAction: { type: Function, default: () => false },
-  requestCommand: { type: Function, default: () => false },
-  isCommandSupported: { type: Function, default: () => false },
-  getCommand: { type: Function, default: () => null },
-  isActionPending: { type: Function, default: () => false },
+const props = defineProps(xplaneCockpitProps);
+const SOURCE_NOTICE = 'Cockpit controls need a ToLiss A319, A320 or A321 with a matching aircraft file and ICAO code.';
+const panel = useXPlaneCockpit(props, {
+  prefix: 'toliss',
+  notice: SOURCE_NOTICE,
+  readouts: { system1: 'SYS 1', system2: 'SYS 2', retracted: 'RET', takeoff: 'T.O', medium: 'MED', low: 'LO' },
 });
-
-const unavailableFields = computed(() => new Set(props.unavailable));
-const numericDrafts = ref({});
-watch(() => [props.profileKey, props.sourceStatus], () => { numericDrafts.value = {}; });
+const { value } = panel;
 
 const pageSections = Object.freeze([
   Object.freeze({ id: 'fcu', label: 'FCU', title: 'Flight Control Unit' }),
@@ -31,19 +23,6 @@ const pageSections = Object.freeze([
   Object.freeze({ id: 'exterior', label: 'Exterior', title: 'Exterior Lights' }),
   Object.freeze({ id: 'overhead', label: 'Overhead', title: 'Overhead Panel' }),
 ]);
-
-const command = (commandId, value) => ({ commandId, ...(value === undefined ? {} : { input: { value } }) });
-const onOff = (fieldId, groupId, commandId, values = [false, true], inputs = values) => ({
-  fieldId, groupId,
-  options: [
-    { label: 'OFF', value: values[0], ...command(commandId, inputs[0]) },
-    { label: 'ON', value: values[1], ...command(commandId, inputs[1]) },
-  ],
-});
-const detents = (fieldId, groupId, commandId, positions) => ({
-  fieldId, groupId,
-  options: positions.map(([value, label]) => ({ label, value, ...command(commandId, value) })),
-});
 
 // Window modes the integration refuses to set; the page says why instead of
 // showing a knots or fpm value the window is not displaying.
@@ -81,10 +60,10 @@ const knobControls = Object.freeze([
 ]);
 
 const guidanceControls = Object.freeze([
-  { title: 'AP 1', ...onOff('flightGuidance.ap1', 'flightGuidance.ap1', 'flightGuidance.autopilot1.set') },
-  { title: 'AP 2', ...onOff('flightGuidance.ap2', 'flightGuidance.ap2', 'flightGuidance.autopilot2.set') },
-  { title: 'FD CAPT', ...onOff('flightGuidance.fd1', 'flightGuidance.fd1', 'flightGuidance.flightDirectorCaptain.set') },
-  { title: 'FD F/O', ...onOff('flightGuidance.fd2', 'flightGuidance.fd2', 'flightGuidance.flightDirectorFirstOfficer.set') },
+  { title: 'AP 1', ...onOff('flightGuidance.ap1', 'flightGuidance.autopilot1.set') },
+  { title: 'AP 2', ...onOff('flightGuidance.ap2', 'flightGuidance.autopilot2.set') },
+  { title: 'FD CAPT', ...onOff('flightGuidance.fd1', 'flightGuidance.flightDirectorCaptain.set') },
+  { title: 'FD F/O', ...onOff('flightGuidance.fd2', 'flightGuidance.flightDirectorFirstOfficer.set') },
   { title: 'HDG-V/S / TRK-FPA', fieldId: 'fcu.trackMode', groupId: 'flightGuidance.headingReference',
     readout: { false: 'HDG V/S', true: 'TRK FPA' }, options: [
     { label: 'HDG V/S', value: false, ...command('flightGuidance.headingReference.set', 'hdg') },
@@ -92,11 +71,11 @@ const guidanceControls = Object.freeze([
 ]);
 
 const glareshieldButtons = Object.freeze([
-  { title: 'A/THR', groupId: 'flightGuidance.autothrust', options: [{ label: 'PRESS', ...command('flightGuidance.autothrust.toggle') }] },
-  { title: 'AP DISC', groupId: 'flightGuidance.ap1', options: [{ label: 'DISCONNECT', ...command('flightGuidance.autopilot.disconnect') }] },
-  { title: 'MASTER WARN', groupId: 'warnings.masterWarning', options: [{ label: 'PRESS', ...command('warnings.masterWarning.press') }] },
-  { title: 'MASTER CAUT', groupId: 'warnings.masterCaution', options: [{ label: 'PRESS', ...command('warnings.masterCaution.press') }] },
-  { title: 'ECAM CLR', groupId: 'warnings.ecamClear', options: [{ label: 'PRESS', ...command('warnings.ecamClear.press') }] },
+  { title: 'A/THR', groupId: 'flightGuidance.autothrust', commandId: 'flightGuidance.autothrust.toggle' },
+  { title: 'AP DISC', groupId: 'flightGuidance.ap1', commandId: 'flightGuidance.autopilot.disconnect' },
+  { title: 'MASTER WARN', groupId: 'warnings.masterWarning', commandId: 'warnings.masterWarning.press' },
+  { title: 'MASTER CAUT', groupId: 'warnings.masterCaution', commandId: 'warnings.masterCaution.press' },
+  { title: 'ECAM CLR', groupId: 'warnings.ecamClear', commandId: 'warnings.ecamClear.press' },
 ]);
 
 const efisSides = Object.freeze([
@@ -107,14 +86,14 @@ const efisSides = Object.freeze([
   baro: { fieldId: `baro.${side.id}.std`, groupId: `${side.id}.baro`, options: [
     { label: 'STD', value: true, ...command(`baro.${side.id}.std`) },
     { label: 'QNH', value: false, actionId: `baro.${side.id}.qnh` }] },
-  qnh: { id: `${side.id}-qnh`, label: 'QNH', fieldId: `baro.${side.id}.hpa`, commandId: `baro.${side.id}.qnhHpa`,
+  qnh: { fieldId: `baro.${side.id}.hpa`, commandId: `baro.${side.id}.qnhHpa`,
     groupId: `${side.id}.baro`, min: 948, max: 1084, step: 1, unit: 'hPa' },
   controls: [
-    { title: 'ND MODE', ...detents(`navigation.${side.id}.mode`, `navigation.${side.id}.mode`, `navigation.${side.id}.mode`,
+    { title: 'ND MODE', ...detents(`navigation.${side.id}.mode`, `navigation.${side.id}.mode`,
       [['ils', 'LS'], ['vor', 'VOR'], ['nav', 'NAV'], ['arc', 'ARC'], ['plan', 'PLAN']]) },
-    { title: 'ND RANGE', ...detents(`navigation.${side.id}.range`, `navigation.${side.id}.range`, `navigation.${side.id}.range`,
+    { title: 'ND RANGE', ...detents(`navigation.${side.id}.range`, `navigation.${side.id}.range`,
       ['10', '20', '40', '80', '160', '320'].map(nm => [nm, nm])) },
-    { title: 'LS', ...onOff(`navigation.${side.id}.ls`, `navigation.${side.id}.ls`, `navigation.${side.id}.ls`) },
+    { title: 'LS', ...onOff(`navigation.${side.id}.ls`, `navigation.${side.id}.ls`) },
   ],
 })));
 
@@ -123,7 +102,7 @@ const configurationControls = Object.freeze([
   { title: 'GEAR', fieldId: 'controls.gearHandleDown', groupId: 'controls.gear', readout: { false: 'UP', true: 'DOWN' }, options: [
     { label: 'UP', value: false, ...command('surfaces.gear.set', 'up') },
     { label: 'DOWN', value: true, ...command('surfaces.gear.set', 'down') }] },
-  { title: 'FLAPS', ...detents('controls.flaps', 'controls.flaps', 'surfaces.flaps.set',
+  { title: 'FLAPS', ...detents('controls.flaps', 'surfaces.flaps.set',
     [['up', '0'], ['1', '1'], ['2', '2'], ['3', '3'], ['full', 'FULL']]) },
   { title: 'SPEED BRAKE', fieldId: 'controls.speedbrake', groupId: 'controls.speedbrake', options: [
     { label: 'RET', value: 'retracted', ...command('surfaces.spoilersArmed.set', false) },
@@ -143,44 +122,44 @@ const landingLight = side => ({
     .map(([value, label]) => ({ label, value, actionId: `lights.landing${side}.${value}` })),
 });
 const exteriorControls = Object.freeze([
-  { title: 'STROBE', ...detents('lights.strobe', 'lights.strobe', 'lights.strobeMode.set', [['off', 'OFF'], ['auto', 'AUTO'], ['on', 'ON']]) },
-  { title: 'BEACON', ...onOff('lights.beacon', 'lights.beacon', 'lights.beacon.set') },
-  { title: 'WING', ...onOff('lights.wing', 'lights.wing', 'lights.wing.set') },
-  { title: 'NAV & LOGO', detailFieldId: 'lights.navLogo', ...onOff('lights.navLogoOn', 'lights.navLogo', 'lights.nav.set') },
-  { title: 'RWY TURN OFF', ...onOff('lights.runwayTurnoff', 'lights.runwayTurnoff', 'lights.runwayTurnoff.set') },
+  { title: 'STROBE', ...detents('lights.strobe', 'lights.strobeMode.set', [['off', 'OFF'], ['auto', 'AUTO'], ['on', 'ON']]) },
+  { title: 'BEACON', ...onOff('lights.beacon', 'lights.beacon.set') },
+  { title: 'WING', ...onOff('lights.wing', 'lights.wing.set') },
+  { title: 'NAV & LOGO', detailFieldId: 'lights.navLogo', ...onOff('lights.navLogoOn', 'lights.nav.set', { groupId: 'lights.navLogo' }) },
+  { title: 'RWY TURN OFF', ...onOff('lights.runwayTurnoff', 'lights.runwayTurnoff.set') },
   landingLight('Left'),
   landingLight('Right'),
-  { title: 'NOSE', ...detents('lights.nose', 'lights.nose', 'lights.noseMode.set', [['off', 'OFF'], ['taxi', 'TAXI'], ['takeoff', 'T.O']]) },
+  { title: 'NOSE', ...detents('lights.nose', 'lights.noseMode.set', [['off', 'OFF'], ['taxi', 'TAXI'], ['takeoff', 'T.O']]) },
 ]);
 
-const offOnEnum = (fieldId, commandId) => onOff(fieldId, fieldId, commandId, ['off', 'on'], [false, true]);
+const offOnEnum = (fieldId, commandId) => onOff(fieldId, commandId, { values: ['off', 'on'], inputs: [false, true] });
 const overheadGroups = Object.freeze([
   { id: 'apu', title: 'APU', controls: [
-    { title: 'APU MASTER', ...onOff('systems.apuMaster', 'systems.apuMaster', 'systems.apuMaster.set') },
+    { title: 'APU MASTER', ...onOff('systems.apuMaster', 'systems.apuMaster.set') },
     { title: 'APU START', fieldId: 'systems.apuStart', groupId: 'systems.apuStart', options: [
       { label: 'START', value: true, actionId: 'systems.apuStart.start' }] },
   ] },
   { id: 'air', title: 'Air conditioning and bleed', controls: [
-    { title: 'APU BLEED', ...onOff('systems.apuBleed', 'systems.apuBleed', 'systems.apuBleed.set', [false, true], ['off', 'on']) },
+    { title: 'APU BLEED', ...onOff('systems.apuBleed', 'systems.apuBleed.set', { inputs: ['off', 'on'] }) },
     ...[1, 2].map(engine => ({ title: `ENG ${engine} BLEED`,
-      ...detents(`systems.engineBleed${engine}`, `systems.engineBleed${engine}`, `systems.engineBleed${engine}.set`, [['off', 'OFF'], ['on', 'ON']]) })),
+      ...detents(`systems.engineBleed${engine}`, `systems.engineBleed${engine}.set`, [['off', 'OFF'], ['on', 'ON']]) })),
     ...[1, 2].map(pack => ({ title: `PACK ${pack}`,
-      ...onOff(`systems.pack${pack}`, `systems.pack${pack}`, `systems.pack${pack}.set`, [false, true], ['off', 'on']) })),
+      ...onOff(`systems.pack${pack}`, `systems.pack${pack}.set`, { inputs: ['off', 'on'] }) })),
     { title: 'RAM AIR', ...offOnEnum('systems.ramAir', 'systems.ramAir.set') },
   ] },
   { id: 'anti-ice', title: 'Anti-ice and probes', controls: [
-    { title: 'WING A-ICE', ...onOff('systems.wingAntiIce', 'systems.wingAntiIce', 'systems.wingAntiIce.set', [false, true], ['off', 'on']) },
+    { title: 'WING A-ICE', ...onOff('systems.wingAntiIce', 'systems.wingAntiIce.set', { inputs: ['off', 'on'] }) },
     ...[1, 2].map(engine => ({ title: `ENG ${engine} A-ICE`,
-      ...onOff(`systems.engineAntiIce${engine}`, `systems.engineAntiIce${engine}`, `systems.engineAntiIce${engine}.set`, [false, true], ['off', 'on']) })),
-    { title: 'PROBE/WINDOW HEAT', ...detents('systems.probeHeat', 'systems.probeHeat', 'systems.probeHeat.set', [['auto', 'AUTO'], ['on', 'ON']]) },
+      ...onOff(`systems.engineAntiIce${engine}`, `systems.engineAntiIce${engine}.set`, { inputs: ['off', 'on'] }) })),
+    { title: 'PROBE/WINDOW HEAT', ...detents('systems.probeHeat', 'systems.probeHeat.set', [['auto', 'AUTO'], ['on', 'ON']]) },
     { title: 'BRAKE FAN', ...offOnEnum('systems.brakeFan', 'systems.brakeFan.set') },
   ] },
   { id: 'signs', title: 'Signs and wipers', controls: [
-    { title: 'SEAT BELTS', ...detents('cabin.seatBelts', 'cabin.seatBelts', 'cabin.seatBelts.set', [['off', 'OFF'], ['on', 'ON']]) },
-    { title: 'NO SMOKING', ...detents('cabin.noSmoking', 'cabin.noSmoking', 'cabin.noSmoking.set', [['off', 'OFF'], ['auto', 'AUTO'], ['on', 'ON']]) },
-    { title: 'EMER EXIT LT', ...detents('cabin.emergencyExit', 'cabin.emergencyExit', 'cabin.emergencyExit.set', [['off', 'OFF'], ['arm', 'ARM'], ['on', 'ON']]) },
+    { title: 'SEAT BELTS', ...detents('cabin.seatBelts', 'cabin.seatBelts.set', [['off', 'OFF'], ['on', 'ON']]) },
+    { title: 'NO SMOKING', ...detents('cabin.noSmoking', 'cabin.noSmoking.set', [['off', 'OFF'], ['auto', 'AUTO'], ['on', 'ON']]) },
+    { title: 'EMER EXIT LT', ...detents('cabin.emergencyExit', 'cabin.emergencyExit.set', [['off', 'OFF'], ['arm', 'ARM'], ['on', 'ON']]) },
     ...[['captain', 'Captain', 'visibility.wiperCaptain'], ['firstOfficer', 'F/O', 'visibility.wiperFirstOfficer']].map(([side, label, fieldId]) => ({
-      title: `WIPER ${label.toUpperCase()}`, ...detents(fieldId, fieldId, `visibility.${side}.wiper`, [['off', 'OFF'], ['slow', 'SLOW'], ['fast', 'FAST']]) })),
+      title: `WIPER ${label.toUpperCase()}`, ...detents(fieldId, `visibility.${side}.wiper`, [['off', 'OFF'], ['slow', 'SLOW'], ['fast', 'FAST']]) })),
   ] },
   // Panel and glareshield dimmers are in the lighting presets. The dome switch
   // also follows the flood and all-cockpit presets; this sets an exact position.
@@ -190,161 +169,11 @@ const overheadGroups = Object.freeze([
   ] },
 ]);
 
-function hasValue(id) {
-  return !unavailableFields.value.has(id) && Object.prototype.hasOwnProperty.call(props.values, id);
-}
-
-function value(id) {
-  return hasValue(id) ? props.values[id] : null;
-}
-
 function autobrakeMode() {
   const levels = autobrakeLevels.map(([level]) => value(`controls.autobrake.${level}`));
   if (levels.some(level => typeof level !== 'boolean')) return null;
   const armed = autobrakeLevels.filter((_, index) => levels[index]);
   return armed.length === 0 ? 'off' : (armed.length === 1 ? armed[0][0] : null);
-}
-
-function controlValue(control) {
-  if (typeof control.readValue === 'function') return control.readValue();
-  return control.fieldId ? value(control.fieldId) : null;
-}
-
-function readbackAvailable(control) {
-  if (control.readbackFields) return control.readbackFields.every(hasValue);
-  return !control.fieldId || hasValue(control.fieldId);
-}
-
-function displayText(current) {
-  if (current === null || current === undefined) return '--';
-  if (typeof current === 'boolean') return current ? 'ON' : 'OFF';
-  if (typeof current === 'number') return Number.isFinite(current) ? String(Math.round(current)) : '--';
-  return ({ system1: 'SYS 1', system2: 'SYS 2', retracted: 'RET', takeoff: 'T.O', medium: 'MED', low: 'LO' })[current]
-    || String(current).toUpperCase();
-}
-
-function controlText(control) {
-  const current = control.detailFieldId ? value(control.detailFieldId) : controlValue(control);
-  return control.readout?.[String(current)] ?? displayText(current);
-}
-
-function optionSupported(option) {
-  return option.commandId ? props.isCommandSupported(option.commandId) : props.actionCapabilities[option.actionId] === true;
-}
-
-function groupPending(groupId) {
-  return props.isActionPending(groupId) === true;
-}
-
-function optionDisabled(control, option) {
-  return props.sourceStatus !== 'connected' || !readbackAvailable(control) || !optionSupported(option) || groupPending(control.groupId);
-}
-
-const IDENTITY_NOTICE = 'Cockpit controls need a ToLiss A319, A320 or A321 with a matching aircraft file and ICAO code.';
-
-function optionDisabledReason(control, option) {
-  if (!optionDisabled(control, option)) return '';
-  if (groupPending(control.groupId)) return 'Command in progress.';
-  if (props.sourceStatus === 'disabled') return IDENTITY_NOTICE;
-  if (props.sourceStatus !== 'connected') return 'Waiting for live aircraft data.';
-  if (!readbackAvailable(control)) return 'Waiting for aircraft data.';
-  return 'This control is unavailable for the loaded aircraft.';
-}
-
-function controlStatusId(control) {
-  return `toliss-status-${(control.title || control.groupId).replace(/[^A-Za-z0-9_-]+/g, '-')}`;
-}
-
-function controlStatus(control) {
-  if (groupPending(control.groupId)) return 'Command in progress.';
-  if (props.sourceStatus !== 'connected') return '';
-  if (!readbackAvailable(control)) return 'Waiting for aircraft data.';
-  if (!control.options.some(optionSupported)) return 'Unavailable for the loaded aircraft.';
-  return '';
-}
-
-function selected(control, option) {
-  return Object.prototype.hasOwnProperty.call(option, 'value') && controlValue(control) === option.value;
-}
-
-function request(control, option) {
-  if (optionDisabled(control, option)) return false;
-  return option.commandId
-    ? props.requestCommand(option.commandId, control.groupId, option.input || {})
-    : props.requestAction(option.actionId, control.groupId);
-}
-
-function optionClass(active) {
-  return active
-    ? 'border-cyan-400/60 bg-cyan-400/15 text-cyan-100 shadow-sm'
-    : 'border-surface-300 bg-surface-100 text-gray-300 hover:border-surface-400 hover:bg-surface-200';
-}
-
-function gridColumns(count) {
-  return ({ 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-3 sm:grid-cols-5' })[count]
-    || 'grid-cols-3 sm:grid-cols-6';
-}
-
-// The first window-mode rule that is not met, or unknown, blocks the entry.
-function blockingRule(control) {
-  return (control.blockedBy || []).find(rule => value(rule.fieldId) !== rule.expected) || null;
-}
-
-function blockedReason(control) {
-  const rule = blockingRule(control);
-  if (!rule) return '';
-  return value(rule.fieldId) === null ? 'Waiting for aircraft data.' : rule.reason;
-}
-
-function numericDraft(control) {
-  const key = mcpDraftKey(control, control.id);
-  if (Object.prototype.hasOwnProperty.call(numericDrafts.value, key)) return numericDrafts.value[key];
-  if (blockingRule(control)) return '';
-  const current = value(control.fieldId);
-  return typeof current === 'number' && Number.isFinite(current) ? current : '';
-}
-
-function updateNumericDraft(control, event) {
-  numericDrafts.value = { ...numericDrafts.value, [mcpDraftKey(control, control.id)]: event.target.value };
-}
-
-function numericDisabled(control) {
-  return props.sourceStatus !== 'connected' || !hasValue(control.fieldId)
-    || Boolean(blockedReason(control))
-    || !props.isCommandSupported(control.commandId) || groupPending(control.groupId);
-}
-
-function numericStatus(control) {
-  if (groupPending(control.groupId)) return 'Command in progress.';
-  if (props.sourceStatus === 'connected' && blockedReason(control)) return blockedReason(control);
-  return `${control.min.toLocaleString('en-US')} to ${control.max.toLocaleString('en-US')} ${control.unit}`;
-}
-
-function submitNumeric(control) {
-  if (parseMcpDraftNumber(numericDraft(control), control) === null) return false;
-  const sent = submitMcpDraft({
-    config: control, disabled: numericDisabled(control), groupId: control.groupId,
-    rawValue: numericDraft(control), requestAction: props.requestAction, requestCommand: props.requestCommand,
-  });
-  if (sent !== false) {
-    const next = { ...numericDrafts.value };
-    delete next[mcpDraftKey(control, control.id)];
-    numericDrafts.value = next;
-  }
-  return sent;
-}
-
-function targetText(control) {
-  const rule = blockingRule(control);
-  if (rule) return value(rule.fieldId) === null ? '--' : rule.display;
-  if (control.dashedFieldId && value(control.dashedFieldId) === true) return control.digits ? '---' : '-----';
-  const current = value(control.fieldId);
-  if (typeof current !== 'number' || !Number.isFinite(current)) return '--';
-  const rounded = Math.round(current);
-  if (control.signed) return `${rounded > 0 ? '+' : ''}${rounded.toLocaleString('en-US')}`;
-  if (control.locale) return rounded.toLocaleString('en-US');
-  if (control.digits) return String(rounded).padStart(control.digits, '0');
-  return String(rounded);
 }
 
 function baroText(side) {
@@ -364,7 +193,7 @@ function baroText(side) {
       </div>
       <span class="text-[10px] uppercase tracking-widest text-gray-500">{{ sourceStatus }}</span>
     </div>
-    <p v-if="sourceStatus === 'disabled'" class="text-xs text-amber-300" role="status">{{ IDENTITY_NOTICE }}</p>
+    <p v-if="sourceStatus === 'disabled'" class="text-xs text-amber-300" role="status">{{ SOURCE_NOTICE }}</p>
 
     <AircraftSectionRibbon
       :sections="pageSections"
@@ -383,12 +212,12 @@ function baroText(side) {
           :key="control.id"
           class="rounded-lg border border-surface-200 bg-surface-50 p-3"
           :data-aircraft-control-group="control.groupId"
-          @submit.prevent="submitNumeric(control)"
+          @submit.prevent="panel.submitNumeric(control)"
         >
           <div class="flex items-center justify-between gap-2">
-            <label class="text-[9px] font-semibold uppercase tracking-widest text-gray-500" :for="`toliss-target-${control.id}`">{{ control.label }}</label>
+            <label class="text-[9px] font-semibold uppercase tracking-widest text-gray-500" :for="`${panel.prefix}-target-${control.id}`">{{ control.label }}</label>
             <span class="flex items-center gap-1.5 font-mono text-sm font-semibold text-cyan-100">
-              {{ targetText(control) }} <span v-if="!blockingRule(control)" class="text-[9px] text-gray-500">{{ control.unit }}</span>
+              {{ panel.targetText(control) }} <span v-if="!panel.blockingRule(control)" class="text-[9px] text-gray-500">{{ control.unit }}</span>
               <span
                 v-if="control.managedFieldId && value(control.managedFieldId) === true"
                 class="rounded-full border border-emerald-500/50 bg-emerald-500/15 px-1.5 text-[8px] font-semibold text-emerald-300"
@@ -396,26 +225,9 @@ function baroText(side) {
             </span>
           </div>
           <div class="mt-2 flex gap-1.5">
-            <input
-              :id="`toliss-target-${control.id}`"
-              class="min-h-11 min-w-0 flex-1 rounded border border-surface-300 bg-surface-100 px-2 font-mono text-sm text-gray-100 outline-none focus:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-45"
-              type="number"
-              :value="numericDraft(control)"
-              :min="control.min"
-              :max="control.max"
-              :step="control.step"
-              :aria-label="`${control.label} target`"
-              :disabled="numericDisabled(control)"
-              :data-aircraft-command="control.commandId"
-              @input="updateNumericDraft(control, $event)"
-            >
-            <button
-              type="submit"
-              class="min-h-11 rounded border border-cyan-500/45 bg-cyan-500/10 px-3 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-45"
-              :disabled="numericDisabled(control)"
-            >SET</button>
+            <XPlaneTargetInput :panel="panel" :control="control" />
           </div>
-          <p class="mt-1.5 text-[9px] text-gray-500">{{ numericStatus(control) }}</p>
+          <p class="mt-1.5 text-[9px] text-gray-500">{{ panel.numericStatus(control) }}</p>
         </form>
       </div>
 
@@ -435,42 +247,21 @@ function baroText(side) {
               class="min-h-11 rounded border px-1.5 text-[9px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45"
               :class="optionClass(false)"
               :data-aircraft-command="option.commandId"
-              :title="optionDisabledReason(control, option) || undefined"
-              :disabled="optionDisabled(control, option)"
-              @click="request(control, option)"
+              v-bind="panel.optionAttributes(control, option)"
+              @click="panel.request(control, option)"
             >{{ option.label }}</button>
           </div>
         </div>
       </div>
 
       <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-        <div
+        <XPlaneControlGroup
           v-for="control in guidanceControls"
           :key="control.groupId"
-          class="rounded-lg border border-surface-200 bg-surface-50 p-2.5"
-          :data-aircraft-control-group="control.groupId"
-        >
-          <div class="mb-2 flex items-center justify-between gap-2 text-[9px] font-semibold">
-            <span class="text-gray-300">{{ control.title }}</span>
-            <span class="text-gray-500">{{ controlText(control) }}</span>
-          </div>
-          <div class="grid grid-cols-2 gap-1.5">
-            <button
-              v-for="option in control.options"
-              :key="option.label"
-              type="button"
-              class="min-h-11 rounded border px-1.5 text-[9px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-              :class="optionClass(selected(control, option))"
-              :data-aircraft-command="option.commandId"
-              :aria-pressed="selected(control, option)"
-              :aria-describedby="controlStatus(control) ? controlStatusId(control) : undefined"
-              :title="optionDisabledReason(control, option) || undefined"
-              :disabled="optionDisabled(control, option)"
-              @click="request(control, option)"
-            >{{ option.label }}</button>
-          </div>
-          <p v-if="controlStatus(control)" :id="controlStatusId(control)" class="mt-1.5 text-[9px] text-gray-500">{{ controlStatus(control) }}</p>
-        </div>
+          :panel="panel"
+          :control="control"
+          guidance
+        />
       </div>
 
       <div class="mt-2 grid grid-cols-2 gap-2 xl:grid-cols-5">
@@ -482,10 +273,9 @@ function baroText(side) {
           :class="control.title === 'MASTER WARN' ? 'border-rose-500/45 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'
             : control.title === 'MASTER CAUT' ? 'border-amber-500/45 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
               : optionClass(false)"
-          :data-aircraft-command="control.options[0].commandId"
-          :title="optionDisabledReason(control, control.options[0]) || undefined"
-          :disabled="optionDisabled(control, control.options[0])"
-          @click="request(control, control.options[0])"
+          :data-aircraft-command="control.commandId"
+          v-bind="panel.optionAttributes(control)"
+          @click="panel.request(control)"
         >{{ control.title }}</button>
       </div>
     </section>
@@ -510,57 +300,26 @@ function baroText(side) {
               :key="option.label"
               type="button"
               class="min-h-11 rounded border px-1.5 text-[9px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-              :class="optionClass(selected(side.baro, option))"
+              :class="optionClass(panel.selected(side.baro, option))"
               :data-aircraft-command="option.commandId"
               :data-aircraft-action="option.actionId"
-              :aria-pressed="selected(side.baro, option)"
+              :aria-pressed="panel.selected(side.baro, option)"
               :aria-label="`${side.label} ${option.label}`"
-              :title="optionDisabledReason(side.baro, option) || undefined"
-              :disabled="optionDisabled(side.baro, option)"
-              @click="request(side.baro, option)"
+              v-bind="panel.optionAttributes(side.baro, option)"
+              @click="panel.request(side.baro, option)"
             >{{ option.label }}</button>
           </div>
-          <form class="flex gap-1.5" @submit.prevent="submitNumeric(side.qnh)">
-            <input
-              class="min-h-11 min-w-0 flex-1 rounded border border-surface-300 bg-surface-100 px-2 font-mono text-sm text-gray-100 outline-none focus:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-45"
-              type="number"
-              :value="numericDraft(side.qnh)"
-              :min="side.qnh.min"
-              :max="side.qnh.max"
-              :step="side.qnh.step"
-              :aria-label="`${side.label} QNH in hPa`"
-              :disabled="numericDisabled(side.qnh)"
-              :data-aircraft-command="side.qnh.commandId"
-              @input="updateNumericDraft(side.qnh, $event)"
-            >
-            <button
-              type="submit"
-              class="min-h-11 rounded border border-cyan-500/45 bg-cyan-500/10 px-3 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-45"
-              :disabled="numericDisabled(side.qnh)"
-            >SET hPa</button>
+          <form class="flex gap-1.5" @submit.prevent="panel.submitNumeric(side.qnh)">
+            <XPlaneTargetInput :panel="panel" :control="side.qnh" :side-label="side.label" />
           </form>
-          <p class="text-[9px] text-gray-500">{{ numericStatus(side.qnh) }}</p>
-          <div v-for="control in side.controls" :key="control.groupId" :data-aircraft-control-group="control.groupId">
-            <div class="mb-1 flex items-center justify-between gap-2 text-[9px] font-semibold">
-              <span class="text-gray-300">{{ control.title }}</span>
-              <span class="text-gray-500">{{ controlText(control) }}</span>
-            </div>
-            <div class="grid gap-1.5" :class="gridColumns(control.options.length)">
-              <button
-                v-for="option in control.options"
-                :key="option.label"
-                type="button"
-                class="min-h-11 rounded border px-1 text-[9px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-                :class="optionClass(selected(control, option))"
-                :data-aircraft-command="option.commandId"
-                :aria-pressed="selected(control, option)"
-                :aria-label="`${side.label} ${control.title} ${option.label}`"
-                :title="optionDisabledReason(control, option) || undefined"
-                :disabled="optionDisabled(control, option)"
-                @click="request(control, option)"
-              >{{ option.label }}</button>
-            </div>
-          </div>
+          <p class="text-[9px] text-gray-500">{{ panel.numericStatus(side.qnh) }}</p>
+          <XPlaneControlGroup
+            v-for="control in side.controls"
+            :key="control.groupId"
+            :panel="panel"
+            :control="control"
+            :side-label="side.label"
+          />
         </fieldset>
       </div>
     </section>
@@ -577,34 +336,12 @@ function baroText(side) {
     >
       <div class="dashboard-section-kicker">{{ group.kicker }}</div>
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        <div
+        <XPlaneControlGroup
           v-for="control in group.controls"
           :key="control.groupId"
-          class="rounded-lg border border-surface-200 bg-surface-50 p-2.5"
-          :data-aircraft-control-group="control.groupId"
-        >
-          <div class="mb-2 flex items-center justify-between gap-2 text-[9px] font-semibold">
-            <span class="text-gray-300">{{ control.title }}</span>
-            <span class="text-gray-500">{{ controlText(control) }}</span>
-          </div>
-          <div class="grid gap-1.5" :class="gridColumns(control.options.length)">
-            <button
-              v-for="option in control.options"
-              :key="option.label"
-              type="button"
-              class="min-h-11 rounded border px-1 text-[9px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-              :class="optionClass(selected(control, option))"
-              :data-aircraft-command="option.commandId"
-              :data-aircraft-action="option.actionId"
-              :aria-pressed="selected(control, option)"
-              :aria-describedby="controlStatus(control) ? controlStatusId(control) : undefined"
-              :title="optionDisabledReason(control, option) || undefined"
-              :disabled="optionDisabled(control, option)"
-              @click="request(control, option)"
-            >{{ option.label }}</button>
-          </div>
-          <p v-if="controlStatus(control)" :id="controlStatusId(control)" class="mt-1.5 text-[9px] text-gray-500">{{ controlStatus(control) }}</p>
-        </div>
+          :panel="panel"
+          :control="control"
+        />
       </div>
     </section>
 
@@ -615,38 +352,16 @@ function baroText(side) {
           <div class="mb-1.5 flex items-center justify-between gap-2 text-[10px] font-semibold text-gray-400">
             <span>{{ group.title }}</span>
             <span v-if="group.id === 'apu'" class="font-mono text-gray-300">
-              AVAIL {{ displayText(value('systems.apuAvailable')) }} · N {{ displayText(value('systems.apuN')) }}%
+              AVAIL {{ panel.displayText(value('systems.apuAvailable')) }} · N {{ panel.displayText(value('systems.apuN')) }}%
             </span>
           </div>
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <div
+            <XPlaneControlGroup
               v-for="control in group.controls"
               :key="control.groupId"
-              class="rounded-lg border border-surface-200 bg-surface-50 p-2.5"
-              :data-aircraft-control-group="control.groupId"
-            >
-              <div class="mb-2 flex items-center justify-between gap-2 text-[9px] font-semibold">
-                <span class="text-gray-300">{{ control.title }}</span>
-                <span class="text-gray-500">{{ controlText(control) }}</span>
-              </div>
-              <div class="grid gap-1.5" :class="gridColumns(control.options.length)">
-                <button
-                  v-for="option in control.options"
-                  :key="option.label"
-                  type="button"
-                  class="min-h-11 rounded border px-1 text-[9px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-                  :class="optionClass(selected(control, option))"
-                  :data-aircraft-command="option.commandId"
-                  :data-aircraft-action="option.actionId"
-                  :aria-pressed="selected(control, option)"
-                  :aria-describedby="controlStatus(control) ? controlStatusId(control) : undefined"
-                  :title="optionDisabledReason(control, option) || undefined"
-                  :disabled="optionDisabled(control, option)"
-                  @click="request(control, option)"
-                >{{ option.label }}</button>
-              </div>
-              <p v-if="controlStatus(control)" :id="controlStatusId(control)" class="mt-1.5 text-[9px] text-gray-500">{{ controlStatus(control) }}</p>
-            </div>
+              :panel="panel"
+              :control="control"
+            />
           </div>
         </div>
       </div>

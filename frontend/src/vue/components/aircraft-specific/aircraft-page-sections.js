@@ -18,7 +18,7 @@ export function useAircraftPageSections(templateSections) {
   });
 }
 
-export function aircraftSectionAnchorY(ribbon, scroller, target) {
+function aircraftSectionAnchorY(ribbon, scroller, target) {
   const rect = ribbon?.getBoundingClientRect?.();
   const viewportTop = scroller?.getBoundingClientRect?.().top || 0;
   // The ribbon sits below shell-owned cards until it becomes sticky. Its natural

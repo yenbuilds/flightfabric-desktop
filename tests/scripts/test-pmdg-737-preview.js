@@ -26,9 +26,10 @@ function testContractSourceLoading() {
   const integrationRoot = path.join(fixtureRoot, relativeRoot);
   try {
     for (const file of [
-      'definition-yaml.ts', 'integration-yaml.ts', 'field-definition-schema.ts', 'action-definition-schema.ts',
-      'registry.ts', 'catalogue-schema.ts', 'cockpit-lighting-schema.ts', 'command-schema.ts', '../recipes/com-radio-contract.ts',
-      'behavior-schema.ts', '../recipes/guarded-display-entry-contract.ts', '../recipes/staged-control-contract.ts', 'enum-number-ranges.ts',
+      'yaml-reader.ts', 'integration-loader.ts', 'integration-registry.ts', 'enum-number-ranges.ts',
+      'schemas/field-definition-schema.ts', 'schemas/action-definition-schema.ts', 'schemas/behavior-schema.ts',
+      'schemas/catalogue-schema.ts', 'schemas/cockpit-lighting-schema.ts', 'schemas/command-schema.ts',
+      '../recipes/com-radio-contract.ts', '../recipes/fbw-a32nx-mcdu-minimums-contract.ts',
       '../../utils/mobiflight-protocol.ts', '../aircraft-integrations/pmdg-737.yaml',
     ]) {
       const destination = path.join(integrationRoot, file);
@@ -38,7 +39,7 @@ function testContractSourceLoading() {
     // A stale compiled tree must never satisfy the source-only fixture loader.
     const compiledRoot = path.join(fixtureRoot, 'dist', relativeRoot);
     fs.mkdirSync(compiledRoot, { recursive: true });
-    for (const filename of ['integration-yaml.js', 'registry.js']) {
+    for (const filename of ['integration-loader.js', 'integration-registry.js']) {
       fs.writeFileSync(path.join(compiledRoot, filename), "throw new Error('Stale dist must not be loaded');\n");
     }
     const first = loadPmdgContracts(fixtureRoot);

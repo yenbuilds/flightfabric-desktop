@@ -1,76 +1,54 @@
-import type { AircraftIntegrationActionRoute } from '../integration-engine/types.js';
-import { type ControlReadSources } from './staged-control-execution.js';
+import type { AircraftIntegrationActionRoute, AircraftIntegrationNumberInput, BarometerControl } from '../integration-engine/integration-types.js';
+type Ack = {
+    ok?: boolean;
+    sendId?: number;
+    sendIds?: readonly number[];
+};
 type ExecutionRequest = {
     value?: number;
     isCurrent: () => boolean;
-    /** A fresh, current-profile snapshot gate on every capture, never a cached observation. */
-    capture: () => ControlReadSources | null;
-    sendEvent: (name: string, value: number) => Promise<any>;
+    capture: () => {
+        raw: (id: string) => {
+            value: unknown;
+            updatedAt: unknown;
+        };
+        decoded: (id: string) => {
+            observed: unknown;
+            fresh: boolean;
+            updatedAtMs: number;
+        };
+    } | null;
+    sendEvent: (name: string, value: number) => Promise<Ack>;
     setNamedVar: (input: {
         name: string;
         unit: string;
         value: number;
-    }) => Promise<any>;
-    executeCode: (code: string) => Promise<any>;
+    }) => Promise<Ack>;
+    executeCode: (code: string) => Promise<Ack>;
     findException?: (ids: number[], since: number) => unknown;
+    now?: () => number;
+    sleep?: (ms: number) => Promise<unknown>;
 };
-/**
- * Public barometer result adaptation for registry-validated neutral recipes.
- * Sampling contracts, writes and procedures belong to each YAML recipe.
- */
-export declare function resolveBarometerExecution(_adapterId: string, route: AircraftIntegrationActionRoute): {
-    requiresCalculatorTransport: boolean;
-    execute: (request: ExecutionRequest) => Promise<{
-        code: any;
-        baro: {
-            confirmedSides: string[];
-            unit?: string;
-            value?: number;
-            target: "captain" | "firstOfficer" | "both";
-            mode: string;
-        };
-        noOp?: boolean;
-        idempotent?: boolean;
-        ok: boolean;
-        executionStarted?: undefined;
-        error?: undefined;
+type BarometerResult = {
+    ok: boolean;
+    code: string;
+    error?: string;
+    executionStarted?: boolean;
+    noOp?: boolean;
+    idempotent?: boolean;
+    baro: {
+        target: BarometerControl['target'];
+        confirmedSides: string[];
+    } & ({
+        mode: 'std';
     } | {
-        code: any;
-        baro: {
-            confirmedSides: string[];
-            unit?: string;
-            value?: number;
-            target: "captain" | "firstOfficer" | "both";
-            mode: string;
-        };
-        ok: boolean;
-        executionStarted: boolean;
-        error: any;
-    }>;
-} | {
-    requiresCalculatorTransport: boolean;
-    execute: (request: ExecutionRequest) => Promise<{
-        baro: {
-            target: "captain" | "firstOfficer" | "both";
-            mode: string;
-            confirmedSides: string[];
-        };
-        code: any;
-        error?: any;
-        ok: boolean;
-        executionStarted: boolean;
-        noOp: boolean;
-    } | {
-        baro: {
-            target: "captain" | "firstOfficer" | "both";
-            mode: string;
-            confirmedSides: string[];
-        };
-        code: any;
-        error: any;
-        ok: boolean;
-        executionStarted: boolean;
-        noOp?: undefined;
-    }>;
+        mode: 'qnh';
+        unit: 'hPa' | 'inHg';
+        value: number;
+    });
 };
+export declare function resolveBarometerExecution(input: AircraftIntegrationNumberInput | undefined, route: AircraftIntegrationActionRoute): {
+    requiresCalculatorTransport: boolean;
+    execute: (request: ExecutionRequest) => Promise<BarometerResult>;
+} | null;
 export {};

@@ -12,7 +12,6 @@ const FILTER_OPTIONS = [
   { key: 'violations', label: 'Cautions & violations' },
   { key: 'landing', label: 'Landing' },
   { key: 'automation', label: 'Automation' },
-  { key: 'flightGuidance', label: 'Flight Guidance' },
   { key: 'markers', label: 'Markers' },
   { key: 'phases', label: 'Phases' },
   { key: 'scores', label: 'Scores' },

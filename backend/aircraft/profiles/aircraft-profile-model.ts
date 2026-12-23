@@ -19,14 +19,9 @@ const {
     options?: { defaultNamespace?: unknown; defaultSimulator?: unknown }
   ) => { profileKey: string | null } | null;
 };
-const controlCompatibilityRules = require('./aircraft-control-compatibility-rules.json') as unknown[];
+const noGenericFallbackVendors = require('./no-generic-fallback-vendors.json') as readonly string[];
 
 type GenericRecord = Record<string, any>;
-type ControlCompatibilityRule = {
-  controls?: GenericRecord;
-  enforce?: boolean;
-  match?: GenericRecord;
-};
 type NormalizeProfileOptions = {
   defaultNamespace?: unknown;
   defaultSimulator?: unknown;
@@ -238,94 +233,22 @@ function normalizeString(value: unknown): string {
   return String(value || '').toLowerCase();
 }
 
-function matchesAnyPrefix(value: string, prefixes: unknown): boolean {
-  return Array.isArray(prefixes) && prefixes.some((prefix) => {
-    const normalizedPrefix = normalizeString(prefix);
-    return !!normalizedPrefix && value.startsWith(normalizedPrefix);
-  });
-}
-
-function includesAny(value: string, needles: unknown): boolean {
-  return Array.isArray(needles) && needles.some((needle) => {
-    const normalizedNeedle = normalizeString(needle);
-    return !!normalizedNeedle && value.includes(normalizedNeedle);
-  });
-}
-
-function equalsAny(value: string, options: unknown): boolean {
-  return Array.isArray(options) && options.some((option) => {
-    const normalizedOption = normalizeString(option);
-    return !!normalizedOption && value === normalizedOption;
-  });
-}
-
-function matchesControlCompatibilityRule(
-  rawProfile: GenericRecord,
-  controls: GenericRecord | undefined,
-  rule: ControlCompatibilityRule
-): boolean {
-  const match = rule && isObject(rule.match) ? rule.match : {};
-  const profileId = normalizeString(rawProfile?.id);
-  const profileKey = normalizeString(rawProfile?._profileKey || rawProfile?._qualifiedId);
-  const developer = normalizeString(rawProfile?.meta?.developer);
-  const controlBackend = normalizeString(controls?.backend);
-  const telemetryPreferred = normalizeString(rawProfile?.integration?.telemetry?.preferred || rawProfile?.dataSource?.preferred);
-
-  return (
-    matchesAnyPrefix(profileKey, match.profileKeyPrefixes) ||
-    includesAny(profileKey, match.profileKeyIncludes) ||
-    equalsAny(profileId, match.idEquals) ||
-    matchesAnyPrefix(profileId, match.idPrefixes) ||
-    includesAny(developer, match.developerIncludes) ||
-    equalsAny(controlBackend, match.controlBackends) ||
-    includesAny(telemetryPreferred, match.telemetryPreferredIncludes)
-  );
-}
-
-function mergeCompatibilityDefaults(target: unknown, defaults: unknown): unknown {
-  if (!isObject(defaults)) return target === undefined ? defaults : target;
-  if (!isObject(target)) return cloneObject(defaults);
-
-  const merged: GenericRecord = target;
-  for (const [key, value] of Object.entries(defaults)) {
-    if (merged[key] === undefined) {
-      merged[key] = isObject(value) ? cloneObject(value) : value;
-      continue;
-    }
-    if (isObject(merged[key]) && isObject(value)) {
-      merged[key] = mergeCompatibilityDefaults(merged[key], value);
-    }
-  }
-  return merged;
-}
-
-function applyControlCompatibilityDefaults(
-  controls: GenericRecord | undefined,
-  defaults: GenericRecord,
-  enforce = false,
-): GenericRecord {
-  const normalizedControls: GenericRecord = controls || {};
-  for (const [key, value] of Object.entries(defaults)) {
-    if (enforce || normalizedControls[key] === undefined) {
-      normalizedControls[key] = isObject(value) ? cloneObject(value) : value;
-    } else if (isObject(normalizedControls[key]) && isObject(value)) {
-      normalizedControls[key] = mergeCompatibilityDefaults(normalizedControls[key], value);
-    }
-  }
-  return normalizedControls;
-}
-
 function normalizeControls(rawProfile: GenericRecord): GenericRecord | undefined {
-  let controls = mergeSection(rawProfile && rawProfile.integration && rawProfile.integration.controls, rawProfile && rawProfile.control);
+  const controls = mergeSection(rawProfile?.integration?.controls, rawProfile?.control);
+  const profileKey = normalizeString(rawProfile?._profileKey || rawProfile?._qualifiedId);
+  const id = normalizeString(rawProfile?.id);
+  const developer = normalizeString(rawProfile?.meta?.developer);
+  const backend = normalizeString(controls?.backend);
+  const telemetry = normalizeString(rawProfile?.integration?.telemetry?.preferred || rawProfile?.dataSource?.preferred);
 
-  for (const rawRule of controlCompatibilityRules) {
-    const rule = rawRule as ControlCompatibilityRule;
-    if (!isObject(rule) || !isObject(rule.controls)) continue;
-    if (!matchesControlCompatibilityRule(rawProfile, controls, rule)) continue;
-    controls = applyControlCompatibilityDefaults(controls, rule.controls, rule.enforce === true);
-  }
-
-  return controls;
+  // Even a partial or legacy profile must not enable unmapped simulator writes.
+  const blockFallback = noGenericFallbackVendors.some(vendor =>
+    profileKey.startsWith(`${vendor}-`) || profileKey.includes(`/${vendor}-`) ||
+    id.startsWith(`${vendor}-`) || developer.includes(vendor) ||
+    backend === vendor || telemetry.includes(vendor)
+  );
+  if (!blockFallback) return controls;
+  return { ...controls, genericFallback: false, standardSurfaceFallback: false };
 }
 
 function normalizeIntegration(rawProfile: GenericRecord): GenericRecord {

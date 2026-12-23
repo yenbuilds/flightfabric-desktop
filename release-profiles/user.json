@@ -6,7 +6,6 @@
   
   "include": {
     "backend": [
-      "aircraft/aircraft-definition-files.json",
       "aircraft/aircraft-integrations/asobo-787.yaml",
       "aircraft/aircraft-integrations/fbw-a32nx.yaml",
       "aircraft/aircraft-integrations/fbw-a380x.yaml",
@@ -90,8 +89,6 @@
     "**/*.spec.js",
     "**/__tests__/**",
     "**/tests/**",
-    "**/_quickstart.json",
-    "**/_template*.json",
     "**/_template/**",
     "**/generate-flight-timeline.js",
     "**/tests/data/**",

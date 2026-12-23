@@ -639,47 +639,14 @@ integration:
               timeoutMs: 3000
               freshness: field
       verification: untested
-    lights.individual.taxi.off:
-      id: lights.individual.taxi.off
-      guard:
-        groupId: headwindA330.lights.taxi
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: headwind-a330.lights.individual.taxi.off
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: TAXI_LIGHTS_SET
-              value: 0
-              parameters:
-                - 1
-          readback:
-            fieldId: lights.individual.taxi1
-            expectedValue: false
-            timeoutMs: 3000
-            freshness: field
-      verification: untested
-    lights.individual.taxi.on:
-      id: lights.individual.taxi.on
-      guard:
-        groupId: headwindA330.lights.taxi
-        cooldownMs: 300
-        retry: never
-      routes:
-        - id: headwind-a330.lights.individual.taxi.on
-          transport: simconnect-sequence
-          operations:
-            - type: event
-              name: TAXI_LIGHTS_SET
-              value: 1
-              parameters:
-                - 1
-          readback:
-            fieldId: lights.individual.taxi1
-            expectedValue: true
-            timeoutMs: 3000
-            freshness: field
+    lights.individual.taxi:
+      routePrefix: headwind-a330
+      guard: { groupId: headwindA330.lights.taxi, cooldownMs: 300, retry: never }
+      write: { via: simconnect-sequence, type: event, name: TAXI_LIGHTS_SET, parameters: [1] }
+      readback: { fieldId: lights.individual.taxi1, timeoutMs: 3000, freshness: field }
+      settings:
+        - { name: "off", value: 0, expected: false }
+        - { name: "on", value: 1, expected: true }
       verification: untested
     lights.individual.runwayTurnoff.off:
       id: lights.individual.runwayTurnoff.off
