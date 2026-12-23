@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
 import ComRadios from './ComRadios.vue';
+import GenericNavRadios from './GenericNavRadios.vue';
 import BaroControls from './BaroControls.vue';
 import TransponderControls from './TransponderControls.vue';
 import MinimumsControls from './MinimumsControls.vue';
@@ -20,6 +21,7 @@ const supported = computed(() => ['radios.com1.setStandby', 'radios.com2.setStan
     <h2 id="aircraft-avionics-title" class="mb-3 text-base font-semibold text-gray-100">Radios &amp; approach</h2>
     <div class="aircraft-avionics-grid">
       <ComRadios id="aircraft-page-com" />
+      <GenericNavRadios v-if="controls.getAircraftCommand('radios.nav1.setStandby')?.msfsRadio" />
       <BaroControls id="aircraft-page-baro" />
       <TransponderControls id="aircraft-page-transponder" />
       <MinimumsControls id="aircraft-page-minimums" />

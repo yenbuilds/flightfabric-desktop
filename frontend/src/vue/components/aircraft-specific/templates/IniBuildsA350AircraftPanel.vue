@@ -95,6 +95,8 @@ function detentControl(title, fieldId, prefix, positions, commandId = '') {
 }
 
 const flightControls = Object.freeze([
+  booleanControl('AP 1', 'flightGuidance.ap1', 'flightGuidance.ap1', 'flightGuidance.autopilot1.set'),
+  booleanControl('AP 2', 'flightGuidance.ap2', 'flightGuidance.ap2', 'flightGuidance.autopilot2.set'),
   booleanControl('FD', 'flightGuidance.flightDirector', 'flightGuidance.flightDirector'),
   booleanControl('LS CAPT', 'flightGuidance.lsCaptain', 'flightGuidance.lsCaptain'),
   booleanControl('LS F/O', 'flightGuidance.lsFirstOfficer', 'flightGuidance.lsFirstOfficer'),
@@ -115,19 +117,12 @@ const exteriorControls = Object.freeze([
     ['off', 'OFF'], ['auto', 'AUTO'], ['on', 'ON'],
   ], 'lights.strobeMode.set'),
   booleanControl('BEACON', 'lights.beacon', 'lights.beacon', 'lights.beacon.set'),
-  {
-    ...detentControl('NAV', 'lights.navMode', 'lights.nav', [
-      ['off', 'OFF'], ['nav2', 'NAV 2'], ['nav1', 'NAV 1'],
-    ]),
-    actions: [
-      { id: 'lights.nav.off', label: 'OFF', value: 'off', commandId: 'lights.nav.set', commandInput: { value: false } },
-      { id: 'lights.nav.nav2', label: 'NAV 2', value: 'nav2' },
-      { id: 'lights.nav.nav1', label: 'NAV 1', value: 'nav1', commandId: 'lights.nav.set', commandInput: { value: true } },
-    ],
-  },
+  detentControl('NAV', 'lights.navMode', 'lights.nav', [
+    ['off', 'OFF'], ['nav2', 'NAV 2'], ['nav1', 'NAV 1'],
+  ], 'lights.navMode.set'),
   detentControl('LOGO', 'lights.logoMode', 'lights.logo', [
     ['off', 'OFF'], ['auto', 'AUTO'], ['on', 'ON'],
-  ]),
+  ], 'lights.logoMode.set'),
   booleanControl('WING', 'lights.wing', 'lights.wing'),
   booleanControl('LANDING', 'lights.landing', 'lights.landing', 'lights.landing.set'),
   detentControl('NOSE', 'lights.noseMode', 'lights.nose', [
@@ -479,6 +474,7 @@ function indicatorClass(indicator) {
               class="min-h-9 rounded border px-1.5 py-1.5 text-[9px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45"
               :class="actionButtonClass(controlValue(control) === action.value)"
               :data-aircraft-action="action.id"
+              :data-aircraft-command="action.commandId || undefined"
               :aria-pressed="controlValue(control) === action.value"
               :title="actionDisabledReason(control, action) || undefined"
               :disabled="actionDisabled(control, action)"
@@ -490,7 +486,7 @@ function indicatorClass(indicator) {
         </div>
       </div>
       <p class="mt-2 text-[10px] leading-relaxed text-gray-500">
-        AP1/AP2, A/THR, LOC, APPR and knob push/pull aren’t available.
+        A/THR, LOC, APPR and knob push/pull aren’t available.
       </p>
     </section>
 

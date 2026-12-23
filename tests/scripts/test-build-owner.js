@@ -31,7 +31,7 @@ function fixture(t) {
   const sentinel = write('dist/backend/aircraft/integration-engine/definition-files.js', 'Existing compiled catalogue');
   write('frontend-dist/index.html', 'Existing frontend');
   write('dist/electron/previous-installer.exe', 'Existing verified installer');
-  return { root, write, sentinel };
+  return { root, write, copy, sentinel };
 }
 
 function run(root, args, env = process.env) {
@@ -59,6 +59,43 @@ for (const entry of ['scripts/build-backend-runtime.js', 'frontend/build.js', 'e
     });
   });
 }
+
+test('a stale retail SDK fails cleanly and cannot invalidate output from a later build',
+  { skip: process.platform !== 'win32' }, t => {
+    const { root, write, copy } = fixture(t);
+    for (const file of ['scripts/simconnect-sdk.js', 'electron/scripts/release-output-failure-guard.js',
+      'electron/safe-directory-removal.js']) copy(file);
+    write('scripts/release-profile-loader.js', `
+      exports.resolveProfile = () => ({ include: { backend: [], backend_dirs: ['telemetry-provider'], frontend: [] } });
+      exports.validateProfile = () => ({ valid: true });
+    `);
+    write('backend/telemetry-provider/simconnect/SimConnect.dll', 'fixture');
+    write('scripts/simconnect-runtime.json', JSON.stringify({
+      schemaVersion: 1, sdkVersion: '1.8.2', dllSha256: 'a'.repeat(64),
+      source: { archiveSha256: 'b'.repeat(64), installerSha256: 'c'.repeat(64) },
+    }));
+    const preload = write('sdk-feed.cjs', `
+      const fs = require('node:fs');
+      global.fetch = async () => {
+        fs.writeFileSync('dist/electron/partial.exe', 'partial');
+        setImmediate(() => {
+          if (fs.existsSync('dist/electron/partial.exe')) throw new Error('Cleanup ran too late');
+          fs.writeFileSync('dist/electron/next.exe', 'next build');
+        });
+        return { ok: true, json: async () => ({ game_versions: [{
+          online_doc: 'https://docs.flightsimulator.com/msfs2024/retail/',
+          downloads_menu: { 'SDK Installer (Core)': { type: 'DownloadURL',
+            value: 'installers/1.8.3/MSFS2024_SDK_Core_Installer_1.8.3.zip' } },
+        }] }) };
+      };
+    `);
+    const result = run(root, ['--require', preload, 'electron/scripts/build-electron.js']);
+    assert.ifError(result.error);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Recorded SimConnect SDK 1\.8\.2 does not match latest retail SDK 1\.8\.3/);
+    assert.doesNotMatch(result.stderr, /UV_HANDLE_CLOSING|Assertion failed/);
+    assert.deepEqual(fs.readdirSync(path.join(root, 'dist/electron')), ['next.exe']);
+  });
 
 test('sequential nested build subprocesses inherit ownership while the parent is synchronously waiting', async t => {
   const { root, write } = fixture(t);

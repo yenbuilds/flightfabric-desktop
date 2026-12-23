@@ -80,6 +80,7 @@ type ProfileLike = {
     telemetry?: {
       autopilot?: {
         simVarReliable?: boolean;
+        engagementLvars?: { freshnessMs: number; autopilot: string; autothrottle?: string };
       } | null;
     } | null;
   } | null;
@@ -449,6 +450,14 @@ function assessAutopilotReliability(context: ReliabilityContext | null | undefin
   const preferredSource = profile?.dataSource?.preferred;
   const requiresExternalSource = Boolean(preferredSource && preferredSource !== 'simconnect');
   const autopilotSimVarReliable = isAutopilotSimVarReliable(profile);
+
+  if (profile?.integration?.telemetry?.autopilot?.engagementLvars) {
+    return {
+      apReliable: lvarSidecarConnected && profileNeedsApLvar && lvarHasAutopilotData,
+      athrReliable: lvarSidecarConnected && profileNeedsAtLvar && lvarHasAutothrottleData,
+      reason: 'profile-engagement-lvars',
+    };
+  }
 
   if (sdkConnected && sdkHasData) {
     return { apReliable: true, athrReliable: true, reason: 'sdk-connected' };

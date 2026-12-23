@@ -57,6 +57,16 @@ test('source and compiled preflight validate the complete catalogue without hist
   // and the pressure differential, in each of eleven integrations.
   const cabinRemoval = require('../fixtures/cabin-pressurization-removal-20261213.json');
   expected.fields -= cabinRemoval.integrations.length * Object.keys(cabinRemoval.fields).length;
+  // Independent captain and FO returns from STD on Fenix, A32NX and A380X.
+  expected.actions += 2 * 3;
+  // Independent Fenix speed, heading and vertical window dash flags.
+  expected.fields += 3;
+  // Independent iniBuilds A350 AP1 / AP2 feedback and off/on intents.
+  expected.fields += 2;
+  expected.actions += 4;
+  // Both A380s. FlyByWire uses separate V/S and FPA readings.
+  expected.fields += 12 + 9;
+  expected.actions += 24 + 15;
   // Integrations written directly in YAML after the conversion, whose
   // behaviour their own integration tests check.
   const { parse } = require('yaml');

@@ -277,7 +277,7 @@ async function finish() {
     if (!disposed) {
       emit('ready');
       if (firstVisit) {
-        if (canChooseVoice.value && voiceEnabled.value) await openVoiceSettings(tabs, voice, { fromAircraft: true });
+        if (canChooseVoice.value && voiceEnabled.value) await openVoiceSettings(tabs, voice);
         else tabs.requestTabChange('autopilot');
       }
     }

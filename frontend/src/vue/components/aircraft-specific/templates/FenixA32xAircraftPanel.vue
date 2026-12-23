@@ -1024,7 +1024,18 @@ function selectorStatus(control) {
   return `Ready. Valid range ${config.min.toLocaleString('en-US')}-${config.max.toLocaleString('en-US')} ${control.unit}; press Enter or Apply.`;
 }
 
+function selectorDashes(control) {
+  const field = props.getCommand(control.commandId)?.dial?.dashed;
+  if (!field) return '';
+  const dashed = fieldValue(field);
+  if (dashed === false) return '';
+  if (dashed !== true) return '--';
+  return control.id === 'verticalSpeed' || control.id === 'flightPathAngle' ? '-----' : '---';
+}
+
 function selectorLiveText(control) {
+  const dashes = selectorDashes(control);
+  if (dashes) return dashes;
   const current = numberValue(control.fieldId);
   if (current === null) return '--';
   if (selectorIsMach(control)) {
@@ -1036,7 +1047,7 @@ function selectorLiveText(control) {
 }
 
 function selectorLiveUnit(control) {
-  return selectorIsMach(control) ? '' : control.unit;
+  return selectorDashes(control) || selectorIsMach(control) ? '' : control.unit;
 }
 
 function formatMachRaw(current) {

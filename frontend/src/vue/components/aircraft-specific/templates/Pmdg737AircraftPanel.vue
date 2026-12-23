@@ -1,11 +1,17 @@
 <script setup>
 import {
   computed,
+  inject,
+  onMounted,
   ref,
   watch,
 } from 'vue';
+import { freshNavRadios, navRadioReady } from '../../../../aircraft/nav-radio.js';
+import { useAircraftControlsStore } from '../../../stores/aircraft-controls.js';
+import { useAircraftSpecificStore } from '../../../stores/aircraft-specific.js';
 import AircraftHotGroupModal from '../AircraftHotGroupModal.vue';
 import { useAircraftPageSections, useAircraftSectionNavigation } from '../aircraft-page-sections.js';
+import { AIRCRAFT_SECTION_VISIBILITY } from '../aircraft-section-memory.js';
 import { mcpDraftKey, submitMcpDraft } from '../mcp-input.js';
 
 const props = defineProps({
@@ -106,13 +112,20 @@ const afdsModes = [
 ].map(([id, label, control, commandId]) => ({ id, label, control, commandId }));
 
 const navRadios = [
-  {
-    id: 'nav1', label: 'NAV 1', active: 'radios.nav1ActiveMhz', standby: 'radios.nav1StandbyMhz',
-  },
-  {
-    id: 'nav2', label: 'NAV 2', active: 'radios.nav2ActiveMhz', standby: 'radios.nav2StandbyMhz',
-  },
+  { id: 'nav1', label: 'NAV 1' },
+  { id: 'nav2', label: 'NAV 2' },
 ];
+const controls = useAircraftControlsStore();
+const specific = useAircraftSpecificStore();
+const cockpitVisible = inject(AIRCRAFT_SECTION_VISIBILITY, ref(true));
+const radioTime = ref(Date.now());
+onMounted(() => watch(cockpitVisible, (visible, _, cleanup) => {
+  if (!visible) return;
+  radioTime.value = Date.now();
+  const timer = setInterval(() => { radioTime.value = Date.now(); }, 500);
+  cleanup(() => clearInterval(timer));
+}, { immediate: true }));
+
 // The paired course preset lives in the shared Presets section. Individual
 // course writes stay blocked while it is being applied.
 const bothCourseCommandId = 'flightGuidance.course.setBoth';
@@ -232,7 +245,7 @@ const flightControlSelectors = [
 
 const speedbrakePositionControl = detentControl(
   'SPEEDBRAKE POSITION', 'flightControls.speedbrakePercent', 'flightControls.speedbrake',
-  [['retracted', 'RETRACT', 0], ['half', 'HALF', 50], ['full', 'FULL', 100]],
+  [['retracted', 'RETRACT', 0], ['half', 'HALF', 62.5], ['full', 'FULL', 100]],
   'surfaces.spoilers.set', (id) => id,
 );
 
@@ -500,21 +513,23 @@ function requestAfdsAction(mode) {
   return props.requestAction(actionId, mode.id);
 }
 
-function formatFrequency(fieldId) {
-  const current = value(fieldId);
-  return typeof current === 'number' && Number.isFinite(current) ? current.toFixed(2) : '---.--';
-}
+const radioReadings = computed(() => {
+  if (!cockpitVisible.value) return null;
+  const catalogue = controls.aircraftCommandCatalogue;
+  if (props.sourceStatus !== 'connected' || specific.activeProfileKey !== catalogue.profileKey
+      || specific.activeProfileRevision !== catalogue.profileRevision) return null;
+  return freshNavRadios(controls, Math.max(radioTime.value, Date.now()));
+});
 
 function radioActionDisabled(radio, actionId) {
-  const readbackField = actionId.endsWith('.transfer') ? radio.active : radio.standby;
-  return props.sourceStatus !== 'connected'
-    || !hasValue(readbackField)
+  return !navRadioReady(radioReadings.value?.[radio.id])
+    || !controls.availability.enabled
     || !actionSupported(actionId)
     || groupPending(radio.id);
 }
 
 function requestRadioAction(radio, actionId) {
-  if (radioActionDisabled(radio, actionId)) return false;
+  if (radioActionDisabled(radio, actionId) || !freshNavRadios(controls)) return false;
   return props.requestAction(actionId, radio.id);
 }
 
@@ -1000,7 +1015,7 @@ const {
         <div v-for="radio in navRadios" :key="radio.id" class="rounded-lg border border-surface-200 bg-surface-50 p-3" :data-aircraft-control-group="radio.id">
           <div class="flex items-center justify-between gap-3">
             <div class="text-[10px] font-semibold tracking-widest text-gray-300">{{ radio.label }}</div>
-            <div class="flex items-baseline gap-2 font-mono"><span class="text-sm text-gray-400">{{ formatFrequency(radio.active) }}</span><span class="text-gray-600">/</span><span class="text-lg font-semibold text-cyan-100">{{ formatFrequency(radio.standby) }}</span></div>
+            <div class="flex items-baseline gap-2 font-mono"><span class="text-sm text-gray-400">{{ radioReadings?.[radio.id]?.activeMhz?.toFixed(2) ?? '---.--' }}</span><span class="text-gray-600">/</span><span class="text-lg font-semibold text-cyan-100">{{ radioReadings?.[radio.id]?.standbyMhz?.toFixed(2) ?? '---.--' }}</span></div>
           </div>
           <div class="mt-2 grid grid-cols-5 gap-1.5">
             <button type="button" class="min-h-9 rounded border border-surface-300 bg-surface-100 text-[10px] font-semibold text-gray-300 disabled:opacity-45" :data-aircraft-action="`${radio.id}.outer.decrement`" :disabled="radioActionDisabled(radio, `${radio.id}.outer.decrement`)" @click="requestRadioAction(radio, `${radio.id}.outer.decrement`)">-1</button>

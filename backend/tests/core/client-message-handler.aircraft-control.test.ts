@@ -1141,6 +1141,254 @@ test('requestAppSettings exposes resolved storage paths to privileged websocket 
   });
 });
 
+test('a paired control browser receives the complete live dial definitions including both altitude scales', async () => {
+  await withTempAppData(async () => {
+    const { loadProfile } = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+    const { buildAircraftCommandCatalogue } = require(resolveBackendPath('aircraft', 'control', 'aircraft-command-catalogue.js'));
+    const { projectServerMessageForClient } = require(resolveBackendPath('core', 'server-message-projection.js'));
+    const profile = loadProfile('bundled/msfs/fenix-a320');
+    const aircraftCommands = buildAircraftCommandCatalogue(profile, { profileRevision: 1, resolveControl: () => ({ ok: true }) });
+    const paired = projectServerMessageForClient(buildWs({ aircraftControl: true }), {
+      type: 'aircraftProfile', profile: { id: profile.id, name: profile.name }, controlCapabilities: { aircraftCommands },
+    });
+    const live = paired.controlCapabilities.aircraftCommands.commands;
+    const altitude = live.find(command => command.id === 'flightGuidance.altitude.set');
+    assert.deepEqual(altitude.dial.scaleCommands, {
+      hundred: 'flightGuidance.altitudeHundred.set', thousand: 'flightGuidance.altitudeThousand.set',
+    });
+    for (const command of aircraftCommands.commands.filter(command => command.dial)) {
+      assert.deepEqual(live.find(c => c.id === command.id)?.dial, command.dial, command.id);
+    }
+  });
+});
+
+test('Panel Studio edits the chosen bundled profile offline and only publishes active layouts', async () => {
+  await withTempAppData(async () => {
+    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const loader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+    const active = 'bundled/msfs/pmdg-737', other = 'bundled/xplane/toliss-a320-family';
+    loader.setActiveProfile(active);
+    const token = buildProfileToken(loader);
+    const pc = buildWs({ privileged: true }), phone = buildWs({ aircraftControl: true });
+    const publications = [];
+    const context = buildContext(null, { broadcast: message => publications.push(message) });
+    const send = async (ws, profileKey, edit = {}) => {
+      await handleClientMessage(ws, { type: 'requestPanelStudio', requestId: 'design', profileKey, ...edit }, context);
+      return ws.messages.at(-1);
+    };
+    const reply = await send(pc, active);
+    assert.equal(reply.studio, true);
+    assert.equal(reply.profileKey, active);
+    assert.equal(reply.catalogue.configurationId, 'pmdg-737');
+    assert(reply.catalogue.commands.some(c => c.id === 'flightGuidance.heading.set'));
+    assert.deepEqual(reply.catalogue.commands.filter(c => c.kind === 'preset').map(c => c.id), ['configuration.apu.start']);
+    assert(reply.catalogue.commands.every(c => !c.controlRequests && !c.steps && !c.observations));
+    const remote = await send(pc, other);
+    assert.equal(remote.profileKey, other);
+    assert.notEqual(remote.catalogue.configurationId, reply.catalogue.configurationId);
+    for (const key of ['bundled/msfs/boeing-base', 'pmdg-737', '../settings', 'bundled/msfs/missing']) {
+      assert.equal((await send(pc, key)).error, 'profile');
+    }
+    const panels = [{ id: 'approach', name: 'Approach', commandIds: ['flightGuidance.heading.set'] }];
+    const save = { type: 'savePanelStudio', revision: 0, panels };
+    await send(phone, other, save);
+    await send(phone, other);
+    assert(!phone.messages.some(m => m.catalogue || m.panels));
+    assert.equal((await send(pc, other, save)).revision, 1);
+    assert.equal((await send(pc, other, save)).error, 'conflict');
+    assert.deepEqual((await send(pc, active)).panels, []);
+    assert.deepEqual(publications, []);
+    assert.equal((await send(pc, active, save)).revision, 1);
+    assert.equal(publications.length, 1);
+    assert.deepEqual(publications[0], { type: 'aircraftPanels', version: 2, ...token, panels, revision: 1 });
+    assert.deepEqual(buildProfileToken(loader), token);
+    loader.setActiveProfile(other);
+    assert.deepEqual((await send(phone, other, { type: 'requestAircraftPanels', ...buildProfileToken(loader) })).panels, panels);
+  });
+});
+
+test('the v2 panel library preserves lists and both screen layouts across saves', async () => {
+  await withTempAppData(async () => {
+    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'aircraft-panels.js'));
+    const { getSettingsDir } = require(resolveBackendPath('utils', 'storage-paths.js'));
+    const source = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'aircraft-panels', 'library-v2.json'), 'utf8');
+    const expected = JSON.parse(source);
+    const { profileKey, revision } = expected;
+    const name = require('node:crypto').createHash('sha256').update(profileKey).digest('hex');
+    const file = path.join(getSettingsDir(), 'Panels', name + '.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, source);
+
+    const { library } = aircraftPanelLibrary(profileKey);
+    assert.deepEqual(library, expected);
+    assert.equal(fs.readFileSync(file, 'utf8'), source, 'opening a library leaves the file untouched');
+    const saved = aircraftPanelLibrary(profileKey, { revision, panels: library.panels });
+    const next = { ...expected, revision: revision + 1 };
+    assert.deepEqual(saved.library, next);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), next);
+    assert.deepEqual(aircraftPanelLibrary(profileKey).library, next);
+  });
+});
+
+test('panel library rejects invalid UTF-8 without replacing the original bytes', async () => {
+  await withTempAppData(async () => {
+    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'aircraft-panels.js'));
+    const { getSettingsDir } = require(resolveBackendPath('utils', 'storage-paths.js'));
+    const profileKey = 'bundled/msfs/pmdg-737';
+    const panels = [{ id: 'cafe', name: 'Caf\u00e9', commandIds: ['lights.taxi.set'] }];
+    const { library } = aircraftPanelLibrary(profileKey, { revision: 0, panels });
+    const directory = path.join(getSettingsDir(), 'Panels');
+    const file = path.join(directory, fs.readdirSync(directory)[0]);
+    const damaged = Buffer.from(JSON.stringify(library), 'latin1');
+    fs.writeFileSync(file, damaged);
+    for (const edit of [undefined, { revision: library.revision, panels: [] }]) {
+      assert.throws(() => aircraftPanelLibrary(profileKey, edit), { code: 'ERR_ENCODING_INVALID_ENCODED_DATA' });
+      assert.deepEqual(fs.readFileSync(file), damaged);
+    }
+    fs.writeFileSync(file, JSON.stringify(library));
+    assert.deepEqual(aircraftPanelLibrary(profileKey).library, library);
+  });
+});
+
+test('panel library blocks equivalent names on creation and rename while preserving existing pairs', async () => {
+  await withTempAppData(async () => {
+    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'aircraft-panels.js'));
+    const { getSettingsDir } = require(resolveBackendPath('utils', 'storage-paths.js'));
+    const profileKey = 'bundled/msfs/pmdg-737';
+    const first = { id: 'one', name: 'Caf\u00e9', commandIds: ['lights.taxi.set'] };
+    const second = { id: 'two', name: 'Cafe\u0301', commandIds: ['lights.landing.set'] };
+    const save = (revision, panels) => aircraftPanelLibrary(profileKey, { revision, panels });
+    assert.equal(save(0, [first, second]).error, 'invalid');
+    const existing = save(0, [first, { ...second, name: 'Landing' }]).library;
+    assert.equal(save(1, [first, { ...second, name: 'CAFE\u0301' }]).error, 'invalid');
+    assert.deepEqual(aircraftPanelLibrary(profileKey).library, existing);
+
+    // A valid library written before NFC comparisons can contain both spellings.
+    const directory = path.join(getSettingsDir(), 'Panels');
+    const file = path.join(directory, fs.readdirSync(directory)[0]);
+    const legacy = JSON.stringify({ ...existing, panels: [first, second] });
+    fs.writeFileSync(file, legacy);
+    assert.deepEqual(aircraftPanelLibrary(profileKey).library.panels, [first, second]);
+    assert.equal(fs.readFileSync(file, 'utf8'), legacy);
+    const edited = { ...second, commandIds: ['flightGuidance.heading.set'] };
+    assert.deepEqual(save(1, [edited, first]).library.panels, [edited, first]);
+    assert.equal(save(2, [first, edited, { ...edited, id: 'three', name: 'CAF\u00c9' }]).error, 'invalid');
+    const renamed = { ...edited, name: 'Heading' };
+    assert.deepEqual(save(2, [first, renamed]).library.panels, [first, renamed]);
+    assert.equal(save(3, [first, second]).error, 'invalid');
+  });
+});
+
+test('panel library paths ignore panel names and file metadata', async () => {
+  await withTempAppData(async () => {
+    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'aircraft-panels.js'));
+    const { getSettingsDir } = require(resolveBackendPath('utils', 'storage-paths.js'));
+    const profileKey = 'bundled/msfs/pmdg-737';
+    const panel = { id: 'navigation', name: 'NAV/COM: 1', commandIds: ['flightGuidance.heading.set'] };
+    const edit = { revision: 0, panels: [{ ...panel, filename: 'other.json', path: 'other', profileKey: 'other' }] };
+    assert.deepEqual(aircraftPanelLibrary(profileKey, edit).library.panels, [panel]);
+    const directory = path.join(getSettingsDir(), 'Panels');
+    const filename = require('node:crypto').createHash('sha256').update(profileKey).digest('hex') + '.json';
+    assert.deepEqual(fs.readdirSync(directory), [filename]);
+    assert.deepEqual(aircraftPanelLibrary(profileKey).library.panels, [panel]);
+  });
+});
+
+test('panel library reads and writes refuse redirected directories', async () => {
+  for (const parent of ['Settings', 'Panels']) {
+    await withTempAppData(async () => {
+      const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'aircraft-panels.js'));
+      const { getSettingsDir, getAppDataRoot } = require(resolveBackendPath('utils', 'storage-paths.js'));
+      const link = parent === 'Settings' ? getSettingsDir() : path.join(getSettingsDir(), 'Panels');
+      const other = path.join(getAppDataRoot(), 'Other');
+      fs.mkdirSync(other, { recursive: true });
+      fs.mkdirSync(path.dirname(link), { recursive: true });
+      fs.symlinkSync(other, link, process.platform === 'win32' ? 'junction' : 'dir');
+      for (const edit of [undefined, { revision: 0, panels: [] }]) {
+        assert.throws(() => aircraftPanelLibrary('bundled/msfs/pmdg-737', edit), { code: 'FF_SAFE_FS_REFUSED' });
+      }
+      assert.deepEqual(fs.readdirSync(other), []);
+    });
+  }
+});
+
+test('personal panels persist per profile, project only to paired screens and reject stale edits', async () => {
+  await withTempAppData(async () => {
+    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { projectServerMessageForClient } = require(resolveBackendPath('core', 'server-message-projection.js'));
+    const profiles = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+    setActiveBroadGenericControlProfile(profiles);
+    const token = buildProfileToken(profiles);
+    const pc = buildWs({ privileged: true }), phone = buildWs({ aircraftControl: true });
+    const publications = [];
+    const context = buildContext({}, { broadcast: message => publications.push(message) });
+    const request = async (ws, edit = {}) => {
+      await handleClientMessage(ws, { type: 'requestAircraftPanels', requestId: 'panels', ...token, ...edit }, context);
+      return ws.messages.pop();
+    };
+    assert.deepEqual((await request(pc)).panels, []);
+    const panel = { id: 'a', name: 'Taxi', commandIds: ['lights.taxi.set', 'flightGuidance.heading.set'] };
+    const save = { type: 'saveAircraftPanels', revision: 0, panels: [{ ...panel, target: 270 }] };
+    await request(phone, save);
+    assert.equal((await request(pc)).revision, 0);
+    assert.equal((await request(pc, save)).revision, 1);
+    assert.equal(publications.length, 1);
+    const update = publications[0];
+    assert.equal(projectServerMessageForClient({}, update), null);
+    assert.equal(projectServerMessageForClient({ __ffToolbarPresetClient: true }, update), null);
+    const paired = projectServerMessageForClient(phone, { ...update, raw: 'private' });
+    assert.deepEqual(paired.panels, [panel]);
+    assert.equal(paired.raw, undefined);
+    assert.deepEqual((await request(phone)).panels, [panel]);
+    assert.equal((await request(pc, { ...save, panels: [] })).error, 'conflict');
+    for (const panels of [[panel, panel], [{ ...panel, name: ' ' }], [{ ...panel, commandIds: ['bad binding'] }],
+      [{ ...panel, commandIds: ['lights.taxi.set', 'lights.taxi.set'] }], Array(17).fill(panel)]) {
+      assert.equal((await request(pc, { ...save, revision: 1, panels })).error, 'invalid');
+    }
+    profiles.setActiveProfile('bundled/msfs/asobo-787');
+    assert.equal((await request(pc, { ...save, revision: 1 })).error, 'profile');
+    assert.deepEqual((await request(pc, buildProfileToken(profiles))).panels, []);
+    setActiveBroadGenericControlProfile(profiles);
+    assert.deepEqual((await request(pc, buildProfileToken(profiles))).panels, [panel]);
+    assert.equal(publications.length, 1);
+
+    const directory = path.join(require(resolveBackendPath('utils', 'storage-paths.js')).getSettingsDir(), 'Panels');
+    const file = path.join(directory, fs.readdirSync(directory)[0]);
+    const previous = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(previous.version, 2);
+    const layout = { style: 'cockpit', items: [
+      { face: 'auto', tablet: [2, 0, 1, 2], phone: [0, 0, 1, 2] },
+      { face: 'simple', tablet: [0, 0, 2, 2], phone: [2, 0, 2, 1], hold: true },
+    ] };
+    const saveLayout = value => request(pc, { ...save, ...buildProfileToken(profiles), revision: 1,
+      panels: [{ ...panel, layout: value }] });
+    for (const invalid of [null, { ...layout, style: 'html' }, { ...layout, items: [] },
+      ...[{ phone: [0, 1, 2, 1] }, { tablet: [5, 0, 2, 1] }, { phone: [2, 63, 2, 2] },
+        { phone: [-1, 0, 1, 1] }, { tablet: [1.5, 0, 1, 1] }, { face: 'bad' }, { hold: 'no' }].map(change => ({
+        ...layout, items: [layout.items[0], { ...layout.items[1], ...change }],
+      }))]) {
+      assert.equal((await saveLayout(invalid)).error, 'invalid');
+    }
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), previous);
+    assert.equal((await saveLayout({ ...layout, target: 300,
+      items: layout.items.map(item => ({ ...item, observed: true })) })).revision, 2);
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).version, 2);
+    assert.deepEqual((await request(phone, buildProfileToken(profiles))).panels, [{ ...panel, layout }]);
+    assert.deepEqual(projectServerMessageForClient(phone, publications[1]).panels, [{ ...panel, layout }]);
+    // Keep the rest of the file valid and the edit revision current so only
+    // the version check protects a prototype or future library.
+    const unsupported = [1, 3].map(version => JSON.stringify({ ...previous, version }));
+    const duplicateRevision = JSON.stringify(previous).replace('{', '{"revision":0,');
+    for (const contents of [...unsupported, duplicateRevision, '{', 'x'.repeat(132000)]) {
+      fs.writeFileSync(file, contents);
+      const current = buildProfileToken(profiles);
+      assert.equal((await request(pc, current)).error, 'unavailable');
+      assert.equal((await request(pc, { ...save, ...current, revision: previous.revision, panels: [] })).error, 'unavailable');
+      assert.equal(fs.readFileSync(file, 'utf8'), contents);
+    }
+  });
+});
+
 test('executeAircraftCommand WebSocket message uses the same guarded provider path', async () => {
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
@@ -1228,6 +1476,81 @@ test('executeAircraftCommand WebSocket message rechecks live simulator state bet
     assert.equal(ws.messages[0].code, 'sim_disconnected');
     assert.equal(ws.messages[0].completedStepCount, 1);
     assert.equal(ws.messages[0].failedStepIndex, 1);
+  });
+});
+
+test('paired clients cannot queue a second write to the same switch through either WebSocket API', async () => {
+  for (const directFirst of [false, true]) await withTempAppData(async () => {
+    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const profiles = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+    profiles.setActiveProfile('bundled/msfs/pmdg-777');
+    const token = buildProfileToken(profiles);
+    const first = buildWs({ aircraftControl: true });
+    const second = buildWs({ aircraftControl: true });
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const calls = [];
+    const provider = {
+      aircraftControlCapabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration'], integrationTransports: ['sdk'] },
+      async executeAircraftControlAction(_action, { request }) {
+        calls.push(request.actionId);
+        if (calls.length === 1) {
+          await gate;
+          if (directFirst) throw new Error('Simulated provider failure');
+        }
+        return { ok: true, backendSource: 'mock-provider' };
+      },
+    };
+    const context = buildContext(provider, { lastSimState: buildStableSimState() });
+    const captain = (direct, value) => direct
+      ? { type: 'executeAircraftControl', control: 'aircraft-specific', operation: 'execute',
+          actionId: value ? 'afds.flightDirectorCaptain.on' : 'afds.flightDirectorCaptain.off' }
+      : { type: 'executeAircraftCommand', commandId: 'flightGuidance.flightDirectorCaptain.set', input: { value } };
+    const send = (ws, requestId, message) => handleClientMessage(ws, { ...token, requestId, ...message }, context);
+    const owner = send(first, 'owner', captain(directFirst, true));
+    await new Promise(resolve => setImmediate(resolve));
+    const duplicate = send(second, 'duplicate', captain(directFirst, true));
+    // ON and OFF are distinct profile actions in the same physical control group.
+    const opposite = captain(!directFirst, false);
+    const conflict = send(second, 'opposite', opposite);
+    const independent = send(second, 'other-side', {
+      type: 'executeAircraftCommand', commandId: 'flightGuidance.flightDirectorFirstOfficer.set', input: { value: true },
+    });
+    // The first officer's switch is reserved even before its queued write starts.
+    const queuedConflict = send(first, 'other-side-off', {
+      type: 'executeAircraftControl', control: 'aircraft-specific', operation: 'execute', actionId: 'afds.flightDirectorFirstOfficer.off',
+    });
+    const stale = send(second, 'stale', { ...captain(false, true), profileRevision: token.profileRevision + 1 });
+    const invalid = send(second, 'extra-value', { ...captain(true, false), value: 1 });
+    try {
+      // Allow immediate replies to drain without waiting on a potentially queued request.
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(calls, ['afds.flightDirectorCaptain.on']);
+      assert.equal(first.messages.length, 1);
+      for (const [ws, requestId, direct] of [
+        [second, 'duplicate', directFirst], [second, 'opposite', !directFirst], [first, 'other-side-off', true],
+      ] as const) {
+        const reply = ws.messages.find(message => message.requestId === requestId);
+        assert.ok(reply, `${requestId} must be refused before the first provider call returns`);
+        assert.equal(reply.type, direct ? 'aircraftControlResult' : 'aircraftCommandResult');
+        assert.equal(reply.ok, false);
+        assert.equal(reply.code, 'action_in_progress');
+      }
+    } finally {
+      release();
+      await Promise.all([owner, duplicate, conflict, independent, queuedConflict, stale, invalid]);
+    }
+    assert.equal(first.messages.length, 2);
+    assert.equal(first.messages.find(message => message.requestId === 'owner')?.code, directFirst ? 'provider_error' : 'executed');
+    assert.equal(second.messages.length, 5);
+    assert.equal(second.messages.find(message => message.requestId === 'stale')?.code, 'stale_profile');
+    assert.equal(second.messages.find(message => message.requestId === 'extra-value')?.code, 'invalid_value');
+    assert.equal(second.messages.find(message => message.requestId === 'other-side')?.ok, true);
+    assert.deepEqual(calls, ['afds.flightDirectorCaptain.on', 'afds.flightDirectorFirstOfficer.on']);
+
+    await send(second, 'manual-retry', opposite);
+    assert.equal(second.messages.find(message => message.requestId === 'manual-retry')?.ok, true);
+    assert.deepEqual(calls, ['afds.flightDirectorCaptain.on', 'afds.flightDirectorFirstOfficer.on', 'afds.flightDirectorCaptain.off']);
   });
 });
 
@@ -2274,6 +2597,9 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
 
   const protectedTypes = [
     'saveAppSettings',
+    'saveAircraftPanels',
+    'requestPanelStudio',
+    'savePanelStudio',
     'fuelUnit',
     'flightPlan',
     // Desktop voice status relay: only the privileged desktop session runs
@@ -2301,7 +2627,7 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
   ];
   assert.deepEqual(
     [...AIRCRAFT_CONTROL_MESSAGE_TYPES],
-    ['pushback', 'sendCduKey', 'executeAircraftCommand', 'executeAircraftControl'],
+    ['pushback', 'sendCduKey', 'executeAircraftCommand', 'executeAircraftControl', 'requestAircraftPanels'],
   );
   assert.deepEqual(
     [...PRIVILEGED_CLIENT_MESSAGE_TYPES],
@@ -2317,6 +2643,10 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
     );
   }
 
+  assert.equal(isClientMessageAuthorized(unpaired, 'requestAircraftPanels'), false);
+  assert.equal(isClientMessageAuthorized({ __ffToolbarPresetClient: true }, 'requestAircraftPanels'), false);
+  assert.equal(isClientMessageAuthorized(aircraftControl, 'requestAircraftPanels'), true);
+  assert.equal(isClientMessageAuthorized(privileged, 'requestAircraftPanels'), true);
   assert.equal(isClientMessageAuthorized(unpaired, 'executeAircraftControl'), false);
   assert.equal(isClientMessageAuthorized(aircraftControl, 'executeAircraftControl'), true);
   assert.equal(isClientMessageAuthorized(privileged, 'executeAircraftControl'), true);

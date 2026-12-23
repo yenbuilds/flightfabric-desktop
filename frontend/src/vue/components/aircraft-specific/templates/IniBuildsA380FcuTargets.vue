@@ -8,8 +8,6 @@ const props = defineProps({
   isActionPending: { type: Function, required: true },
   isCommandSupported: { type: Function, required: true },
   requestCommand: { type: Function, required: true },
-  requestAction: { type: Function, required: true },
-  actionCapabilities: { type: Object, required: true },
 });
 const drafts = reactive({});
 const targets = [
@@ -25,9 +23,7 @@ function baseReason() {
   if (read('powered') !== true) return 'Waiting for powered FCU data.';
   return '';
 }
-function reason(target) {
-  const base = baseReason(); if (base) return base;
-  if (!props.isCommandSupported(target.commandId)) return 'Target control unavailable.';
+function targetReason(target) {
   if (typeof props.value(target.fieldId) !== 'number') return 'Waiting for live target data.';
   if (target.id === 'speed' && (read('speedValue') < 100 || read('speedValue') > 350
     || read('speedDashed') !== false || read('speedManaged') !== false)) return 'Requires selected speed in knots.';
@@ -36,8 +32,14 @@ function reason(target) {
   if (target.id === 'verticalSpeed' && read('verticalSpeedDashed') !== false) return 'Show the V/S target before setting it.';
   return '';
 }
+function reason(target) {
+  return baseReason() || (!props.isCommandSupported(target.commandId) ? 'Target control unavailable.' : targetReason(target));
+}
 function display(target) {
-  if (reason(target) && !baseReason()) return '—';
+  if (read('powered') !== true) return '—';
+  if (['heading', 'verticalSpeed'].includes(target.id) && read('trackFpa') !== false) return '—';
+  if (target.id !== 'altitude' && read(target.id + 'Dashed') === true) return target.id === 'verticalSpeed' ? '-----' : '---';
+  if (targetReason(target)) return '—';
   const current = props.value(target.fieldId);
   return typeof current === 'number' ? Math.floor(current).toLocaleString('en-US') : '—';
 }
@@ -49,10 +51,10 @@ function submit(target) {
 }
 function revealReason() {
   return baseReason() || (read('trackFpa') !== false ? 'Requires HDG / V/S mode.' : '')
-    || (!props.actionCapabilities['flightGuidance.verticalSpeed.reveal'] ? 'V/S control unavailable.' : '');
+    || (!props.isCommandSupported('flightGuidance.verticalSpeed.reveal') ? 'V/S control unavailable.' : '');
 }
 function reveal() {
-  if (!revealReason()) props.requestAction('flightGuidance.verticalSpeed.reveal', group);
+  if (!revealReason()) props.requestCommand('flightGuidance.verticalSpeed.reveal', group, {});
 }
 </script>
 

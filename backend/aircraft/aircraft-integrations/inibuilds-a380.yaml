@@ -3,7 +3,7 @@
 
 # Mapping source notes: inibuilds-a380/index.ts
 # A380 package 1.0.0, loaded vendor behavior + two independent cockpit cycles.
-# These detents are the reverse of the A350 mappings. Do not share its adapter.
+# These detents were observed independently on this A380.
 # Exact source, hashes and live observations: docs/aircraft-intake/inibuilds-a380-behavior.evidence.json.
 # Standard COM1/2 events agree with both RMP displays and independent INI_VHF
 # state on package 1.0.0. Keep the shared fresh-data/spacing/one-swap transaction.
@@ -42,7 +42,7 @@ integration:
   id: inibuilds-a380
   aircraft:
     vendor: iniBuilds
-    family: A380-800 RR
+    family: A380-800
   trustedProfileKeys:
     - bundled/msfs/inibuilds-a380-800-rr
   presentation:
@@ -54,13 +54,34 @@ integration:
         choices: { up: controls.gear.up, down: controls.gear.down }
       flightGuidance.speed.set:
         action: flightGuidance.speed.set
+        dial:
+          field: flightGuidance.speedValue
+          dashed: flightGuidance.speedDashed
+          managed: flightGuidance.speedManaged
+          when: { flightGuidance.powered: true, flightGuidance.speedManaged: false, flightGuidance.speedDashed: false }
         input: { kind: number, min: 100, max: 350, step: 1, units: knots }
-      flightGuidance.heading.set: flightGuidance.heading.set
+      flightGuidance.heading.set:
+        action: flightGuidance.heading.set
+        dial:
+          field: flightGuidance.headingValue
+          # Initialized fractional headings display whole degrees, e.g. 159.7504 -> 159.
+          round: floor
+          dashed: flightGuidance.headingDashed
+          managed: flightGuidance.headingManaged
+          when: { flightGuidance.powered: true, flightGuidance.headingManaged: false, flightGuidance.headingDashed: false }
+          mode: { field: flightGuidance.trackFpa, value: false, alternate: TRK }
       flightGuidance.altitude.set:
         action: flightGuidance.altitude.set
+        dial: { field: flightGuidance.altitudeValue, when: { flightGuidance.powered: true } }
         input: { kind: number, min: 100, max: 49000, step: 100, units: feet }
+      flightGuidance.verticalSpeed.reveal: flightGuidance.verticalSpeed.reveal
       flightGuidance.verticalSpeed.set:
         action: flightGuidance.verticalSpeed.set
+        dial:
+          field: flightGuidance.verticalSpeedValue
+          dashed: flightGuidance.verticalSpeedDashed
+          when: { flightGuidance.powered: true, flightGuidance.verticalSpeedDashed: false }
+          mode: { field: flightGuidance.trackFpa, value: false, alternate: FPA }
         input: { kind: number, min: -6000, max: 6000, step: 100, units: feet-per-minute }
       radios.com1.setStandby: radios.com1.setStandby
       radios.com1.swap: radios.com1.swap
@@ -94,6 +115,9 @@ integration:
       lights.noseMode.set:
         choices: { off: lights.nose.off, taxi: lights.nose.taxi, takeoff: lights.nose.takeoff }
       lights.taxi.set:
+        indication:
+          fields: [lights.noseMode]
+          states: { off: false, taxi: true, takeoff: Takeoff }
         choices: { 'false': lights.nose.off, 'true': lights.nose.taxi }
       configuration.lights.takeoff:
         description: Landing ON · nose T.O · strobe ON · navigation ON
@@ -115,6 +139,7 @@ integration:
           - { label: Landing lights OFF, action: lights.landing.off }
           - { label: Nose light TAXI, action: lights.nose.taxi }
       surfaces.flaps.set:
+        indication: { fields: [controls.flaps] }
         input: { kind: enum, values: [ up, '1', '2', '3', full ] }
         choices:
           '1': controls.flaps.one
@@ -123,43 +148,150 @@ integration:
           up: controls.flaps.up
           full: controls.flaps.full
       surfaces.spoilers.set:
+        indication: { fields: [controls.speedbrake] }
         input: { kind: enum, values: [ retracted, half, full ] }
         choices: { retracted: controls.speedbrake.stowed, half: controls.speedbrake.half, full: controls.speedbrake.full }
       surfaces.spoilersArmed.set:
         choices: { 'false': controls.spoilersArmed.off, 'true': controls.spoilersArmed.on }
       flightGuidance.flightDirector.set:
         choices: { 'false': flightGuidance.flightDirector.off, 'true': flightGuidance.flightDirector.on }
+      flightGuidance.autopilot1.set:
+        indication: { fields: [flightGuidance.ap1], when: { flightGuidance.powered: true } }
+        choices: { 'false': flightGuidance.ap1.off, 'true': flightGuidance.ap1.on }
+      flightGuidance.autopilot2.set:
+        indication: { fields: [flightGuidance.ap2], when: { flightGuidance.powered: true } }
+        choices: { 'false': flightGuidance.ap2.off, 'true': flightGuidance.ap2.on }
+      flightGuidance.localizer.set:
+        indication: { fields: [flightGuidance.localizer], when: { flightGuidance.powered: true } }
+        choices: { 'false': flightGuidance.localizer.off, 'true': flightGuidance.localizer.on }
+      flightGuidance.approach.set:
+        indication: { fields: [flightGuidance.approach], when: { flightGuidance.powered: true } }
+        choices: { 'false': flightGuidance.approach.off, 'true': flightGuidance.approach.on }
+      flightGuidance.altitudeHold.engage: flightGuidance.altitudeHold.engage
+      flightGuidance.autothrust.toggle: flightGuidance.autothrust.press
+      flightGuidance.metricAltitude.set:
+        indication: { fields: [flightGuidance.metricAltitude], when: { flightGuidance.powered: true } }
+        choices: { 'false': flightGuidance.metricAltitude.off, 'true': flightGuidance.metricAltitude.on }
+      navigation.captain.ls:
+        indication: { fields: [flightGuidance.lsCaptain], when: { flightGuidance.powered: true } }
+        choices: { 'false': flightGuidance.lsCaptain.off, 'true': flightGuidance.lsCaptain.on }
+      navigation.firstOfficer.ls:
+        indication: { fields: [flightGuidance.lsFirstOfficer], when: { flightGuidance.powered: true } }
+        choices: { 'false': flightGuidance.lsFirstOfficer.off, 'true': flightGuidance.lsFirstOfficer.on }
+      flightGuidance.captain.verticalView:
+        indication: { fields: [flightGuidance.verticalViewCaptain], when: { flightGuidance.powered: true } }
+        choices: { 'false': flightGuidance.verticalViewCaptain.off, 'true': flightGuidance.verticalViewCaptain.on }
+      flightGuidance.firstOfficer.verticalView:
+        indication: { fields: [flightGuidance.verticalViewFirstOfficer], when: { flightGuidance.powered: true } }
+        choices: { 'false': flightGuidance.verticalViewFirstOfficer.off, 'true': flightGuidance.verticalViewFirstOfficer.on }
+      flightGuidance.headingReference.set:
+        indication: { fields: [flightGuidance.trackFpa], when: { flightGuidance.powered: true }, states: { 'false': hdg, 'true': trk } }
+        choices: { hdg: flightGuidance.trackFpa.hdg, trk: flightGuidance.trackFpa.trk }
+      surfaces.autobrake.set:
+        input: { kind: enum, values: [ off, rto ] }
+        indication: { fields: [controls.autobrake], when: { controls.onGround: true } }
+        choices: { off: controls.autobrake.off, rto: controls.autobrake.rto }
       cabin.seatBelts.set:
+        indication: { fields: [cabin.seatBeltsMode] }
         choices: { off: cabin.seatBelts.off, auto: cabin.seatBelts.auto, on: cabin.seatBelts.on }
       cabin.noMobile.set:
+        indication: { fields: [cabin.noMobileMode] }
         choices: { off: cabin.noMobile.off, auto: cabin.noMobile.auto, on: cabin.noMobile.on }
       cabin.emergencyExit.set:
         choices: { off: cabin.emergencyExit.off, arm: cabin.emergencyExit.arm, on: cabin.emergencyExit.on }
       systems.apuMaster.set:
+        indication: { fields: [systems.apuMaster] }
         choices: { 'false': systems.apuMaster.off, 'true': systems.apuMaster.on }
       systems.apuBleed.set:
+        indication: { fields: [systems.apuBleedMode] }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.apuBleed.off, on: systems.apuBleed.on }
       systems.engineBleed1.set:
+        indication: { fields: [systems.engineBleed1Mode] }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.engineBleed1.off, on: systems.engineBleed1.on }
       systems.engineBleed2.set:
+        indication: { fields: [systems.engineBleed2Mode] }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.engineBleed2.off, on: systems.engineBleed2.on }
       systems.engineBleed3.set:
+        indication: { fields: [systems.engineBleed3Mode] }
         choices: { off: systems.engineBleed3.off, on: systems.engineBleed3.on }
       systems.engineBleed4.set:
+        indication: { fields: [systems.engineBleed4Mode] }
         choices: { off: systems.engineBleed4.off, on: systems.engineBleed4.on }
       systems.pack1.set:
+        indication: { fields: [systems.pack1Mode] }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.pack1.off, on: systems.pack1.on }
       systems.pack2.set:
+        indication: { fields: [systems.pack2Mode] }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.pack2.off, on: systems.pack2.on }
   fields:
     # Observed state: sources and decoders retain their original order.
 
     # flightGuidance
+    flightGuidance.ap1:
+      id: flightGuidance.ap1
+      sources:
+        - route: { type: lvar, name: 'L:FCU_AP1_TOP_LIGHT', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.ap2:
+      id: flightGuidance.ap2
+      sources:
+        - route: { type: lvar, name: 'L:FCU_AP2_TOP_LIGHT', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.localizer:
+      id: flightGuidance.localizer
+      sources:
+        - route: { type: lvar, name: 'L:FCU_LOC_TOP_LIGHT', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.approach:
+      id: flightGuidance.approach
+      sources:
+        - route: { type: lvar, name: 'L:FCU_APPR_TOP_LIGHT', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.altitudeHold:
+      id: flightGuidance.altitudeHold
+      sources:
+        - route: { type: lvar, name: 'L:FCU_ALT_TOP_LIGHT', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.autothrust:
+      id: flightGuidance.autothrust
+      sources:
+        - route: { type: lvar, name: 'L:INI_ATHR_LIGHT', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.metricAltitude:
+      id: flightGuidance.metricAltitude
+      sources:
+        - route: { type: lvar, name: 'L:INI_FCU_METRIC_STATE', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.lsCaptain:
+      id: flightGuidance.lsCaptain
+      sources:
+        - route: { type: lvar, name: 'L:INI_LS_CAPTAIN', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.lsFirstOfficer:
+      id: flightGuidance.lsFirstOfficer
+      sources:
+        - route: { type: lvar, name: 'L:INI_LS_FO', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.verticalViewCaptain:
+      id: flightGuidance.verticalViewCaptain
+      sources:
+        - route: { type: lvar, name: 'L:INI_VV_LEFT', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.verticalViewFirstOfficer:
+      id: flightGuidance.verticalViewFirstOfficer
+      sources:
+        - route: { type: lvar, name: 'L:INI_VV_RIGHT', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    controls.autobrake:
+      id: controls.autobrake
+      sources:
+        - route: { type: lvar, name: 'L:INI_AUTOBRAKE_LEVEL', unit: Number }
+          decode: { type: enum, values: { "0": off, "4": rto } }
     flightGuidance.powered:
       id: flightGuidance.powered
       sources:
@@ -1338,6 +1470,367 @@ integration:
       verification: verified
 
     # flightGuidance
+    # These events press a button. Confirm the indicated state independently.
+    flightGuidance.ap1.off:
+      id: flightGuidance.ap1.off
+      verification: partial
+      guard:
+        groupId: iniA380.autopilot
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.ap1.off.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_AP_1
+          value: 1
+          readback: { fieldId: flightGuidance.ap1, expectedValue: false, timeoutMs: 3000, freshness: field }
+    flightGuidance.ap1.on:
+      id: flightGuidance.ap1.on
+      verification: partial
+      guard:
+        groupId: iniA380.autopilot
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.ap1.on.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_AP_1
+          value: 1
+          readback: { fieldId: flightGuidance.ap1, expectedValue: true, timeoutMs: 3000, freshness: field }
+    flightGuidance.ap2.off:
+      id: flightGuidance.ap2.off
+      verification: partial
+      guard:
+        groupId: iniA380.autopilot
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.ap2.off.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_AP_2
+          value: 1
+          readback: { fieldId: flightGuidance.ap2, expectedValue: false, timeoutMs: 3000, freshness: field }
+    flightGuidance.ap2.on:
+      id: flightGuidance.ap2.on
+      verification: partial
+      guard:
+        groupId: iniA380.autopilot
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.ap2.on.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_AP_2
+          value: 1
+          readback: { fieldId: flightGuidance.ap2, expectedValue: true, timeoutMs: 3000, freshness: field }
+    flightGuidance.localizer.off:
+      id: flightGuidance.localizer.off
+      verification: untested
+      guard:
+        groupId: iniA380.approach
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.localizer.off.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_LOC
+          value: 1
+          readback: { fieldId: flightGuidance.localizer, expectedValue: false, timeoutMs: 3000, freshness: field }
+    flightGuidance.localizer.on:
+      id: flightGuidance.localizer.on
+      verification: partial
+      guard:
+        groupId: iniA380.approach
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.localizer.on.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_LOC
+          value: 1
+          readback: { fieldId: flightGuidance.localizer, expectedValue: true, timeoutMs: 3000, freshness: field }
+    flightGuidance.approach.off:
+      id: flightGuidance.approach.off
+      verification: partial
+      guard:
+        groupId: iniA380.approach
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.approach.off.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_APPR
+          value: 1
+          readback: { fieldId: flightGuidance.approach, expectedValue: false, timeoutMs: 3000, freshness: field }
+    flightGuidance.approach.on:
+      id: flightGuidance.approach.on
+      verification: partial
+      guard:
+        groupId: iniA380.approach
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.approach.on.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_APPR
+          value: 1
+          readback: { fieldId: flightGuidance.approach, expectedValue: true, timeoutMs: 3000, freshness: field }
+    flightGuidance.altitudeHold.engage:
+      id: flightGuidance.altitudeHold.engage
+      verification: partial
+      guard:
+        groupId: flightGuidance.fcu
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.altitudeHold.engage.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_ALT
+          value: 1
+          readback: { fieldId: flightGuidance.altitudeHold, expectedValue: true, timeoutMs: 3000, freshness: field }
+    flightGuidance.autothrust.press:
+      id: flightGuidance.autothrust.press
+      verification: partial
+      guard:
+        groupId: iniA380.autothrust
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.autothrust.press.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_ATHR
+          value: 1
+          readback: { fieldId: flightGuidance.autothrust, confirmation: changed, timeoutMs: 3000, freshness: field }
+    flightGuidance.metricAltitude.off:
+      id: flightGuidance.metricAltitude.off
+      verification: partial
+      guard:
+        groupId: iniA380.metricAltitude
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.metricAltitude.off.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_METER
+          value: 1
+          readback: { fieldId: flightGuidance.metricAltitude, expectedValue: false, timeoutMs: 3000, freshness: field }
+    flightGuidance.metricAltitude.on:
+      id: flightGuidance.metricAltitude.on
+      verification: partial
+      guard:
+        groupId: iniA380.metricAltitude
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.metricAltitude.on.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_METER
+          value: 1
+          readback: { fieldId: flightGuidance.metricAltitude, expectedValue: true, timeoutMs: 3000, freshness: field }
+    flightGuidance.lsCaptain.off:
+      id: flightGuidance.lsCaptain.off
+      verification: partial
+      guard:
+        groupId: iniA380.lsCaptain
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.lsCaptain.off.native
+          transport: input-event
+          inputEvent: AIRLINER_EFIS_LS_LEFT
+          value: 1
+          readback: { fieldId: flightGuidance.lsCaptain, expectedValue: false, timeoutMs: 3000, freshness: field }
+    flightGuidance.lsCaptain.on:
+      id: flightGuidance.lsCaptain.on
+      verification: partial
+      guard:
+        groupId: iniA380.lsCaptain
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.lsCaptain.on.native
+          transport: input-event
+          inputEvent: AIRLINER_EFIS_LS_LEFT
+          value: 1
+          readback: { fieldId: flightGuidance.lsCaptain, expectedValue: true, timeoutMs: 3000, freshness: field }
+    flightGuidance.lsFirstOfficer.off:
+      id: flightGuidance.lsFirstOfficer.off
+      verification: partial
+      guard:
+        groupId: iniA380.lsFirstOfficer
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.lsFirstOfficer.off.native
+          transport: input-event
+          inputEvent: AIRLINER_EFIS_LS_RIGHT
+          value: 1
+          readback: { fieldId: flightGuidance.lsFirstOfficer, expectedValue: false, timeoutMs: 3000, freshness: field }
+    flightGuidance.lsFirstOfficer.on:
+      id: flightGuidance.lsFirstOfficer.on
+      verification: partial
+      guard:
+        groupId: iniA380.lsFirstOfficer
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.lsFirstOfficer.on.native
+          transport: input-event
+          inputEvent: AIRLINER_EFIS_LS_RIGHT
+          value: 1
+          readback: { fieldId: flightGuidance.lsFirstOfficer, expectedValue: true, timeoutMs: 3000, freshness: field }
+    flightGuidance.verticalViewCaptain.off:
+      id: flightGuidance.verticalViewCaptain.off
+      verification: partial
+      guard:
+        groupId: iniA380.verticalViewCaptain
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.verticalViewCaptain.off.native
+          transport: input-event
+          inputEvent: AIRLINER_EFIS_VV_LEFT
+          value: 1
+          readback: { fieldId: flightGuidance.verticalViewCaptain, expectedValue: false, timeoutMs: 3000, freshness: field }
+    flightGuidance.verticalViewCaptain.on:
+      id: flightGuidance.verticalViewCaptain.on
+      verification: partial
+      guard:
+        groupId: iniA380.verticalViewCaptain
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.verticalViewCaptain.on.native
+          transport: input-event
+          inputEvent: AIRLINER_EFIS_VV_LEFT
+          value: 1
+          readback: { fieldId: flightGuidance.verticalViewCaptain, expectedValue: true, timeoutMs: 3000, freshness: field }
+    flightGuidance.verticalViewFirstOfficer.off:
+      id: flightGuidance.verticalViewFirstOfficer.off
+      verification: partial
+      guard:
+        groupId: iniA380.verticalViewFirstOfficer
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.verticalViewFirstOfficer.off.native
+          transport: input-event
+          inputEvent: AIRLINER_EFIS_VV_RIGHT
+          value: 1
+          readback: { fieldId: flightGuidance.verticalViewFirstOfficer, expectedValue: false, timeoutMs: 3000, freshness: field }
+    flightGuidance.verticalViewFirstOfficer.on:
+      id: flightGuidance.verticalViewFirstOfficer.on
+      verification: partial
+      guard:
+        groupId: iniA380.verticalViewFirstOfficer
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.verticalViewFirstOfficer.on.native
+          transport: input-event
+          inputEvent: AIRLINER_EFIS_VV_RIGHT
+          value: 1
+          readback: { fieldId: flightGuidance.verticalViewFirstOfficer, expectedValue: true, timeoutMs: 3000, freshness: field }
+    flightGuidance.trackFpa.hdg:
+      id: flightGuidance.trackFpa.hdg
+      verification: partial
+      guard:
+        groupId: flightGuidance.fcu
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.trackFpa.hdg.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_TRK_FPA
+          value: 1
+          readback: { fieldId: flightGuidance.trackFpa, expectedValue: false, timeoutMs: 3000, freshness: field }
+    flightGuidance.trackFpa.trk:
+      id: flightGuidance.trackFpa.trk
+      verification: partial
+      guard:
+        groupId: flightGuidance.fcu
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: flightGuidance.powered, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.flightGuidance.trackFpa.trk.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_TRK_FPA
+          value: 1
+          readback: { fieldId: flightGuidance.trackFpa, expectedValue: true, timeoutMs: 3000, freshness: field }
+    controls.autobrake.off:
+      id: controls.autobrake.off
+      verification: partial
+      guard:
+        groupId: iniA380.autobrake
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: controls.onGround, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.controls.autobrake.off.native
+          transport: input-event
+          inputEvent: AIRLINER_MIP_LG_ABRK_RTO
+          value: 1
+          readback: { fieldId: controls.autobrake, expectedValue: off, timeoutMs: 3000, freshness: field }
+    controls.autobrake.rto:
+      id: controls.autobrake.rto
+      verification: partial
+      guard:
+        groupId: iniA380.autobrake
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: controls.onGround, expectedValue: true, freshness: field }
+      routes:
+        - id: iniA380.controls.autobrake.rto.native
+          transport: input-event
+          inputEvent: AIRLINER_MIP_LG_ABRK_RTO
+          value: 1
+          readback: { fieldId: controls.autobrake, expectedValue: rto, timeoutMs: 3000, freshness: field }
     flightGuidance.flightDirector.on:
       id: flightGuidance.flightDirector.on
       guard:
@@ -2200,17 +2693,18 @@ integration:
         order: 61
 profiles:
   # Bundled profile documents retain their exact identity, inheritance and provenance.
+  # Keep the original key for saved panels, profile overrides and recordings.
   bundled/msfs/inibuilds-a380-800-rr:
     $schema: ../../aircraft-profile.schema.json
     version: 2
     id: inibuilds-a380-800-rr
-    name: iniBuilds Airbus A380-800 RR
+    name: iniBuilds Airbus A380-800
     simulator: msfs
     namespace: bundled
     author: null
     authorAccount: null
     createdAt: 2026-09-23T00:00:00Z
-    updatedAt: 2026-09-23T00:00:00Z
+    updatedAt: 2026-12-23T00:00:00Z
     visibility: public
     extends: bundled/msfs/airbus-base
     abstract: false
@@ -2224,7 +2718,7 @@ profiles:
         titleContains: []
         titleRegex: ""
         configPathContains: []
-        configPathRegex: (?:^|[\\/])SimObjects[\\/]Airplanes[\\/]inibuilds-a380[\\/]presets[\\/]inibuilds[\\/]a380-800_rr_basic[\\/]config[\\/]aircraft\.cfg$
+        configPathRegex: (?:^|[\\/])SimObjects[\\/]Airplanes[\\/]inibuilds-a380[\\/]presets[\\/]inibuilds[\\/]a380-800_(?:rr|ea)_(?:basic|cabin)[\\/]config[\\/]aircraft\.cfg$
       aircraftSpecific:
         adapter: inibuilds-a380
       telemetry:
@@ -2259,17 +2753,33 @@ profiles:
       platforms:
         - msfs2024
       contributor: YenBuilds
-      updated: 2026-09-23
+      updated: 2026-12-23
       status: partial
-      variant: A380-800 RR Basic
-      notes: Selected FCU numeric targets have powered-ground validation with independent confirmation. Flight
+      variant: A380-800 RR and EA (Basic and Cabin)
+      notes: Live checks cover RR Basic. Selected FCU numeric targets have powered-ground validation with independent confirmation. Flight
         director, exterior lights, lighting presets, COM1/COM2 tuning and swapping, cabin signs, seven
         air-system buttons and flap/speedbrake/ground-spoiler lever selections validated on A380 AIRLINER
-        1.0.0. APU startup has separate confirmation and restart limitations. Only RR Basic is matched; flight
+        1.0.0. APU startup has separate confirmation and restart limitations. Flight
         engagement, managed/Mach/TRK/FPA modes, automatic surface behavior and other variants remain under
         validation.
     provenance:
       sources:
+        - type: official-sdk
+          authority: aircraft-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          name: iniBuilds A380 RR Basic FCU and RTO button bindings
+          url: https://docs.flightsimulator.com/msfs2024/html/2_DevMode/Menus/Tools/Behaviours_Debug/Behaviors_Debug.htm
+          retrievedAt: 2026-12-23
+          notes: "A380 AIRLINER 1.0.0 installed behavior and independent RR Basic observations in
+            docs/INIBUILDS-A380-ONBOARDING.md. Each AIRLINER input below requests one press with value 1.
+            AIRLINER_FCU_AP_1, AIRLINER_FCU_AP_2, AIRLINER_FCU_LOC, AIRLINER_FCU_APPR and AIRLINER_FCU_ALT
+            are paired with FCU_AP1_TOP_LIGHT, FCU_AP2_TOP_LIGHT, FCU_LOC_TOP_LIGHT, FCU_APPR_TOP_LIGHT
+            and FCU_ALT_TOP_LIGHT respectively. AIRLINER_FCU_ATHR uses INI_ATHR_LIGHT. These confirm
+            FCU indications only. AIRLINER_FCU_METER and AIRLINER_FCU_TRK_FPA use INI_FCU_METRIC_STATE
+            and INI_TRACK_FPA_STATE. AIRLINER_EFIS_LS_LEFT and AIRLINER_EFIS_LS_RIGHT use INI_LS_CAPTAIN
+            and INI_LS_FO. AIRLINER_EFIS_VV_LEFT and AIRLINER_EFIS_VV_RIGHT use INI_VV_LEFT and INI_VV_RIGHT.
+            AIRLINER_MIP_LG_ABRK_RTO uses INI_AUTOBRAKE_LEVEL (0 off, 4 RTO) on the ground."
         - type: official-sdk
           authority: simulator-vendor
           access: public
@@ -2416,15 +2926,21 @@ profiles:
             selection confirmed in about one second, independently of the approximately 21-second retraction and
             35-second extension. Final handle and standard gear positions were DOWN. Current package/simulator build
             numbers and other variants were not established. See docs/INIBUILDS-A380-ONBOARDING.md.
+        - type: official-docs
+          name: iniBuilds A380 engine and cabin variants
+          url: https://forum.inibuilds.com/topic/40772-how-to-change-engine-rrea-or-cabin-variants-via-the-aircraft-selection-menu/
+          retrievedAt: 2026-12-23
+          notes: Identifies RR and EA engines with Basic and Cabin configurations. Only the RR Basic
+            configuration path and cockpit behavior have been observed in MSFS.
       verification:
         status: partial
-        lastVerified: 2026-09-23
+        lastVerified: 2026-12-23
         knownIssues:
           - COM1/COM2 tuning and swapping passed on external power in 8.33 kHz spacing mode. Audio/transmit
             selection, COM3, NAV/TCAS, ATC-client synchronization, live power-loss/reload/interference and
             microphone recognition were not covered by this acceptance group.
-          - Only the installed A380-800 RR Basic preset on package 1.0.0 is matched. Other packages, engines
-            and liveries need identity and behavior checks.
+          - RR Cabin, EA Basic and EA Cabin use the RR Basic path convention and still need live identity
+            and behavior checks.
           - Exterior selector positions were verified on the ground with external power. AUTO output behavior
             in flight is not yet verified.
           - Standard APU RPM and external-power SimVars disagree with cockpit state; they are not used for APU
@@ -2439,4 +2955,5 @@ profiles:
             after a longer shutdown interval; reliable shutdown-complete/readiness telemetry remains
             unresolved. START confirmation is not AVAIL.
           - Generic flight-director active SimVar disagrees with the cockpit; the dedicated FD control uses
-            INI_FD_ON. AP1/AP2/A-THR engagement remains unverified.
+            INI_FD_ON. AP1, AP2, A/THR, ALT, LOC and APPR confirm FCU lamps only. Both AP lamps can light
+            together. A direct LOC OFF press and ALT engagement from unlit still need live confirmation.

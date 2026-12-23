@@ -1559,32 +1559,39 @@ async function main() {
       `Failed to invalidate incomplete Electron output during shutdown: ${err.message}`
     ),
   });
-  ensureCleanElectronOutput();
-  const simConnectSdk = process.platform === 'win32'
-    && resolvedProfile?.include?.backend_dirs?.includes('telemetry-provider')
-    ? await verifyLatestSimConnectRuntime({ dllPath: selectSimConnectDllSource()?.path })
-    : null;
-  if (simConnectSdk) log(`Verified latest MSFS 2024 retail SDK ${simConnectSdk.version} (SHA-256 ${simConnectSdk.sha256}).`);
-  ensureOurAirportsData();
-  syncElectronVersion();
-  installDependencies();
-  buildBackendRuntime();
-  await copyBackend(simConnectSdk);
-  buildFrontendBundle();
-  logSigningMode();
-  buildTailwindCss();
-  buildElectron();
-  if (simConnectSdk) {
-    assertSimConnectDllMatches(
-      path.join(ELECTRON_OUTPUT_DIR, 'win-unpacked', 'resources', 'backend', SIMCONNECT_DLL_RELATIVE),
-      simConnectSdk,
-    );
+  try {
+    ensureCleanElectronOutput();
+    const simConnectSdk = process.platform === 'win32'
+      && resolvedProfile?.include?.backend_dirs?.includes('telemetry-provider')
+      ? await verifyLatestSimConnectRuntime({ dllPath: selectSimConnectDllSource()?.path })
+      : null;
+    if (simConnectSdk) log(`Verified latest MSFS 2024 retail SDK ${simConnectSdk.version} (SHA-256 ${simConnectSdk.sha256}).`);
+    ensureOurAirportsData();
+    syncElectronVersion();
+    installDependencies();
+    buildBackendRuntime();
+    await copyBackend(simConnectSdk);
+    buildFrontendBundle();
+    logSigningMode();
+    buildTailwindCss();
+    buildElectron();
+    if (simConnectSdk) {
+      assertSimConnectDllMatches(
+        path.join(ELECTRON_OUTPUT_DIR, 'win-unpacked', 'resources', 'backend', SIMCONNECT_DLL_RELATIVE),
+        simConnectSdk,
+      );
+    }
+    verifyPackagedOurAirportsData();
+    verifyPackagedLegalNotices();
+    verifyPackagedRustSidecar();
+    verifyReleaseOutput();
+    verifyVirginInstallerPayload();
+  } catch (err) {
+    // Finish cleanup under the build lock. A later exit hook could otherwise
+    // invalidate the next build's output while this process is draining.
+    outputFailureGuard.invalidate();
+    throw err;
   }
-  verifyPackagedOurAirportsData();
-  verifyPackagedLegalNotices();
-  verifyPackagedRustSidecar();
-  verifyReleaseOutput();
-  verifyVirginInstallerPayload();
   outputFailureGuard.disarm();
   
   log('');
@@ -1595,7 +1602,8 @@ async function main() {
 if (require.main === module) {
   withBuildOwnership({ root: ROOT, label: 'Electron installer build' }, main).catch(err => {
     error(err.message);
-    process.exit(1);
+    // Let the SDK request and Windows handles finish closing before exit.
+    process.exitCode = 1;
   });
 }
 

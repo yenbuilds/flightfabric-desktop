@@ -13,9 +13,8 @@
 # TFDi publishes the MD11_AFS_*, AP/ATS, mode-flag, V-speed, and APU rows as
 # read/integration variables. Light switch semantics were confirmed through
 # reversible live transitions; see MD11-CONTROL-VALIDATION.md. Standard light
-# bits did not follow those switches and must not confirm controls. Speedbrake telemetry is
-# deliberately absent because the MD-11's Direct Lift Control can move spoiler
-# panels during a normal approach.
+# bits did not follow those switches and must not confirm controls. Use the
+# speedbrake lever, since Direct Lift Control can move the wing panels.
 # NAV/BCN/HI INT annunciators illuminate OFF; turnoff annunciators illuminate ON.
 # Flashing bulb-output LVARs cannot confirm a steady switch selection.
 
@@ -33,6 +32,11 @@ integration:
     defaults: none
     bindings:
       surfaces.flaps.set:
+        # The lever can cross the takeoff range en route to a different detent.
+        indication:
+          fields: [controls.flapsHandle]
+          when: { controls.flapsSettled: true }
+          states: { '0': up, '1': '0', '2': takeoff, '3': '28', '4': '35', '5': '50' }
         input: { kind: enum, values: [ up, '0', takeoff, '28', '35', '50' ] }
         choices:
           '0': { action: controls.flaps.set, value: 1 }
@@ -44,6 +48,7 @@ integration:
       surfaces.spoilersArmed.set:
         choices: { 'false': controls.spoilers.disarm, 'true': controls.spoilers.arm }
       surfaces.spoilers.set:
+        indication: { fields: [controls.spoilersPosition], states: { '0': retracted, '1': one-third, '2': two-thirds, '3': full } }
         description: Disarm automatic spoilers, then select the manual handle position.
         input: { kind: enum, values: [ retracted, one-third, two-thirds, full ] }
         choices:
@@ -60,6 +65,7 @@ integration:
             - { label: Disarm automatic spoilers, action: controls.spoilers.disarm, settleMs: 400 }
             - { label: Spoilers full, action: controls.spoilers.set, value: 3 }
       surfaces.autobrake.set:
+        indication: { fields: [controls.autobrakePosition], states: { '0': rto, '1': off, '2': min, '3': med, '4': max } }
         input: { kind: enum, values: [ rto, off, min, med, max ] }
         choices:
           rto: { action: controls.autobrake.set, value: 0 }
@@ -105,10 +111,14 @@ integration:
           - { label: Right runway turnoff ON, action: lights.turnoffRight.on, settleMs: 400 }
       flightGuidance.speed.set:
         action: flightGuidance.speed.set
+        dial: { field: afs.speedValue, mode: { field: afs.speedMode, value: ias, alternate: MACH } }
         input: { kind: number, min: 100, max: 399, step: 1, units: knots }
-      flightGuidance.heading.set: flightGuidance.heading.set
+      flightGuidance.heading.set:
+        action: flightGuidance.heading.set
+        dial: { field: afs.headingValue, mode: { field: afs.headingMode, value: heading, alternate: TRK } }
       flightGuidance.altitude.set:
         action: flightGuidance.altitude.set
+        dial: { field: afs.altitudeValue, mode: { field: afs.altitudeUnit, value: feet, alternate: M } }
         input: { kind: number, min: 0, max: 50000, step: 100, units: feet }
       lights.nav.set:
         choices: { 'false': lights.nav.off, 'true': lights.nav.on }
@@ -123,43 +133,62 @@ integration:
       lights.turnoffRight.set:
         choices: { 'false': lights.turnoffRight.off, 'true': lights.turnoffRight.on }
       lights.landingLeft.set:
+        indication:
+          fields: [lights.landingLeftPosition]
+          states: { "0": false, "1": Extended off, "2": true }
         choices:
           'false': { action: lights.landingLeft.set, value: 0 }
           'true': { action: lights.landingLeft.set, value: 2 }
       lights.landingRight.set:
+        indication:
+          fields: [lights.landingRightPosition]
+          states: { "0": false, "1": Extended off, "2": true }
         choices:
           'false': { action: lights.landingRight.set, value: 0 }
           'true': { action: lights.landingRight.set, value: 2 }
       lights.taxi.set:
+        indication:
+          fields: [lights.nosePosition]
+          states: { "0": false, "1": true, "2": Land }
         choices:
           'false': { action: lights.nose.set, value: 0 }
           'true': { action: lights.nose.set, value: 1 }
       lights.noseMode.set:
+        indication:
+          fields: [lights.nosePosition]
+          states: { "0": off, "1": taxi, "2": land }
         input: { kind: enum, values: [ off, taxi, land ] }
         choices:
           off: { action: lights.nose.set, value: 0 }
           taxi: { action: lights.nose.set, value: 1 }
           land: { action: lights.nose.set, value: 2 }
       cabin.seatBelts.set:
+        indication: { fields: [cabin.seatBeltsPosition], states: { '0': off, '1': auto, '2': on } }
         choices:
           off: { action: cabin.seatBelts.set, value: 0 }
           auto: { action: cabin.seatBelts.set, value: 1 }
           on: { action: cabin.seatBelts.set, value: 2 }
       cabin.noSmoking.set:
+        indication: { fields: [cabin.noSmokingPosition], states: { '0': off, '1': auto, '2': on } }
         choices:
           off: { action: cabin.noSmoking.set, value: 0 }
           auto: { action: cabin.noSmoking.set, value: 1 }
           on: { action: cabin.noSmoking.set, value: 2 }
       baro.captain.qnhInHg:
         action: baro.captain.inHg.set
+        dial: { field: baro.captain.value }
         input: { kind: number, min: 28, max: 31, step: 0.01, units: inhg }
       baro.firstOfficer.qnhInHg:
         action: baro.firstOfficer.inHg.set
+        dial: { field: baro.firstOfficer.value }
         input: { kind: number, min: 28, max: 31, step: 0.01, units: inhg }
       approach.captain.radioMinimums: approach.captain.minimums.set
       approach.firstOfficer.radioMinimums: approach.firstOfficer.minimums.set
     # Both sides use the MD-11's shared CEVENT channel and 400 ms cooldown.
       lights.landing.set:
+        indication:
+          fields: [lights.landingLeftPosition, lights.landingRightPosition]
+          states: { "0": false, "1": Extended off, "2": true }
         description: Both fuselage landing lights; OFF retracts both. Nose light is separate.
         choices:
           'false':
@@ -169,6 +198,7 @@ integration:
             - { label: Left landing ON, action: lights.landingLeft.set, value: 2, settleMs: 400 }
             - { label: Right landing ON, action: lights.landingRight.set, value: 2, settleMs: 400 }
       lights.runwayTurnoff.set:
+        indication: { fields: [lights.turnoffLeft, lights.turnoffRight] }
         description: Both runway turnoff lights.
         choices:
           'false':
@@ -1614,7 +1644,7 @@ integration:
             freshness: field
             min: 90
             max: 130
-      verification: untested
+      verification: partial
       routes:
         - id: md11.flightGuidance.autoflight.request.event
           transport: mobiflight-calculator
@@ -1843,6 +1873,14 @@ integration:
             timeoutMs: 3000
       verification: partial
   behavior:
+    # Parked PW4462, 2026-12-23. The standard arm flag stayed high through
+    # DISARM and the standard handle only reached 50% at FULL. The four
+    # manual detents use the same decoders as the commands. See MD11-CONTROL-VALIDATION.md.
+    spoilerLever:
+      armedField: controls.spoilersArmed
+      positionField: controls.spoilersPosition
+      fullDetent: 3
+      freshnessMs: 2000
     lightingOverlay:
       snapshotStatus: running
       freshnessMs: 2500
@@ -2019,9 +2057,12 @@ profiles:
               - TFDi
       telemetry:
         preferred: simconnect
+        autopilot:
+          # The airborne AP1 check left AUTOPILOT MASTER at 0. MD11_ATS_STATE
+          # was 1 even with ATS reported off. Neither establishes engagement.
+          engagementLvars: { freshnessMs: 2000, autopilot: afs.apMaster }
         lvars:
           autopilot: MD11_AP_STATE
-          autothrottle: MD11_ATS_STATE
           mcp:
             altitude: MD11_AFS_ALT
             heading: MD11_AFS_HDG
@@ -2065,14 +2106,14 @@ profiles:
       platforms:
         - msfs2020
         - msfs2024
-      updated: 2026-09-25
+      updated: 2026-12-23
       status: partial
-      notes: "Trusted TFDi Design MD-11 monitoring and 24 guarded aircraft-specific actions: IAS/heading/altitude
-        targets, exterior-light buttons and detents, cabin signs, inHg pressure and RADIO-reference minimums.
+      notes: "Trusted TFDi Design MD-11 monitoring and 34 guarded aircraft-specific actions: IAS/heading/altitude
+        targets, mode requests, surface controls, exterior lights, cabin signs, inHg pressure and RADIO-reference minimums.
         Uses documented EXTCTL inputs and CEVENT events, never raw state writes. Live changed-and-restored
         PW4462 checks, limitations and remaining 737 parity gaps: docs/MD11-CONTROL-VALIDATION.md. Earlier
-        monitoring checks: docs/MD11-PROFILE-VALIDATION.md. Other variants and airborne operation remain
-        unverified."
+        monitoring checks: docs/MD11-PROFILE-VALIDATION.md. Airborne verification covers one PW4462 AUTO FLIGHT
+        press and AP1 indication only."
     provenance:
       sources:
         - type: official-docs
@@ -2144,23 +2185,24 @@ profiles:
             observed linear span, not a separately observed selector value. A moving lever can traverse the takeoff
             interval; confirmation requires a fresh MD11_FLAP_LATCH=0 sample at least as recent as the handle sample.
             The final production run selected 0/EXT, TAKEOFF, 28, 35, 50 and restored TAKEOFF, with independently
-            settled surface angles. UP was observed as the initial no-op baseline; its transition after the
-            settled-readback correction remains untested. Spoiler 77828 increases, 77853 decreases MD11_SPDBRK_RNG:
+            settled surface angles. On 2026-12-23 the parked PW4462 confirmed both directions through UP and
+            all four light presets. Spoiler 77828 increases, 77853 decreases MD11_SPDBRK_RNG:
             RET=0, 1/3=17.5, 2/3=25, FULL=32.5; ground overtravel is excluded. MD11_SPDBRK_HANDLE 0 is disarmed and 1
             armed; standard SPOILERS ARMED did not follow disarming. Left button 77829 arm/disarm and same-state no-op
             passed. Production FULL from armed first confirmed disarm, then stepped to FULL; all intermediate choices
             and RET restoration passed. FCP pairs FMS SPD 86088/86089, NAV 86090/86091, APPR LAND 86092/86093,
             AUTOFLIGHT 86094/86095, PROF 86096/86097 press/release once and acknowledge delivery without claiming
-            engagement; live FMA acceptance remains pending. The vendor forward-panel guide defines AUTOFLIGHT as ATS on
+            engagement. One airborne AUTO FLIGHT request on 2026-12-23 engaged AP1 on the PW4462, confirmed in the
+            cockpit and by MD11_AP_STATE. Other mode requests remain untested. The vendor forward-panel guide defines AUTOFLIGHT as ATS on
             ground and AP/ATS airborne; no independent AP/ATS toggle or ATS-state enum is inferred. All actions share
-            the CEVENT lock and fresh power guard. These are selector checks, not airborne or automatic-braking
-            qualification. See docs/MD11-CONTROL-VALIDATION.md for exact evidence and pending acceptance."
+            the CEVENT lock and fresh power guard. Automatic braking remains unverified.
+            See docs/MD11-CONTROL-VALIDATION.md for exact evidence and pending acceptance."
       verification:
         status: partial
-        lastVerified: 2026-09-25
+        lastVerified: 2026-12-23
         knownIssues:
           - The MSFS 2024 title TFDi Design MD-11 PW4462 (Low Poly Cabin) and parked readbacks were observed
-            on 2026-09-25. Installed package version, other variants and airborne behavior remain unverified.
+            on 2026-09-25. Installed package version, other variants and ATS engagement remain unverified.
             See docs/MD11-PROFILE-VALIDATION.md.
           - Generic LIGHT STATES did not follow live switch changes. The overview now uses fresh, powered
             vendor switch selections and hides availability when these are missing. Minimums direct EXTCTL

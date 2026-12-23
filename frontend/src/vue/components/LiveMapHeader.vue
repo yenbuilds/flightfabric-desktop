@@ -68,6 +68,7 @@ function handleRouteKeydown(field, event) {
       </div>
       <div class="live-map-actions">
         <MapViewModeToggle
+          v-if="liveMap.canUse3d"
           id-prefix="live-map-view"
           label="Live map view"
           :model-value="liveMap.viewMode"

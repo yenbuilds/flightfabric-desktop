@@ -66,7 +66,7 @@ function projectLights(config, frame) {
 
 test('A32NX light pilot uses the exact trusted profile and production subscriptions', () => {
   assert.equal(Object.keys(FBW_A32NX_INTEGRATION.fields).length, 166);
-  assert.equal(Object.keys(FBW_A32NX_INTEGRATION.actions).length, 292);
+  assert.equal(Object.keys(FBW_A32NX_INTEGRATION.actions).length, 294);
   assert.deepEqual(FBW_A32NX_INTEGRATION.trustedProfileKeys, [FBW_A32NX_PROFILE_KEY]);
   for (const profileKey of ['local/msfs/fbw-a32nx', 'bundled/msfs/fbw-a380x', 'bundled/msfs/fenix-a320']) {
     assert.equal(defaultAircraftIntegrationRegistry.resolveIntegration(FBW_A32NX_ADAPTER_ID, { profileKey }), null);

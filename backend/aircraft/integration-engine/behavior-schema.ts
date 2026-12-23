@@ -19,6 +19,7 @@ export type IntegrationBehavior = {
   keyEventPolicy?: { eventGroups: Record<string, string>; cooldownMs: number; inFlightError: string; cooldownError: string };
   readbackFailureHints?: { actionPrefix: string; text: string }[];
   lightingOverlay?: LightingOverlayRecipe;
+  spoilerLever?: { armedField: string; positionField: string; fullDetent: number; freshnessMs: number };
   flightGuidanceProjection?: FlightGuidanceRecipe;
 };
 
@@ -61,6 +62,10 @@ export const integrationBehaviorSchema = strictObject({
   }),
   readbackFailureHints: { type: 'array', minItems: 1, maxItems: 32, items: strictObject({ actionPrefix: text, text }) },
   lightingOverlay, flightGuidanceProjection,
+  spoilerLever: strictObject({
+    armedField: logicalIdSchema, positionField: logicalIdSchema,
+    fullDetent: { type: 'integer', minimum: 1, maximum: 100 }, freshnessMs: milliseconds,
+  }),
 }, []);
 const validate = createDocumentValidator<IntegrationBehavior>(integrationBehaviorSchema);
 
@@ -73,6 +78,16 @@ export function assertIntegrationBehavior(definition: AircraftIntegrationDefinit
   if (overlay && (Object.values(overlay.inputs).some(input => 'min' in input && input.min > input.max)
     || Object.values(overlay.outputs).some(output => output.any.some(condition => !Object.hasOwn(overlay.inputs, condition.input))))) {
     throw new TypeError(`Invalid lighting overlay references for "${definition.id}".`);
+  }
+  const lever = behavior.spoilerLever;
+  if (lever) {
+    const armed = definition.fields[lever.armedField]?.sources[0];
+    const position = definition.fields[lever.positionField]?.sources[0];
+    if (armed?.route.type !== 'lvar' || armed.decode.type !== 'boolean'
+      || position?.route.type !== 'lvar' || position.decode.type !== 'enum'
+      || !Object.values(position.decode.values).includes(lever.fullDetent)) {
+      throw new TypeError(`Invalid spoiler lever fields for "${definition.id}".`);
+    }
   }
   const projection = behavior.flightGuidanceProjection;
   const projectedFields = new Set(projection ? Object.values(projection.fields) : []);

@@ -2,6 +2,7 @@
 
 import { normalizeComFrequencyMhz } from '../../utils/radio-frequency.js';
 import { encodeSquawkBco16 } from '../../utils/transponder-code.js';
+import type { AircraftIntegrationDefinition } from '../integration-engine/types.js';
 import type { LightingPresetGroup, LightingPresetSwitch } from '../integration-engine/cockpit-lighting-schema.js';
 import type {
   AircraftCommandBinding,
@@ -17,7 +18,10 @@ import type {
 // section. This module holds only rules that are the same for every aircraft.
 const { defaultAircraftCommandSet, defaultAircraftIntegrationRegistry } = require('../integration-engine') as {
   defaultAircraftCommandSet: AircraftCommandSet;
-  defaultAircraftIntegrationRegistry: { getById(adapterId: string): GenericRecord | null };
+  defaultAircraftIntegrationRegistry: {
+    getById(adapterId: string): GenericRecord | null;
+    resolveIntegration(adapterId: string, context: { profileKey: unknown }): AircraftIntegrationDefinition | null;
+  };
 };
 
 const AIRCRAFT_COMMAND_DEFINITIONS: Readonly<Record<string, AircraftCommandDefinition>> = defaultAircraftCommandSet.definitions;
@@ -200,6 +204,28 @@ function flapDetentBindings(profile: unknown, controls: GenericRecord | undefine
   })];
 }
 
+// Only numbered MSFS banks declared for this exact variant. Existing cockpit
+// bindings (including stepped NAV controls) remain owned by the aircraft.
+function simulatorRadioBindings(adapterId: string, profile: unknown): AircraftCommandBinding[] {
+  const record = profile as GenericRecord | null;
+  const banks = adapterId && defaultAircraftIntegrationRegistry.resolveIntegration(adapterId, {
+    profileKey: record?._profileKey || record?._qualifiedId,
+  })?.msfsRadioBanks;
+  if (!banks) return [];
+  const bindings: AircraftCommandBinding[] = [];
+  if (banks.com) {
+    for (const index of [1, 2]) {
+      const tune = `radios.com${index}.setStandby`, swap = `radios.com${index}.swap`;
+      bindings.push(input(tune, aircraftAction(tune)), fixed(swap, aircraftAction(swap)));
+    }
+  }
+  if (banks.nav) bindings.push(...defaultAircraftCommandSet.genericBindings.filter(
+    binding => /^radios\.nav[12]\.(setStandby|swap)$/.test(binding.commandId),
+  ));
+  return bindings.map(binding => Object.freeze({ ...binding, msfsRadio: true as const,
+    label: `MSFS ${AIRCRAFT_COMMAND_DEFINITIONS[binding.commandId].label}` }));
+}
+
 export function resolveAircraftCommandConfiguration(profile: unknown): AircraftCommandConfiguration {
   const adapterId = getDeclaredAdapterId(profile);
   const controls = (profile as GenericRecord | null)?.integration?.controls;
@@ -211,6 +237,7 @@ export function resolveAircraftCommandConfiguration(profile: unknown): AircraftC
   const overrides = [
     ...(fromGeneric ? [...(authored?.bindings || []), ...profileActionBindings(controls)] : []),
     ...flapDetentBindings(profile, controls),
+    ...simulatorRadioBindings(adapterId, profile),
   ];
   // An override replaces the binding of the same command in place, otherwise
   // it is appended; the first override for a command wins.
@@ -382,7 +409,13 @@ export function resolveAircraftCommandRequest(rawRequest: unknown, profile: unkn
   if (!request) {
     return { ok: false, code: 'invalid_command_request', error: 'Invalid aircraft command request.' };
   }
-  const configuration = resolveAircraftCommandConfiguration(profile);
+  return resolveConfiguredCommand(request, resolveAircraftCommandConfiguration(profile));
+}
+
+function resolveConfiguredCommand(
+  request: NormalizedAircraftCommandRequest,
+  configuration: AircraftCommandConfiguration,
+): GenericRecord {
   const binding = configuration.bindings.find((candidate) => candidate.commandId === request.commandId);
   if (!binding) {
     return {
@@ -466,6 +499,46 @@ function sampleInputs(
   }
 }
 
+function describeCommand(binding: AircraftCommandBinding, definition: AircraftCommandDefinition) {
+  const indication = binding.indication ?? definition.indication;
+  return {
+    id: definition.id,
+    label: binding.label || definition.label,
+    ...(binding.msfsRadio ? { msfsRadio: true } : {}),
+    group: definition.group,
+    kind: definition.kind || 'action',
+    input: binding.input || definition.input,
+    ...(binding.kind === 'sequence' || binding.kind === 'input-sequence' || binding.kind === 'choice-sequence'
+      ? { description: binding.description }
+      : (definition.description ? { description: definition.description } : {})),
+    ...((binding.speech || definition.speech) ? { speech: withShortSettingPatterns(binding.speech || definition.speech) } : {}),
+    ...(binding.observations ? { observations: binding.observations } : {}),
+    ...(indication ? { indication } : {}),
+    ...(binding.dial ? { dial: binding.dial } : {}),
+    ...(binding.brightnessFields ? { brightnessFields: binding.brightnessFields } : {}),
+    ...(binding.switchFields ? { switchFields: binding.switchFields } : {}),
+  };
+}
+
+// Editing uses the exact profile's authored controls, even with no provider.
+// Only the live catalogue below resolves and advertises executable routes.
+export function buildPanelDesignCatalogue(profile: unknown) {
+  const configuration = resolveAircraftCommandConfiguration(profile);
+  const commands = configuration.bindings.flatMap(binding => {
+    const definition = AIRCRAFT_COMMAND_DEFINITIONS[binding.commandId];
+    // Studio receives only a description of this guarded tile. The live
+    // catalogue still owns the complete APU sequence and its observations.
+    if (!definition || (definition.kind === 'preset' && binding.commandId !== 'configuration.apu.start')) return [];
+    // A generic NAV entry may be inherited even when the aircraft opts out
+    // of standard NAV events. Do not offer a panel that will disappear live.
+    if ('request' in binding && binding.request.control === 'radios' && !binding.msfsRadio
+      && (profile as GenericRecord)?.integration?.controls?.genericFallback !== true) return [];
+    const { id, label, group, kind, input, description, speech, msfsRadio } = describeCommand(binding, definition);
+    return [{ id, label, group, kind, input, description, speech, ...(msfsRadio ? { msfsRadio } : {}) }];
+  });
+  return { configurationId: configuration.id, commands };
+}
+
 export function buildAircraftCommandCatalogue(
   profile: unknown,
   options: {
@@ -482,6 +555,7 @@ export function buildAircraftCommandCatalogue(
   );
   const commands: GenericRecord[] = [];
   const inventory: GenericRecord[] = [];
+  // Sample against this build's bindings. Provider availability is checked for every route.
   for (const binding of configuration.bindings) {
     const definition = AIRCRAFT_COMMAND_DEFINITIONS[binding.commandId];
     if (!definition) continue;
@@ -489,10 +563,11 @@ export function buildAircraftCommandCatalogue(
     const actionIds = new Set<string>();
     let allRoutesAvailable = true;
     for (const commandInput of sampleInputs(inputContract, binding)) {
-      const resolved = resolveAircraftCommandRequest({
+      const resolved = resolveConfiguredCommand({
         commandId: definition.id,
         input: commandInput,
-      }, profile);
+        profileKey: null, profileRevision: null, requestId: null,
+      }, configuration);
       if (resolved.ok !== true) {
         allRoutesAvailable = false;
         continue;
@@ -510,20 +585,7 @@ export function buildAircraftCommandCatalogue(
         (request: AircraftCommandRequest) => options.resolveControl(request).ok === true,
       )) allRoutesAvailable = false;
     }
-    const descriptor = {
-      id: definition.id,
-      label: binding.label || definition.label,
-      group: definition.group,
-      kind: definition.kind || 'action',
-      input: inputContract,
-      ...(binding.kind === 'sequence' || binding.kind === 'input-sequence' || binding.kind === 'choice-sequence'
-        ? { description: binding.description }
-        : (definition.description ? { description: definition.description } : {})),
-      ...((binding.speech || definition.speech) ? { speech: withShortSettingPatterns(binding.speech || definition.speech) } : {}),
-      ...(binding.observations ? { observations: binding.observations } : {}),
-      ...(binding.brightnessFields ? { brightnessFields: binding.brightnessFields } : {}),
-      ...(binding.switchFields ? { switchFields: binding.switchFields } : {}),
-    };
+    const descriptor = describeCommand(binding, definition);
     inventory.push({
       ...descriptor,
       supported: allRoutesAvailable,
@@ -545,6 +607,7 @@ module.exports = {
   AIRCRAFT_COMMAND_DEFINITIONS,
   cockpitLightingGroups,
   buildAircraftCommandCatalogue,
+  buildPanelDesignCatalogue,
   resolveAircraftCommandConfiguration,
   resolveAircraftCommandRequest,
 };

@@ -17,6 +17,10 @@ const definitionSchema = strictObject({
   id: adapterIdSchema,
   aircraft: strictObject({ vendor: { type: 'string', minLength: 1 }, family: { type: 'string', minLength: 1 } }),
   trustedProfileKeys: { type: 'array', minItems: 1, uniqueItems: true, items: trustedProfileKey },
+  msfsRadioBanks: strictObject({
+    profiles: { type: 'array', minItems: 1, uniqueItems: true, items: bundledProfileKeySchema },
+    com: { type: 'boolean' }, nav: { type: 'boolean' },
+  }),
   presentation: strictObject({ templateId: adapterIdSchema, cockpitLightingGroups: cockpitLightingGroupsSchema,
     cockpitLightingSwitches: cockpitLightingSwitchesSchema }, ['templateId']),
   commands: integrationCommandsSchema,

@@ -22,6 +22,11 @@ export declare function assertIntegrationCatalogue(definition: AircraftIntegrati
 /** Resolve compatibility aliases from data without deriving aircraft identities from export names. */
 export declare function buildIntegrationCatalogue(input: readonly AircraftIntegrationDefinition[]): {
     definitions: Readonly<{
+        msfsRadioBanks?: Readonly<{
+            profiles: readonly string[];
+            com: boolean;
+            nav: boolean;
+        }>;
         behavior?: import("./behavior-schema.js").IntegrationBehavior;
         catalogue?: IntegrationCatalogue;
         commands?: import("./command-schema.js").IntegrationCommands;

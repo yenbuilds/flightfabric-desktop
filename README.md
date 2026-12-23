@@ -84,13 +84,6 @@ You don't need to do this to install the app.
 
 ## Voice control
 
-**Use FlightFabric 0.14.1 or later for voice control.** In 0.10.0 through
-0.14.0, if you enabled phone and tablet access, connected browsers could
-receive desktop push-to-talk transcripts without pairing. Until you update,
-turn off **Use FlightFabric on phones and tablets** and restart FlightFabric.
-From 0.14.1, the transcript stays in the desktop app. The MSFS toolbar
-shows listening and command status without your words.
-
 The first-run introduction asks whether to turn on voice control. You can
 change that later in **Settings > Voice**, where you can also choose a
 push-to-talk key or controller button. The talk button is on the **Aircraft**
@@ -103,11 +96,19 @@ phrase shown, then see what was heard or play back your recording. The test
 sends nothing to the aircraft. **Test spoken feedback** checks your speakers or
 headset.
 
-While you hold the talk button, your audio is processed in memory on your PC.
-The microphone stays open for a moment after you let go, so the end of your
-sentence isn't cut off, then closes. Audio is never saved, logged or sent over
-the network. FlightFabric can also read results aloud, using a Windows voice or
-its built-in offline Kokoro voices.
+FlightFabric recognises speech on your PC. It processes microphone audio in
+memory while you hold the talk button and briefly after you let go to catch
+your last word. It never saves, logs or sends that audio over the network.
+
+**Use FlightFabric 0.14.1 or later for voice control.** In 0.10.0 through
+0.14.0, if you enabled phone and tablet access, connected browsers could
+receive desktop push-to-talk transcripts without pairing. Until you update,
+turn off **Use FlightFabric on phones and tablets** and restart FlightFabric.
+From 0.14.1, the transcript stays in the desktop app. The MSFS toolbar
+shows listening and command status without your words.
+
+FlightFabric can also read results aloud using a Windows voice or its built-in
+offline Kokoro voices.
 
 Voice commands work with any aircraft FlightFabric has controls for, and are
 most complete on the aircraft under [Aircraft support](#aircraft-support).
@@ -125,8 +126,9 @@ Other aircraft still show live flight data. The website's
 aircraft, what works on each and what has been tested.
 
 In X-Plane 12 (from version 0.14.0), the stock 737-800 and A330-300, the Zibo
-737-800X and the ToLiss A320neo have experimental cockpit controls and voice
-commands in the desktop app. Other X-Plane aircraft show live flight data. Flights from both
+737-800X and the ToLiss A319, A320 and A321 have experimental cockpit controls and voice
+commands in the desktop app. ToLiss cockpit checks cover the A320neo so far.
+Other X-Plane aircraft show live flight data. Flights from both
 simulators go into the same Logbook.
 
 MSFS 2020 isn't supported or tested.
@@ -136,8 +138,7 @@ MSFS 2020 isn't supported or tested.
 ### Phone, tablet or second computer
 
 You can open FlightFabric on another device on the same private network as
-your simulator PC. Starting with 0.14.1, every browser needs your approval
-on the PC, even for viewing only.
+your simulator PC.
 
 1. On the simulator PC, choose **Connect phone** in FlightFabric.
 2. Turn on **Use FlightFabric on phones and tablets**. Keep **Allow aircraft
@@ -146,15 +147,33 @@ on the PC, even for viewing only.
 3. Save, then restart FlightFabric.
 4. Scan the QR code with your phone's camera, or type the address shown. No app
    is needed.
-5. Choose **Request access** on the device. Check that the six-digit code
-   matches on your PC, then approve viewing only or aircraft controls.
-   Approve again after FlightFabric restarts or the session expires.
+5. Choose **Request access** on your device. Match the six-digit code on the
+   PC and choose **Approve viewing only** or **Approve controls**. Starting
+   with 0.14.1, every browser needs your approval, even for viewing only.
+
+Browser approval lasts up to 12 hours and ends when FlightFabric restarts.
+Starting a new flight does not require another code.
 
 After your first tap, the page keeps the screen awake while it's open, so it
 can stay on for the whole flight.
 
 Traffic on your local network isn't encrypted, so only use this on a private
 network you trust.
+
+### Panel Studio (in development)
+
+On a device approved for controls, open **Controls → Panels** with the
+matching aircraft loaded. **Default Panels** come with FlightFabric.
+You can open the 737 **Radios** panel straight away, even if you've never
+saved a panel.
+
+To customise it, open **Panel Studio** on the PC, select the aircraft and
+choose **Radios → Copy & edit → Save copy**. Your version appears under
+**My Panels**. Choose **Edit** to change or delete it, or **Duplicate** to
+start another panel. You can also start from scratch with **New**.
+
+The original stays available. Updates can improve the defaults without
+replacing your saved layouts.
 
 ### Inside MSFS 2024
 
@@ -163,10 +182,12 @@ choose **Install** for your MSFS 2024 installation. Next time you fly, a
 **FlightFabric** button in the in-flight toolbar opens a panel with your
 SimBrief summary, aircraft presets, voice commands and questions for the current
 aircraft, push-to-talk status, your last landing and the flight phase. The panel only
-connects to FlightFabric on the same PC. If you see **Toolbar update required**,
-close MSFS and choose **Update** in the same settings. Compatible versions
-keep working. You can also remove the toolbar from the same
-settings section, and reinstall it if you change FlightFabric's network ports.
+connects to FlightFabric on the same PC.
+
+Toolbar updates are manual. When **Toolbar update required** appears, close
+MSFS, choose **Update** in the same settings section, then restart MSFS.
+Most desktop updates need no changes in MSFS. If you change FlightFabric's
+network ports, choose **Update ports**.
 The [toolbar panel guide](https://www.flightfabric.com/msfs-2024-toolbar-panel/)
 has more detail.
 
@@ -232,6 +253,11 @@ npm run frontend:build
 npm run build:backend:runtime
 npm --prefix backend start
 ```
+
+In 0.14.1 or later, choose **Request access** in the local browser.
+Type `approve` followed by a space and the six-digit code in the terminal
+that started FlightFabric. This grants that browser desktop access.
+The Electron app connects automatically.
 
 Run the dead-code audit after changing entry points, imports, exports, or
 dependencies:

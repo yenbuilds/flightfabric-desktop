@@ -2,8 +2,12 @@ import { createApp, h, nextTick, reactive } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import '../../shared/app-settings-shared.js';
 import AircraftTabShell from '../../frontend/src/vue/components/AircraftTabShell.vue';
+import PanelStudio from '../../frontend/src/vue/components/PanelStudio.vue';
 import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft-controls.js';
+import { useAircraftPanelsStore, usePanelStudioStore } from '../../frontend/src/vue/stores/aircraft-panels.js';
+import { useProfilesStore } from '../../frontend/src/vue/stores/profiles.js';
 import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft-specific.js';
+import { useFlightStore } from '../../frontend/src/vue/stores/flight.js';
 import { useStatusStore } from '../../frontend/src/vue/stores/status.js';
 import { useTabsStore } from '../../frontend/src/vue/stores/tabs.js';
 import { useSimbriefStore } from '../../frontend/src/vue/stores/simbrief.js';
@@ -58,6 +62,7 @@ function taxiReplyLater(message) {
 }
 const cduSent = [];
 let cduError = null;
+let heldCduKey = null;
 let taxiStatusMuted = false;
 let taxiPreviewError = null;
 let taxiState = { canGuide: true };
@@ -105,7 +110,9 @@ setAppService('sendWs', message => {
   }
   if (['requestCduState', 'sendCduKey'].includes(message.type)) {
     cduSent.push(message);
-    queueMicrotask(() => emitWsMessage({ ...message, ...active.cdu, type: 'cduState', ok: !cduError, ...(cduError ? { error: cduError } : {}) }));
+    const reply = { ...message, ...active.cdu, type: 'cduState', ok: !cduError, ...(cduError ? { error: cduError } : {}) };
+    if (message.type === 'sendCduKey' && heldCduKey === true) heldCduKey = reply;
+    else queueMicrotask(() => emitWsMessage(reply));
     return true;
   }
   // Taxi guidance only reads: status, a route preview and stand names.
@@ -133,7 +140,11 @@ setAppService('sendWs', message => {
     ...(message.scene && taxiState.sceneKey === taxiScene.key ? { scene: taxiScene } : {}) });
   return true;
 });
-controls.bindCommandAction(command => { sent.push(command); return true; });
+controls.bindCommandAction((command, options = {}) => {
+  window.layoutTest.lastCommandShowsToast = options.showResultToast;
+  sent.push(command);
+  return true;
+});
 specific.bindRuntimeActions({
   requestAction: (actionId, options) => controls.requestControlCommand({ control: 'aircraft-specific', operation: 'execute', actionId }, options),
   requestCommand: (commandId, input, options) => controls.requestControlCommand({ type: 'canonical', commandId, input }, options),
@@ -152,6 +163,51 @@ function publish() {
     valueUpdatedAt: Object.fromEntries(Object.keys(active.values).map(id => [id, updatedAt])), unavailable: [] });
 }
 window.layoutTest = {
+  mockPanels() {
+    const library = useAircraftPanelsStore(pinia), studio = usePanelStudioStore(pinia), saved = new Map();
+    const send = message => {
+      const { profileKey, profileRevision, requestId } = message;
+      const design = message.type.endsWith('PanelStudio');
+      if (message.type === 'saveAircraftPanels' || message.type === 'savePanelStudio') saved.set(profileKey,
+        JSON.parse(JSON.stringify({ panels: message.panels, revision: message.revision + 1 })));
+      queueMicrotask(() => (design ? studio : library).receive({ profileKey, profileRevision, requestId,
+        ...(design && { studio: true, catalogue: active.catalogue }),
+        ...(saved.get(profileKey) || { panels: [], revision: 0 }) }));
+      return true;
+    };
+    this.panels = library;
+    this.setPanelScope = scope => library.connect(scope, send);
+    this.setPanelScope('full-control');
+    studio.connect('full-control', send);
+    // Mount the real editor and the live aircraft page separately. Each
+    // screen explicitly selects the layout being exercised in this fixture.
+    this.openStudio = async () => {
+      if (this.panels === studio) return;
+      mountedApp.unmount();
+      const qualifiedId = library.profileKey;
+      const [namespace, simulator, id] = qualifiedId.split('/');
+      useProfilesStore(pinia).installedProfiles = [{ namespace, simulator, id, qualifiedId, name: active.profile.name }];
+      this.panels = studio;
+      studio.chooseAircraft(qualifiedId);
+      mountedApp = createApp(PanelStudio, { active: true }).use(pinia);
+      mountedApp.mount('#app');
+      await nextTick();
+      studio.select(library.selected?.id);
+      await nextTick();
+    };
+    this.showLivePanels = async scope => {
+      const id = this.panels.selected?.id;
+      this.setPanelScope(scope);
+      if (this.panels === studio) {
+        this.panels = library;
+        await this.remount();
+        document.querySelector('#aircraft-panels-tab').click();
+      }
+      await nextTick();
+      library.select(id);
+      await nextTick();
+    };
+  },
   throttleState: null,
   async mountThrottlePanel(family = 'fenix', count = 2) {
     const { default: Component } = family === 'fenix'
@@ -218,8 +274,18 @@ window.layoutTest = {
     return pending.length;
   },
   setSdkStatus(value) { sdkStatus = value; publish(); },
+  setSdkControls(connected) {
+    controls.applyControlCapabilities(connected ? active.capabilities : active.withoutSdk);
+  },
   setSourceStatus(value) { sourceStatus = value; publish(); },
   cduSent, cduDisconnect: emitWsClose,
+  holdCduKey() { heldCduKey = true; },
+  releaseCduKey() {
+    if (!heldCduKey?.requestId) throw new Error('No key to release');
+    const reply = heldCduKey;
+    heldCduKey = null;
+    emitWsMessage(reply);
+  },
   setCduError(error) { cduError = error; },
   taxiSent, taxiReplies,
   pushbackSent, pushbackReplies,
@@ -248,7 +314,7 @@ window.layoutTest = {
   taxiReply: emitWsMessage,
   // A fresh sample, as parsed WebSocket JSON would be; the panel's next status poll carries it.
   moveAircraft(pose) { taxiState = { ...taxiState, aircraft: { ...taxiState.aircraft, ...pose } }; },
-  controls, specific, sent,
+  controls, specific, sent, flight: useFlightStore(pinia),
   async cockpitScenario(id) {
     await this.scenario(id);
     document.querySelector('[data-aircraft-view="controls"]').click();

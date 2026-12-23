@@ -30,14 +30,31 @@ const lightControls = [
   { title: 'Landing', field: 'landing', group: 'landing', choices: binary },
   { title: 'Nose', field: 'noseMode', group: 'nose', choices: [['OFF', 'off'], ['TAXI', 'taxi'], ['T.O', 'takeoff']] },
 ].map(control => ({ ...control, field: `lights.${control.field}`, group: `lights.${control.group}`, command: `lights.${control.field}.set` }));
+const guidance = [
+  ['Flight director', 'flightDirector', 'flightGuidance.flightDirector.set', 'flightGuidance.flightDirector'],
+  ['AP 1', 'ap1', 'flightGuidance.autopilot1.set', 'autopilot'],
+  ['AP 2', 'ap2', 'flightGuidance.autopilot2.set', 'autopilot'],
+  ['A/THR', 'autothrust', 'flightGuidance.autothrust.toggle', 'autothrust', 'press'],
+  ['LOC', 'localizer', 'flightGuidance.localizer.set', 'approach'],
+  ['ALT hold', 'altitudeHold', 'flightGuidance.altitudeHold.engage', 'flightGuidance.fcu', 'press'],
+  ['APPR', 'approach', 'flightGuidance.approach.set', 'approach'],
+  ['METER', 'metricAltitude', 'flightGuidance.metricAltitude.set', 'metricAltitude'],
+  ['HDG / TRK', 'trackFpa', 'flightGuidance.headingReference.set', 'flightGuidance.fcu', 'reference'],
+  ['LS 1', 'lsCaptain', 'navigation.captain.ls', 'lsCaptain'],
+  ['LS 2', 'lsFirstOfficer', 'navigation.firstOfficer.ls', 'lsFirstOfficer'],
+  ['V/V 1', 'verticalViewCaptain', 'flightGuidance.captain.verticalView', 'verticalViewCaptain'],
+  ['V/V 2', 'verticalViewFirstOfficer', 'flightGuidance.firstOfficer.verticalView', 'verticalViewFirstOfficer'],
+].map(([title, field, command, group, kind]) => ({
+  title, field: 'flightGuidance.' + field, command, group: group.startsWith('flightGuidance.') ? group : 'iniA380.' + group,
+  guidance: true, kind, choices: kind === 'press' ? [['Press']] : kind === 'reference' ? [['HDG', false], ['TRK', true]] : binary,
+}));
 const sections = [
-  { id: 'guidance', title: 'Flight guidance', controls: [
-    { title: 'Flight director', field: 'flightGuidance.flightDirector', group: 'flightGuidance.flightDirector', command: 'flightGuidance.flightDirector.set', choices: binary },
-  ] },
+  { id: 'guidance', title: 'Flight guidance', controls: guidance },
   { id: 'surfaces', title: 'Flight controls', controls: [
     { title: 'Flap lever', field: 'controls.flaps', group: 'controls.flaps', command: 'surfaces.flaps.set', choices: [['UP', 'up'], ['1', '1'], ['2', '2'], ['3', '3'], ['FULL', 'full']] },
     { title: 'Speedbrake lever', field: 'controls.speedbrake', group: 'controls.speedbrake', command: 'surfaces.spoilers.set', choices: [['STOW', 'retracted'], ['HALF', 'half'], ['FULL', 'full']] },
     { title: 'Ground spoilers', field: 'controls.spoilersArmed', group: 'controls.speedbrake', command: 'surfaces.spoilersArmed.set', choices: [['DISARM', false], ['ARM', true]] },
+    { title: 'Autobrake', field: 'controls.autobrake', group: 'iniA380.autobrake', command: 'surfaces.autobrake.set', choices: [['OFF', 'off'], ['RTO', 'rto']] },
   ] },
   { id: 'exterior', title: 'Exterior lights', controls: lightControls },
   { id: 'cabin', title: 'Cabin signs', controls: [
@@ -69,6 +86,8 @@ function reason(control) {
   if (!props.controlsEnabled) return props.controlsDisabledReason || 'Aircraft controls unavailable.';
   if (props.isActionPending(control.group)) return 'Command pending.';
   if (props.sourceStatus !== 'connected') return 'Waiting for live aircraft data.';
+  if (control.guidance && value('flightGuidance.powered') !== true) return 'Waiting for FCU power.';
+  if (control.field === 'controls.autobrake' && value('controls.onGround') !== true) return 'RTO requires ground contact.';
   if (value(control.field) === null) return 'Waiting for aircraft data.';
   if (!props.isCommandSupported(control.command)) return props.controlSetupRequired
     ? 'Requires MobiFlight Event Module setup.' : 'Compatible aircraft controls unavailable.';
@@ -76,9 +95,13 @@ function reason(control) {
 }
 function request(control, requestedValue) {
   if (reason(control)) return false;
+  if (control.kind === 'press') return props.requestCommand(control.command, control.group, {});
+  if (control.kind === 'reference') return props.requestCommand(control.command, control.group, { value: requestedValue ? 'trk' : 'hdg' });
   return props.requestCommand(control.command, control.group, { value: requestedValue });
 }
 function observed(control) {
+  if (control.guidance && value('flightGuidance.powered') !== true) return '--';
+  if (control.kind === 'press') return binary.find(([, position]) => position === value(control.field))?.[0] || '--';
   return control.choices.find(([, position]) => position === value(control.field))?.[0] || '--';
 }
 function apuMasterReason() {
@@ -108,7 +131,7 @@ function requestMaster(on) {
       <IniBuildsA380FcuTargets v-if="section.id === 'guidance'" v-bind="props" :value="value" />
       <p v-if="section.id === 'air'" class="mb-2 text-xs text-muted-fg">Switch selections. Air supply depends on available sources.</p>
       <p v-if="section.id === 'surfaces'" class="mb-2 text-xs text-muted-fg">Lever selections. Surface travel depends on hydraulic power and aircraft conditions.</p>
-      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <div class="grid gap-2" :class="section.id === 'guidance' ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4'">
         <div v-for="control in section.controls" :key="control.field"
           class="rounded-lg border border-border bg-card p-3"
           :data-aircraft-control-group="control.group">
@@ -121,7 +144,7 @@ function requestMaster(on) {
               class="min-h-11 min-w-0 flex-1 rounded border px-2 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
               :class="value(control.field) === position ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-panel text-fg hover:bg-card'"
               :aria-label="`${control.title} ${label}`"
-              :aria-pressed="value(control.field) === position"
+              :aria-pressed="control.kind === 'press' ? undefined : value(control.field) === position"
               :aria-describedby="reason(control) ? `a380-status-${control.field}` : undefined"
               :data-aircraft-command="control.command"
               :disabled="Boolean(reason(control))" @click="request(control, position)">

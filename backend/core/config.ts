@@ -103,8 +103,8 @@ function normalizeCsvWriterMode(raw: unknown): CsvWriterMode {
 // Environment Mode Detection
 // -----------------------------------------------------------------------------
 // FLIGHT_ENV_MODE determines dev vs packaged behavior:
-//   'dev'      - Full logging, no limits (your local dev environment)
-//   'packaged' - Rolling buffer, fixed-size storage, disk-safe (Electron release)
+//   'dev'      - Local development
+//   'packaged' - Installed application
 //   'auto'     - Auto-detect: 'packaged' if ELECTRON_PACKAGED=1, else 'dev'
 //
 // Electron supplies both the environment marker and a launch flag. The flag
@@ -117,6 +117,9 @@ const isPkgPackaged = Boolean((process as NodeJS.Process & { pkg?: unknown }).pk
 const envMode = envModeRaw === 'auto'
   ? ((isElectronPackaged || isPkgPackaged) ? 'packaged' : 'dev')
   : envModeRaw;
+// A mode override must never turn a shipped binary into a diagnostic recorder.
+const allowDiagnostics = envMode === 'dev' && !isElectronPackaged && !isPkgPackaged
+  && env.NODE_ENV !== 'production';
 const simConnectProvider = normalizeSimConnectProvider(str('SIMCONNECT_PROVIDER', 'auto'));
 const requestedSimulatorProtocol = sanitizeSimulatorProtocol(
   getSetting(userSettings, 'simulator.protocol', 'SIMCONNECT_PROTOCOL', APP_SETTINGS_DEFAULTS.simconnectProtocol),
@@ -160,10 +163,10 @@ const config = Object.freeze({
   // Debug & Logging
   // ---------------------------------------------------------------------------
   debug: Object.freeze({
-    // Support/developer-only switch. User settings cannot enable backend debug events.
-    enable: bool('DEBUG_ENABLE', false),
-    flightLifecycleConsoleLog: bool('FLIGHT_LIFECYCLE_CONSOLE_LOG', false),
-    flightLifecycleConsoleVerbose: bool('FLIGHT_LIFECYCLE_CONSOLE_VERBOSE', false),
+    controlEvidence: allowDiagnostics && env.FF_CONTROL_EVIDENCE === '1',
+    enable: allowDiagnostics && bool('DEBUG_ENABLE', false),
+    flightLifecycleConsoleLog: allowDiagnostics && bool('FLIGHT_LIFECYCLE_CONSOLE_LOG', false),
+    flightLifecycleConsoleVerbose: allowDiagnostics && bool('FLIGHT_LIFECYCLE_CONSOLE_VERBOSE', false),
   }),
 
   // ---------------------------------------------------------------------------
@@ -193,6 +196,9 @@ const config = Object.freeze({
     remoteAircraftControlEnable,
     // Legacy configuration consumers can still check the retired capability.
     mobileVoiceEnable: false,
+    // The native app is unreleased. Neither saved opt-ins nor LAN access
+    // can start the prototype listener, pairing API or desktop relay.
+    phoneAppEnable: false,
     port: int('HTTP_PORT', getSetting(userSettings, 'network.httpPort', 'HTTP_PORT', 8100)),
   }),
 
@@ -480,7 +486,7 @@ const config = Object.freeze({
     // When false, automatic flight detection still marks lifecycle state active,
     // but the durable CSV recorder is not started automatically.
     autoStart: bool('RECORDING_AUTO_START', getSetting(userSettings, 'recording.autoStart', 'RECORDING_AUTO_START', true)),
-    // Refuse to start or continue only when the drive reaches its safety floor.
+    // The disk guard permits a higher reserve, never less than 2 GiB.
     minFreeDiskGb: float('RECORDING_MIN_FREE_DISK_GB', getSetting(userSettings, 'recording.minFreeDiskGB', 'RECORDING_MIN_FREE_DISK_GB', 2.0)),
     // inline preserves the historical in-process CSV writer.
     // worker moves file append/flush/rename work to a Node worker thread.
@@ -489,10 +495,11 @@ const config = Object.freeze({
 
   // ---------------------------------------------------------------------------
   // OS Path Environment Variables
-  // Used by debug.ts to hide the user's folders in packaged debug output.
+  // Used by debug.ts to hide the user's folders in development diagnostics.
   // These are OS-set variables, not user-configurable application settings.
   // ---------------------------------------------------------------------------
   osPaths: Object.freeze({
+    systemRoot: env.SystemRoot || env.WINDIR || 'C:\\Windows',
     appData: env.APPDATA || null,
     userProfile: env.USERPROFILE || null,
     home: env.HOME || null,

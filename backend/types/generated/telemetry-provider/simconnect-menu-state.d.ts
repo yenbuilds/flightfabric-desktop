@@ -9,6 +9,7 @@ export declare function computeMenuState({ systemSim, simRunningRaw, cameraState
     paused: any;
 }): {
     effectiveInMenu: boolean;
+    atWorldMap: boolean;
     inFlightContext: boolean;
     simRunning: boolean;
     systemSim: any;

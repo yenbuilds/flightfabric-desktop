@@ -297,14 +297,18 @@ select:disabled {
   background: rgb(var(--panel-elevated) / 0.7) !important;
 }
 
+/* Keep notifications clear of the footer and phone navigation. */
+.app-prompt,
+.app-feedback-toast {
+  bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+}
+
 /* Prompt card: the one quiet, non-modal card the app may show at a time
    (what's new, voice guidance, support). It sits above the footer, or
    above the bottom bar on phones, and never takes focus. */
 .app-prompt {
   position: fixed;
   right: max(1rem, env(safe-area-inset-right, 0px));
-  /* Clear the app footer so the coffee button and Diagnostics stay reachable. */
-  bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   z-index: 46;
   display: flex;
   max-width: min(26rem, calc(100vw - 2rem));
@@ -374,10 +378,14 @@ select:disabled {
 }
 
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .app-prompt,
+  .app-feedback-toast {
+    bottom: var(--mobile-bottom-nav-clearance);
+  }
+
   .app-prompt {
     right: max(0.75rem, env(safe-area-inset-right, 0px));
     left: max(0.75rem, env(safe-area-inset-left, 0px));
-    bottom: var(--mobile-bottom-nav-clearance);
     max-width: none;
   }
 }
@@ -391,10 +399,6 @@ select:disabled {
     display: grid;
     user-select: none;
     -webkit-user-select: none;
-  }
-
-  .app-feedback-toast {
-    bottom: var(--mobile-bottom-nav-clearance);
   }
 
   input[type="text"],
@@ -2567,7 +2571,8 @@ body.sim-in-menu .menu-overlay {
 .app-feedback-toast {
   position: fixed;
   right: 1rem;
-  bottom: 1rem;
+  margin-bottom: var(--settings-pending-space, 0px);
+  pointer-events: none;
   z-index: 90;
   width: min(24rem, calc(100vw - 2rem));
   border: 1px solid rgb(var(--border) / 0.78);
@@ -2609,6 +2614,7 @@ body.sim-in-menu .menu-overlay {
 
 .app-feedback-toast-copy {
   margin-top: 0.15rem;
+  overflow-wrap: anywhere;
   color: rgb(var(--muted-foreground));
   font-size: 0.84rem;
 }

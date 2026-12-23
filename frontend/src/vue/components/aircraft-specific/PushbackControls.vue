@@ -8,7 +8,7 @@ import { createPushbackControls } from '../../../aircraft/pushback-controls.js';
 import { TAXI_COPY } from '../../../aircraft/taxi-presentation.js';
 
 const props = defineProps({ icao: { type: String, default: '' }, runway: { type: String, default: '' }, disabled: Boolean,
-  primary: { type: Boolean, default: true } });
+  primary: { type: Boolean, default: true }, visible: { type: Boolean, default: true } });
 const emit = defineEmits(['active', 'complete', 'preview']);
 const controls = useAircraftControlsStore(), connected = ref(true);
 const previewState = ref({ data: null, fresh: false, loading: false, error: '' });
@@ -19,7 +19,7 @@ const fresh = computed(() => status.value.fresh), canStart = computed(() => stat
 let controller, departurePreview, cleanup, closeCleanup, openCleanup;
 function context() {
   const catalogue = controls.aircraftCommandCatalogue;
-  return { connected: connected.value, enabled: controls.availability.enabled,
+  return { connected: connected.value, visible: props.visible, enabled: controls.availability.enabled,
     unavailableReason: controls.availability.reason, disabled: props.disabled,
     profileKey: catalogue.profileKey, profileRevision: catalogue.profileRevision,
     icao: props.icao, runway: props.runway, preview: previewState.value };
@@ -29,7 +29,7 @@ function update() {
   controller?.update(next);
   departurePreview?.update(next);
 }
-watch(() => [props.icao, props.runway, props.disabled, connected.value, controls.availability.enabled,
+watch(() => [props.icao, props.runway, props.disabled, props.visible, connected.value, controls.availability.enabled,
   controls.availability.reason, controls.aircraftCommandCatalogue.profileKey, controls.aircraftCommandCatalogue.profileRevision], update, { flush: 'sync' });
 function send(operation) { controller?.request(operation); }
 onMounted(() => {

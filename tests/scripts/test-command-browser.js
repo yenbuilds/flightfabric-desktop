@@ -33,9 +33,9 @@ async function runBrowser() {
         window.setContentSize(width, 1000); await wait(100);
         const layout = await evaluate(`return { overflow: document.documentElement.scrollWidth > innerWidth,
           heights: [...document.querySelectorAll('input, select, button')].map(el => el.getBoundingClientRect().height),
-          editors: document.querySelectorAll('[data-command-editor]').length };`);
+          entries: document.querySelectorAll('[data-command-reference]').length };`);
         assert.equal(layout.overflow, false, `${id} at ${width}`);
-        assert.ok(layout.editors >= 25); assert.ok(layout.heights.every(height => height >= 48));
+        assert.ok(layout.entries >= 25); assert.ok(layout.heights.every(height => height >= 48));
         const groups = await evaluate(`return [...document.querySelectorAll('[data-aircraft-command-group]')].map(el => el.dataset.aircraftCommandGroup);`);
         assert.equal(groups[0], 'flightGuidance', `${id}: sections start with flight guidance, not the alphabet`);
         assert.equal(new Set(groups).size, groups.length, `${id}: each cockpit group has one section`);
@@ -47,36 +47,24 @@ async function runBrowser() {
     const type = (label, value) => evaluate(`const el = [...document.querySelectorAll('input, select')].find(el => el.getAttribute('aria-label') === ${JSON.stringify(label)});
       el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); await commandTest.settle();`);
     await type('Search aircraft controls', 'seat belts');
-    assert.equal(await evaluate('return document.querySelectorAll("[data-command-editor]").length;'), 1);
-    await type('Seat belts target', 'auto');
-    await evaluate('document.querySelector("button[type=submit]").click(); document.querySelector("button[type=submit]").click(); await commandTest.settle();');
-    assert.deepEqual(await evaluate('return commandTest.sent;'), [{ type: 'canonical', commandId: 'cabin.seatBelts.set', input: { value: 'auto' } }]);
-    await evaluate('commandTest.controls.resetPendingCommands(); await commandTest.settle();');
-    await type('Search aircraft controls', 'selected speed');
-    await type('Selected speed target', '400');
-    assert.equal(await evaluate('return document.querySelector("button[type=submit]").disabled;'), true);
-    await type('Selected speed target', '250');
-    await evaluate('document.querySelector("button[type=submit]").click(); await commandTest.settle();');
-    assert.deepEqual(await evaluate('return commandTest.sent.at(-1);'), { type: 'canonical', commandId: 'flightGuidance.speed.set', input: { value: 250 } });
+    assert.equal(await evaluate('return document.querySelectorAll("[data-command-reference]").length;'), 1);
+    assert.equal(await evaluate('return document.querySelectorAll("[data-command-reference] :is(input,select,form,button[type=submit])").length;'), 0);
+    await evaluate('document.querySelector("[data-command-reference] button").click(); await commandTest.settle();');
+    assert.deepEqual(await evaluate('return commandTest.sent;'), [], 'Show control only requests navigation');
     await evaluate('await commandTest.profile("pmdg-777");');
-    assert.equal(await evaluate('return [...document.querySelectorAll("input")].find(el => el.getAttribute("aria-label") === "Selected speed target").value;'), '');
+    assert.equal(await evaluate('return document.querySelector("input[type=search]").value;'), '');
     await type('Aircraft control category', 'systems');
-    assert.equal(await evaluate('return [...document.querySelectorAll("[data-command-editor]")].every(el => el.dataset.commandEditor.startsWith("systems."));'), true);
+    assert.equal(await evaluate('return [...document.querySelectorAll("[data-command-reference]")].every(el => el.dataset.commandReference.startsWith("systems."));'), true);
     await evaluate('commandTest.controls.setAvailability({ enabled: false }); await commandTest.settle();');
-    const offlineControls = await evaluate(`const buttons = [...document.querySelectorAll('[data-command-editor] button')];
-      return { count: buttons.length, disabled: buttons.every(el => el.disabled), sent: commandTest.sent.length,
-        clearDisabled: document.querySelector('.aircraft-command-results button').disabled };`);
-    assert.ok(offlineControls.count > 0, 'offline check must include aircraft command buttons');
-    assert.equal(offlineControls.disabled, true, 'aircraft commands stay disabled without availability');
-    assert.equal(offlineControls.clearDisabled, false, 'clearing filters remains available offline');
+    assert(await evaluate('return !document.querySelector(".aircraft-command-results button").disabled;'), 'filters remain usable offline');
     await evaluate('document.querySelector(".aircraft-command-results button").click(); await commandTest.settle();');
     assert.equal(await evaluate(`return document.querySelector('select[aria-label="Aircraft control category"]').value;`), '');
-    assert.equal(await evaluate('return commandTest.sent.length;'), offlineControls.sent, 'clearing filters never sends an aircraft command');
-    assert.equal(await evaluate('return [...document.querySelectorAll("[data-command-editor] button")].every(el => el.disabled);'), true);
+    assert.deepEqual(await evaluate('return commandTest.sent;'), [], 'filtering and browsing never dispatch');
+    assert.equal(await evaluate('return document.querySelectorAll("[data-command-reference] :is(input,select,form,button[type=submit])").length;'), 0);
     await evaluate('await commandTest.profile("inibuilds-a330");');
     assert.equal(await evaluate('return document.querySelectorAll("[data-aircraft-command-browser]").length;'), 0);
     assert.deepEqual(errors, []);
-    console.log('Command browser passed: 320/390/1200px layouts, search, categories, explicit inputs, canonical dispatch, duplicate taps, profile resets and unavailable controls.');
+    console.log('Command browser passed: 320/390/1200px layouts, search, categories, read-only browsing, profile resets and offline filters.');
     app.exit(0);
   } catch (error) {
     console.error(error, errors);

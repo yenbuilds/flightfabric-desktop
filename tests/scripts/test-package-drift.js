@@ -188,11 +188,16 @@ test('app-owned dependency locks retain the security patch floors', () => {
 
   // Include nested copies, not just hoisted locks. semver has a patched release per major line.
   const semverFloors = { 5: '5.7.3', 6: '6.3.2', 7: '7.8.6' };
+  const minimumVersions = new Map([
+    ['minimatch', '11.0.8'],
+    ['glob', '14.0.6'],
+    ['http-cache-semantics', '4.3.0'],
+    ['plist', '5.0.1'],
+  ]);
   for (const lockfilePath of ['package-lock.json', ...APP_VERSION_TARGETS.map(target => target.lockfile)]) {
     for (const [packagePath, entry] of Object.entries(readJson(lockfilePath).packages || {})) {
-      const minimumVersion = packagePath.endsWith('/minimatch') ? '11.0.8'
-        : packagePath.endsWith('/glob') ? '14.0.6'
-          : packagePath.endsWith('node_modules/semver') ? semverFloors[entry.version.split('.')[0]] : null;
+      const name = packagePath.split('node_modules/').pop();
+      const minimumVersion = name === 'semver' ? semverFloors[entry.version.split('.')[0]] : minimumVersions.get(name);
       if (minimumVersion) {
         assert(compareAppVersions(entry.version, minimumVersion) >= 0,
           `${lockfilePath} retains vulnerable ${packagePath}@${entry.version}; expected at least ${minimumVersion}`);

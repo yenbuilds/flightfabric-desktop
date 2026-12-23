@@ -1265,6 +1265,27 @@ test(
   'debug file logging enforces the size cap after appends',
   mainSource.includes("fs.appendFileSync(debugLogPath, msg + '\\n');\n      enforceLogSize();")
 );
+{
+  // Exercise the real startup logger without booting a browser or touching an install.
+  const logger = mainSource.slice(mainSource.indexOf('const isDev = !app.isPackaged;'),
+    mainSource.indexOf('// Node modules path for the backend process.'));
+  function startupDiagnostics(isPackaged, env) {
+    const files = [], lines = [];
+    require('node:vm').runInNewContext(logger, {
+      app: { isPackaged, getPath: () => process.execPath },
+      process: { env, execPath: process.execPath }, __dirname, path,
+      console: { log: line => lines.push(line) },
+      fs: { appendFileSync: file => files.push(path.basename(file)), statSync: () => ({ size: 0 }) },
+    });
+    return { files, lines };
+  }
+  const optIn = { ELECTRON_DEBUG_FILE: '1', DEBUG_ENABLE: '1', FLIGHT_ENV_MODE: 'dev' };
+  const packaged = startupDiagnostics(true, optIn);
+  test('packaged startup ignores inherited debug options', !packaged.files.length && !packaged.lines.length);
+  test('production startup cannot create debug files', !startupDiagnostics(false, { ...optIn, NODE_ENV: 'production' }).files.length);
+  test('development file logging requires opt-in', !startupDiagnostics(false, {}).files.length &&
+    startupDiagnostics(false, optIn).files.includes('electron-debug.log'));
+}
 test('Electron backend launch retains its launch marker', mainSource.includes("FF_ELECTRON_BACKEND: '1'"));
 
 // Check for IPC handlers
@@ -1277,20 +1298,30 @@ test('handles backend-status', mainSource.includes("registerTrustedIpcHandler('b
   // Run the real helpers: an unexpected stop shows only the final minute's
   // error output and the backend's own shutdown reason, home folder masked.
   const helperSource = mainSource.slice(
-    mainSource.indexOf('function escapeRegExp('),
+    mainSource.indexOf('function appendBackendOutput('),
     mainSource.indexOf('function scheduleLifecycleSmokeQuit('),
   );
   const constants = (mainSource.match(/const BACKEND_EXIT_ERROR_[A-Z_]+ = [^;]+;/g) || []).join('\n');
   const output = [];
+  const delivered = [];
   let helpers = null;
   try {
-    helpers = new Function('os', 'lastBackendOutput', `${constants}\n${helperSource}\nreturn { collectBackendExitErrorLines };`)(
+    helpers = new Function('os', 'lastBackendOutput', 'sendToRenderer', 'DEBUG_LOG_ENABLED',
+      `${constants}\n${helperSource}\nreturn { collectBackendExitErrorLines, appendBackendOutput };`)(
       { homedir: () => 'C:\\Users\\Pilot' },
-      output,
+      output, (channel, data) => delivered.push(data.text), false,
     );
   } catch {
     helpers = null;
   }
+  helpers?.appendBackendOutput('stdout', '[Profile] Aircraft: C:\\Users\\Pilot\\Aircraft');
+  helpers?.appendBackendOutput('stdout', '[SIMBRIDGE_READY]');
+  helpers?.appendBackendOutput('stderr', 'Error in C:\\Users\\Pilot\\file ' + 'x'.repeat(600));
+  helpers?.appendBackendOutput('stdout', '[simbridge] Received parent_stdin_eof, shutting down...');
+  test('production launcher receives only bounded, masked errors and shutdown reasons',
+    delivered.length === 2 && delivered[0].startsWith('Error in ~\\file') && delivered[0].length === 300 &&
+    delivered[1].startsWith('[simbridge] Received') && output.length === 2 && output[0].text === delivered[0]);
+  output.length = 0;
   const exitedAt = 1_000_000;
   output.push(
     { type: 'stderr', text: 'warning from long before the stop', ts: exitedAt - 61_000 },
@@ -2041,17 +2072,21 @@ try {
         baseline.profiles[source.profileKey].rawSha256, source.profileKey + ' differs from the independent baseline');
     }
 
+    // Counts below describe the base catalogue. Only the reviewed variants
+    // gain five fields and two actions for each of the two MSFS COM receivers.
+    const expandedComProfiles = new Set(['pmdg-737', 'fenix-a319', 'fenix-a320', 'fenix-a321']);
     const definitions = [
       ['pmdg-737', 130, 187, ['pmdg-737', 'pmdg-737-600', 'pmdg-737-700', 'pmdg-737-900']],
-      ['fenix-a32x', 161, 327, ['fenix-a319', 'fenix-a320', 'fenix-a321']],
-      ['fbw-a32nx', 166, 292, ['fbw-a32nx']],
+      ['fenix-a32x', 164, 329, ['fenix-a319', 'fenix-a320', 'fenix-a321']],
+      ['fbw-a32nx', 166, 294, ['fbw-a32nx']],
     ];
     for (const [id, fieldCount, actionCount, profiles] of definitions) {
       for (const profile of profiles) {
         const adapter = defaultAircraftIntegrationRegistry.resolveForProfile('bundled/msfs/' + profile);
         assert.equal(adapter.id, id);
-        assert.equal(Object.keys(adapter.fields).length, fieldCount);
-        assert.equal(Object.keys(adapter.actions).length, actionCount);
+        const extraReceivers = expandedComProfiles.has(profile) ? 2 : 0;
+        assert.equal(Object.keys(adapter.fields).length, fieldCount + extraReceivers * 5, profile + ' fields');
+        assert.equal(Object.keys(adapter.actions).length, actionCount + extraReceivers * 2, profile + ' actions');
         assert.deepEqual(adapter.trustedProfileKeys, profiles.map(name => 'bundled/msfs/' + name));
         assert.equal(defaultAircraftIntegrationRegistry.resolveIntegration(id, {
           profileKey: 'local/msfs/' + profile,
@@ -2660,6 +2695,11 @@ const runtimeDirectoryEntry = (name) => ({
   isDirectory: () => true,
   isFile: () => false,
 });
+test(
+  'afterPack drops package manager settings from backend dependencies',
+  ['.npmrc', '.yarnrc', '.yarnrc.yml'].every(name =>
+    shouldExcludeRuntimeModuleEntry(runtimeFileEntry(name), path.join('bonjour-service', name))),
+);
 test(
   'afterPack preserves the YAML Document implementation without admitting package documentation',
   !shouldExcludeRuntimeModuleEntry(runtimeDirectoryEntry('doc'), path.join('yaml', 'dist', 'doc')) &&

@@ -68,6 +68,8 @@ const DEFAULT_SETTINGS: SettingsObject = {
   onboarding: { completed: false },
   // Preserve the legacy preference when an older settings file is saved.
   mobileVoice: { enabled: false },
+  // Preserve old prototype settings on disk. The runtime ignores this value.
+  phoneApp: { enabled: false },
   // Schema version for forward compatibility
   _version: CURRENT_SETTINGS_VERSION,
   _description: 'FlightFabric user settings. Edit values below and restart the app.',

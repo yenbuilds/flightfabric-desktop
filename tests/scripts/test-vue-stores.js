@@ -78,6 +78,10 @@ async function main() {
   const { useLandingStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'landing.js'));
   const { useTakeoffStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'takeoff.js'));
   const { useAircraftControlsStore, normalizeAircraftSearchText } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-controls.js'));
+  const { useAircraftPanelsStore, usePanelStudioStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-panels.js'));
+  const { usePanelCatalogueStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-controls.js'));
+  const { arrange, copyLayout, nextTile, resizedBox, readPanelFile, writePanelFile } =
+    await import(toFrontendUrl('src', 'aircraft', 'panel-layout.js'));
   const { useAircraftSpecificStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-specific.js'));
   const { usePreferencesStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'preferences.js'));
   const { useStatusStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'status.js'));
@@ -176,6 +180,965 @@ async function main() {
   console.log('\n=== Vue / Pinia Store Tests ===\n');
 
   console.log('--- shared frontend formatting ---\n');
+  await test('panel readbacks distinguish a mapped flaps UP detent from zero deflection or handle percent', () => {
+    resetStoreTestContext();
+    const flight = useFlightStore();
+    const up = { notch: 0, label: 'UP', percent: 0, source: 'profile' };
+    flight.updateFlaps({ value: up });
+    assert.equal(flight.telemetry.flapsDetent.value, 'up');
+    assert(Number.isFinite(flight.telemetry.flapsDetent.receivedAt));
+    for (const source of ['percent', 'angle-generic']) {
+      flight.updateFlaps({ value: { ...up, source } });
+      assert.equal(flight.telemetry.flapsDetent, null);
+    }
+    flight.updateFlaps({ value: { source: 'profile', notch: 15, label: '15', percent: 63 } });
+    assert.equal(flight.telemetry.flapsDetent.value, '15');
+    flight.updateFlaps({ value: { ...up, available: false } });
+    assert.equal(flight.telemetry.flapsDetent, null);
+    flight.updateGear({ gearState: 'DOWN', parkingBrake: false });
+    flight.updateSpoilers({ state: 'ARMED' });
+    assert(Number.isFinite(flight.telemetry.gearReceivedAt));
+    assert(Number.isFinite(flight.telemetry.spoilersReceivedAt));
+    flight.updateGear(null);
+    flight.updateSpoilers({ available: false });
+    assert.equal(flight.telemetry.gearReceivedAt, null);
+    assert.equal(flight.telemetry.spoilersReceivedAt, null);
+  });
+
+  await test('panel placement keeps phone and tablet independent and rejects an occupied drop', () => {
+    const first = { phone: [0, 0, 2, 2], tablet: [4, 0, 2, 2], face: 'auto' };
+    const sizes = [[2, 2], [2, 1], [1, 2], [1, 1]];
+    assert.equal(nextTile([first], sizes, 'phone', [1, 1]), null);
+    assert.deepEqual(nextTile([first], sizes, 'phone', [3, 3]),
+      { phone: [2, 3, 2, 2], tablet: [0, 0, 2, 2], face: 'auto' });
+    const narrow = { phone: [3, 0, 1, 2], tablet: [3, 0, 1, 2], face: 'auto' };
+    assert.deepEqual(nextTile([first, narrow], sizes, 'phone', [2, 0]),
+      { phone: [2, 0, 1, 2], tablet: [0, 0, 2, 2], face: 'auto' }, 'compact only on the targeted layout');
+    assert.equal(nextTile([first, narrow], [[2, 2], [2, 1]], 'phone', [2, 0]), null, 'no unsupported size or unrelated cell');
+    const { items } = arrange(Array.from({ length: 32 }, (_, n) => n), () => ({ input: { kind: 'number' } }));
+    assert.deepEqual(items[31].phone, [2, 30, 2, 2], 'large panels retain the last control below the fold');
+  });
+
+  await test('drafts can resize against an edge without changing the saved panel or its other screen', () => {
+    const layout = { style: 'cockpit', items: [
+      { phone: [0, 0, 2, 2], tablet: [0, 0, 2, 2], face: 'auto' },
+      { phone: [3, 0, 1, 1], tablet: [4, 0, 1, 1], face: 'auto' },
+    ] };
+    const draft = copyLayout(layout);
+    const tile = draft.items[1];
+    tile.phone = resizedBox(draft.items, 'phone', 1, 2, 1);
+    assert.deepEqual(tile.phone, [2, 0, 2, 1]);
+    assert.deepEqual(tile.tablet, [4, 0, 1, 1]);
+    assert.equal(resizedBox(draft.items, 'phone', 1, 3, 1), null, 'would overlap the first tile');
+    tile.tablet[0] = 3;
+    draft.items[0].phone[1] = 2;
+    assert.deepEqual(layout.items[1], { phone: [3, 0, 1, 1], tablet: [4, 0, 1, 1], face: 'auto' });
+    assert.deepEqual(layout.items[0].phone, [0, 0, 2, 2]);
+  });
+
+  await test('a v1 panel export preserves both layouts and hold protection on import and re-export', () => {
+    const baseline = require('../fixtures/aircraft-panels/export-v1.json');
+    const imported = readPanelFile(JSON.stringify(baseline));
+    assert.deepEqual(JSON.parse(writePanelFile(imported, imported.profileKey)), baseline);
+  });
+
+  await test('panel files require valid UTF-8 and preserve intentional Unicode text', () => {
+    const source = { ...require('../fixtures/aircraft-panels/export-v1.json'), name: 'Caf\u00e9' };
+    const encoded = name => new TextEncoder().encode(JSON.stringify({ ...source, name })).buffer;
+    assert.equal(readPanelFile(encoded(source.name)).name, source.name);
+    assert.equal(readPanelFile(encoded('A\ufffdB')).name, 'A\ufffdB', 'a literal replacement character is valid');
+    const withBom = new TextEncoder().encode('\ufeff' + JSON.stringify(source));
+    assert.equal(readPanelFile(withBom.buffer).name, source.name);
+    const damaged = Uint8Array.from(Buffer.from(JSON.stringify(source), 'latin1'));
+    assert.throws(() => readPanelFile(damaged.buffer));
+  });
+
+  await test('panel imports reject repeated JSON keys within each object, including escaped spellings', () => {
+    const file = require('../fixtures/aircraft-panels/export-v1.json');
+    const text = JSON.stringify(file);
+    for (const ambiguous of [
+      text.replace('"version":', '"version":0,"version":'),
+      text.replace('"name":', '"na\\u006de" : "First", "name":'),
+      text.replace('"hold":', '"hold":false,"hold":'),
+      text.replace('"name":', '"extra":[{"a":1,"a":2}],"name":'),
+    ]) {
+      assert.doesNotThrow(() => JSON.parse(ambiguous));
+      assert.throws(() => readPanelFile(ambiguous), /duplicate/i);
+    }
+    const name = 'NAV "name": {A} \\ B';
+    const imported = readPanelFile(JSON.stringify({ ...file, name, extra: [{ name }, { name }] }));
+    assert.equal(imported.name, name);
+    assert.deepEqual(imported.layout, file.layout);
+  });
+
+  await test('imported layouts keep only declarative choices and require valid positions on both screens', () => {
+    const commandIds = ['flightGuidance.heading.set', 'surfaces.flaps.set'];
+    const layout = arrange(commandIds, () => ({ input: { kind: 'number' } }));
+    const panel = { name: 'Final', profileKey: 'msfs:fenix-a320', commandIds, layout };
+    const file = { format: 'flightfabric.panel', version: 1, id: 'foreign', target: 275, ...panel };
+    const exported = writePanelFile(file, panel.profileKey);
+    assert.deepEqual(JSON.parse(exported), { format: file.format, version: 1, ...panel });
+    assert.deepEqual(readPanelFile(exported), panel);
+    const basic = { name: panel.name, commandIds };
+    assert.deepEqual(readPanelFile(writePanelFile(basic, panel.profileKey)), { ...basic, profileKey: panel.profileKey });
+
+    const parse = overrides => readPanelFile(JSON.stringify({ ...file, ...overrides }));
+    assert.deepEqual(parse({}), panel);
+    assert.throws(() => parse({ version: 2 }));
+    assert.throws(() => parse({ commandIds: [commandIds[0], commandIds[0]] }));
+    assert.throws(() => parse({ commandIds: ['constructor()', commandIds[1]] }));
+    const [one, two] = layout.items;
+    const withItem = changes => ({ layout: { ...layout, items: [one, { ...two, ...changes }] } });
+    assert.deepEqual(parse(withItem({ value: 15, binding: 'external' })), panel);
+    const protectedPanel = { ...panel, commandIds: [commandIds[0], 'surfaces.gear.set'], ...withItem({hold: true}) };
+    assert.deepEqual(readPanelFile(writePanelFile(protectedPanel, panel.profileKey)), protectedPanel);
+    assert.deepEqual(copyLayout(protectedPanel.layout), protectedPanel.layout, 'undo and copies preserve hold protection');
+    assert.throws(() => parse(withItem({ hold: 'true' })));
+    assert.throws(() => parse(withItem({ tablet: one.tablet })));
+    assert.throws(() => parse(withItem({ phone: [3, 0, 2, 2] })));
+    assert.throws(() => parse(withItem({ face: 'unrecognized' })));
+  });
+
+  await test('the 737 MCP starter uses offered actions only and exports a normal editable panel', async () => {
+    const { createDefaultGuidancePanel } = await import(toFrontendUrl('src', 'vue', 'aircraft-specific', 'panel-templates.js'));
+    const profileKey = 'bundled/msfs/pmdg-737';
+    const speed = 'flightGuidance.speed.set', heading = 'flightGuidance.heading.set';
+    const commands = { [speed]: { kind: 'action' }, [heading]: { kind: 'action' }, 'flightGuidance.lnav.engage': { kind: 'preset' } };
+    const catalogue = { commands, configurationId: 'pmdg-737' };
+    assert.equal(createDefaultGuidancePanel({ ...catalogue, configurationId: 'pmdg-777' }).title, '777 MCP');
+    assert.equal(createDefaultGuidancePanel({ ...catalogue, configurationId: 'generic' }), null);
+    assert.equal(createDefaultGuidancePanel({ ...catalogue, commands: {} }), null);
+    const starter = createDefaultGuidancePanel(catalogue);
+    assert.deepEqual(starter.commandIds, [speed, heading]);
+    const copy = readPanelFile(writePanelFile(starter, profileKey));
+    assert.deepEqual(copy, { profileKey, name: 'MCP', commandIds: [speed, heading], layout: starter.layout });
+    assert.deepEqual(copy.layout.items[1].phone, [2, 0, 2, 2]);
+    assert.deepEqual(copy.layout.items[1].tablet, [2, 0, 1, 2]);
+    starter.layout.items[1].tablet[0] = 3;
+    assert.deepEqual(createDefaultGuidancePanel(catalogue).layout, copy.layout);
+  });
+
+  await test('the ToLiss FCU filters by aircraft and saves editable EFIS and knob positions without presentation bindings', async () => {
+    const { createDefaultGuidancePanel } = await import(toFrontendUrl('src', 'vue', 'aircraft-specific', 'panel-templates.js'));
+    const { sizesFor, fitsSize } = await import(toFrontendUrl('src', 'aircraft', 'panel-layout.js'));
+    const profileKey = 'bundled/xplane/toliss-a320-family';
+    const commands = {
+      'flightGuidance.verticalSpeed.set': { kind:'action', input:{ kind:'number' } },
+      'navigation.firstOfficer.mode': { kind:'action', input:{ kind:'enum' } },
+      'flightGuidance.autopilot1.set': { kind:'preset' },
+    };
+    const catalogue = { configurationId:'toliss-a320-family', commands };
+    assert.deepEqual(createDefaultGuidancePanel({ ...catalogue, configurationId:'fenix-a32x' }).commandIds,
+      ['flightGuidance.verticalSpeed.set'], 'the Fenix profile does not inherit the ToLiss ND mode');
+    const starter = createDefaultGuidancePanel(catalogue);
+    assert.deepEqual(starter.commandIds, ['flightGuidance.verticalSpeed.set','navigation.firstOfficer.mode']);
+    const { commandIds, layout } = starter;
+    const copy = readPanelFile(writePanelFile(starter, profileKey));
+    assert.deepEqual(copy, { profileKey, name:'FCU', commandIds, layout });
+    for (const [index,id] of commandIds.entries()) {
+      const sizes = sizesFor(id,commands[id].input.kind);
+      for (const screen of ['phone','tablet']) assert.ok(fitsSize(layout.items[index][screen],sizes));
+    }
+    layout.items[0].phone[0] = 0;
+    assert.deepEqual(createDefaultGuidancePanel(catalogue).layout,copy.layout);
+  });
+
+  await test('a hand-built grid reads shared windows and live increments without any starter template', async () => {
+    resetStoreTestContext();
+    const { effectScope, ref } = await import(toFrontendUrl('node_modules', 'vue', 'index.mjs'));
+    const { usePanelReadings } = await import(toFrontendUrl('src', 'vue', 'composables', 'usePanelReadings.js'));
+    const controls = useAircraftControlsStore(), aircraft = useAircraftSpecificStore();
+    const profile = { profileKey: 'bundled/msfs/fenix-a320', profileRevision: 1 };
+    const templateId = 'fenix-a32x';
+    const altitude = 'flightGuidance.altitude.set', speed = 'flightGuidance.speed.set';
+    const hundred = 'flightGuidance.altitudeHundred.set', thousand = 'flightGuidance.altitudeThousand.set';
+    const increment = 'flightGuidance.altitudeIncrementMode';
+    const commands = [
+      { id: altitude, input: { kind: 'number', min: 0, max: 49000, units: 'feet', step: 100 },
+        dial: { field: 'flightGuidance.altitudeFt', scaleField: increment, scaleCommands: { hundred, thousand } } },
+      { id: speed, input: { kind: 'number', min: 100, max: 399, units: 'knots', step: 1 },
+        dial: { field: 'flightGuidance.speedValue', mode: { field: 'flightGuidance.machMode', value: false, alternate: 'MACH' } } },
+    ];
+    controls.applyControlCapabilities({ aircraftCommands: { ...profile, commands } });
+    aircraft.applyProfile({ ...profile, _profileKey: profile.profileKey, aircraftSpecificTemplateId: templateId });
+    const scope = effectScope();
+    const { instruments, readings } = scope.run(() => usePanelReadings(ref(true)));
+    function report(fields) {
+      const updatedAt = new Date().toISOString();
+      const values = { 'flightGuidance.altitudeFt': 31000, ...fields };
+      assert.ok(aircraft.ingestState({ ...profile, templateId, available: true, updatedAt, values, unavailable: [],
+        sourceStatus: { overall: 'connected' }, valueUpdatedAt: Object.fromEntries(Object.keys(values).map(id => [id, updatedAt])) }));
+    }
+    try {
+      report({ [increment]: 'hundred', 'flightGuidance.machMode': false, 'flightGuidance.speedValue': 270 });
+      assert.equal(instruments.value[altitude].commandId, hundred);
+      assert.equal(readings.value[altitude], 'Window 31000 ft');
+      assert.equal(instruments.value[speed].value, 270);
+      report({ [increment]: 'thousand', 'flightGuidance.machMode': true, 'flightGuidance.speedValue': 0.78 });
+      assert.equal(instruments.value[altitude].commandId, thousand);
+      assert.equal(instruments.value[speed].alternate, 'MACH');
+      assert.equal(instruments.value[speed].value, null);
+      aircraft.valueUpdatedAt[increment] = new Date(Date.now() - 3000).toISOString();
+      assert.equal(instruments.value[altitude].commandId, null, 'an expired increment never defaults to 100 feet');
+      assert.equal(instruments.value[altitude].value, 31000, 'the independently fresh display remains visible');
+    } finally { scope.stop(); }
+  });
+
+  await test('MD-11 AUTO FLIGHT follows fresh AP channel changes without a pending press', async () => {
+    resetStoreTestContext();
+    const { effectScope, ref } = await import(toFrontendUrl('node_modules', 'vue', 'index.mjs'));
+    const { usePanelReadings } = await import(toFrontendUrl('src', 'vue', 'composables', 'usePanelReadings.js'));
+    const { createDefaultGuidancePanel } = await import(toFrontendUrl('src', 'vue', 'aircraft-specific', 'panel-templates.js'));
+    const controls = useAircraftControlsStore(), aircraft = useAircraftSpecificStore();
+    const profile = { profileKey: 'bundled/msfs/tfdi-md-11', profileRevision: 1 };
+    const templateId = 'tfdi-md-11', id = 'flightGuidance.autoflight.request';
+    const command = { id, kind: 'action', input: { kind: 'none' } };
+    const template = createDefaultGuidancePanel({ configurationId: templateId, commands: { [id]: command } });
+    controls.applyControlCapabilities({ aircraftCommands: { ...profile, commands: [command] } });
+    aircraft.applyProfile({ ...profile, _profileKey: profile.profileKey, aircraftSpecificTemplateId: templateId });
+    const scope = effectScope();
+    const { instruments } = scope.run(() => usePanelReadings(ref(true), ref(template)));
+    try {
+      for (const [state, text] of [['off', 'AP OFF'], ['ap1', 'AP1'], ['off', 'AP OFF'], ['ap2', 'AP2'], ['dual', 'AP1+2']]) {
+        const updatedAt = new Date().toISOString();
+        const values = { 'afs.apMaster': state !== 'off', 'afs.apState': state };
+        assert.ok(aircraft.ingestState({ ...profile, templateId, available: true, updatedAt, values, unavailable: [],
+          sourceStatus: { overall: 'connected' }, valueUpdatedAt: { 'afs.apMaster': updatedAt, 'afs.apState': updatedAt } }));
+        assert.equal(instruments.value[id].position, text);
+        assert.equal(instruments.value[id].value, state !== 'off');
+      }
+      aircraft.valueUpdatedAt['afs.apState'] = new Date(Date.now() - 3000).toISOString();
+      assert.equal(instruments.value[id].position, undefined);
+      aircraft.valueUpdatedAt['afs.apMaster'] = new Date(Date.now() - 3000).toISOString();
+      assert.equal(instruments.value[id], undefined);
+    } finally { scope.stop(); }
+  });
+
+  await test('737 NAV steps and transfer require the same fresh receiver pair, including between screen ticks', async () => {
+    resetStoreTestContext();
+    const { effectScope, ref } = await import(toFrontendUrl('node_modules', 'vue', 'index.mjs'));
+    const { usePanelReadings, panelRadioReady } = await import(toFrontendUrl('src', 'vue', 'composables', 'usePanelReadings.js'));
+    const controls = useAircraftControlsStore(), aircraft = useAircraftSpecificStore();
+    const profile = { profileKey: 'bundled/msfs/pmdg-737', profileRevision: 1 };
+    const steps = ['mhzDown', 'mhzUp', 'khzDown', 'khzUp'];
+    const commands = ['nav1', 'nav2'].flatMap(key => [...steps, 'swap'].map(op => ({ id: 'radios.' + key + '.' + op })));
+    controls.applyControlCapabilities({ aircraftCommands: { ...profile, commands } });
+    const scope = effectScope();
+    try {
+      const { instruments } = scope.run(() => usePanelReadings(ref(true)));
+      const pair = { installed: true, activeMhz: 113.2, standbyMhz: 110.3 };
+      const publish = (nav1, time = Date.now()) => controls.applyNavRadios({ ...profile, radios: { nav1, nav2: pair } }, time);
+      function check(key, ready) {
+        const base = 'radios.' + key + '.';
+        for (const op of steps) assert.equal(instruments.value[base + op].ready, ready, base + op);
+        const swap = instruments.value[base + 'swap'];
+        assert.equal(swap.ready, ready);
+        assert.equal(Boolean(swap.active && swap.standby), ready);
+        for (const op of [...steps, 'swap']) assert.equal(panelRadioReady(base + op, aircraft, controls), ready, base + op);
+      }
+      check('nav1', false);
+      for (const missing of [{ activeMhz: null }, { standbyMhz: null }, { installed: false }]) {
+        publish({ ...pair, ...missing });
+        check('nav1', false);
+        check('nav2', true);
+      }
+      publish(pair, Date.now() - 3000);
+      check('nav1', false);
+      const time = Date.now();
+      publish(pair, time);
+      check('nav1', true);
+      assert.equal(panelRadioReady('radios.nav1.khzUp', aircraft, controls, time + 2001), false, 'tap before repaint');
+      controls.applyControlCapabilities({ aircraftCommands: { ...profile, commands, profileRevision: 2 } });
+      assert.equal(publish(pair), false, 'late readings from the previous flight cannot restore the knobs');
+      check('nav1', false);
+    } finally { scope.stop(); }
+  });
+
+  await test('radio tuning and transfer require the same fresh receiver selection', async () => {
+    resetStoreTestContext();
+    const { effectScope, ref } = await import(toFrontendUrl('node_modules', 'vue', 'index.mjs'));
+    const { usePanelReadings, panelRadioReady } = await import(toFrontendUrl('src', 'vue', 'composables', 'usePanelReadings.js'));
+    const controls = useAircraftControlsStore(), aircraft = useAircraftSpecificStore();
+    const profile = { profileKey: 'bundled/xplane/toliss-a320-family', profileRevision: 1 };
+    const templateId = 'toliss-a320-family';
+    // The aircraft integration decodes each panel's raw selection to a boolean.
+    const commands = ['radios.com1', 'radios.com2'].flatMap(base => [
+      { id: base + '.swap' },
+      { id: base + '.setStandby', input: { kind: 'number', min: 118, max: 136.99 },
+        dial: { field: base + '.standbyMhz', when: {
+          [base + '.selected']: true, [base + '.panelOn']: true, [base + '.available']: true,
+        } } },
+    ]);
+    controls.applyControlCapabilities({ aircraftCommands: { ...profile, commands } });
+    aircraft.applyProfile({ ...profile, _profileKey: profile.profileKey, aircraftSpecificTemplateId: templateId });
+    const scope = effectScope();
+    try {
+      const { instruments } = scope.run(() => usePanelReadings(ref(true)));
+      const updatedAt = new Date().toISOString();
+      const selector = 'radios.com1.selected';
+      const values = { [selector]: true, 'radios.com1.panelOn': true, 'radios.com1.available': true,
+        'radios.com2.selected': true, 'radios.com2.panelOn': true, 'radios.com2.available': true,
+        'radios.com1.activeMhz': 118.7, 'radios.com1.standbyMhz': 124.855,
+        'radios.com2.activeMhz': 122.8, 'radios.com2.standbyMhz': 121.9 };
+      assert.ok(aircraft.ingestState({ ...profile, templateId, available: true, updatedAt, values,
+        sourceStatus: { overall: 'connected' }, valueUpdatedAt: Object.fromEntries(Object.keys(values).map(id => [id, updatedAt])) }));
+      function expectBank(base, active, standby) {
+        const swap = instruments.value[base + '.swap'], dial = instruments.value[base + '.setStandby'];
+        assert.deepEqual([swap.active, swap.standby, dial.text, dial.value, dial.ready],
+          [active, standby, standby, standby == null ? null : Number(standby), standby != null], base);
+        assert.equal(dial.alternate, standby == null ? '—' : undefined, base);
+        for (const op of ['.swap', '.setStandby']) assert.equal(panelRadioReady(base + op, aircraft, controls), standby != null);
+      }
+      expectBank('radios.com1', '118.700', '124.855');
+      aircraft.values[selector] = false;
+      aircraft.values['radios.com1.standbyMhz'] = 121.9;
+      expectBank('radios.com1');
+      aircraft.values[selector] = true;
+      aircraft.valueUpdatedAt[selector] = new Date(Date.now() - 3000).toISOString();
+      expectBank('radios.com1');
+      aircraft.valueUpdatedAt[selector] = updatedAt;
+      expectBank('radios.com1', '118.700', '121.900');
+      delete aircraft.values['radios.com1.panelOn'];
+      expectBank('radios.com1');
+      expectBank('radios.com2', '122.800', '121.900');
+    } finally { scope.stop(); }
+  });
+
+  await test('737 flaps and speedbrake keep fresh PC readings between updates on a phone with a different clock', async () => {
+    resetStoreTestContext();
+    const { effectScope, ref } = await import(toFrontendUrl('node_modules', 'vue', 'index.mjs'));
+    const { usePanelReadings } = await import(toFrontendUrl('src', 'vue', 'composables', 'usePanelReadings.js'));
+    const controls = useAircraftControlsStore(), aircraft = useAircraftSpecificStore();
+    const profile = { profileKey: 'bundled/msfs/pmdg-737', profileRevision: 1 };
+    const flap = 'surfaces.flaps.set', lever = 'flightControls.flapHandleIndex';
+    const brake = 'surfaces.spoilers.set', percent = 'flightControls.speedbrakePercent';
+    const commands = [
+      { id: flap, input: { kind: 'enum', values: ['up', '1', '2', '5', '10', '15', '25', '30', '40'] },
+        indication: { fields: [lever], states: { 0: 'up', 3: '5', 4: '10' } } },
+      { id: brake, input: { kind: 'enum', values: ['retracted', 'half', 'full'] },
+        indication: { fields: [percent], states: { 0: 'retracted', '62.5': 'half', 100: 'full' } } },
+    ];
+    controls.applyControlCapabilities({ aircraftCommands: { ...profile, commands } });
+    aircraft.applyProfile({ _profileKey: profile.profileKey, ...profile, aircraftSpecificTemplateId: 'pmdg-737' });
+    const scope = effectScope();
+    const realNow = Date.now;
+    const pc = Date.UTC(2026, 11, 21);
+    // Phone clock 900 ms ahead. Allow 20 ms for the opening request and
+    // 30 ms delivery. SimConnect sampled the handles 180 ms before publish.
+    let time = pc + 930;
+    Date.now = () => time;
+    try {
+      const { instruments, refreshReadings } = scope.run(() => usePanelReadings(ref(true)));
+      function publish(at, overrides = {}) {
+        const sample = new Date(at - 180).toISOString();
+        assert(aircraft.ingestState({ ...profile, templateId: 'pmdg-737', available: true, updatedAt: new Date(at).toISOString(),
+          values: { [lever]: 3, [percent]: 0 }, valueUpdatedAt: { [lever]: sample, [percent]: sample },
+          sourceStatus: { overall: 'connected' }, serverClockOffsetMs: -880, ...overrides }));
+      }
+      function read() {
+        refreshReadings();
+        return [instruments.value[flap]?.value, instruments.value[brake]?.value];
+      }
+      publish(pc);
+      assert.deepEqual(read(), ['5', 'retracted']);
+      time += 1050;
+      assert.deepEqual(read(), ['5', 'retracted'], 'the handle must not blink out just before the next update');
+      const delivery = aircraft.receivedAt;
+      // Focus and pageshow request a replay. The profile arrives before
+      // its associated aircraft readings, potentially in a different frame.
+      aircraft.applyProfile({ _profileKey: profile.profileKey, ...profile, aircraftSpecificTemplateId: 'pmdg-737' });
+      assert.deepEqual(read(), ['5', 'retracted'], 'an unchanged profile does not blank the panel');
+      assert.equal(aircraft.receivedAt, delivery, 'profile replay does not renew the current sample');
+      time += 50;
+      publish(pc + 1100, { values: { [lever]: 4, [percent]: 62.5 } });
+      assert.deepEqual(read(), ['10', 'half'], 'new readings still appear immediately');
+      publish(pc + 1100, { unavailable: [lever] });
+      assert.deepEqual(read(), [undefined, 'retracted'], 'explicitly unavailable data clears immediately');
+      time += 1000;
+      publish(pc);
+      assert.deepEqual(read(), [undefined, undefined], 'new delivery cannot freshen cached replay');
+      publish(pc + 2100);
+      time += 1770;
+      assert.deepEqual(read(), ['5', 'retracted'], 'a sample is still usable at exactly two seconds');
+      time += 1;
+      assert.deepEqual(read(), [undefined, undefined], 'the original two-second sample cutoff still applies');
+      publish(pc + 3871);
+      aircraft.applySimState({ simconnectConnected: false });
+      assert.deepEqual(read(), [undefined, undefined], 'disconnect invalidates even a recent observation');
+      assert.equal(aircraft.serverClockOffsetMs, 0);
+      for (const change of [{profileRevision:2}, {aircraftSpecificTemplateId:null}, {_profileKey:'bundled/msfs/pmdg-777'}]) {
+        const active = { _profileKey:profile.profileKey, ...profile, aircraftSpecificTemplateId:'pmdg-737' };
+        aircraft.applyProfile(active);
+        publish(pc + 3871);
+        aircraft.applyProfile({ ...active, ...change });
+        assert.equal(aircraft.receivedAt, null, 'a different or incomplete aircraft identity retires the reading');
+      }
+    } finally {
+      scope.stop();
+      Date.now = realNow;
+    }
+  });
+
+  await test('panel lights distinguish dedicated switches, shared nose positions and unavailable observations', async () => {
+    resetStoreTestContext();
+    const { effectScope, ref } = await import(toFrontendUrl('node_modules', 'vue', 'index.mjs'));
+    const { usePanelReadings } = await import(toFrontendUrl('src', 'vue', 'composables', 'usePanelReadings.js'));
+    const controls = useAircraftControlsStore();
+    const aircraft = useAircraftSpecificStore();
+    const scope = effectScope();
+    const { instruments, readings } = scope.run(() => usePanelReadings(ref(true)));
+    const command = 'lights.landing.set';
+    const switchCommand = (id, fields, states) => ({ id, input: { kind: 'boolean' }, indication: { fields, states } });
+    function report(profileKey, values, commands, unavailable = []) {
+      const templateId = profileKey.split('/').at(-1);
+      const profile = { profileKey, profileRevision: 1 };
+      controls.applyControlCapabilities({ aircraftCommands: { ...profile, commands } });
+      aircraft.applyProfile({ ...profile, _profileKey: profileKey, aircraftSpecificTemplateId: templateId });
+      const updatedAt = new Date().toISOString();
+      assert.ok(aircraft.ingestState({
+        ...profile, templateId, available: true, updatedAt, values, unavailable,
+        sourceStatus: { overall: 'connected' },
+        valueUpdatedAt: Object.fromEntries(Object.keys(values).map(id => [id, updatedAt])),
+      }));
+      return instruments.value[command];
+    }
+
+    try {
+      const fixed = { 'lights.landingLeft': true, 'lights.landingRight': true };
+      const triple = 'bundled/msfs/pmdg-777';
+      const group = [switchCommand(command, [...Object.keys(fixed), 'lights.landingNose'])];
+      assert.equal(report(triple, { ...fixed, 'lights.landingNose': false }, group).position, 'Mixed');
+      assert.equal(readings.value[command], 'Mixed');
+      assert.equal(report(triple, fixed, group, ['lights.landingNose']), undefined);
+      assert.equal(report(triple, { ...fixed, 'lights.landingNose': true }, group).value, true);
+      aircraft.valueUpdatedAt['lights.landingNose'] = new Date(Date.now() - 3000).toISOString();
+      assert.equal(instruments.value[command], undefined, 'one expired switch invalidates the group');
+
+      const four = [switchCommand(command, [...Object.keys(fixed), 'lights.landingRetractableLeft', 'lights.landingRetractableRight'],
+        { false: false, true: true, retract: false, extend: false, on: true })];
+      const zibo = 'bundled/xplane/zibo-737-800';
+      const extended = { ...fixed, 'lights.landingRetractableLeft': 'on', 'lights.landingRetractableRight': 'extend' };
+      assert.equal(report(zibo, extended, four).position, 'Mixed');
+      assert.equal(report(zibo, { ...extended, 'lights.landingRetractableRight': 'on' }, four).value, true);
+      assert.equal(report(zibo, { ...extended, 'lights.landingRetractableRight': 'unknown' }, four), undefined);
+      const sides = [switchCommand(command, ['lights.landingLeftPosition', 'lights.landingRightPosition'],
+        { 0: false, 1: 'Extended off', 2: true })];
+      assert.equal(report('bundled/msfs/tfdi-md-11', {
+        'lights.landingLeftPosition': 1, 'lights.landingRightPosition': 1, 'lights.landing': true,
+      }, sides).position, 'Extended off', 'the selected fields own the indication even with an aggregate present');
+
+      const taxi = 'lights.taxi.set', beacon = 'lights.beacon.set', nose = 'lights.noseMode.set';
+      const a32nx = 'bundled/msfs/fbw-a32nx';
+      const direct = switchCommand(beacon, ['lights.beacon']);
+      const selector = [
+        direct, switchCommand(taxi, ['lights.noseMode'], { off: false, taxi: true, takeoff: 'Takeoff' }),
+        { id: nose, input: { kind: 'enum', values: ['off', 'taxi', 'takeoff'] }, indication: { fields: ['lights.noseMode'] } },
+      ];
+      for (const [position, expected] of [['off', false], ['taxi', true], ['takeoff', null]]) {
+        report(a32nx, { 'lights.noseMode': position, 'lights.beacon': false }, selector);
+        assert.equal(instruments.value[taxi].value, expected);
+        assert.equal(instruments.value[nose].value, position);
+        assert.equal(instruments.value[beacon].value, false);
+        assert.equal(readings.value[nose], position);
+      }
+      assert.equal(instruments.value[taxi].position, 'Takeoff');
+      aircraft.valueUpdatedAt['lights.noseMode'] = new Date(Date.now() - 3000).toISOString();
+      assert.equal(instruments.value[taxi], undefined);
+      assert.equal(instruments.value[nose], undefined);
+      delete aircraft.valueUpdatedAt['lights.beacon'];
+      assert.equal(instruments.value[beacon], undefined, 'packet arrival cannot substitute for observation time');
+      report(a32nx, { 'lights.taxi': true }, selector, ['lights.noseMode']);
+      assert.equal(instruments.value[taxi], undefined, 'an unavailable configured field cannot fall back to a different switch');
+      report(a32nx, { 'lights.noseMode': 'unexpected' }, selector);
+      assert.equal(instruments.value[taxi], undefined);
+      assert.equal(instruments.value[nose], undefined);
+      report('bundled/msfs/tfdi-md-11', { 'lights.nosePosition': 0 }, [
+        switchCommand(taxi, ['lights.nosePosition'], { 0: false, 1: true, 2: 'Land' }),
+      ]);
+      assert.equal(instruments.value[taxi].value, false, 'zero is a valid observed position');
+      report(triple, { 'lights.taxi': false, 'lights.beacon': true }, [direct, switchCommand(taxi, ['lights.taxi'])]);
+      assert.equal(instruments.value[taxi].value, false);
+      assert.equal(instruments.value[beacon].value, true);
+    } finally {
+      scope.stop();
+    }
+  });
+
+  await test('Panel Studio owns a separate profile, catalogue and requests across late replies and reconnection', async () => {
+    resetStoreTestContext();
+    const live = useAircraftControlsStore(), studio = usePanelStudioStore(), design = usePanelCatalogueStore();
+    const first = 'bundled/msfs/pmdg-737', second = 'bundled/xplane/toliss-a320-family';
+    const sent = [], send = m => { sent.push(m); return true; };
+    const panels = [{ id:'taxi', name:'Taxi', commandIds:['lights.taxi.set'] }];
+    const reply = (request, updates = {}) => studio.receive({ ...request, studio:true, revision:0, panels:[],
+      catalogue:{ configurationId:'design', commands:[] }, ...updates });
+    studio.connect('aircraft-control', send);
+    assert.equal(studio.chooseAircraft(first), false);
+    studio.connect('full-control', send);
+    assert(studio.chooseAircraft(first));
+    const opening = studio.open();
+    assert(studio.chooseAircraft(second));
+    assert.equal(await opening, false);
+    reply(sent[0], { panels });
+    reply(sent[0], { error:'unavailable' });
+    assert(studio.busy);
+    assert.equal(studio.error, '');
+    assert.equal(studio.revision, null);
+    assert.equal(design.aircraftCommandCatalogue.profileKey, '');
+    reply(sent[1]);
+    assert.equal(design.aircraftCommandCatalogue.profileKey, second);
+    assert.equal(design.requestControlCommand, undefined);
+    live.applyControlCapabilities({ aircraftCommands:{ profileKey:first, profileRevision:4, commands:[] } });
+    assert.equal(studio.profileKey, second);
+    studio.receive({ profileKey:first, profileRevision:4, revision:2, panels });
+    assert.equal(studio.revision, 0);
+    const save = studio.save(panels, 0);
+    assert.equal(studio.chooseAircraft(first), false);
+    assert.equal(await studio.save(panels, 0), false);
+    assert.equal(sent.at(-1).profileKey, second);
+    studio.connect('read-only', null);
+    assert.equal(await save, false);
+    assert.equal(design.aircraftCommandCatalogue.profileKey, '');
+    studio.connect('full-control', send);
+    reply(sent[2], { revision:1, panels });
+    assert(studio.busy);
+    studio.receive({ studio:true, requestId:sent.at(-1).requestId, error:'unavailable' });
+    assert(studio.error);
+    const retry = studio.open();
+    reply(sent.at(-1), { revision:1, panels });
+    assert.equal(await retry, true);
+    assert.equal(studio.selected.name, 'Taxi');
+    assert.equal(live.aircraftCommandCatalogue.profileKey, first);
+    assert.deepEqual(sent.map(r => r.type), ['requestPanelStudio','requestPanelStudio','savePanelStudio','requestPanelStudio','requestPanelStudio']);
+    studio.$dispose();
+  });
+
+  await test('Studio offers built-ins without saving them or consuming a library slot', async () => {
+    resetStoreTestContext();
+    const studio = usePanelStudioStore(), sent = [];
+    const heading = 'flightGuidance.heading.set';
+    const catalogue = { configurationId: 'pmdg-737', commands: [
+      { id: heading, input: { kind: 'number' } },
+      { id: 'lights.taxi.set' }, { id: 'lights.beacon.set' },
+    ] };
+    studio.connect('full-control', message => { sent.push(message); return true; });
+    studio.chooseAircraft('bundled/msfs/pmdg-737');
+    const opening = studio.open();
+    assert.deepEqual(studio.groups, []);
+    studio.receive({ ...sent[0], studio: true, revision: 0, panels: [], catalogue });
+    assert.equal(await opening, true);
+    assert.deepEqual(studio.groups.map(group => group.label), ['Default Panels']);
+    assert.deepEqual(studio.available.filter(p => p.deviceHint).map(p => [p.name, p.deviceHint]),
+      [['Flight deck', 'Best on tablet']]);
+    assert.deepEqual(studio.available.map(panel => panel.id),
+      ['builtin:guidance', 'builtin:exterior-lights', 'builtin:approach', 'builtin:flight-deck']);
+    assert(studio.available.every(panel => panel.isDefaultPanel));
+    assert.equal(studio.selected.name, 'MCP');
+    assert.equal(studio.guidance.instruments[heading].legend, 'Heading');
+    assert.equal(studio.guidance.id, undefined);
+    assert.deepEqual(studio.savedPanels, []);
+    studio.select('builtin:flight-deck');
+    assert.equal(await studio.save(studio.available, 0), false);
+    assert.equal(await studio.save([studio.guidance], 0), false);
+    assert.equal(await studio.save([{ ...studio.selected, isDefaultPanel: undefined }], 0), false);
+    assert.equal(sent.length, 1);
+    const saved = { id: 'custom', name: 'MCP', commandIds: [heading] };
+    const save = studio.save([saved], 0);
+    assert.deepEqual(sent[1].panels, [saved]);
+    studio.receive({ ...sent[1], studio: true, revision: 1 });
+    assert.equal(await save, true);
+    assert.deepEqual(studio.savedPanels, [saved]);
+    assert.equal(studio.selected.id, 'builtin:flight-deck');
+    studio.connect('full-control', message => { sent.push(message); return true; });
+    studio.receive({ ...sent.at(-1), studio: true, revision: 1, panels: [saved], catalogue });
+    assert.equal(studio.selected.id, 'builtin:flight-deck');
+    studio.chooseAircraft('bundled/msfs/fenix-a32x');
+    assert.deepEqual(studio.available, []);
+    assert.equal(studio.guidance, null);
+    studio.$dispose();
+  });
+
+  await test('live and paired built-ins follow permissions, profile capabilities, saved names and local pins', async () => {
+    const { storage } = resetStoreTestContext();
+    const profile = { profileKey: 'bundled/msfs/pmdg-737', profileRevision: 5 };
+    const heading = { id: 'flightGuidance.heading.set', input: { kind: 'number' } };
+    const lights = [{ id: 'lights.taxi.set' }, { id: 'lights.beacon.set' }];
+    const commands = [heading, ...lights];
+    const saved = { id: 'personal', name: 'MCP', commandIds: [heading.id] };
+    const sent = [], send = message => { sent.push(message); return true; };
+    function connect(scope) {
+      useAircraftControlsStore().applyControlCapabilities({ aircraftCommands: { ...profile, configurationId: 'pmdg-737', commands } });
+      const library = useAircraftPanelsStore();
+      library.connect(scope, send);
+      return library;
+    }
+    storage.setItem('ff_aircraft_panels_locked', '1');
+    storage.setItem('ff_aircraft_panel_start:' + profile.profileKey, 'builtin:exterior-lights');
+    const live = connect('full-control');
+    assert.equal(live.controlsLocked, false, 'a legacy lock cannot disable desktop panel controls');
+    assert.equal(live.toggleLock(), false);
+    assert.equal(live.pinnedId, '', 'a legacy pin cannot take over the desktop aircraft page');
+    const opening = live.open();
+    assert.deepEqual(live.available, []);
+    live.receive({ ...sent[0], revision: 1, panels: [saved] });
+    assert.equal(await opening, true);
+    assert.deepEqual(live.groups.map(group => group.label), ['My Panels', 'Default Panels']);
+    assert.equal(live.selected.id, saved.id);
+    assert.deepEqual(live.groups[1].panels.slice(0, 2).map(p => p.name), ['MCP', 'CDU']);
+    live.select('builtin:cdu');
+    assert.equal(live.chooseLayout('phone'), false);
+    assert.equal(await live.save([live.selected], 1), false);
+    live.select('builtin:guidance');
+    assert(live.selected.isDefaultPanel);
+    assert.equal(live.selected.name, saved.name);
+    assert.equal(live.showPanel('MCP'), '');
+    assert.equal(live.selected.id, saved.id);
+    assert.equal(live.showPanel('Exterior lights'), '');
+    assert.equal(live.selected.id, 'builtin:exterior-lights');
+    assert.equal(live.togglePin(), false);
+    live.select(saved.id);
+    live.$dispose();
+
+    resetStoreTestContext({ storage });
+    const paired = connect('aircraft-control');
+    paired.receive({ ...sent.at(-1), revision: 1, panels: [saved] });
+    assert.equal(paired.controlsLocked, true);
+    assert.equal(paired.selected.id, 'builtin:exterior-lights');
+    assert.equal(paired.showRequested, true);
+    paired.receive({ ...profile, revision: 2, panels: [] });
+    assert.equal(paired.selected.id, paired.pinnedId);
+    assert.equal(await paired.save([saved], 2), false);
+    // Deliberately misclassify heading as a preset. Only available grid actions belong on this screen.
+    useAircraftControlsStore().applyControlCapabilities({ aircraftCommands: { ...profile, profileRevision: 6,
+      configurationId: 'pmdg-737', commands: [...lights, { ...heading, kind: 'preset' }] } });
+    assert.deepEqual(paired.groups, []);
+    paired.receive({ ...sent.at(-1), revision: 2, panels: [] });
+    assert.equal(paired.guidance, null);
+    // The CDU is independent of the grid's commands.
+    assert.deepEqual(paired.available.map(panel => panel.id), ['builtin:cdu', 'builtin:exterior-lights']);
+    paired.connect('read-only', null);
+    assert.deepEqual(paired.available, []);
+    assert.equal(paired.selected, undefined);
+    assert.deepEqual(sent.map(message => message.type), Array(3).fill('requestAircraftPanels'));
+    paired.$dispose();
+  });
+
+  await test('panel ownership survives late replies, a superseding aircraft, failed saves and pairing loss', async () => {
+    resetStoreTestContext();
+    const controls = useAircraftControlsStore(), panels = useAircraftPanelsStore(), requests = [];
+    const profile = (profileKey, profileRevision) => controls.applyControlCapabilities({
+      aircraftCommands: { profileKey, profileRevision, commands: [] },
+    });
+    const send = message => { requests.push(message); return true; };
+    const items = ['Taxi', 'Final'].map(name => ({ name, id: name, commandIds: ['lights.landing.set'] }));
+    profile('bundled/msfs/pmdg-737', 1);
+    panels.connect('full-control', send);
+    assert.equal(requests.length, 0, 'ordinary aircraft use does not fetch private layouts');
+    const first = panels.open();
+    panels.receive({ ...requests[0], panels: items, revision: 1 });
+    assert.equal(await first, true);
+    panels.select('Final');
+    const save = panels.save([], 1);
+    assert.equal(await panels.save(items, 1), false);
+    assert.equal(requests.length, 2);
+    profile('bundled/xplane/zibo-737-800', 2);
+    assert.equal(await save, false);
+    const next = requests.at(-1);
+    panels.receive({ ...requests[1], revision: 2, panels: items });
+    panels.receive({ ...requests[1], error: 'unavailable' });
+    assert.equal(panels.busy, true);
+    assert.equal(panels.error, '');
+    assert.equal(panels.selected, undefined);
+    panels.receive({ ...next, revision: 0, panels: [] });
+    assert.equal(panels.busy, false);
+    profile('bundled/msfs/pmdg-737', 3);
+    panels.receive({ ...requests.at(-1), revision: 1, panels: items });
+    assert.equal(panels.selected.name, 'Final');
+    const conflict = panels.save([], 1);
+    panels.receive({ ...requests.at(-1), revision: 2, panels: [items[0]], error: 'conflict' });
+    assert.equal(await conflict, false);
+    assert.equal(panels.selected.name, 'Taxi');
+    assert.equal(await panels.save([], 1), false, 'stale editor cannot overwrite the newer layout');
+    const retry = panels.save(items, 2);
+    panels.receive({ ...requests.at(-1), revision: 3, panels: items });
+    assert.equal(await retry, true);
+    panels.connect('aircraft-control', send);
+    panels.receive({ ...requests.at(-1), revision: 3, panels: items });
+    assert.equal(await panels.save([], 3), false);
+    panels.receive({ ...requests.at(-1), requestId: null, revision: 4, panels: [items[1]] });
+    assert.equal(panels.selected.name, 'Final');
+    panels.connect('read-only', null);
+    panels.receive({ ...requests.at(-1), requestId: null, revision: 5, panels: items });
+    assert.deepEqual(panels.savedPanels, []);
+    assert.equal(await panels.open(), false);
+    panels.$dispose();
+  });
+
+  await test('two paired phones keep Engines and MCP independent across PC edits and reconnects', async () => {
+    const aircraft = { profileKey: 'bundled/msfs/pmdg-737', profileRevision: 4 };
+    const lights = { id: 'lights', name: 'Lights', commandIds: ['lights.landing.set'] };
+    const engines = { id: 'engines', name: 'Engines', commandIds: ['systems.engineBleed1.set', 'systems.engineBleed2.set'] };
+    const targets = ['flightGuidance.heading.set', 'flightGuidance.altitude.set'];
+    const mcp = { id: 'mcp', name: 'MCP', commandIds: targets, layout: arrange(targets, () => ({ input: { kind: 'number' } })) };
+    const initial = { ...aircraft, revision: 1, panels: [lights, engines, mcp] };
+    const updated = { ...aircraft, revision: 2, panels: [lights, mcp,
+      { ...engines, name: 'Engine systems', commandIds: [...engines.commandIds, 'systems.engineAntiIce1.set'] }] };
+    const requests = [];
+    async function openPhone(storage, snapshot, choice) {
+      resetStoreTestContext({ storage });
+      useAircraftControlsStore().applyControlCapabilities({ aircraftCommands: { ...aircraft, commands: [] } });
+      const panels = useAircraftPanelsStore();
+      panels.connect('aircraft-control', message => { requests.push(message); return true; });
+      const opening = panels.open();
+      panels.receive({ ...snapshot, requestId: requests.at(-1).requestId });
+      assert.equal(await opening, true);
+      if (choice) panels.select(choice);
+      return panels;
+    }
+
+    const left = createStorage(), right = createStorage();
+    const a = await openPhone(left, initial, engines.id);
+    assert.equal(a.handleSide, 'top');
+    assert.equal(a.haptics, false, 'haptic feedback is opt-in');
+    assert.equal(a.toggleHaptics(), true);
+    assert.equal(a.haptics, true);
+    assert.equal(a.chooseFit('exact'), false, 'a list has no grid to scale');
+    assert.equal(a.chooseHandleSide('right'), true);
+    assert.equal(a.toggleLock(), true);
+    a.select(mcp.id);
+    assert.equal(a.controlsLocked, true, 'switching panels cannot unlock the screen');
+    assert.equal(a.chooseLayout('tablet'), true);
+    assert.equal(a.fitChoice, 'auto');
+    assert.equal(a.chooseFit('exact'), true);
+    a.select(engines.id);
+    assert.equal(a.layoutChoice, 'auto', 'the layout lock belongs to one panel');
+    assert.equal(a.fitChoice, 'auto', 'the fit choice belongs to one panel');
+    const b = await openPhone(right, initial, mcp.id);
+    assert.equal(b.controlsLocked, false, 'the other screen stays interactive');
+    assert.equal(b.handleSide, 'top');
+    assert.equal(b.chooseHandleSide('left'), true);
+    assert.equal(b.chooseHandleSide('bottom'), false);
+    assert.equal(b.chooseLayout('invalid'), false);
+    assert.equal(b.chooseLayout('phone'), true);
+    assert.equal(b.fitChoice, 'auto');
+    assert.equal(b.chooseFit('comfort'), true);
+    assert.equal(b.chooseFit('invalid'), false);
+    assert.equal(b.fitChoice, 'comfort');
+    b.receive(updated);
+    assert.deepEqual(b.selected, mcp);
+    installBrowserGlobals({ storage: left });
+    a.receive(updated);
+    assert.deepEqual(a.selected, updated.panels[2], 'the selected ID survives rename and reorder');
+    a.connect('read-only', null);
+    assert.equal(a.chooseHandleSide('left'), false);
+    assert.equal(a.chooseFit('auto'), false);
+    assert.equal(a.selected, undefined);
+    assert.deepEqual(b.selected, mcp, 'losing one pairing leaves the other screen running');
+    a.$dispose();
+    b.$dispose();
+
+    const reopenedB = await openPhone(right, updated);
+    const reopenedA = await openPhone(left, updated);
+    assert.equal(reopenedA.handleSide, 'right');
+    assert.equal(reopenedA.haptics, true, 'only the opted-in screen remembers touch feedback');
+    assert.equal(reopenedB.haptics, false);
+    assert.equal(reopenedB.handleSide, 'left');
+    assert.equal(reopenedA.chooseHandleSide('top'), true, 'the centred grip can be restored');
+    assert.equal(reopenedB.handleSide, 'left', 'the other screen keeps its saved corner');
+    assert.deepEqual(reopenedA.selected, updated.panels[2]);
+    assert.deepEqual(reopenedB.selected, mcp);
+    reopenedA.select(mcp.id);
+    assert.equal(reopenedA.layoutChoice, 'tablet');
+    assert.equal(reopenedA.fitChoice, 'exact');
+    assert.equal(reopenedB.fitChoice, 'comfort');
+    assert.equal(reopenedA.controlsLocked, true, 'a local lock survives reconnect and reload');
+    assert.equal(reopenedB.controlsLocked, false);
+    assert.equal(reopenedA.toggleLock(), true);
+    assert.equal(reopenedA.controlsLocked, false);
+    assert.equal(reopenedB.layoutChoice, 'phone', 'two devices can lock the same panel to different layouts');
+    assert.equal(reopenedA.chooseLayout('auto'), true);
+    assert.equal(reopenedA.fitChoice, 'exact', 'rotation policy and fit are independent');
+    assert.equal(reopenedA.chooseFit('auto'), true);
+    assert.equal(reopenedB.fitChoice, 'comfort');
+    assert.equal(reopenedB.layoutChoice, 'phone');
+    reopenedA.select(lights.id);
+    assert.deepEqual(reopenedB.selected, mcp);
+    assert.deepEqual(requests.map(r => r.type), Array(4).fill('requestAircraftPanels'),
+      'each opening reads once, and local navigation never writes to the PC');
+    reopenedA.$dispose();
+    reopenedB.$dispose();
+  });
+
+  await test('a pinned panel opens on this screen, navigation stays local and deleted pins clear', async () => {
+    const { storage } = resetStoreTestContext();
+    const aircraftCommands = { profileKey:'bundled/msfs/pmdg-737', profileRevision:7, commands:[] };
+    const panels = ['Taxi', 'Approach'].map(name => ({ id:name, name, commandIds:['lights.landing.set'] }));
+    const sent = [];
+    function connect() {
+      useAircraftControlsStore().applyControlCapabilities({ aircraftCommands });
+      const library = useAircraftPanelsStore();
+      library.connect('aircraft-control', request => { sent.push(request); return true; });
+      return library;
+    }
+    const first = connect();
+    const opening = first.open();
+    first.receive({ ...sent.at(-1), panels, revision:1 });
+    await opening;
+    first.select('Approach');
+    assert.equal(first.togglePin(), true);
+    first.select('Taxi');
+    first.$dispose();
+    resetStoreTestContext({ storage });
+    const next = connect();
+    next.receive({ ...sent.at(-1), panels, revision:1 });
+    assert.equal(next.selected.name,'Approach');
+    assert.equal(next.showRequested,true);
+    next.showRequested = false;
+    next.editing = true;
+    assert.match(next.showPanel('Taxi'), /editing/);
+    next.editing = false;
+    assert.equal(next.showPanel('taxi'), '');
+    assert.equal(next.selected.name,'Taxi');
+    assert.equal(next.showPanel('my Taxi'), '', 'my can introduce a panel name');
+    const personal = { ...panels[0], id: 'personal', name: 'My Taxi' };
+    next.receive({ ...aircraftCommands, panels: [...panels, personal], revision: 2 });
+    assert.equal(next.showPanel('My Taxi'), '');
+    assert.equal(next.selected.id, personal.id, 'a saved name starting with My wins over an optional prefix');
+    next.receive({ ...aircraftCommands, panels: [...panels, personal, { ...personal, id:'two', name:'My-Taxi' }], revision: 3 });
+    assert.match(next.showPanel('My Taxi'), /More than one/);
+    assert.equal(next.selected.id, personal.id);
+    assert.equal(next.pinnedId,'Approach');
+    next.receive({ ...aircraftCommands, panels:[panels[0]], revision:4 });
+    assert.equal(next.pinnedId,'');
+    assert.match(next.showPanel('Approach'), /No panel matched/);
+    const cafe = { ...panels[0], id:'cafe', name:'Caf\u00e9' };
+    next.receive({ ...aircraftCommands, panels:[panels[0], cafe], revision:5 });
+    assert.equal(next.showPanel('CAFE\u0301'), '');
+    assert.equal(next.selected.id, cafe.id);
+    next.receive({ ...aircraftCommands, panels:[panels[0], cafe, { ...cafe, id:'old', name:'Cafe\u0301' }], revision:6 });
+    assert.match(next.showPanel('Caf\u00e9'), /More than one/);
+    assert.equal(next.selected.id, cafe.id);
+    assert.deepEqual(sent.map(r => r.type), ['requestAircraftPanels','requestAircraftPanels']);
+    next.$dispose();
+  });
+
+  await test('a panel saved in Studio is voice-accessible on the PC without first opening Custom panels', () => {
+    const { storage } = resetStoreTestContext();
+    const live = useAircraftPanelsStore(), design = usePanelStudioStore(), controls = useAircraftControlsStore();
+    const profileKey = 'bundled/msfs/pmdg-737';
+    const snapshot = { profileKey, profileRevision: 3, revision: 1,
+      panels: [{ id: 'guidance', name: 'MCP', commandIds: ['flightGuidance.heading.set'] }] };
+    const sent = [], send = request => { sent.push(request); return true; };
+    controls.applyControlCapabilities({ aircraftCommands: { profileKey, profileRevision: 3, commands: [] } });
+    live.connect('full-control', send);
+    design.connect('full-control', send);
+    design.chooseAircraft(profileKey);
+    design.open();
+    const reply = message => design.receive({ ...snapshot, studio: true, requestId: sent.at(-1).requestId, ...message });
+    reply({ revision: 0, panels: [], catalogue: { commands: [] } });
+    design.save(snapshot.panels, 0);
+    reply({});
+    design.select('guidance');
+    assert.equal(storage.getItem('ff_aircraft_panel_v1:' + profileKey), null, 'saving a design does not set the live selection');
+
+    resetStoreTestContext({ storage });
+    const restarted = useAircraftPanelsStore(), later = [];
+    useAircraftControlsStore().applyControlCapabilities({ aircraftCommands: { profileKey, profileRevision: 4, commands: [] } });
+    restarted.connect('full-control', request => { later.push(request); return true; });
+    if (later.length) restarted.receive({ ...snapshot, ...later[0] });
+    assert.equal(restarted.showPanel('MCP'), '', 'the matching aircraft can open a panel designed before this flight');
+    assert.deepEqual(later.map(m => m.type), ['requestAircraftPanels']);
+    assert.equal(restarted.selected.id, 'guidance');
+    live.receive({ ...snapshot, profileRevision: 2 });
+    assert.equal(live.selected, undefined);
+    live.receive(snapshot);
+    assert.equal(live.showPanel('MCP'), '', 'a first save while flying is also available immediately');
+    assert.deepEqual(sent.map(m => m.type), ['requestPanelStudio', 'savePanelStudio']);
+    restarted.$dispose();
+    live.$dispose();
+    design.$dispose();
+  });
+
+  await test('restoring a pinned panel does not navigate away from a newer tab selection', () => {
+    const { storage } = resetStoreTestContext();
+    const profileKey = 'bundled/msfs/pmdg-737';
+    storage.setItem('ff_aircraft_panel_start:' + profileKey, 'engines');
+    useAircraftControlsStore().applyControlCapabilities({ aircraftCommands: { profileKey, profileRevision: 1, commands: [] } });
+    const panels = useAircraftPanelsStore(), tabs = useTabsStore(), sent = [];
+    panels.connect('aircraft-control', message => { sent.push(message); return true; });
+    assert.equal(sent.length, 1);
+    assert.equal(tabs.requestTabChange('settings'), true);
+    panels.receive({ ...sent[0], revision: 2,
+      panels: [{ id: 'engines', name: 'Engines', commandIds: ['systems.engineBleed1.set'] }] });
+    assert.equal(panels.selected.id, 'engines');
+    assert.equal(panels.pinnedId, 'engines');
+    assert.equal(tabs.activeTabId, 'settings');
+    assert.equal(panels.showRequested, false);
+    assert.equal(panels.showPanel('Engines'), '');
+    assert.equal(tabs.activeTabId, 'autopilot', 'explicit navigation still works');
+    assert.equal(sent.length, 1);
+    panels.$dispose();
+  });
+
+  await test('the phone shortcut keeps the current page through a late startup pin and retires on access or aircraft change', () => {
+    const { storage } = resetStoreTestContext({ matchMedia: () => ({ matches: true }) });
+    const profileKey = 'bundled/msfs/pmdg-737';
+    storage.setItem('ff_aircraft_panel_start:' + profileKey, 'engines');
+    const controls = useAircraftControlsStore(), profiles = useProfilesStore();
+    controls.applyControlCapabilities({ aircraftCommands: { profileKey, profileRevision: 1, commands: [] } });
+    const panels = useAircraftPanelsStore(), tabs = useTabsStore(), sent = [];
+    tabs.setActiveTab('dispatch');
+    assert.equal(tabs.requestNavigationTabChange('panels'), false, 'no access on a read-only screen');
+    profiles.setAuthorizationScope('aircraft-control');
+    panels.connect('aircraft-control', message => { sent.push(message); return true; });
+    assert.equal(tabs.requestNavigationTabChange('panels'), true);
+    assert.equal(tabs.panelShortcutOpen, true);
+    assert.equal(tabs.activeTabId, 'dispatch');
+    tabs.panelShortcutOpen = false;
+    panels.receive({ ...sent[0], revision: 2, panels: [
+      { id: 'lights', name: 'Lights', commandIds: ['lights.landing.set'] },
+      { id: 'engines', name: 'Engines', commandIds: ['systems.engineBleed1.set'] },
+    ] });
+    assert.equal(panels.selected.id, 'engines');
+    assert.equal(tabs.activeTabId, 'dispatch');
+    assert.equal(tabs.panelShortcutOpen, false);
+    assert.equal(panels.showRequested, false);
+    tabs.requestNavigationTabChange('panels');
+    profiles.setAuthorizationScope('read-only');
+    assert.equal(tabs.panelShortcutOpen, false);
+    profiles.setAuthorizationScope('aircraft-control');
+    tabs.requestNavigationTabChange('panels');
+    controls.applyControlCapabilities({ aircraftCommands: { profileKey, profileRevision: 2, commands: [] } });
+    assert.equal(tabs.panelShortcutOpen, false);
+    panels.$dispose();
+  });
+
+  await test('unconfirmed panel saves require a reload and never replay an edit', async () => {
+    resetStoreTestContext();
+    const controls = useAircraftControlsStore(), panels = useAircraftPanelsStore(), requests = [];
+    controls.applyControlCapabilities({ aircraftCommands: { profileKey: 'bundled/msfs/fenix-a320', profileRevision: 4 } });
+    panels.connect('full-control', message => { requests.push(message); return true; });
+    const first = panels.open();
+    panels.receive({ ...requests[0], revision: 0, panels: [] });
+    await first;
+    const previous = globalThis.setTimeout;
+    let expire;
+    try {
+      globalThis.setTimeout = callback => { expire = callback; return 1; };
+      const edit = panels.save([], 0);
+      expire();
+      assert.equal(await edit, false);
+      assert.match(panels.error, /unconfirmed/);
+      assert.equal(await panels.save([], 0), false);
+    } finally { globalThis.setTimeout = previous; }
+    const reload = panels.open();
+    panels.receive({ ...requests[1], revision: 1, panels: [] });
+    assert.equal(panels.busy, true);
+    panels.receive({ ...requests[2], revision: 1, panels: [] });
+    assert.equal(await reload, true);
+    assert.deepEqual(requests.map(r => r.type), ['requestAircraftPanels', 'saveAircraftPanels', 'requestAircraftPanels']);
+    panels.$dispose();
+  });
   await test('shared frontend formatting helpers cover storage, duration, and fuel labels', () => {
     resetStoreTestContext();
 
@@ -254,7 +1217,7 @@ async function main() {
     setAppService('sendWs', message => { sent.push(message); return true; });
     try {
       const pairing = useDevicePairingStore(), profiles = useProfilesStore(), status = useStatusStore(), host = useSystemHostStore();
-      const snapshot = requests => emitWsMessage({ type: 'devicePairingRequests', enabled: true, requests });
+      const snapshot = requests => emitWsMessage({ type: 'devicePairingRequests', enabled: true, controlsEnabled: true, requests });
       const reply = (request, ok = true) => emitWsMessage({ ...request, type: 'devicePairingApprovalResult', ok });
       const request = (id, code = '123456') => ({ id, confirmationCode: code, expiresAt: time + 120000 });
       cleanup = pairing.connect();
@@ -268,12 +1231,14 @@ async function main() {
       assert.equal(pairing.open, false, 'polling cannot reopen an explicitly closed request');
       const second = request('second', '654321'); snapshot([first, second]);
       assert.deepEqual(pairing.displayed.map(item => item.id), ['second'], 'a new phone prompts without repeating dismissed requests');
-      pairing.approve(pairing.displayed[0]); const oldAttempt = sent.at(-1);
+      pairing.approve(pairing.displayed[0], true); const oldAttempt = sent.at(-1);
+      assert.equal(oldAttempt.allowControls, true);
       await host.refresh();
       assert.equal(pairing.approvingId, 'second', 'routine host refresh must not retire a pending approval');
       pairing.approve(pairing.displayed[0]); assert.equal(sent.at(-1), oldAttempt, 'one approval at a time');
       pairing.dismiss(); pairing.review();
       pairing.approve(pairing.displayed.find(item => item.id === 'second')); const current = sent.at(-1);
+      assert.equal(current.allowControls, false, 'view approval is independent of a previous control request');
       assert.notEqual(current.approvalId, oldAttempt.approvalId);
       reply(oldAttempt); reply(oldAttempt, false);
       assert.equal(pairing.approvingId, 'second'); assert.equal(pairing.error, '');
@@ -436,7 +1401,7 @@ async function main() {
     assert.equal(store.frontendPort, 8123, 'frontend port should populate from IPC');
     assert.equal(store.backendWsPort, 9199, 'backend WS port should populate from IPC');
     assert.equal(store.backendHttpPort, 8100, 'backend HTTP port should populate from IPC');
-    assert.equal(store.remotePhoneEntryUrl, 'http://192.168.1.42:8100/phone', 'desktop host shares a credential-free phone URL');
+    assert.equal(store.remotePhoneEntryUrl, 'http://192.168.1.42:8100/phone', 'desktop host must only share a credential-free phone URL');
     assert.equal(store.remoteViewerUrl, 'http://192.168.1.42:8100/remote?wsPort=9199', 'desktop host should expose a stable viewer URL without a control token');
     assert.equal(store.alternateIpsLabel, '10.0.0.5', 'alternate LAN IPs should be summarized');
     assert.equal(store.settingsFile, 'C:\\Users\\Pilot\\settings.json', 'settings path should populate from IPC');
@@ -1484,6 +2449,15 @@ async function main() {
     assert.deepEqual(ids(tabs.desktopNavigationPrimaryTabs), ['livemap', 'autopilot', 'dispatch', 'timeline', 'settings', 'system']);
     assert.deepEqual(ids(tabs.mobileNavigationPrimaryTabs), ['livemap', 'autopilot', 'dispatch', 'timeline']);
     assert.deepEqual(ids(tabs.mobileNavigationMoreTabs), ['settings', 'system']);
+    const profiles = useProfilesStore();
+    profiles.setAuthorizationScope('full-control');
+    assert.deepEqual(ids(tabs.desktopPrimaryTabs), ids(resolveTabs(true).desktopPrimary));
+    assert.deepEqual(ids(tabs.desktopNavigationPrimaryTabs), ['livemap', 'autopilot', 'panel-studio', 'dispatch', 'timeline', 'settings', 'system']);
+    assert.deepEqual(ids(tabs.mobileNavigationMoreTabs), ['panel-studio', 'settings', 'system']);
+    profiles.setAuthorizationScope('aircraft-control');
+    for (const group of [tabs.desktopPrimaryTabs, tabs.desktopNavigationPrimaryTabs, tabs.mobileNavigationMoreTabs]) {
+      assert(!ids(group).includes('panel-studio'), 'paired browsers keep only live panel access');
+    }
     assert.equal('setWorkspace' in tabs, false, 'retired workspace selection cannot reorder navigation');
     for (const view of ['livemap', 'flight']) {
       tabs.setActiveTab(view);
@@ -1669,6 +2643,30 @@ async function main() {
     status.resetTelemetry('simconnectDisconnected');
     assert.equal(status.simInMenu, false, 'reset should clear sim menu state');
     assert.equal(status.quickGlanceVisible, false, 'reset should clear quick glance visibility');
+  });
+
+  await test('offline simulator snapshots hide the last phase in either message order', () => {
+    resetStoreTestContext();
+    const status = useStatusStore();
+    const online = { type: 'simState', simconnectConnected: true, inFlightContext: true };
+    const offline = { type: 'simState', simconnectConnected: false, inFlightContext: false };
+    status.ingestMessage({ type: 'phase', value: 'CRUISE' });
+    assert.equal(status.phaseVisible, false, 'wait for the simulator status in the initial snapshot');
+    status.ingestMessage(online);
+    assert.equal(status.phaseVisible, true);
+    status.ingestMessage(offline);
+    assert.equal(status.phaseVisible, false);
+    status.ingestMessage({ type: 'phase', value: 'CRUISE' });
+    assert.equal(status.phaseVisible, false, 'a state refresh must not restore the previous flight');
+    assert.equal(status.phaseLabel, '--');
+    status.ingestMessage({ type: 'phase', value: 'APPROACH' });
+    assert.equal(status.quickGlanceVisible, false);
+    status.ingestMessage(offline);
+    status.ingestMessage(online);
+    assert.equal(status.phaseVisible, false);
+    status.ingestMessage({ type: 'phase', value: 'PARKED' });
+    assert.equal(status.phaseLabel, 'PARKED');
+    assert.equal(status.phaseVisible, true);
   });
 
   await test('status store normalizes flat data source messages', () => {
@@ -2417,6 +3415,52 @@ async function main() {
     } finally {
       if (originalFetch) globalThis.fetch = originalFetch;
       else delete globalThis.fetch;
+    }
+  });
+
+  await test('SimBrief rejects incompatible dispatches and drops malformed optional sections without replacing or leaking a plan', async () => {
+    const originalFetch = globalThis.fetch;
+    resetStoreTestContext({ storage: createStorage() });
+    const store = useSimbriefStore();
+    const relayed = [];
+    store.bindRuntime({ sendMessage: message => { relayed.push(message); return true; } });
+    store.connectSession('test-run', true);
+    store.username = 'flight-test';
+    const valid = { origin: { icao_code: 'YSSY' }, destination: { icao_code: 'YMML' } };
+    let ofp = valid;
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true, ofp }) });
+    try {
+      await store.fetchOfp();
+      const previous = store.plan;
+      assert.equal(previous.origin, 'YSSY');
+      for (ofp of [null, [], 'renamed', {}, { ...valid, destination: { icao_code: { value: 'YSSY' } } },
+        { ...valid, origin: { icao_code: ['YSSY'] } }]) {
+        await store.fetchOfp();
+        assert.match(store.error, /previous plan is still loaded/);
+        assert.equal(store.plan, previous);
+        assert.equal(store.fetchInProgress, false);
+        assert.equal(relayed.length, 1);
+      }
+      const unknown = { toString: 'unexpected', contact: 'private' };
+      ofp = { ...valid, alternate: { icao_code: unknown }, aircraft: { icaocode: unknown },
+        general: { route: unknown, initial_altitude: [35000], flight_number: unknown, costindex: true },
+        params: { units: unknown }, fuel: { plan_ramp: 6000 }, atc: { callsign: unknown },
+        weather: { etops_metar: [[[[unknown]]]], orig_metar: unknown }, navlog: { fix: [null, false, { ident: unknown }, { ident: 'RAZZI' }] },
+        tlr: { takeoff: { runway: [null] } }, times: { est_in: [1000] } };
+      await store.fetchOfp();
+      assert.equal(store.error, '');
+      assert.equal(relayed.length, 2);
+      assert.equal(store.plan.navlog.length, 1);
+      assert.equal(store.plan.fuelLbs, null);
+      assert.equal(store.plan.costIndex, null);
+      assert.equal(store.plan.estimatedIn, null);
+      assert.doesNotMatch(JSON.stringify(relayed[1]), /unexpected|private|\[object Object\]/);
+      ofp = { ...valid, params: { units: 'lbs' }, fuel: { plan_ramp: '16000' } };
+      await store.fetchOfp();
+      assert.equal(store.plan.fuelLbs, 16000);
+      assert.equal(relayed.length, 3, 'the next valid dispatch works');
+    } finally {
+      globalThis.fetch = originalFetch;
     }
   });
 
@@ -4752,6 +5796,24 @@ async function main() {
   });
 
   console.log('\n--- live-map store ---\n');
+  await test('phone layouts keep the live map in 2D without resetting desktop options', () => {
+    resetStoreTestContext();
+    const tabs = useTabsStore();
+    const store = useLiveMapStore();
+    store.setMap3dOption('verticalScale', 5);
+    store.setViewMode('3d');
+    assert.equal(store.is3dView, true);
+    tabs.phoneViewport = true;
+    assert.equal(store.viewMode, '2d', 'shrinking the viewport stops the active 3D view');
+    store.setViewMode('3d');
+    assert.equal(store.viewMode, '2d', 'a late mode request cannot reopen 3D on phones');
+    tabs.phoneViewport = false;
+    assert.equal(store.viewMode, '2d', 'growing the viewport cannot restart the renderer by itself');
+    store.setViewMode('3d');
+    assert.equal(store.is3dView, true);
+    assert.equal(store.map3dOptions.verticalScale, 5);
+  });
+
   await test('live-map store starts each session in 2D and persists normalized 3D options', () => {
     const context = resetStoreTestContext();
     const store = useLiveMapStore();
@@ -6575,12 +7637,12 @@ async function main() {
     store.dismissSetup();
     assert.equal(store.setupTask, null, 'optional install suggestion can be dismissed');
     assert.equal(localStorage.getItem('ff_toolbar_setup_dismissed_v1'), 'yes');
-    for (const status of ['installed', 'foreign_package']) {
+    for (const status of ['installed', 'foreign_package', 'blocked']) {
       installs = [{ ...row, status }];
       await store.refresh();
       assert.equal(store.setupTask, null, `${status} has no pending setup task`);
     }
-    for (const status of ['update_available', 'configuration_update_required', 'repair_required']) {
+    for (const status of ['update_available', 'configuration_update_required', 'repair_required', 'duplicate']) {
       installs = [{ ...row, status }];
       await store.refresh();
       assert.equal(store.setupTask.kind, status, 'dismissal never hides maintenance');

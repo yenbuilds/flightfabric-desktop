@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { executeXplaneIntegrationRoute, XPlaneDatarefWatch, XPlaneRouteUnavailable } = require('../../telemetry-provider/xplane-integration');
 const { defaultAircraftIntegrationRegistry, defineAircraftIntegration } = require('../../aircraft/integration-engine/index');
+const { decodeAircraftSpecificValue } = require('../../aircraft/state/aircraft-specific-state');
 
 type Values = Record<string, number | boolean>;
 
@@ -63,6 +64,216 @@ function cockpit(initial: Values, { dropEvery = 0, refuse = '' }: { dropEvery?: 
   return { values, sent, ports };
 }
 const freshLock = () => ({ key: 'bundled/xplane/toliss-a320-family:toliss-a320-family:test', inFlight: new Set<string>(), lastAttemptAt: new Map<string, number>() });
+
+for (const aircraft of ['laminar-737-800', 'zibo-737-800', 'laminar-a330-300', 'toliss-a320-family']) {
+  test(aircraft + ' tunes standby and exchanges the two banks of each supported receiver', async () => {
+    const { actions, fields } = defaultAircraftIntegrationRegistry.getById(aircraft);
+    for (const receiver of ['com1', 'com2', 'nav1', 'nav2']) {
+      const base = 'radios.' + receiver;
+      const tune = actions[base + '.setStandby'], swap = actions[base + '.swap'];
+      const com = receiver.startsWith('com');
+      if (['laminar-a330-300', 'toliss-a320-family'].includes(aircraft) && !com) {
+        assert.ok(!tune && !swap, 'no independent NAV standby pair established');
+        continue;
+      }
+      assert.equal(tune.guard.groupId, base);
+      assert.equal(tune.guard.groupId, swap.guard.groupId);
+      const active = base + '.activeMhz', standby = base + '.standbyMhz';
+      const target = com ? 124.855 : 113.25;
+      // Supply only the requested receiver's raw X-Plane datarefs. A crossed
+      // receiver, wrong bank or wrong scale must fail even if the write is correct.
+      const prefix = 'sim/cockpit2/radios/actuators/' + receiver;
+      const suffix = com ? '_frequency_hz_833' : '_frequency_hz';
+      const activeRef = prefix + suffix, standbyRef = prefix + '_standby' + suffix;
+      const rawBanks: Record<string, number> = {
+        [activeRef]: com ? 118700 : 10950,
+        [standbyRef]: com ? 121900 : 11030,
+      };
+      const panel = 'AirbusFBW/RMP' + receiver.at(-1);
+      const selection = receiver === 'com1' ? 0 : 1;
+      if (aircraft === 'toliss-a320-family') {
+        rawBanks[panel + 'Switch'] = 1;
+        rawBanks[panel + 'Available'] = 1;
+        rawBanks[panel + 'SelFunc'] = selection;
+      }
+      const { sent, ports } = cockpit({});
+      const read = (id: string) => {
+        const { route, decode } = fields[id].sources[0];
+        return decodeAircraftSpecificValue(rawBanks[route.name], decode);
+      };
+      ports.readField = async id => ({ observed: read(id) ?? null, fresh: true });
+      const initial = com ? 118.7 : 109.5;
+      assert.deepEqual([read(active), read(standby)], [initial, com ? 121.9 : 110.3]);
+      const write = ports.write;
+      ports.write = async (path, index, raw) => {
+        await write(path, index, raw);
+        rawBanks[path] = raw;
+      };
+      const activate = ports.activate;
+      ports.activate = async command => {
+        await activate(command);
+        [rawBanks[activeRef], rawBanks[standbyRef]] = [rawBanks[standbyRef], rawBanks[activeRef]];
+      };
+      const set = () => executeXplaneIntegrationRoute({ action: tune, route: tune.routes[0], ports, value: target, lock: freshLock() });
+      if (aircraft === 'toliss-a320-family') {
+        const flip = () => executeXplaneIntegrationRoute({ action: swap, route: swap.routes[0], ports, lock: freshLock() });
+        for (const key of ['Switch', 'Available', 'SelFunc']) {
+          const saved = rawBanks[panel + key];
+          rawBanks[panel + key] = 1 - saved;
+          assert.equal((await set()).code, 'aircraft_integration_precondition_failed');
+          assert.equal((await flip()).code, 'aircraft_integration_precondition_failed');
+          rawBanks[panel + key] = saved;
+        }
+        const original = ports.readField;
+        ports.readField = async id => {
+          if (id === standby) rawBanks[panel + 'SelFunc'] = 1 - selection;
+          return original(id);
+        };
+        assert.equal((await flip()).code, 'aircraft_integration_precondition_failed');
+        rawBanks[panel + 'SelFunc'] = selection;
+        ports.readField = async id => ({ ...await original(id), fresh: id !== base + '.selected' });
+        assert.equal((await set()).code, 'aircraft_integration_precondition_unavailable');
+        assert.equal((await flip()).code, 'aircraft_integration_precondition_unavailable');
+        ports.readField = original;
+        assert.deepEqual(sent, []);
+      }
+      assert.equal((await set()).ok, true);
+      assert.equal((await set()).noOp, true);
+      assert.deepEqual([read(active), read(standby)], [initial, target]);
+      const result = await executeXplaneIntegrationRoute({ action: swap, route: swap.routes[0], ports, lock: freshLock() });
+      assert.equal(result.ok, true);
+      assert.deepEqual([read(active), read(standby)], [target, initial]);
+      assert.deepEqual(sent, [
+        standbyRef + (com ? '=124855' : '=11325'),
+        'sim/radios/' + receiver + '_standy_flip',
+      ]);
+    }
+  });
+}
+
+test('radio commands require a valid channel, fresh readings and the exact final bank pair, without retries', async () => {
+  const { actions } = defaultAircraftIntegrationRegistry.getById('zibo-737-800');
+  const active = 'radios.com2.activeMhz', standby = 'radios.com2.standbyMhz';
+  const { values, sent, ports } = cockpit({ [active]: 118.7, [standby]: 124.85 });
+  const run = (op: string, value?: number) => {
+    const action = actions['radios.com2.' + op];
+    return executeXplaneIntegrationRoute({ action, route: action.routes[0], ports, value, lock: freshLock() });
+  };
+  assert.equal((await run('setStandby', 124.87)).code, 'invalid_value');
+  const read = ports.readField;
+  for (const field of [active, standby]) {
+    ports.readField = async id => ({ ...await read(id), fresh: id !== field });
+    assert.equal((await run('swap')).code, 'aircraft_integration_readback_unavailable');
+    assert.equal((await run('setStandby', 121.9)).code, 'aircraft_integration_readback_unavailable');
+  }
+  assert.deepEqual(sent, []);
+  ports.readField = read;
+  ports.activate = async command => {
+    sent.push(command);
+    values[active] = 124.85;
+    values[standby] = 121.9; // Transfer followed by another radio's concurrent retune.
+  };
+  assert.equal((await run('swap')).ok, false);
+  ports.write = async path => {
+    sent.push(path);
+    values[standby] = 122.8;
+    values[active] = 118.7;
+  };
+  assert.equal((await run('setStandby', 122.8)).ok, false);
+  assert.equal(sent.length, 2);
+  values[standby] = 118.7;
+  assert.equal((await run('swap')).noOp, true);
+  assert.equal(sent.length, 2);
+});
+
+test('a second radio command cannot overtake a pending X-Plane baseline read', async () => {
+  const actions = defaultAircraftIntegrationRegistry.getById('laminar-737-800').actions;
+  const active = 'radios.nav1.activeMhz', standby = 'radios.nav1.standbyMhz';
+  const { ports, sent } = cockpit({ [active]: 109.5, [standby]: 113.25 });
+  const lock = freshLock();
+  const read = ports.readField;
+  let release: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  let first = true;
+  ports.readField = async id => {
+    if (first) {
+      first = false;
+      await pending;
+    }
+    return read(id);
+  };
+  const run = (action, value?) => executeXplaneIntegrationRoute({ action, route: action.routes[0], value, ports, lock });
+  const tune = run(actions['radios.nav1.setStandby'], 113.25);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await run(actions['radios.nav1.swap'])).code, 'action_in_progress');
+  release!();
+  assert.equal((await tune).noOp, true);
+  assert.deepEqual(sent, []);
+  assert.equal(lock.inFlight.size, 0);
+});
+
+test('a cockpit transfer between the two NAV reads cannot confirm a swap as already satisfied', async () => {
+  const action = defaultAircraftIntegrationRegistry.getById('laminar-737-800').actions['radios.nav1.swap'];
+  const active = 'radios.nav1.activeMhz', standby = 'radios.nav1.standbyMhz';
+  const { ports, values, sent } = cockpit({ [active]: 109.5, [standby]: 113.25 });
+  const read = ports.readField;
+  ports.readField = async id => {
+    const sample = await read(id);
+    if (id === active && sample.observed === 109.5) {
+      // The pilot pressed transfer. The first two reads now both report 109.50.
+      [values[active], values[standby]] = [values[standby], values[active]];
+    }
+    return sample;
+  };
+  const result = await executeXplaneIntegrationRoute({ action, route: action.routes[0], ports, lock: freshLock() });
+  assert.equal(result.code, 'aircraft_integration_readback_unavailable');
+  assert.deepEqual(sent, []);
+});
+
+test('an RMP reselected during the last bank read cannot confirm a no-op or a standby write', async () => {
+  const { action, route } = tolissAction('radios.com1.setStandby');
+  const active = 'radios.com1.activeMhz', standby = 'radios.com1.standbyMhz';
+  for (const alreadyTuned of [true, false]) {
+    const { ports, values, sent } = cockpit({
+      'radios.com1.available': true, 'radios.com1.panelOn': true, 'radios.com1.selected': true,
+      [active]: 118.7, [standby]: alreadyTuned ? 124.855 : 121.81,
+    });
+    const read = ports.readField;
+    let postWriteReads = 0;
+    ports.readField = async id => {
+      const sample = await read(id);
+      if (id === standby && (alreadyTuned || (sent.length && ++postWriteReads === 2))) {
+        values['radios.com1.selected'] = false;
+      }
+      return sample;
+    };
+    ports.write = async path => { sent.push(path); values[standby] = 124.855; };
+    const result = await executeXplaneIntegrationRoute({ action, route, ports, value: 124.855, lock: freshLock() });
+    assert.equal(result.code, 'aircraft_integration_precondition_failed');
+    assert.equal(sent.length, alreadyTuned ? 0 : 1);
+    assert.equal(!!result.executionStarted, !alreadyTuned);
+  }
+});
+
+test('a late response cannot confirm a transfer after its paired readback deadline', async () => {
+  const action = defaultAircraftIntegrationRegistry.getById('laminar-a330-300').actions['radios.com2.swap'];
+  const active = 'radios.com2.activeMhz', standby = 'radios.com2.standbyMhz';
+  const { ports, values, sent } = cockpit({ [active]: 118.7, [standby]: 124.855 });
+  const read = ports.readField;
+  ports.activate = async command => {
+    sent.push(command);
+    [values[active], values[standby]] = [values[standby], values[active]];
+  };
+  ports.readField = async id => {
+    // The local API can still reply after the 1.5 s readback budget, before its HTTP timeout.
+    if (sent.length && id === standby) await ports.sleep(1600);
+    return read(id);
+  };
+  const result = await executeXplaneIntegrationRoute({ action, route: action.routes[0], ports, lock: freshLock() });
+  assert.equal(result.code, 'aircraft_integration_readback_timeout');
+  assert.equal(result.executionStarted, true);
+  assert.equal(sent.length, 1);
+});
 
 test('the ToLiss altitude write selects 100-ft increments first, then confirms the exact altitude', async () => {
   const { action, route } = tolissAction('flightGuidance.altitude.set');
@@ -175,6 +386,31 @@ test('heading and vertical speed are refused in TRK-FPA before anything is press
   }
 });
 
+test('ToLiss reads independent EFIS pressure units, including selector zero', () => {
+  const raw: Record<string, number> = { 'AirbusFBW/BaroUnitCapt': 0, 'AirbusFBW/BaroUnitFO': 1 };
+  const units = () => ['captain', 'firstOfficer'].map(side => {
+    const { route, decode } = toliss.fields[`baro.${side}.unitHpa`].sources[0];
+    return decodeAircraftSpecificValue(raw[route.name], decode);
+  });
+  assert.deepEqual(units(), [false, true]);
+  raw['AirbusFBW/BaroUnitCapt'] = 1;
+  raw['AirbusFBW/BaroUnitFO'] = 0;
+  assert.deepEqual(units(), [true, false]);
+  delete raw['AirbusFBW/BaroUnitCapt'];
+  assert.deepEqual(units(), [undefined, false]);
+});
+
+test('returning to local pressure pushes once in STD and never rewrites the pressure or pushes twice', async () => {
+  const { action, route } = tolissAction('baro.captain.qnh');
+  const fcu = cockpit({ 'baro.captain.std': true, 'baro.captain.inHg': 29.87 });
+  for (const inStd of [true, false]) {
+    assert.equal(fcu.values['baro.captain.std'], inStd);
+    const result = await executeXplaneIntegrationRoute({ action, route, ports: fcu.ports, lock: freshLock() });
+    assert.equal(result.ok, true);
+    assert.deepEqual(fcu.sent, ['toliss_airbus/capt_baro_push']);
+  }
+});
+
 test('a QNH set from STD pushes the baro knob first, even when the stored QNH already matches', async () => {
   for (const [id, value, written] of [['baro.captain.qnhInHg', 29.92, 29.92], ['baro.captain.qnhHpa', 1013, 1013 * 0.0295299830714]] as const) {
     const { action, route } = tolissAction(id);
@@ -242,12 +478,21 @@ test('page switches keep their own array element when X-Plane replies in index o
   assert.ok(fields.some((field, i) => i > 0 && field.index < fields[i - 1].index), 'the fields are not in index order');
   watch.update('bundled/xplane/toliss-a320-family', '1', 'ws://127.0.0.1:8086/api/v3', fields);
   handlers.open();
+  handlers.message(JSON.stringify({ type: 'result', req_id: requests[0].req_id, success: true }));
   const asked: number[] = requests[0].params.datarefs[0].index;
   // Distinct synthetic values show which element reached each field.
   const ordered = [...asked].sort((left, right) => left - right).map(index => 100 + index);
   handlers.message(JSON.stringify({ type: 'dataref_update_values', data: { 7: ordered } }));
   const { values } = watch.snapshot();
   for (const field of fields) assert.equal(values[field.key], 100 + field.index, field.key);
+  // A rejected addition must leave the current array and subscription intact.
+  const ap1 = toliss.fields['flightGuidance.ap1'].sources[0].route;
+  assert.equal(ap1.type, 'xplane-dataref');
+  watch.add([...fields, { key: ap1.name, id: 8 }]);
+  assert.deepEqual(requests[1].params.datarefs, [{ id: 8 }]);
+  handlers.message(JSON.stringify({ type: 'result', req_id: requests[1].req_id, success: false }));
+  assert.equal(watch.snapshot().status, 'running');
+  assert.deepEqual(watch.snapshot().values, values);
   watch.close();
 });
 

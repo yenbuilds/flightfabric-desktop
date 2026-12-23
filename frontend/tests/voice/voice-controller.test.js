@@ -83,6 +83,7 @@ function createHarness(options = {}) {
     },
     setState(status, text) { this.status = status; this.statusText = text; },
     setSession(value) { this.activeSessionId = value; },
+    setOrigin(value) { this.origin = value; },
     setTranscript(value) { this.transcript = value; },
     setLastCommand(value) { this.lastCommand = value; },
     setDeviceLabel(value) { this.deviceLabel = value; },
@@ -177,6 +178,7 @@ function createHarness(options = {}) {
     isInputAllowed: options.isInputAllowed,
     aircraftSpecificStore: options.aircraftSpecificStore,
     simbriefStore: options.simbriefStore,
+    showPanel: options.showPanel,
     globalRef: options.globalRef || {}, readback, pushToTalkTone,
     // Most controller tests do not need to spend real time in the production
     // release tail. Explicit undefined exercises the production default below.
@@ -192,17 +194,94 @@ function createHarness(options = {}) {
   };
 }
 
-test('a stale remote push to talk request cannot start desktop recognition or capture', async t => {
-  let starts = 0;
-  const h = createHarness({ startRecognition: async () => {
-    starts++;
-    return { sessionId: 'session_12345678' };
-  } });
+test('spoken panel navigation is local and never requests an aircraft command', async t => {
+  const navigation = [];
+  const h = createHarness({ showPanel: name => { navigation.push(name); return name === 'my Taxi' ? '' : 'No panel matched.'; } });
   t.after(() => h.controller.dispose());
   await h.controller.initialize();
-  assert.equal(await h.controller.begin('remote', '', { id: 'a'.repeat(32), createCapture: () => assert.fail() }), false);
-  assert.equal(starts, 0);
-  assert.equal(h.captures.length, 0);
+  for (const [text,sessionId,status] of [['show my Taxi panel', 'session_12345678', 'sent'],
+    ['open Final panel', 'session_next_2', 'unmatched']]) {
+    assert.equal(await h.controller.begin(), true);
+    await h.controller.finish();
+    await h.emitRecognition({ type:'final',sessionId,text });
+    assert.equal(h.voiceStore.status, status);
+  }
+  const id = 'd'.repeat(32);
+  const phone = phoneCapture();
+  await h.controller.beginRemote(id, phone.create);
+  await h.controller.finishRemote(id);
+  await h.emitRecognition({ type:'final', sessionId:'session_next_3', text:'show Engines panel' });
+  assert.deepEqual(navigation, ['my Taxi', 'Final'], 'the library resolves the full spoken name, including My');
+  assert.deepEqual(h.sentCommands, []);
+});
+
+function phoneCapture() {
+  const phone = { events: [], capture: null };
+  phone.create = callbacks => {
+    phone.capture = { callbacks,
+      start: async () => ({ deviceLabel: 'Phone microphone' }),
+      stop: async () => { phone.events.push('stop'); },
+      cancel: async () => { phone.events.push('cancel'); } };
+    return phone.capture;
+  };
+  return phone;
+}
+
+test('a phone app recording uses relayed audio without PC cues and names itself in the command', { timeout: 10000 }, async t => {
+  const h = createHarness({ releaseTailMs: 500 });
+  t.after(() => h.controller.dispose());
+  await h.controller.initialize();
+  const id = 'b'.repeat(32), phone = phoneCapture();
+  assert.equal(await h.controller.beginRemote(id, phone.create), true);
+  assert.equal(h.captures.length, 0, 'the PC microphone stays closed');
+  assert.equal(h.voiceStore.origin, 'phone');
+  assert.equal(h.voiceStore.status, 'listening');
+  assert.equal(h.voiceStore.deviceLabel, 'Phone microphone');
+  phone.capture.callbacks.onChunk({ sampleRate: 16000, samples: new Float32Array([0.5, -0.5]), sequence: 0 });
+  assert.equal(h.audio.length, 1);
+  assert.equal(h.audio[0].sampleRate, 16000);
+  assert.equal(await h.controller.finishRemote('c'.repeat(32)), false, 'another recording cannot finish this one');
+  assert.equal(await h.controller.cancelRemote('c'.repeat(32)), false, 'another recording cannot cancel this one');
+  // Frozen timers: a release tail would never end, so this finish would time out.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  assert.equal(await h.controller.finishRemote(id), true, 'the complete phone recording needs no release tail');
+  t.mock.timers.reset();
+  assert.deepEqual(phone.events, ['stop']);
+  assert.deepEqual(h.toneEvents, [], 'the phone gives its own press and release feedback');
+  await h.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: 'set heading two seven zero' });
+  assert.equal(h.sentCommands.length, 1);
+  assert.equal(h.sentCommands[0].commandId, 'flightGuidance.heading.set');
+  assert.deepEqual(h.sentCommands[0].input, { value: 270 });
+  assert.equal(h.sentCommands[0].options.phoneVoiceSessionId, id);
+
+  h.completeLastCommand({ ok: true });
+  assert.equal(await h.controller.begin(), true);
+  assert.equal(h.voiceStore.origin, 'desktop', 'a PC hold owns the next result');
+  await h.controller.cancel();
+});
+
+test('phone app recordings need a valid ID and source, and cancel only their own session', async t => {
+  let starts = 0;
+  const h = createHarness({ startRecognition: async () => ({ sessionId: `session_${++starts}_12345678` }) });
+  t.after(() => h.controller.dispose());
+  await h.controller.initialize();
+  assert.equal(await h.controller.beginRemote('A'.repeat(32), () => assert.fail()), false);
+  assert.equal(await h.controller.begin('remote', '', { id: 'a'.repeat(32) }), false);
+  assert.equal(starts, 0, 'refused requests never start recognition');
+
+  assert.equal(await h.controller.begin(), true);
+  assert.equal(await h.controller.cancelRemote('a'.repeat(32)), false, 'a PC hold has no phone recording ID');
+  assert.equal(await h.controller.finishRemote('a'.repeat(32)), false);
+  assert.equal(h.captureCancellations.length + h.captureStops.length, 0);
+  await h.controller.cancel();
+
+  const phone = phoneCapture();
+  assert.equal(await h.controller.beginRemote('d'.repeat(32), phone.create), true);
+  assert.equal(await h.controller.cancelRemote('d'.repeat(32)), true);
+  assert.deepEqual(phone.events, ['cancel']);
+  assert.deepEqual(h.cancellations, ['session_1_12345678', 'session_2_12345678']);
+  await h.emitRecognition({ type: 'final', sessionId: 'session_2_12345678', text: 'set heading two seven zero' });
+  assert.equal(h.sentCommands.length, 0, 'a cancelled phone recording sends nothing');
 });
 
 test('native push to talk practice intercepts real events without recognition or dispatch, then ordinary PTT recovers', async () => {

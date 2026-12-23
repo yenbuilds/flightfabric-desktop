@@ -47,6 +47,8 @@ const RUNTIME_MODULE_EXCLUDED_FILES = new Set([
   '.npmignore',
   '.npmrc',
   '.prettierignore',
+  '.yarnrc',
+  '.yarnrc.yml',
   'bun.lock',
   'bun.lockb',
   'eslint.config.cjs',

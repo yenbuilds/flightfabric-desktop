@@ -242,6 +242,26 @@ const simvarBindingResolver: BindingResolver = Object.freeze({
 
     const path = typeof binding.path === 'string' ? binding.path : '';
     const rawValue = readOwnPath(context.frame, path);
+    const flapTime = path === 'flaps' ? context.frame?.flapsUpdatedAt
+      : path === 'flapsIndex' ? context.frame?.flapsIndexUpdatedAt : undefined;
+    if (flapTime !== undefined) {
+      const status = resolveFreshnessStatus(flapTime, context.nowEpochMs, context.staleAfterMs);
+      if (status) return { sourceId, status };
+      return { sourceId, status: 'connected', rawValue, valueUpdatedAt: flapTime };
+    }
+    if (path.startsWith('lights.')) {
+      // A missing mask is decoded as zero for legacy frame consumers. It is
+      // not an observation of every switch being off.
+      if (context.frame?.lights?.available === false || rawValue === undefined) {
+        return { sourceId, status: 'awaiting-values' };
+      }
+      const sampled = context.frame?.lightStatesUpdatedAt;
+      if (sampled !== undefined) {
+        const status = resolveFreshnessStatus(sampled, context.nowEpochMs, context.staleAfterMs);
+        if (status) return { sourceId, status };
+        return { sourceId, status: 'connected', rawValue, valueUpdatedAt: sampled };
+      }
+    }
     const radioPath = /^comRadios\.(com[12])\.(installed|status|spacingMode|activeMhz|standbyMhz)$/.exec(path);
     const radioTime = radioPath ? context.frame?.comRadios?.[radioPath[1]]?.updatedAt?.[radioPath[2]] : null;
     return {

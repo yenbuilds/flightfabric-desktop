@@ -1,5 +1,5 @@
 /**
- * Control evidence: one small JSON line per aircraft command the app sends,
+ * Optional development evidence: one small JSON line per aircraft command,
  * recording what was asked, which route carried it, and what the readback
  * saw. Every value here is already computed for the panel result; this only
  * keeps it.
@@ -7,17 +7,17 @@
  * Boundaries:
  * - Never throws and never blocks: writes are queued and appended
  *   asynchronously; any failure is swallowed after one debug line.
- * - Contains no position, identity or path data. Fields are switch states,
- *   numbers, action ids and timings.
+ * - Includes aircraft titles, command values, timings and bounded error text.
  * - Lives at <app data>/control-evidence.jsonl, capped by rotating to
  *   control-evidence.1.jsonl before an append would exceed 5 MiB. Existing
  *   oversized files from older builds are preserved by rotation, not trimmed.
- * - FF_CONTROL_EVIDENCE=0 disables it entirely.
+ * - Requires FF_CONTROL_EVIDENCE=1 in development. Disabled in production.
  */
 const fs = require('fs') as typeof import('fs');
 const path = require('path') as typeof import('path');
 
-const storagePaths = require('../../utils/storage-paths') as { getAppDataRoot: (env?: NodeJS.ProcessEnv) => string };
+const config = require('../../core/config') as { debug: { controlEvidence: boolean } };
+const storagePaths = require('../../utils/storage-paths') as { getAppDataRoot: () => string };
 const { getAppVersion } = require('../../core/app-version') as typeof import('../../core/app-version');
 
 type GenericRecord = Record<string, any>;
@@ -88,21 +88,20 @@ let flushing: Promise<void> | null = null;
 let warned = false;
 let overrideDir: string | null = null;
 
-export function isControlEvidenceEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  const flag = String(env.FF_CONTROL_EVIDENCE ?? '').trim().toLowerCase();
-  return !(flag === '0' || flag === 'false' || flag === 'off');
+export function isControlEvidenceEnabled(): boolean {
+  return config.debug.controlEvidence === true;
 }
 
-export function getControlEvidenceFilePath(env: NodeJS.ProcessEnv = process.env): string {
-  return path.join(overrideDir || storagePaths.getAppDataRoot(env), FILE_NAME);
+export function getControlEvidenceFilePath(): string {
+  return path.join(overrideDir || storagePaths.getAppDataRoot(), FILE_NAME);
 }
 
 /** Tests point the log at a temporary directory. */
 export function setControlEvidenceDirectoryForTests(dir: string | null): void { overrideDir = dir; }
 
 /** Queue one entry. Returns immediately; the append happens on its own. */
-export function recordControlEvidence(entry: ControlEvidenceEntry, env: NodeJS.ProcessEnv = process.env): void {
-  if (!isControlEvidenceEnabled(env)) return;
+export function recordControlEvidence(entry: ControlEvidenceEntry): void {
+  if (!isControlEvidenceEnabled()) return;
   let line: Buffer;
   try {
     // Evidence is optional. Refuse unreasonable diagnostic objects before
@@ -128,20 +127,20 @@ export function recordControlEvidence(entry: ControlEvidenceEntry, env: NodeJS.P
   }
   queue.push(line);
   queuedBytes += line.length;
-  startFlush(env);
+  startFlush();
 }
 
-function startFlush(env: NodeJS.ProcessEnv): void {
+function startFlush(): void {
   if (flushing) return;
-  flushing = flush(env).finally(() => {
+  flushing = flush().finally(() => {
     flushing = null;
-    if (queue.length) startFlush(env);
+    if (queue.length) startFlush();
   });
 }
 
-async function appendBatch(batch: Buffer, env: NodeJS.ProcessEnv): Promise<void> {
+async function appendBatch(batch: Buffer): Promise<void> {
   try {
-    const file = getControlEvidenceFilePath(env);
+    const file = getControlEvidenceFilePath();
     await fs.promises.mkdir(path.dirname(file), { recursive: true });
     let size = 0;
     try {
@@ -162,19 +161,19 @@ async function appendBatch(batch: Buffer, env: NodeJS.ProcessEnv): Promise<void>
   }
 }
 
-async function flush(env: NodeJS.ProcessEnv): Promise<void> {
+async function flush(): Promise<void> {
   while (queue.length) {
     const batch = Buffer.concat(queue, queuedBytes);
     queue = [];
     queuedBytes = 0;
-    await appendBatch(batch, env);
+    await appendBatch(batch);
   }
 }
 
 /** Wait for queued lines to land. Tests only; the app never needs to. */
 export async function flushControlEvidenceForTests(): Promise<void> {
   while (flushing || queue.length) {
-    if (!flushing) startFlush(process.env);
+    if (!flushing) startFlush();
     await flushing;
   }
 }

@@ -58,9 +58,11 @@ export function initLiveMapRuntime({
     if (!statusStore || statusStore.websocket === 'ready') appliedLocalPlan = plan;
   }
 
+  // The Panels shortcut covers the current tab without navigating away.
+  const liveMapSelected = () => tabsStore.activeTabId === 'livemap' && !tabsStore.panelShortcutOpen;
+
   function isLiveTabShowing() {
-    return windowRef.document?.hidden !== true
-      && (!tabsStore || tabsStore.activeTabId === 'livemap');
+    return windowRef.document?.hidden !== true && (!tabsStore || liveMapSelected());
   }
 
   function is3dViewSelected() {
@@ -290,9 +292,9 @@ export function initLiveMapRuntime({
 
   if (tabsStore) {
     const stopTabsWatch = watch(
-      () => tabsStore.activeTabId,
-      (tabId) => {
-        if (tabId === 'livemap') {
+      liveMapSelected,
+      (selected) => {
+        if (selected) {
           liveMapController.handleTabActivated();
           liveMap3dController?.handleTabActivated();
         } else {

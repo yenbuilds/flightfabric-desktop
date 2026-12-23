@@ -700,11 +700,11 @@ test('iniBuilds A350 adapter shares one guarded LVAR and surface contract across
     assert.deepEqual(integration.trustedProfileKeys, INIBUILDS_A350_INTEGRATION.trustedProfileKeys);
   }
 
-  assert.equal(Object.keys(INIBUILDS_A350_INTEGRATION.fields).length, 72);
-  assert.equal(Object.keys(INIBUILDS_A350_INTEGRATION.actions).length, 93);
+  assert.equal(Object.keys(INIBUILDS_A350_INTEGRATION.fields).length, 74);
+  assert.equal(Object.keys(INIBUILDS_A350_INTEGRATION.actions).length, 97);
   assert.deepEqual(INIBUILDS_A350_INTEGRATION.fields['lights.noseMode'].sources[0], {
     route: { type: 'lvar', name: 'L:INI_LIGHTS_NOSE', unit: 'Number' },
-    decode: { type: 'enum', values: { 0: 'off', 1: 'taxi', 2: 'takeoff' } },
+    decode: { type: 'enum', values: { 0: 'takeoff', 1: 'taxi', 2: 'off' } },
   });
   assert.deepEqual(INIBUILDS_A350_INTEGRATION.fields['controls.gearHandleDown'].sources[0], {
     route: { type: 'simvar', name: 'GEAR HANDLE POSITION', unit: 'Bool' },
@@ -763,10 +763,10 @@ test('FlyByWire A380X adapter exposes only its compact guarded read/write contra
   assert.equal(integration.id, FBW_A380X_INTEGRATION.id);
   assert.equal(integration.presentation.templateId, 'fbw-a380x');
   assert.deepEqual(integration.trustedProfileKeys, [FBW_A380X_PROFILE_KEY]);
-  assert.equal(Object.keys(integration.fields).length, 75);
-  assert.equal(Object.keys(integration.actions).length, 57);
+  assert.equal(Object.keys(integration.fields).length, 84);
+  assert.equal(Object.keys(integration.actions).length, 74);
   assert.deepEqual(integration.fields['flightGuidance.altitudeFt'].sources[0], {
-    route: { type: 'lvar', name: 'L:A32NX_FCU_AFS_DISPLAY_ALT_VALUE', unit: 'Number' },
+    route: { type: 'lvar', name: 'A:AUTOPILOT ALTITUDE LOCK VAR:3', unit: 'Feet' },
     decode: { type: 'number', precision: 0 },
   });
 
@@ -774,9 +774,10 @@ test('FlyByWire A380X adapter exposes only its compact guarded read/write contra
     ...['landing', 'taxi', 'runwayTurnoff'].flatMap(light => ['off', 'on'].map(state => `lights.individual.${light}.${state}`)),
     ...['panels', 'flood', 'captainDisplays', 'firstOfficerDisplays', 'engineDisplays'].map(group => `lighting.preset.${group}.set`),
     ...['captain', 'firstOfficer', 'both'].map((target) => `baro.${target}.std`),
+    'baro.captain.exitStd', 'baro.firstOfficer.exitStd',
     'systems.apuMaster.on',
     'systems.apuStart.start',
-    ...['ap1', 'autothrust', 'localizer', 'approach'].flatMap((name) => [
+    ...['ap1', 'ap2', 'fd1', 'fd2', 'metricAltitude', 'trkFpaMode', 'autothrust', 'localizer', 'approach'].flatMap((name) => [
       `flightGuidance.${name}.off`,
       `flightGuidance.${name}.on`,
     ]),
@@ -799,6 +800,7 @@ test('FlyByWire A380X adapter exposes only its compact guarded read/write contra
     'controls.spoilersArmed.off',
     'controls.spoilersArmed.on',
     'controls.spoilers.set',
+    ...['up', 'one', 'two', 'three', 'full'].map(detent => 'controls.flaps.' + detent),
     'controls.flaps.decrease',
     'controls.flaps.increase',
     'controls.gear.up',
@@ -806,7 +808,7 @@ test('FlyByWire A380X adapter exposes only its compact guarded read/write contra
   ].sort();
   assert.deepEqual(Object.keys(integration.actions).sort(), expectedActionIds);
   for (const action of Object.values(integration.actions) as any[]) {
-    assert.equal(action.verification, 'untested');
+    assert.ok(['partial', 'untested'].includes(action.verification));
     assert.equal(action.guard.retry, 'never');
     assert.match(action.guard.groupId, /^(?:fbwA380x\.|lighting\.cockpit$)/);
     assert.equal(action.routes.length, 1);
@@ -827,7 +829,8 @@ test('FlyByWire A380X adapter exposes only its compact guarded read/write contra
       assert.equal(action.routes[0].transport, 'simconnect-sequence');
       const sides = action.id === 'baro.both.std' ? ['captain', 'firstOfficer'] : [action.id.split('.')[1]];
       assert.deepEqual(action.routes[0].readbacks, sides.flatMap(side => ['active', 'std'].map(property => ({
-        fieldId: `baro.${side}.${property}`, expectedValue: true, timeoutMs: 2500, freshness: 'field',
+        fieldId: `baro.${side}.${property}`, expectedValue: property === 'active' || !action.id.endsWith('.exitStd'),
+        timeoutMs: 2500, freshness: 'field',
       }))));
     } else {
       assert.equal(action.routes[0].transport, 'simconnect-sequence');
@@ -867,7 +870,7 @@ test('FlyByWire A380X adapter exposes only its compact guarded read/write contra
       }],
       readback: { fieldId: 'flightGuidance.altitudeFt', expectedInput: true, timeoutMs: 3000 },
     }],
-    verification: 'untested',
+    verification: 'partial',
   });
   for (const actionId of ['flightGuidance.ap1.off', 'flightGuidance.ap1.on']) {
     assert.deepEqual(integration.actions[actionId].routes[0].operations, [{
@@ -893,8 +896,14 @@ test('FlyByWire A380X adapter exposes only its compact guarded read/write contra
     fieldId: 'controls.flapsIndex', confirmation: 'changed', timeoutMs: 3000,
   });
 
+  for (const state of ['on', 'off']) {
+    const route = integration.actions['flightGuidance.ap2.' + state].routes[0];
+    assert.deepEqual(route.operations, [{ type: 'event', name: 'A32NX.FCU_AP_2_PUSH', value: 0 }]);
+    assert.equal(route.readback.fieldId, 'flightGuidance.ap2');
+    assert.equal(route.readback.expectedValue, state === 'on');
+  }
   for (const excludedAction of [
-    'flightGuidance.ap2.on',
+    'flightGuidance.altitudeHold.engage',
     'flightGuidance.speed.managed',
     'flightGuidance.altitude.selected',
     'lights.strobe.auto',
@@ -1079,7 +1088,7 @@ test('FlyByWire A32NX adapter exposes broad documented writes behind exact-profi
   assert.equal(integration.id, FBW_A32NX_INTEGRATION.id);
   assert.equal(integration.presentation.templateId, 'fbw-a32nx');
   assert.equal(Object.keys(integration.fields).length, 166);
-  assert.equal(Object.keys(integration.actions).length, 292);
+  assert.equal(Object.keys(integration.actions).length, 294);
   for (const [actionId, event, fieldId, input, precondition, inputScale] of [
     ['flightGuidance.speed.set', 'A32NX.FCU_SPD_SET', 'flightGuidance.speedValue', { type: 'number', min: 100, max: 399, step: 1 }, { fieldId: 'flightGuidance.machMode', expectedValue: false }, undefined],
     ['flightGuidance.mach.set', 'A32NX.FCU_SPD_SET', 'flightGuidance.speedValue', { type: 'number', min: 0.4, max: 0.99, step: 0.01 }, { fieldId: 'flightGuidance.machMode', expectedValue: true }, 100],
@@ -1293,8 +1302,8 @@ test('Fenix A32x adapter shares one trusted contract across exact family profile
     assert.equal(integration.presentation.templateId, 'fenix-a32x');
   }
 
-  assert.equal(Object.keys(FENIX_A32X_INTEGRATION.fields).length, 161);
-  assert.equal(Object.keys(FENIX_A32X_INTEGRATION.actions).length, 327);
+  assert.equal(Object.keys(FENIX_A32X_INTEGRATION.fields).length, 164);
+  assert.equal(Object.keys(FENIX_A32X_INTEGRATION.actions).length, 329);
   for (const [fieldId, field] of Object.entries(
     FENIX_A32X_INTEGRATION.fields,
   ) as Array<[string, any]>) {
@@ -1379,7 +1388,8 @@ test('Fenix A32x adapter shares one trusted contract across exact family profile
       assert.equal(action.routes[0].readback.fieldId, 'systems.apuMasterOn', 'the master confirms on its lamp, not on the switch input it wrote');
     }
     if (actionId.startsWith('baro.')) {
-      assert.equal(action.routes[0].mode, 'staged-control');
+      if (actionId.endsWith('.exitStd')) assert.equal(action.routes[0].transport, 'mobiflight-calculator');
+      else assert.equal(action.routes[0].mode, 'staged-control');
       assert.equal(action.guard.groupId, 'fenixA32x.baro');
       assert.ok(action.routes[0].readbacks.every(r => r.freshness === 'field' && FENIX_A32X_INTEGRATION.fields[r.fieldId]));
       continue;
@@ -1821,8 +1831,11 @@ test('command bindings are checked against their integration and the shared voca
     commands: {
       defaults: 'none',
       bindings: {
-        'test.light.set': { choices: { true: 'test.set', false: { action: 'test.set', value: 0 } } },
-        'test.level.set': 'test.set',
+        'test.light.set': {
+          choices: { true: 'test.set', false: { action: 'test.set', value: 0 } },
+          indication: { fields: ['test.value'], states: { 0: false, 1: true, 2: 'Other' } },
+        },
+        'test.level.set': { action: 'test.set', dial: { field: 'test.value' } },
         'test.preset.run': {
           description: 'Set the test value.',
           steps: [{ label: 'Test value', action: 'test.set', settleMs: 400 }],
@@ -1854,13 +1867,32 @@ test('command bindings are checked against their integration and the shared voca
   assert.deepEqual(bindings.map(binding => [binding.commandId, binding.kind]),
     [['test.light.set', 'choice'], ['test.level.set', 'input'], ['test.preset.run', 'sequence'], ['test.other.run', 'sequence']]);
   assert.deepEqual(bindings[3].steps, bindings[2].steps);
+  assert.deepEqual(bindings[0].indication, definition.commands.bindings['test.light.set'].indication);
+  assert.deepEqual(bindings[1].dial, { field: 'test.value' });
   assert.deepEqual(bindings[2].steps[0].request,
     { control: 'aircraft-specific', operation: 'execute', actionId: 'test.set', target: 'test.set' });
 
   const rejected: [string, (integration: any, vocabulary: any) => void, RegExp][] = [
     ['unknown action', i => { i.commands.bindings['test.level.set'] = 'test.missing'; }, /unknown action "test\.missing"/],
+    ['unknown window', i => { i.commands.bindings['test.level.set'].dial.field = 'test.missing'; }, /unknown dial field/],
+    ['missing scale commands', i => { i.commands.bindings['test.level.set'].dial.scaleField = 'test.value'; },
+      /both a field and commands/],
+    ['unknown scale field', i => { i.commands.bindings['test.level.set'].dial =
+      { field: 'test.value', scaleField: 'test.missing', scaleCommands: { fine: 'test.level.set', coarse: 'test.light.set' } }; },
+      /unknown dial field/],
+    ['invalid target', i => { i.commands.bindings['test.level.set'].dial =
+      { field: 'test.value', scaleField: 'test.value', scaleCommands: { fine: 'test.light.set', coarse: 'test.missing' } }; },
+      /invalid dial scale command/],
+    ['non-numeric dial', i => { i.commands.bindings['test.light.set'] =
+      { action: 'test.set', dial: { field: 'test.value' } }; }, /dial requires a numeric input/],
     ['unknown observation field', i => { i.commands.bindings['test.preset.run'].observations[0].fieldId = 'test.missing'; },
       /unknown observation field/],
+    ['unknown indication field', i => { i.commands.bindings['test.light.set'].indication.fields.push('test.missing'); },
+      /unknown indication field/],
+    ['duplicate indication field', i => { i.commands.bindings['test.light.set'].indication.fields.push('test.value'); },
+      /Invalid commands/],
+    ['missing OFF indication', i => { delete i.commands.bindings['test.light.set'].indication.states[0]; },
+      /indication states/],
     ['sameAs outside the list', i => { i.commands.bindings['test.other.run'].sameAs = 'test.missing.run'; }, /sameAs must name another binding/],
     ['sameAs chain', i => { i.commands.bindings['test.preset.run'] = { sameAs: 'test.other.run' }; }, /another sameAs binding/],
     ['settle too long', i => { i.commands.bindings['test.preset.run'].steps[0].settleMs = 10_001; }, /Invalid commands/],

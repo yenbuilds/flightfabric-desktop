@@ -32,19 +32,44 @@ integration:
   commands:
     defaults: none
     bindings:
+      radios.com1.setStandby:
+        action: radios.com1.setStandby
+        dial: { field: radios.com1.standbyMhz }
+      radios.com1.swap: radios.com1.swap
+      radios.com2.setStandby:
+        action: radios.com2.setStandby
+        dial: { field: radios.com2.standbyMhz }
+      radios.com2.swap: radios.com2.swap
+      radios.nav1.setStandby:
+        action: radios.nav1.setStandby
+        dial: { field: radios.nav1.standbyMhz }
+      radios.nav1.swap: radios.nav1.swap
+      radios.nav2.setStandby:
+        action: radios.nav2.setStandby
+        dial: { field: radios.nav2.standbyMhz }
+      radios.nav2.swap: radios.nav2.swap
       surfaces.gear.set: generic
       flightGuidance.speed.set:
         action: flightGuidance.speed.set
+        dial: { field: mcp.speed, when: { mcp.speedWindowOpen: true } }
         input: { kind: number, min: 100, max: 399, step: 1, units: knots }
-      flightGuidance.heading.set: flightGuidance.heading.set
+      flightGuidance.heading.set:
+        action: flightGuidance.heading.set
+        dial: { field: mcp.heading }
       flightGuidance.altitude.set:
         action: flightGuidance.altitude.set
+        dial: { field: mcp.altitude }
         input: { kind: number, min: 0, max: 50000, step: 100, units: feet }
       flightGuidance.verticalSpeed.set:
         action: flightGuidance.verticalSpeed.set
+        dial: { field: mcp.verticalSpeed, when: { mcp.verticalSpeedWindowOpen: true } }
         input: { kind: number, min: -7900, max: 6000, step: 100, units: feet-per-minute }
-      flightGuidance.course.captain: flightGuidance.courseCaptain.set
-      flightGuidance.course.firstOfficer: flightGuidance.courseFirstOfficer.set
+      flightGuidance.course.captain:
+        action: flightGuidance.courseCaptain.set
+        dial: { field: mcp.courseCaptain }
+      flightGuidance.course.firstOfficer:
+        action: flightGuidance.courseFirstOfficer.set
+        dial: { field: mcp.courseFirstOfficer }
       flightGuidance.course.setBoth:
         description: Set both course windows.
         steps:
@@ -79,6 +104,7 @@ integration:
       surfaces.parkingBrake.set:
         choices: { 'false': systems.parkingBrake.released, 'true': systems.parkingBrake.set }
       surfaces.autobrake.set:
+        indication: { fields: [controls.autobrake] }
         input: { kind: enum, values: [ rto, off, '1', '2', '3', max ] }
         choices:
           '1': controls.autobrake.one
@@ -98,8 +124,10 @@ integration:
       lights.taxi.set:
         choices: { 'false': lights.taxi.off, 'true': lights.taxi.on }
       lights.nav.set:
+        indication: { fields: [lights.navOn] }
         choices: { 'false': lights.nav.off, 'true': lights.nav.on }
       lights.strobe.set:
+        indication: { fields: [lights.strobeOn] }
         choices: { 'false': lights.strobe.off, 'true': lights.strobe.on }
     # Boeing 737 exterior light phases over the four landing lights, runway turnoffs, taxi light and
     # POSITION switch.
@@ -138,31 +166,39 @@ integration:
           - { label: Runway turnoff light right ON, action: lights.turnoffRight.on }
     # The sign switches step one position per press; the integration confirms the position.
       cabin.seatBelts.set:
+        indication: { fields: [cabin.seatBelts] }
         choices:
           off: { action: cabin.seatBelts.position, value: 0 }
           auto: { action: cabin.seatBelts.position, value: 1 }
           on: { action: cabin.seatBelts.position, value: 2 }
       cabin.noSmoking.set:
+        indication: { fields: [cabin.noSmoking] }
         choices:
           off: { action: cabin.noSmoking.position, value: 0 }
           auto: { action: cabin.noSmoking.position, value: 1 }
           on: { action: cabin.noSmoking.position, value: 2 }
       systems.wingAntiIce.set:
+        indication: { fields: [systems.wingAntiIce], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.wingAntiIce.off, on: systems.wingAntiIce.on }
       systems.engineAntiIce1.set:
+        indication: { fields: [systems.engineAntiIce1], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.engineAntiIce1.off, on: systems.engineAntiIce1.on }
       systems.engineAntiIce2.set:
+        indication: { fields: [systems.engineAntiIce2], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.engineAntiIce2.off, on: systems.engineAntiIce2.on }
       systems.engineBleed1.set:
+        indication: { fields: [systems.engineBleed1], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.engineBleed1.off, on: systems.engineBleed1.on }
       systems.engineBleed2.set:
+        indication: { fields: [systems.engineBleed2], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.engineBleed2.off, on: systems.engineBleed2.on }
       systems.apuBleed.set:
+        indication: { fields: [systems.apuBleed], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.apuBleed.off, on: systems.apuBleed.on }
       navigation.captain.range:
@@ -183,9 +219,14 @@ integration:
           vor: navigation.captain.mode.vor
           map: navigation.captain.mode.map
           plan: navigation.captain.mode.plan
-      baro.captain.qnhHpa: baro.captain.qnhHpa
-      baro.captain.qnhInHg: baro.captain.qnhInHg
+      baro.captain.qnhHpa:
+        action: baro.captain.qnhHpa
+        dial: { field: baro.captain.hpa, dashed: baro.captain.std, when: { baro.captain.unitHpa: true } }
+      baro.captain.qnhInHg:
+        action: baro.captain.qnhInHg
+        dial: { field: baro.captain.inHg, dashed: baro.captain.std }
       baro.captain.std: baro.captain.std
+      baro.captain.exitStd: baro.captain.qnh
       navigation.firstOfficer.range:
         input: { kind: enum, values: [ '5', '10', '20', '40', '80', '160', '320', '640' ] }
         choices:
@@ -204,9 +245,14 @@ integration:
           vor: navigation.firstOfficer.mode.vor
           map: navigation.firstOfficer.mode.map
           plan: navigation.firstOfficer.mode.plan
-      baro.firstOfficer.qnhHpa: baro.firstOfficer.qnhHpa
-      baro.firstOfficer.qnhInHg: baro.firstOfficer.qnhInHg
+      baro.firstOfficer.qnhHpa:
+        action: baro.firstOfficer.qnhHpa
+        dial: { field: baro.firstOfficer.hpa, dashed: baro.firstOfficer.std, when: { baro.firstOfficer.unitHpa: true } }
+      baro.firstOfficer.qnhInHg:
+        action: baro.firstOfficer.qnhInHg
+        dial: { field: baro.firstOfficer.inHg, dashed: baro.firstOfficer.std }
       baro.firstOfficer.std: baro.firstOfficer.std
+      baro.firstOfficer.exitStd: baro.firstOfficer.qnh
       baro.both.std:
         description: Select standard pressure on both altimeters.
         steps:
@@ -239,6 +285,9 @@ integration:
             - { label: Retractable landing light right RETRACT, action: lights.landingRetractableRight.retract }
             - { label: Fixed landing light right OFF, action: lights.landingRight.off }
       lights.landing.set:
+        indication:
+          fields: [lights.landingLeft, lights.landingRight, lights.landingRetractableLeft, lights.landingRetractableRight]
+          states: { 'false': false, 'true': true, retract: false, extend: false, on: true }
         description: All four landing lights. OFF retracts both retractable lights and switches off both fixed lights.
         choices:
           'true':
@@ -252,6 +301,7 @@ integration:
             - { label: Retractable landing light right RETRACT, action: lights.landingRetractableRight.retract }
             - { label: Fixed landing light right OFF, action: lights.landingRight.off }
       lights.runwayTurnoff.set:
+        indication: { fields: [lights.turnoffLeft, lights.turnoffRight] }
         choices:
           'true':
             - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
@@ -272,6 +322,46 @@ integration:
           'false':
             - { label: Runway turnoff light right OFF, action: lights.turnoffRight.off }
   fields:
+    radios.com1.activeMhz:
+      id: radios.com1.activeMhz
+      sources:
+        - route: { type: xplane-dataref, name: sim/cockpit2/radios/actuators/com1_frequency_hz_833 }
+          decode: { type: number, scale: 0.001, precision: 3 }
+    radios.com1.standbyMhz:
+      id: radios.com1.standbyMhz
+      sources:
+        - route: { type: xplane-dataref, name: sim/cockpit2/radios/actuators/com1_standby_frequency_hz_833 }
+          decode: { type: number, scale: 0.001, precision: 3 }
+    radios.com2.activeMhz:
+      id: radios.com2.activeMhz
+      sources:
+        - route: { type: xplane-dataref, name: sim/cockpit2/radios/actuators/com2_frequency_hz_833 }
+          decode: { type: number, scale: 0.001, precision: 3 }
+    radios.com2.standbyMhz:
+      id: radios.com2.standbyMhz
+      sources:
+        - route: { type: xplane-dataref, name: sim/cockpit2/radios/actuators/com2_standby_frequency_hz_833 }
+          decode: { type: number, scale: 0.001, precision: 3 }
+    radios.nav1.activeMhz:
+      id: radios.nav1.activeMhz
+      sources:
+        - route: { type: xplane-dataref, name: sim/cockpit2/radios/actuators/nav1_frequency_hz }
+          decode: { type: number, scale: 0.01, precision: 2 }
+    radios.nav1.standbyMhz:
+      id: radios.nav1.standbyMhz
+      sources:
+        - route: { type: xplane-dataref, name: sim/cockpit2/radios/actuators/nav1_standby_frequency_hz }
+          decode: { type: number, scale: 0.01, precision: 2 }
+    radios.nav2.activeMhz:
+      id: radios.nav2.activeMhz
+      sources:
+        - route: { type: xplane-dataref, name: sim/cockpit2/radios/actuators/nav2_frequency_hz }
+          decode: { type: number, scale: 0.01, precision: 2 }
+    radios.nav2.standbyMhz:
+      id: radios.nav2.standbyMhz
+      sources:
+        - route: { type: xplane-dataref, name: sim/cockpit2/radios/actuators/nav2_standby_frequency_hz }
+          decode: { type: number, scale: 0.01, precision: 2 }
     baro.captain.hpa:
       id: baro.captain.hpa
       sources:
@@ -989,6 +1079,94 @@ integration:
             falseValues:
               - 0
   actions:
+    radios.com1.setStandby:
+      id: radios.com1.setStandby
+      guard: { groupId: radios.com1, cooldownMs: 750, retry: never }
+      input: { type: number, min: 118, max: 136.99, step: 0.005 }
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/radios/actuators/com1_standby_frequency_hz_833
+          inputValue: { source: input, scale: 1000, round: nearest }
+          readback: { fieldId: radios.com1.standbyMhz, expectedInput: true, timeoutMs: 1500, freshness: field }
+      verification: untested
+    radios.com1.swap:
+      id: radios.com1.swap
+      guard: { groupId: radios.com1, cooldownMs: 750, retry: never }
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/radios/com1_standy_flip
+          readbacks:
+            - { fieldId: radios.com1.activeMhz, confirmation: changed, timeoutMs: 1500, freshness: field }
+            - { fieldId: radios.com1.standbyMhz, confirmation: changed, timeoutMs: 1500, freshness: field }
+      verification: untested
+    radios.com2.setStandby:
+      id: radios.com2.setStandby
+      guard: { groupId: radios.com2, cooldownMs: 750, retry: never }
+      input: { type: number, min: 118, max: 136.99, step: 0.005 }
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/radios/actuators/com2_standby_frequency_hz_833
+          inputValue: { source: input, scale: 1000, round: nearest }
+          readback: { fieldId: radios.com2.standbyMhz, expectedInput: true, timeoutMs: 1500, freshness: field }
+      verification: untested
+    radios.com2.swap:
+      id: radios.com2.swap
+      guard: { groupId: radios.com2, cooldownMs: 750, retry: never }
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/radios/com2_standy_flip
+          readbacks:
+            - { fieldId: radios.com2.activeMhz, confirmation: changed, timeoutMs: 1500, freshness: field }
+            - { fieldId: radios.com2.standbyMhz, confirmation: changed, timeoutMs: 1500, freshness: field }
+      verification: untested
+    radios.nav1.setStandby:
+      id: radios.nav1.setStandby
+      guard: { groupId: radios.nav1, cooldownMs: 750, retry: never }
+      input: { type: number, min: 108, max: 117.95, step: 0.05 }
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/radios/actuators/nav1_standby_frequency_hz
+          inputValue: { source: input, scale: 100, round: nearest }
+          readback: { fieldId: radios.nav1.standbyMhz, expectedInput: true, timeoutMs: 1500, freshness: field }
+      verification: untested
+    radios.nav1.swap:
+      id: radios.nav1.swap
+      guard: { groupId: radios.nav1, cooldownMs: 750, retry: never }
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/radios/nav1_standy_flip
+          readbacks:
+            - { fieldId: radios.nav1.activeMhz, confirmation: changed, timeoutMs: 1500, freshness: field }
+            - { fieldId: radios.nav1.standbyMhz, confirmation: changed, timeoutMs: 1500, freshness: field }
+      verification: untested
+    radios.nav2.setStandby:
+      id: radios.nav2.setStandby
+      guard: { groupId: radios.nav2, cooldownMs: 750, retry: never }
+      input: { type: number, min: 108, max: 117.95, step: 0.05 }
+      routes:
+        - id: xplane-dataref
+          transport: xplane-dataref
+          dataref: sim/cockpit2/radios/actuators/nav2_standby_frequency_hz
+          inputValue: { source: input, scale: 100, round: nearest }
+          readback: { fieldId: radios.nav2.standbyMhz, expectedInput: true, timeoutMs: 1500, freshness: field }
+      verification: untested
+    radios.nav2.swap:
+      id: radios.nav2.swap
+      guard: { groupId: radios.nav2, cooldownMs: 750, retry: never }
+      routes:
+        - id: xplane-command
+          transport: xplane-command
+          command: sim/radios/nav2_standy_flip
+          readbacks:
+            - { fieldId: radios.nav2.activeMhz, confirmation: changed, timeoutMs: 1500, freshness: field }
+            - { fieldId: radios.nav2.standbyMhz, confirmation: changed, timeoutMs: 1500, freshness: field }
+      verification: untested
     baro.captain.qnh:
       id: baro.captain.qnh
       guard:

@@ -2,7 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
 import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
-import { aircraftQueryFamily, freshAircraftValue } from '../../voice/state-queries.js';
+import { aircraftQueryFamily } from '../../voice/state-queries.js';
+import { freshAircraftPublicationTime, freshAircraftValue } from '../../aircraft/fresh-aircraft-value.js';
 import { BARO_SIDE_LABELS, baroSides, parseBaroPressure } from '../../aircraft/baro.js';
 
 const controls = useAircraftControlsStore();
@@ -15,11 +16,10 @@ const context = computed(() => `${controls.aircraftCommandCatalogue.profileKey}:
 const fenix = computed(() => aircraftQueryFamily(controls.aircraftCommandCatalogue.profileKey) === 'fenix-a32x');
 const supported = computed(() => controls.isAircraftCommandSupported('baro.both.std'));
 const standardOnly = computed(() => controls.aircraftCommandCatalogue.profileKey === 'bundled/msfs/fbw-a380x');
-const fresh = computed(() => specific.available && specific.sourceStatus === 'connected'
+const fresh = computed(() => specific.available
   && specific.activeProfileKey === controls.aircraftCommandCatalogue.profileKey
   && specific.activeProfileRevision === controls.aircraftCommandCatalogue.profileRevision
-  && Number.isFinite(Date.parse(specific.updatedAt)) && now.value - Date.parse(specific.updatedAt) <= 2000
-  && now.value - Date.parse(specific.updatedAt) >= -1000);
+  && freshAircraftPublicationTime(specific, Math.max(now.value, Date.now())) !== null);
 function field(side, property) {
   return property === 'unitInHg' ? `flightGuidance.baroUnit${side === 'captain' ? 'Captain' : 'FirstOfficer'}` : `baro.${side}.${property}`;
 }
@@ -67,7 +67,9 @@ async function send(operation) {
 </script>
 
 <template>
-  <section v-if="supported" class="baro-controls ff-panel rounded-xl border border-surface-200 bg-surface-100 p-3 sm:p-4" aria-label="Altimeters" data-baro-controls data-aircraft-search-label="Altimeters QNH STD standard pressure captain first officer both">
+  <section v-if="supported" class="baro-controls ff-panel rounded-xl border border-surface-200 bg-surface-100 p-3 sm:p-4" aria-label="Altimeters" data-baro-controls
+    data-aircraft-commands="baro.both.std baro.both.qnhHpa baro.both.qnhInHg baro.captain.std baro.captain.qnhHpa baro.captain.qnhInHg baro.firstOfficer.std baro.firstOfficer.qnhHpa baro.firstOfficer.qnhInHg"
+    data-aircraft-search-label="Altimeters QNH STD standard pressure captain first officer both">
     <h2 class="text-sm font-semibold text-gray-100">Altimeters</h2>
     <div class="my-3 grid grid-cols-2 gap-3 text-xs text-muted-fg">
       <div v-for="side in ['captain', 'firstOfficer']" :key="side">{{ BARO_SIDE_LABELS[side] }}

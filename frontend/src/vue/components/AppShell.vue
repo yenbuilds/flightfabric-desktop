@@ -137,7 +137,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="app-workbench" :class="{ 'sidebar-collapsed': shell.sidebarCollapsed, 'mobile-menu-open': tabs.moreSheetOpen }" :data-active-view="tabs.activeTabId">
+  <div class="app-workbench" :class="{ 'sidebar-collapsed': shell.sidebarCollapsed, 'mobile-menu-open': tabs.moreSheetOpen }"
+    :data-active-view="tabs.activeTabId" :inert="tabs.panelShortcutOpen">
     <div id="vue-system-banners-root">
       <SystemBanners />
     </div>

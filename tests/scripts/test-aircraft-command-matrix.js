@@ -31,6 +31,54 @@ const takeoffLightsProfiles = new Set([
   'microsoft-737-max-8', 'inibuilds-a320neo-v2', 'inibuilds-a321lr', 'inibuilds-tristar',
 ]);
 
+test('Panel Studio and connected devices agree on complete radio pairs for each supported aircraft', async () => {
+  const { buildPanelDesignCatalogue } = require(runtime('aircraft/control/aircraft-command-catalogue.js'));
+  const { defaultAircraftIntegrationRegistry: registry } = require(runtime('aircraft/integration-engine/index.js'));
+  const { createDefaultSystemPanels, isGridCommand } = await import('../../frontend/src/aircraft/panel-layout.js');
+  const xp = { simulator: 'xplane', actionTypes: ['command', 'dataref', 'aircraft-integration'],
+    integrationTransports: ['xplane-command', 'xplane-dataref'] };
+  for (const [capabilities, names, pairs] of [
+    [msfsCapabilities, ['pmdg-737', 'pmdg-777', 'fenix-a319', 'fenix-a320', 'fenix-a321',
+      'inibuilds-a350-900', 'inibuilds-a350-1000'], ['com', 'nav']],
+    [msfsCapabilities, ['fbw-a32nx', 'inibuilds-a380-800-rr'], ['com']],
+    [msfsCapabilities, ['pmdg-737-600', 'pmdg-737-700', 'pmdg-737-900'], ['nav']],
+    [msfsCapabilities, ['tfdi-md-11', 'pmdg-777-200lr', 'pmdg-777-200er', 'pmdg-777f'], []],
+    [xp, ['laminar-737-800', 'zibo-737-800'], ['com', 'nav']],
+    [xp, ['laminar-a330-300', 'toliss-a320-family'], ['com']],
+  ]) for (const name of names) {
+    const profileKey = 'bundled/' + capabilities.simulator + '/' + name;
+    const profile = loader.loadProfile(profileKey);
+    assert.equal(profile._profileKey, profileKey);
+    const live = buildAircraftControlCapabilities(profile, { capabilities }).aircraftCommands;
+    const expected = pairs.flatMap(pair => [pair + '1', pair + '2']);
+    for (const catalogue of [buildPanelDesignCatalogue(profile), live]) {
+      const commands = new Map(catalogue.commands.map(command => [command.id, command]));
+      const { systems } = createDefaultSystemPanels(id => isGridCommand(commands.get(id)) ? commands.get(id) : null);
+      const radios = systems.find(panel => panel.defaultPanelKey === 'radios');
+      const ids = radios?.commandIds || [];
+      assert.deepEqual(ids.filter(id => id.endsWith('.swap')).map(id => id.split('.')[1]), expected, name);
+      for (const receiver of expected) {
+        const stepped = name.startsWith('pmdg-737') && receiver.startsWith('nav');
+        for (const op of stepped ? ['mhzUp', 'mhzDown', 'khzUp', 'khzDown'] : ['setStandby']) {
+          assert.ok(ids.includes('radios.' + receiver + '.' + op), name + ' ' + receiver);
+        }
+        const simulator = capabilities === msfsCapabilities && pairs.length === 2 && !stepped;
+        assert.equal(!!commands.get('radios.' + receiver + '.swap').msfsRadio, simulator, name);
+      }
+    }
+    if (capabilities !== msfsCapabilities) continue;
+    const adapterId = profile.integration.aircraftSpecific.adapter;
+    for (const index of [1, 2]) {
+      const id = 'radios.com' + index + '.setStandby';
+      const route = registry.resolveAction({ profileKey, adapterId, actionId: id })?.routes[0];
+      assert.equal(route?.comRadio?.index, pairs.includes('com') ? index : undefined, name);
+      if (!route) continue;
+      assert.equal(route.operations[0].name, index === 1 ? 'COM_STBY_RADIO_SET_HZ' : 'COM2_STBY_RADIO_SET_HZ');
+      assert.equal(route.readback.fieldId, 'radios.com' + index + '.standbyMhz');
+    }
+  }
+});
+
 function candidateValues(input) {
   if (input.kind === 'none') return [undefined];
   if (input.kind === 'boolean') return [false, true];

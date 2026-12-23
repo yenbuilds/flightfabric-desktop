@@ -11,6 +11,7 @@ import { TAXI_COPY, runwayEntryCaution } from '../../../aircraft/taxi-presentati
 import { splitRoute } from '../../../aircraft/taxi-progress.js';
 import { aircraftSprite, createChaseCamera, projectTaxiScene, readTaxiView, smoothRoute, writeTaxiView } from '../../../aircraft/autotaxi-chase-view.js';
 
+const props = defineProps({ visible: { type: Boolean, default: true } });
 const controls = useAircraftControlsStore();
 const simbrief = useSimbriefStore();
 const pushbackActive = ref(false);
@@ -59,6 +60,8 @@ const headingUp = ref(true);
 // Collapsed by default; an active pushback always shows its controls and map.
 const open = ref(false);
 const isBusy = computed(() => pushbackActive.value || pending.value === 'preview');
+// Changing views must not release an active pushback or a pending route request.
+const monitoring = computed(() => props.visible || isBusy.value);
 const destination = computed(() => (mode.value === 'stand' ? stand.value : runway.value).trim());
 const hasDestination = computed(() => !isBusy.value && !pending.value && icao.value.trim() && destination.value);
 const canPlan = computed(() => hasDestination.value && statusFresh.value && state.value.canGuide);
@@ -85,7 +88,7 @@ function clearStands() {
 }
 function loadStands() {
   clearStands();
-  if (/^[A-Z0-9]{3,8}$/.test(airportCode())) standsTimer = setTimeout(() => send('parkings'), 600);
+  if (monitoring.value && /^[A-Z0-9]{3,8}$/.test(airportCode())) standsTimer = setTimeout(() => send('parkings'), 600);
 }
 watch(icao, loadStands, { flush: 'sync' });
 
@@ -141,7 +144,7 @@ function animate(now) {
   } else { shown.value = to; tween = null; }
 }
 // Only while the panel is open: a collapsed panel paints nothing, so its world need not move.
-watch([aircraft, () => viewMode.value === '3d' && open.value], ([next, on]) => {
+watch([aircraft, () => props.visible && viewMode.value === '3d' && open.value], ([next, on]) => {
   if (frameId) cancelAnimationFrame(frameId);
   frameId = 0; tween = null;
   if (!on || !next) { shown.value = null; return; }
@@ -199,8 +202,18 @@ function syncDesktopActivity(active) {
 }
 // Pushback and route planning each hold a status lease that a throttled
 // background window would let expire while MSFS has focus.
-const needsHeartbeat = computed(() => pushbackActive.value || pending.value === 'preview');
-watch(needsHeartbeat, active => syncDesktopActivity(active && connectionOpen), { flush: 'sync' });
+watch(isBusy, active => syncDesktopActivity(active && connectionOpen), { flush: 'sync' });
+watch(monitoring, active => {
+  if (active) {
+    ticks = 0;
+    send('status');
+    if (!stands.value.length) loadStands();
+  } else {
+    contextRevision += 1;
+    lastStatusAt.value = null;
+    clearTimeout(standsTimer); standsRequest = null;
+  }
+});
 watch([() => controls.aircraftCommandCatalogue.profileKey, () => controls.aircraftCommandCatalogue.profileRevision], () => {
   contextRevision += 1;
   lastStatusAt.value = null;
@@ -212,7 +225,7 @@ watch([() => controls.aircraftCommandCatalogue.profileKey, () => controls.aircra
 const requestPrefix = () => `taxi-${requestScope}-${contextRevision}-`;
 function send(operation) {
   if (operation === 'preview') { routeError.value = ''; departureView.value = false; }
-  if (!connectionOpen && ['status', 'parkings'].includes(operation)) return;
+  if ((!connectionOpen || !monitoring.value) && ['status', 'parkings'].includes(operation)) return;
   const requestId = `${requestPrefix()}${++sequence}`;
   const catalogue = controls.aircraftCommandCatalogue;
   if (operation === 'parkings') standsRequest = { requestId, icao: airportCode() };
@@ -275,12 +288,13 @@ onMounted(() => {
     lastStatusAt.value = null;
     preview.value = null; scene.value = null; pending.value = ''; pendingId = null; error.value = ''; routeError.value = '';
     state.value = { ...state.value, canGuide: false, sceneKey: null, aircraft: null };
-    syncDesktopActivity(needsHeartbeat.value);
+    syncDesktopActivity(isBusy.value);
     send('status'); loadStands();
   });
   send('status'); loadStands();
   // 4 Hz while a diagram is showing so the aircraft marker moves smoothly; 1 Hz otherwise.
   timer = setInterval(() => {
+    if (!monitoring.value) return;
     statusClock.value = performance.now();
     if (route.value || ++ticks % 4 === 0) send('status');
   }, 250);
@@ -333,7 +347,7 @@ onBeforeUnmount(() => {
     </div>
     </details>
     <PushbackControls v-if="mode === 'runway'" :icao="icao" :runway="runway" :disabled="isBusy && !pushbackActive"
-      :primary="Boolean(showPushback)"
+      :visible="monitoring" :primary="Boolean(showPushback)"
       @active="pushbackActivity" @preview="receiveDeparture" @complete="send('preview')" />
     <div class="flex flex-wrap gap-2">
       <button type="button" data-taxi-show-route class="min-h-[48px] disabled:opacity-50" :class="showPushback ? 'ff-button-secondary' : 'ff-button-primary'" :disabled="!canPlan" @click="send('preview')">{{ pending === 'preview' ? 'Finding route…' : preview || (departure.data?.pushbackPreview.phase === 'complete') ? TAXI_COPY.refreshRoute : TAXI_COPY.showRoute }}</button>

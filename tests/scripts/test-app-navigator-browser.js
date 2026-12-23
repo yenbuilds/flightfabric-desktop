@@ -88,6 +88,11 @@ async function browser() {
       assert.equal(await evaluate('return document.activeElement.id;'), destination === 'voice-settings' ? 'settings-voice-control' : 'settings-phone-tablet-access');
     }
 
+    await evaluate("navigatorTest.shell.openNavigator(); await navigatorTest.settle(); navigatorTest.query('panel editor'); await navigatorTest.settle();");
+    assert.deepEqual(await evaluate("return [...document.querySelectorAll('[role=option]')].map(element => element.id);"), ['navigator-result-panel-studio']);
+    await evaluate("navigatorTest.key(document.activeElement, 'Enter'); await navigatorTest.settle();");
+    assert.equal(await evaluate('return navigatorTest.tabs.activeTabId;'), 'panel-studio', 'the desktop editor is searchable before a flight');
+
     await evaluate("navigatorTest.tabs.requestTabChange('flight'); navigatorTest.shell.openNavigator(); await navigatorTest.settle(); navigatorTest.query('voice commands'); await navigatorTest.settle();");
     assert.deepEqual(await evaluate("return [...document.querySelectorAll('[role=option]')].map(element => element.id);"), ['navigator-result-voice-control']);
     await evaluate("navigatorTest.guard(true); navigatorTest.key(document.activeElement, 'Enter'); await navigatorTest.settle();");

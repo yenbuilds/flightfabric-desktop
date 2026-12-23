@@ -87,10 +87,27 @@ for (const id of ['generic', 'widebody-base']) {
 
 test('aircraft-specific opt-outs remain unavailable to generic NAV voice commands', () => {
   for (const id of ['workingtitle-747-8', 'inibuilds-a330', 'pmdg-737']) {
-    const { catalogue } = loadFixture(id);
+    const { profile, catalogue } = loadFixture(id);
     for (const receiver of ['one', 'two']) {
       assert.equal(interpretAircraftVoiceCommand(`set nav ${receiver} standby 110.30`, catalogue).ok, false, id);
-      assert.equal(interpretAircraftVoiceCommand(`swap nav ${receiver}`, catalogue).ok, false, id);
+      const swap = interpretAircraftVoiceCommand(`swap nav ${receiver}`, catalogue);
+      if (id !== 'pmdg-737') {
+        assert.equal(swap.ok, false, id);
+        continue;
+      }
+      // Only the native receiver transfer is enabled. There is no fallback
+      // to a generic NAV event, including if the SDK transport disappears.
+      const index = receiver === 'one' ? 1 : 2;
+      assert.equal(swap.commandId, `radios.nav${index}.swap`);
+      const request = { commandId: swap.commandId, input: swap.input, profileKey: catalogue.profileKey, profileRevision: 7 };
+      const options = { profile, profileRevision: 7, requireProfileToken: true };
+      const result = resolveAircraftCommand(request, { ...options,
+        capabilities: { actionTypes: ['key-event','aircraft-integration'], integrationTransports: ['sdk'] } });
+      assert.equal(result.ok, true);
+      assert.equal(result.resolvedBy, 'profile');
+      assert.deepEqual(result.controlRequests.map(control => control.actionId), [`nav${index}.transfer`]);
+      assert.equal(resolveAircraftCommand(request, { ...options,
+        capabilities: { actionTypes: ['key-event'], integrationTransports: [] } }).ok, false);
     }
   }
   const match = interpretAircraftVoiceCommand('set nav radios one one zero decimal three', loadFixture('pmdg-737').catalogue);

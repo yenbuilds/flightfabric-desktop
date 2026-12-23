@@ -23,7 +23,8 @@ async function send() {
 </script>
 
 <template>
-  <section v-if="supported" class="rounded-xl border border-surface-200 bg-surface-100 p-3 sm:p-4" aria-label="Approach minimums" data-minimums-controls>
+  <section v-if="supported" class="rounded-xl border border-surface-200 bg-surface-100 p-3 sm:p-4" aria-label="Approach minimums" data-minimums-controls
+    data-aircraft-commands="approach.minimums.baro approach.minimums.radio">
     <h2 class="text-sm font-semibold">Approach minimums</h2>
     <p id="minimums-setup" class="mt-2 text-xs text-muted-fg">Run FlyByWire SimBridge on this PC (port 8380), enabled in the EFB. Open the active PERF APPR page on the captain MCDU and leave its scratchpad empty.</p>
     <form class="mt-3 grid grid-cols-2 gap-3" :aria-busy="busy" @submit.prevent="send">

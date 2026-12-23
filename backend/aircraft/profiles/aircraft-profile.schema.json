@@ -237,6 +237,23 @@
         "xplane": {
           "type": "object",
           "properties": {
+            "variants": {
+              "description": "A matching file path identifies the profile. Controls also require a listed live ICAO for that path.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["acfPathPattern", "icao"],
+                "properties": {
+                  "acfPathPattern": { "type": "string", "minLength": 1, "maxLength": 256, "format": "regex" },
+                  "icao": {
+                    "type": "array", "minItems": 1, "uniqueItems": true,
+                    "items": { "type": "string", "pattern": "^[A-Z0-9]{2,4}$" }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
             "acfPaths": {
               "type": "array",
               "items": {
@@ -632,6 +649,17 @@
     "autopilotTelemetrySection": {
       "type": "object",
       "properties": {
+        "engagementLvars": {
+          "description": "Require fresh, decoded boolean fields for engagement. Undeclared channels remain unknown.",
+          "type": "object",
+          "required": ["freshnessMs", "autopilot"],
+          "properties": {
+            "freshnessMs": { "type": "integer", "minimum": 1, "maximum": 60000 },
+            "autopilot": { "type": "string", "minLength": 1 },
+            "autothrottle": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        },
         "simVarReliable": {
           "type": "boolean"
         }

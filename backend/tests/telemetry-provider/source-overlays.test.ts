@@ -347,15 +347,16 @@ test('partial LVAR lights preserve standard NAV and strobe telemetry when they a
   assert.equal(lights.available, true);
 });
 
-test('standard gauge LIGHT STATES repairs a zero native mask before profile light overlays', () => {
+test('profile light overlays preserve the provider-selected mask for unrelated lights', () => {
   const lights = resolveLightsForBroadcast({
     baseLights: {
-      nav: false,
+      nav: true,
       beacon: false,
       landing: false,
       taxi: false,
-      strobe: false,
-      raw: 0,
+      strobe: true,
+      raw: 17,
+      available: true,
     },
     profile: {
       lights: { source: 'lvar' },
@@ -374,7 +375,7 @@ test('standard gauge LIGHT STATES repairs a zero native mask before profile ligh
       {
         lvars: {
           values: {
-            standard_light_states: 735,
+            standard_light_states: 0,
             light_beacon: 1,
             light_landing_left: 1,
             light_landing_right: 1,

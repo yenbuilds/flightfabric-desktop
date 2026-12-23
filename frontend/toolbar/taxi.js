@@ -171,7 +171,8 @@ var FlightFabricToolbarTaxi = (() => {
     const prefix = "departure-" + now() + "-" + Math.random().toString(36).slice(2) + "-";
     let context = {}, key = "", revision = 0, sequence = 0, pending = null, timer = null;
     let data = null, error = "", previewError = "", lastReply = -Infinity, nextAt = 0, destroyed = false;
-    const usable = () => context.connected && context.visible !== false && context.enabled !== false && context.profileKey && /^[A-Z0-9]{3,8}$/.test(context.icao) && /^(0?[1-9]|[12][0-9]|3[0-6])[LRC]?$/.test(context.runway);
+    const eligible = () => context.connected && context.enabled !== false && context.profileKey && /^[A-Z0-9]{3,8}$/.test(context.icao) && /^(0?[1-9]|[12][0-9]|3[0-6])[LRC]?$/.test(context.runway);
+    const usable = () => eligible() && context.visible !== false;
     const fresh = () => Boolean(data == null ? void 0 : data.aircraft) && now() - lastReply < 2e3;
     function publish() {
       changed({ data, error: error || previewError, loading: (pending == null ? void 0 : pending.operation) === "preview", fresh: fresh() });
@@ -188,10 +189,16 @@ var FlightFabricToolbarTaxi = (() => {
     }
     function update(next) {
       context = __spreadProps(__spreadValues({}, next), { icao: String(next.icao || "").trim().toUpperCase(), runway: String(next.runway || "").trim().toUpperCase() });
-      const nextKey = [context.profileKey, context.profileRevision, context.icao, context.runway, usable()].join(":");
+      const nextKey = [context.profileKey, context.profileRevision, context.icao, context.runway, eligible()].join(":");
       if (key !== nextKey) {
         key = nextKey;
         reset();
+      } else if (timer !== null && !usable()) {
+        revision++;
+        pending = null;
+        lastReply = -Infinity;
+        nextAt = 0;
+        publish();
       }
       if (!usable()) {
         if (timer !== null) clearTimeout(timer);

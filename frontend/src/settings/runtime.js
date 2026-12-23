@@ -494,6 +494,7 @@ export function initSettingsRuntime({
       settleRestartSave(Boolean(savedSettings));
       if (newerEdits) {
         setStatus('Settings saved. Newer edits are still unsaved.', 'pending');
+        showAppToast?.('warning', 'Settings saved', 'Newer edits are still unsaved.');
         return;
       }
 

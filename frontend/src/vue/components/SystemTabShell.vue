@@ -15,6 +15,7 @@ const tabs = useTabsStore();
 const profiles = useProfilesStore();
 const status = useStatusStore();
 const canManageHost = computed(() => profiles.authorizationScope === 'full-control');
+const systemVisible = computed(() => tabs.activeTabId === 'system' && !tabs.panelShortcutOpen);
 // Native recovery is provided by the trusted preload bridge, including while the
 // backend is stopped. Websocket authorization still owns history and pairing.
 const canInspectServices = computed(() => systemHost.isElectron || canManageHost.value);
@@ -119,12 +120,15 @@ async function copyMobileLink(url) {
 }
 
 watch(canManageHost, allowed => { if (allowed) refreshNow(); }, { flush: 'sync' });
+watch(systemVisible, visible => { if (visible) refreshNow(); });
 
 onMounted(() => {
   cleanupBackendStatus = systemHost.bindBackendStatusEvents();
   refreshNow();
   refreshTimer = window.setInterval(() => {
-    refreshNow();
+    if (systemVisible.value) refreshNow();
+    // Desktop recovery and phone setup also use the running host's status.
+    else if (systemHost.isElectron || (canManageHost.value && tabs.activeTabId === 'settings')) systemHost.refresh();
   }, 2500);
 });
 

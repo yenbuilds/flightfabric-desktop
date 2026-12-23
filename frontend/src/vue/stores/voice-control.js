@@ -53,7 +53,6 @@ export const useVoiceControlStore = defineStore('voiceControl', {
     recognitionChangeId: 0,
     recognitionSaveFailed: false,
     panelOpen: false,
-    settingsReturnToAircraft: false,
     setupDismissed: readStorageValue(SETUP_DISMISSED_KEY, { fallback: '' }) === 'yes',
     status: 'initializing',
     statusText: 'Starting voice control…',
@@ -67,6 +66,9 @@ export const useVoiceControlStore = defineStore('voiceControl', {
     voiceTest: initialVoiceTestState(),
     buttonTest: { phase: 'idle', message: '' },
     activeSessionId: '',
+    // Which microphone produced the current utterance and its held result.
+    // Phone app speech is shown here but not relayed to other displays.
+    origin: 'desktop',
     _runtimeActions: null,
   }),
   getters: {
@@ -180,6 +182,7 @@ export const useVoiceControlStore = defineStore('voiceControl', {
       if (typeof text === 'string' && text) this.statusText = text;
     },
     setSession(sessionId = '') { this.activeSessionId = String(sessionId || ''); },
+    setOrigin(value = 'desktop') { this.origin = value === 'phone' ? 'phone' : 'desktop'; },
     setTranscript(value = '') { this.transcript = String(value || '').slice(0, 4096); },
     setLastCommand(value = '') { this.lastCommand = String(value || '').slice(0, 240); },
     setDeviceLabel(value = '') { this.deviceLabel = String(value || '').slice(0, 160); },

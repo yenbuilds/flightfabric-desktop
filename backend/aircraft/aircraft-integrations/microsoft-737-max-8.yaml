@@ -109,6 +109,7 @@ integration:
       lights.strobe.set:
         choices: { 'false': lights.strobe.off, 'true': lights.strobe.on }
       lights.landing.set:
+        indication: { fields: [lights.landingLeft, lights.landingRight] }
         choices: { 'false': lights.landing.off, 'true': lights.landing.on }
       lights.taxi.set:
         choices: { 'false': lights.taxi.off, 'true': lights.taxi.on }

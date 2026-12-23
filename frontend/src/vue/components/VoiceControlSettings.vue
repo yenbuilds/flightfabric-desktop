@@ -44,7 +44,6 @@ async function changeReadbackVoice(event) {
   if (!saved) readbackSelectionError.value = 'The voice choice could not be saved. Try again.';
   event.target.value = voice.runtime.readback.selectedVoice;
 }
-const configurationOpen = ref(false);
 const microphoneOpen = ref(false);
 const inputChoice = ref(voice.runtime.controllerEnabled && voice.runtime.controller?.binding ? 'controller' : voice.runtime.shortcut ? 'keyboard' : 'screen');
 const inputChoices = computed(() => [
@@ -66,19 +65,6 @@ async function detectMicrophones() {
   microphonesBusy.value = true;
   try { await voice.refreshInputDevices({ requestAccess: true }); }
   finally { microphonesBusy.value = false; }
-}
-
-async function openTest() {
-  const origin = document.activeElement;
-  configurationOpen.value = true;
-  await nextTick();
-  const target = document.querySelector('#settings-voice-control [data-voice-test]');
-  if (tabs.activeTabId === 'settings' && target?.getClientRects().length) {
-    target.scrollIntoView({ block: 'center', behavior: 'instant' });
-    if (document.activeElement === origin || document.activeElement === document.body) {
-      (target.querySelector('[data-voice-test-start]:not(:disabled)') || target.querySelector('h4'))?.focus({ preventScroll: true });
-    }
-  }
 }
 
 const captureLocked = computed(() => voice.listening || voice.finishing || voice.voiceTestBusy || voice.controllerSetup.active);
@@ -243,9 +229,8 @@ onMounted(() => globalThis.addEventListener?.('blur', shortcutWindowBlur));
 onBeforeUnmount(() => { globalThis.removeEventListener?.('blur', shortcutWindowBlur); void stopLearning(); });
 async function backToAircraft() {
   if (!tabs.requestTabChange('autopilot')) return;
-  voice.settingsReturnToAircraft = false;
   await nextTick();
-  [document.querySelector('[data-aircraft-voice-setup]'), document.querySelector('[data-aircraft-voice-control-trigger]'), document.querySelector('[data-aircraft-controls-trigger]'),
+  [document.querySelector('[data-aircraft-voice-setup]'), document.querySelector('[data-aircraft-voice-control-trigger]'), document.querySelector('.aircraft-find__launcher'),
     document.getElementById('vue-main-root')]
     .find(element => element?.getClientRects().length && !element.closest('[inert]'))?.focus({ preventScroll: true });
 }
@@ -269,16 +254,13 @@ function toggleSpokenReadbacks(event) { voice.toggleSpokenReadbacks(event.curren
 </script>
 
 <template>
-  <section id="settings-voice-control" data-settings-section class="settings-panel settings-panel--illustrated scroll-mt-4" aria-labelledby="settings-voice-title" tabindex="-1" @settings-reveal="configurationOpen = true">
+  <section id="settings-voice-control" data-settings-section class="settings-panel settings-panel--illustrated scroll-mt-4" aria-labelledby="settings-voice-title" tabindex="-1">
     <SettingsSectionWatermark kind="audio" />
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="settings-panel-header">
-        <h3 id="settings-voice-title" class="settings-panel-title">Voice control</h3>
-      </div>
-      <button v-if="voice.settingsReturnToAircraft" type="button" class="ff-button-secondary text-xs" data-voice-back-to-aircraft @click="backToAircraft">Back to Aircraft</button>
+    <div class="settings-panel-header">
+      <h3 id="settings-voice-title" class="settings-panel-title">Voice control</h3>
     </div>
     <div>
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+      <div class="flex border-b border-border pb-4">
         <label class="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-fg" data-voice-recognition-toggle>
           <input
             class="peer sr-only"
@@ -300,28 +282,16 @@ function toggleSpokenReadbacks(event) { voice.toggleSpokenReadbacks(event.curren
           </span>
           <span>{{ recognitionSaving ? 'Updating voice control' : 'Enable voice control' }}</span>
         </label>
-
-
-        <span class="text-xs text-muted-fg">{{ voice.runtime.enabled ? 'On' : 'Off' }}</span>
       </div>
-      <div class="settings-voice-summary">
-        <div class="min-w-0">
-          <p class="text-sm text-fg">Offline · On this PC</p>
-          <p class="settings-section-description">{{ microphoneSummary }}<template v-if="voice.runtime.shortcut"> · {{ voice.runtime.shortcut }}</template></p>
-        </div>
-        <div class="settings-summary-actions">
-          <button type="button" class="ff-button-secondary text-sm" data-voice-configuration-toggle
-            :aria-expanded="configurationOpen" aria-controls="voice-settings-configuration"
-            :disabled="captureLocked || shortcutSetupBusy || shortcutDirty || shortcutSaving || recognitionSaving || microphonesBusy"
-            @click="configurationOpen = !configurationOpen">{{ configurationOpen ? 'Hide setup' : voice.runtime.enabled ? 'Change settings' : 'Set up voice' }}</button>
-          <button v-if="!configurationOpen && voice.runtime.enabled" type="button" class="ff-button-secondary text-sm" data-voice-open-test @click="openTest">Test microphone</button>
-        </div>
+      <div class="min-w-0 pt-3">
+        <p class="text-sm text-fg">Offline · On this PC</p>
+        <p class="settings-section-description">{{ microphoneSummary }}<template v-if="voice.runtime.shortcut"> · {{ voice.runtime.shortcut }}</template></p>
       </div>
       <p v-if="recognitionError" class="mt-3 text-sm text-warning" data-voice-recognition-error role="alert">{{ recognitionError }}</p>
       <p v-if="voice.status === 'initializing'" class="mt-3 text-xs text-muted-fg" role="status">Starting voice control…</p>
       <p v-else-if="voice.runtime.enabled && !voice.runtime.available" class="mt-3 text-sm text-warning" role="status">{{ voice.runtime.error || 'Voice could not start. Try turning voice off and on again.' }}</p>
       <VoiceRestartHint />
-      <div id="voice-settings-configuration" v-show="configurationOpen">
+      <div id="voice-settings-configuration">
         <div class="voice-setup-grid mt-5">
           <div class="grid min-w-0 gap-8">
             <VoiceSetupTest :disabled="recognitionSaving || shortcutSetupBusy || shortcutSaving || voice.controllerSetup.active">
@@ -426,8 +396,7 @@ function toggleSpokenReadbacks(event) { voice.toggleSpokenReadbacks(event.curren
           <section aria-labelledby="voice-ptt-title" data-voice-ptt-settings>
             <h4 id="voice-ptt-title" class="mb-3 text-base font-semibold text-fg">2. Set up push to talk</h4>
             <p class="mb-3 text-xs text-muted-fg">Hold to speak. Release for a response.</p>
-            <p id="voice-input-choices-help" class="mb-3 text-xs text-muted-fg">Existing bindings stay configured until you remove them.</p>
-            <div class="setup-input-choices" :class="{ 'setup-input-choices--two': inputChoices.length === 2 }" role="group" aria-label="Push to talk settings to view" aria-describedby="voice-input-choices-help">
+            <div class="setup-input-choices" :class="{ 'setup-input-choices--two': inputChoices.length === 2 }" role="group" aria-label="Push to talk settings to view">
               <button v-for="choice in inputChoices" :key="choice.id" type="button" :data-voice-input-choice="choice.id" :aria-pressed="inputChoice === choice.id" :disabled="captureLocked || shortcutSetupBusy || shortcutDirty || shortcutSaving" @click="chooseInput(choice.id)">
                 <SetupIllustration :kind="choice.kind" /><span>{{ choice.label }}</span>
               </button>

@@ -8,12 +8,14 @@ const WebSocket = require('ws') as new (url: string) => WsInstance;
 
 const config = require('../core/config') as ConfigModule;
 const eventBus = require('../core/event-bus') as EventBusModule;
+type XPlaneVariant = { icao: string[]; acfPathPattern: string };
 const profileLoader = require('../aircraft/profiles/aircraft-profile-loader') as {
+  xplaneVariantIcaos: (variants: XPlaneVariant[], acfPath: string) => readonly string[];
   getActiveProfile: () => {
     simulator?: string;
     aircraft?: { engines?: { count?: number }; flaps?: { notches?: { handleRatio?: number }[] } };
     integration?: {
-      matching?: { xplane?: { acfPaths?: string[] } };
+      matching?: { xplane?: { acfPaths?: string[]; variants?: XPlaneVariant[] } };
       controls?: { backend?: string; xplaneIdentity?: { icao: string; acfPathPattern: string } };
       telemetry?: { parkingBrakeSource?: 'valve' };
     };
@@ -669,6 +671,8 @@ class XPlaneTelemetryProvider {
   private integrationWatchRetryDelayMs = RECONNECT_DELAY_MS;
   /** A lookup failed for a reason other than an unregistered name; retry it later. */
   private integrationWatchIncomplete = false;
+  /** One lookup for plugin names that were missing at load, independent of socket backoff. */
+  private missingWatch: { names: Set<string>; retryAt: number } | null = null;
   private readonly integrationInFlight = new Set<string>();
   private readonly integrationLastAttemptAt = new Map<string, number>();
   private scenery: ReturnType<typeof prepareXplaneAirportGeometry> | null = null;
@@ -755,12 +759,15 @@ class XPlaneTelemetryProvider {
     const profile = profileLoader.getActiveProfile();
     const controls = profile?.integration?.controls;
     if (controls?.backend !== 'xplane' || !this.matchesLoadedProfile(profile)) return false;
+    const { acfPath, icao } = this._lastAircraftIdentity ?? {};
+    const variants = profile.integration?.matching?.xplane?.variants;
     const required = controls.xplaneIdentity;
+    if (!variants && !required) return true;
+    if (!acfPath || !icao) return false;
+    if (variants && !profileLoader.xplaneVariantIcaos(variants, acfPath).includes(icao)) return false;
     if (!required) return true;
-    const identity = this._lastAircraftIdentity;
-    if (!identity?.acfPath || identity.icao !== required.icao) return false;
     try {
-      return new RegExp(required.acfPathPattern, 'i').test(identity.acfPath);
+      return icao === required.icao && new RegExp(required.acfPathPattern, 'i').test(acfPath);
     } catch {
       return false;
     }
@@ -775,6 +782,7 @@ class XPlaneTelemetryProvider {
     this.integrationWatch.close();
     this.integrationWatchKey = '';
     this.integrationWatchIncomplete = false;
+    this.missingWatch = null;
     this.integrationWatchRetryDelayMs = RECONNECT_DELAY_MS;
   }
 
@@ -797,6 +805,7 @@ class XPlaneTelemetryProvider {
 
   /** Keep the page's dataref watch aligned with the loaded integration, off the telemetry socket. */
   private syncIntegrationWatch(): void {
+    if (this.integrationWatchSync) return;
     const config = this._connected && this._apiVersion !== 'v1' ? this.activeIntegrationConfig() : null;
     const sources = new Map<string, { name: string; index?: number }>();
     for (const field of [...(config?.fields || []), ...(config?.confirmationFields || [])]) {
@@ -818,7 +827,10 @@ class XPlaneTelemetryProvider {
       this.integrationWatchIncomplete = false;
       this.integrationWatchKey = '';
     }
-    if (key === this.integrationWatchKey || this.integrationWatchSync) return;
+    const sameWatch = key === this.integrationWatchKey;
+    const missing = sameWatch ? this.missingWatch : null;
+    if (sameWatch && (!missing || Date.now() < missing.retryAt || watchStatus === 'connecting' || watchStatus === 'error')) return;
+    this.missingWatch = null;
     if (!key || !config) {
       this.integrationWatch.close();
       this.integrationWatchKey = key;
@@ -828,16 +840,35 @@ class XPlaneTelemetryProvider {
     const wsUrl = this._wsUrl;
     this.integrationWatchSync = (async () => {
       const datarefs: XPlaneWatchedDataref[] = [];
+      // Plugins can register names after the aircraft loads. Give just the
+      // missing names one batched read, without rebuilding a working watch.
+      if (missing) {
+        const items = await this.fetchExactDatarefs([...missing.names], session);
+        if (session.aborted || !this.activeIntegrationConfig(config.profileKey, config.profileRevision)) return;
+        const ids = new Map<string, number>();
+        for (const item of items) {
+          if (missing.names.has(item?.name) && Number.isSafeInteger(item.id) && item.id >= 0) ids.set(item.name, item.id);
+        }
+        for (const [entryKey, source] of sources) {
+          const id = ids.get(source.name);
+          if (id !== undefined) datarefs.push({ key: entryKey, id, index: source.index });
+        }
+        if (!datarefs.length) return;
+        if (watchStatus === 'disabled') this.integrationWatch.update(String(config.profileKey), String(config.profileRevision), wsUrl, datarefs);
+        else this.integrationWatch.add(datarefs);
+        return;
+      }
+      const unregistered = new Set<string>();
       let incomplete = false;
       for (const [entryKey, source] of sources) {
+        if (unregistered.has(source.name)) continue;
         try {
           const id = await this.resolveCachedControlId('datarefs', source.name, session);
           datarefs.push({ key: entryKey, id, ...(source.index === undefined ? {} : { index: source.index }) });
         } catch (error) {
           if (session.aborted) return;
-          // An unregistered dataref leaves only its own field unavailable; a
-          // timeout or server error while X-Plane is busy is looked up again.
-          if (!(error instanceof XPlaneHttpError && error.status === 404)) incomplete = true;
+          if (error instanceof XPlaneHttpError && error.status === 404) unregistered.add(source.name);
+          else incomplete = true;
         }
       }
       if (session.aborted) return;
@@ -846,6 +877,8 @@ class XPlaneTelemetryProvider {
       if (incomplete) {
         this.integrationWatchIncomplete = true;
         this.integrationWatchRetryAt = Date.now() + RECONNECT_DELAY_MS;
+      } else if (unregistered.size) {
+        this.missingWatch = { names: unregistered, retryAt: Date.now() + RECONNECT_DELAY_MS };
       }
     })().catch(() => {}).finally(() => {
       this.integrationWatchSync = null;
@@ -1145,8 +1178,11 @@ class XPlaneTelemetryProvider {
     if (identityKey === this._lastAircraftIdentityKey) return;
 
     const previous = this._lastAircraftIdentity;
-    const requiredIcao = profileLoader.getActiveProfile()?.integration?.controls?.xplaneIdentity?.icao;
-    const variantChanged = requiredIcao && (identity?.icao === requiredIcao) !== (previous?.icao === requiredIcao);
+    // Two eligible variants can share a file. Never carry pending commands or
+    // cached simulator IDs across a change of the reported aircraft type.
+    const integration = profileLoader.getActiveProfile()?.integration;
+    const variantChanged = (integration?.controls?.xplaneIdentity || integration?.matching?.xplane?.variants)
+      && identity?.icao !== previous?.icao;
     const metadataOnly = Boolean(identity?.acfPath && identity.acfPath === previous?.acfPath && !variantChanged);
     if (!metadataOnly) this.retireControlSession();
     this._lastAircraftIdentity = identity;
@@ -1500,17 +1536,18 @@ class XPlaneTelemetryProvider {
     this._available = true;
   }
 
+  private async fetchExactDatarefs(names: string[], signal: AbortSignal): Promise<AnyRecord[]> {
+    const query = names.map((name) => `filter[name]=${encodeURIComponent(name)}`).join('&');
+    const json = await requestJson(`${this._restBaseUrl}/datarefs?${query}`, { signal });
+    return Array.isArray(json?.data) ? json.data : [];
+  }
+
   async _resolveDatarefs(signal = this.connectionSession.signal): Promise<ResolvedDatarefSpec[]> {
     const names = DATAREF_SPECS.flatMap((spec) => [spec.path, ...(spec.fallbackPaths || [])]);
-    const fetchExactNames = async (requestedNames: string[]): Promise<AnyRecord[]> => {
-      const query = requestedNames.map((name) => `filter[name]=${encodeURIComponent(name)}`).join('&');
-      const json = await requestJson(`${this._restBaseUrl}/datarefs?${query}`, { signal });
-      return Array.isArray(json?.data) ? json.data : [];
-    };
 
     let items: AnyRecord[];
     try {
-      items = await fetchExactNames(names);
+      items = await this.fetchExactDatarefs(names, signal);
     } catch (error) {
       if (!(error instanceof XPlaneHttpError) || error.status !== 404) throw error;
 
@@ -1531,7 +1568,7 @@ class XPlaneTelemetryProvider {
         const lookupBatch = names.slice(index, index + lookupBatchSize);
         const batchResults = await Promise.all(lookupBatch.map(async (name) => {
           try {
-            return await fetchExactNames([name]);
+            return await this.fetchExactDatarefs([name], signal);
           } catch (singleError) {
             if (singleError instanceof XPlaneHttpError && singleError.status === 404) return [];
             throw singleError;

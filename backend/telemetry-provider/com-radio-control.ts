@@ -15,13 +15,14 @@ export type ComRadioState = {
   updatedAt: Record<string, number>;
 };
 
-export function captureComRadio(samples: Record<string, Sample>, status: unknown, index: 1 | 2, nowMs = Date.now()): ComRadioState {
+export function captureComRadio(samples: Record<string, Sample>, status: unknown, index: 1 | 2,
+  nowMs = Date.now(), notBeforeMs = 0): ComRadioState {
   const updatedAt: Record<string, number> = {};
   const value = (property: string) => {
     const sample = samples[`com${index}${property[0].toUpperCase()}${property.slice(1)}`];
     const time = typeof sample?.updatedAt === 'string' ? Date.parse(sample.updatedAt) : NaN;
     if (!['running', 'connected'].includes(String(status)) || !Number.isFinite(time)
-      || time > nowMs || nowMs - time > 2000) return null;
+      || time < notBeforeMs || time > nowMs || nowMs - time > 2000) return null;
     updatedAt[property] = time;
     return sample.value;
   };
@@ -67,22 +68,25 @@ export async function executeComRadioTransaction({ index, operation, value, capt
     }
     return state;
   };
-  const dispatch = async (name: string, payload: number) => {
+  const dispatchAndConfirm = async (name: string, payload: number, matches: (state: ComRadioState) => boolean) => {
     current();
     executionStarted = true;
+    const dispatchedAt = now();
     const ack = await sendEvent(name, payload);
     for (const id of [...(Array.isArray(ack?.sendIds) ? ack.sendIds : []), ack?.sendId]) {
       if (Number.isSafeInteger(id) && id >= 0 && !sendIds.includes(id)) sendIds.push(id);
     }
     if (ack?.ok !== true) fail('radio_write_rejected', typeof ack?.error === 'string' ? ack.error : 'Radio write was not accepted.');
-  };
-  const confirm = async (predicate: (state: ComRadioState) => boolean) => {
     const deadline = now() + 2500;
     do {
       const state = current();
-      if (predicate(state)) return state;
-      if (now() >= deadline) fail('radio_readback_timeout', 'The radio did not confirm the requested channel. No automatic retry was sent.');
-      await sleep(Math.min(50, deadline - now()));
+      // Each write has its own boundary. An in-flight sample can advance
+      // past the baseline, and equal millisecond stamps cannot prove order.
+      const remaining = deadline - now();
+      if (remaining >= 0 && matches(state)
+        && state.updatedAt.activeMhz > dispatchedAt && state.updatedAt.standbyMhz > dispatchedAt) return state;
+      if (remaining <= 0) fail('radio_readback_timeout', 'The radio did not confirm the requested channel. No automatic retry was sent.');
+      await sleep(Math.min(50, remaining));
     } while (true);
   };
   try {
@@ -99,9 +103,13 @@ export async function executeComRadioTransaction({ index, operation, value, capt
     if ((bank === 'active' ? before.activeMhz : before.standbyMhz) === target) return result(before);
 
     if (operation !== 'swap' && before.standbyMhz !== target) {
-      await dispatch(index === 1 ? 'COM_STBY_RADIO_SET_HZ' : 'COM2_STBY_RADIO_SET_HZ', Math.round(target * 1000000));
-      const standby = await confirm((state) => state.standbyMhz === target
-        && state.updatedAt.standbyMhz > before.updatedAt.standbyMhz);
+      const event = index === 1 ? 'COM_STBY_RADIO_SET_HZ' : 'COM2_STBY_RADIO_SET_HZ';
+      const standby = await dispatchAndConfirm(event, Math.round(target * 1000000), (state) => {
+        if (state.activeMhz !== before.activeMhz) {
+          fail('radio_changed', 'Active frequency changed during standby tuning. No further writes were sent.');
+        }
+        return state.standbyMhz === target;
+      });
       tuned = true;
       if (operation === 'setStandby') return result(standby);
     } else if (operation === 'setStandby') return result(before);
@@ -111,10 +119,8 @@ export async function executeComRadioTransaction({ index, operation, value, capt
       || swapBefore.activeMhz !== before.activeMhz) {
       fail('radio_changed', 'Radio frequencies or channel spacing changed before swap. No swap was sent.');
     }
-    await dispatch(`COM${index}_RADIO_SWAP`, 0);
-    const swapped = await confirm((state) => state.activeMhz === target && state.standbyMhz === before.activeMhz
-      && state.updatedAt.activeMhz > swapBefore.updatedAt.activeMhz
-      && state.updatedAt.standbyMhz > swapBefore.updatedAt.standbyMhz);
+    const swapped = await dispatchAndConfirm(`COM${index}_RADIO_SWAP`, 0,
+      (state) => state.activeMhz === target && state.standbyMhz === before.activeMhz);
     return result(swapped);
   } catch (error) {
     return { ok: false, code: error.code || 'radio_write_failed', executionStarted,

@@ -1,4 +1,4 @@
-﻿// ES module - strict mode is implicit in modules.
+// ES module - strict mode is implicit in modules.
 import { isValidCoord } from '../geo/coords.js';
 import { createAppPreferences } from './preferences.js';
 import { createAppSettingsController } from './settings-controller.js';
@@ -278,6 +278,7 @@ export async function initAppRuntime({
   const statusStore = requireRuntimeStore(runtimeStores, 'status');
   const preferencesStore = requireRuntimeStore(runtimeStores, 'preferences');
   const aircraftControlsStore = requireRuntimeStore(runtimeStores, 'aircraftControls');
+  const aircraftPanels = runtimeStores.aircraftPanels;
   const aircraftSpecificStore = requireRuntimeStore(runtimeStores, 'aircraftSpecific');
   const voiceStore = requireRuntimeStore(runtimeStores, 'voiceControl');
   const logbookStore = requireRuntimeStore(runtimeStores, 'logbook');
@@ -363,6 +364,7 @@ export async function initAppRuntime({
     aircraftControl,
     aircraftControlsStore,
     aircraftSpecificStore,
+    showPanel: name => aircraftPanels?.showPanel(name) ?? 'Custom panels are unavailable.',
     simbriefStore,
     voiceStore,
     isInputAllowed: () => settingsUiStore.initialSetupReady === true,
@@ -422,6 +424,15 @@ export async function initAppRuntime({
       emitWsOpen();
     },
     onClose: () => {
+      // Finish accepted replies before clearing this session. A suspended
+      // frame must never put the closing socket's readings back after reset.
+      try {
+        messageBatcher.flush();
+      } catch {
+        console.error('[WS] Message handling failed during disconnect.');
+      }
+      aircraftPanels?.connect('read-only', null);
+      runtimeStores.panelStudio?.connect('read-only', null);
       setFlightState('disconnected');
       aircraftControl.clearProfileToken('Connection to FlightFabric lost.');
       aircraftControl.clearPendingRequests('Connection lost before control request completed.');
@@ -437,10 +448,19 @@ export async function initAppRuntime({
       setFlightState('error');
       emitWsError();
     },
-    onMessage: (msg) => {
+    onMessage: (msg, serverClockOffsetMs) => {
       lastMessageAt = Date.now();
       if (msg?.type === 'authorizationScope') {
+        aircraftPanels?.connect(connection.getAuthorizationScope(), connection.send);
+        runtimeStores.panelStudio?.connect(connection.getAuthorizationScope(), connection.send);
         simbriefStore.connectSession(msg.backendInstanceId, connection.getAuthorizationScope() === 'full-control');
+      } else if (msg?.type === 'aircraftSpecificState') {
+        // Keep the originating socket's clock with the snapshot through frame batching.
+        msg.serverClockOffsetMs = serverClockOffsetMs;
+      } else if (msg?.type === 'aircraftPanels') {
+        if (!msg.studio) aircraftPanels?.receive(msg);
+        if (msg.studio || !msg.requestId) runtimeStores.panelStudio?.receive(msg);
+        return;
       } else if (msg?.type === 'flightPlan' && connection.getAuthorizationScope() === 'full-control') {
         if (!simbriefStore.receiveSharedPlan(msg)) return;
       }

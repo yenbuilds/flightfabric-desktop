@@ -9,6 +9,7 @@ const { MSG } = require('./message-types') as {
   MSG: Readonly<Record<string, string>>;
 };
 import { normalizeRouteAirportCode, sanitizeFlightPlanFields } from './flight-plan-relay';
+import { parseAircraftPanels } from './aircraft-panels';
 const { sanitizeVoiceStatusFields } = require('./voice-status-relay') as typeof import('./voice-status-relay');
 const { sanitizeToolbarFlightHistory } = require('./toolbar-flight-history') as typeof import('./toolbar-flight-history');
 
@@ -125,6 +126,7 @@ export const UNPAIRED_PROJECTED_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = Ob
   MSG.DELETE_FLIGHT_CSV_RESULT,
   MSG.FLIGHT_ANALYSIS_RESCORE_RESULT,
   MSG.AIRCRAFT_COMMAND_RESULT,
+  MSG.AIRCRAFT_PANELS,
   MSG.AIRCRAFT_CONTROL_RESULT,
   MSG.PUSHBACK_STATE,
   MSG.TOOLBAR_TAXI_STATE,
@@ -1139,6 +1141,16 @@ export function projectServerMessageForClient(
       return projectAircraftControlResult(client, value);
     case MSG.AIRCRAFT_COMMAND_RESULT:
       return projectAircraftCommandResult(client, value);
+    case MSG.AIRCRAFT_PANELS: {
+      if (client?.__ffAircraftControlClient !== true) return null;
+      const requestId = typeof value.requestId === 'string' ? value.requestId.slice(0, 100) : null;
+      if (value.error) return { type, requestId, error: 'unavailable' };
+      const panels = parseAircraftPanels(value.panels);
+      if (!panels || typeof value.profileKey !== 'string' || !Number.isSafeInteger(value.profileRevision)
+        || !Number.isSafeInteger(value.revision)) return null;
+      return { type, requestId, profileKey: value.profileKey, profileRevision: value.profileRevision,
+        revision: value.revision, panels };
+    }
     case MSG.TOOLBAR_TAXI_STATE:
       return projectToolbarTaxiState(client, value);
     case MSG.PUSHBACK_STATE:

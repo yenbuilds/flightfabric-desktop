@@ -15,7 +15,7 @@ profiles:
     author: null
     authorAccount: null
     createdAt: 2026-06-09T00:00:00Z
-    updatedAt: 2026-12-09T12:00:00Z
+    updatedAt: 2026-12-23T10:48:00Z
     visibility: public
     extends: null
     abstract: false
@@ -93,7 +93,7 @@ profiles:
           upAction: { type: command, name: laminar/B738/push_button/gear_up, verification: untested }
           downAction: { type: command, name: laminar/B738/push_button/gear_down, verification: untested }
         flaps:
-          setAction: { type: dataref, name: laminar/B738/flt_ctrls/flap_lever, valueType: float, verification: untested }
+          setAction: { type: dataref, name: laminar/B738/flt_ctrls/flap_lever, valueType: float, verification: partial }
           notchMapping: { "0": 0, "1": 0.125, "2": 0.25, "5": 0.375, "10": 0.5, "15": 0.625, "25": 0.75, "30": 0.875, "40": 1 }
       presentation:
         visualSupport: basic
@@ -107,6 +107,29 @@ profiles:
         Approach category D reflects the reference 737-800 Vref range up to 163 kt.
     provenance:
       sources:
+        - type: official-docs
+          name: X-Plane 12.4.4-r2 radio commands and frequency datarefs for Zibo 737-800X 4.05.33
+          url: https://developer.x-plane.com/article/8-33-khz-radios-for-users-and-authors/
+          authority: simulator-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-12-21
+          notes: Resources/plugins/DataRefs.txt and Commands.txt document the writable COM channels in kHz,
+            NAV in 10 kHz units and both transfer commands per band. The installed aircraft references
+            both banks of these receivers for display. Cockpit response and channel spacing need live checks.
+          coveredNames:
+            - sim/cockpit2/radios/actuators/com1_frequency_hz_833
+            - sim/cockpit2/radios/actuators/com1_standby_frequency_hz_833
+            - sim/radios/com1_standy_flip
+            - sim/cockpit2/radios/actuators/com2_frequency_hz_833
+            - sim/cockpit2/radios/actuators/com2_standby_frequency_hz_833
+            - sim/radios/com2_standy_flip
+            - sim/cockpit2/radios/actuators/nav1_frequency_hz
+            - sim/cockpit2/radios/actuators/nav1_standby_frequency_hz
+            - sim/radios/nav1_standy_flip
+            - sim/cockpit2/radios/actuators/nav2_frequency_hz
+            - sim/cockpit2/radios/actuators/nav2_standby_frequency_hz
+            - sim/radios/nav2_standy_flip
         - type: official-docs
           name: Zibo B737-800X XP12 4.05.33 controller references
           url: https://x-plane.to/file/309/zibo-mod-b737-800x
@@ -183,7 +206,9 @@ profiles:
           notes: b738_cockpit.obj binds the MCP buttons, captain's yoke AP disconnect, speed encoder, captain's
             master caution and parking brake. Its flap drag manipulator writes the lever at nine stops.
             B738.a_fms.lua independently compares the XP12 handle request ratio with the takeoff and landing
-            flap selections. Cockpit and normal hardware-axis behavior still need live checks.
+            flap selections. Parked Zibo 4.05.33 on X-Plane 12.4.4 confirmed all nine handle ratios and
+            wing movement in both directions on 2026-12-23. Hardware-axis interaction remains untested.
+            See docs/ZIBO-PROFILE-VALIDATION.md.
           coveredNames:
             - laminar/B738/autopilot/flight_director_toggle
             - laminar/B738/autopilot/flight_director_fo_toggle
@@ -213,8 +238,7 @@ profiles:
             Zibo-specific identity alias to avoid confusing the Laminar b738.acf with Zibo.
       verification:
         status: partial
-        lastVerified: null
+        lastVerified: 2026-12-23
         knownIssues:
-          - The gear and flap routes have not been exercised in the running Zibo. Check the gear lever or flap
-            lever after each request.
+          - Gear retraction was observed from the cockpit. FlightFabric gear requests remain untested.
           - MCP speed targets need the window open and showing knots; Mach targets are not mapped.

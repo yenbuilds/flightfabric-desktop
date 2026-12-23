@@ -27,8 +27,6 @@
 .settings-page #settings-show-intro { min-height: 2.75rem; }
 .settings-page .settings-runtime-connection { display: grid; grid-template-columns: minmax(0, 18rem) minmax(12rem, 24rem); max-width: var(--settings-controls-width); align-items: center; gap: 1rem; padding-block: .5rem 1rem; }
 .settings-page .settings-label-row { min-width: 0; }
-.settings-voice-summary { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-top: .85rem; }
-.settings-summary-actions { display: flex; flex-wrap: wrap; flex-shrink: 0; gap: .5rem; }
 .settings-page .settings-action-bar { padding: 1rem 0; }
 @media (max-width: 1000px) {
   .settings-section-links { display: none; }
@@ -36,6 +34,4 @@
 }
 @media (max-width: 640px) {
   .settings-page .settings-runtime-connection { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
-  .settings-voice-summary { align-items: stretch; flex-direction: column; }
-  .settings-summary-actions { flex-wrap: wrap; }
 }

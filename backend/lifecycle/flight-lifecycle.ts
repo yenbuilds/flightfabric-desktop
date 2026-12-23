@@ -136,6 +136,7 @@ export type UpdateActiveFlightEndGuardParams = {
   nowEpochMs?: number;
   simconnectConnected?: boolean;
   simRunning?: boolean | null;
+  stationaryAtWorldMap?: boolean;
   disconnectGraceMs?: number;
   simStoppedGraceMs?: number;
 };
@@ -212,6 +213,7 @@ export function updateActiveFlightEndGuard({
   nowEpochMs = 0,
   simconnectConnected = false,
   simRunning = null,
+  stationaryAtWorldMap = false,
   disconnectGraceMs = 5000,
   simStoppedGraceMs = disconnectGraceMs,
 }: UpdateActiveFlightEndGuardParams): UpdateActiveFlightEndGuardResult {
@@ -220,7 +222,7 @@ export function updateActiveFlightEndGuard({
   const disconnectGrace = Math.max(0, isFiniteNumber(disconnectGraceMs) ? disconnectGraceMs : 0);
   const stoppedGrace = Math.max(0, isFiniteNumber(simStoppedGraceMs) ? simStoppedGraceMs : disconnectGrace);
   const connected = simconnectConnected === true;
-  const stoppedWhileConnected = connected && simRunning === false;
+  const stoppedWhileConnected = connected && (simRunning === false || stationaryAtWorldMap);
 
   if (!flightActive) {
     return {
@@ -280,12 +282,14 @@ export function updateActiveFlightEndGuard({
     };
   }
 
-  const sinceMs = current.simStoppedSinceMs ?? now;
+  // Do not borrow elapsed time across different, transient stop signals.
+  const reason = simRunning === false ? 'sim_stopped' : 'world_map';
+  const sinceMs = current.pendingReason === reason ? current.simStoppedSinceMs ?? now : now;
   const elapsedMs = Math.max(0, now - sinceMs);
   const endReason = elapsedMs >= stoppedGrace
-    ? `sim_stopped:${Math.round(elapsedMs / 1000)}s`
+    ? `${reason}:${Math.round(elapsedMs / 1000)}s`
     : null;
-  const pendingReason = endReason ? null : 'sim_stopped';
+  const pendingReason = endReason ? null : reason;
 
   return {
     state: {

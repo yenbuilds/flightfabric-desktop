@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue';
 import { FEATURED_AIRCRAFT, resolveAircraftSpecificTemplate, templateAvionicsPlacement, templateOwnsAvionics, templateUsesSectionRibbon } from '../aircraft-specific/template-registry.js';
 import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
 import { useVoiceControlStore } from '../stores/voice-control.js';
@@ -11,6 +11,9 @@ import { useProfilesStore } from '../stores/profiles.js';
 import { AIRCRAFT_PAGE_SECTIONS } from './aircraft-specific/aircraft-page-sections.js';
 import { AIRCRAFT_SECTION_VISIBILITY } from './aircraft-specific/aircraft-section-memory.js';
 import AircraftPageSearch from './AircraftPageSearch.vue';
+import { useAircraftPanelsStore } from '../stores/aircraft-panels.js';
+import { hasCduShortcut } from '../aircraft-specific/panel-templates.js';
+import AircraftCustomPanels from './AircraftCustomPanels.vue';
 import AircraftPresets from './AircraftPresets.vue';
 import PmdgSdkSetup from './PmdgSdkSetup.vue';
 import AircraftAvionics from './AircraftAvionics.vue';
@@ -21,8 +24,7 @@ import AircraftSpecificSection from './aircraft-specific/AircraftSpecificSection
 import AircraftVoiceControlModal from './AircraftVoiceControlModal.vue';
 import AutopilotControlsTab from './AutopilotControlsTab.vue';
 import AutotaxiPanel from './aircraft-specific/AutotaxiPanel.vue';
-import { readStorageValue, writeStorageValue } from '../../app/browser-environment.js';
-import SetupIllustration from './SetupIllustration.vue';
+import AircraftCommandBrowser from './AircraftCommandBrowser.vue';
 import AircraftWaitingScene from './AircraftWaitingScene.vue';
 
 const aircraftSpecific = useAircraftSpecificStore();
@@ -31,24 +33,31 @@ const tabs = useTabsStore();
 const controls = useAircraftControlsStore();
 const status = useStatusStore();
 const profiles = useProfilesStore();
+const panels = useAircraftPanelsStore();
 const aircraftView = ref('presets');
 const viewButtons = ref(null);
-const viewScroll = { presets: 0, controls: 0 };
+const viewScroll = { presets: 0, controls: 0, panels: 0 };
+const views = Object.keys(viewScroll);
 let viewRevision = 0;
+let pendingCockpitReveal = null;
 let lastProfileKey = '';
 provide(AIRCRAFT_SECTION_VISIBILITY, computed(() => aircraftView.value === 'controls'));
 const hasPresets = computed(() => Object.values(controls.aircraftCommandCatalogue.commands || {})
   .some(command => command.kind === 'preset'));
 
 async function selectAircraftView(view) {
-  if (!['presets', 'controls'].includes(view) || aircraftView.value === view) return;
+  if (!views.includes(view)) return;
+  panels.cancelStartupNavigation();
+  pendingCockpitReveal = null;
+  const previousView = aircraftView.value;
+  aircraftView.value = view;
+  if (previousView === view) return;
   const revision = ++viewRevision;
   const scroller = document.getElementById('vue-main-root');
   const previousFocus = document.activeElement;
-  const panelOwnedFocus = document.getElementById(aircraftView.value === 'presets' ? 'aircraft-presets-view' : 'aircraft-cockpit-view')?.contains(previousFocus);
-  if (scroller) viewScroll[aircraftView.value] = scroller.scrollTop;
-  if (view === 'presets') pageSearch.value?.close({ focusLauncher: false });
-  aircraftView.value = view;
+  const panelOwnedFocus = previousFocus?.closest?.('.aircraft-tab-shell [role="tabpanel"]');
+  if (scroller) viewScroll[previousView] = scroller.scrollTop;
+  if (view !== 'controls') pageSearch.value?.close({ focusLauncher: false });
   await nextTick();
   if (revision !== viewRevision || aircraftView.value !== view || tabs.activeTabId !== 'autopilot') return;
   if (scroller) scroller.scrollTop = viewScroll[view];
@@ -59,12 +68,15 @@ async function selectAircraftView(view) {
 function handleViewKeydown(event) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
   event.preventDefault();
-  const view = event.key === 'Home' ? 'presets' : event.key === 'End' ? 'controls'
-    : aircraftView.value === 'presets' ? 'controls' : 'presets';
+  const index = views.indexOf(aircraftView.value);
+  const step = event.key === 'ArrowRight' ? 1 : -1;
+  const view = event.key === 'Home' ? views[0] : event.key === 'End' ? views.at(-1)
+    : views[(index + step + views.length) % views.length];
   selectAircraftView(view);
   viewButtons.value?.querySelector(`[data-aircraft-view="${view}"]`)?.focus({ preventScroll: true });
 }
 function handleSearchExpanded(expanded) {
+  if (expanded) pendingCockpitReveal = null;
   searchExpanded.value = expanded;
 }
 function handleSearchMode(mode) { if (mode === 'page') selectAircraftView('controls'); }
@@ -73,15 +85,15 @@ watch(() => aircraftSpecific.activeProfileKey || controls.aircraftCommandCatalog
   if (lastProfileKey && key !== lastProfileKey) {
     const revision = ++viewRevision;
     const previousFocus = document.activeElement;
-    const panelOwnedFocus = previousFocus?.closest?.('#aircraft-cockpit-view, #aircraft-presets-view');
+    const panelOwnedFocus = previousFocus?.closest?.('.aircraft-tab-shell [role="tabpanel"]');
     aircraftView.value = 'presets';
-    viewScroll.presets = viewScroll.controls = 0;
+    viewScroll.presets = viewScroll.controls = viewScroll.panels = 0;
     nextTick(() => {
       if (revision !== viewRevision || tabs.activeTabId !== 'autopilot') return;
       const scroller = document.getElementById('vue-main-root');
       if (scroller) scroller.scrollTop = 0;
       if (panelOwnedFocus && (document.activeElement === previousFocus || document.activeElement === document.body)) {
-        viewButtons.value?.querySelector('[data-aircraft-view="presets"]')?.focus({ preventScroll: true });
+        viewButtons.value?.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
       }
     });
   }
@@ -113,136 +125,171 @@ const pageSections = computed(() => [
 provide(AIRCRAFT_PAGE_SECTIONS, pageSections);
 const searchableContent = ref(null);
 const pageSearch = ref(null);
-// Missing preference starts compact; an explicitly opened guide stays open.
-const orientationOpen = ref(readStorageValue('ff_aircraft_orientation_closed_v1') === '');
-function rememberOrientation(event) {
-  orientationOpen.value = event.currentTarget.open;
-  writeStorageValue('ff_aircraft_orientation_closed_v1', orientationOpen.value ? '' : '1');
-}
-watch(() => voice.status, async value => {
-  if (value !== 'sent' || !orientationOpen.value) return;
-  const guide = searchableContent.value?.querySelector('[data-aircraft-orientation]');
-  const ownedFocus = guide?.contains(document.activeElement);
-  orientationOpen.value = false;
-  writeStorageValue('ff_aircraft_orientation_closed_v1', '1');
-  await nextTick();
-  if (ownedFocus && (guide?.contains(document.activeElement) || document.activeElement === document.body)) {
-    guide?.querySelector('summary')?.focus({ preventScroll: true });
-  }
-});
-async function showPresets() {
-  await selectAircraftView('presets');
-  if (aircraftView.value !== 'presets') return;
-  const target = searchableContent.value?.querySelector('#aircraft-page-presets');
-  target?.scrollIntoView({ block: 'center', behavior: 'instant' });
-  target?.focus({ preventScroll: true });
-}
 const voiceControlButton = ref(null);
 // Operational voice controls stay on Aircraft; configuration lives in Settings.
 const voiceControlOpen = computed({ get: () => voice.panelOpen, set: value => { voice.panelOpen = value; } });
 const voiceReturnTarget = ref(null);
 const searchExpanded = ref(false);
 const controlsModalOpen = ref(false);
-const controlsRevealRequest = shallowRef(null);
-let searchReturnTarget = null, searchNavigationRevision = 0, controlsSelectionId = '', controlsReturnTarget = null;
-const controlsButton = ref(null);
+const cockpitCommandId = ref('');
+let searchReturnTarget = null, searchNavigationRevision = 0, controlsReturnTarget = null;
+const customPanels = ref(null);
+watch(() => panels.showRequested, requested => {
+  if (!requested) return;
+  panels.showRequested = false;
+  if (tabs.activeTabId === 'autopilot' && !panels.editing) selectAircraftView('panels');
+}, { immediate: true, flush: 'post' });
+function addToPanel(id) {
+  if (controls.getAircraftCommand(id)?.kind !== 'action') return;
+  closeControlsModal({ restore: false });
+  pageSearch.value?.close({ focusLauncher: false });
+  selectAircraftView('panels');
+  customPanels.value?.offerControl(id);
+}
 const cduOpen = ref(false), cduButton = ref(null);
-const hasCdu = computed(() => ['fenix-a32x', 'fbw-a32nx', 'pmdg-737', 'pmdg-777'].includes(aircraftSpecific.templateId));
+const hasCdu = computed(() => hasCduShortcut(aircraftSpecific.templateId));
+watch([() => tabs.activeTabId, () => tabs.panelShortcutOpen, () => panels.showRequested, hasCdu], () => {
+  cduOpen.value = false;
+}, { flush: 'sync' });
 function closeCdu() { cduOpen.value = false; nextTick(() => cduButton.value?.focus?.({ preventScroll: true })); }
-function closeControlsModal() {
+function closeControlsModal({ restore = true } = {}) {
   const revision = ++searchNavigationRevision;
   const returnTarget = searchReturnTarget;
-  const fromSearch = searchReturnTarget !== null;
-  searchReturnTarget = null;
+  const tool = controlsReturnTarget;
+  searchReturnTarget = controlsReturnTarget = null;
   controlsModalOpen.value = false;
-  controlsRevealRequest.value = null;
-  controlsSelectionId = '';
-  const toolReturnTarget = controlsReturnTarget;
-  controlsReturnTarget = null;
+  if (!restore) return;
   nextTick(() => {
     if (revision !== searchNavigationRevision || controlsModalOpen.value || tabs.activeTabId !== 'autopilot') return;
-    if (fromSearch && pageSearch.value?.restoreFocus(returnTarget)) return;
-    restoreToolFocus(toolReturnTarget || controlsButton.value);
+    if (returnTarget && pageSearch.value?.restoreFocus(returnTarget)) return;
+    restoreToolFocus(tool);
   });
 }
 
 function restoreToolFocus(target) {
-  nextTick(() => {
-    const visibleTarget = [target, controlsButton.value,
-      ...document.querySelectorAll('.desktop-tab[aria-current="page"], .mobile-tab[aria-current="page"], #mobile-more-btn')]
-      .find(element => element?.isConnected && element.getClientRects().length > 0);
-    visibleTarget?.focus({ preventScroll: true });
-  });
+  const visibleTarget = [target, searchableContent.value?.querySelector('.aircraft-find__launcher'), voiceControlButton.value,
+    ...document.querySelectorAll('.desktop-tab[aria-current="page"], .mobile-tab[aria-current="page"], #mobile-more-btn')]
+    .find(element => element?.isConnected && element !== document.body && !element.closest('[inert]') && element.getClientRects().length);
+  visibleTarget?.focus({ preventScroll: true });
 }
 
-function openControlsModal(returnTarget = controlsButton.value) {
+function openControlsModal(returnTarget, fromSearch = false) {
   ++searchNavigationRevision;
-  searchReturnTarget = null;
-  controlsReturnTarget = returnTarget;
-  controlsRevealRequest.value = null;
-  controlsSelectionId = '';
+  searchReturnTarget = fromSearch ? returnTarget : null;
+  controlsReturnTarget = fromSearch ? null : returnTarget;
   controlsModalOpen.value = true;
 }
 
-async function openSearchCommand(request) {
+function openSearchCommand({ catalogue, commandId, returnTarget }) {
+  if (catalogue !== controls.aircraftCommandCatalogue || tabs.activeTabId !== 'autopilot') return;
+  if (!commandId) return openControlsModal(returnTarget, true);
+  showControl(controls.getAircraftCommand(commandId));
+}
+
+// Prefer the canonical control. Older templates identify buttons by the action
+// IDs published in the inventory. A partial set of choices is not an editor.
+function cockpitTarget(root, command, catalogue) {
+  const direct = root.querySelector(`[data-aircraft-command="${command.id}"], [data-aircraft-commands~="${command.id}"], [data-approach-command="${command.id}"]`);
+  if (direct) return direct;
+  const actions = catalogue.inventory.find(item => item.id === command.id)?.actionIds;
+  if (!actions?.length) return null;
+  const buttons = actions.map(id => root.querySelector(`[data-aircraft-action="${id}"]`));
+  return buttons.every(Boolean) ? buttons[0] : null;
+}
+
+function revealTarget(target, command) {
+  for (let details = target.closest('details'); details; details = details.parentElement?.closest('details')) {
+    details.open = true;
+  }
+  if (!target.getClientRects().length) return false;
+  // Focus a non-action container so Enter cannot immediately operate a switch.
+  const destination = target.matches('button, input, select')
+    ? target.parentElement.closest('[data-aircraft-control-group], form, fieldset') || target.parentElement : target;
+  const addedTabIndex = !destination.hasAttribute('tabindex');
+  if (addedTabIndex) destination.tabIndex = -1;
+  destination.dataset.aircraftDestination = command.id;
+  // An ungrouped button can share a row with several unrelated modes.
+  // Indicate the exact switch while keeping keyboard focus off the button.
+  const highlight = destination === target.parentElement && !destination.matches('form, fieldset, [data-aircraft-control-group]')
+    ? target : destination;
+  highlight.setAttribute('data-aircraft-highlight', '');
+  destination.addEventListener('blur', () => {
+    delete destination.dataset.aircraftDestination;
+    highlight.removeAttribute('data-aircraft-highlight');
+    if (addedTabIndex) destination.removeAttribute('tabindex');
+  }, { once: true });
+  destination.focus({ preventScroll: true });
+  highlight.scrollIntoView({ block: 'center', behavior: 'instant' });
+  return true;
+}
+
+function onCockpitReady() {
+  const reveal = pendingCockpitReveal;
+  pendingCockpitReveal = null;
+  reveal?.();
+}
+
+function dismissControl() {
+  cockpitCommandId.value = '';
+  viewButtons.value?.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+}
+
+async function showControl(command) {
+  if (!command || controls.getAircraftCommand(command.id) !== command || tabs.activeTabId !== 'autopilot') return;
+  if (controlsModalOpen.value) closeControlsModal({ restore: false });
   const catalogue = controls.aircraftCommandCatalogue;
-  if (request.catalogue !== catalogue || tabs.activeTabId !== 'autopilot') return;
-  const command = request.commandId ? controls.getAircraftCommand(request.commandId) : null;
-  if (request.commandId && !command) return;
   const revision = ++searchNavigationRevision;
-  if (command?.kind === 'preset') {
-    await selectAircraftView('presets');
-    if (revision !== searchNavigationRevision || catalogue !== controls.aircraftCommandCatalogue
-      || tabs.activeTabId !== 'autopilot' || aircraftView.value !== 'presets') return;
-    pageSearch.value?.close({ focusLauncher: false });
-    await nextTick();
-    if (revision !== searchNavigationRevision || catalogue !== controls.aircraftCommandCatalogue
-      || tabs.activeTabId !== 'autopilot' || aircraftView.value !== 'presets') return;
-    const target = Array.from(searchableContent.value?.querySelectorAll('[data-aircraft-preset]') || [])
-      .find(element => element.dataset.aircraftPreset === command.id);
-    if (target) {
-      let disclosure = target.closest('details');
-      while (disclosure) {
-        disclosure.open = true;
-        disclosure = disclosure.parentElement?.closest('details');
-      }
-      target.scrollIntoView({ block: 'center', behavior: 'instant' });
-      target.focus({ preventScroll: true });
-    }
+  const view = command.kind === 'preset' ? 'presets' : 'controls';
+  const current = () => revision === searchNavigationRevision && catalogue === controls.aircraftCommandCatalogue
+    && tabs.activeTabId === 'autopilot' && aircraftView.value === view && !waitingForAircraft.value;
+  await selectAircraftView(view);
+  if (!current()) return;
+  pageSearch.value?.close({ focusLauncher: false });
+  await nextTick();
+  if (!current()) return;
+  if (view === 'presets') {
+    const preset = searchableContent.value?.querySelector(`[data-aircraft-preset="${command.id}"]`);
+    if (preset) revealTarget(preset, command);
     return;
   }
-  searchReturnTarget = request.returnTarget;
-  controlsReturnTarget = null;
-  controlsSelectionId = command?.id || '';
-  controlsRevealRequest.value = command ? { commandId: command.id, catalogue } : null;
-  controlsModalOpen.value = true;
+  const cockpit = searchableContent.value?.querySelector('#aircraft-cockpit-view');
+  if (!cockpit) return;
+  if (cockpit.querySelector('[data-loading-aircraft-panel]')) {
+    const tab = viewButtons.value?.querySelector('[aria-selected="true"]');
+    tab?.focus({ preventScroll: true });
+    pendingCockpitReveal = () => {
+      if (current() && document.activeElement === tab && !voiceControlOpen.value && !cduOpen.value && !tabs.panelShortcutOpen) showControl(command);
+    };
+    return;
+  }
+  const target = cockpitTarget(cockpit, command, catalogue);
+  if (target && revealTarget(target, command)) return;
+
+  // Some aircraft advertise a command but only display its value. Expose just
+  // that command in Cockpit controls using the existing guarded list editor.
+  cockpitCommandId.value = command.id;
+  await nextTick();
+  if (!current()) return;
+  const editor = cockpit.querySelector('[data-command-editor] [data-command-title]');
+  if (editor) revealTarget(editor, command);
 }
 
 watch(() => controls.aircraftCommandCatalogue, (catalogue, previous) => {
   ++searchNavigationRevision;
+  pendingCockpitReveal = null;
   const changedProfile = catalogue.profileKey !== previous.profileKey || catalogue.profileRevision !== previous.profileRevision;
-  const selectionRemoved = controlsSelectionId && !catalogue.commands[controlsSelectionId];
-  const removedEditorOwnsFocus = selectionRemoved
-    && document.activeElement?.closest('[data-command-editor]')?.dataset.commandEditor === controlsSelectionId;
-  if (changedProfile || removedEditorOwnsFocus) {
-    if (controlsModalOpen.value) closeControlsModal();
-  } else {
-    // A replacement invalidates pending reveal work without interrupting an
-    // already open editor for a command that is still advertised. Once the user
-    // browses elsewhere, the original search result no longer owns that editor.
-    if (selectionRemoved) controlsSelectionId = '';
-    controlsRevealRequest.value = null;
+  if (changedProfile && controlsModalOpen.value) closeControlsModal();
+  if (changedProfile || !catalogue.commands[cockpitCommandId.value]) {
+    const hadFocus = cockpitCommandId.value && document.activeElement?.closest('[data-command-editor]');
+    cockpitCommandId.value = '';
+    if (hadFocus) nextTick(() => {
+      if (tabs.activeTabId === 'autopilot' && document.activeElement === document.body) restoreToolFocus();
+    });
   }
 });
 watch(() => tabs.activeTabId, id => {
   ++searchNavigationRevision;
-  if (id !== 'autopilot') {
-    controlsModalOpen.value = false;
-    controlsRevealRequest.value = null;
-    searchReturnTarget = null;
-    controlsReturnTarget = null;
-    controlsSelectionId = '';
-  }
+  if (id !== 'autopilot' && controlsModalOpen.value) closeControlsModal({ restore: false });
 });
 onBeforeUnmount(() => { ++searchNavigationRevision; });
 
@@ -265,13 +312,35 @@ const hasResolvedAircraftTemplate = computed(() => Boolean(
   && resolveAircraftSpecificTemplate(aircraftSpecific.templateId),
 ));
 const waitingForAircraft = computed(() => !hasResolvedAircraftTemplate.value && !status.hasIdentifiedAircraft);
+const inlinePanels = computed(() => tabs.activeTabId === 'autopilot' && !waitingForAircraft.value && aircraftView.value === 'panels');
+const cockpitVisible = computed(() => tabs.activeTabId === 'autopilot' && aircraftView.value === 'controls' && !tabs.panelShortcutOpen);
+// Only the inline Panels page loses height when its viewer moves to the body.
+let panelScroll = null;
+watch(() => tabs.panelShortcutOpen, open => {
+  if (open) {
+    panelScroll = inlinePanels.value ? document.getElementById('vue-main-root')?.scrollTop : null;
+  } else if (panelScroll != null) {
+    const top = panelScroll;
+    panelScroll = null;
+    nextTick(() => {
+      const scroller = document.getElementById('vue-main-root');
+      if (scroller && inlinePanels.value && !tabs.panelShortcutOpen) scroller.scrollTop = top;
+    });
+  }
+});
 watch(waitingForAircraft, () => {
+  if (waitingForAircraft.value) {
+    tabs.panelShortcutOpen = false;
+    if (controlsModalOpen.value) closeControlsModal();
+    cockpitCommandId.value = '';
+    pendingCockpitReveal = null;
+  }
   const previousFocus = document.activeElement;
   const pageOwnedFocus = searchableContent.value?.contains(previousFocus);
   searchExpanded.value = false;
   nextTick(() => {
     if (pageOwnedFocus && !previousFocus?.isConnected && document.activeElement === document.body) {
-      restoreToolFocus(searchableContent.value?.querySelector(waitingForAircraft.value ? '#aircraft-welcome-title' : '[data-aircraft-controls-trigger]'));
+      restoreToolFocus(searchableContent.value?.querySelector(waitingForAircraft.value ? '#aircraft-welcome-title' : '.aircraft-find__launcher'));
     }
   });
 });
@@ -281,21 +350,16 @@ const usesAircraftMobileRibbon = computed(() => (
 ));
 function closeVoiceControl() {
   voiceControlOpen.value = false;
-  nextTick(() => {
-    const targets = [voiceReturnTarget.value, voiceControlButton.value, controlsButton.value,
-      ...document.querySelectorAll('.desktop-tab[aria-current="page"], .mobile-tab[aria-current="page"], #mobile-more-btn')];
-    targets.find(element => element?.isConnected && !element.closest('[inert]')
-      && element !== document.body && element.getClientRects().length > 0)?.focus({ preventScroll: true });
-  });
+  nextTick(() => restoreToolFocus(voiceReturnTarget.value || voiceControlButton.value));
 }
 
 function openVoiceCommandLibrary() {
   voiceControlOpen.value = false;
-  nextTick(() => openControlsModal(voiceReturnTarget.value || voiceControlButton.value));
+  openControlsModal(voiceReturnTarget.value || voiceControlButton.value);
 }
 
 function configureVoice() {
-  return openVoiceSettings(tabs, voice, { fromAircraft: true });
+  return openVoiceSettings(tabs, voice);
 }
 </script>
 
@@ -322,14 +386,15 @@ function configureVoice() {
             @expanded-change="handleSearchExpanded"
             @mode-change="handleSearchMode"
             @open-command="openSearchCommand"
+            @add-to-panel="addToPanel"
           />
           <button v-if="!waitingForAircraft" ref="voiceControlButton" type="button" class="aircraft-integration-guide-button ff-touch-target"
             aria-haspopup="dialog" aria-controls="aircraft-voice-control-modal" :aria-expanded="voiceControlOpen"
-            data-aircraft-voice-control-trigger @click="openVoiceControl">
+            aria-label="Voice commands" data-aircraft-voice-control-trigger @click="openVoiceControl">
             <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="9" y="2.5" width="6" height="12" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" />
             </svg>
-            <span>Voice commands</span>
+            <span>Voice<span class="aircraft-voice-detail"> commands</span></span>
           </button>
           <button v-if="hasCdu && !waitingForAircraft" ref="cduButton" type="button" class="aircraft-integration-guide-button ff-touch-target"
             aria-haspopup="dialog" :aria-expanded="cduOpen" data-cdu-trigger aria-label="Open MCDU / CDU" @click="cduOpen = true">
@@ -339,24 +404,8 @@ function configureVoice() {
             </svg>
             <span class="aircraft-cdu-label">MCDU / CDU</span><span class="aircraft-cdu-short-label" aria-hidden="true">CDU</span>
           </button>
-          <button v-if="!waitingForAircraft" ref="controlsButton" type="button" class="aircraft-integration-guide-button ff-touch-target"
-            aria-haspopup="dialog" aria-controls="aircraft-controls-modal" :aria-expanded="controlsModalOpen"
-            aria-label="Control library" data-aircraft-controls-trigger @click="openControlsModal()">
-            <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Zm16 0A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5v-16Z" />
-            </svg>
-            <span class="aircraft-library-label">Control library</span><span class="aircraft-library-short-label" aria-hidden="true">Library</span>
-          </button>
         </div>
       </div>
-      <details v-if="!waitingForAircraft" class="setup-details aircraft-orientation" :open="orientationOpen" @toggle="rememberOrientation" data-aircraft-orientation>
-        <summary class="ff-disclosure">Help with aircraft controls</summary>
-        <div class="aircraft-orientation-actions">
-          <button v-if="hasPresets" type="button" @click="showPresets"><SetupIllustration kind="aircraft" /><span><strong>Start with a preset</strong><small>Grouped actions for a flight phase</small></span></button>
-          <button type="button" @click="pageSearch?.open()"><SetupIllustration kind="keyboard" /><span><strong>Find a control</strong><small>Search a switch, value or system</small></span></button>
-          <button type="button" @click="voice.bridgeAvailable ? configureVoice() : openVoiceControl()"><SetupIllustration kind="headset" /><span><strong>{{ voice.bridgeAvailable ? voice.settingsAction : 'Browse voice phrases' }}</strong><small>{{ voice.bridgeAvailable ? (voice.setupTask?.detail || 'Microphone and push to talk preferences') : 'Use your simulator PC microphone' }}</small></span></button>
-        </div>
-      </details>
       <section v-if="waitingForAircraft" class="aircraft-welcome" aria-labelledby="aircraft-welcome-title">
         <AircraftWaitingScene class="mb-4" />
         <p class="aircraft-welcome-status" role="status">{{ status.simConnected ? 'Load an aircraft to get started' : 'Waiting for your simulator' }}</p>
@@ -370,6 +419,8 @@ function configureVoice() {
           <span>{{ voice.settingsAction }}</span>
         </button>
         <p v-else class="aircraft-welcome-copy">Set up voice on your PC. View your aircraft here, or pair this device to use cockpit controls.</p>
+        <button v-if="tabs.canUsePanelStudio" type="button" class="ff-button-secondary aircraft-welcome-voice"
+          data-open-studio @click="tabs.requestTabChange('panel-studio')">Open Panel Studio</button>
         <div v-if="featuredAircraft.length" class="aircraft-welcome-featured">
           <h4 id="aircraft-featured-title">{{ featuredGroup.heading }}</h4>
           <ul aria-labelledby="aircraft-featured-title">
@@ -390,25 +441,36 @@ function configureVoice() {
           </button>
           <button id="aircraft-cockpit-tab" type="button" role="tab" data-aircraft-view="controls"
             :aria-selected="aircraftView === 'controls'" :tabindex="aircraftView === 'controls' ? 0 : -1"
-            aria-controls="aircraft-cockpit-view" :class="{ active: aircraftView === 'controls' }" @click="selectAircraftView('controls')">
+            aria-label="Cockpit controls" aria-controls="aircraft-cockpit-view" :class="{ active: aircraftView === 'controls' }" @click="selectAircraftView('controls')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
               <path d="M4 6h6m4 0h6M4 12h6m4 0h6M4 18h10m4 0h2" />
               <circle cx="12" cy="6" r="2" />
               <circle cx="12" cy="12" r="2" />
               <circle cx="16" cy="18" r="2" />
             </svg>
-            <span>Cockpit controls</span>
+            <span>Cockpit<span class="aircraft-view-detail"> controls</span></span>
+          </button>
+          <button id="aircraft-panels-tab" type="button" role="tab" data-aircraft-view="panels"
+            :aria-selected="aircraftView === 'panels'" :tabindex="aircraftView === 'panels' ? 0 : -1"
+            aria-label="Custom panels" aria-controls="aircraft-panels-view" :class="{ active: aircraftView === 'panels' }" @click="selectAircraftView('panels')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false">
+              <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M11 4v16m0-8h10" />
+            </svg>
+            <span class="aircraft-view-detail">Custom panels</span><span class="aircraft-view-short">Panels</span>
           </button>
         </div>
       </div>
-      <PmdgSdkSetup v-if="!waitingForAircraft && ['pmdg-737', 'pmdg-777'].includes(aircraftSpecific.templateId)"
+      <!-- Keep setup state mounted but out of the panel layout as connections change. -->
+      <PmdgSdkSetup v-if="!waitingForAircraft && ['pmdg-737', 'pmdg-777'].includes(aircraftSpecific.templateId)" v-show="aircraftView !== 'panels'"
         :key="aircraftSpecific.activeProfileKey" :family="aircraftSpecific.templateId" :profile-key="aircraftSpecific.activeProfileKey"
         :sdk-connected="aircraftSpecific.sourceStatuses.sdk === 'connected'" />
-      <AircraftSpecificSection v-if="hasResolvedAircraftTemplate" :controls-visible="aircraftView === 'controls'" :aircraft-name="status.aircraftNameLabel">
+      <AircraftSpecificSection v-if="hasResolvedAircraftTemplate" v-show="aircraftView !== 'panels'"
+        @panel-ready="onCockpitReady" :controls-visible="aircraftView === 'controls'" :aircraft-name="status.aircraftNameLabel">
+        <template #before-controls><AircraftCommandBrowser v-if="cockpitCommandId" :command-id="cockpitCommandId" @dismiss="dismissControl" /></template>
         <template #avionics><AircraftAvionics /></template>
         <template #after-controls>
           <AircraftAvionics v-if="!hasStructuredLayout" class="mt-5" />
-          <AutotaxiPanel v-if="hasTaxiAssistant" id="aircraft-page-autotaxi" class="aircraft-mobile-navigable-section mt-5" tabindex="-1" />
+          <AutotaxiPanel v-if="hasTaxiAssistant" :visible="cockpitVisible" id="aircraft-page-autotaxi" class="aircraft-mobile-navigable-section mt-5" tabindex="-1" />
         </template>
       </AircraftSpecificSection>
       <div v-if="!waitingForAircraft" id="aircraft-presets-view" v-show="aircraftView === 'presets'" :inert="aircraftView !== 'presets'"
@@ -421,13 +483,20 @@ function configureVoice() {
           <button type="button" class="ff-button-secondary mt-4" @click="selectAircraftView('controls')">Open cockpit controls</button>
         </section>
       </div>
+      <div v-show="!waitingForAircraft && aircraftView === 'panels'" id="aircraft-panels-view"
+        :inert="waitingForAircraft || aircraftView !== 'panels'" role="tabpanel" aria-labelledby="aircraft-panels-tab" tabindex="0">
+        <h3 v-if="hasResolvedAircraftTemplate && status.aircraftNameLabel" class="text-base font-semibold mb-1">{{ status.aircraftNameLabel }}</h3>
+        <AircraftCustomPanels ref="customPanels" :active="inlinePanels || (tabs.panelShortcutOpen && !waitingForAircraft)"
+          :shortcut="tabs.panelShortcutOpen" @close-shortcut="tabs.panelShortcutOpen = false" />
+      </div>
       <div v-if="!waitingForAircraft && !hasResolvedAircraftTemplate" id="aircraft-cockpit-view"
         v-show="aircraftView === 'controls'" :inert="aircraftView !== 'controls'" role="tabpanel" aria-labelledby="aircraft-cockpit-tab" tabindex="0">
+        <AircraftCommandBrowser v-if="cockpitCommandId" :command-id="cockpitCommandId" @dismiss="dismissControl" />
         <AutopilotControlsTab>
           <template #after-controls>
             <AircraftAvionics />
             <ExteriorLightControls />
-            <AutotaxiPanel v-if="hasTaxiAssistant" id="aircraft-page-autotaxi" class="aircraft-mobile-navigable-section" tabindex="-1" />
+            <AutotaxiPanel v-if="hasTaxiAssistant" :visible="cockpitVisible" id="aircraft-page-autotaxi" class="aircraft-mobile-navigable-section" tabindex="-1" />
           </template>
         </AutopilotControlsTab>
       </div>
@@ -438,13 +507,18 @@ function configureVoice() {
       @open-library="openVoiceCommandLibrary"
       @open-settings="configureVoice"
     />
-    <AircraftControlsModal :open="controlsModalOpen" :reveal-request="controlsRevealRequest" @close="closeControlsModal" />
-    <AircraftCduModal :open="cduOpen" @close="closeCdu" />
+    <AircraftControlsModal :open="controlsModalOpen" @show-control="showControl" @close="closeControlsModal" @add-to-panel="addToPanel" />
+    <AircraftCduModal v-if="cduOpen" open @close="closeCdu" />
   </div>
 </template>
 
 <style scoped>
 .aircraft-tab-shell { --aircraft-view-offset: 4rem; }
+.aircraft-view-short { display: none; }
+.aircraft-tab-shell :deep([data-aircraft-highlight]) {
+  outline: 2px solid rgb(var(--primary));
+  outline-offset: 2px;
+}
 .aircraft-view-bar {
   position: sticky;
   top: 0;
@@ -486,6 +560,10 @@ function configureVoice() {
   z-index: 60;
   background: rgb(var(--background));
 }
+@media (max-width: 400px) {
+  .aircraft-page-tool-actions:has([data-cdu-trigger]) .aircraft-integration-guide-button { gap: .3rem; padding-inline: .45rem; }
+  .aircraft-page-tool-actions:has([data-cdu-trigger]):not(.aircraft-page-tool-actions--search-expanded) .aircraft-voice-detail { display: none; }
+}
 @media (max-width: 760px) {
   .aircraft-view-bar .workspace-view-switch { display: flex; width: 100%; }
   .aircraft-view-bar button { flex: 1 1 auto; min-width: 0; padding-inline: .6rem; }
@@ -519,8 +597,9 @@ function configureVoice() {
   line-height: 1.6;
 }
 .aircraft-welcome-voice { min-height: 3rem; gap: 0.6rem; margin: 0.25rem 0 1rem; padding: 0.75rem 1.1rem; font-size: 0.9375rem; }
+.aircraft-welcome-voice + .aircraft-welcome-voice { margin-inline-start: .5rem; }
 .aircraft-welcome-voice svg { width: 1.125rem; height: 1.125rem; flex: none; }
-@media (max-width: 600px) { .aircraft-welcome-voice { width: 100%; } }
+@media (max-width: 600px) { .aircraft-welcome-voice { width: 100%; } .aircraft-welcome-voice + .aircraft-welcome-voice { margin-inline-start: 0; } }
 .aircraft-welcome-featured { margin: 1.25rem 0; }
 .aircraft-welcome-featured h4 { color: rgb(var(--foreground)); font-size: 1rem; font-weight: 600; }
 .aircraft-welcome-featured ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.65rem 1.5rem; margin: 0.75rem 0 0; padding: 0; list-style: none; color: rgb(var(--foreground)); font-size: 0.9375rem; font-weight: 500; line-height: 1.5; }
@@ -562,8 +641,7 @@ function configureVoice() {
   margin-left: auto;
 }
 
-.aircraft-cdu-short-label,
-.aircraft-library-short-label {
+.aircraft-cdu-short-label {
   display: none;
 }
 
@@ -608,7 +686,7 @@ function configureVoice() {
   background: transparent !important;
   box-shadow: none;
 }
-.aircraft-tab-shell[data-aircraft-workspace="presets"] :deep(#aircraft-specific-section) {
+.aircraft-tab-shell:not([data-aircraft-workspace="controls"]) :deep(#aircraft-specific-section) {
   padding: 0;
   gap: 0;
 }
@@ -645,6 +723,9 @@ function configureVoice() {
 }
 
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .aircraft-view-bar button { padding-inline: .3rem; font-size: .8125rem; gap: .3rem; }
+  .aircraft-view-detail { display: none; }
+  .aircraft-view-short { display: inline; }
   .aircraft-page-tools {
     padding-bottom: 0.5rem;
     gap: 0;
@@ -672,13 +753,11 @@ function configureVoice() {
     margin-right: auto;
   }
 
-  .aircraft-cdu-label,
-  .aircraft-library-label {
+  .aircraft-cdu-label {
     display: none;
   }
 
-  .aircraft-cdu-short-label,
-  .aircraft-library-short-label {
+  .aircraft-cdu-short-label {
     display: inline;
   }
 
@@ -718,5 +797,8 @@ function configureVoice() {
   .aircraft-tab-shell :deep([data-aircraft-template] > :not([hidden]) ~ :not([hidden])) {
     margin-top: 0.75rem;
   }
+}
+@media (max-width: 395px) {
+  .aircraft-view-bar button svg { display: none; }
 }
 </style>

@@ -167,15 +167,23 @@ var FlightFabricToolbarPresets = (() => {
   });
 
   // frontend/src/aircraft/fresh-aircraft-value.js
-  function freshAircraftValue(state, fieldId, now = Date.now()) {
-    var _a, _b, _c, _d;
-    if ((state == null ? void 0 : state.sourceStatus) !== "connected" || ((_a = state == null ? void 0 : state.unavailable) == null ? void 0 : _a.includes(fieldId))) return null;
-    const sampled = Date.parse((_b = state.valueUpdatedAt) == null ? void 0 : _b[fieldId]);
+  function freshAircraftPublicationTime(state, now = Date.now()) {
+    var _a;
+    if ((state == null ? void 0 : state.sourceStatus) !== "connected" || !Number.isFinite(state.receivedAt)) return null;
     const published = Date.parse(state.updatedAt);
     const elapsed = now - state.receivedAt;
-    const age = now - sampled;
-    if (!Number.isFinite(age) || !Number.isFinite(state.receivedAt) || elapsed < 0 || elapsed > 2e3 || !Number.isFinite(published) || now - published > 2e3 || now - published < -1e3 || sampled > published + 1e3 || age < -1e3 || age > 2e3) return null;
-    return (_d = (_c = state.values) == null ? void 0 : _c[fieldId]) != null ? _d : null;
+    const age = now + ((_a = state.serverClockOffsetMs) != null ? _a : 0) - published;
+    return elapsed >= 0 && elapsed <= 2e3 && age >= -1e3 && age <= 2e3 ? published : null;
+  }
+  function freshAircraftValue(state, fieldId, now = Date.now()) {
+    var _a, _b, _c, _d, _e;
+    if ((_a = state == null ? void 0 : state.unavailable) == null ? void 0 : _a.includes(fieldId)) return null;
+    const published = freshAircraftPublicationTime(state, now);
+    if (published === null) return null;
+    const sampled = Date.parse((_b = state.valueUpdatedAt) == null ? void 0 : _b[fieldId]);
+    const age = now + ((_c = state.serverClockOffsetMs) != null ? _c : 0) - sampled;
+    if (!Number.isFinite(age) || sampled > published + 1e3 || age < -1e3 || age > 2e3) return null;
+    return (_e = (_d = state.values) == null ? void 0 : _d[fieldId]) != null ? _e : null;
   }
 
   // frontend/src/aircraft/preset-observation.js

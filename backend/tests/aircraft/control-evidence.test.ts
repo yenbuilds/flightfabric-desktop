@@ -1,15 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 const fs = require('fs') as typeof import('fs');
 const os = require('os') as typeof import('os');
 const path = require('path') as typeof import('path');
+// This test process exercises the opt-in recorder. Each production case below
+// starts with fresh, frozen config and a separate temporary profile.
+process.env.NODE_ENV = 'test';
+process.env.FLIGHT_ENV_MODE = 'dev';
+process.env.ELECTRON_PACKAGED = '0';
+process.env.FF_CONTROL_EVIDENCE = '1';
 const evidence = require('../../aircraft/control/control-evidence') as typeof import('../../aircraft/control/control-evidence');
 const controlService = require('../../aircraft/control/aircraft-control-service') as { executeAircraftControl: (provider: any, request: any, options?: any) => Promise<any> };
 
 const readLines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).map(l => JSON.parse(l)) : []);
 const FILE_CAP = 5 * 1024 * 1024;
 const QUEUE_CAP = 256 * 1024;
-const enabled = { FF_CONTROL_EVIDENCE: '1' } as NodeJS.ProcessEnv;
 
 async function withEvidenceDirectory(run: (dir: string, file: string) => Promise<void>): Promise<void> {
   await evidence.flushControlEvidenceForTests();
@@ -50,7 +56,52 @@ test('control evidence keeps only bounded, non-sensitive fields from a result', 
   assert.ok(!('confirmed' in nested), 'objects are not serialised as values');
 });
 
-test('control evidence appends asynchronously, rotates at the cap, can be disabled, and never throws', async () => {
+test('default and production commands cannot create, append or rotate diagnostic files', async () => {
+  const modulePath = require.resolve('../../aircraft/control/control-evidence');
+  const optIn = { FF_CONTROL_EVIDENCE: '1', DEBUG_ENABLE: '1', FLIGHT_ENV_MODE: 'dev',
+    FLIGHT_LIFECYCLE_CONSOLE_LOG: '1', FLIGHT_LIFECYCLE_CONSOLE_VERBOSE: '1' };
+  for (const [name, overrides] of Object.entries({
+    default: { FF_CONTROL_EVIDENCE: '' },
+    disabled: { FF_CONTROL_EVIDENCE: '0' },
+    production: { ...optIn, NODE_ENV: 'production' },
+    packaged: { ...optIn, FLIGHT_ENV_MODE: 'packaged' },
+    electron: { ...optIn, ELECTRON_PACKAGED: '1' },
+    launchFlag: optIn,
+    standalone: optIn,
+  })) {
+    await withEvidenceDirectory(async (dir, file) => {
+      const source = `
+        if (${name === 'standalone'}) process.pkg = {};
+        const evidence = require(${JSON.stringify(modulePath)});
+        evidence.setControlEvidenceDirectoryForTests(process.cwd());
+        const fs = require('node:fs');
+        const assert = require('node:assert/strict');
+        (async () => {
+          assert.equal(evidence.isControlEvidenceEnabled(), false);
+          const debug = require(${JSON.stringify(require.resolve('../../core/config'))}).debug;
+          assert.equal(Object.values(debug).some(Boolean), false);
+          const file = evidence.getControlEvidenceFilePath();
+          evidence.recordControlEvidence({ ok: true });
+          await evidence.flushControlEvidenceForTests();
+          assert.equal(fs.existsSync(file), false);
+          fs.writeFileSync(file, 'existing');
+          for (let i = 0; i < 1000; i++) evidence.recordControlEvidence({ value: i });
+          await evidence.flushControlEvidenceForTests();
+        })().catch(error => { console.error(error); process.exitCode = 1; });
+      `;
+      const result = spawnSync(process.execPath, ['-e', source, '--', ...(name === 'launchFlag' ? ['--ff-packaged'] : [])], {
+        cwd: dir, encoding: 'utf8', timeout: 15000,
+        env: { ...process.env, APPDATA: dir, HOME: dir, USERPROFILE: dir, XDG_CONFIG_HOME: dir,
+          DEBUG_ENABLE: '', FLIGHT_LIFECYCLE_CONSOLE_LOG: '', FLIGHT_LIFECYCLE_CONSOLE_VERBOSE: '', ...overrides },
+      });
+      assert.equal(result.status, 0, `${name}: ${result.error || result.stderr}`);
+      assert.equal(fs.readFileSync(file, 'utf8'), 'existing', name);
+      assert.equal(fs.existsSync(path.join(dir, 'control-evidence.1.jsonl')), false, name);
+    });
+  }
+});
+
+test('opt-in control evidence appends asynchronously, rotates at the cap, and never throws', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-evidence-'));
   evidence.setControlEvidenceDirectoryForTests(dir);
   try {
@@ -60,9 +111,6 @@ test('control evidence appends asynchronously, rotates at the cap, can be disabl
     evidence.recordControlEvidence({ t: 'b', ok: false });
     await evidence.flushControlEvidenceForTests();
     assert.deepEqual(readLines(file).map(e => e.t), ['a', 'b']);
-    evidence.recordControlEvidence({ t: 'c' }, { FF_CONTROL_EVIDENCE: '0' } as any);
-    await evidence.flushControlEvidenceForTests();
-    assert.equal(readLines(file).length, 2, 'disabled by FF_CONTROL_EVIDENCE=0');
     fs.writeFileSync(file, 'x'.repeat(5 * 1024 * 1024 + 1));
     evidence.recordControlEvidence({ t: 'd' });
     await evidence.flushControlEvidenceForTests();
@@ -114,14 +162,14 @@ test('control evidence never appends after repeated EACCES rotation failures and
       return originalRename(...args);
     });
     for (let batch = 0; batch < 3; batch++) {
-      assert.doesNotThrow(() => evidence.recordControlEvidence({ batch }, enabled));
+      assert.doesNotThrow(() => evidence.recordControlEvidence({ batch }));
       await evidence.flushControlEvidenceForTests();
       assert.equal(fs.statSync(file).size, FILE_CAP);
       assert.equal(fs.readFileSync(backup, 'utf8'), 'previous archive');
     }
     assert.equal(attempts, 3);
     locked = false;
-    evidence.recordControlEvidence({ recovered: true }, enabled);
+    evidence.recordControlEvidence({ recovered: true });
     await evidence.flushControlEvidenceForTests();
     assert.deepEqual(readLines(file), [{ recovered: true }]);
     assert.equal(fs.statSync(backup).size, FILE_CAP, 'normal rotation replaces only the previous evidence archive');
@@ -138,16 +186,16 @@ test('control evidence drops batches when stat fails for reasons other than ENOE
       return originalStat(...args);
     });
     for (let batch = 0; batch < 3; batch++) {
-      evidence.recordControlEvidence({ batch }, enabled);
+      evidence.recordControlEvidence({ batch });
       await evidence.flushControlEvidenceForTests();
     }
     assert.equal(fs.readFileSync(file, 'utf8'), 'original data\n');
     fs.unlinkSync(file);
-    evidence.recordControlEvidence({ deniedMissingFile: true }, enabled);
+    evidence.recordControlEvidence({ deniedMissingFile: true });
     await evidence.flushControlEvidenceForTests();
     assert.equal(fs.existsSync(file), false, 'an arbitrary stat failure cannot be treated as a missing file');
     failed = false;
-    evidence.recordControlEvidence({ createdAfterEnoent: true }, enabled);
+    evidence.recordControlEvidence({ createdAfterEnoent: true });
     await evidence.flushControlEvidenceForTests();
     assert.deepEqual(readLines(file), [{ createdAfterEnoent: true }]);
   });
@@ -159,13 +207,13 @@ test('control evidence checks incoming UTF-8 bytes before appending or rotating'
       const entry = { value };
       const line = Buffer.from(`${JSON.stringify(entry)}\n`, 'utf8');
       fs.writeFileSync(file, Buffer.alloc(FILE_CAP - line.length, 32));
-      evidence.recordControlEvidence(entry, enabled);
+      evidence.recordControlEvidence(entry);
       await evidence.flushControlEvidenceForTests();
       assert.equal(fs.statSync(file).size, FILE_CAP, 'a batch fitting exactly does not exceed the cap');
       const backup = path.join(dir, 'control-evidence.1.jsonl');
       assert.equal(fs.existsSync(backup), false, 'an exactly fitting batch does not rotate early');
       fs.writeFileSync(file, Buffer.alloc(FILE_CAP - line.length + 1, 32));
-      evidence.recordControlEvidence(entry, enabled);
+      evidence.recordControlEvidence(entry);
       await evidence.flushControlEvidenceForTests();
       assert.equal(fs.statSync(backup).size, FILE_CAP - line.length + 1);
       assert.deepEqual(fs.readFileSync(file), line, 'a crossing batch goes wholly into the new file');
@@ -185,8 +233,8 @@ test('control evidence drops oversized, escaped, multibyte, deep and circular ro
       { value: '\0'.repeat(10000) },
       { confirmed: Object.fromEntries(Array.from({ length: 1000 }, (_, index) => [`key${index}`, index])) },
       circular, deep,
-    ]) assert.doesNotThrow(() => evidence.recordControlEvidence(entry, enabled));
-    evidence.recordControlEvidence({ valid: true, value: '🛫'.repeat(3000) }, enabled);
+    ]) assert.doesNotThrow(() => evidence.recordControlEvidence(entry));
+    evidence.recordControlEvidence({ valid: true, value: '🛫'.repeat(3000) });
     await evidence.flushControlEvidenceForTests();
     const lines = readLines(file);
     assert.equal(lines.length, 1);
@@ -212,10 +260,10 @@ test('control evidence bounds queued bytes while disk I/O stalls and retains rec
       return originalAppend(...args);
     });
     const first = { first: true };
-    evidence.recordControlEvidence(first, enabled);
+    evidence.recordControlEvidence(first);
     try {
       for (let index = 0; index < 1000; index++) {
-        evidence.recordControlEvidence({ index, value: '🛫'.repeat(3000) }, enabled);
+        evidence.recordControlEvidence({ index, value: '🛫'.repeat(3000) });
       }
     } finally { release(); }
     await evidence.flushControlEvidenceForTests();

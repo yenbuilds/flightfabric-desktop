@@ -200,7 +200,10 @@ profiles:
             read-only booleans guard Mach and VS/FPA target units. Ordinary altitude requests establish and
             confirm hundred-foot scale before rotating. Unexpected numeric encodings fail closed. These added
             mode/target contracts still require live variant validation; see
-            docs/AUTOPILOT-TARGET-VALIDATION.md. Lighting review 2026-09-10: shipped Cockpit_Behavior.xml and
+            docs/AUTOPILOT-TARGET-VALIDATION.md. Display review 2026-12-23: Fenix 3.0.0.8462 exposes
+            B_FCU_SPEED_DASHED, B_FCU_HEADING_DASHED and B_FCU_VERTICALSPEED_DASHED. Read-only SimConnect
+            observations on FenixA320 IAE WF matched the three reported dashed windows with all flags at 1.
+            See docs/FENIX-PROFILE-VALIDATION.md. Lighting review 2026-09-10: shipped Cockpit_Behavior.xml and
             FNX32X_Interact_Knob_Increment_Lock_Template establish direct writable 0..1 dimmers
             A_DISPLAY_BRIGHTNESS_CO, A_DISPLAY_BRIGHTNESS_CI, A_DISPLAY_BRIGHTNESS_CI_OUTER,
             A_DISPLAY_BRIGHTNESS_FO, A_DISPLAY_BRIGHTNESS_FI, A_DISPLAY_BRIGHTNESS_FI_OUTER,

@@ -134,12 +134,13 @@ const voice = target => command(target)?.speech?.example || ({ cockpit: command(
           Target brightness <output class="font-mono text-cyan-100">{{ value(target) ?? '--' }}%</output>
         </label>
         <input :id="`lighting-${target}-range`" v-model="position[target]" type="range" min="0" max="100" step="1"
-          class="h-9 w-full accent-cyan-400" :aria-label="`${label(target)} target percentage`" :disabled="busy" />
+          class="brightness ff-touch-target w-full" :style="{ '--level': (value(target) ?? 0) + '%' }"
+          :aria-label="`${label(target)} target percentage`" :disabled="busy" />
         <div class="mt-1 flex gap-2">
           <input v-model="position[target]" type="number" min="0" max="100" step="1" inputmode="numeric"
-            class="h-10 min-w-0 flex-1 rounded border border-surface-300 bg-surface-50 px-2 font-mono text-sm text-gray-100"
+            class="ff-touch-target min-w-0 flex-1 rounded border border-surface-300 bg-surface-50 px-2 font-mono text-base text-gray-100"
             :aria-label="`${label(target)} percentage`" :disabled="busy" />
-          <button type="submit" class="min-h-10 rounded border border-cyan-400/55 bg-cyan-400/10 px-4 text-xs font-semibold text-cyan-100 disabled:opacity-45"
+          <button type="submit" class="ff-touch-target rounded border border-cyan-400/55 bg-cyan-400/10 px-4 text-sm font-semibold text-cyan-100 disabled:opacity-45"
             :data-aircraft-command="id(target)" :aria-label="`Set ${label(target).toLowerCase()}`" :disabled="Boolean(reason(target))"
             :aria-describedby="notice(target) ? `lighting-${target}-reason` : undefined">
             {{ applying === target ? 'Applying…' : 'Set' }}
@@ -152,3 +153,18 @@ const voice = target => command(target)?.speech?.example || ({ cockpit: command(
     </div>
   </section>
 </template>
+
+<style scoped>
+.brightness { cursor:ew-resize; touch-action:pan-y; accent-color:rgb(var(--selection)); }
+@media (forced-colors: none) {
+  .brightness {
+    appearance:none;
+    background:linear-gradient(to right, rgb(var(--selection)) var(--level), rgb(var(--border)) var(--level)) center / 100% 6px no-repeat;
+    --grip:radial-gradient(circle, rgb(var(--selection)) 0 23%, rgb(var(--foreground)) 26% 58%, rgb(var(--panel)) 62%);
+  }
+  .brightness:active { --grip:radial-gradient(circle, rgb(var(--foreground)) 0 22%, rgb(var(--selection)) 26% 60%, rgb(var(--panel)) 64%); }
+  .brightness::-webkit-slider-thumb { appearance:none; width:30px; height:30px; background:var(--grip); border-radius:50%; }
+  .brightness::-moz-range-thumb { width:30px; height:30px; border:0; background:var(--grip); border-radius:50%; }
+  .brightness::-moz-range-track { background:none; }
+}
+</style>

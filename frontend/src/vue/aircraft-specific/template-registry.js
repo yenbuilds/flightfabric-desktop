@@ -8,7 +8,7 @@ export const FEATURED_AIRCRAFT = Object.freeze({
       'fbw-a32nx': 'FlyByWire A32NX',
       'fenix-a320': 'Fenix Airbus A32X',
       'inibuilds-a350-900': 'iniBuilds Airbus A350',
-      'inibuilds-a380-800-rr': 'iniBuilds Airbus A380-800 RR Basic',
+      'inibuilds-a380-800-rr': 'iniBuilds Airbus A380-800',
       'pmdg-737': 'PMDG Boeing 737',
       'pmdg-777': 'PMDG Boeing 777',
       'tfdi-md-11': 'TFDi Design MD-11',
@@ -20,7 +20,7 @@ export const FEATURED_AIRCRAFT = Object.freeze({
       'laminar-737-800': 'Boeing 737-800 (stock)',
       'laminar-a330-300': 'Airbus A330-300 (stock)',
       'zibo-737-800': 'Zibo Boeing 737-800X',
-      'toliss-a320-family': 'ToLiss Airbus A320neo',
+      'toliss-a320-family': 'ToLiss Airbus A320 family',
     },
   },
 });

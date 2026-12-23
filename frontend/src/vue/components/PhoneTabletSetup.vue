@@ -122,6 +122,7 @@ onUnmounted(retire);
         </div>
         <p v-if="copyError" class="phone-setup-copy" role="status">{{ copyError }}</p>
         <p class="phone-setup-copy">Choose <strong>Request access</strong> on the device, then approve its matching code on this PC.</p>
+        <p v-if="pairing.controlsEnabled" class="phone-setup-copy">For saved panels, approve controls, load the matching aircraft and open <strong>Controls → Panels</strong> on your phone.</p>
       </div>
     </template>
     <p v-else-if="status.websocket !== 'ready' || host.remoteAccessEnabled === null" class="phone-setup-copy" role="status">Waiting for FlightFabric to connect. Your setup will continue here.</p>

@@ -685,6 +685,38 @@ test('SdkBridge retains a child and PID record when forced shutdown cannot confi
   }
 });
 
+test('SdkBridge discards buffered aircraft data during shutdown and after exit', async () => {
+  const child = new FakeSdkChild(525258, false);
+  await withPatchedSdkSpawn(() => {
+    queueMicrotask(() => child.emit('spawn'));
+    return child;
+  }, async (FreshSdkBridge) => {
+    const bridge = new FreshSdkBridge(sdkRegistry.getSdkAdapterById('clientdata-manifest'));
+    bridge._resolvedLaunchSpec = {
+      command: 'fake-sdk-sidecar.exe', args: [], cleanupToken: 'fake-sdk-sidecar.exe', source: 'rust-sidecar',
+    };
+    bridge._cleanupStaleSidecarProcesses = () => {};
+    bridge._writePidFile = () => {};
+    bridge._clearPidFile = () => {};
+    const publish = () => child.stdout.emit('data', JSON.stringify({
+      type: 'snapshot', normalized: { lights: { beacon: true } }, timestampIso: new Date().toISOString(),
+    }) + '\n');
+    await bridge.start();
+    bridge.connect({ connector: 'test-sdk-a' });
+    publish();
+    assert.equal(bridge.isDataConnected(), true);
+    bridge.connect(null);
+    const stopping = bridge.stop();
+    publish();
+    assert.equal(bridge.isDataConnected(), false);
+    child.finish(0, null);
+    await stopping;
+    publish();
+    assert.equal(bridge.isDataConnected(), false);
+    assert.equal(bridge.getSnapshot().updatedAt, null);
+  });
+});
+
 test('SdkBridge ignores exit events from a replaced child', () => {
   const adapter = sdkRegistry.getSdkAdapterById('clientdata-manifest');
   const bridge = new SdkBridge(adapter);

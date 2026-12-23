@@ -1,3 +1,4 @@
+import type { AircraftIntegrationDefinition } from '../integration-engine/types.js';
 export declare const COM_RADIO_INPUT: Readonly<{
     readonly type: "number";
     readonly min: 118;
@@ -20,3 +21,4 @@ export declare function comRadioOperations(index: 1 | 2, operation: string): ({
     value: number;
     inputValue?: undefined;
 })[];
+export declare function withMsfsComBanks(definition: AircraftIntegrationDefinition): AircraftIntegrationDefinition;

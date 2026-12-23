@@ -1,6 +1,25 @@
 export const BARO_SIDE_LABELS = { captain: 'Captain', firstOfficer: 'First officer', both: 'Both altimeters' };
 export const baroSides = (target) => target === 'both' ? ['captain', 'firstOfficer'] : [target];
 
+// The display can lag the selector. Use the unit for entry in STD, but
+// never interpret local-pressure digits until both indications agree.
+export function readBaroDisplay(side, read) {
+  const base = `baro.${side}.`;
+  const selector = read(`flightGuidance.baroUnit${side === 'captain' ? 'Captain' : 'FirstOfficer'}`);
+  const qnh = read(base + 'qnh');
+  if (typeof qnh === 'boolean') {
+    const unit = selector === 'hpa' ? 'hPa' : selector === 'inhg' ? 'inHg' : null;
+    return { mode: qnh ? 'qnh' : 'std', unit, value: qnh && unit ? read(base + selector) : null };
+  }
+  const mode = read(base + 'mode'), digits = read(base + 'valueMode');
+  if (mode === 0 && digits === 0) {
+    return { mode: 'std', unit: selector === false ? 'hPa' : selector === true ? 'inHg' : null };
+  }
+  if (![1, 2].includes(mode) || ![1, 2].includes(digits)) return {};
+  const unit = selector === false && digits === 1 ? 'hPa' : selector === true && digits === 2 ? 'inHg' : null;
+  return { mode: mode === 1 ? 'qnh' : 'qfe', unit, value: read(base + 'value') };
+}
+
 export function parseBaroPressure(text, unit) {
   const raw = String(text ?? '').trim();
   if (unit === 'hPa') return /^\d{3,4}$/.test(raw) && Number(raw) >= 948 && Number(raw) <= 1084 ? Number(raw) : null;

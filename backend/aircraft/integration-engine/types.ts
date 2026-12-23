@@ -438,6 +438,8 @@ export type AircraftIntegrationAction = Readonly<{
 }>;
 
 export type AircraftIntegrationDefinition = Readonly<{
+  /** Numbered simulator banks, scoped independently of the adapter's other variants. */
+  msfsRadioBanks?: Readonly<{ profiles: readonly string[]; com: boolean; nav: boolean }>;
   behavior?: IntegrationBehavior;
   catalogue?: IntegrationCatalogue;
   /** Command bindings to this integration's actions; see shared-commands.yaml. */

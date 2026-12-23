@@ -490,10 +490,14 @@ test('fixed navigation is resolved centrally with no retired workspace entry poi
   const store = readRepoFile('frontend/src/vue/stores/tabs.js');
   const runtime = readRepoFile('frontend/src/tabs/runtime.js');
   const config = readRepoFile('frontend/src/vue/tab-config.js');
-  assert(config.includes('export function resolveTabs()') && config.includes('export function resolveNavigation()'), 'route and navigation definitions remain centralized');
-  assert(store.includes('resolveTabs()') && store.includes('resolveNavigation()'), 'store uses the shared definitions');
+  for (const resolver of ['resolveTabs', 'resolveNavigation']) {
+    assert(config.includes(`export function ${resolver}(`), 'route and navigation definitions remain centralized');
+  }
+  assert(store.includes('resolveTabs(canUsePanelStudio.value)') && store.includes('resolveNavigation(canUsePanelStudio.value, phonePanels.value)'),
+    'routes and navigation use the same desktop access check');
   assert(desktop.includes('tabs.desktopNavigationPrimaryTabs') && mobile.includes('tabs.mobileNavigationPrimaryTabs'), 'both navigation surfaces use store data');
-  assert(runtime.includes('resolvedTabsStore.mobileNavigationPrimaryTabs.map((tab) => tab.id)'), 'swipes follow the visible bottom bar');
+  assert(runtime.includes('resolvedTabsStore.mobileNavigationPrimaryTabs.filter(tab => !tab.dialog).map(tab => tab.id)'),
+    'swipes follow the visible pages without opening dialogs');
   for (const source of [desktop, mobile, shell, store, runtime,
     readRepoFile('frontend/src/vue/components/SettingsTabShell.vue'),
     readRepoFile('frontend/src/vue/components/SettingsFormPanels.vue')]) {
@@ -1427,7 +1431,6 @@ test('remote access defaults to local-only and LAN aircraft control is narrowly 
   const systemHostSource = readRepoFile('frontend/src/vue/stores/system-host.js');
   const systemTabSource = readRepoFile('frontend/src/vue/components/SystemTabShell.vue');
   const phoneSetupSource = readRepoFile('frontend/src/vue/components/PhoneTabletSetup.vue');
-  const secondScreenGuideSource = readRepoFile('frontend/src/vue/components/SecondScreenGuide.vue');
   const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
   const aircraftControlSource = readRepoFile('frontend/src/aircraft/control-controller.js');
 
@@ -1477,8 +1480,7 @@ test('remote access defaults to local-only and LAN aircraft control is narrowly 
   assert.equal((phoneSetupSource.match(/<RemoteBrowserQr/g) || []).length, 1, 'PC setup should render only one phone QR choice');
   assert(systemTabSource.includes('After restarting FlightFabric, request a new code on your phone.')
     && !phoneSetupSource.includes('Bookmark this page'), 'connection help should explain app restart pairing without outdated QR instructions');
-  assert(secondScreenGuideSource.includes('New flights appear automatically'), 'phone onboarding should explain repeat-flight behavior');
-  assert(secondScreenGuideSource.includes('After restarting FlightFabric, request a new pairing code.'), 'phone onboarding should explain when control re-pairing is required');
+  assert(phoneSetupSource.includes('Controls → Panels'), 'PC connection help should direct approved devices to their saved panels');
   assert(appHeaderSource.includes('id="header-mobile-access-btn"'), 'desktop header should expose an obvious Phone setup action');
   assert(aircraftControlSource.includes('Request controls here and approve the matching code'), 'viewers need PC approval to gain controls');
 });

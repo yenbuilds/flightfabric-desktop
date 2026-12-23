@@ -133,6 +133,7 @@ const MSG = Object.freeze({
 
   // Persisted UI-configurable app settings.
   APP_SETTINGS: 'appSettings',
+  AIRCRAFT_PANELS: 'aircraftPanels',
   APP_SETTINGS_SAVED: 'appSettingsSaved',
 });
 

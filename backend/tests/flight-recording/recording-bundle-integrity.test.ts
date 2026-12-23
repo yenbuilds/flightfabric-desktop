@@ -332,7 +332,7 @@ test('inline startup sync failure removes its exact partially initialized inode'
   }
 });
 
-test('CSV and automation writer caps match the 200 MiB reader boundary and reject before overflow', async () => {
+test('all recording writer caps match the 200 MiB reader boundary and reject before overflow', async () => {
   const startMs = Date.parse('2026-07-20T00:55:00.000Z');
   const startIso = new Date(startMs).toISOString();
   assert.equal(DEFAULT_MAX_CSV_FILE_BYTES, 200 * 1024 * 1024);
@@ -366,6 +366,27 @@ test('CSV and automation writer caps match the 200 MiB reader boundary and rejec
       }),
       write: (recorder: AnyRecord) => recorder.writeSample({ phase: 'CRUISE' }),
       close: (recorder: AnyRecord) => recorder.close(),
+    },
+    {
+      label: 'aircraft-specific',
+      create: (outputDir: string, errors: Error[]) => new aircraftRecorderModule.AircraftSpecificJsonlRecorder({
+        flightId: 'cap-aircraft',
+        recordingSessionId: crypto.randomUUID(),
+        recordingStartEpochMs: startMs,
+        recordingStartIso: startIso,
+        bundleBaseName: 'cap-aircraft',
+        outputDir,
+        onTerminalError: (error: Error) => errors.push(error),
+      }),
+      write: (recorder: AnyRecord) => recorder.recordAircraftSpecificState({
+        timeMs: startMs,
+        profileKey: 'bundled/msfs/test',
+        fieldCatalog: [{ id: 'controls.speedSelected', valueType: 'number' }],
+        values: { 'controls.speedSelected': 220 },
+        unavailable: [],
+        sourceStatus: { overall: 'connected', sources: { simvar: 'connected' } },
+      }),
+      close: (recorder: AnyRecord) => recorder.close({ timeMs: startMs }),
     },
     {
       label: 'automation',

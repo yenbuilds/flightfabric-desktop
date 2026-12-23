@@ -20,7 +20,7 @@ import type {
   ResolveAircraftIntegrationRouteContext,
 } from './types.js';
 import { isSafeMobiFlightCalculatorCode } from '../../utils/mobiflight-protocol.js';
-import { COM_RADIO_INPUT, COM_RADIO_PROPERTIES, comRadioOperations } from '../recipes/com-radio-contract.js';
+import { COM_RADIO_INPUT, COM_RADIO_PROPERTIES, comRadioOperations, withMsfsComBanks } from '../recipes/com-radio-contract.js';
 
 const SAFE_ADAPTER_ID_RE = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const SAFE_LOGICAL_ID_RE = /^[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+$/;
@@ -305,6 +305,12 @@ function assertDefinition(definition: AircraftIntegrationDefinition): void {
     if (!SAFE_PROFILE_KEY_RE.test(profileKey)) {
       throw new TypeError(`Aircraft integration "${adapterId}" has an invalid trusted profile key.`);
     }
+  }
+  const banks = definition.msfsRadioBanks;
+  if (banks && (!Array.isArray(banks.profiles) || !banks.profiles.length
+    || typeof banks.com !== 'boolean' || typeof banks.nav !== 'boolean' || !(banks.com || banks.nav)
+    || banks.profiles.some(key => !definition.trustedProfileKeys.includes(key) || !key.startsWith('bundled/msfs/')))) {
+    throw new TypeError(`Aircraft integration "${adapterId}" requires exact trusted MSFS radio profiles.`);
   }
   if (!definition.fields || typeof definition.fields !== 'object' || Array.isArray(definition.fields)) {
     throw new TypeError(`Aircraft integration "${adapterId}" requires a field registry.`);
@@ -864,7 +870,7 @@ function createAircraftIntegrationRegistry(
   initialDefinitions: readonly AircraftIntegrationDefinition[] = [],
 ) {
   const integrationsById = new Map<string, AircraftIntegrationDefinition>();
-  const adapterIdByProfileKey = new Map<string, string>();
+  const integrationsByProfileKey = new Map<string, AircraftIntegrationDefinition>();
 
   function register(input: AircraftIntegrationDefinition): AircraftIntegrationDefinition {
     const definition = immutableCopy(input);
@@ -874,13 +880,18 @@ function createAircraftIntegrationRegistry(
       throw new Error(`Aircraft integration adapter "${adapterId}" is already registered.`);
     }
     for (const profileKey of definition.trustedProfileKeys) {
-      if (adapterIdByProfileKey.has(profileKey)) {
+      if (integrationsByProfileKey.has(profileKey)) {
         throw new Error(`Trusted aircraft profile "${profileKey}" already has an integration adapter.`);
       }
     }
+    // Compile once, before registration. An unlisted sibling must have
+    // neither the extra telemetry nor a route reachable by raw action ID.
+    const { msfsRadioBanks, ...base } = definition;
+    const standard = msfsRadioBanks?.com ? defineAircraftIntegration(withMsfsComBanks(definition)) : definition;
+    const ordinary = msfsRadioBanks ? Object.freeze(base) : definition;
     integrationsById.set(adapterId, definition);
     for (const profileKey of definition.trustedProfileKeys) {
-      adapterIdByProfileKey.set(profileKey, adapterId);
+      integrationsByProfileKey.set(profileKey, msfsRadioBanks?.profiles.includes(profileKey) ? standard : ordinary);
     }
     return definition;
   }
@@ -894,19 +905,15 @@ function createAircraftIntegrationRegistry(
   function resolveForProfile(profileKeyValue: unknown): AircraftIntegrationDefinition | null {
     const profileKey = normalizeString(profileKeyValue);
     if (!SAFE_PROFILE_KEY_RE.test(profileKey)) return null;
-    const adapterId = adapterIdByProfileKey.get(profileKey);
-    return adapterId ? integrationsById.get(adapterId) || null : null;
+    return integrationsByProfileKey.get(profileKey) || null;
   }
 
   function resolveIntegration(
     adapterIdValue: unknown,
     context: ResolveAircraftIntegrationContext = {},
   ): AircraftIntegrationDefinition | null {
-    const definition = getById(adapterIdValue);
-    if (!definition) return null;
-    const profileKey = normalizeString(context.profileKey);
-    if (!profileKey || !definition.trustedProfileKeys.includes(profileKey)) return null;
-    return definition;
+    const definition = resolveForProfile(context.profileKey);
+    return definition && definition.id === normalizeString(adapterIdValue) ? definition : null;
   }
 
   function resolveDefinition(

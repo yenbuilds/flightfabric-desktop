@@ -369,6 +369,7 @@ async function main() {
       IMMEDIATE_MESSAGE_TYPES,
       bindTelemetryResumeSync,
       createMessageFrameBatcher,
+      initAppRuntime,
     },
     { createConnection },
     { initSettingsRuntime },
@@ -2566,12 +2567,13 @@ async function main() {
     assert.equal(aircraftControlsStore.isCommandPending('selector-set:alt'), false, 'accepted target should clear its focused-editor pending state');
 
     const takeoffLightsIndex = sent.length;
+    const canonicalReplies = [];
     assert.equal(
       await aircraftControlsStore.requestControlCommand({
         type: 'canonical',
         commandId: 'configuration.lights.takeoff',
         input: {},
-      }),
+      }, { onResult: result => canonicalReplies.push(result.requestId) }),
       true,
       'quick actions should delegate their canonical preset through the same runtime bridge as voice',
     );
@@ -2593,6 +2595,7 @@ async function main() {
       'the whole preset should own one pending key',
     );
     aircraftControlNowMs += 350;
+    assert.deepEqual(canonicalReplies, [], 'dispatch is not a command result');
     controller.handleResult({
       requestId: sent[takeoffLightsIndex].requestId,
       ok: true,
@@ -2602,12 +2605,25 @@ async function main() {
       stepCount: 8,
       profileKey: 'bundled/msfs/pmdg-777',
     });
+    assert.deepEqual(canonicalReplies, [sent[takeoffLightsIndex].requestId], 'the originating panel receives its correlated reply');
     assert.match(aircraftControlsStore.feedback.routeText, /8 of 8 steps/, 'preset feedback should report aggregate completion');
     assert.equal(
       aircraftControlsStore.isCommandPending('aircraft-command:configuration.lights.takeoff'),
       false,
       'the correlated preset result should clear its aggregate pending key',
     );
+
+    const beforePanelToast = toasts.length;
+    assert.equal(await aircraftControlsStore.requestControlCommand({
+      type: 'canonical', commandId: 'configuration.lights.takeoff', input: {},
+    }, { showResultToast: false, onResult: result => canonicalReplies.push(result.requestId) }), true);
+    const panelRequest = sent.at(-1);
+    assert.equal('showResultToast' in panelRequest, false, 'the panel presentation choice stays local');
+    aircraftControlNowMs += 350;
+    controller.handleResult({ requestId: panelRequest.requestId, ok: false, code: 'action_in_progress' });
+    assert.equal(toasts.length, beforePanelToast, 'panel results do not cover the bottom controls');
+    assert.equal(aircraftControlsStore.feedback.status, 'failed', 'the panel can still announce the failure');
+    assert.equal(canonicalReplies.at(-1), panelRequest.requestId, 'the instrument receives the result');
 
     controller.handleResult({
       ok: false,
@@ -3129,18 +3145,70 @@ async function main() {
     assert.equal(closed, 1, 'intentional socket replacement must notify the same cleanup as a connection loss');
     assert.equal(store.isCommandPending(options.pendingKey), false);
     assert.equal(store.availability.enabled, false);
+    assert.equal(store.feedback.status, 'unconfirmed', 'a lost reply cannot prove the command failed');
+    assert.match(store.feedback.actionText, /connection lost.*not confirmed/i);
+    assert.equal(store.feedback.commandKey, '', 'the previous session cannot highlight a live control');
     assert.equal(results.length, 1);
     assert.equal(results[0].cancelled, true);
     for (let i = 0; i < 10 && sockets.length < 2; i++) await new Promise(resolve => setImmediate(resolve));
     assert.equal(sockets.length, 2);
     makeReady();
+    assert.equal(sockets[1].sent.length, 0, 'reconnecting cannot replay the interrupted request');
     assert.equal(controller.send(request, options), true, 'the replacement socket can send the same control again');
+    const retryFeedback = { ...store.feedback };
     controller.handleResult({ requestId: staleRequestId, ok: true });
+    controller.handleResult({ requestId: staleRequestId, ok: false, code: 'provider_failed' });
+    assert.deepEqual(store.feedback, retryFeedback, 'a retired result cannot change the current feedback');
     assert.equal(store.isCommandPending(options.pendingKey), true, 'a late old result cannot clear the retry');
     assert.equal(results.length, 1);
     controller.handleResult({ requestId: sockets[1].sent[0].requestId, ok: true });
     assert.equal(store.isCommandPending(options.pendingKey), false);
     assert.equal(results.length, 2);
+  });
+
+  await test('paired control feedback distinguishes rejection, delivery and an unanswered request', () => {
+    setActivePinia(createPinia());
+    const store = useAircraftControlsStore();
+    const sent = [];
+    const controller = createAircraftControlController({
+      WebSocketRef: { OPEN: 1 }, getWs: () => ({ readyState: 1 }),
+      getWsSend: () => message => sent.push(message),
+      getAuthorizationScope: () => 'aircraft-control', getSimconnectConnected: () => true,
+      aircraftControlsStore: store,
+    });
+    const profileKey = 'bundled/msfs/pmdg-737';
+    const commandId = 'flightGuidance.flightDirectorCaptain.set';
+    const key = 'aircraft-command:' + commandId;
+    controller.setActiveProfileToken({ _profileKey: profileKey, profileRevision: 1 });
+    controller.applyControlCapabilities({ aircraftCommands: {
+      profileKey, profileRevision: 1, configurationId: 'pmdg-737',
+      commands: [{ id: commandId, label: 'Captain flight director', kind: 'action', input: { kind: 'boolean' } }],
+    } });
+    const send = options => assert.equal(controller.sendCommand(commandId, { value: true }, options), true);
+    const reply = result => controller.handleResult({ requestId: sent.at(-1).requestId, commandId, ...result });
+    send();
+    // The remote projection preserves the result code but hides provider errors.
+    reply({ ok: false, code: 'action_in_progress', error: 'Aircraft control request failed.' });
+    assert.equal(store.feedback.status, 'failed');
+    assert.equal(store.feedback.commandKey, key, 'the editor can correlate the current rejection');
+    assert.match(store.feedback.actionText, /busy.*not sent/i);
+    assert.equal(store.isCommandPending(key), false);
+    assert.equal(sent.length, 1, 'a busy response cannot trigger a retry');
+    send();
+    reply({ ok: false, code: 'stale_profile', error: 'Aircraft control request failed.' });
+    assert.match(store.feedback.actionText, /failed/i, 'a rejected target is not a position report');
+    send();
+    reply({ ok: true, code: 'sent_unconfirmed' });
+    assert.equal(store.feedback.status, 'sent', 'transport delivery is distinct from an unanswered request');
+    assert.match(store.feedback.actionText, /not confirmed/i);
+    send({ minimumPendingMs: 5000 });
+    reply({ ok: true, code: 'executed' });
+    assert.equal(store.feedback.status, 'sent');
+    assert.equal(store.isCommandPending(key), true);
+    controller.clearPendingRequests('Connection lost.');
+    assert.equal(store.isCommandPending(key), false);
+    assert.equal(store.feedback.status, 'idle', 'a display timer alone is not an unanswered request');
+    assert.equal(store.feedback.commandKey, '');
   });
 
   await test('aircraft control results require live request ownership across reset and replay', () => {
@@ -4806,6 +4874,17 @@ async function main() {
     await nextTick();
 
     assert.equal(liveMapStore.mapEmptyVisible, false, 'live-map runtime should still render live positions without relying on a tab-livemap DOM class');
+
+    let pans = 0;
+    mapInstance.panTo = function () { pans += 1; return this; };
+    tabsStore.panelShortcutOpen = true;
+    await nextTick();
+    emitWsMessage({ type: 'position', lat: -33.9461, lon: 151.1780, hdg: 87 });
+    assert.equal(pans, 0, 'the covered map must not pan and load tiles behind Panels');
+    tabsStore.panelShortcutOpen = false;
+    await nextTick();
+    emitWsMessage({ type: 'position', lat: -33.9461, lon: 151.1788, hdg: 87 });
+    assert.equal(pans, 1, 'Exit restores following on the same live map');
 
     cleanupLiveMapRuntime();
     assert.equal(windowRef.listeners.get('resize')?.size || 0, 0, 'live-map runtime cleanup should remove the resize listener');
@@ -7532,6 +7611,7 @@ async function main() {
   });
 
   await test('saving a simulator switch keeps its restored aircraft profile when another preference changes before the reply', async () => {
+    const toasts = [];
     const documentRef = new FakeDocument();
     const windowRef = new FakeWindow(documentRef);
     // Deliver both replies before the save deadline.
@@ -7547,6 +7627,7 @@ async function main() {
     const baseline = sharedSettings.normalizeAppSettings({});
     const sent = [];
     const runtime = initSettingsRuntime({
+      showAppToast: (...args) => toasts.push(args),
       $: id => documentRef.getElementById(id), getAppSettings: () => baseline,
       getWs: () => ({ readyState: 1, send: value => sent.push(JSON.parse(value)) }),
       settingsEditorStore: editor, settingsFormStore: form, settingsUiStore: ui,
@@ -7572,6 +7653,7 @@ async function main() {
         emitAppSettings({ settings: saved });
         emitAppSettingsSaved({ requestId: request.requestId, ok: true, settings: saved });
         assert.equal(await switching, !withRestart, 'a newer map edit must defer the requested restart');
+        assert.deepEqual(toasts.splice(0), [['warning', 'Settings saved', 'Newer edits are still unsaved.']]);
         assert.equal(restarts, 0);
         assert.equal(editor.aircraftProfile, profile);
         assert.equal(editor.onlineMapTiles, true);
@@ -7585,6 +7667,7 @@ async function main() {
         assert.equal(followup.settings.network.wsPort, 9123);
         emitAppSettingsSaved({ requestId: followup.requestId, ok: true, settings: { ...followup.settings, aircraft: { profile } } });
         await nextTick();
+        assert.deepEqual(toasts.splice(0), [['success', 'Settings saved', 'Changes applied immediately.']]);
         assert.equal(form.saveEnabled, false);
       }
     } finally {
@@ -8098,6 +8181,7 @@ async function main() {
     const storage = createStorage({ 'ff_workspace_v1': 'flying' });
     const documentRef = new FakeDocument();
     const windowRef = new FakeWindow(documentRef);
+    windowRef.matchMedia = () => ({ matches: true });
     resetGlobals(windowRef, documentRef, storage);
     setActivePinia(createPinia());
     const tabsStore = useTabsStore();
@@ -8113,12 +8197,25 @@ async function main() {
     swipe(300, 100);
     await nextTick();
     assert.equal(tabsStore.activeTabId, 'autopilot', 'swiping left from Map should reach Aircraft, the next bottom-bar tab');
+    useProfilesStore().setAuthorizationScope('aircraft-control');
+    assert.deepEqual(tabsStore.mobileNavigationPrimaryTabs.map(tab => tab.id), ['livemap', 'autopilot', 'panels', 'dispatch']);
     swipe(300, 100);
     await nextTick();
-    assert.equal(tabsStore.activeTabId, 'dispatch', 'swiping again follows the bottom bar to briefing without a duplicate Flight stop');
+    assert.equal(tabsStore.activeTabId, 'dispatch', 'swiping again reaches briefing without opening the panel dialog');
+    assert.equal(tabsStore.panelShortcutOpen, false);
+    swipe(300, 100);
+    await nextTick();
+    assert.equal(tabsStore.activeTabId, 'dispatch', 'Logbook moved to More is outside the phone swipe sequence');
     swipe(100, 300);
     await nextTick();
     assert.equal(tabsStore.activeTabId, 'autopilot', 'swiping right should walk back along the bottom bar');
+    useProfilesStore().setAuthorizationScope('read-only');
+    swipe(300, 100);
+    await nextTick();
+    assert.equal(tabsStore.activeTabId, 'dispatch', 'the normal bar also swipes from Controls to briefing');
+    swipe(300, 100);
+    await nextTick();
+    assert.equal(tabsStore.activeTabId, 'timeline', 'Logbook rejoins the normal swipe sequence');
     tabsStore.setActiveTab('settings');
     swipe(300, 100);
     await nextTick();
@@ -9134,6 +9231,67 @@ async function main() {
     ownerDocument.activeElement = nestedControl;
     containDialogFocus({ ...key(false), target: { closest: () => ({ contains: () => false }) } }, root);
     assert.equal(ownerDocument.activeElement, nestedControl, 'a dialog above this one keeps control of focus');
+  });
+
+  await test('a socket closing before paint cannot restore aircraft or gear readings after reset', async () => {
+    const documentRef = new FakeDocument();
+    const windowRef = Object.assign(new FakeWindow(documentRef), createBatcherScheduler(), {
+      location: new URL('http://192.168.1.20:8100'),
+      fetch: async () => ({ ok: true, json: async () => ({ wsAuthToken: '' }) }),
+    });
+    resetGlobals(windowRef, documentRef, createStorage());
+    const previousAlert = globalThis.alert;
+    const previousSocket = globalThis.WebSocket;
+    globalThis.alert = () => {};
+    let socket;
+    globalThis.WebSocket = class {
+      static OPEN = 1;
+      static CONNECTING = 0;
+      constructor() { socket = this; this.readyState = 0; }
+      send() {}
+      receive(message) { this.onmessage({ data: JSON.stringify(message) }); }
+    };
+    const { useVoiceControlStore } = await import(toFrontendUrl('src','vue','stores','voice-control.js'));
+    setActivePinia(createPinia());
+    const aircraftSpecific = useAircraftSpecificStore(), flight = useFlightStore();
+    const unsubscribe = subscribeWsClose(() => aircraftSpecific.clearSnapshot('disconnected'));
+    try {
+      await initAppRuntime({ stores: {
+        aircraftSpecific, flight, aircraftControls:useAircraftControlsStore(), status:useStatusStore(),
+        voiceControl:useVoiceControlStore(), preferences:usePreferencesStore(), settingsUi:useSettingsUiStore(),
+        landing:useLandingStore(), timeline:useTimelineStore(), logbook:useLogbookStore(), tabs:useTabsStore(),
+        appSettings:{}, feedback:{}, simbrief:{},
+      } });
+      await new Promise(resolve => setImmediate(resolve));
+      socket.readyState = 1;
+      socket.onopen();
+      const profileKey = 'bundled/msfs/pmdg-737', templateId = 'pmdg-737', profileRevision = 4;
+      socket.receive({ type:'simState', simconnectConnected:true });
+      socket.receive({ type:'aircraftProfile', profile:{ _profileKey:profileKey, profileRevision, aircraftSpecificTemplateId:templateId } });
+      const publish = () => {
+        socket.receive({ type:'aircraftSpecificState', profileKey, profileRevision, templateId,
+          available:true, sourceStatus:{ overall:'connected' }, values:{ 'flightControls.flapHandleIndex':3 } });
+        socket.receive({ type:'gear', data:{ gearState:'DOWN', parkingBrake:false } });
+      };
+      publish();
+      [...windowRef.frames.values()].forEach(run => run());
+      assert.equal(aircraftSpecific.values['flightControls.flapHandleIndex'], 3);
+      assert.equal(flight.telemetry.gearState, 'DOWN');
+      publish();
+      const frames = [...windowRef.frames.values()];
+      assert.ok(frames.length);
+      socket.readyState = 3;
+      socket.onclose({ code:1012 });
+      frames.forEach(run => run());
+      assert.equal(aircraftSpecific.sourceStatus, 'disconnected');
+      assert.deepEqual(aircraftSpecific.values, {});
+      assert.equal(flight.telemetry.gearState, '--');
+    } finally {
+      unsubscribe();
+      windowRef.dispatchEvent({ type:'beforeunload' });
+      globalThis.alert = previousAlert;
+      globalThis.WebSocket = previousSocket;
+    }
   });
 
   console.log(`Results: ${passed} passed, ${failed} failed`);

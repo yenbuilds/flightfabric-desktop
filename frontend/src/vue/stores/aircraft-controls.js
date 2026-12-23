@@ -113,6 +113,18 @@ function copyAircraftCommandCatalogue(rawCatalogue) {
       label: typeof descriptor.label === 'string' ? descriptor.label.slice(0, 100) : id,
       group: typeof descriptor.group === 'string' ? descriptor.group.slice(0, 64) : '',
       kind: descriptor.kind === 'preset' ? 'preset' : 'action',
+      ...(descriptor.msfsRadio === true ? { msfsRadio: true } : {}),
+      ...(descriptor.input?.kind === 'number' && SAFE_COMMAND_ID_RE.test(descriptor.dial?.field)
+        ? { dial: Object.freeze({ ...descriptor.dial }) } : {}),
+      ...(Array.isArray(descriptor.indication?.fields) && descriptor.indication.fields.length
+        && descriptor.indication.fields.every(field => typeof field === 'string' && SAFE_COMMAND_ID_RE.test(field))
+        ? { indication: Object.freeze({
+          fields: Object.freeze([...descriptor.indication.fields]),
+          ...(descriptor.indication.when ? { when: Object.freeze({ ...descriptor.indication.when }) } : {}),
+          ...(Array.isArray(descriptor.indication.exclusive)
+            ? { exclusive: Object.freeze([...descriptor.indication.exclusive]) } : {}),
+          ...(descriptor.indication.states ? { states: Object.freeze({ ...descriptor.indication.states }) } : {}),
+        }) } : {}),
       ...(Array.isArray(descriptor.brightnessFields) ? {
         brightnessFields: Object.freeze(descriptor.brightnessFields.filter(id => typeof id === 'string' && SAFE_COMMAND_ID_RE.test(id)).slice(0, 64)),
       } : {}),
@@ -424,6 +436,58 @@ function anyKnownBooleanTrue(...values) {
   return sawFalse ? false : null;
 }
 
+const catalogueGetters = {
+  commandSearchIndex: state => Object.values(state.aircraftCommandCatalogue.commands || {})
+    .map(command => ({
+      command,
+      label: normalizeAircraftSearchText(command.label),
+      text: normalizeAircraftSearchText([command.description, command.group,
+        AIRCRAFT_COMMAND_GROUP_LABELS[command.group], command.speech?.example,
+        ...(Array.isArray(command.speech?.patterns) ? command.speech.patterns : [])].join(' ')),
+    })),
+};
+
+const catalogueActions = {
+  getAircraftCommand(commandId) {
+    return typeof commandId === 'string'
+      ? this.aircraftCommandCatalogue.commands[commandId] || null
+      : null;
+  },
+
+  findAircraftCommands(query = '', { includePresets = true, group = '' } = {}) {
+    const needle = normalizeAircraftSearchText(query);
+    return this.commandSearchIndex
+      .filter(({ command, label, text }) => (includePresets || command.kind !== 'preset')
+        && (!group || command.group === group)
+        && (!needle || label.includes(needle) || text.includes(needle)))
+      .map(entry => ({ ...entry, rank: !needle || entry.label === needle ? 0
+        : entry.label.includes(needle) ? 1 : 2 }))
+      .sort((a, b) => a.rank - b.rank || a.command.label.localeCompare(b.command.label)
+        || a.command.id.localeCompare(b.command.id))
+      .map(entry => entry.command);
+  },
+
+  commandVoiceExample(command) {
+    const example = typeof command?.speech?.example === 'string' ? command.speech.example : '';
+    const pattern = Array.isArray(command?.speech?.patterns)
+      ? command.speech.patterns.find(value => typeof value === 'string') : '';
+    return (example || pattern || '').replaceAll('{value}', '[setting]');
+  },
+};
+
+// The studio shares search and command descriptions, with no command transport,
+// pending requests or aircraft feedback to accidentally expose in a preview.
+export const usePanelCatalogueStore = defineStore('panelCatalogue', {
+  state: () => ({ aircraftCommandCatalogue: copyAircraftCommandCatalogue(null) }),
+  getters: catalogueGetters,
+  actions: {
+    ...catalogueActions,
+    replaceCatalogue(catalogue) {
+      this.aircraftCommandCatalogue = copyAircraftCommandCatalogue(catalogue);
+    },
+  },
+});
+
 export const useAircraftControlsStore = defineStore('aircraftControls', {
   state: () => ({
     availability: cloneDefaults(DEFAULT_AVAILABILITY),
@@ -440,37 +504,10 @@ export const useAircraftControlsStore = defineStore('aircraftControls', {
     commandActionBound: false,
   }),
 
-  getters: {
-    commandSearchIndex: state => Object.values(state.aircraftCommandCatalogue.commands || {})
-      .map(command => ({
-        command,
-        label: normalizeAircraftSearchText(command.label),
-        text: normalizeAircraftSearchText([command.description, command.group,
-          AIRCRAFT_COMMAND_GROUP_LABELS[command.group], command.speech?.example,
-          ...(Array.isArray(command.speech?.patterns) ? command.speech.patterns : [])].join(' ')),
-      })),
-  },
+  getters: catalogueGetters,
 
   actions: {
-    findAircraftCommands(query = '', { includePresets = true, group = '' } = {}) {
-      const needle = normalizeAircraftSearchText(query);
-      return this.commandSearchIndex
-        .filter(({ command, label, text }) => (includePresets || command.kind !== 'preset')
-          && (!group || command.group === group)
-          && (!needle || label.includes(needle) || text.includes(needle)))
-        .map(entry => ({ ...entry, rank: !needle || entry.label === needle ? 0
-          : entry.label.includes(needle) ? 1 : 2 }))
-        .sort((a, b) => a.rank - b.rank || a.command.label.localeCompare(b.command.label)
-          || a.command.id.localeCompare(b.command.id))
-        .map(entry => entry.command);
-    },
-
-    commandVoiceExample(command) {
-      const example = typeof command?.speech?.example === 'string' ? command.speech.example : '';
-      const pattern = Array.isArray(command?.speech?.patterns)
-        ? command.speech.patterns.find(value => typeof value === 'string') : '';
-      return (example || pattern || '').replaceAll('{value}', '[setting]');
-    },
+    ...catalogueActions,
 
     commandUnavailableReason(commandId) {
       if (!this.isAircraftCommandSupported(commandId)) return 'This command is no longer available for this aircraft.';
@@ -628,12 +665,6 @@ export const useAircraftControlsStore = defineStore('aircraftControls', {
       autopilot.hdgDisplay = formatHeadingValue(autopilot.hdgTarget ?? currentState.hdg);
       autopilot.altDisplay = formatAltitudeValue(autopilot.altTarget ?? currentState.alt);
       autopilot.vsDisplay = formatVerticalSpeedValue(autopilot.vsTarget);
-    },
-
-    getAircraftCommand(commandId) {
-      return typeof commandId === 'string'
-        ? this.aircraftCommandCatalogue.commands[commandId] || null
-        : null;
     },
 
     isAircraftCommandSupported(commandId) {

@@ -40,6 +40,7 @@ export function createVoiceControlController({
   aircraftControlsStore,
   aircraftSpecificStore,
   simbriefStore = null,
+  showPanel = null,
   voiceStore,
   isInputAllowed = () => true,
   globalRef = globalThis,
@@ -438,8 +439,12 @@ export function createVoiceControlController({
     return true;
   }
 
-  async function begin(source = 'local', pttAttemptId = '') {
-    if (source !== 'local' && source !== 'global') return false;
+  async function begin(source = 'local', pttAttemptId = '', remote = null) {
+    // A phone app recording substitutes only the PCM source. Recognition,
+    // interpretation and command results stay with this controller.
+    if (source === 'remote') {
+      if (!remote || typeof remote.createCapture !== 'function' || !/^[a-f0-9]{32}$/.test(String(remote.id))) return false;
+    } else if (source !== 'local' && source !== 'global') return false;
     const input = { source, pttAttemptId: source === 'global' && typeof pttAttemptId === 'string' ? pttAttemptId : '' };
     const refuse = () => { retireGlobalAttempt(input); return false; };
     if (source === 'global' && !input.pttAttemptId) return false;
@@ -477,6 +482,7 @@ export function createVoiceControlController({
     const session = {
       generation: ++captureGeneration,
       source,
+      phoneVoiceSessionId: source === 'remote' ? remote.id : '',
       pttAttemptId: input.pttAttemptId,
       sessionId: '',
       // Freeze this decision for the entire utterance. A simulator/profile
@@ -488,7 +494,7 @@ export function createVoiceControlController({
       releaseRequested: false,
       recognitionFinishRequested: false,
       abort: new AbortController(),
-      pressCuePending: true,
+      pressCuePending: source !== 'remote',
       captureReady: false,
       finishPromise: null,
       capture: null,
@@ -496,15 +502,19 @@ export function createVoiceControlController({
     // Publish before the short press cue. This retains a very quick key-up
     // without opening a recognition or microphone session.
     active = session;
+    voiceStore.setOrigin?.(source === 'remote' ? 'phone' : 'desktop');
     voiceStore.setTranscript('');
     voiceStore.setLastCommand('');
-    voiceStore.setState('starting', 'Opening microphone…');
+    voiceStore.setState('starting', source === 'remote' ? 'Phone push to talk…' : 'Opening microphone…');
     let recognition;
     try {
       // Let the press cue finish before starting microphone capture, so it is
-      // never included in the PCM stream.
-      try { await acknowledgementTone.play?.('press', { signal: session.abort.signal }); }
-      finally { session.pressCuePending = false; }
+      // never included in the PCM stream. The phone gives its own press
+      // feedback; a cue from the PC could reach the phone's microphone.
+      if (source !== 'remote') {
+        try { await acknowledgementTone.play?.('press', { signal: session.abort.signal }); }
+        finally { session.pressCuePending = false; }
+      }
       if (disposed || active !== session || session.releaseRequested || voiceStore.runtime.enabled !== true) {
         if (active === session) {
           active = null;
@@ -530,7 +540,7 @@ export function createVoiceControlController({
         try { await api.cancelRecognition(session.sessionId); } catch {}
         return false;
       }
-      const capture = createCapture({
+      const capture = (source === 'remote' ? remote.createCapture : createCapture)({
         deviceId: String(voiceStore.selectedInputDeviceId || ''),
         globalRef,
         onChunk({ sampleRate, samples, sequence }) {
@@ -560,7 +570,7 @@ export function createVoiceControlController({
       session.captureReady = true;
       voiceStore.setDeviceLabel(captureInfo.deviceLabel);
       voiceStore.setInputDevicesError?.('');
-      void refreshInputDevices();
+      if (source !== 'remote') void refreshInputDevices();
       if (session.releaseRequested) return finish();
       voiceStore.setState('listening', session.transcriptionOnly
         ? 'Listening… speak the complete phrase, then release to transcribe. Nothing will be sent.'
@@ -604,7 +614,8 @@ export function createVoiceControlController({
         // Keep the microphone open very briefly after key-up so samples already
         // moving through the OS and AudioWorklet are not cut off. This is a
         // fixed privacy-bounded tail, not silence synthesis or inferred speech.
-        if (releaseTailMs > 0) {
+        // The phone has already sent its complete recording when it finishes.
+        if (releaseTailMs > 0 && session.source !== 'remote') {
           await new Promise((resolve) => globalThis.setTimeout(resolve, releaseTailMs));
           if (active !== session) return false;
         }
@@ -614,7 +625,7 @@ export function createVoiceControlController({
         if (active !== session) return false;
         // stop() detaches capture input and stops the microphone tracks.
         // The release cue therefore cannot become microphone input.
-        void acknowledgementTone.play?.('release', { signal: session.abort.signal });
+        if (session.source !== 'remote') void acknowledgementTone.play?.('release', { signal: session.abort.signal });
         // Set before invoking IPC: a valid final can arrive before its reply.
         // Key-up alone cannot authorize a result during the tail or PCM flush.
         session.recognitionFinishRequested = true;
@@ -717,6 +728,17 @@ export function createVoiceControlController({
       voiceStore.setState('error', 'Aircraft changed before the command could execute.');
       return;
     }
+    // Local navigation is consumed before interpreting an aircraft command.
+    // A phone recording cannot change a different screen's selection.
+    const panel = /^(?:show|open)\s+(.+?)\s+panel[.!?]?$/i.exec(transcript);
+    if (panel) {
+      resultHeld = true;
+      const reason = session.phoneVoiceSessionId || !showPanel
+        ? 'Panel navigation is available on the desktop.' : showPanel(panel[1]);
+      voiceStore.setLastCommand(reason ? 'Panel unchanged' : 'Show ' + panel[1] + ' panel');
+      voiceStore.setState(reason ? 'unmatched' : 'sent', reason || 'Panel opened.');
+      return;
+    }
     const planQuery = answerFlightPlanQuery(transcript, simbriefStore?.plan);
     if (planQuery) {
       resultHeld = true;
@@ -763,6 +785,7 @@ export function createVoiceControlController({
     };
     pendingCommand = command;
     const sent = aircraftControl.sendCommand(match.commandId, match.input, {
+      ...(session.phoneVoiceSessionId ? { phoneVoiceSessionId: session.phoneVoiceSessionId } : {}),
       pendingKey: `aircraft-command:${match.commandId}`,
       onResult: (result) => handleCommandResult(command, result),
     });
@@ -1205,6 +1228,11 @@ export function createVoiceControlController({
 
   return Object.freeze({
     begin,
+    // Phone app sessions are addressed by the backend's recording ID, so a
+    // late finish or cancel for an older recording cannot touch a newer one.
+    beginRemote: (id, createRemoteCapture) => begin('remote', '', { id, createCapture: createRemoteCapture }),
+    finishRemote: (id) => (active?.phoneVoiceSessionId === id ? finish() : Promise.resolve(false)),
+    cancelRemote: (id) => (active?.phoneVoiceSessionId === id ? cancel('remote-cancelled') : Promise.resolve(false)),
     cancel,
     dispose,
     finish,

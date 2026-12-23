@@ -738,6 +738,16 @@ function createFixtureBackend() {
         });
         break;
 
+      case 'requestPanelStudio': {
+        const { loadProfile } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+        const { buildPanelDesignCatalogue } = require(resolveBackendRuntimeFile('aircraft', 'control', 'aircraft-command-catalogue.js'));
+        const { profileKey, requestId } = message;
+        assert(state.profiles.some(p => p.qualifiedId === profileKey));
+        sendJson(ws, { type:'aircraftPanels', studio:true, requestId, profileKey, revision:0, panels:[],
+          catalogue:buildPanelDesignCatalogue(loadProfile(profileKey)) });
+        break;
+      }
+
       case 'listProfiles':
         sendJson(ws, {
           type: 'profileList',

@@ -21,6 +21,12 @@ function probe(freeDiskGb: number) {
   return { checked: true, freeDiskGb };
 }
 
+function deferredProbe() {
+  let resolve!: (value: ReturnType<typeof probe>) => void;
+  const promise = new Promise<ReturnType<typeof probe>>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
 test('preflight blocks below the floor and requires hysteresis before resuming', () => {
   let currentTime = 1000;
   let freeDiskGb = 1.99;
@@ -130,6 +136,84 @@ test('an unavailable periodic probe does not destroy an active recording', async
   assert.equal(result.allowed, true);
   assert.equal(result.shouldStop, false);
   assert.equal(result.checked, false);
+});
+
+test('configuration can increase the 2 GiB reserve but cannot disable it', () => {
+  for (const minFreeGb of [0, 0.1, -1, NaN, 5]) {
+    const guard = createRecordingDiskGuard({ minFreeGb, probeSync: () => probe(1.99) });
+    assert.equal(guard.checkBeforeStart('logs').allowed, false);
+    assert.equal(guard.getState().minFreeGb, minFreeGb === 5 ? 5 : 2);
+  }
+});
+
+test('loss of a volume does not bypass the recovery margin after a capacity error', () => {
+  let response = { checked: false, freeDiskGb: -1 };
+  const guard = createRecordingDiskGuard({ minFreeGb: 2, probeSync: () => response });
+  guard.markDiskCapacityFailure();
+  assert.equal(guard.checkBeforeStart('logs', { forceProbe: true }).allowed, false);
+  response = probe(2.3);
+  assert.equal(guard.checkBeforeStart('logs', { forceProbe: true }).allowed, false);
+});
+
+test('two consecutive unverified checks stop recording, with a fresh admission check before restarting', async () => {
+  let currentTime = 0;
+  let healthy = false;
+  const guard = createRecordingDiskGuard({
+    minFreeGb: 2, now: () => currentTime,
+    probeSync: () => probe(3),
+    probeAsync: async () => {
+      if (!healthy) throw new Error('volume temporarily unavailable');
+      return probe(3);
+    },
+  });
+  const check = () => { currentTime += 30_000; return guard.checkActive('logs'); };
+  guard.noteRecordingStarted();
+  assert.equal((await check()).shouldStop, false);
+  healthy = true;
+  assert.equal((await check()).checked, true);
+  healthy = false;
+  assert.equal((await check()).shouldStop, false);
+  const stopped = await check();
+  assert.equal(stopped.shouldStop, true);
+  assert.equal(stopped.allowed, false);
+  assert.equal(createLowDiskError(stopped).code, 'FF_DISK_UNVERIFIED');
+  assert.equal(guard.checkBeforeStart('logs').allowed, false);
+  currentTime += 30_000;
+  assert.equal(guard.checkBeforeStart('logs').allowed, true);
+});
+
+test('unresponsive disk probes have a deadline and late results cannot unblock the recorder', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let currentTime = 0;
+  const deferred = deferredProbe();
+  const guard = createRecordingDiskGuard({ minFreeGb: 2, now: () => currentTime, probeAsync: () => deferred.promise });
+  guard.noteRecordingStarted();
+  for (const expectedStop of [false, true]) {
+    currentTime += 30_000;
+    const check = guard.checkActive('logs');
+    assert.equal(guard.checkActive('logs'), null);
+    t.mock.timers.tick(5000);
+    assert.equal((await check).shouldStop, expectedStop);
+  }
+  deferred.resolve(probe(200));
+  await deferred.promise;
+  assert.equal(guard.getState().blockedKind, 'unverified');
+});
+
+test('a probe belonging to a previous flight cannot block or replace the current check', async () => {
+  let time = 0;
+  const deferred = deferredProbe();
+  const guard = createRecordingDiskGuard({ minFreeGb: 2, now: () => time,
+    probeAsync: dir => dir === 'old' ? deferred.promise : Promise.resolve(probe(3)) });
+  guard.noteRecordingStarted();
+  time += 30_000;
+  const old = guard.checkActive('old');
+  guard.noteRecordingStarted();
+  time += 30_000;
+  assert.equal((await guard.checkActive('new')).allowed, true);
+  deferred.resolve(probe(0.1));
+  assert.equal(await old, null);
+  assert.equal(guard.getState().blockedKind, null);
 });
 
 test('low-disk and native capacity errors share one terminal category', () => {

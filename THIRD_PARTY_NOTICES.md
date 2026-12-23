@@ -354,18 +354,22 @@ source as third-party code.
 
 ## Packaged Backend Node.js Runtime
 
-- Direct packages: `ajv` 8.20.0, `ajv-formats` 3.0.1, `dotenv` 16.6.1,
-  `ws` 8.23.1, `yaml` 2.9.0.
-- Packaged transitive packages: `fast-deep-equal` 3.1.3, `fast-uri` 3.1.9,
-  `json-schema-traverse` 1.0.0, `require-from-string` 2.0.2.
+- Direct packages: `ajv` 8.20.0, `ajv-formats` 3.0.1, `bonjour-service`
+  1.4.4, `dotenv` 16.6.1, `ws` 8.23.1, `yaml` 2.9.0.
+- Packaged transitive packages: `@leichtgewicht/ip-codec` 2.0.5,
+  `dns-packet` 5.6.1, `fast-deep-equal` 3.1.3, `fast-uri` 3.1.9,
+  `json-schema-traverse` 1.0.0, `multicast-dns` 7.2.5,
+  `require-from-string` 2.0.2, `thunky` 1.1.0.
 - Declared in: root `package.json` and `backend/package.json`
-- Licenses: `ajv`, `ajv-formats`, `fast-deep-equal`,
-  `json-schema-traverse`, `require-from-string`, and `ws` are MIT;
+- Licenses: `@leichtgewicht/ip-codec`, `ajv`, `ajv-formats`,
+  `bonjour-service`, `dns-packet`, `fast-deep-equal`, `json-schema-traverse`,
+  `multicast-dns`, `require-from-string`, `thunky`, and `ws` are MIT;
   `dotenv` is BSD-2-Clause; `fast-uri` is BSD-3-Clause; `yaml` is ISC.
 - Used for: JSON schema validation, loading environment variables, the
-  backend's WebSocket server and clients, and reading the YAML aircraft
-  definition files.
-- Packaging: these nine packages are the current production dependency closure
+  backend's WebSocket server and clients, reading the YAML aircraft
+  definition files, and announcing the PC on the local network (mDNS) so the
+  FlightFabric phone app can find it.
+- Packaging: these fourteen packages are the current production dependency closure
   copied into `resources/backend/node_modules`, with their license files.
 - These versions come from `backend/package-lock.json`; the root development
   environment resolves its own `dotenv` version. Desktop packaging copies the
@@ -438,7 +442,7 @@ source as third-party code.
 
 - Packages: `@resvg/resvg-js`, `@types/node`,
   `@typescript-eslint/eslint-plugin`, `@typescript-eslint/parser`, `ajv`,
-  `ajv-formats`, `dotenv`, `eslint`, `eslint-plugin-import`,
+  `ajv-formats`, `bonjour-service`, `dotenv`, `eslint`, `eslint-plugin-import`,
   `husky`, `knip`, `tailwindcss`, `typescript`, `ws`, and `yaml`.
 - Declared in: root `package.json`
 - Licences: `typescript` is Apache-2.0, `knip` and `yaml` are ISC, `dotenv` is
@@ -453,6 +457,35 @@ source as third-party code.
   root installation, so these packages, including `ws` under the root
   `dependencies`, serve development and builds only. They are not FlightFabric
   application data.
+
+## FlightFabric Phone App (not in the desktop installer)
+
+- Source: `apps/phone`, a Flutter app built separately for Android and iOS.
+  Versions come from `apps/phone/pubspec.lock`; reviewed 2026-12-17.
+- Flutter 3.50.3 and Dart 3.14.3 are BSD-3-Clause. The Flutter engine's own
+  third-party notices are bundled by Flutter and appear on the app's
+  **Licenses** page.
+- Direct packages: `bonsoir` 7.1.6 (MIT),
+  `crypto` 3.0.8, `flutter_secure_storage` 11.2.0, `material_ui` 1.14.0,
+  `record` 7.2.0 and `wakelock_plus` 1.8.2 (BSD-3-Clause), and
+  `flutter_zxing` 4.2.0 (MIT).
+- Transitive Dart packages: the platform implementations of those packages,
+  and `camera`, `image_picker`, `image`, `archive`, `intl`, `http`, `jni`,
+  `objective_c` and their dependencies. All are BSD-3-Clause, MIT or
+  Apache-2.0 except `dbus` 0.8.1 (MPL-2.0). Only the Linux implementations of
+  `bonsoir` and `wakelock_plus` use `dbus`; Android and iOS builds do not
+  include its code.
+- Native code: `flutter_zxing` compiles zxing-cpp (Apache-2.0), part of zint
+  (BSD-3-Clause) and zueci (BSD-3-Clause) into the app. Flutter lists only
+  each Dart package's own LICENSE file, so these three notices are kept in
+  `apps/phone/assets/licenses/` and added to the Licenses page.
+- Android: Gradle adds AndroidX libraries (including CameraX and Media3),
+  Kotlin and kotlinx, Guava, Gson, Tink, Dagger, ReLinker and annotation
+  libraries. Their published licences are Apache-2.0, and CameraX core also
+  declares BSD-3-Clause. The app does not show these notices yet; add them
+  before distributing a build. In `apps/phone/android`, `gradlew :app:dependencies
+  --configuration releaseRuntimeClasspath` lists them.
+- iOS: not yet built, so its native dependencies have not been reviewed.
 
 ## Tailwind CSS
 
@@ -615,6 +648,15 @@ notices:
 - json-schema-traverse: Copyright (c) 2017 Evgeny Poberezkin
 - require-from-string: Copyright (c) Vsevolod Strukchinsky
   <floatdrop@gmail.com> (github.com/floatdrop)
+- bonjour-service:
+  - Copyright (https://github.com/onlxltd/bonjour-service) (c) 2021 ON LX
+    Limited
+  - Portions Copyright (Bonjour - https://github.com/watson/bonjour) (c)
+    2015-2016 Thomas Watson Steen
+- multicast-dns: Copyright (c) 2015 Mathias Buus
+- dns-packet: Copyright (c) 2016 Mathias Buus
+- thunky: Copyright (c) 2018 Mathias Buus
+- `@leichtgewicht/ip-codec`: Copyright (c) 2021 Martin Heidegger
 - ws:
   - Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
   - Copyright (c) 2013 Arnout Kazemier and contributors

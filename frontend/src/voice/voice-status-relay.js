@@ -1,6 +1,6 @@
 import { watch } from 'vue';
 
-// Relay fixed states and configuration only. Desktop voice feedback can
+// Relay fixed states and configuration only. Desktop and phone feedback can
 // quote speech in the transcript, the command description or a status message.
 const RELAY_STATES = new Set([
   'initializing', 'unavailable', 'disabled', 'blocked', 'ready', 'starting', 'listening',

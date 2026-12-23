@@ -10,7 +10,8 @@ let revision = 0;
 function reserveSpace() {
   const main = document.getElementById('vue-main-root');
   const height = settingsForm.pendingVisible ? (bar.value?.getBoundingClientRect().height || 0) + 24 : 0;
-  main?.style.setProperty('--settings-pending-space', `${height}px`);
+  // The workspace and app toast are siblings. Both need to clear the fixed bar.
+  document.body.style.setProperty('--settings-pending-space', `${height}px`);
   if (main && bar.value && settingsForm.pendingVisible) {
     const bounds = main.getBoundingClientRect();
     bar.value.style.bottom = `${Math.max(16, window.innerHeight - bounds.bottom + 8)}px`;
@@ -34,7 +35,7 @@ watch(() => settingsForm.pendingVisible, async () => {
 onBeforeUnmount(() => {
   revision++;
   observer?.disconnect();
-  document.getElementById('vue-main-root')?.style.removeProperty('--settings-pending-space');
+  document.body.style.removeProperty('--settings-pending-space');
 });
 </script>
 

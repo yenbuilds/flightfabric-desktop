@@ -15,7 +15,7 @@ profiles:
     author: null
     authorAccount: null
     createdAt: 2026-06-09T00:00:00Z
-    updatedAt: 2026-12-06T15:22:26Z
+    updatedAt: 2026-12-23T00:00:00Z
     visibility: public
     extends: null
     abstract: false
@@ -52,6 +52,14 @@ profiles:
       matching:
         priority: 115
         xplane:
+          variants:
+            - icao: [A319]
+              acfPathPattern: '(?:^|/)ToLiss[ _-]*A319(?:[ _-][^/]*)?/a319(?:_StdDef)?\.acf$'
+            - icao: [A320, A20N]
+              acfPathPattern: '(?:^|/)ToLiss[ _-]*A320(?:ceo|neo)?(?:[ _-][^/]*)?/a320(?:_StdDef|ceo|neo)?\.acf$'
+            - icao: [A321, A21N]
+              acfPathPattern: '(?:^|/)ToLiss[ _-]*A321(?:ceo|neo|x?lr)?(?:[ _-][^/]*)?/a321(?:_StdDef|ceo|neo)?\.acf$'
+          # Retain existing A320 filename hints for recordings without a package path.
           acfFileNames:
             - a320.acf
             - a320_stddef.acf
@@ -78,9 +86,6 @@ profiles:
         lights: {}
       controls:
         backend: xplane
-        xplaneIdentity:
-          icao: A20N
-          acfPathPattern: '(?:^|/)ToLiss[ _-]*A320(?:[ _-]*neo)?(?:[ _-][^/]*)?/a320(?:_StdDef)?\.acf$'
         autopilot:
           actions:
             flightDirectorToggle: { type: command, name: toliss_airbus/fd1_push, verification: partial }
@@ -91,11 +96,46 @@ profiles:
       platforms:
         - xplane12
       status: experimental
-      notes: A320-family identity and basic aircraft category handling. Cockpit controls come from the
-        toliss-a320-family integration, which confirms each control by reading the aircraft back. They apply
-        to the X-Plane 12 A320neo in the ToLiss installation directory with a reported A20N code.
+      notes: The ToLiss A319, A320ceo/neo and A321ceo/neo share experimental X-Plane 12 controls.
+        The reported ICAO must match the model in the ToLiss aircraft path. Live checks cover the A320neo.
     provenance:
       sources:
+        - type: official-docs
+          name: X-Plane 12.4.4 COM radio datarefs and transfer commands
+          url: https://developer.x-plane.com/article/8-33-khz-radios-for-users-and-authors/
+          authority: simulator-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-12-22
+          notes: Resources/plugins/DataRefs.txt and Commands.txt document kHz channel numbers and single transfers.
+          coveredNames:
+            - sim/cockpit2/radios/actuators/com1_frequency_hz_833
+            - sim/cockpit2/radios/actuators/com1_standby_frequency_hz_833
+            - sim/cockpit2/radios/actuators/com2_frequency_hz_833
+            - sim/cockpit2/radios/actuators/com2_standby_frequency_hz_833
+            - sim/radios/com1_standy_flip
+            - sim/radios/com2_standy_flip
+        - type: manual-testing
+          name: ToLiss A320neo V1.3.3 radio panel checks via X-Plane Web API
+          authority: operator
+          access: vendor-install
+          retrievedAt: 2026-12-22
+          recordedEvidence:
+            document: docs/TOLISS-PROFILE-VALIDATION.md
+            aircraftTitle: ToLiss A320neo V1.3.3
+            configurationPath: Aircraft/ToLissA320_V1p3p3/a320_StdDef.acf
+            simulatorVersion: X-Plane 12.4.4
+            results:
+              - VHF 1 and 2, 22 December 2026
+          notes: The Web API registered the panel availability, switch and selection fields. Both RMP displays
+            followed standby tuning and transfer. Cross-selecting the other VHF changed the exported standby bank.
+          coveredNames:
+            - AirbusFBW/RMP1Available
+            - AirbusFBW/RMP1Switch
+            - AirbusFBW/RMP1SelFunc
+            - AirbusFBW/RMP2Available
+            - AirbusFBW/RMP2Switch
+            - AirbusFBW/RMP2SelFunc
         - type: official-docs
           name: ToLiss A320neo Simulation Manual V1.3.2, sections 2.7.1 through 2.7.3
           url: https://toliss.com/pages/a320-neo
@@ -160,15 +200,23 @@ profiles:
           name: ToLiss A320 CEO product page
           url: https://toliss.com/pages/a320-ceo
           retrievedAt: 2026-06-09
-          notes: Documents the ToLiss A320 CEO add-on to the A320neo base package, supporting this narrow A320-family
-            profile identity.
+          notes: The A320 CEO is an add-on to the A320neo base package.
+        - type: official-docs
+          name: ToLiss A319 product page
+          url: https://toliss.com/pages/a319
+          retrievedAt: 2026-12-23
+          notes: Identifies the A319 as a ToLiss A320 family aircraft.
+        - type: official-docs
+          name: ToLiss A321 NEO product page
+          url: https://toliss.com/pages/a321-neo
+          retrievedAt: 2026-12-23
+          notes: Identifies the A321 base aircraft and its NEO expansion including LR and XLR.
       verification:
         status: partial
-        lastVerified: 2026-12-06
+        lastVerified: 2026-12-22
         knownIssues:
           - Managed NAV and climb capture on an active route, parking brake operation and illuminated alert
             buttons still need cockpit checks.
-          - The CEO expansion and numeric selector writes have no accepted control mappings.
+          - The A319, A320ceo and A321 variants still need independent file, ICAO and cockpit checks.
           - Flap detents are intentionally absent pending vendor documentation or in-sim verification.
-          - Runtime .acf filenames may vary; matching includes common A320 and ToLiss A320-family filename and
-            identity aliases only.
+          - Renamed aircraft directories or a missing or mismatched ICAO can leave controls unavailable.

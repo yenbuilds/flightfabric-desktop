@@ -16,3 +16,15 @@ export function copyNavRadioReadback(radios) {
     return [id, { installed, activeMhz: frequency(radio?.activeMhz), standbyMhz: frequency(radio?.standbyMhz) }];
   }));
 }
+
+// The controls store accepts only the current catalogue's readback and
+// clears it on a profile change or disconnect. Age it on the device clock.
+export function freshNavRadios(controls, now = Date.now()) {
+  const received = controls.navRadiosReceivedAt;
+  return Number.isFinite(received) && now >= received && now - received <= 2000
+    ? controls.navRadios : null;
+}
+
+export function navRadioReady(radio) {
+  return radio?.installed === true && radio.activeMhz != null && radio.standbyMhz != null;
+}

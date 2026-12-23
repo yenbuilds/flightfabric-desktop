@@ -134,9 +134,19 @@ profiles:
           name: Microsoft Flight Simulator 2024 SDK aircraft events
           url: https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/Key_Events/Key_Events.htm
           retrievedAt: 2026-09-02
-          notes: Source for the bounded GEAR_UP, GEAR_DOWN, FLAPS_INCR, FLAPS_DECR, PARKING_BRAKE_SET, SPOILERS_ARM_OFF,
-            SPOILERS_ARM_ON and SPOILERS_SET routes. Each route is guarded and confirmed through a newer
-            standard SimVar readback.
+          notes: Covers the adapter's GEAR_UP, GEAR_DOWN, FLAPS_INCR, FLAPS_DECR and PARKING_BRAKE_SET standard surface routes.
+        - type: official-sdk
+          authority: aircraft-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          name: iniBuilds A350 2.0.0 exterior lights, flight guidance and pedestal
+          url: https://forum.inibuilds.com/topic/25015-key-lvars-list-a350/
+          retrievedAt: 2026-12-23
+          notes: Installed A350_Interior.behavior.xml and en-US position labels establish all eight three-position
+            light and sign selectors and AIRLINER_FCU_AP_1 and AIRLINER_FCU_AP_2 presses with separate INI_AP1_ON and INI_AP2_ON indications.
+            A350_Interior_SST.behavior.xml defines INI.SPOILERS_ARM_ON, INI.SPOILERS_ARM_OFF and INI.SPOILERS_SET with
+            INI_SPOILERS_ARMED and INI_SPOILERS_HANDLE_POSITION readback. Only the -900 was sampled live on 2.0.0.
+            See docs/A350-PROFILE-VALIDATION.md for hashes, positions and test limits.
         - type: official-docs
           authority: aircraft-vendor
           access: public
@@ -171,10 +181,9 @@ profiles:
             ranges, heading, IAS and altitude targets on 2026-09-25. All tested settings were restored. Other
             controls, displayed cockpit effects, flight behavior and -1000 acceptance remain untested; action
             verification labels remain conservative. See docs/A350-PROFILE-VALIDATION.md.
-          - AP1, AP2, A/THR, LOC, APPR, FCU push/pull and relative selector command variables auto-reset. They
-            remain excluded until a separate stable mode confirmation is available.
-          - The public LVAR document's emergency-exit legend contains a duplicated value. The adapter
-            interprets its declared 0-2 domain as OFF=0, ARM=1 and ON=2 pending live validation.
+          - AP1 and AP2 require independent channel confirmation. A/THR, LOC, APPR, FCU push/pull and relative
+            selector command variables remain excluded pending independent confirmation.
+          - Installed 2.0.0 cockpit labels resolve the duplicated emergency-exit legend as ON=0, ARM=1, OFF=2.
           - Standard surface events can still be ignored or incompletely mirrored by a custom aircraft; every
             surface action therefore requires newer matching logical readback and never retries.
           - Start APU UI and voice preset is source-backed and covered by automated transport tests; live

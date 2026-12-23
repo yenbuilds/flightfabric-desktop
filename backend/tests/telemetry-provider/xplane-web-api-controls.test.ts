@@ -140,7 +140,7 @@ async function startFakeWebApi(options: {
       const base = `/api/${latest}`;
       if (url.pathname === `${base}/commands` || url.pathname === `${base}/datarefs`) {
         const names = url.searchParams.getAll('filter[name]');
-        const subscribing = url.pathname.endsWith('datarefs') && names.length > 1;
+        const subscribing = url.pathname.endsWith('datarefs') && names.includes('sim/aircraft/view/acf_relative_path');
         const table = subscribing ? telemetry : url.pathname.endsWith('commands') ? commands : datarefs;
         const data = names.filter((name) => name in table).map((name) => ({ id: table[name], name }));
         if (data.length === 0) { send(404, { error_code: 'not_found', error_message: 'No such name' }); return; }
@@ -206,7 +206,16 @@ async function startFakeWebApi(options: {
     }
     ws.send(JSON.stringify({ type: 'result', req_id: subscription.req_id, success: true }));
     const specs = subscription.params.datarefs;
-    subscriptions.set(ws, specs);
+    subscriptions.set(ws, [...(subscriptions.get(ws) || []), ...specs]);
+    if (isWatch) {
+      const data: Record<number, unknown> = {};
+      for (const { id, index } of specs) {
+        const value = datarefValues[id];
+        if (value !== undefined) data[id] = index && Array.isArray(value) ? index.map((i: number) => value[i]) : value;
+      }
+      ws.send(JSON.stringify({ type: 'dataref_update_values', data }));
+      return;
+    }
     const values = firstSubscription && options.partialFirstUpdate
       ? Object.fromEntries(['sim/aircraft/view/acf_relative_path', 'sim/aircraft/view/acf_descrip', 'sim/time/paused', 'sim/time/is_in_replay'].map(name => [name, telemetryValues[name]]))
       : { ...telemetryValues };
@@ -855,7 +864,7 @@ async function loadTestAircraft(fake: FakeServer, acfPath: string, icao: string)
   await fake.updateTelemetry({
     ...fake.telemetryValues,
     'sim/aircraft/view/acf_relative_path': Buffer.from(acfPath).toString('base64'),
-    'sim/aircraft/view/acf_descrip': Buffer.from(acfPath.split('/').at(-2)!).toString('base64'),
+    'sim/aircraft/view/acf_descrip': Buffer.from(acfPath.split(/[\\/]/).at(-2)!).toString('base64'),
     'sim/aircraft/view/acf_ICAO': Buffer.from(icao).toString('base64'),
   });
   return desktopVoiceConnection(fake);
@@ -865,6 +874,10 @@ function checkSpokenExamples(voice: ReturnType<typeof desktopVoiceConnection>) {
   const { voiceCommandExamples } = require(path.resolve('frontend/src/voice/command-examples.js'));
   for (const command of voice.catalogue.commands) {
     const [phrase] = voiceCommandExamples([command]);
+    if (/^baro\.(captain|firstOfficer)\.exitStd$/.test(command.id)) {
+      assert.equal(phrase, undefined, 'the return from STD is a manual panel action');
+      continue;
+    }
     assert.equal(voice.interpret(phrase).commandId, command.id, phrase);
   }
 }
@@ -883,6 +896,7 @@ function tolissNeo() {
     'toliss_airbus/park_brake_toggle', 'toliss_airbus/ap_disc_left_stick', 'toliss_airbus/spd_push',
     'sim/autopilot/heading_up', 'sim/autopilot/heading_down', 'sim/annunciator/clear_master_accept',
     'sim/annunciator/clear_master_warning', 'AirbusFBW/AbrkLo', 'AirbusFBW/AbrkMed', 'AirbusFBW/AbrkMax',
+    'AirbusFBW/ATHRbutton',
   ].map((name, i) => [name, 401 + i]));
   const values: Record<number, unknown> = {};
   const get = (name: string) => Number(values[datarefs[name]]);
@@ -927,10 +941,20 @@ test('ToLiss neo voice confirms each cockpit control through the aircraft readba
   const voice = await loadTestAircraft(fake, 'Aircraft/Heavy Metal/ToLissA320_V1p3/a320.acf', 'A20N');
   assert.equal(voice.catalogue.profileKey, 'bundled/xplane/toliss-a320-family');
   assert.equal(voice.catalogue.configurationId, 'toliss-a320-family');
-  assert.equal(voice.capabilities.aircraftIntegration.family, 'A320neo');
+  assert.equal(voice.capabilities.aircraftIntegration.family, 'A320 family');
   assert.deepEqual(fake.provider.getAircraftControlCapabilities().integrationTransports, ['xplane-command', 'xplane-dataref']);
   checkSpokenExamples(voice);
   assert.equal(voice.interpret('press E C AM clear').commandId, 'warnings.ecamClear.press');
+
+  // A/THR is a single FCU press. The parked aircraft need not change mode.
+  assert.equal(voice.interpret('press autothrust').commandId, 'flightGuidance.autothrust.toggle');
+  assert.equal(voice.interpret('autothrust on').ok, false);
+  assert.equal(voice.interpret('autothrust off').ok, false);
+  const thrustPress = await voice.send('press autothrust');
+  assert.equal(thrustPress.ok, true, thrustPress.error);
+  assert.equal(thrustPress.transportAcknowledged, true);
+  assert.equal(thrustPress.confirmed, undefined, 'a press does not confirm a thrust mode');
+  assert.equal(activated(fake, 'AirbusFBW/ATHRbutton'), 1);
 
   const engaged = await voice.send('autopilot one on');
   assert.equal(engaged.ok, true, engaged.error);
@@ -1016,6 +1040,28 @@ test('ToLiss neo voice confirms each cockpit control through the aircraft readba
   }
 });
 
+test('ToLiss family requires the model path and ICAO to agree before offering shared commands', async (t) => {
+  // Reuse the recorded neo interface to exercise identity and dispatch only.
+  // The other variants still need independent cockpit checks.
+  const fake = await startFakeWebApi(tolissNeo());
+  t.after(fake.close);
+  for (const [acf, code] of [
+    ['Aircraft/ToLissA319/a319.acf', 'A319'],
+    ['Aircraft/Heavy Metal/ToLiss A319_V1p9/a319_StdDef.acf', 'A319'],
+    ['Aircraft/ToLissA320_V1p3p3/a320.acf', 'A320'],
+    ['Aircraft/ToLiss A320neo/a320_StdDef.acf', 'A20N'],
+    ['Aircraft/ToLissA321_V1p7/a321.acf', 'A321'],
+    ['Aircraft/ToLissA321_V1p7/a321.acf', 'A21N'],
+    ['Aircraft\\ToLiss A321 NEO\\a321_StdDef.acf', 'A21N'],
+  ]) {
+    const voice = await loadTestAircraft(fake, acf, code);
+    assert.equal(voice.catalogue.profileKey, 'bundled/xplane/toliss-a320-family', acf);
+    assert.equal(voice.interpret('captain flight director on').ok, true, code);
+    assert.equal((await voice.send('captain flight director on')).ok, true, code);
+  }
+  assert.equal(activated(fake, 'toliss_airbus/fd1_push'), 0, 'an already engaged FD is never toggled');
+});
+
 test('ToLiss voice retires pending work when a shared aircraft file changes between neo and CEO', async (t) => {
   const aircraft = tolissNeo();
   const name = 'toliss_airbus/fd1_push';
@@ -1023,7 +1069,9 @@ test('ToLiss voice retires pending work when a shared aircraft file changes betw
   t.after(fake.close);
   const file = 'Aircraft/ToLissA320_V1p3/a320_StdDef.acf';
   // A ToLiss file or identity the profile cannot confirm gets no commands; an unprofiled file gets the generic ones.
-  for (const [acf, code, expected] of [[file, '', []], [file, 'A320', []], ['Aircraft/Other/a320.acf', 'A20N', []],
+  for (const [acf, code, expected] of [[file, '', []], [file, 'A21N', []], ['Aircraft/Other/a320.acf', 'A20N', []],
+    ['Aircraft/ToLissA319/a319.acf', 'A320', []], ['Aircraft/ToLissA321/a321.acf', 'A20N', []],
+    ['Aircraft/ToLissA320/a321.acf', 'A321', genericXPlaneCommands], ['Aircraft/Other/a321.acf', 'A321', genericXPlaneCommands],
     ['Aircraft/ToLissA320_V1p3/a320_XP11.acf', 'A20N', genericXPlaneCommands]] as const) {
     const voice = await loadTestAircraft(fake, acf, code);
     assert.deepEqual(voice.catalogue.commands.map((command: { id: string }) => command.id).sort(), expected, `${acf} ${code}`);
@@ -1039,7 +1087,9 @@ test('ToLiss voice retires pending work when a shared aircraft file changes betw
   const sending = neo.send('captain flight director off');
   await started;
   await fake.updateTelemetry({ 'sim/aircraft/view/acf_ICAO': Buffer.from('A320').toString('base64') });
-  assert.equal(desktopVoiceConnection(fake).catalogue.commands.length, 0);
+  const ceo = desktopVoiceConnection(fake);
+  assert.equal(ceo.interpret('captain flight director off').ok, true);
+  assert.notEqual(neo.catalogue.profileRevision, ceo.catalogue.profileRevision);
   await fake.updateTelemetry({ 'sim/aircraft/engine/acf_num_engines': null });
   assert.equal((await fake.provider.nextFrame()).engines.count, 2, 'the CEO retains its family telemetry fallback');
   const retired = await sending;
@@ -1047,13 +1097,18 @@ test('ToLiss voice retires pending work when a shared aircraft file changes betw
   assert.notEqual(retired.executionStarted, true);
   finishLookup!();
   fake.intercept(() => false);
+  assert.equal(activated(fake, name), 0, 'the obsolete lookup never pressed the button');
+  assert.equal((await ceo.send('captain flight director off')).ok, true);
+  assert.equal(aircraft.get('AirbusFBW/FD1Engage'), 0);
   const restored = await loadTestAircraft(fake, file, 'A20N');
   assert.notEqual(neo.catalogue.profileRevision, restored.catalogue.profileRevision);
   assert.equal((await neo.send('captain flight director off')).ok, false);
-  assert.equal(activated(fake, name), 0, 'the retired catalogue sent nothing');
-  assert.equal((await restored.send('captain flight director off')).ok, true);
-  assert.equal(aircraft.get('AirbusFBW/FD1Engage'), 0);
-  assert.equal(activated(fake, name), 1);
+  assert.equal((await ceo.send('captain flight director on')).ok, false);
+  assert.equal(activated(fake, name), 1, 'neither retired catalogue sent a command');
+  await cooldown();
+  assert.equal((await restored.send('captain flight director on')).ok, true);
+  assert.equal(aircraft.get('AirbusFBW/FD1Engage'), 1);
+  assert.equal(activated(fake, name), 2);
 });
 
 // A parked Zibo 737-800X. Names, values and command effects follow the Web API
@@ -1211,9 +1266,13 @@ test('Zibo voice confirms each cockpit control through the aircraft readback and
   // Gear stays a profile button and the flap lever a profile write with its own readback.
   assert.equal((await voice.send('gear up')).code, 'sent_unconfirmed');
   assert.equal(activated(fake, 'laminar/B738/push_button/gear_up'), 1);
-  const flaps = await voice.send('set flaps five');
-  assert.equal(flaps.confirmedValue, 3 / 8);
-  assert.equal(aircraft.get('laminar/B738/flt_ctrls/flap_lever'), 3 / 8);
+  // Parked 4.05.33. The labels are lever detents, not degrees of wing deflection.
+  const flapWords = ['up', 'one', 'two', 'five', 'ten', 'fifteen', 'twenty five', 'three zero', 'forty'];
+  for (const index of [3, 2, 1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3]) {
+    const flaps = await voice.send('set flaps ' + flapWords[index]);
+    assert.equal(flaps.confirmedValue, index / 8, flaps.error);
+    assert.equal(aircraft.get('laminar/B738/flt_ctrls/flap_lever'), index / 8);
+  }
   for (const phrase of ['set heading three six one', 'set captain course four hundred', 'do not press autopilot one',
     'flight director on', 'arm speedbrake']) {
     assert.equal(voice.interpret(phrase).ok, false, phrase);
@@ -2330,6 +2389,131 @@ test('reconnecting after a scenery change uses the active Barra runway threshold
   });
   await scenery.ensureLoaded();
   assert.equal(scenery.getRunway('EGPR', '15').displacedThresholdFt, 161);
+});
+
+function registerWatchDatarefs(fake: FakeServer) {
+  const config = profiles.getAircraftSpecificConfig();
+  let id = 300;
+  for (const { source } of [...config.fields, ...config.confirmationFields]) fake.datarefs[source.name] ??= id++;
+}
+
+async function nextWatchValues(fake: FakeServer) {
+  const socket = fake.provider.integrationWatch.socket;
+  for await (const [raw] of on(socket, 'message', { signal: AbortSignal.timeout(3000) })) {
+    if (JSON.parse(raw.toString()).type === 'dataref_update_values') return;
+  }
+}
+
+test('a late Zibo heading registers on the existing watch with one read and no interruption to altitude', async (t) => {
+  const fake = await startFakeWebApi();
+  t.after(fake.close);
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const heading = 'laminar/B738/autopilot/mcp_hdg_dial';
+  const altitude = 'laminar/B738/autopilot/mcp_alt_dial';
+  const read = async () => (await fake.provider.nextFrame()).xplaneDatarefs;
+  await loadTestAircraft(fake, 'Aircraft/B737-800X/b738.acf', 'B738');
+  // Simulate a plugin that registers two fields after the aircraft file arrives.
+  registerWatchDatarefs(fake);
+  fake.datarefValues[fake.datarefs[altitude]] = 4000;
+  const other = 'laminar/B738/autopilot/cmd_a_status';
+  delete fake.datarefs[heading];
+  delete fake.datarefs[other];
+  await read();
+  await fake.provider.integrationWatchSync;
+  const watch = fake.provider.integrationWatch.socket;
+  await nextWatchValues(fake);
+  const initial = await read();
+  assert.equal(initial.values[heading], undefined);
+  assert.equal(initial.values[altitude], 4000);
+  const before = fake.requests.length;
+  fake.datarefs[heading] = 410;
+  fake.datarefValues[410] = 126;
+  fake.datarefs[other] = 411;
+  fake.datarefValues[411] = 0;
+  now += 1999;
+  await read();
+  assert.equal(fake.requests.length, before);
+  now++;
+  const response = nextWatchValues(fake);
+  assert.equal((await read()).values[altitude], 4000);
+  await response;
+  const restored = await read();
+  assert.equal(restored.values[altitude], 4000);
+  assert.equal(restored.values[heading], 126);
+  assert.equal(restored.values[other], 0);
+  assert.equal(fake.provider.integrationWatch.socket, watch);
+  assert.equal(fake.openSockets(), 2);
+  now += 60_000;
+  await read();
+  await fake.provider.integrationWatchSync;
+  assert.equal(fake.requests.length, before + 1);
+  const request = fake.requests[before];
+  assert.equal(request.method, 'GET');
+  assert.equal(request.body, null);
+  const url = new URL(request.url, 'http://127.0.0.1');
+  assert.deepEqual(url.searchParams.getAll('filter[name]').sort(), [heading, other].sort());
+});
+
+for (const complete of [true, false]) {
+  test(complete ? 'a complete aircraft watch makes no follow-up requests' : 'a second 404 leaves working readings alone and stops retrying', async (t) => {
+    const fake = await startFakeWebApi();
+    t.after(fake.close);
+    let now = Date.now();
+    t.mock.method(Date, 'now', () => now);
+    if (complete) registerWatchDatarefs(fake);
+    await fake.provider.nextFrame();
+    await fake.provider.integrationWatchSync;
+    await nextWatchValues(fake);
+    const before = fake.requests.length;
+    for (const elapsed of [2000, 60_000, 60_000]) {
+      now += elapsed;
+      const { xplaneDatarefs } = await fake.provider.nextFrame();
+      await fake.provider.integrationWatchSync;
+      assert.equal(xplaneDatarefs.status, 'running');
+      assert.equal(xplaneDatarefs.values['sim/cockpit2/autopilot/altitude_dial_ft'], 37000);
+      assert.equal(fake.requests.length, before + (complete ? 0 : 1));
+      assert.equal(fake.openSockets(), 2);
+    }
+  });
+}
+
+test('switching aircraft cancels an outstanding lookup for late datarefs', { timeout: 8000 }, async (t) => {
+  const fake = await startFakeWebApi();
+  t.after(fake.close);
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  await fake.provider.nextFrame();
+  await fake.provider.integrationWatchSync;
+  await nextWatchValues(fake);
+  let finishLookup: () => void;
+  const started = new Promise<void>(resolve => fake.intercept((_method, url, respond) => {
+    const names = url.searchParams.getAll('filter[name]');
+    if (names.length < 2) return false;
+    finishLookup = () => respond(200, { data: [{ name: names[0], id: 410 }] });
+    resolve();
+    return true;
+  }));
+  now += 2000;
+  await fake.provider.nextFrame();
+  await started;
+  const pending = fake.provider.integrationWatchSync;
+  await fake.provider.nextFrame();
+  assert.equal(fake.provider.integrationWatchSync, pending);
+  await loadTestAircraft(fake, 'Aircraft/B737-800X/b738.acf', 'B738');
+  await pending;
+  assert.equal(fake.provider.integrationWatch.socket, null);
+  finishLookup!();
+  fake.intercept(() => false);
+  const heading = 'laminar/B738/autopilot/mcp_hdg_dial';
+  fake.datarefs[heading] = 411;
+  fake.datarefValues[411] = 126;
+  await fake.provider.nextFrame();
+  await fake.provider.integrationWatchSync;
+  await nextWatchValues(fake);
+  const { xplaneDatarefs } = await fake.provider.nextFrame();
+  assert.equal(xplaneDatarefs.values[heading], 126);
+  assert.equal(xplaneDatarefs.values['sim/cockpit2/autopilot/altitude_dial_ft'], undefined);
 });
 
 test('a refused page subscription backs off, releases its sockets and recovers', { timeout: 20_000 }, async (t) => {

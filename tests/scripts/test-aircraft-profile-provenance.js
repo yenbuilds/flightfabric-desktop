@@ -64,10 +64,15 @@ const EXACT_STANDARD_EVENT_CONTRACTS = new Map([
   ['fbw-a380x', {
     profileKey: 'bundled/msfs/fbw-a380x',
     verification: 'untested',
+    partialActions: require('../helpers/pre-execution-catalogue-projection').executionBaseline.fbw380Parked,
     vendorEvents: [
+      'A32NX.FCU_AP_2_PUSH', 'A32NX.FCU_TRK_FPA_TOGGLE_PUSH', 'A32NX_METRIC_ALT_TOGGLE',
+      'TOGGLE_FLIGHT_DIRECTOR', 'FLAPS_UP', 'FLAPS_1', 'FLAPS_2', 'FLAPS_3', 'FLAPS_DOWN',
       'A32NX.FCU_AP_1_PUSH',
       'A32NX.FCU_EFIS_L_BARO_PUSH',
       'A32NX.FCU_EFIS_R_BARO_PUSH',
+      'A32NX.FCU_EFIS_L_BARO_PULL',
+      'A32NX.FCU_EFIS_R_BARO_PULL',
       'A32NX.FCU_SPD_SET',
       'A32NX.FCU_HDG_SET',
       'A32NX.FCU_ALT_SET',

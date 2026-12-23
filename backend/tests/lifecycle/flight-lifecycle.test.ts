@@ -421,6 +421,24 @@ test('active flight end guard ends when simulator stops while SimConnect remains
   assertEqual(ended.endElapsedMs, 5000, 'SimStop elapsed time should be reported');
 });
 
+test('world map needs its own uninterrupted grace period after motion or SimStop', () => {
+  let state;
+  function observe(nowEpochMs: number, stationaryAtWorldMap: boolean, simRunning = true) {
+    const result = updateActiveFlightEndGuard({
+      state, nowEpochMs, stationaryAtWorldMap, simRunning,
+      flightActive: true, simconnectConnected: true,
+    });
+    state = result.state;
+    return result;
+  }
+  assertEqual(observe(0, true).pendingReasonStarted, 'world_map', 'map starts grace');
+  assertEqual(observe(4900, false).state.pendingReason, null, 'motion clears grace');
+  assertEqual(observe(5000, false, false).pendingReasonStarted, 'sim_stopped', 'SimStop starts separate grace');
+  assertEqual(observe(9000, true).pendingReasonStarted, 'world_map', 'return to map restarts grace');
+  assertEqual(observe(13900, true).endReason, null, 'earlier signals do not count');
+  assertEqual(observe(14000, true).endReason, 'world_map:5s', 'stable map ends flight');
+});
+
 test('active flight end guard clears pending ends when simulator recovers before grace expiry', () => {
   const connected = updateActiveFlightEndGuard({
     state: null,

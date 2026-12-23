@@ -76,12 +76,14 @@ integration:
     defaults: generic
     bindings:
       lights.landing.set:
+        indication: { fields: [lights.individual.landing2, lights.individual.landing3] }
         choices:
           'true':
             - { label: Landing lights ON, action: lights.individual.landing.on }
           'false':
             - { label: Landing lights OFF, action: lights.individual.landing.off }
       lights.taxi.set:
+        indication: { fields: [lights.individual.taxi1] }
         description: Nose taxi light only; runway turnoff lights are controlled separately.
         choices:
           'true':
@@ -89,6 +91,7 @@ integration:
           'false':
             - { label: Taxi light OFF, action: lights.individual.taxi.off }
       lights.runwayTurnoff.set:
+        indication: { fields: [lights.individual.runwayTurnoff2, lights.individual.runwayTurnoff3] }
         choices:
           'true':
             - { label: Runway turnoff lights ON, action: lights.individual.runwayTurnoff.on }

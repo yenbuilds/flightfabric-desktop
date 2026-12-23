@@ -6,6 +6,7 @@
         "tests/scripts/test*.js",
         "tests/scripts/*.test.js",
         "tests/fixtures/*-browser.js",
+        "tests/fixtures/aircraft-panels-preview.js",
         "tests/fixtures/runtime-owner-test-identity.js",
         "tests/backend/**/*.test.ts",
         "tests/support/**/*.ts",

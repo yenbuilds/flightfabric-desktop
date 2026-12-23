@@ -54,6 +54,12 @@ export type IntegrationBehavior = {
         text: string;
     }[];
     lightingOverlay?: LightingOverlayRecipe;
+    spoilerLever?: {
+        armedField: string;
+        positionField: string;
+        fullDetent: number;
+        freshnessMs: number;
+    };
     flightGuidanceProjection?: FlightGuidanceRecipe;
 };
 export declare const integrationBehaviorSchema: {

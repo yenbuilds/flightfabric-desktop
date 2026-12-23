@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { mcpDraftKey, parseMcpDraftNumber, submitMcpDraft } from '../mcp-input.js';
 import AircraftSectionRibbon from '../AircraftSectionRibbon.vue';
 
-// ToLiss A320neo on X-Plane 12. Every control below runs the same catalogue
+// ToLiss A320 family on X-Plane 12. Every control below runs the same catalogue
 // command as voice, or the integration's own action, and each one that changes
 // aircraft state is confirmed by reading the aircraft back.
 const props = defineProps({
@@ -92,6 +92,7 @@ const guidanceControls = Object.freeze([
 ]);
 
 const glareshieldButtons = Object.freeze([
+  { title: 'A/THR', groupId: 'flightGuidance.autothrust', options: [{ label: 'PRESS', ...command('flightGuidance.autothrust.toggle') }] },
   { title: 'AP DISC', groupId: 'flightGuidance.ap1', options: [{ label: 'DISCONNECT', ...command('flightGuidance.autopilot.disconnect') }] },
   { title: 'MASTER WARN', groupId: 'warnings.masterWarning', options: [{ label: 'PRESS', ...command('warnings.masterWarning.press') }] },
   { title: 'MASTER CAUT', groupId: 'warnings.masterCaution', options: [{ label: 'PRESS', ...command('warnings.masterCaution.press') }] },
@@ -239,9 +240,7 @@ function optionDisabled(control, option) {
   return props.sourceStatus !== 'connected' || !readbackAvailable(control) || !optionSupported(option) || groupPending(control.groupId);
 }
 
-// The integration is off when the loaded ToLiss reports another type, such as
-// the CEO or an ICAO changed in the MCDU; no data is coming in that case.
-const IDENTITY_NOTICE = 'Cockpit controls need the ToLiss A320neo reporting ICAO A20N.';
+const IDENTITY_NOTICE = 'Cockpit controls need a ToLiss A319, A320 or A321 with a matching aircraft file and ICAO code.';
 
 function optionDisabledReason(control, option) {
   if (!optionDisabled(control, option)) return '';
@@ -361,7 +360,7 @@ function baroText(side) {
   <div class="min-w-0 space-y-5 p-3 sm:p-4" data-aircraft-template="toliss-a320-family">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
       <div>
-        <h3 class="text-base font-semibold text-gray-100">ToLiss Airbus A320neo</h3>
+        <h3 class="text-base font-semibold text-gray-100">ToLiss Airbus A320 family</h3>
       </div>
       <span class="text-[10px] uppercase tracking-widest text-gray-500">{{ sourceStatus }}</span>
     </div>
@@ -370,7 +369,7 @@ function baroText(side) {
     <AircraftSectionRibbon
       :sections="pageSections"
       section-id-prefix="toliss-"
-      aircraft-label="ToLiss Airbus A320neo"
+      aircraft-label="ToLiss Airbus A320 family"
       :memory-key="profileKey || 'bundled/xplane/toliss-a320-family'"
     />
 
@@ -474,7 +473,7 @@ function baroText(side) {
         </div>
       </div>
 
-      <div class="mt-2 grid grid-cols-2 gap-2 xl:grid-cols-4">
+      <div class="mt-2 grid grid-cols-2 gap-2 xl:grid-cols-5">
         <button
           v-for="control in glareshieldButtons"
           :key="control.title"

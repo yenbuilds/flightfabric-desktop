@@ -4,6 +4,7 @@ import { resolveAircraftSpecificTemplate, templateUsesSectionRibbon } from '../.
 import { useAircraftControlsStore } from '../../stores/aircraft-controls.js';
 import { useAircraftSpecificStore } from '../../stores/aircraft-specific.js';
 
+const emit = defineEmits(['panel-ready']);
 defineProps({ controlsVisible: { type: Boolean, default: true }, aircraftName: { type: String, default: '' } });
 
 const aircraftControls = useAircraftControlsStore();
@@ -198,7 +199,7 @@ function isCommandPending(commandId) {
 
     <div id="aircraft-cockpit-view" v-show="controlsVisible" :inert="!controlsVisible" role="tabpanel" aria-labelledby="aircraft-cockpit-tab" tabindex="0">
       <slot name="before-controls" />
-      <Suspense>
+      <Suspense @resolve="emit('panel-ready')">
         <component
           :is="templateComponent"
           :key="templateInstanceKey"
@@ -220,7 +221,7 @@ function isCommandPending(commandId) {
           <template #avionics><slot name="avionics" /></template>
         </component>
         <template #fallback>
-          <div class="p-4 text-sm text-gray-500">Loading aircraft panel...</div>
+          <div data-loading-aircraft-panel class="p-4 text-sm text-gray-500">Loading aircraft panel...</div>
         </template>
       </Suspense>
       <slot name="after-controls" />

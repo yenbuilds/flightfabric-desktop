@@ -1,5 +1,6 @@
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { defineStore } from 'pinia';
+import { useTabsStore } from './tabs.js';
 import { normalizeRouteAirportInput } from '../../live-map/route-targets.js';
 import {
   readStorageJson,
@@ -47,7 +48,14 @@ export const useLiveMapStore = defineStore('liveMap', () => {
   const destinationProgressText = ref('--');
   const destinationProgressPercent = ref(0);
   // Start each session in 2D, even if an older version saved a 3D preference.
+  const tabs = useTabsStore();
+  const canUse3d = computed(() => !tabs.phoneViewport);
   const viewMode = ref(normalizeMapViewMode());
+  // Use the normal 2D transition to stop the scene. Resizing back must not
+  // restart rendering until the user explicitly selects 3D again.
+  watch(canUse3d, allowed => {
+    if (!allowed) viewMode.value = '2d';
+  }, { flush: 'sync' });
   const map3dOptions = ref(normalizeMap3dOptions(readStorageJson(MAP_3D_OPTIONS_STORAGE_KEY), defaultMap3dOptions()));
   const scene3dStatus = ref('');
   const scene3dHud = ref({ ...DEFAULT_SCENE_3D_HUD });
@@ -99,7 +107,7 @@ export const useLiveMapStore = defineStore('liveMap', () => {
   const is3dView = computed(() => viewMode.value === '3d');
 
   function setViewMode(mode) {
-    const next = normalizeMapViewMode(mode, viewMode.value);
+    const next = canUse3d.value ? normalizeMapViewMode(mode, viewMode.value) : '2d';
     if (next === viewMode.value) return;
     viewMode.value = next;
   }
@@ -246,6 +254,7 @@ export const useLiveMapStore = defineStore('liveMap', () => {
     followStatusLabel,
     hideDestinationProgress,
     hideOverlay,
+    canUse3d,
     is3dView,
     map3dOptions,
     mapEmptyMessage,

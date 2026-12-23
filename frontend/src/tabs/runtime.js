@@ -108,8 +108,8 @@ export function initTabsRuntime({
       const dx = event.changedTouches[0].clientX - touchStartX;
       const dy = event.changedTouches[0].clientY - touchStartY;
       if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.7) return;
-      // Swipe walks the fixed bottom-bar order.
-      const swipeOrder = resolvedTabsStore.mobileNavigationPrimaryTabs.map((tab) => tab.id);
+      // Swipe between pages only. Opening a full-screen dialog needs a tap.
+      const swipeOrder = resolvedTabsStore.mobileNavigationPrimaryTabs.filter(tab => !tab.dialog).map(tab => tab.id);
       const currentIndex = swipeOrder.indexOf(resolvedTabsStore.activeNavigationTabId);
       if (currentIndex === -1) return;
       if (dx < 0 && currentIndex < swipeOrder.length - 1) {

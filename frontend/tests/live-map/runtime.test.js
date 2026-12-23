@@ -776,6 +776,17 @@ test('foregrounding an unrelated tab keeps retained 3D rendering suspended until
     assert.equal(scene.isActive(), true);
     assert.equal(scene.state.aircraft.altitudeFt, 5500);
 
+    tabsStore.panelShortcutOpen = true;
+    await nextTick();
+    assert.equal(scene.isActive(), false, 'the phone panel covers the map even though Live remains selected');
+    const beforePanel = scene.countCalls('setGroundTiles');
+    controller.handlePositionMessage({ lat: 53.02, lon: -2 });
+    windowRef.runTimers();
+    assert.equal(scene.countCalls('setGroundTiles'), beforePanel);
+    tabsStore.panelShortcutOpen = false;
+    await nextTick();
+    assert.equal(scene.isActive(), true, 'Exit resumes the retained map');
+
     tabsStore.activeTabId = 'autopilot';
     map3dEl.offsetParent = null;
     await nextTick();

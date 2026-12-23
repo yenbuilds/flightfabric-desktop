@@ -25,6 +25,7 @@ export const AIRCRAFT_CONTROL_MESSAGE_TYPES = Object.freeze([
   'sendCduKey',
   'executeAircraftCommand',
   'executeAircraftControl',
+  'requestAircraftPanels',
 ] as const);
 
 // Read-only planning still needs an authenticated toolbar or paired device.
@@ -34,6 +35,9 @@ export const TAXI_GUIDANCE_READ_MESSAGE_TYPES = Object.freeze([
 
 export const PRIVILEGED_CLIENT_MESSAGE_TYPES = Object.freeze([
   'saveAppSettings',
+  'saveAircraftPanels',
+  'requestPanelStudio',
+  'savePanelStudio',
   'fuelUnit',
   'flightPlan',
   'voiceStatus',

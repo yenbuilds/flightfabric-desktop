@@ -22,10 +22,11 @@ const canSetUpPhone = computed(() => systemHost.isElectron || profiles.authoriza
 const groups = computed(() => {
   const primary = tabs.desktopNavigationPrimaryTabs;
   const secondary = tabs.desktopNavigationSecondaryTabs;
+  const aircraft = tab => tab.id === 'autopilot' || tab.id === 'panel-studio';
   const utility = tab => ['settings', 'system'].includes(tab.id);
   return [
-    { id: 'aircraft', label: 'Aircraft', tabs: primary.filter(tab => tab.id === 'autopilot') },
-    { id: 'primary', label: 'Flight', tabs: primary.filter(tab => !utility(tab) && tab.id !== 'autopilot') },
+    { id: 'aircraft', label: 'Aircraft', tabs: primary.filter(aircraft) },
+    { id: 'primary', label: 'Flight', tabs: primary.filter(tab => !utility(tab) && !aircraft(tab)) },
     { id: 'secondary', label: 'More views', tabs: secondary.filter(tab => !utility(tab)) },
     { id: 'utilities', label: 'Manage', tabs: [...primary, ...secondary].filter(utility) },
   ].filter(group => group.tabs.length);

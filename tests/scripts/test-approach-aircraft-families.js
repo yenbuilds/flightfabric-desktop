@@ -415,20 +415,23 @@ test('Fenix flap detents and speedbrake targets use native lever values, with ze
   }
 });
 
-test('A350 HALF uses the existing 50 percent route and requires its own newly sampled handle readback', async () => {
+test('A350 HALF uses the pedestal event and requires a new 0.5 handle sample', async () => {
   for (const profile of families['inibuilds-a350']) for (const fresh of [true, false]) {
     const field = 'controls.speedbrakePercent', h = harness(profile, { [field]: 0 });
-    h.bridge._sendWithAck = async message => { h.calls.push(message); h.publish(field, 50, fresh); return { ok: true }; };
+    h.bridge._sendWithAck = async message => { h.calls.push(message); h.publish(field, 0.5, fresh); return { ok: true }; };
     const result = await h.run('controls.speedbrake.set', 50);
     assert.equal(result.ok, fresh, JSON.stringify(result));
-    assert.equal(h.calls.length, 1); assert.equal(h.calls[0].name, 'SPOILERS_SET'); assert.equal(h.calls[0].value, 8192);
+    assert.equal(h.calls.length, 1); assert.equal(h.calls[0].name, 'INI.SPOILERS_SET'); assert.equal(h.calls[0].value, 8192);
   }
 });
 
 test('PMDG fixed SDK speedbrake targets use a complete click and confirm the matching handle position', async () => {
   for (const family of ['pmdg-737', 'pmdg-777']) for (const [target, percent] of [['retracted', 0], ['half', 50], ['full', 100]]) {
     const is777 = family === 'pmdg-777', field = is777 ? 'controls.speedbrakePercent' : 'flightControls.speedbrakePercent';
-    const h = harness(family, is777 ? {} : { [field]: percent === 0 ? 50 : 0 });
+    // Parked 737-800. HALF and FULL both show 100 on the generic handle.
+    // Enter each from the other detent so a false no-op fails the click check.
+    const h = harness(family, is777 ? {} : { [field]: target === 'half' ? 400 : 250 });
+    if (!is777) h.provider._data.spoilers = 100;
     const sdk = { adapterId: 'clientdata-manifest', status: 'running', normalized: { spoilers: { handlePercent: percent === 0 ? 50 : 0 } },
       snapshotSequence: 1, updatedAt: new Date().toISOString() };
     h.provider._sdkBridge = { getSnapshot: () => sdk, isDataConnected: () => true };
@@ -436,13 +439,17 @@ test('PMDG fixed SDK speedbrake targets use a complete click and confirm the mat
       h.calls.push({ name, value });
       // SDK lever position is independent of the requested surface fraction.
       if (is777) { sdk.normalized.spoilers.handlePercent = target === 'half' ? 75 : percent; sdk.snapshotSequence++; sdk.updatedAt = new Date().toISOString(); }
-      else h.publish(field, percent);
+      else h.publish(field, { retracted: 0, half: 250, full: 400 }[target]);
       return { ok: true };
     };
-    const result = await h.run(`${is777 ? 'controls' : 'flightControls'}.speedbrake.${is777 && target === 'retracted' ? 'stowed' : target}`);
+    const action = `${is777 ? 'controls' : 'flightControls'}.speedbrake.${is777 && target === 'retracted' ? 'stowed' : target}`;
+    const result = await h.run(action);
     assert.equal(result.ok, true, `${family} ${target}: ${JSON.stringify(result)}`);
     const event = (is777 ? { retracted: 74613, half: 74616, full: 74615 } : { retracted: 76423, half: 76425, full: 76427 })[target];
     assert.deepEqual(h.calls, [{ name: `#${event}`, value: 0x20000000 }, { name: `#${event}`, value: 0x00020000 }]);
+    h.provider._aircraftIntegrationActionLastAttemptAt.clear();
+    assert.equal((await h.run(action)).noOp, true);
+    assert.equal(h.calls.length, 2);
   }
 });
 
@@ -497,7 +504,7 @@ test('PMDG speedbrake cannot confirm unchanged or retired telemetry and never re
     h.bridge.sendSdkEvent = async (name, value) => {
       h.calls.push({ name, value });
       if (is777) sdk.normalized.spoilers.handlePercent = 75;
-      else h.publish(field, 50, false);
+      else h.publish(field, 250, false);
       if (outcome === 'profile') h.retire();
       return { ok: true };
     };

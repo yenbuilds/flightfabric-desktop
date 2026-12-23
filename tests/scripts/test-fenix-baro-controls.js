@@ -235,12 +235,14 @@ test('capture requires independently recent mode, units and power; STD permits a
   return h.run().then(r => { assert.equal(r.ok, false); assert.deepEqual(h.calls, []); });
 });
 
-test('all three Fenix profiles expose nine targeted UI/voice commands; unreviewed families and local profiles do not', async () => {
+test('all three Fenix profiles expose nine spoken baro commands and two manual returns from STD', async () => {
   const { interpretAircraftVoiceCommand: interpret } = await import('../../frontend/src/voice/command-interpreter.js');
   for (const id of ['fenix-a319', 'fenix-a320', 'fenix-a321', 'pmdg-737', 'pmdg-777', 'inibuilds-a350-900', 'inibuilds-a350-1000']) {
     loader.setActiveProfile(`bundled/msfs/${id}`); const profile = loader.getActiveProfile();
     const catalogue = buildAircraftControlCapabilities(profile, { capabilities }).aircraftCommands, supported = id.startsWith('fenix');
-    assert.equal(catalogue.commands.filter(c => c.id.startsWith('baro.')).length, supported ? 9 : 0, id);
+    const baro = catalogue.commands.filter(c => c.id.startsWith('baro.'));
+    assert.equal(baro.filter(c => c.speech).length, supported ? 9 : 0, id);
+    assert.deepEqual(baro.filter(c => !c.speech).map(c => c.id), supported ? sides.map(side => `baro.${side}.exitStd`) : [], id);
     for (const target of ['captain', 'first officer', 'both']) for (const suffix of ['QNH 1016', 'QNH 29.92 inHg', 'standard pressure']) {
       const parsed = interpret(`${target} ${suffix}`, catalogue); assert.equal(parsed.ok, supported, `${id} ${target} ${suffix}`);
       if (supported) assert.equal(resolveAircraftCommand({ commandId: parsed.commandId, input: parsed.input }, { profile, capabilities }).ok, true);

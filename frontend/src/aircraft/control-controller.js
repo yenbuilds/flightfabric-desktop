@@ -120,11 +120,8 @@ export function createAircraftControlController({
     controlsStore?.prepareForAircraftChange?.(reason);
   }
 
-  function emitToast(kind, title, message, options = {}) {
-    if (typeof showToast === 'function') {
-      showToast(kind, title, message, options);
-    }
-  }
+  const noToast = () => {};
+  const defaultToast = typeof showToast === 'function' ? showToast : noToast;
 
   function getAvailability() {
     const ws = typeof getWs === 'function' ? getWs() : null;
@@ -186,7 +183,6 @@ export function createAircraftControlController({
   }
 
   function clearPendingRequests(reason) {
-    const hadPending = pendingRequests.size > 0 || pendingClearTimers.size > 0;
     const abandonedRequests = [...pendingRequests.values()];
     for (const pending of abandonedRequests) {
       for (const key of pending.pendingKeys) controlsStore?.clearCommandPending?.(key);
@@ -197,6 +193,17 @@ export function createAircraftControlController({
       controlsStore?.clearCommandPending?.(pendingKey);
     }
     pendingClearTimers.clear();
+    // Retire the old session before notifying callers. A display timer can
+    // outlive an accepted reply, so only unanswered requests are uncertain.
+    if (typeof reason === 'string' && reason.trim()) {
+      controlsStore.resetFeedback?.();
+      if (abandonedRequests.length) setFeedback({
+        actionText: 'Connection lost. Command not confirmed.',
+        routeText: reason.trim(),
+        status: 'unconfirmed',
+        commandKey: '',
+      });
+    }
     for (const pending of abandonedRequests) {
       notifyResult(pending, {
         ok: false,
@@ -206,12 +213,6 @@ export function createAircraftControlController({
           : 'Aircraft control request was cancelled.',
       });
     }
-    if (hadPending && typeof reason === 'string' && reason.trim()) {
-      setFeedback({
-        routeText: reason.trim(),
-        status: 'failed',
-      });
-    }
   }
 
   function send(request, {
@@ -219,7 +220,11 @@ export function createAircraftControlController({
     minimumPendingMs = 0,
     messageType = 'executeAircraftControl',
     onResult = null,
+    showResultToast = true,
   } = {}) {
+    // Keep the caller's presentation choice with the request through its reply.
+    // Panel controls announce results without covering the next touch target.
+    const emitToast = showResultToast ? defaultToast : noToast;
     const requestedPendingKey = (typeof pendingKey === 'string' && pendingKey.trim())
       || (messageType === 'executeAircraftCommand'
         ? `aircraft-command:${request?.commandId || 'unknown'}`
@@ -230,7 +235,7 @@ export function createAircraftControlController({
         ? describeAircraftCommandRequest(request, controlsStore?.getAircraftCommand?.(request?.commandId))
         : describeAircraftControlRequest(request);
       setFeedback({
-        actionText: description,
+        actionText: `${description} unavailable`,
         routeText: availability.reason,
         status: 'failed',
         commandKey: requestedPendingKey,
@@ -273,6 +278,7 @@ export function createAircraftControlController({
       pendingKeys,
       description,
       minimumPendingMs: boundedMinimumPendingMs,
+      emitToast,
       onResult: typeof onResult === 'function' ? onResult : null,
       startedAtMs: Number.isFinite(startedAtMs) ? startedAtMs : 0,
     });
@@ -299,7 +305,7 @@ export function createAircraftControlController({
       pendingRequests.delete(requestId);
       for (const key of pendingKeys) controlsStore.clearCommandPending(key);
       const error = 'Command not sent. Check the connection to FlightFabric.';
-      setFeedback({ actionText: description, routeText: error, status: 'failed', commandKey: resolvedPendingKey });
+      setFeedback({ actionText: `${description} not sent`, routeText: error, status: 'failed', commandKey: resolvedPendingKey });
       emitToast('error', 'Aircraft control failed', error, { durationMs: 4800 });
       return false;
     }
@@ -315,14 +321,18 @@ export function createAircraftControlController({
         controlsStore?.getAircraftCommand?.(normalizedCommandId),
       );
       setFeedback({
-        actionText: description,
+        actionText: `${description} unavailable`,
         routeText: 'This aircraft doesn’t support this command.',
         status: 'failed',
         commandKey: options.pendingKey || `aircraft-command:${normalizedCommandId}`,
       });
       return false;
     }
-    return send({ commandId: normalizedCommandId, input }, {
+    // A phone app voice command names its finished recording, which the
+    // backend authorizes once and rechecks before each simulator write.
+    return send({ commandId: normalizedCommandId, input,
+      ...(options.phoneVoiceSessionId ? { phoneVoiceSessionId: options.phoneVoiceSessionId } : {}),
+    }, {
       ...options,
       messageType: 'executeAircraftCommand',
     });
@@ -346,6 +356,7 @@ export function createAircraftControlController({
     // Keep the request-id-less compatibility path for legacy/local callers.
     if (requestId && !pendingRequests.has(requestId)) return;
     const pending = requestId ? pendingRequests.get(requestId) : null;
+    const emitToast = pending?.emitToast ?? defaultToast;
     if (requestId) pendingRequests.delete(requestId);
     for (const pendingKey of pending?.pendingKeys || []) {
       const elapsedMs = Number(now()) - pending.startedAtMs;
@@ -382,6 +393,17 @@ export function createAircraftControlController({
       ? `${completedStepCount} of ${stepCount} steps`
       : '';
 
+    // The paired projection retains the code but hides provider error text.
+    // A later step of a partially applied preset still needs its progress.
+    if (msg?.code === 'action_in_progress' && !msg.ok && !msg.executionStarted && !completedStepCount) {
+      const actionText = 'Control busy. Command not sent.';
+      const routeText = 'Wait for the current command to finish.';
+      setFeedback({ actionText, routeText, profileText: profileKey, status: 'failed',
+        commandKey: pending?.pendingKey || getAircraftControlRequestPendingKey(msg.request) });
+      emitToast('warning', actionText, routeText, { durationMs: 4200 });
+      notifyResult(pending, msg);
+      return;
+    }
     const spoilerUnconfirmed = spoilerObservationFailureText(msg);
     if (spoilerUnconfirmed) {
       const routeText = [msg.error, 'Check the spoiler lever in the cockpit.'].filter(Boolean).join(' \u00b7 ');
@@ -486,7 +508,7 @@ export function createAircraftControlController({
 
       const routeText = routeParts.join(' \u00b7 ');
       setFeedback({
-        actionText: description,
+        actionText: unconfirmed ? 'Command sent. Response not confirmed.' : description,
         routeText,
         profileText: profileKey,
         status: 'sent',
@@ -528,7 +550,7 @@ export function createAircraftControlController({
     ].filter(Boolean);
 
     setFeedback({
-      actionText: description,
+      actionText: partialFailureAdvice ? 'Command failed. Verify aircraft state.' : 'Command failed.',
       routeText: routeParts.length > 0
         ? [routeParts.join(' \u00b7 '), msg?.error || 'Request failed.', partialFailureAdvice]
           .filter(Boolean)

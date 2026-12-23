@@ -96,6 +96,7 @@ export const useAircraftSpecificStore = defineStore('aircraftSpecific', {
     values: {},
     valueUpdatedAt: {},
     receivedAt: null,
+    serverClockOffsetMs: 0,
     unavailable: [],
     actionCapabilities: {},
     dependencies: {},
@@ -136,6 +137,7 @@ export const useAircraftSpecificStore = defineStore('aircraftSpecific', {
       this.values = {};
       this.valueUpdatedAt = {};
       this.receivedAt = null;
+      this.serverClockOffsetMs = 0;
       this.unavailable = [];
       this.actionCapabilities = {};
       if (sourceStatus === 'disconnected' && this.dependencies.mobiflightEventModule) {
@@ -152,11 +154,19 @@ export const useAircraftSpecificStore = defineStore('aircraftSpecific', {
     },
 
     applyProfile(profile = {}) {
-      this.activeProfileKey = resolveProfileKey(profile);
-      this.activeProfileRevision = resolveProfileRevision(profile);
-      this.templateId = resolveTemplateId(profile);
+      const key = resolveProfileKey(profile);
+      const revision = resolveProfileRevision(profile);
+      const template = resolveTemplateId(profile);
+      // A focus/resume replay delivers the profile before the next frame of
+      // readings. Keep the original sample and its age only for this generation.
+      const same = key && template && revision !== null && key === this.activeProfileKey
+        && revision === this.activeProfileRevision && template === this.templateId;
+      this.activeProfileKey = key;
+      this.activeProfileRevision = revision;
+      this.templateId = template;
       this.dependencies = {};
-      this.clearSnapshot();
+      if (same) this.actionCapabilities = {};
+      else this.clearSnapshot();
     },
 
     prepareForAircraftChange() {
@@ -224,6 +234,7 @@ export const useAircraftSpecificStore = defineStore('aircraftSpecific', {
       this.updatedAt = typeof message.updatedAt === 'string' ? message.updatedAt : null;
       this.valueUpdatedAt = Object.fromEntries(Object.entries(message.valueUpdatedAt || {})
         .filter(([id, timestamp]) => isSafeActionId(id) && typeof timestamp === 'string' && Number.isFinite(Date.parse(timestamp))));
+      this.serverClockOffsetMs = Number.isSafeInteger(message.serverClockOffsetMs) ? message.serverClockOffsetMs : 0;
       this.receivedAt = Date.now();
       return true;
     },

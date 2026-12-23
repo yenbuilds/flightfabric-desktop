@@ -96,6 +96,8 @@ mod sidecar {
     const CONNECTION_PROBE_MAX_POLLS: usize = 200;
     const DISPATCH_FAILURE_GRACE: Duration = Duration::from_secs(2);
     const TELEMETRY_SILENCE_GRACE: Duration = Duration::from_secs(12);
+    const SERVICE_INTERVAL: Duration = Duration::from_millis(200);
+    const FAST_SIMVAR_INTERVAL: Duration = Duration::from_millis(100);
     const SDK_SUBSCRIBE_RETRY_INTERVAL: Duration = Duration::from_secs(5);
     const SDK_CLIENT_DATA_ID_BASE: Dword = 0x4646_0000;
     const SDK_CLIENT_DATA_DEFINITION_ID_BASE: Dword = 0x4647_0000;
@@ -119,6 +121,76 @@ mod sidecar {
         mode: RequestMode,
         poll_interval: Duration,
         last_requested_at: Instant,
+    }
+
+    // Each registration replaces the whole stream with one interval. Use
+    // the last registered chunk so none is re-requested before it is due.
+    fn simvar_deadline(
+        requests: &[ActiveRequest],
+        kind: SubscriptionKind,
+        has_subscriptions: bool,
+    ) -> Option<Instant> {
+        if kind != SubscriptionKind::Simvar || !has_subscriptions {
+            return None;
+        }
+        let last = requests.last()?;
+        (last.mode == RequestMode::PollOnce && last.poll_interval == FAST_SIMVAR_INTERVAL)
+            .then(|| last.last_requested_at + last.poll_interval)
+    }
+
+    struct ServiceSchedule {
+        next_maintenance: Instant,
+        maintenance_pending: bool,
+    }
+
+    struct ServiceWork {
+        start_maintenance: bool,
+        dispatch: bool,
+        finish_maintenance: bool,
+    }
+
+    impl ServiceSchedule {
+        fn new(next_maintenance: Instant) -> Self {
+            Self { next_maintenance, maintenance_pending: false }
+        }
+
+        fn next_wake(&self, poll: Option<Instant>) -> Instant {
+            poll.map_or(self.next_maintenance, |at| at.min(self.next_maintenance))
+        }
+
+        fn take_due(&mut self, now: Instant, poll: Option<Instant>) -> ServiceWork {
+            let start_maintenance = now >= self.next_maintenance;
+            if start_maintenance {
+                self.next_maintenance = now + SERVICE_INTERVAL;
+                self.maintenance_pending = true;
+            }
+            let dispatch = poll.map_or(start_maintenance, |deadline| now >= deadline);
+            // Keep the service tick independent of polling. Process queued
+            // replies before expiring requests or counting an all-null tick.
+            let finish_maintenance = dispatch && std::mem::take(&mut self.maintenance_pending);
+            ServiceWork { start_maintenance, dispatch, finish_maintenance }
+        }
+    }
+
+    fn poll_batch(
+        requests: &mut [ActiveRequest],
+        now: Instant,
+        mut send: impl FnMut(Dword, Dword) -> bool,
+    ) {
+        for request in requests {
+            if request.mode != RequestMode::PollOnce
+                || now.saturating_duration_since(request.last_requested_at) < request.poll_interval
+            {
+                continue;
+            }
+            // A failed send also consumes this fast slot. Only a callback
+            // can advance data freshness. Never retry in a zero-wait loop.
+            if send(request.request_id, request.definition_id)
+                || request.poll_interval == FAST_SIMVAR_INTERVAL
+            {
+                request.last_requested_at = now;
+            }
+        }
     }
 
     fn clear_subscription_requests(
@@ -1564,20 +1636,13 @@ mod sidecar {
             self.reset_telemetry_stream();
         }
 
-        fn poll_due_requests(&mut self) {
-            let now = Instant::now();
-            for request in &mut self.active_requests {
-                if request.mode != RequestMode::PollOnce {
-                    continue;
-                }
-                if now.duration_since(request.last_requested_at) < request.poll_interval {
-                    continue;
-                }
+        fn poll_due_requests(&mut self, now: Instant) {
+            poll_batch(&mut self.active_requests, now, |request_id, definition_id| {
                 let hr = unsafe {
                     (self.api.request_data_on_sim_object)(
                         self.handle,
-                        request.request_id,
-                        request.definition_id,
+                        request_id,
+                        definition_id,
                         SIMCONNECT_OBJECT_ID_USER_AIRCRAFT,
                         SIMCONNECT_PERIOD_ONCE,
                         SIMCONNECT_DATA_REQUEST_FLAG_DEFAULT,
@@ -1586,10 +1651,8 @@ mod sidecar {
                         0,
                     )
                 };
-                if hresult_ok(hr) {
-                    request.last_requested_at = now;
-                }
-            }
+                hresult_ok(hr)
+            });
         }
 
         fn apply_subscriptions(&mut self, subscriptions: &[Subscription]) -> (usize, Vec<String>) {
@@ -2774,13 +2837,18 @@ mod sidecar {
         emit_ready(None);
         diag("sidecar started; awaiting setSubscriptions");
 
-        let mut next_service = Instant::now();
+        let mut schedule = ServiceSchedule::new(Instant::now());
+        let next_poll = |session: &Option<SimSession>, kind, has_subscriptions| {
+            let active = session.as_ref()?;
+            simvar_deadline(&active.active_requests, kind, has_subscriptions)
+        };
         loop {
             if crate::tug_lease::owner_exited() {
                 if let Some(active) = session.as_mut() { active.close(); }
                 return 0;
             }
-            let wait = next_service.saturating_duration_since(Instant::now());
+            let poll = next_poll(&session, subscription_kind, !subscriptions.is_empty());
+            let wait = schedule.next_wake(poll).saturating_duration_since(Instant::now());
             for command in receive_command_batch(&command_rx, MAX_COMMANDS_PER_TICK, wait) {
                 let keep_running = handle_command(
                     command,
@@ -2807,12 +2875,13 @@ mod sidecar {
                 }
             }
 
-            // Commands can wake immediately; dispatch/health work retains its
-            // 200 ms cadence, including counters measured in service ticks.
-            if Instant::now() < next_service {
+            // A command may have replaced the stream during this wake.
+            let poll = next_poll(&session, subscription_kind, !subscriptions.is_empty());
+            let now = Instant::now();
+            let work = schedule.take_due(now, poll);
+            if !work.dispatch && !work.start_maintenance {
                 continue;
             }
-            next_service = Instant::now() + Duration::from_millis(200);
 
             if session.is_none() && last_connect_attempt.elapsed() >= Duration::from_secs(5) {
                 last_connect_attempt = Instant::now();
@@ -2904,9 +2973,18 @@ mod sidecar {
             }
 
             if let Some(active) = session.as_mut() {
-                active.poll_tug();
-                active.poll_due_requests();
-                active.poll_system_state();
+                if work.start_maintenance {
+                    active.poll_tug();
+                }
+                if work.dispatch && !subscriptions.is_empty() {
+                    active.poll_due_requests(now);
+                }
+                if work.start_maintenance {
+                    active.poll_system_state();
+                }
+                if !work.dispatch {
+                    continue;
+                }
                 let dispatch_error = match active.dispatch_once() {
                     Ok(()) => {
                         dispatch_failures.record_success();
@@ -2931,9 +3009,11 @@ mod sidecar {
                     health_error_reported = false;
                     continue;
                 }
-                active.poll_mobiflight();
-                active.poll_input_event();
-                active.expire_stale_facility_requests();
+                if work.finish_maintenance {
+                    active.poll_mobiflight();
+                    active.poll_input_event();
+                    active.expire_stale_facility_requests();
+                }
                 for message in active.drain_pending_messages() {
                     emit_value(message);
                 }
@@ -3007,6 +3087,9 @@ mod sidecar {
                     );
                 }
 
+                if !work.finish_maintenance {
+                    continue;
+                }
                 let has_any_value = if has_sdk_subscription {
                     active.context.values.values().any(|value| !value.is_null())
                 } else {

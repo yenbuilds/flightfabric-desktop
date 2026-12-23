@@ -2,6 +2,14 @@ import { parseComRadioFrequency } from './com-radio.js';
 import { parseNavRadioFrequency } from './nav-radio.js';
 import { parseSquawk } from './transponder.js';
 
+// A capability refresh replaces every descriptor. Compare the actual binding
+// so unrelated changes preserve a draft while a lost or changed input retires it.
+export function aircraftCommandDraftKey(catalogue, id) {
+  const command = catalogue.commands[id];
+  if (command?.kind !== 'action') return null;
+  return JSON.stringify([catalogue.profileKey, catalogue.profileRevision, catalogue.configurationId, id, command.input]);
+}
+
 /** The command browser uses the same typed values as voice, never raw actions. */
 export function aircraftCommandInput(input, raw) {
   if (input?.kind === 'none') return {};
@@ -19,5 +27,6 @@ export function aircraftCommandInput(input, raw) {
 }
 
 export function aircraftCommandValueLabel(value) {
+  if (value === 'nav1' || value === 'nav2') return 'NAV ' + value.at(-1);
   return String(value).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/-/g, ' ');
 }

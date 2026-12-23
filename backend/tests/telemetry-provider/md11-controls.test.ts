@@ -219,6 +219,43 @@ test('MD-11 canonical spoiler deployment waits for disarm confirmation before mo
   }
 });
 
+test('MD-11 airborne AP1 overrides a false standard master without treating the ATS enum as engagement', () => {
+  const loader = require('../../aircraft/profiles/aircraft-profile-loader');
+  const { createSourceOverlayContext, resolveAutopilotSourceOverlay } = require('../../telemetry-provider/source-overlays');
+  const { assessAutopilotReliability, buildAutopilotBroadcastPayload } = require('../../events/broadcasters');
+  loader.setActiveProfile(profileKey);
+  const profile = loader.getActiveProfile();
+  const config = loader.getLvarConfig();
+  assert.ok(!config.subscriptions.some(s => s.expression === '(L:MD11_ATS_STATE)'));
+  assert.equal(integration.actions['flightGuidance.autoflight.request'].verification, 'partial');
+  const fresh = new Date().toISOString();
+  function observe(ap, overrides = {}) {
+    // The overlapping ATS sample from the old subscription must not turn on A/T.
+    const lvars = { profileId: profileKey, status: 'running',
+      values: { autopilot: ap, autothrottle: 1, selected_vertical_speed: -9999, selected_heading: 0 },
+      valueUpdatedAt: { autopilot: fresh, autothrottle: fresh }, ...overrides };
+    const sourceContext = createSourceOverlayContext({ frame: { lvars }, profile });
+    const overlay = resolveAutopilotSourceOverlay({ profile, sourceContext,
+      baseFdm: { apMaster: false, athrActive: false, athrArmed: false } });
+    const payload = buildAutopilotBroadcastPayload(overlay, assessAutopilotReliability({ profile, ...sourceContext }));
+    assert.equal(overlay.athrActive, null);
+    assert.equal(payload.athrReliable, false);
+    assert.equal(payload.athrArmed, null);
+    assert.equal(payload.athrActive, null);
+    assert.equal(payload.vsTarget, null);
+    assert.equal(payload.hdgTarget, 0);
+    return [overlay.apMaster, payload.master, payload.apReliable];
+  }
+  assert.deepEqual(observe(0), [false, false, true]);
+  assert.deepEqual(observe(1), [true, true, true]);
+  assert.deepEqual(observe(0), [false, false, true]);
+  assert.deepEqual(observe(99), [null, null, false], 'invalid AP enum must not light the AP');
+  for (const overrides of [{ valueUpdatedAt: { autopilot: new Date(Date.now() - 3000).toISOString() } },
+    { status: 'disconnected' }, { profileId: 'local/msfs/tfdi-md-11' }]) {
+    assert.deepEqual(observe(1, overrides), [null, null, false]);
+  }
+});
+
 test('MD-11 mode buttons press and release once, acknowledge delivery and never infer engagement', async () => {
   for (const [mode, press, release] of [['autoflight', 86094, 86095], ['fmsSpeed', 86088, 86089],
     ['navigation', 86090, 86091], ['profile', 86096, 86097], ['approach', 86092, 86093]]) {
@@ -295,6 +332,53 @@ test('MD-11 radio minimums confirm each wheel step and reject BARO or stale refe
     assert.equal((await silent.execute(id, 220)).ok, false); assert.equal(silent.calls.length, 1);
   }
 });
+test('MD-11 overview follows the speedbrake lever when SimConnect stays armed and reports half travel', async () => {
+  const loader = require('../../aircraft/profiles/aircraft-profile-loader');
+  const { resolveSpoilersForBroadcast, createSourceOverlayContext } = require('../../telemetry-provider/source-overlays');
+  loader.setActiveProfile(profileKey);
+  const provider = new SimConnectTelemetryProvider();
+  const config = loader.getLvarConfig();
+  const key = id => config.aircraftSpecific.fields.find(field => field.id === id).source.key;
+  const armKey = key('controls.spoilersArmed'), positionKey = key('controls.spoilersPosition');
+  provider._lvarConfig = config;
+  provider._connected = true;
+  const fresh = new Date().toISOString();
+  const snapshot = { profileId: profileKey, status: 'running', values: { [armKey]: 0, [positionKey]: 0 },
+    updatedAt: fresh, valueUpdatedAt: { [armKey]: fresh, [positionKey]: fresh } };
+  provider._lvarBridge = { getSnapshot: () => snapshot };
+  async function observe(handle, position, standard) {
+    snapshot.values[armKey] = handle;
+    snapshot.values[positionKey] = position;
+    provider._data = { spoilersArmed: true, spoilers: standard, cameraState: 2, userInput: true };
+    const frame = await provider.nextFrame();
+    const profile = loader.getActiveProfile();
+    const sourceContext = createSourceOverlayContext({ frame, profile, dataSourceInfo: {} });
+    return resolveSpoilersForBroadcast({ baseSpoilers: frame.spoilers, profile, frame, sourceContext });
+  }
+  for (const [handle, position, standard, state, percent] of [
+    [1, 0, 0, 'ARMED', 0], [0, 0, 0, 'STOWED', 0], [0, 17.5, 16.67, 'EXTENDED', 33],
+    [0, 25, 33.33, 'EXTENDED', 67], [0, 32.5, 50, 'EXTENDED', 100],
+  ]) {
+    const current = await observe(handle, position, standard);
+    assert.equal(current.available, true);
+    assert.equal(current.armed, handle === 1);
+    assert.equal(current.state, state);
+    assert.equal(current.percent, percent);
+  }
+  const unknown = { available: false, _source: 'lvar', armed: null, state: null, percent: null, fraction: null };
+  assert.deepEqual(await observe(2, 50, 100), unknown, 'unverified ground overtravel');
+  for (const id of [armKey, positionKey]) {
+    snapshot.valueUpdatedAt[id] = new Date(Date.now() - 4000).toISOString();
+    assert.deepEqual(await observe(1, 0, 0), unknown, 'stale individual reading');
+    snapshot.valueUpdatedAt[id] = fresh;
+  }
+  snapshot.profileId = 'bundled/msfs/fbw-a380x';
+  assert.deepEqual(await observe(0, 0, 0), unknown, 'previous profile');
+  snapshot.profileId = profileKey;
+  snapshot.status = 'disconnected';
+  assert.deepEqual(await observe(0, 0, 0), unknown, 'disconnected sidecar');
+});
+
 test('MD-11 overview uses the same fresh switch fields and rejects stale or unpowered readings', () => {
   const { resolveLightingOverlay } = require('../../aircraft/control/integration-behavior');
   const resolveTfdiMd11Lights = (snapshot, now) => resolveLightingOverlay(snapshot, 'tfdi-md-11', now);

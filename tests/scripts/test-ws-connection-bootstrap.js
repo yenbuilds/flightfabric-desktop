@@ -42,6 +42,53 @@ async function testSecurePhoneConnectionStaysOnItsOrigin() {
   assert.equal(connection.getAuthorizationScope(), 'aircraft-control');
 }
 
+async function testAircraftClockBelongsToSocket() {
+  const { createConnection } = await loadConnectionModule();
+  const pc = Date.UTC(2026, 11, 21);
+  let local = pc;
+  const clock = mock.method(Date, 'now', () => local);
+  class Socket {
+    static OPEN = 1;
+    constructor() { this.readyState = Socket.OPEN; }
+    close() {}
+  }
+  const offsets = [];
+  const connection = createConnection({
+    windowRef: {
+      location: { hostname: '192.168.1.20', protocol: 'http:', port: '8100', search: '' },
+      fetch: async () => ({ ok: true, json: async () => ({ wsAuthToken: '' }) }),
+    },
+    WebSocketRef: Socket,
+    onMessage(message, offset) { if (message.type === 'aircraftSpecificState') offsets.push(offset); },
+  });
+  const report = socket => socket.onmessage({ data: JSON.stringify({ type: 'aircraftSpecificState' }) });
+  async function grant(skew, delay, serverTimeMs) {
+    local = pc + skew;
+    await connection.connect();
+    local += delay;
+    const socket = connection.getWs();
+    socket.onmessage({ data: JSON.stringify({ type: 'authorizationScope', scope: 'aircraft-control', serverTimeMs }) });
+    report(socket);
+    return socket;
+  }
+  try {
+    const old = await grant(900, 40, pc + 20);
+    const late = old.onmessage;
+    await grant(-1500, 40, pc + 20);
+    late({ data: JSON.stringify({ type: 'authorizationScope', scope: 'aircraft-control', serverTimeMs: pc }) });
+    report(connection.getWs());
+    assert.deepEqual(offsets.splice(0), [-880, 1520, 1520], 'use a conservative age and ignore superseded handshakes');
+    await grant(0, 40, pc + 20);
+    await grant(900, 40, undefined);
+    await grant(900, 40, 'invalid');
+    await grant(900, 2000, pc + 20);
+    await grant(900, -30, pc + 20);
+    assert.deepEqual(offsets, [0, 0, 0, 0, 0], 'aligned clocks, legacy servers and unreliable handshakes leave age checks unchanged');
+  } finally {
+    clock.mock.restore();
+  }
+}
+
 async function testMessageErrorsKeepPayloadsPrivate() {
   const { createConnection } = await loadConnectionModule();
   const received = [];
@@ -1132,6 +1179,7 @@ async function testBrowserReconnectsAcrossBackendRestart() {
 
 async function run() {
   await testSecurePhoneConnectionStaysOnItsOrigin();
+  await testAircraftClockBelongsToSocket();
   await testMessageErrorsKeepPayloadsPrivate();
   const args = process.argv.slice(2);
   if (args.some(arg => arg !== '--lifecycle-only')) throw new Error('Unknown option. Use --lifecycle-only or no arguments.');

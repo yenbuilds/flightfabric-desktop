@@ -35,7 +35,15 @@ const EXPECTED_FS_BOUNDARIES = [
   ['backend/aircraft/control/control-evidence.ts', 'guarded-diagnostics', 'promises.appendFile=1,promises.mkdir=1,promises.rename=1,promises.stat=1'],
   // HTML pages use the same checked descriptor stream as every other asset here and in electron/main.js.
   ['backend/core/http-server.ts', 'validated-static-assets', 'close=1,createReadStream=1,existsSync=2,fstat=1,lstatSync=2,open=1,realpathSync=2'],
+  // Phone app identity and paired-phone hashes: two fixed basenames under the
+  // settings folder. New files are written exclusively under a random temporary
+  // name, then renamed (devices) or linked only when absent (identity, so the
+  // first concurrent start wins). Reset removes only those two files.
+  ['backend/core/phone-app-trust.ts', 'guarded-settings', 'linkSync=1,mkdirSync=1,readFileSync=3,renameSync=1,rmSync=3,writeFileSync=1'],
   ['backend/core/user-settings.ts', 'guarded-settings', 'existsSync=2,readFileSync=1'],
+  // One bounded, versioned layout per qualified profile. Safe-fs guards
+  // the read target and owns the atomic replacement on desktop edits.
+  ['backend/core/aircraft-panels.ts', 'guarded-settings', 'readFileSync=1,statSync=1'],
   ['backend/events/timeline-csv-helpers.ts', 'recording-storage', 'promises.lstat=1'],
   ['backend/events/timeline-generator.ts', 'recording-storage', 'closeSync=5,existsSync=4,fstatSync=1,lstatSync=3,openSync=1,readFileSync=2,readSync=2'],
   // The unchanged preflight, identity checks, atomic rename and crash recovery

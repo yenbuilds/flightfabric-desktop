@@ -24,11 +24,14 @@
 # A single request or step list passes the command's value on when the command
 # takes input. Optional keys: input (the aircraft's own values or range, of the
 # same kind), description (step bindings) and observations (fields shown with
-# the command).
+# the command). A shared indication lists the decoded fields that show the
+# current switch position on panels. An aircraft's choices can override that
+# list and map positions to choices or named states. See AIRCRAFT-PROFILE-INTAKE.md.
 
 schemaVersion: 1
 commands:
   lights.wing.set:
+    indication: { fields: [lights.wing] }
     label: Wing lights
     input: { kind: boolean }
     speech:
@@ -37,6 +40,7 @@ commands:
         - set wing lights {value}
       hints: [ WING LIGHTS ]
   lights.logo.set:
+    indication: { fields: [lights.logo] }
     label: Logo lights
     input: { kind: boolean }
     speech:
@@ -45,6 +49,7 @@ commands:
         - set logo lights {value}
       hints: [ LOGO LIGHTS ]
   lights.wheelWell.set:
+    indication: { fields: [lights.wheelWell] }
     label: Wheel well lights
     input: { kind: boolean }
     speech:
@@ -92,6 +97,36 @@ commands:
         - ram air {value}
         - set ram air {value}
       hints: [ RAM AIR ]
+  systems.engineMode.set:
+    label: Engine mode
+    input: { kind: enum, values: [ crank, normal, ignition ] }
+  systems.engineMaster1.set:
+    label: Engine master 1
+    input: { kind: boolean }
+  systems.engineMaster2.set:
+    label: Engine master 2
+    input: { kind: boolean }
+  systems.engineManualStart1.set:
+    label: Manual start 1
+    input: { kind: boolean }
+  systems.engineManualStart2.set:
+    label: Manual start 2
+    input: { kind: boolean }
+  systems.engineStart1.set:
+    label: Start selector 1
+    input: { kind: enum, values: [ normal, start ] }
+  systems.engineStart2.set:
+    label: Start selector 2
+    input: { kind: enum, values: [ normal, start ] }
+  systems.fuelControl1.set:
+    label: Fuel control 1
+    input: { kind: enum, values: [ cutoff, run ] }
+  systems.fuelControl2.set:
+    label: Fuel control 2
+    input: { kind: enum, values: [ cutoff, run ] }
+  systems.autoStart.set:
+    label: Auto start
+    input: { kind: boolean }
   systems.apuMaster.set:
     label: APU master
     input: { kind: boolean }
@@ -173,6 +208,7 @@ commands:
         - set emergency exit lights {value}
       hints: [ EMERGENCY LIGHTS, EMERGENCY EXIT LIGHTS ]
   lights.logoMode.set:
+    indication: { fields: [lights.logoMode] }
     label: Logo light mode
     input: { kind: enum, values: [ off, auto, on ] }
     speech:
@@ -580,6 +616,9 @@ commands:
         - captain altimeter {value}
         - set captain altimeter to {value}
       hints: [ CAPTAIN QNH ]
+  baro.captain.exitStd:
+    label: Restore captain local pressure
+    input: { kind: none }
   baro.captain.std:
     label: Captain standard pressure
     input: { kind: none }
@@ -616,6 +655,9 @@ commands:
         - first officer altimeter {value}
         - set first officer altimeter to {value}
       hints: [ FIRST OFFICER QNH ]
+  baro.firstOfficer.exitStd:
+    label: Restore first officer local pressure
+    input: { kind: none }
   baro.firstOfficer.std:
     label: First officer standard pressure
     input: { kind: none }
@@ -870,7 +912,7 @@ commands:
         - autopilot off
       hints: [ DISCONNECT AUTOPILOT ]
   flightGuidance.autothrust.toggle:
-    label: Toggle autothrust
+    label: Press autothrust (A/THR)
     input: { kind: none }
     speech:
       patterns:
@@ -886,6 +928,15 @@ commands:
         - toggle first officer flight director
         - toggle right flight director
       hints: [ TOGGLE FIRST OFFICER FLIGHT DIRECTOR ]
+  flightGuidance.verticalSpeed.reveal:
+    label: Show V/S target
+    description: Reveal the vertical speed window without selecting a target or engaging V/S.
+    input: { kind: none }
+    speech:
+      patterns:
+        - show vertical speed target
+        - show vertical speed window
+      hints: [ VERTICAL SPEED ]
   flightGuidance.verticalSelector.push:
     label: Push vertical speed knob
     input: { kind: none }
@@ -1585,6 +1636,31 @@ commands:
         - speedbrake {value}
         - '{value} speedbrake'
       hints: [ GROUND SPOILERS, SPOILERS, SPEED BRAKE ]
+  # Independent standby wheels for aircraft without a numeric tuning action.
+  radios.nav1.mhzDown:
+    label: NAV 1 standby −1 MHz
+    input: { kind: none }
+  radios.nav1.mhzUp:
+    label: NAV 1 standby +1 MHz
+    input: { kind: none }
+  radios.nav1.khzDown:
+    label: NAV 1 standby −0.05 MHz
+    input: { kind: none }
+  radios.nav1.khzUp:
+    label: NAV 1 standby +0.05 MHz
+    input: { kind: none }
+  radios.nav2.mhzDown:
+    label: NAV 2 standby −1 MHz
+    input: { kind: none }
+  radios.nav2.mhzUp:
+    label: NAV 2 standby +1 MHz
+    input: { kind: none }
+  radios.nav2.khzDown:
+    label: NAV 2 standby −0.05 MHz
+    input: { kind: none }
+  radios.nav2.khzUp:
+    label: NAV 2 standby +0.05 MHz
+    input: { kind: none }
   radios.nav1.setStandby:
     label: NAV 1 standby frequency
     input: { kind: number, min: 108, max: 117.95, step: 0.05, units: megahertz }
@@ -1820,6 +1896,7 @@ commands:
         - set throttle detent {value}
       hints: [ THROTTLES, THROTTLE DETENT, IDLE, CLIMB, FLEX, TOGA ]
   lights.strobeMode.set:
+    indication: { fields: [lights.strobeMode] }
     label: Strobe lights
     input: { kind: enum, values: [ off, auto, on ] }
     speech:
@@ -1834,6 +1911,7 @@ commands:
         - switch strobe light {value}
       hints: [ STROBE LIGHTS ]
   lights.navLogoMode.set:
+    indication: { fields: [lights.navLogoMode] }
     label: Navigation and logo lights
     input: { kind: enum, values: [ off, nav, logo ] }
     speech:
@@ -1842,6 +1920,7 @@ commands:
         - navigation logo lights {value}
       hints: [ NAV LOGO LIGHTS, NAVIGATION LOGO LIGHTS ]
   lights.noseMode.set:
+    indication: { fields: [lights.noseMode] }
     label: Nose light
     input: { kind: enum, values: [ off, taxi, takeoff ] }
     speech:
@@ -1849,7 +1928,17 @@ commands:
         - nose light {value}
         - nose lights {value}
       hints: [ NOSE LIGHT ]
+  lights.navMode.set:
+    indication: { fields: [lights.navMode] }
+    label: Navigation light selector
+    input: { kind: enum, values: [ off, nav2, nav1 ], aliases: { '1': nav1, '2': nav2 } }
+    speech:
+      patterns:
+        - nav light selector {value}
+        - set nav light selector {value}
+      hints: [ NAV LIGHT SELECTOR ]
   lights.nav.set:
+    indication: { fields: [lights.nav] }
     label: Nav lights
     input: { kind: boolean }
     speech:
@@ -1864,6 +1953,7 @@ commands:
         - switch nav light {value}
       hints: [ NAV LIGHTS ]
   lights.beacon.set:
+    indication: { fields: [lights.beacon] }
     label: Beacon lights
     input: { kind: boolean }
     speech:
@@ -1878,6 +1968,7 @@ commands:
         - switch beacon light {value}
       hints: [ BEACON LIGHTS ]
   lights.strobe.set:
+    indication: { fields: [lights.strobe] }
     label: Strobe lights
     input: { kind: boolean }
     speech:
@@ -1892,6 +1983,7 @@ commands:
         - switch strobe light {value}
       hints: [ STROBE LIGHTS ]
   lights.landing.set:
+    indication: { fields: [lights.landing] }
     label: Landing lights
     input: { kind: boolean }
     speech:
@@ -1909,6 +2001,7 @@ commands:
       fixedInputs: { set landing lights: { value: true }, set landing light: { value: true } }
       hints: [ LANDING LIGHTS ]
   lights.taxi.set:
+    indication: { fields: [lights.taxi] }
     label: Taxi lights
     input: { kind: boolean }
     speech:
@@ -1926,6 +2019,7 @@ commands:
       fixedInputs: { set taxi lights: { value: true }, set taxi light: { value: true } }
       hints: [ TAXI LIGHTS ]
   lights.runwayTurnoff.set:
+    indication: { fields: [lights.runwayTurnoff] }
     label: Runway turnoff lights
     description: Aircraft runway turnoff lights. “Runway lights” is a short voice alias for these lights.
     input: { kind: boolean }
@@ -1978,6 +2072,7 @@ commands:
       fixedInputs: { set runway turnoff lights: { value: true }, set runway turnoff light: { value: true }, set runway turn off lights: { value: true }, set runway turn off light: { value: true } }
       hints: [ RUNWAY TURNOFF LIGHTS ]
   lights.landingLeft.set:
+    indication: { fields: [lights.landingLeft] }
     label: Left landing lights
     input: { kind: boolean }
     speech:
@@ -1992,6 +2087,7 @@ commands:
         - switch left landing light {value}
       hints: [ LEFT LANDING LIGHTS ]
   lights.landingRight.set:
+    indication: { fields: [lights.landingRight] }
     label: Right landing lights
     input: { kind: boolean }
     speech:
@@ -2006,6 +2102,7 @@ commands:
         - switch right landing light {value}
       hints: [ RIGHT LANDING LIGHTS ]
   lights.landingNose.set:
+    indication: { fields: [lights.landingNose] }
     label: Nose landing lights
     input: { kind: boolean }
     speech:
@@ -2020,6 +2117,7 @@ commands:
         - switch nose landing light {value}
       hints: [ NOSE LANDING LIGHTS ]
   lights.turnoffLeft.set:
+    indication: { fields: [lights.turnoffLeft] }
     label: Left runway turnoff lights
     input: { kind: boolean }
     speech:
@@ -2058,6 +2156,7 @@ commands:
         - switch left turn off light {value}
       hints: [ LEFT RUNWAY TURNOFF LIGHTS ]
   lights.turnoffRight.set:
+    indication: { fields: [lights.turnoffRight] }
     label: Right runway turnoff lights
     input: { kind: boolean }
     speech:

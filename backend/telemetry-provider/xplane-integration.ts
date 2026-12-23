@@ -1,5 +1,7 @@
 'use strict';
 
+import { normalizeComFrequencyMhz, normalizeNavFrequencyMhz } from '../utils/radio-frequency.js';
+
 // Trusted aircraft-integration routes over the X-Plane Web API. The provider
 // supplies the HTTP and session ports; this module owns the transaction rules
 // (guards, idempotence, readback confirmation, paced knob movement) and the
@@ -98,17 +100,46 @@ export async function executeXplaneIntegrationRoute({
       const { expectedInput: _expectedInput, ...rest } = readback;
       return { ...rest, expectedValue: value };
     });
+  // A transfer must exchange both channels. Two unrelated changes (for
+  // example, a concurrent retune) cannot confirm a flip. Standby tuning
+  // must also leave the active receiver alone. Keep the aircraft's fixed
+  // commands and unit conversions in its trusted integration.
+  const radio = /^radios\.(com[12]|nav[12])\.(setStandby|swap)$/.exec(action.id);
+  const frequency = radio?.[1].startsWith('com') ? normalizeComFrequencyMhz : normalizeNavFrequencyMhz;
+  if (radio) {
+    const active = `radios.${radio[1]}.activeMhz`;
+    const standby = `radios.${radio[1]}.standbyMhz`;
+    const tune = radio[2] === 'setStandby';
+    if (tune && frequency(value) == null) {
+      return { ok: false, code: 'invalid_value', error: 'Enter a valid radio channel.' };
+    }
+    if (tune && route.transport === 'xplane-dataref' && readbacks.length === 1
+        && readbacks[0].fieldId === standby && readbacks[0].expectedValue === value) {
+      readbacks.unshift({ fieldId: active, timeoutMs: readbacks[0].timeoutMs });
+    } else if (tune || route.transport !== 'xplane-command' || readbacks.length !== 2
+        || readbacks[0].fieldId !== active || readbacks[1].fieldId !== standby
+        || !readbacks.every(r => r.confirmation === 'changed')) {
+      return { ok: false, code: 'untrusted_aircraft_integration_route', error: 'The radio control needs both bank readings.' };
+    }
+  }
   const acknowledged = route.confirmation === 'transport-acknowledged';
   if (readbacks.length === 0 && !acknowledged) {
     return { ok: false, code: 'untrusted_aircraft_integration_route', error: 'The selected aircraft integration route has no confirmation contract.' };
   }
 
+  // Both banks share a single confirmation window. An HTTP request can
+  // succeed after that window closes, including the final paired check.
+  const radioWindowMs = radio ? Math.min(...readbacks.map(r => r.timeoutMs ?? 1500)) : Infinity;
+  let radioDeadline = Infinity;
   let executionStarted = false;
-  let previousAttemptAt: number | undefined;
   const started = (result: AnyRecord) => (executionStarted ? { ...result, executionStarted: true } : result);
   const current = () => {
     const block = ports.blocked();
     if (block) throw new TransactionStop({ ok: false, ...block });
+    if (radio && now() > radioDeadline) {
+      throw new TransactionStop({ ok: false, code: 'aircraft_integration_readback_timeout',
+        error: 'X-Plane did not confirm both radio frequencies in time.' });
+    }
   };
   // Count a write as started before it is sent: a lost reply cannot prove it
   // missed the cockpit. Only a failed name lookup proves nothing was sent.
@@ -151,7 +182,7 @@ export async function executeXplaneIntegrationRoute({
       : Object.is(normalize(observed), readback.expectedValue))
   );
   const waitFor = async (readback: AnyRecord, baseline: Primitive | null, timeoutMs = Number(readback.timeoutMs)) => {
-    const deadline = now() + Math.max(0, Number.isFinite(timeoutMs) ? timeoutMs : 1500);
+    const deadline = Math.min(radioDeadline, now() + Math.max(0, Number.isFinite(timeoutMs) ? timeoutMs : 1500));
     let sample = await read(readback.fieldId);
     while (!(sample.fresh && matches(readback, sample.observed, baseline)) && now() < deadline) {
       await sleep(Math.max(1, Math.min(READBACK_POLL_MS, deadline - now())));
@@ -160,24 +191,41 @@ export async function executeXplaneIntegrationRoute({
     return { confirmed: sample.fresh && matches(readback, sample.observed, baseline), observed: sample.observed, fresh: sample.fresh };
   };
 
+  // A second request must not overtake the first while HTTP baseline
+  // reads or a no-op confirmation are still in progress.
+  if (lock.inFlight.has(lock.key)) {
+    return { ok: false, code: 'action_in_progress', error: 'This aircraft control action is already waiting for simulator confirmation.' };
+  }
+  const previousAttemptAt = lock.lastAttemptAt.get(lock.key);
+  lock.inFlight.add(lock.key);
   try {
     const requires = [...(action.guard?.requires || [])];
     await checkConditions(requires);
     const baselines: (Primitive | null)[] = [];
     for (const readback of readbacks) {
       const sample = await read(readback.fieldId);
-      if (!sample.fresh || sample.observed == null) {
+      if (!sample.fresh || sample.observed == null || (radio && frequency(sample.observed) == null)) {
         return { ok: false, code: 'aircraft_integration_readback_unavailable', error: readbacks.length > 1
           ? `A fresh ${readback.fieldId} readback is required before this control can be written.`
           : 'A fresh aircraft control readback is required before this control can be written.' };
       }
       baselines.push(sample.observed);
     }
-
-    if (lock.inFlight.has(lock.key)) {
-      return { ok: false, code: 'action_in_progress', error: 'This aircraft control action is already waiting for simulator confirmation.' };
+    if (radio) {
+      const swap = radio[2] === 'swap';
+      const targets = swap ? [baselines[1], baselines[0]] : [baselines[0], value];
+      for (const [i, { fieldId, timeoutMs }] of readbacks.entries()) {
+        readbacks[i] = { fieldId, timeoutMs, expectedValue: targets[i] };
+      }
     }
-    const lastAttemptAt = lock.lastAttemptAt.get(lock.key) || 0;
+    // Separate HTTP reads can straddle a cockpit change. Corroborate the
+    // whole pair together, even if the baseline appears to need no write.
+    const confirmTogether = () => Promise.all(readbacks.map(async (readback, index) => {
+      const sample = await read(readback.fieldId);
+      return { confirmed: sample.fresh && matches(readback, sample.observed, baselines[index]), observed: sample.observed };
+    }));
+
+    const lastAttemptAt = previousAttemptAt || 0;
     // Laminar leaves overlapping activations of one command undefined, so a held
     // button must be released before it can be pressed again.
     const cooldownMs = Math.max(Number(action.guard?.cooldownMs || 0), Number(route.holdMs || 0));
@@ -200,68 +248,75 @@ export async function executeXplaneIntegrationRoute({
     if (prepared && readbacks.length > 0 && action.guard?.skipIfSatisfied !== false
       && readbacks.every((readback, index) => readback.confirmation !== 'changed' && hasExpectedValue(readback)
         && Object.is(normalize(baselines[index]), readback.expectedValue))) {
+      if (radio) {
+        radioDeadline = now() + radioWindowMs;
+        const pair = await confirmTogether();
+        await checkConditions(requires);
+        if (pair.some(sample => !sample.confirmed)) {
+          return { ok: false, code: 'aircraft_integration_readback_unavailable',
+            error: 'X-Plane did not confirm both radio frequencies. No command was sent.' };
+        }
+      }
       return { ok: true, code: 'executed', idempotent: true, noOp: true,
         ...(readbacks.length === 1 ? { confirmedValue: baselines[0] } : {
           confirmedValues: Object.fromEntries(readbacks.map((readback, index) => [readback.fieldId, baselines[index]])),
         }) };
     }
 
-    previousAttemptAt = lock.lastAttemptAt.get(lock.key);
     lock.lastAttemptAt.set(lock.key, now());
-    lock.inFlight.add(lock.key);
-    try {
-      if (route.transport === 'xplane-dataref') {
-        const raw = route.value !== undefined ? Number(route.value) : (() => {
-          const transform = route.inputValue || {};
-          let result = Number(value) * (transform.scale ?? 1) + (transform.offset ?? 0);
-          if (transform.round === 'nearest') result = Math.round(result);
-          return result;
-        })();
-        if (!Number.isFinite(raw)) return { ok: false, code: 'invalid_value', error: 'The aircraft control value is invalid.' };
-        const unprepared = await prepareRoute('written');
-        if (unprepared) return started(unprepared);
-        await dispatch(() => ports.write(route.dataref, route.index, raw));
-      } else if (stepping) {
-        const stepResult = await stepToTarget();
-        if (stepResult) return started(stepResult);
-      } else {
-        await dispatch(() => ports.activate(route.command, route.holdMs));
-        // The hold began before X-Plane replied, not when the request was queued.
-        if (route.holdMs) lock.lastAttemptAt.set(lock.key, now());
-        if (acknowledged) {
-          current();
-          return { ok: true, code: 'executed', transportAcknowledged: true, executionStarted: true };
-        }
+    // A radio panel can be reselected while reading the two frequency banks.
+    if (radio && requires.length) await checkConditions(requires);
+    if (route.transport === 'xplane-dataref') {
+      const raw = route.value !== undefined ? Number(route.value) : (() => {
+        const transform = route.inputValue || {};
+        let result = Number(value) * (transform.scale ?? 1) + (transform.offset ?? 0);
+        if (transform.round === 'nearest') result = Math.round(result);
+        return result;
+      })();
+      if (!Number.isFinite(raw)) return { ok: false, code: 'invalid_value', error: 'The aircraft control value is invalid.' };
+      const unprepared = await prepareRoute('written');
+      if (unprepared) return started(unprepared);
+      await dispatch(() => ports.write(route.dataref, route.index, raw));
+    } else if (stepping) {
+      const stepResult = await stepToTarget();
+      if (stepResult) return started(stepResult);
+    } else {
+      await dispatch(() => ports.activate(route.command, route.holdMs));
+      // The hold began before X-Plane replied, not when the request was queued.
+      if (route.holdMs) lock.lastAttemptAt.set(lock.key, now());
+      if (acknowledged) {
+        current();
+        return { ok: true, code: 'executed', transportAcknowledged: true, executionStarted: true };
       }
-
-      const waited = [];
-      for (const [index, readback] of readbacks.entries()) waited.push(await waitFor(readback, baselines[index]));
-      await checkConditions(requires);
-      // Fields can match at different times; a coordinated result needs all of them now.
-      const confirmations = readbacks.length > 1 && waited.every(entry => entry.confirmed)
-        ? await Promise.all(readbacks.map(async (readback, index) => {
-          const sample = await read(readback.fieldId);
-          return { confirmed: sample.fresh && matches(readback, sample.observed, baselines[index]), observed: sample.observed };
-        }))
-        : waited;
-      const failed = confirmations.findIndex(entry => !entry.confirmed);
-      if (failed >= 0) {
-        const readback = readbacks[failed];
-        const observed = confirmations[failed].observed;
-        const detail = readback.confirmation === 'changed'
-          ? `${readback.fieldId} remained ${format(observed)}.`
-          : `${readback.fieldId} was ${format(observed)} instead of ${format(readback.expectedValue)}.`;
-        return started({ ok: false, code: 'aircraft_integration_readback_timeout',
-          error: `X-Plane accepted the command, but readback did not confirm it within ${readback.timeoutMs} ms. ${detail}`,
-          expectedValue: readback.confirmation === 'changed' ? undefined : readback.expectedValue,
-          baselineValue: baselines[failed], observedValue: observed });
-      }
-      return started({ ok: true, code: 'executed', ...(readbacks.length === 1
-        ? { confirmedValue: confirmations[0].observed }
-        : { confirmedValues: Object.fromEntries(readbacks.map((readback, index) => [readback.fieldId, confirmations[index].observed])) }) });
-    } finally {
-      lock.inFlight.delete(lock.key);
     }
+
+    if (radio) radioDeadline = now() + radioWindowMs;
+    const waited = [];
+    for (const [index, readback] of readbacks.entries()) {
+      const result = await waitFor(readback, baselines[index]);
+      waited.push(result);
+      if (radio && !result.confirmed) break;
+    }
+    // Fields can match at different times; a coordinated result needs all of them now.
+    const confirmations = readbacks.length > 1 && waited.every(entry => entry.confirmed)
+      ? await confirmTogether()
+      : waited;
+    await checkConditions(requires);
+    const failed = confirmations.findIndex(entry => !entry.confirmed);
+    if (failed >= 0) {
+      const readback = readbacks[failed];
+      const observed = confirmations[failed].observed;
+      const detail = readback.confirmation === 'changed'
+        ? `${readback.fieldId} remained ${format(observed)}.`
+        : `${readback.fieldId} was ${format(observed)} instead of ${format(readback.expectedValue)}.`;
+      return started({ ok: false, code: 'aircraft_integration_readback_timeout',
+        error: `X-Plane accepted the command, but readback did not confirm it within ${readback.timeoutMs} ms. ${detail}`,
+        expectedValue: readback.confirmation === 'changed' ? undefined : readback.expectedValue,
+        baselineValue: baselines[failed], observedValue: observed });
+    }
+    return started({ ok: true, code: 'executed', ...(readbacks.length === 1
+      ? { confirmedValue: confirmations[0].observed }
+      : { confirmedValues: Object.fromEntries(readbacks.map((readback, index) => [readback.fieldId, confirmations[index].observed])) }) });
   } catch (error) {
     if (error instanceof TransactionStop) return started(error.result);
     if (error instanceof XPlaneRouteUnavailable) {
@@ -277,6 +332,8 @@ export async function executeXplaneIntegrationRoute({
     // A lost reply cannot tell whether a press reached the cockpit; never retry it.
     return started({ ok: false, code: executionStarted ? 'observation_interrupted' : 'provider_error',
       error: executionStarted ? 'X-Plane did not confirm the control request.' : 'X-Plane could not complete the control request.' });
+  } finally {
+    lock.inFlight.delete(lock.key);
   }
 
   // Set and confirm the route's fixed preparation switch, if it is not already set.
@@ -409,18 +466,12 @@ export class XPlaneDatarefWatch {
   private status: 'disabled' | 'connecting' | 'running' | 'error' = 'disabled';
   private values: Record<string, unknown> = Object.create(null);
   private bindings = new Map<number, { indices: number[] | null; consumers: { key: string; position: number | null }[] }>();
+  private additions: typeof this.bindings | null = null;
 
   constructor(private readonly createSocket: (url: string) => WsInstance) {}
 
-  /** Subscribe to exactly these datarefs for one profile generation. An unchanged plan is a no-op. */
-  update(profileKey: string, generation: string, wsUrl: string, datarefs: readonly XPlaneWatchedDataref[]): void {
-    const planKey = `${profileKey}|${generation}|${wsUrl}|${datarefs.map(entry => `${entry.key}=${entry.id}:${entry.index ?? ''}`).join(',')}`;
-    if (planKey === this.planKey) return;
-    this.close();
-    this.planKey = planKey;
-    this.profileKey = profileKey;
-    if (datarefs.length === 0) return;
-    const bindings = new Map<number, { indices: number[] | null; consumers: { key: string; position: number | null }[] }>();
+  private bind(datarefs: readonly XPlaneWatchedDataref[]) {
+    const bindings: typeof this.bindings = new Map();
     for (const entry of datarefs) {
       const binding = bindings.get(entry.id) ?? { indices: [] as number[] | null, consumers: [] };
       if (entry.index === undefined) binding.indices = null;
@@ -430,7 +481,33 @@ export class XPlaneDatarefWatch {
     }
     // X-Plane returns the requested elements in index order, whatever order they were asked for.
     for (const binding of bindings.values()) binding.indices?.sort((left, right) => left - right);
-    this.bindings = bindings;
+    return bindings;
+  }
+
+  private subscribe(socket: WsInstance, requestId: number, bindings: typeof this.bindings): void {
+    socket.send(JSON.stringify({ req_id: requestId, type: 'dataref_subscribe_values', params: {
+      datarefs: [...bindings].map(([id, binding]) => (binding.indices ? { id, index: binding.indices } : { id })),
+    } }));
+  }
+
+  /** One optional second subscription on this socket. Never remap an existing array. */
+  add(datarefs: readonly XPlaneWatchedDataref[]): void {
+    if (!this.socket || this.status !== 'running' || this.additions) return;
+    const extra = this.bind(datarefs.filter(entry => !this.bindings.has(entry.id)));
+    if (!extra.size) return;
+    this.additions = extra;
+    this.subscribe(this.socket, 2, extra);
+  }
+
+  /** Subscribe to exactly these datarefs for one profile generation. An unchanged plan is a no-op. */
+  update(profileKey: string, generation: string, wsUrl: string, datarefs: readonly XPlaneWatchedDataref[]): void {
+    const planKey = `${profileKey}|${generation}|${wsUrl}|${datarefs.map(entry => `${entry.key}=${entry.id}:${entry.index ?? ''}`).join(',')}`;
+    if (planKey === this.planKey) return;
+    this.close();
+    this.planKey = planKey;
+    this.profileKey = profileKey;
+    if (datarefs.length === 0) return;
+    this.bindings = this.bind(datarefs);
     this.status = 'connecting';
     let socket: WsInstance;
     try {
@@ -440,12 +517,9 @@ export class XPlaneDatarefWatch {
       return;
     }
     this.socket = socket;
-    const reqId = Math.floor(Math.random() * 1e9);
     socket.on('open', () => {
       if (this.socket !== socket) return;
-      socket.send(JSON.stringify({ req_id: reqId, type: 'dataref_subscribe_values', params: {
-        datarefs: [...bindings].map(([id, binding]) => (binding.indices ? { id, index: binding.indices } : { id })),
-      } }));
+      this.subscribe(socket, 1, this.bindings);
     });
     socket.on('message', (raw: unknown) => {
       if (this.socket !== socket) return;
@@ -455,7 +529,14 @@ export class XPlaneDatarefWatch {
       } catch {
         return;
       }
-      if (message?.type === 'result' && message.req_id === reqId) {
+      if (message?.type === 'result' && message.req_id === 2 && this.additions) {
+        if (message.success === true) {
+          for (const [id, binding] of this.additions) this.bindings.set(id, binding);
+        }
+        this.additions = null;
+        return;
+      }
+      if (message?.type === 'result' && message.req_id === 1) {
         if (message.success === true) {
           this.status = 'running';
         } else {
@@ -484,6 +565,7 @@ export class XPlaneDatarefWatch {
     const fail = () => {
       if (this.socket !== socket) return;
       this.socket = null;
+      this.additions = null;
       this.status = 'error';
       this.values = Object.create(null);
       // Let the next frame re-plan and reconnect.
@@ -496,6 +578,7 @@ export class XPlaneDatarefWatch {
   close(): void {
     const socket = this.socket;
     this.socket = null;
+    this.additions = null;
     this.planKey = '';
     this.status = 'disabled';
     this.values = Object.create(null);

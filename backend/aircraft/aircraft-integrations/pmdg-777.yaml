@@ -44,6 +44,9 @@
 schemaVersion: 1
 integration:
   id: pmdg-777
+  # 777-300ER 2.4.147 [RADIOS] Com.1/2 and Nav.1/2 standby.
+  # Simulator banks only, no FMC entry. See docs/COM-RADIO-CONTROLS.md.
+  msfsRadioBanks: { profiles: [bundled/msfs/pmdg-777], com: true, nav: true }
   aircraft:
     vendor: PMDG
     family: "777"
@@ -141,16 +144,25 @@ integration:
           - { fieldId: systems.apuSelectorMode, expectedValue: start, label: APU starting, inhibitsRequest: true }
       flightGuidance.speed.set:
         action: mcp.ias.set
+        dial: { field: flightGuidance.speedKts }
         input: { kind: number, min: 100, max: 399, step: 1, units: knots }
-      flightGuidance.mach.set: mcp.mach.set
-      flightGuidance.heading.set: mcp.heading.set
+      flightGuidance.mach.set:
+        action: mcp.mach.set
+        dial: { field: flightGuidance.mach }
+      flightGuidance.heading.set:
+        action: mcp.heading.set
+        dial: { field: flightGuidance.headingDeg }
       flightGuidance.altitude.set:
         action: mcp.altitude.set
+        dial: { field: flightGuidance.altitudeFt }
         input: { kind: number, min: 0, max: 50000, step: 100, units: feet }
       flightGuidance.verticalSpeed.set:
         action: mcp.verticalSpeed.set
+        dial: { field: flightGuidance.vsFpm, mode: { field: flightGuidance.verticalMode, value: VS, alternate: FPA } }
         input: { kind: number, min: -7900, max: 6000, step: 100, units: feet-per-minute }
-      flightGuidance.flightPathAngle.set: mcp.fpa.set
+      flightGuidance.flightPathAngle.set:
+        action: mcp.fpa.set
+        dial: { field: flightGuidance.fpaDeg, mode: { field: flightGuidance.verticalMode, value: FPA, alternate: V/S } }
       flightGuidance.flightDirectorCaptain.set:
         choices: { 'false': afds.flightDirectorCaptain.off, 'true': afds.flightDirectorCaptain.on }
       flightGuidance.autopilot1.engage: afds.apLeft.engage
@@ -177,6 +189,7 @@ integration:
       surfaces.gear.set:
         choices: { up: controls.gear.up, down: controls.gear.down }
       surfaces.flaps.set:
+        indication: { fields: [controls.flapsLabel], states: { UP: up, '1': '1', '5': '5', '15': '15', '20': '20', '25': '25', '30': '30' } }
         input: { kind: enum, values: [ up, '1', '5', '15', '20', '25', '30' ] }
         choices:
           '1': controls.flaps.one
@@ -187,10 +200,12 @@ integration:
           '30': controls.flaps.thirty
           up: controls.flaps.up
       surfaces.spoilersArmed.set:
+        indication: { fields: [controls.speedbrakeState], states: { armed: true, stowed: false, extended: Extended } }
         choices: { 'false': controls.speedbrake.stowed, 'true': controls.speedbrake.armed }
       surfaces.parkingBrake.set:
         choices: { 'false': controls.parkingBrake.off, 'true': controls.parkingBrake.on }
       surfaces.autobrake.set:
+        indication: { fields: [controls.autobrakeMode] }
         choices:
           '1': controls.autobrake.one
           '2': controls.autobrake.two
@@ -264,9 +279,11 @@ integration:
       approach.firstOfficer.minimumsMode:
         choices: { baro: efis.firstOfficer.minimums.baro, radio: efis.firstOfficer.minimums.radio }
       surfaces.spoilers.set:
+        indication: { fields: [controls.speedbrakePercent], states: { '0': retracted, '75': half, '100': full } }
         input: { kind: enum, values: [ retracted, half, full ] }
         choices: { retracted: controls.speedbrake.stowed, half: controls.speedbrake.half, full: controls.speedbrake.full }
       lights.landing.set:
+        indication: { fields: [lights.landingLeft, lights.landingNose, lights.landingRight] }
         choices:
           'true':
             - { label: Landing light left ON, action: lights.landingLeft.on }
@@ -295,6 +312,7 @@ integration:
           'false':
             - { label: Landing light right OFF, action: lights.landingRight.off }
       lights.runwayTurnoff.set:
+        indication: { fields: [lights.turnoffLeft, lights.turnoffRight] }
         choices:
           'true':
             - { label: Runway turnoff light left ON, action: lights.turnoffLeft.on }
@@ -315,8 +333,10 @@ integration:
           'false':
             - { label: Runway turnoff light right OFF, action: lights.turnoffRight.off }
       cabin.seatBelts.set:
+        indication: { fields: [cabin.seatBeltsMode] }
         choices: { off: cabin.seatBelts.off, auto: cabin.seatBelts.auto, on: cabin.seatBelts.on }
       cabin.noSmoking.set:
+        indication: { fields: [cabin.noSmokingMode] }
         choices: { off: cabin.noSmoking.off, auto: cabin.noSmoking.auto, on: cabin.noSmoking.on }
       cabin.emergencyExit.set:
         choices: { off: lights.emergency.off, arm: lights.emergency.armed, on: lights.emergency.on }
@@ -324,14 +344,33 @@ integration:
         choices: { 'false': lights.wing.off, 'true': lights.wing.on }
       lights.logo.set:
         choices: { 'false': lights.logo.off, 'true': lights.logo.on }
+      systems.autoStart.set:
+        indication: { fields: [systems.engine.autostartOn] }
+        choices: { 'false': systems.engine.autostart.off, 'true': systems.engine.autostart.on }
+      systems.engineStart1.set:
+        indication: { fields: [systems.engine.startLeftMode] }
+        choices: { normal: systems.engine.startLeft.normal, start: systems.engine.startLeft.start }
+      systems.engineStart2.set:
+        indication: { fields: [systems.engine.startRightMode] }
+        choices: { normal: systems.engine.startRight.normal, start: systems.engine.startRight.start }
+      systems.fuelControl1.set:
+        indication: { fields: [systems.engine.fuelControlLeftMode] }
+        choices: { cutoff: systems.engine.fuelControlLeft.cutoff, run: systems.engine.fuelControlLeft.run }
+      systems.fuelControl2.set:
+        indication: { fields: [systems.engine.fuelControlRightMode] }
+        choices: { cutoff: systems.engine.fuelControlRight.cutoff, run: systems.engine.fuelControlRight.run }
       systems.apuMaster.set:
+        indication: { fields: [systems.apuSelectorMode], states: { 'off': false, 'on': true } }
         choices: { 'false': systems.apuSelector.off, 'true': systems.apuSelector.on }
       systems.apuGenerator.set:
+        indication: { fields: [systems.electrical.apuGeneratorOn] }
         choices: { 'false': systems.electrical.apuGenerator.off, 'true': systems.electrical.apuGenerator.on }
       systems.apuBleed.set:
+        indication: { fields: [systems.apuBleed] }
         input: { kind: enum, values: [ off, auto ] }
         choices: { off: systems.air.apuBleed.off, auto: systems.air.apuBleed.auto }
       systems.wingAntiIce.set:
+        indication: { fields: [systems.wingAntiIce] }
         choices: { off: systems.antiIce.wing.off, auto: systems.antiIce.wing.auto, on: systems.antiIce.wing.on }
       navigation.captain.mode:
         input: { kind: enum, values: [ approach, vor, map, plan ] }
@@ -348,12 +387,15 @@ integration:
           map: efis.firstOfficer.mapMode.map
           plan: efis.firstOfficer.mapMode.plan
       systems.pack1.set:
+        indication: { fields: [systems.packLeft] }
         input: { kind: enum, values: [ off, auto ] }
         choices: { off: systems.air.packLeft.off, auto: systems.air.packLeft.auto }
       systems.engineBleed1.set:
+        indication: { fields: [systems.engineBleedLeft] }
         input: { kind: enum, values: [ off, auto ] }
         choices: { off: systems.air.engineBleedLeft.off, auto: systems.air.engineBleedLeft.auto }
       systems.engineAntiIce1.set:
+        indication: { fields: [systems.engineAntiIceLeft] }
         choices: { off: systems.antiIce.engineLeft.off, auto: systems.antiIce.engineLeft.auto, on: systems.antiIce.engineLeft.on }
       visibility.captain.wiper:
         input: { kind: enum, values: [ off, intermittent, low, high ] }
@@ -363,12 +405,15 @@ integration:
           low: visibility.wiperLeft.low
           high: visibility.wiperLeft.high
       systems.pack2.set:
+        indication: { fields: [systems.packRight] }
         input: { kind: enum, values: [ off, auto ] }
         choices: { off: systems.air.packRight.off, auto: systems.air.packRight.auto }
       systems.engineBleed2.set:
+        indication: { fields: [systems.engineBleedRight] }
         input: { kind: enum, values: [ off, auto ] }
         choices: { off: systems.air.engineBleedRight.off, auto: systems.air.engineBleedRight.auto }
       systems.engineAntiIce2.set:
+        indication: { fields: [systems.engineAntiIceRight] }
         choices:
           off: systems.antiIce.engineRight.off
           auto: systems.antiIce.engineRight.auto

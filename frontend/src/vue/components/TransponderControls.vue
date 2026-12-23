@@ -44,7 +44,8 @@ async function send(operation) {
 </script>
 
 <template>
-  <section v-if="supported" class="transponder-controls rounded-xl border border-surface-200 bg-surface-100 p-3 sm:p-4" aria-label="Transponder" data-transponder-controls>
+  <section v-if="supported" class="transponder-controls rounded-xl border border-surface-200 bg-surface-100 p-3 sm:p-4" aria-label="Transponder" data-transponder-controls
+    data-aircraft-commands="surveillance.squawk.set surveillance.ident.activate">
     <div class="transponder-heading flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-sm font-semibold">Transponder</h2>
       <output v-if="squawkSupported" aria-label="Current squawk" class="font-mono text-lg text-emerald-200">{{ ready ? formatSquawk(read('squawk')) : '----' }}</output>

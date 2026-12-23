@@ -2,6 +2,7 @@ type BroadcastPayload = Record<string, unknown> & {
     type?: string | null;
 };
 type WsClientLike = {
+    __ffLoopbackClient?: boolean;
     bufferedAmount?: number;
     readyState: number;
     send: (message: string) => void;

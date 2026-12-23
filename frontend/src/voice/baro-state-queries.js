@@ -1,35 +1,21 @@
-import { BARO_SIDE_LABELS, baroSides, parseBaroPressure } from '../aircraft/baro.js';
+import { BARO_SIDE_LABELS, baroSides, parseBaroPressure, readBaroDisplay } from '../aircraft/baro.js';
 import { spokenBaroPressure } from './local-readback.js';
 
 const supported = (family) => ['fbw-a32nx', 'fenix-a32x'].includes(family);
 const modeText = (mode) => mode === 'std' ? 'standard pressure' : mode === 'qnh' ? 'Q N H' : 'Q F E';
 
-function readSide(family, side, setting, read) {
-  const valueMode = family === 'fbw-a32nx' ? read(`baro.${side}.valueMode`) : null;
-  let mode;
-  if (family === 'fbw-a32nx') {
-    const raw = read(`baro.${side}.mode`);
-    if (raw === 0 && valueMode === 0) mode = 'std';
-    else if ([1, 2].includes(raw) && [1, 2].includes(valueMode)) mode = raw === 1 ? 'qnh' : 'qfe';
-  } else {
-    const qnh = read(`baro.${side}.qnh`);
-    if (typeof qnh === 'boolean') mode = qnh ? 'qnh' : 'std';
-  }
+function readSide(side, setting, read) {
+  const { mode, unit, value } = readBaroDisplay(side, read);
   if (!mode) return null;
   if (mode === 'std' || !setting) return { mode, text: modeText(mode) };
-  const unitValue = read(`flightGuidance.baroUnit${side === 'captain' ? 'Captain' : 'FirstOfficer'}`);
-  const unit = family === 'fbw-a32nx'
-    ? (unitValue === false && valueMode === 1 ? 'hPa' : unitValue === true && valueMode === 2 ? 'inHg' : null)
-    : (unitValue === 'hpa' ? 'hPa' : unitValue === 'inhg' ? 'inHg' : null);
   if (!unit) return null;
-  const value = read(family === 'fbw-a32nx' ? `baro.${side}.value` : `baro.${side}.${unit === 'hPa' ? 'hpa' : 'inhg'}`);
   if (typeof value !== 'number' || parseBaroPressure(value, unit) == null) return null;
   return { mode, text: `${modeText(mode)} ${spokenBaroPressure(value, unit)} ${unit === 'hPa' ? 'hectopascals' : 'inches of mercury'}` };
 }
 
 function answerBaro(family, target, setting, read) {
   if (!supported(family) || read('baro.healthy') !== true) return null;
-  const sides = baroSides(target), readings = sides.map(side => readSide(family, side, setting, read));
+  const sides = baroSides(target), readings = sides.map(side => readSide(side, setting, read));
   const complete = readings.every(Boolean);
   const same = complete && readings.every(r => r.text === readings[0].text);
   const text = same ? `${BARO_SIDE_LABELS[target]} ${readings[0].text}.`

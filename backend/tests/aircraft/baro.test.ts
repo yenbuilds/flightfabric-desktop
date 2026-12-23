@@ -312,7 +312,7 @@ test('real sidecar validation accepts exact A32NX barometer events and unit sett
 test('trusted A32NX barometer recipes retain independent write, limit and shared-guard expectations', () => {
   for (const profile of [PROFILE, { ...PROFILE, _profileKey: 'local/msfs/fbw-a32nx' }, { id: 'generic', simulator: 'msfs' }]) {
     const commands = buildAircraftControlCapabilities(profile, { capabilities }).aircraftCommands.commands.filter((c) => c.id.startsWith('baro.'));
-    assert.equal(commands.length, profile === PROFILE ? 9 : 0);
+    assert.equal(commands.length, profile === PROFILE ? 11 : 0);
   }
   const source = defaultAircraftIntegrationRegistry.resolveForProfile(PROFILE._profileKey);
   for (const target of ['captain', 'firstOfficer', 'both']) for (const operation of ['qnhHpa', 'qnhInHg', 'std']) {

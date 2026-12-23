@@ -59,6 +59,9 @@ function getDefaultTelemetry() {
     fuelUnit: 'gal',
     fuelTotalWeightLbs: null,
     gearState: '--',
+    gearReceivedAt: null,
+    flapsDetent: null,
+    spoilersReceivedAt: null,
     gear: {
       nose: null,
       left: null,
@@ -428,6 +431,7 @@ export const useFlightStore = defineStore('flight', {
     },
 
     updateGear(data) {
+      this.telemetry.gearReceivedAt = data && data.available !== false ? Date.now() : null;
       if (!data) return;
       const state = resolveGearState(data);
       this.telemetry.gearState = state;
@@ -457,6 +461,11 @@ export const useFlightStore = defineStore('flight', {
         : Number.isFinite(flapsValue?.fraction) ? flapsValue.fraction * 100 : null;
       const validNotch = Number.isFinite(notch) && notch >= 0;
       const validPercent = percent != null && percent >= 0 && percent <= 100;
+      // Only the mapped handle index supplies a profile detent. UP can be
+      // both notch 0 and 0 percent. An angle or percentage alone is ambiguous.
+      this.telemetry.flapsDetent = validNotch && flapsValue.source === 'profile' && flapsValue.available !== false
+        && typeof flapsValue.label === 'string' && flapsValue.label.trim()
+        ? { value: flapsValue.label.trim().toLowerCase(), receivedAt: Date.now() } : null;
       if (validNotch && notch !== percent) {
         const label = flapsValue.label || flapsValue.notch;
         this.telemetry.flaps = label === 0 || label === '0' ? 'UP' : String(label);
@@ -474,6 +483,7 @@ export const useFlightStore = defineStore('flight', {
     },
 
     updateSpoilers(value) {
+      this.telemetry.spoilersReceivedAt = value && value.available !== false ? Date.now() : null;
       this.telemetry.spoilers = value?.state != null ? String(value.state) : 'N/A';
     },
 

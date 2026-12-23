@@ -32,7 +32,7 @@ type RunSimbridgeCore = (options: {
   httpPort: number | null;
   desktopOrigin?: string;
   onTerminalApproval?: (approve: (code: string) => boolean) => void;
-  onDesktopBootstrap?: (payload: { wsAuthToken: string; remoteAccessEnabled: boolean }) => void;
+  onDesktopBootstrap?: (payload: { wsAuthToken: string; remoteAccessEnabled: boolean; phoneAppSupported: boolean }) => void;
   shutdownSignal?: AbortSignal;
   onFatalError?: (source: string, error: unknown) => void;
   onUpdateReadiness?: (check: (() => string) | null) => void;

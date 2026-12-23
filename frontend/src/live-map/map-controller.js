@@ -639,18 +639,18 @@ export function createLiveMapController({
   }
 
   function invalidateSizeStaggered() {
-    if (!liveMap) return;
+    if (!liveMap || !isLiveMapVisible()) return;
     if (liveMapResizeRaf != null) windowRef.cancelAnimationFrame?.(liveMapResizeRaf);
     liveMapResizeRaf = windowRef.requestAnimationFrame(() => {
       liveMapResizeRaf = null;
-      if (!liveMap) return;
+      if (!liveMap || !isLiveMapVisible()) return;
       liveMap.invalidateSize({ pan: false, animate: false });
     });
 
     if (liveMapResizeTimer != null) windowRef.clearTimeout(liveMapResizeTimer);
     liveMapResizeTimer = windowRef.setTimeout(() => {
       liveMapResizeTimer = null;
-      if (!liveMap) return;
+      if (!liveMap || !isLiveMapVisible()) return;
       liveMap.invalidateSize({ pan: false, animate: false });
     }, 140);
   }

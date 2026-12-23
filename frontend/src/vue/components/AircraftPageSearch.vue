@@ -1,13 +1,15 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useDocumentEvent } from '../composables/useDocumentEvent.js';
+import { useAircraftPanelsStore } from '../stores/aircraft-panels.js';
 import { normalizeAircraftSearchText as normalizeSearchText, useAircraftControlsStore } from '../stores/aircraft-controls.js';
 
 const props = defineProps({
   target: { type: Object, default: null },
   contentKey: { type: String, default: '' },
 });
-const emit = defineEmits(['expanded-change', 'mode-change', 'open-command']);
+const emit = defineEmits(['expanded-change', 'mode-change', 'open-command', 'add-to-panel']);
+const panels = useAircraftPanelsStore();
 const controls = useAircraftControlsStore();
 
 const searchRoot = ref(null);
@@ -180,7 +182,7 @@ function collectMatches() {
   const candidates = Array.from(root.querySelectorAll(RESULT_TARGET_SELECTOR))
     .filter((element) => (
       isSearchable(element)
-      && !element.closest?.('.aircraft-page-tools, .aircraft-find, [data-aircraft-section-ribbon], [data-aircraft-orientation]')
+      && !element.closest?.('.aircraft-page-tools, .aircraft-find, [data-aircraft-section-ribbon]')
       && normalizeSearchText(searchableElementText(element)).includes(needle)
     ));
 
@@ -480,7 +482,7 @@ defineExpose({ open: () => expandSearch(), close: collapseSearch,
         <button v-else type="button" class="aircraft-find__link aircraft-find__switch" data-aircraft-search-mode="commands" @click="selectMode('commands')">Back to controls and presets</button>
       </div>
       <template v-if="mode === 'commands'">
-        <button v-if="!query.trim()" type="button" class="aircraft-find__link" @click="openCommand(null, $event)">Open Control library</button>
+        <button v-if="!query.trim()" type="button" class="aircraft-find__link" aria-haspopup="dialog" aria-controls="aircraft-controls-modal" @click="openCommand(null, $event)">Browse all controls</button>
         <ul v-else-if="commandMatches.length" class="aircraft-find__results" aria-label="Matching commands and presets">
           <li v-for="command in commandMatches" :key="command.id" :data-aircraft-search-result="command.id">
             <div class="aircraft-find__result-copy">
@@ -489,7 +491,9 @@ defineExpose({ open: () => expandSearch(), close: collapseSearch,
               <p v-if="controls.commandVoiceExample(command)" class="aircraft-find__voice">Say “{{ controls.commandVoiceExample(command) }}”</p>
               <p v-if="controls.commandUnavailableReason(command.id)" class="aircraft-find__reason">{{ controls.commandUnavailableReason(command.id) }}</p>
             </div>
-            <button type="button" class="aircraft-find__link" :aria-label="`${command.kind === 'preset' ? 'Show preset' : 'Open in Control library'}: ${command.label}`" @click="openCommand(command, $event)">{{ command.kind === 'preset' ? 'Show preset' : 'Open in Control library' }}</button>
+            <button type="button" class="aircraft-find__link" :aria-label="`${command.kind === 'preset' ? 'Show preset' : 'Show control'}: ${command.label}`" @click="openCommand(command, $event)">{{ command.kind === 'preset' ? 'Show preset' : 'Show control' }}</button>
+            <button v-if="panels.canEdit && command.kind === 'action'" type="button" class="aircraft-find__link"
+              :aria-label="`Add ${command.label} to panel`" @click="emit('add-to-panel', command.id)">Add to panel</button>
           </li>
         </ul>
       </template>

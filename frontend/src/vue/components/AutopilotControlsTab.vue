@@ -6,7 +6,7 @@ import GenericNavRadios from './GenericNavRadios.vue';
 import AircraftSectionRibbon from './aircraft-specific/AircraftSectionRibbon.vue';
 import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
 import { useFlightStore } from '../stores/flight.js';
-import { getAircraftControlCommandPendingKey } from '../../aircraft/control-ui.js';
+import { getAircraftControlCanonicalCommandId, getAircraftControlCommandPendingKey } from '../../aircraft/control-ui.js';
 
 const aircraftControls = useAircraftControlsStore();
 const flight = useFlightStore();
@@ -392,6 +392,7 @@ function requestLightSet(light, value) {
           v-for="command in surfaceCommands"
           :key="command.id"
           :id="command.id"
+          :data-aircraft-command="getAircraftControlCanonicalCommandId(command.command)"
           :class="[modeButtonClass, isCommandDisabled(command.command) ? 'opacity-50 cursor-not-allowed' : '', isCommandBusy(command.command) ? 'border-accent/50 bg-accent/10' : '']"
           :disabled="isCommandDisabled(command.command)"
           :aria-label="`${command.label} ${command.value}`"
@@ -421,6 +422,7 @@ function requestLightSet(light, value) {
           :key="light.key"
           class="generic-light-card"
           :data-generic-light="light.key"
+          :data-aircraft-command="getAircraftControlCanonicalCommandId(getLightCommand(light.key, true))"
           :data-aircraft-control-group="`generic-light-${light.key}`"
           :data-aircraft-search-label="`${light.label} light`"
         >
@@ -498,6 +500,7 @@ function requestLightSet(light, value) {
         >
           <button
             :id="mode.id"
+            :data-aircraft-command="getAircraftControlCanonicalCommandId(mode.command)"
             :class="[modeButtonClass, mode.active ? 'border-accent bg-accent/10' : '', isCommandDisabled(mode.command) ? 'opacity-50 cursor-not-allowed' : '', isCommandBusy(mode.command) ? 'border-accent/50 bg-accent/10' : '']"
             :data-mode="mode.dataMode || undefined"
             :disabled="isCommandDisabled(mode.command)"
@@ -514,7 +517,8 @@ function requestLightSet(light, value) {
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        <div v-for="selector in selectors" :key="selector.mode" class="controls-selector-card p-3">
+        <div v-for="selector in selectors" :key="selector.mode" class="controls-selector-card p-3"
+          :data-aircraft-command="getAircraftControlCanonicalCommandId(getSelectorSetCommand(selector.mode))">
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs text-gray-500 uppercase tracking-wider">{{ selector.label }}</span>
             <AppTooltip
@@ -527,6 +531,7 @@ function requestLightSet(light, value) {
                 :class="[selectorStates[selector.mode].engaged ? 'border border-accent/50 bg-accent/10' : '', isCommandDisabled(getSelectorHoldCommand(selector.mode)) ? 'opacity-50 cursor-not-allowed' : '', isCommandBusy(getSelectorHoldCommand(selector.mode)) ? 'ring-1 ring-accent/40' : '']"
                 :data-mode="selector.mode"
                 data-action="engage"
+                :data-aircraft-command="getAircraftControlCanonicalCommandId(getSelectorHoldCommand(selector.mode))"
                 :aria-label="`Toggle ${selector.label} hold, currently ${selectorStates[selector.mode].label}`"
                 :disabled="isCommandDisabled(getSelectorHoldCommand(selector.mode))"
                 :aria-busy="isCommandBusy(getSelectorHoldCommand(selector.mode)) ? 'true' : 'false'"
@@ -615,6 +620,7 @@ function requestLightSet(light, value) {
           >
             <button
               :id="mode.id"
+              :data-aircraft-command="getAircraftControlCanonicalCommandId(mode.command)"
               class="controls-nav-button ap-nav-btn px-4 py-2 text-sm font-medium transition-all hover:border-accent/50"
               :class="[mode.active ? 'border-accent bg-accent/10' : '', isCommandDisabled(mode.command) ? 'opacity-50 cursor-not-allowed' : '', isCommandBusy(mode.command) ? 'ring-1 ring-accent/40' : '']"
               :disabled="isCommandDisabled(mode.command)"

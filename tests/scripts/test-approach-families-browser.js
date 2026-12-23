@@ -91,10 +91,11 @@ async function browser() {
         assert.deepEqual(await evaluate('return familiesTest.sent[0];'), { type: 'canonical', commandId: 'surfaces.spoilers.set', input: { value: 'half' } });
         assert.equal(await evaluate(`return [...document.querySelectorAll('${group} button')].every(b => b.disabled);`), true, `${profile} pending shared physical control`);
         await evaluate('familiesTest.clear(); await familiesTest.publish();');
-        if (profile === 'pmdg-777') {
-          for (const [handle, selected] of [[75, true], [50, false], [100, false]]) {
-            await evaluate(`await familiesTest.publish(false, { 'controls.speedbrakePercent': ${handle} });`);
-            assert.equal(await evaluate(`return document.querySelector('${selectButton}').getAttribute('aria-pressed');`), String(selected), `777 HALF at SDK lever ${handle}`);
+        if (profile === 'pmdg-777' || profile === 'pmdg-737') {
+          const field = profile === 'pmdg-777' ? 'controls.speedbrakePercent' : 'flightControls.speedbrakePercent';
+          for (const [handle, selected] of [[profile === 'pmdg-777' ? 75 : 62.5, true], [50, false], [100, false]]) {
+            await evaluate(`await familiesTest.publish(false, { '${field}': ${handle} });`);
+            assert.equal(await evaluate(`return document.querySelector('${selectButton}').getAttribute('aria-pressed');`), String(selected), `${profile} HALF at lever ${handle}`);
           }
         }
         const brakeButton = fenix ? '[aria-label="Autobrake MEDIUM"]' : `[data-aircraft-action="${profile === 'pmdg-737' ? 'gear.autobrake.level3' : 'controls.autobrake.disarm'}"]`;

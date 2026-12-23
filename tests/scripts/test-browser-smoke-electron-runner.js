@@ -675,68 +675,22 @@ async function assertRemoteSecondScreenGuideLayout(windowRef) {
   const remoteUrl = new URL(targetUrl);
   remoteUrl.pathname = '/remote';
   await windowRef.loadURL(remoteUrl.toString());
-  await setContentSizeAndWait(windowRef, 390, 844, 'remote phone');
-
-  await waitFor(
-    windowRef,
-    "document.getElementById('second-screen-guide') && document.getElementById('second-screen-guide-dismiss')",
-    'phone second-screen guidance on the remote route',
-  );
-
-  const phoneResult = await evaluate(windowRef, `(() => {
-    const guide = document.getElementById('second-screen-guide');
-    const guideRect = guide?.getBoundingClientRect();
-    return {
-      display: guide ? getComputedStyle(guide).display : 'missing',
-      width: guideRect?.width || 0,
-      height: guideRect?.height || 0,
-      pageWidth: Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0),
-      viewportWidth: window.innerWidth,
-    };
-  })();`);
-
-  assert.notEqual(phoneResult.display, 'none', 'paired phone should offer the short Controls orientation');
-  assert.ok(phoneResult.width > 0 && phoneResult.height > 0, 'paired phone guidance should be visible');
-  assert.ok(phoneResult.pageWidth <= phoneResult.viewportWidth + 2, 'phone guidance should not introduce horizontal overflow');
+  await waitFor(windowRef, `(() => {
+    const profiles = document.getElementById('vue-app-root')?.__vue_app__?.config.globalProperties.$pinia?._s.get('profiles');
+    return profiles?.authorizationAcknowledged && ['aircraft-control','full-control'].includes(profiles.authorizationScope);
+  })()`, 'PC confirms control access');
+  for (const [width,height,label] of [[390,844,'phone'], [844,326,'landscape phone'], [700,900,'compact tablet']]) {
+    await setContentSizeAndWait(windowRef, width, height, label);
+    assert.equal(await evaluate(windowRef, "Boolean(document.querySelector('#second-screen-guide,#device-pairing-request'))"), false,
+      'paired ' + label + ' opens without a welcome card or pairing form');
+    assert.ok(await evaluate(windowRef, 'Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= innerWidth + 2'),
+      'paired ' + label + ' has no horizontal overflow');
+  }
   assert.equal(await evaluate(windowRef, `document.querySelectorAll('[data-mobile-voice-setup], [data-phone-voice-start], [data-phone-voice-download]').length`), 0,
     'built remote page offers no microphone or certificate setup');
   assert.equal(await evaluate(windowRef, `performance.getEntriesByType('resource').filter(entry => /\\/(?:api\\/)?mobile-voice(?:\\/|$)/.test(new URL(entry.name).pathname)).length`), 0,
     'production phone runtime never contacts the deferred microphone service');
 
-  await setContentSizeAndWait(windowRef, 700, 900, 'remote compact tablet');
-  await waitFor(
-    windowRef,
-    "document.getElementById('second-screen-guide')?.getClientRects().length > 0",
-    'compact-tablet second-screen guidance on the remote route',
-  );
-
-  const result = await evaluate(windowRef, `(() => {
-    const guide = document.getElementById('second-screen-guide');
-    const dismiss = document.getElementById('second-screen-guide-dismiss');
-    const guideRect = guide?.getBoundingClientRect();
-    const dismissRect = dismiss?.getBoundingClientRect();
-    return {
-      viewportWidth: window.innerWidth,
-      pageWidth: Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0),
-      guideLeft: guideRect?.left || 0,
-      guideRight: guideRect?.right || 0,
-      guideHeight: guideRect?.height || 0,
-      dismissWidth: dismissRect?.width || 0,
-      dismissHeight: dismissRect?.height || 0,
-      text: guide?.textContent || '',
-    };
-  })();`);
-
-  assert.ok(result.guideHeight >= 100, 'second-screen guide should remain visibly sized on a compact tablet');
-  assert.ok(result.guideLeft >= 0 && result.guideRight <= result.viewportWidth, 'second-screen guide should fit the compact-tablet viewport');
-  assert.ok(result.pageWidth <= result.viewportWidth + 2, 'second-screen guide should not introduce horizontal overflow');
-  assert.ok(result.dismissWidth >= 44 && result.dismissHeight >= 44, 'second-screen guide dismissal should keep a 44px touch target');
-  assert.ok(result.text.includes('New flights appear automatically'), 'phone guidance should explain that a new flight needs no scan');
-  assert.ok(result.text.includes('restarting FlightFabric') && result.text.includes('new pairing code'),
-    'paired phone guidance explains how to restore access after restart');
-
-  await click(windowRef, "document.getElementById('second-screen-guide-dismiss')", 'second-screen guide dismissal');
-  await waitFor(windowRef, "!document.getElementById('second-screen-guide')", 'dismissed second-screen guide');
 }
 
 async function assertTimelineEventLayout(windowRef) {
@@ -941,11 +895,11 @@ async function assertAircraftSearchSmoke(windowRef) {
     'PMDG 777 page and Aircraft search input',
   );
 
-  // Control library and voice each have a direct launcher.
+  // Find controls and Voice are the direct launchers.
   await waitFor(windowRef, `(() => {
-    const guide = document.querySelector('[data-aircraft-controls-trigger]');
+    const search = document.querySelector('.aircraft-find__launcher');
     const voice = document.querySelector('[data-aircraft-voice-control-trigger]');
-    return [guide, voice].every(element => {
+    return [search, voice].every(element => {
       const rect = element?.getBoundingClientRect();
       return rect?.width > 0 && rect.height > 0;
     });
@@ -956,12 +910,10 @@ async function assertAircraftSearchSmoke(windowRef) {
     const launcher = document.querySelector('.aircraft-find__launcher');
     const panel = document.getElementById('aircraft-find-panel');
     const content = document.querySelector('.aircraft-tab-search-content');
-    const guide = document.querySelector('[data-aircraft-controls-trigger]');
     const voice = document.querySelector('[data-aircraft-voice-control-trigger]');
-    if (!bar || !launcher || !panel || !content || !guide || !voice) return { missing: true };
+    if (!bar || !launcher || !panel || !content || !voice) return { missing: true };
     const barRect = bar.getBoundingClientRect();
     const launcherRect = launcher.getBoundingClientRect();
-    const guideRect = guide.getBoundingClientRect();
     const voiceRect = voice.getBoundingClientRect();
     const contentRect = content.getBoundingClientRect();
     return {
@@ -971,9 +923,7 @@ async function assertAircraftSearchSmoke(windowRef) {
       panelDisplay: getComputedStyle(panel).display,
       verticalOffset: Math.abs(contentRect.top - barRect.top),
       launcherCenter: launcherRect.top + (launcherRect.height / 2),
-      guideCenter: guideRect.top + (guideRect.height / 2),
       voiceCenter: voiceRect.top + (voiceRect.height / 2),
-      guideHeight: guideRect.height,
       voiceHeight: voiceRect.height,
     };
   })();`);
@@ -982,11 +932,12 @@ async function assertAircraftSearchSmoke(windowRef) {
   assert.equal(collapsedSearch.panelDisplay, 'none', 'Aircraft search panel should start collapsed');
   assert.notEqual(collapsedSearch.launcherDisplay, 'none', 'Aircraft search launcher should remain discoverable');
   assert.ok(collapsedSearch.verticalOffset <= 8, 'Aircraft search should remain within the centered page-tools row');
-  assert.ok(collapsedSearch.guideHeight >= 44 && collapsedSearch.voiceHeight >= 44, 'Control library and the direct voice launcher stay touch sized');
+  assert.ok(collapsedSearch.voiceHeight >= 44, 'the direct voice launcher stays touch sized');
 
+  await click(windowRef, "document.querySelector('.aircraft-find__launcher')", 'Find controls');
   await click(
     windowRef,
-    "document.querySelector('[data-aircraft-controls-trigger]')",
+    "document.querySelector('.aircraft-find [aria-controls=\"aircraft-controls-modal\"]')",
     'Control library before search shortcut check',
   );
   await waitFor(
@@ -1016,7 +967,7 @@ async function assertAircraftSearchSmoke(windowRef) {
   }))();`);
   assert.equal(modalShortcut.missing, false, 'Control library should expose a focusable control');
   assert.equal(modalShortcut.defaultPrevented, false, 'Aircraft page search should not claim Ctrl+F from an open modal');
-  assert.equal(modalShortcutOutcome.searchExpanded, false, 'Ctrl+F in a modal should not expand the background Aircraft search');
+  assert.equal(modalShortcutOutcome.searchExpanded, true, 'Ctrl+F in a modal leaves the originating Aircraft search open');
   assert.equal(modalShortcutOutcome.focusStayedInDialog, true, 'Ctrl+F in a modal should preserve modal focus containment');
   await click(
     windowRef,
@@ -1028,6 +979,7 @@ async function assertAircraftSearchSmoke(windowRef) {
     "!document.querySelector('[data-aircraft-controls-modal]')",
     'closed Control library after search shortcut check',
   );
+  await click(windowRef, "document.querySelector('.aircraft-find__collapse')", 'close Aircraft search');
 
   await evaluate(windowRef, `(() => {
     document.dispatchEvent(new KeyboardEvent('keydown', {
@@ -1255,7 +1207,7 @@ async function assertAircraftSearchSmoke(windowRef) {
   await setContentSizeAndWait(windowRef, viewportWidth, viewportHeight, 'Aircraft blurred-search focus desktop');
   await waitFor(windowRef, "getComputedStyle(document.querySelector('.aircraft-find')).display !== 'none'", 'visible collapsed Aircraft search before blur cleanup');
   const collapsedLauncherBlurred = await evaluate(windowRef, `(() => {
-    const guide = document.querySelector('[data-aircraft-controls-trigger]');
+    const guide = document.querySelector('[data-aircraft-voice-control-trigger]');
     const launcher = document.querySelector('.aircraft-find__launcher');
     guide?.focus({ preventScroll: true });
     launcher?.focus({ preventScroll: true });
@@ -1281,12 +1233,12 @@ async function assertAircraftSearchSmoke(windowRef) {
   await setContentSizeAndWait(windowRef, viewportWidth, viewportHeight, 'Aircraft collapsed-search focus desktop');
   await waitFor(windowRef, "getComputedStyle(document.querySelector('.aircraft-find')).display !== 'none'", 'visible collapsed Aircraft search before focus transfer');
   const collapsedLauncherFocused = await evaluate(windowRef, `(() => {
-    document.querySelector('[data-aircraft-controls-trigger]')?.focus({ preventScroll: true });
+    document.querySelector('[data-aircraft-voice-control-trigger]')?.focus({ preventScroll: true });
     const launcher = document.querySelector('.aircraft-find__launcher');
     launcher?.focus({ preventScroll: true });
     launcher?.dispatchEvent(new FocusEvent('focusin', {
       bubbles: true,
-      relatedTarget: document.querySelector('[data-aircraft-controls-trigger]'),
+      relatedTarget: document.querySelector('[data-aircraft-voice-control-trigger]'),
     }));
     return document.activeElement?.classList.contains('aircraft-find__launcher') === true;
   })();`);
@@ -1491,12 +1443,11 @@ async function assertAircraftSearchSmoke(windowRef) {
   })();`);
   const mobileToolsCollapsed = await evaluate(windowRef, `(() => {
     const tools = document.querySelector('.aircraft-page-tools');
-    const guide = document.querySelector('[data-aircraft-controls-trigger]');
     const voice = document.querySelector('[data-aircraft-voice-control-trigger]');
     const launcher = document.querySelector('.aircraft-find__launcher');
     const preset = document.querySelector('[data-aircraft-presets-section]');
     const cards = [...document.querySelectorAll('[data-aircraft-quick-actions] [data-aircraft-preset]')];
-    if (!tools || !guide || !voice || !launcher || !preset || cards.length === 0) return { missing: true };
+    if (!tools || !voice || !launcher || !preset || cards.length === 0) return { missing: true };
     const rect = (element) => {
       const value = element.getBoundingClientRect();
       return { width: value.width, height: value.height, left: value.left, right: value.right, top: value.top, bottom: value.bottom };
@@ -1508,7 +1459,6 @@ async function assertAircraftSearchSmoke(windowRef) {
       voiceHeight: voice.getBoundingClientRect().height,
       compactMediaMatches: matchMedia('(max-width: 1100px), (max-height: 500px) and (pointer: coarse)').matches,
       tools: rect(tools),
-      guide: rect(guide),
       launcher: rect(launcher),
       preset: rect(preset),
       cards: cards.map((card) => ({
@@ -1519,7 +1469,6 @@ async function assertAircraftSearchSmoke(windowRef) {
   })();`);
   assert.equal(mobileToolsCollapsed.missing, false, 'generic Aircraft mobile tools should render');
   assert.ok(mobileToolsCollapsed.voiceHeight >= 44, 'voice phrases remain directly visible on phone');
-  assert.ok(mobileToolsCollapsed.guide.width >= 44 && mobileToolsCollapsed.guide.height >= 44, `phone Control library should have a direct touch-sized launcher: ${JSON.stringify(mobileToolsCollapsed)}`);
   assert.equal(await evaluate(windowRef, "document.querySelectorAll('.aircraft-tools-toggle, #aircraft-secondary-tools-panel').length"), 0, 'a single remaining tool should not hide behind a Tools disclosure');
   assert.ok(mobileToolsCollapsed.tools.height >= 44 && mobileToolsCollapsed.tools.height <= 112, 'phone actions should fit in at most two compact touch rows');
   assert.ok(mobileToolsCollapsed.launcher.width >= 44 && mobileToolsCollapsed.launcher.height >= 44, 'mobile Aircraft search launcher should remain touch sized');
@@ -1543,10 +1492,9 @@ async function assertAircraftSearchSmoke(windowRef) {
     const actions = document.querySelector('.aircraft-page-tool-actions');
     const search = document.querySelector('.aircraft-find--expanded');
     const panel = document.getElementById('aircraft-find-panel');
-    const guide = document.querySelector('[data-aircraft-controls-trigger]');
     const voice = document.querySelector('[data-aircraft-voice-control-trigger]');
     const preset = document.querySelector('[data-aircraft-presets-section]');
-    if (!tools || !actions || !search || !panel || !guide || !voice || !preset) return { missing: true };
+    if (!tools || !actions || !search || !panel || !voice || !preset) return { missing: true };
     const rect = (element) => {
       const value = element.getBoundingClientRect();
       return { width: value.width, height: value.height, left: value.left, right: value.right, top: value.top, bottom: value.bottom };
@@ -1555,7 +1503,6 @@ async function assertAircraftSearchSmoke(windowRef) {
       missing: false,
       viewportWidth: window.innerWidth,
       pageWidth: Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0),
-      guideHeight: guide.getBoundingClientRect().height,
       voiceHeight: voice.getBoundingClientRect().height,
       tools: rect(tools),
       actions: rect(actions),
@@ -1565,7 +1512,6 @@ async function assertAircraftSearchSmoke(windowRef) {
     };
   })();`);
   assert.equal(mobileToolsExpanded.missing, false, 'expanded generic Aircraft mobile search should render');
-  assert.equal(mobileToolsExpanded.guideHeight, 0, 'expanded mobile search should temporarily own the toolbar row');
   assert.ok(mobileToolsExpanded.voiceHeight >= 44, 'expanded mobile search should keep the direct Voice launcher available');
   assert.ok(mobileToolsExpanded.search.width >= mobileToolsExpanded.tools.width - 6, 'expanded mobile search should use the full tools width');
   assert.ok(mobileToolsExpanded.panel.width >= mobileToolsExpanded.search.width - 2, 'expanded mobile search panel should fill its search region');
@@ -1691,22 +1637,31 @@ async function assertLiveMapFollowControl(windowRef) {
   const attachedDebugger = !windowRef.webContents.debugger.isAttached();
   if (attachedDebugger) windowRef.webContents.debugger.attach('1.3');
   await windowRef.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
-  for (const [width, height] of [[viewportWidth, viewportHeight], [390, 844], [320, 700], [700, 390]]) {
-    await windowRef.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: width <= 760, maxTouchPoints: 5 });
+  for (const [width, height, device] of [[viewportWidth, viewportHeight, 'desktop'], [768, 1024, 'tablet'],
+    [390, 844, 'phone'], [320, 700, 'phone'], [700, 390, 'phone']]) {
+    const phone = device === 'phone';
+    await windowRef.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: device !== 'desktop', maxTouchPoints: 5 });
     await setContentSizeAndWait(windowRef, width, height, 'Live Map follow control');
+    if (phone) {
+      await waitFor(windowRef, `!document.querySelector('#live-map-view-2d, #live-map-view-3d, .live-map-wrap.map-view-3d-active')
+        && document.getElementById('live-map-3d').classList.contains('map-view-hidden')
+        && document.getElementById('live-map').getClientRects().length > 0`, `2D only on ${width}x${height} phone`);
+    }
     // Initial centering briefly suppresses zoomstart from pausing follow. This
     // checks the on-map recovery action, so retry a real enabled zoom until the
     // controller accepts user interaction instead of racing its initialization.
     await waitFor(windowRef, `(() => {
       if (document.getElementById('live-map-center-btn')?.textContent.trim() === 'Resume Follow') return true;
       const zoom = document.querySelector('#live-map .leaflet-control-zoom-in');
-      if (document.getElementById('live-map-view-2d')?.getAttribute('aria-pressed') === 'true'
+      if (!document.querySelector('.live-map-wrap.map-view-3d-active')
         && zoom?.getClientRects().length && zoom.getAttribute('aria-disabled') !== 'true') zoom.click();
       return false;
     })()`, `on-map Resume Follow action at ${width}px`, 2000);
-    for (const mode of ['2d', '3d']) {
-      await click(windowRef, `document.getElementById('live-map-view-${mode}')`, `Live Map ${mode} view`);
-      await waitFor(windowRef, `document.getElementById('live-map-view-${mode}')?.getAttribute('aria-pressed') === 'true'`, `${mode} live map selected`);
+    for (const mode of phone ? ['2d'] : ['2d', '3d']) {
+      if (!phone) {
+        await click(windowRef, `document.getElementById('live-map-view-${mode}')`, `Live Map ${mode} view`);
+        await waitFor(windowRef, `document.getElementById('live-map-view-${mode}')?.getAttribute('aria-pressed') === 'true'`, `${mode} live map selected`);
+      }
       await evaluate(windowRef, "document.querySelector('.live-map-wrap').scrollIntoView({ block: 'center' })");
       await wait(200);
       if (mode === '3d') {
@@ -1770,12 +1725,12 @@ async function assertLiveMapFollowControl(windowRef) {
       assert.deepEqual(layout.overlaps, [], `Follow control should avoid map overlays at ${width}px in ${mode}: ${JSON.stringify(layout.geometry)}`);
       assert.equal(layout.legendOverlapsHud, false, `3D map details should not cover readouts at ${width}px: ${JSON.stringify(layout.geometry)}`);
       assert.equal(layout.legendReachable, true, `3D map details should stay legible and scroll to every note at ${width}px: ${JSON.stringify(layout.geometry)}`);
-      if (mode === '3d') {
+      if (mode === '3d' || phone) {
         const point = await evaluate(windowRef, `(() => {
           const rect = document.getElementById('live-map-center-btn').getBoundingClientRect();
           return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
         })()`);
-        if (width <= 760) {
+        if (device !== 'desktop') {
           const touchAtButton = windowRef.webContents.executeJavaScript(`new Promise(resolve => {
             const signal = AbortSignal.timeout(3000);
             signal.addEventListener('abort', () => resolve(false), { once: true });
@@ -1791,9 +1746,10 @@ async function assertLiveMapFollowControl(windowRef) {
           windowRef.webContents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
           windowRef.webContents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
         }
-        await waitFor(windowRef, "document.getElementById('live-map-center-btn')?.textContent.trim() === 'Center'", `pointer activation resumes 3D follow at ${width}px`, 3000);
+        await waitFor(windowRef, "document.getElementById('live-map-center-btn')?.textContent.trim() === 'Center'", `pointer activation resumes ${mode} follow at ${width}px`, 3000);
       }
     }
+    if (phone) continue;
     await click(windowRef, "document.getElementById('live-map-view-2d')", 'Restore 2D live map');
     await waitFor(windowRef, "document.getElementById('live-map-center-btn')?.textContent.trim() === 'Resume Follow'", 'retained paused 2D state');
     await evaluate(windowRef, "document.getElementById('live-map-center-btn').focus()");
@@ -1801,8 +1757,13 @@ async function assertLiveMapFollowControl(windowRef) {
     windowRef.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Space' });
     windowRef.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Space' });
     await waitFor(windowRef, "document.getElementById('live-map-follow-status')?.textContent.trim() === 'Following' && document.getElementById('live-map-center-btn')?.textContent.trim() === 'Center'", 'keyboard activation resumes follow', 3000);
+    if (device === 'tablet') {
+      await click(windowRef, "document.getElementById('live-map-view-3d')", 'Enter 3D before shrinking to phone size');
+      await waitFor(windowRef, "!!document.querySelector('.live-map-wrap.map-view-3d-active')", '3D active before resize');
+    }
   }
   await setContentSizeAndWait(windowRef, viewportWidth, viewportHeight, 'Live Map desktop restore');
+  await waitFor(windowRef, "document.getElementById('live-map-view-2d')?.getAttribute('aria-pressed') === 'true' && !!document.getElementById('live-map-view-3d')", 'larger screens regain the toggle and stay in 2D');
   await windowRef.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: false });
   await windowRef.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false });
   if (attachedDebugger) windowRef.webContents.debugger.detach();
@@ -2209,7 +2170,7 @@ async function runFixedNavigationSmoke(windowRef) {
   assert.equal(result.retired, false, 'fresh startup offers no workspace picker, selector or suggestion');
   assert.equal(result.stored, null, 'startup must not create a retired workspace preference');
   assert.equal(result.mapActive, true, 'fresh startup opens the live map');
-  assert.deepEqual(result.tabs, ['autopilot', 'livemap', 'dispatch', 'timeline', 'settings', 'system']);
+  assert.deepEqual(result.tabs, ['autopilot', 'panel-studio', 'livemap', 'dispatch', 'timeline', 'settings', 'system']);
   assert.deepEqual(result.actions, ['Setup', 'Connect a phone or tablet'], 'permanent setup actions should remain available alongside page routes');
   assert.deepEqual(result.mobile, ['livemap', 'autopilot', 'dispatch', 'timeline']);
 }
@@ -2270,7 +2231,6 @@ async function assertJoystickReleaseHoldLayout(windowRef) {
   }
   await evaluate(windowRef, `(() => {
     document.getElementById('vue-app-root').__vue_app__.config.globalProperties.$pinia._s.get('voiceControl').$patch(window.__ffVoiceKeycapOriginal);
-    document.getElementById('vue-app-root').__vue_app__.config.globalProperties.$pinia._s.get('voiceControl').settingsReturnToAircraft = false;
     delete window.__ffVoiceKeycapOriginal;
   })()`);
   await setContentSizeAndWait(windowRef, viewportWidth, viewportHeight, 'voice layout restore');
@@ -2289,7 +2249,7 @@ async function assertTabScrollRestoration(windowRef) {
   const cases = [
     { tabId: 'autopilot', profile: 'pmdg-737' },
     { tabId: 'autopilot', profile: 'pmdg-777' },
-    ...['settings', 'system', 'dispatch', 'timeline', 'livemap'].map(tabId => ({ tabId })),
+    ...['panel-studio', 'settings', 'system', 'dispatch', 'timeline', 'livemap'].map(tabId => ({ tabId })),
   ];
   for (const width of [1440, 390, 320]) {
     await setContentSizeAndWait(windowRef, width, 900, 'tab scroll restoration');
@@ -2319,6 +2279,10 @@ async function assertTabScrollRestoration(windowRef) {
         await waitFor(windowRef, `document.querySelector('[data-aircraft-template="${profile}"]')`, 'Aircraft template for scroll checks');
       }
       await selectTab(tabId);
+      if (tabId === 'panel-studio') {
+        await waitFor(windowRef, "document.querySelector('#tab-panel-studio [data-studio-start]')?.checkVisibility()",
+          'studio receives its own catalogue over the desktop connection');
+      }
       if (profile) {
         await click(windowRef, "document.querySelector('[data-aircraft-view=controls]')", `${profile} cockpit controls before scroll check`);
         await waitFor(windowRef, "document.getElementById('aircraft-cockpit-view').checkVisibility()", `${profile} visible cockpit scroll fixture`);

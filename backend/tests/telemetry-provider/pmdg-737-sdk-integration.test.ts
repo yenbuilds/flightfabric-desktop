@@ -403,14 +403,13 @@ test('PMDG SDK startup follows aircraft changes without agreement settings', asy
     connect(target) { targets.push(target); },
     async stop() { this._started = false; },
   };
-  provider._sdkBridge = bridge;
   try {
     userSettings.settings.integrations = {};
     profileLoader.setActiveProfile('bundled/msfs/generic');
     await provider._initSdkBridge();
-    assert.equal(starts, 0, 'generic aircraft does not start the SDK');
-    assert.equal(targets.at(-1), null);
+    assert.equal(provider._sdkBridge, null, 'generic aircraft does not start the SDK');
 
+    provider._sdkBridge = bridge;
     const variants = profileLoader.listProfiles().filter((profile) => /^pmdg-(737|777)/.test(profile.id));
     assert.ok(variants.some((profile) => profile.id.startsWith('pmdg-737')));
     assert.ok(variants.some((profile) => profile.id.startsWith('pmdg-777')));
@@ -425,11 +424,58 @@ test('PMDG SDK startup follows aircraft changes without agreement settings', asy
     profileLoader.setActiveProfile('bundled/msfs/generic');
     await provider._initSdkBridge();
     assert.equal(targets.at(-1), null, 'leaving PMDG clears the SDK target');
+    assert.equal(provider._sdkBridge, null);
+    assert.equal(bridge._started, false);
     assert.deepEqual(userSettings.settings.integrations, {}, 'startup never creates acceptance records');
   } finally {
     await provider.stop();
     userSettings.settings.integrations = originalIntegrations;
     profileLoader.setActiveProfile(originalProfileKey);
+  }
+});
+
+test('737 to Fenix to 737 waits for SDK shutdown and accepts only the new session', async t => {
+  const { SdkBridge } = require('../../telemetry-provider/sdk-bridge');
+  const provider = new SimConnectTelemetryProvider();
+  provider._connected = true;
+  const original = profileLoader.getActiveProfileId();
+  const change = (id) => {
+    assert.ok(profileLoader.setActiveProfile(id));
+    return provider._initSdkBridge();
+  };
+  const publish = (bridge, courseLeftDeg) => bridge._onStdout(JSON.stringify({
+    type: 'snapshot', normalized: { automation: { ap: { selected: { courseLeftDeg } } } }, timestampIso: new Date().toISOString(),
+  }) + '\n');
+  let starts = 0;
+  t.mock.method(SdkBridge.prototype, 'start', async function () { this._started = true; starts++; });
+  let finishStop;
+  const stopped = new Promise<void>(resolve => { finishStop = resolve; });
+  try {
+    await change(PMDG_737_PROFILE_KEY);
+    const first = provider._sdkBridge;
+    publish(first, 124);
+    assert.equal(first.isDataConnected(), true);
+    first.stop = async () => { await stopped; first._started = false; };
+    const leaving = change('bundled/msfs/fenix-a320');
+    assert.equal(first.isDataConnected(), false, 'old data clears before shutdown finishes');
+    assert.equal(provider._buildSdkSecondarySource(), null);
+    const returning = change(PMDG_737_PROFILE_KEY);
+    assert.equal(starts, 1);
+    finishStop();
+    await Promise.all([leaving, returning]);
+    const current = provider._sdkBridge;
+    assert.notEqual(current, first);
+    assert.equal(starts, 2);
+    assert.equal(current.getSnapshot().target.connector, 'pmdg-737-ng3-clientdata');
+    publish(first, 125);
+    assert.equal(provider._buildSdkSecondarySource().connected, false, 'a retired snapshot cannot restore readiness');
+    publish(current, 126);
+    assert.equal(provider._buildSdkSecondarySource().connected, true);
+    assert.equal(current.getSnapshot().normalized.automation.ap.selected.courseLeftDeg, 126);
+  } finally {
+    finishStop();
+    await provider.stop();
+    profileLoader.setActiveProfile(original);
   }
 });
 
@@ -567,39 +613,54 @@ test('PMDG 737 flight director uses one complete SDK mouse click and confirms th
   assert.equal(events.length, 2, 'the idempotent FD target must not send another toggle');
 });
 
-test('PMDG 737 paired NAV command writes both active radios with BCD16 and confirms both readbacks', async () => {
+function navFixture(t, sdk = false) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 11, 22) });
   const provider = new SimConnectTelemetryProvider();
-  const rustSnapshot: any = {
-    status: 'running',
-    updatedAt: new Date().toISOString(),
+  provider._connected = true;
+  const values = {
+    nav1Available: true, nav1ActiveMhz: 109.5, nav1StandbyMhz: 113.2,
+    nav2Available: true, nav2ActiveMhz: 112.3, nav2StandbyMhz: 115.6,
+  };
+  const rustSnapshot: any = { status: 'running', values };
+  const publish = (stamps = {}) => {
+    rustSnapshot.updatedAt = new Date().toISOString();
+    rustSnapshot.valueUpdatedAt = {
+      ...Object.fromEntries(Object.keys(values).map(key => [key, rustSnapshot.updatedAt])), ...stamps,
+    };
+    provider._handleRustSimvarSnapshot(rustSnapshot);
   };
   const events: Array<{ name: string; value: number }> = [];
-  provider._data = { nav1ActiveMhz: 109.5, nav2ActiveMhz: 112.3 };
-  provider._rustSimvarSnapshotSequence = 1;
   provider._rustSimvarBridge = { getSnapshot: () => rustSnapshot };
-  const bridge = {
+  publish();
+  t.mock.timers.tick(100);
+  const bridge: any = {
     _started: true,
     getSnapshot: () => ({ source: 'mock-sidecar' }),
     async setNamedVar() {
-      throw new Error('paired NAV tuning must not use an LVAR write');
+      throw new Error('NAV tuning must not use an LVAR write');
     },
     async sendEvent(name, value) {
       events.push({ name, value });
-      if (name === 'NAV1_RADIO_SET') provider._data.nav1ActiveMhz = 110.3;
-      if (name === 'NAV2_RADIO_SET') provider._data.nav2ActiveMhz = 110.3;
-      provider._rustSimvarSnapshotSequence += 1;
-      rustSnapshot.updatedAt = new Date().toISOString();
+      t.mock.timers.tick(50);
+      if (name === 'NAV1_RADIO_SET') values.nav1ActiveMhz = 110.3;
+      if (name === 'NAV2_RADIO_SET') values.nav2ActiveMhz = 110.3;
+      publish();
       return { ok: true };
     },
   };
+  if (sdk) {
+    delete bridge.setNamedVar;
+    bridge.sendSdkEvent = bridge.sendEvent;
+    provider._sdkBridge = { isDataConnected: () => true, getSnapshot: () => ({ adapterId: 'clientdata-manifest' }) };
+  }
   provider._lvarBridge = bridge;
   provider._ensureControlWriteBridge = async () => bridge;
   stubPmdg737SdkIntegration(provider);
 
   const profile = profileLoader.loadProfile(PMDG_737_PROFILE_KEY);
-  const execute = () => executeAircraftCommand(provider, {
-    commandId: 'radios.nav.setBothActive',
-    input: { value: 110.3 },
+  const execute = (commandId = 'radios.nav.setBothActive') => executeAircraftCommand(provider, {
+    commandId,
+    input: commandId === 'radios.nav.setBothActive' ? { value: 110.3 } : {},
     profileKey: PMDG_737_PROFILE_KEY,
     profileRevision: PMDG_737_PROFILE_REVISION,
   }, {
@@ -608,9 +669,116 @@ test('PMDG 737 paired NAV command writes both active radios with BCD16 and confi
     requireProfileToken: true,
     capabilities: {
       actionTypes: ['aircraft-integration'],
-      integrationTransports: ['simconnect-sequence'],
+      integrationTransports: [sdk ? 'sdk' : 'simconnect-sequence'],
     },
   });
+  return { provider, execute, events, values, publish, bridge };
+}
+
+test('PMDG 737 NAV rejects stale or missing banks before any write, including the paired preset', async t => {
+  const { execute, publish, events } = navFixture(t);
+  publish({ nav2StandbyMhz: new Date(Date.now() - 4000).toISOString() });
+  assert.equal((await execute()).ok, false);
+  assert.equal((await execute('radios.nav2.swap')).ok, false);
+  publish({ nav1ActiveMhz: null });
+  assert.equal((await execute('radios.nav1.mhzUp')).ok, false);
+  assert.deepEqual(events, []);
+});
+
+for (const sdk of [false, true]) {
+  test(`PMDG 737 NAV ${sdk ? 'SDK' : 'sequence'} requires the requested detent and a complete transfer`, async t => {
+    const { execute, events, publish, values } = navFixture(t, sdk);
+    const step = execute('radios.nav1.khzUp');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(events[0]?.name, sdk ? '#70364' : 'ROTOR_BRAKE');
+    // Deliberately inconsistent readbacks must not confirm the pending command.
+    let settled = false;
+    step.then(() => { settled = true; });
+    const waitForPoll = async () => {
+      t.mock.timers.tick(100);
+      await new Promise(resolve => setImmediate(resolve));
+    };
+    values.nav1StandbyMhz = 113.15;
+    publish();
+    await waitForPoll();
+    assert.equal(settled, false, 'opposite detent');
+    values.nav1StandbyMhz = 113.25;
+    publish({ nav1ActiveMhz: new Date(Date.now() - 175).toISOString() });
+    await waitForPoll();
+    assert.equal(settled, false, 'active bank sampled before dispatch');
+    publish();
+    await waitForPoll();
+    assert.equal((await step).confirmedValue, 113.25);
+
+    const swap = execute('radios.nav2.swap');
+    await new Promise(resolve => setImmediate(resolve));
+    settled = false;
+    swap.then(() => { settled = true; });
+    values.nav2ActiveMhz = 115.6;
+    publish();
+    await waitForPoll();
+    assert.equal(settled, false, 'only the active bank changed');
+    values.nav2StandbyMhz = 112.3;
+    publish();
+    await waitForPoll();
+    assert.equal((await swap).confirmedValue, 115.6);
+  });
+}
+
+test('PMDG 737 NAV locks both receivers before the bridge is ready and releases them after a no-op', async t => {
+  const { provider, execute, events, values, publish, bridge } = navFixture(t);
+  values.nav1ActiveMhz = values.nav2ActiveMhz = 110.3;
+  publish();
+  let release;
+  provider._ensureControlWriteBridge = () => new Promise(resolve => { release = resolve; });
+  const preset = execute();
+  await new Promise(resolve => setImmediate(resolve));
+  for (const action of ['radios.nav1.swap', 'radios.nav2.mhzDown']) {
+    assert.equal((await execute(action)).code, 'action_in_progress');
+  }
+  release(bridge);
+  assert.equal((await preset).noOp, true);
+  provider._ensureControlWriteBridge = async () => bridge;
+  values.nav2StandbyMhz = 110.3;
+  publish();
+  assert.equal((await execute('radios.nav2.swap')).noOp, true);
+  assert.deepEqual(events, []);
+});
+
+test('PMDG 737 NAV cannot confirm a detent first observed after a delayed poll overruns the deadline', async t => {
+  const { execute, values, publish } = navFixture(t);
+  const step = execute('radios.nav2.mhzDown');
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(1600);
+  values.nav2StandbyMhz = 114.6;
+  publish();
+  assert.equal((await step).code, 'aircraft_integration_readback_timeout');
+});
+
+test('PMDG 737 paired NAV requires the second receiver to update after its own event', async t => {
+  const { execute, values, publish, bridge } = navFixture(t);
+  bridge.sendEvent = async name => {
+    t.mock.timers.tick(50);
+    if (name === 'NAV1_RADIO_SET') {
+      values.nav1ActiveMhz = values.nav2ActiveMhz = 110.3;
+      publish();
+    }
+    return { ok: true };
+  };
+  const preset = execute();
+  await new Promise(resolve => setImmediate(resolve));
+  let settled = false;
+  preset.then(() => { settled = true; });
+  t.mock.timers.tick(100);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(settled, false, 'NAV 2 matching before dispatch cannot confirm it');
+  publish();
+  t.mock.timers.tick(100);
+  assert.equal((await preset).ok, true);
+});
+
+test('PMDG 737 paired NAV command writes both active radios with BCD16 and confirms both readbacks', async t => {
+  const { provider, execute, events } = navFixture(t);
 
   const result = await execute();
   assert.equal(result.ok, true);

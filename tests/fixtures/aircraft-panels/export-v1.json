@@ -1,0 +1,14 @@
+{
+  "format": "flightfabric.panel",
+  "version": 1,
+  "profileKey": "bundled/msfs/pmdg-737",
+  "name": "Final",
+  "commandIds": ["surfaces.flaps.set", "surfaces.gear.set"],
+  "layout": {
+    "style": "simple",
+    "items": [
+      { "face": "cockpit", "phone": [0, 0, 4, 2], "tablet": [2, 0, 4, 2] },
+      { "face": "auto", "phone": [1, 2, 2, 1], "tablet": [0, 0, 2, 2], "hold": true }
+    ]
+  }
+}

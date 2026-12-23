@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "profileKey": "bundled/msfs/pmdg-737",
+  "revision": 7,
+  "panels": [
+    {
+      "id": "taxi",
+      "name": "Taxi",
+      "commandIds": ["lights.taxi.set", "lights.runwayTurnoff.set"]
+    },
+    {
+      "id": "approach",
+      "name": "Approach",
+      "commandIds": ["flightGuidance.heading.set", "flightGuidance.altitude.set", "surfaces.gear.set"],
+      "layout": {
+        "style": "cockpit",
+        "items": [
+          { "face": "auto", "phone": [0, 0, 2, 2], "tablet": [0, 0, 2, 2] },
+          { "face": "cockpit", "phone": [2, 0, 2, 2], "tablet": [4, 0, 2, 2] },
+          { "face": "simple", "phone": [1, 2, 2, 1], "tablet": [2, 1, 2, 1], "hold": true }
+        ]
+      }
+    }
+  ]
+}

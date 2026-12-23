@@ -23,7 +23,13 @@ test('every intended parity binding is advertised, guarded and voiced on every e
     const bindings = (parityCommandIds[adapterId] || []).map(commandId => ({ commandId }));
     const options = { profile, capabilities: entry.simulator === 'msfs' ? capabilities : xplaneCapabilities };
     const catalogue = buildAircraftControlCapabilities(profile, options).aircraftCommands;
-    for (const command of catalogue.commands) assert.ok(command.speech?.patterns?.length, `${entry.id}: ${command.id} needs voice`);
+    for (const command of catalogue.commands) {
+      const manual = /^systems\.(engineMode|engineMaster[12]|engineManualStart[12]|autoStart|engineStart[12]|fuelControl[12])\.set$/.test(command.id)
+        || /^baro\.(captain|firstOfficer)\.exitStd$/.test(command.id)
+        || /^radios\.nav[12]\.(mhz|khz)(Up|Down)$/.test(command.id);
+      if (manual) assert.equal(command.speech, undefined, `${entry.id}: ${command.id} is manual only`);
+      else assert.ok(command.speech?.patterns?.length, `${entry.id}: ${command.id} needs voice`);
+    }
     if (!bindings.length) continue;
     if (!registry.resolveForProfile(profile._profileKey)) {
       for (const binding of bindings) assert.ok(!catalogue.commands.some(command => command.id === binding.commandId), 'abstract bases cannot activate an adapter');
@@ -33,6 +39,7 @@ test('every intended parity binding is advertised, guarded and voiced on every e
     for (const binding of bindings) {
       const command = catalogue.commands.find(command => command.id === binding.commandId);
       assert.ok(command, `${entry.id}: ${binding.commandId} was silently dropped`);
+      assert.ok(command.speech?.patterns?.length, `${entry.id}: ${binding.commandId} needs voice`);
       for (const hint of command.speech.hints || []) assert.ok(hotwords.has(hint), `Missing recognition hint: ${hint}`);
       const values = command.input.kind === 'boolean' ? [false, true] : command.input.kind === 'enum' ? command.input.values
         : command.input.kind === 'none' ? [undefined] : [command.input.min, command.input.max];
@@ -70,9 +77,15 @@ const routes = [
   ['fbw-a32nx', 'set emergency lights auto', 'cabin.emergencyExit.set', 'auto', 'cabin.emergencyExit.auto'],
   ['fbw-a32nx', 'set ay pee you bleed on', 'systems.apuBleed.set', 'on', 'systems.apuBleed.on'],
   ['fbw-a380x', 'autopilot one on', 'flightGuidance.autopilot1.set', true, 'flightGuidance.ap1.on'],
+  ['fbw-a380x', 'autopilot two on', 'flightGuidance.autopilot2.set', true, 'flightGuidance.ap2.on'],
+  ['fbw-a380x', 'flaps two', 'surfaces.flaps.set', '2', 'controls.flaps.two'],
   ['fbw-a380x', 'autothrust off', 'flightGuidance.autothrust.set', false, 'flightGuidance.autothrust.off'],
   ['fbw-a380x', 'parking brake off', 'surfaces.parkingBrake.set', false, 'controls.parkingBrake.released'],
   ['inibuilds-a350-900', 'set seat belts auto', 'cabin.seatBelts.set', 'auto', 'cabin.seatBelts.auto'],
+  ['inibuilds-a350-900', 'set nav light selector two', 'lights.navMode.set', 'nav2', 'lights.nav.nav2'],
+  ['inibuilds-a350-900', 'set logo light mode on', 'lights.logoMode.set', 'on', 'lights.logo.on'],
+  ['inibuilds-a350-900', 'autopilot one on', 'flightGuidance.autopilot1.set', true, 'flightGuidance.ap1.on'],
+  ['inibuilds-a350-1000', 'autopilot two off', 'flightGuidance.autopilot2.set', false, 'flightGuidance.ap2.off'],
   ['inibuilds-a350-1000', 'set probe heat auto', 'systems.probeHeat.set', 'auto', 'systems.probeWindowHeat.auto'],
   ['inibuilds-tristar', 'set wing lights off', 'lights.wing.set', false, 'lights.wing.setOff'],
   ['microsoft-737-max-8', 'set speed two five zero', 'flightGuidance.speed.set', 250, 'flightGuidance.speed.set'],
@@ -94,7 +107,7 @@ test('aircraft detents stay distinct and incomplete or unsupported voice command
   const { interpretAircraftVoiceCommand: interpret } = await import('../../frontend/src/voice/command-interpreter.js');
   for (const [id, phrase] of [
     ['pmdg-777', 'set pack one on'], ['pmdg-737', 'set engine one anti ice auto'],
-    ['fenix-a320', 'set seat belts auto'], ['fbw-a380x', 'autopilot two on'],
+    ['fenix-a320', 'set seat belts auto'], ['fbw-a380x', 'autopilot three on'],
     ['headwind-a330', 'set pack one on'], ['inibuilds-a350-900', 'set engine two anti ice on'],
     ['inibuilds-a321lr', 'set wing anti ice on'], ['pmdg-737', 'set apu bleed'],
     ['pmdg-737', 'set seat belts on and set wing anti ice off'], ['fenix-a320', 'set captain wiper'],

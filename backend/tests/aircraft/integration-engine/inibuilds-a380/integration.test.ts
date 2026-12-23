@@ -1,4 +1,5 @@
 import type { AircraftIntegrationDefinition } from '../../../../aircraft/integration-engine/types.js';
+process.env.SIMCONNECT_PROTOCOL = 'KittyHawk';
 const { INIBUILDS_A380_INTEGRATION: integration, INIBUILDS_A380_PROFILE_KEY: profileKey } = require('../../../../aircraft/integration-engine/index.js') as {
   INIBUILDS_A380_INTEGRATION: AircraftIntegrationDefinition;
   INIBUILDS_A380_PROFILE_KEY: string;
@@ -14,10 +15,19 @@ const options = { profile, profileRevision: 7, capabilities: {
   simulator: 'msfs', actionTypes: ['aircraft-integration'], integrationTransports: ['input-event', 'simconnect-sequence'],
 } };
 
-test('A380 activates only for the installed vendor and RR Basic identity', () => {
-  assert.equal(loader.detectProfile('A380-800 RR Basic', { hint: path })._profileKey, profileKey);
-  assert.equal(loader.detectProfile('A380-800 RR Basic', { hint: path.toLowerCase().replaceAll('\\', '/') })._profileKey, profileKey);
-  for (const hint of ['', path.replace('inibuilds-a380', 'flybywire-a380x'), path.replace('rr_basic', 'ea_basic'), path.replace('aircraft.CFG', 'other.cfg')]) {
+test('A380 shares the integration across iniBuilds RR and EA Basic and Cabin presets only', () => {
+  // RR Basic is the recorded path. The other three exercise the vendor's preset naming convention.
+  for (const preset of ['rr_basic', 'rr_cabin', 'ea_basic', 'ea_cabin']) {
+    const hint = path.replace('rr_basic', preset);
+    const detected = loader.detectProfile(null, { hint });
+    assert.equal(detected._profileKey, profileKey, preset);
+    assert.equal(loader.detectProfile(hint.toLowerCase().replaceAll('\\', '/'))._profileKey, profileKey);
+    const capabilities = buildAircraftControlCapabilities(detected, { ...options, profile: detected });
+    assert.equal(capabilities.aircraftIntegration.id, 'inibuilds-a380');
+    assert.ok(capabilities.aircraftCommands.commands.some(c => c.id === 'flightGuidance.heading.set'));
+  }
+  for (const hint of ['', path.replace('inibuilds-a380', 'flybywire-a380x'), path.replace('rr_basic', 'ea_traffic'),
+    path.replace('rr_basic', 'rr_basic_ai'), path.replace('rr_basic', 'xx_cabin'), path.replace('aircraft.CFG', 'other.cfg')]) {
     assert.notEqual(loader.detectProfile('A380-800 RR Basic', { hint })?._profileKey, profileKey);
   }
   assert.equal(profile.integration.controls.genericFallback, false);
@@ -30,7 +40,7 @@ test('A380 compiled subscriptions keep stable state distinct from command pulses
   const config = loader.getLvarConfig();
   assert.equal(config.aircraftSpecific.templateId, 'inibuilds-a380');
   assert.equal(config.aircraftSpecific.integrationId, 'inibuilds-a380');
-  assert.equal(config.aircraftSpecific.fields.length, 53);
+  assert.equal(config.aircraftSpecific.fields.length, 65);
   assert.ok(config.aircraftSpecific.confirmationFields.some(field => field.id === 'systems.apuMaster'));
   assert.doesNotMatch(JSON.stringify(config), /_CMD|APU PCT RPM|EXTERNAL POWER ON/);
   loader.setActiveProfile('generic');
@@ -59,7 +69,28 @@ test('A380 COM1/2 opt in to guarded transactions and canonical controls', () => 
   assert.ok(!unavailable.some(command => command.id.startsWith('radios.com')));
 });
 
-test('A380 light selector semantics cannot silently inherit A350 ON/OFF encoding', () => {
+test('A380 selected heading uses the displayed whole degree and buttons keep distinct targets', () => {
+  const commands = buildAircraftControlCapabilities(profile, options).aircraftCommands.commands;
+  const heading = commands.find(c => c.id === 'flightGuidance.heading.set');
+  assert.equal(heading.dial.round, 'floor');
+  assert.equal(heading.dial.dashed, 'flightGuidance.headingDashed');
+  for (const [id, input, expected] of [
+    ['flightGuidance.altitudeHold.engage', {}, 'flightGuidance.altitudeHold.engage'],
+    ['flightGuidance.autothrust.toggle', {}, 'flightGuidance.autothrust.press'],
+    ['flightGuidance.headingReference.set', { value: 'trk' }, 'flightGuidance.trackFpa.trk'],
+    ['flightGuidance.autopilot1.set', { value: false }, 'flightGuidance.ap1.off'],
+    ['flightGuidance.autopilot2.set', { value: true }, 'flightGuidance.ap2.on'],
+    ['flightGuidance.approach.set', { value: true }, 'flightGuidance.approach.on'],
+    ['flightGuidance.localizer.set', { value: false }, 'flightGuidance.localizer.off'],
+    ['surfaces.autobrake.set', { value: 'rto' }, 'controls.autobrake.rto'],
+  ]) {
+    const result = resolveAircraftCommand({ commandId: id, input }, options);
+    assert.equal(result.controlRequest?.actionId, expected, String(id));
+  }
+  assert.equal(resolveAircraftCommand({ commandId: 'surfaces.autobrake.set', input: { value: 'max' } }, options).ok, false);
+});
+
+test('A380 light selector semantics match the installed switches', () => {
   for (const light of ['beacon', 'nav', 'landing', 'wing', 'runwayTurnoff']) {
     const on: any = integration.actions[`lights.${light}.on`].routes[0];
     const off: any = integration.actions[`lights.${light}.off`].routes[0];

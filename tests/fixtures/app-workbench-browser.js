@@ -5,10 +5,15 @@ import '../../frontend/ui-polish.css';
 import '../../frontend/src/maps/runtime.js';
 import AppShell from '../../frontend/src/vue/components/AppShell.vue';
 import { setAppServices } from '../../frontend/app-shared.js';
+import { createAppFeedback } from '../../frontend/src/ui/feedback.js';
 import { emitAppSettings, emitAppSettingsSaved, emitWsClose, emitWsMessage, emitWsMessageReceived } from '../../frontend/src/app/runtime-signals.js';
 import { useAppSettingsStore } from '../../frontend/src/vue/stores/app-settings.js';
 import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft-controls.js';
+import { useAircraftPanelsStore, usePanelStudioStore } from '../../frontend/src/vue/stores/aircraft-panels.js';
+import { createDefaultGuidancePanel } from '../../frontend/src/vue/aircraft-specific/panel-templates.js';
+import { useLiveMapStore } from '../../frontend/src/vue/stores/live-map.js';
 import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft-specific.js';
+import { useFeedbackStore } from '../../frontend/src/vue/stores/feedback.js';
 import { useFlightStore } from '../../frontend/src/vue/stores/flight.js';
 import { useTakeoffStore } from '../../frontend/src/vue/stores/takeoff.js';
 import { useSettingsEditorStore } from '../../frontend/src/vue/stores/settings-editor.js';
@@ -72,11 +77,6 @@ localStorage.setItem('ff_workspace_v1', 'planning');
 localStorage.setItem('ff_workspace_suggestions_v1', 'on');
 localStorage.setItem('ff.liveMap.followMode.v1', 'paused');
 localStorage.setItem('ff.liveMap.view.v1', JSON.stringify({ lat: -35.8, lon: 148, zoom: 6 }));
-const pinia = createPinia();
-setActivePinia(pinia);
-const tabs = useTabsStore(), status = useStatusStore(), flight = useFlightStore();
-const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore();
-const settings = useAppSettingsStore(), timeline = useTimelineStore(), simbrief = useSimbriefStore();
 const settingsValue = window.FlightFabricAppSettings.normalizeAppSettings({
   simulator: { protocol: query.get('simulator') === 'xplane' ? 'XPLANE_WEB' : 'KittyHawk' },
   onboarding: { completed: query.get('onboarding') !== '1' },
@@ -101,7 +101,7 @@ if (query.get('phoneSetup') === '1') window.electronAPI = {
 if (query.get('phoneSetup') === '1') {
   const originalFetch = window.fetch.bind(window);
   window.fetch = (input, options) => {
-    if (new URL(String(input), location.href).pathname !== '/api/mobile-voice') return originalFetch(input, options);
+    if (!['/api/mobile-voice', '/api/phone-app'].includes(new URL(String(input), location.href).pathname)) return originalFetch(input, options);
     phoneFixture.voiceRequests++;
     return Promise.resolve(Response.json({ enabled: false }, { status: 410 }));
   };
@@ -116,6 +116,13 @@ if (query.get('restart') === '1') window.electronAPI = {
   ...window.electronAPI,
   restartApp: async () => { setupFixture.restarts++; return { ok: true }; },
 };
+// Match preload order. Narrow navigation reads the desktop bridge as soon as
+// the tabs store starts, so install the complete fixture before creating stores.
+const pinia = createPinia();
+setActivePinia(pinia);
+const tabs = useTabsStore(), status = useStatusStore(), flight = useFlightStore();
+const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore();
+const settings = useAppSettingsStore(), timeline = useTimelineStore(), simbrief = useSimbriefStore();
 if (query.get('onboarding') === '1') {
   localStorage.removeItem('ff_whats_new_seen_v1');
   useSettingsUiStore().aboutVersion = '0.12.4';
@@ -237,6 +244,7 @@ function send(message) {
   return true;
 }
 setAppServices({ getAuthorizationScope: () => setupFixture.authorizationDelivered ? scope : 'read-only', isAuthorizationAcknowledged: () => setupFixture.authorizationDelivered,
+  ui: createAppFeedback({ feedbackStore: useFeedbackStore(pinia) }),
   getAppSettings: () => scope === 'full-control' && setupFixture.settingsDelivered ? settingsValue : null,
   reconnect: () => { setupFixture.reconnects++; status.setWebsocket('connecting'); },
   sendWs: send, getWs: () => ({ readyState: WebSocket.OPEN, send: text => send(JSON.parse(text)) }) });
@@ -294,7 +302,7 @@ if (scope === 'full-control') timeline.ingestMessage({ type: 'timelineList', fli
 else timeline.markListRestricted();
 const telemetryTimer = setInterval(publishTelemetry, 800);
 window.workbenchTest = { tabs, status, flight, controls, specific, simbrief, stopTelemetry: () => clearInterval(telemetryTimer), takeoff: useTakeoffStore(), profiles: useProfilesStore(), timeline, shell: useShellStore(), sent, nextTick,
-  settings, setupFixture, serviceFixture, phoneFixture, deliverSettings, deliverAuthorization, emitAppSettingsSaved, emitWsMessage,
+  settings, setupFixture, serviceFixture, phoneFixture, panels: useAircraftPanelsStore(), deliverSettings, deliverAuthorization, emitAppSettingsSaved, emitWsMessage,
   emitWsClose() {
     // Match the connection owner: later telemetry must not restore the grant
     // that was revoked before its close signal was published.
@@ -303,7 +311,7 @@ window.workbenchTest = { tabs, status, flight, controls, specific, simbrief, sto
     status.setWebsocket('disconnected');
     emitWsClose();
   },
-  systemHost: useSystemHostStore(),
+  systemHost: useSystemHostStore(), liveMap: useLiveMapStore(),
   async unmount() { clearInterval(telemetryTimer); app.unmount(); await nextTick(); },
   settingsUi: useSettingsUiStore(), whatsNew: useWhatsNewStore(),
   async completeSetupSave(ok = true, request = setupFixture.requests.at(-1)) {
@@ -316,10 +324,40 @@ window.workbenchTest = { tabs, status, flight, controls, specific, simbrief, sto
     await nextTick();
   },
   toolbar: useToolbarPanelStore(), toolbarFixture, voice: useVoiceControlStore(), settingsEditor: useSettingsEditorStore(), settingsForm: useSettingsFormStore(),
+  prepareStudio(catalogues, libraries = []) {
+    this.stopTelemetry();
+    status.resetTelemetry('simconnectDisconnected');
+    status.ingestMessage({ type: 'dataSources', simulator: 'msfs', primary: { name: 'SimConnect', connected: false } });
+    useLiveMapStore().hideDestinationProgress();
+    status.updateAircraftProfile({ profile: { id:'generic', name:'Generic', aircraftTitle:'' } });
+    specific.prepareForAircraftChange();
+    controls.prepareForAircraftChange();
+    controls.setAvailability({ enabled:false, reason:'Simulator disconnected.' });
+    useProfilesStore().handleMessage({ type:'profileList', profiles:fixture.profiles });
+    const studio = usePanelStudioStore(), saved = new Map(libraries);
+    studio.connect(scope, message => {
+      sent.push(message);
+      const { profileKey, requestId } = message;
+      const current = saved.get(profileKey) || { panels:[], revision:0 };
+      if (message.type === 'savePanelStudio') saved.set(profileKey, { panels:message.panels, revision:current.revision + 1 });
+      queueMicrotask(() => studio.receive({ studio:true, profileKey, requestId,
+        ...(saved.get(profileKey) || current), catalogue:catalogues[profileKey] }));
+      return true;
+    });
+    this.connectAircraft = () => controls.applyControlCapabilities(fixture.capabilities);
+  },
   async open(tab) { timeline.closeTimelineMobileViewer(); tabs.requestTabChange(tab); await nextTick(); },
   async review() { timeline.requestTimeline(flights[0].filePath, flights[0].flightId, { flightLabel: flights[0].route }); await nextTick(); },
   async authorize(nextScope, pairing = 'not-requested') {
     deliverAuthorization(nextScope, pairing);
+    const panels = useAircraftPanelsStore();
+    panels.connect(nextScope, message => {
+      if (message.type !== 'requestAircraftPanels') return false;
+      sent.push(message);
+      const guidance = createDefaultGuidancePanel(controls.aircraftCommandCatalogue);
+      queueMicrotask(() => panels.receive({ ...message, revision:1, panels:[{ ...guidance, id:'cruise', name:'Cruise' }] }));
+      return true;
+    });
     controls.setAvailability({ enabled: ['full-control', 'aircraft-control'].includes(scope) && !disconnected,
       reason: scope === 'read-only' ? 'Pair this device to enable aircraft controls.' : '' });
     if (scope === 'full-control') {

@@ -285,7 +285,7 @@ const VIRTUAL_INTERFACE_RE = /(docker|wsl|hyper-v|vethernet|vmware|virtualbox|vb
 const WIFI_INTERFACE_RE = /(wi-?fi|wlan|wireless)/i;
 const ETHERNET_INTERFACE_RE = /(ethernet|^eth\d*$|^en\d+$|lan)/i;
 
-function isPrivateLanIpv4(address: string): boolean {
+export function isPrivateLanIpv4(address: string): boolean {
   const octets = address.split('.').map((part) => Number(part));
   if (
     octets.length !== 4
@@ -602,6 +602,7 @@ export function startHttpServer({
   Debug,
   onFatalError,
   isShuttingDown = () => false,
+  handleAdditionalRequest = () => false,
   desktopOrigin = '',
   terminalApproval = false,
 }: {
@@ -610,11 +611,12 @@ export function startHttpServer({
   remoteAccessEnable: boolean;
   wsAuthToken?: string;
   devicePairing?: ReturnType<typeof import('./device-pairing').createDevicePairingManager> | null;
-  desktopOrigin?: string;
-  terminalApproval?: boolean;
   Debug: DebugLike;
   onFatalError?: (error: Error) => void;
   isShuttingDown?: () => boolean;
+  handleAdditionalRequest?: (req: RequestLike, res: ResponseLike) => boolean;
+  desktopOrigin?: string;
+  terminalApproval?: boolean;
 }): {
   httpServer: import('http').Server;
   httpPort: number;
@@ -697,9 +699,13 @@ export function startHttpServer({
       return;
     }
 
-    // Cached preview pages and old certificate links must fail closed.
+    // Only an active native service can handle setup. Otherwise even a
+    // cached desktop renderer with its session token must get a refusal.
+    if (requestPathname === '/api/phone-app' && local && handleAdditionalRequest(req, res)) return;
     if (requestPathname === '/api/mobile-voice' || requestPathname.startsWith('/api/mobile-voice/')
-        || requestPathname.startsWith('/mobile-voice/')) {
+        || requestPathname.startsWith('/mobile-voice/') || requestPathname === '/api/phone-app'
+        || requestPathname.startsWith('/api/phone-app/') || requestPathname.startsWith('/phone-app/')
+        || requestPathname === '/app/v1') {
       res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ enabled: false, available: false,
         error: 'Phone voice is unavailable in this version of FlightFabric.' }));
@@ -786,6 +792,7 @@ export function startHttpServer({
       res.end(JSON.stringify({ ok: false, error: 'pairing_required' }));
       return;
     }
+    if (handleAdditionalRequest(req, res)) return;
 
     // GET /api/simbrief
     // Proxy: fetches the user's latest OFP from SimBrief and returns the

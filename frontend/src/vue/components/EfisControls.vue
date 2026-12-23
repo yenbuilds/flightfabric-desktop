@@ -45,7 +45,7 @@ function minimums(side) {
     <div class="mt-3 grid gap-4 sm:grid-cols-2">
       <fieldset v-for="side in sides" :key="side.id" class="min-w-0 space-y-2" :aria-busy="busy">
         <legend class="mb-2 text-xs font-semibold">{{ side.label }}</legend>
-        <form v-if="command(side.id, 'range')" class="flex items-end gap-2" @submit.prevent="send(side.id, 'range', drafts[side.id])">
+        <form v-if="command(side.id, 'range')" :data-aircraft-command="id(side.id, 'range')" class="flex items-end gap-2" @submit.prevent="send(side.id, 'range', drafts[side.id])">
           <label class="min-w-0 flex-1 text-xs">ND range <span class="text-muted-fg">({{ read(side.id, 'range') ?? '—' }})</span>
             <select v-model="drafts[side.id]" :aria-label="`${side.label} ND range`" :disabled="disabled(side.id, 'range')"
               class="mt-1 block w-full rounded-md border border-surface-200 bg-surface-50 px-2 text-base">
@@ -55,12 +55,12 @@ function minimums(side) {
           </label>
           <button :disabled="disabled(side.id, 'range') || !drafts[side.id]" :aria-label="`Set ${side.label.toLowerCase()} range`" class="rounded-md border border-surface-300 px-3 py-2 text-sm disabled:opacity-40">Set</button>
         </form>
-        <div v-if="command(side.id, 'ls')" class="flex items-center gap-2 text-xs">
+        <div v-if="command(side.id, 'ls')" :data-aircraft-command="id(side.id, 'ls')" class="flex items-center gap-2 text-xs">
           <span class="flex-1">LS: {{ read(side.id, 'ls') === null ? '—' : read(side.id, 'ls') ? 'ON' : 'OFF' }}</span>
           <button v-for="on in [true, false]" :key="String(on)" :disabled="disabled(side.id, 'ls')" :aria-label="`${side.label} LS ${on ? 'on' : 'off'}`"
             class="rounded-md border border-surface-300 px-3 py-2 disabled:opacity-40" @click="send(side.id, 'ls', on)">{{ on ? 'ON' : 'OFF' }}</button>
         </div>
-        <div v-if="command(side.id, 'minimumsMode')" class="flex flex-wrap items-center gap-2 text-xs">
+        <div v-if="command(side.id, 'minimumsMode')" :data-aircraft-command="id(side.id, 'minimumsMode')" class="flex flex-wrap items-center gap-2 text-xs">
           <span class="flex-1">Minimums: {{ read(side.id, 'minimumsMode')?.toUpperCase() ?? '—' }}</span>
           <button v-for="mode in ['baro', 'radio']" :key="mode" :disabled="disabled(side.id, 'minimumsMode')" :aria-label="`${side.label} minimums ${mode}`"
             class="rounded-md border border-surface-300 px-3 py-2 disabled:opacity-40" @click="send(side.id, 'minimumsMode', mode)">{{ mode.toUpperCase() }}</button>

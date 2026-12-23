@@ -4,9 +4,24 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { checkPanelRotations } = require('../fixtures/panel-viewports');
 const ROOT = path.resolve(__dirname, '../..');
 const { TAKEOFF_SCORING_ENABLED } = require('../../shared/app-settings-shared');
 const OUTPUT = path.join(ROOT, '.tmp/app-workbench-browser');
+// In picker order. Use the same qualified profiles to build the real offline catalogues below.
+const STUDIO_STARTERS = {
+  'bundled/msfs/fbw-a32nx': 'FCU',
+  'bundled/msfs/fenix-a320': 'FCU',
+  'bundled/msfs/inibuilds-a350-900': 'FCU',
+  'bundled/msfs/inibuilds-a380-800-rr': 'FCU',
+  'bundled/msfs/pmdg-737': 'MCP',
+  'bundled/msfs/pmdg-777': 'MCP',
+  'bundled/msfs/tfdi-md-11': 'AFS',
+  'bundled/xplane/laminar-737-800': 'MCP',
+  'bundled/xplane/laminar-a330-300': 'FCU',
+  'bundled/xplane/zibo-737-800': 'MCP',
+  'bundled/xplane/toliss-a320-family': 'FCU',
+};
 const SIZES = [
   ['desktop-wide', 1920, 1080, false], ['desktop', 1440, 900, false], ['desktop-narrow', 900, 800, false],
   ['desktop-compact', 1280, 720, false],
@@ -388,7 +403,6 @@ async function browser() {
         voice.applyRuntimeInfo(lastBindingInfo); voice.setState('ready');
         voice.bindRuntime({setShortcut:async value=>{lastBindingInfo.pushToTalk.accelerator=value; voice.applyRuntimeInfo(lastBindingInfo); return true;}});
         await workbenchTest.open('settings');
-        document.getElementById('settings-voice-control').dispatchEvent(new Event('settings-reveal'));
         await workbenchTest.nextTick(); document.querySelector('[data-voice-shortcut-remove]').scrollIntoView({block:'center'});`);
       assert(await evaluate("return document.querySelector('[data-voice-input-choice=keyboard]').getAttribute('aria-pressed')==='true';"), 'saved keyboard binding opens its settings without selecting a card');
       await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -473,7 +487,7 @@ async function browser() {
       for (const type of ['keyDown', 'keyUp']) await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode, ...(type==='keyDown' && name==='Enter' ? {text:'\r',unmodifiedText:'\r'} : {}) });
       await wait(70);
     };
-    async function pointerActivate(selector, touch) {
+    async function pointerActivate(selector, touch, button = 'left') {
       const point = await evaluate(`const el=document.querySelector(${JSON.stringify(selector)}); let r=el.getBoundingClientRect();
         if(!el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))) { el.scrollIntoView({block:'center',behavior:'instant'}); r=el.getBoundingClientRect(); }
         return {x:r.left+r.width/2,y:r.top+r.height/2};`);
@@ -490,7 +504,7 @@ async function browser() {
           win.webContents.capturePage(),
         ]);
       } else {
-        const location = { x:Math.round(point.x), y:Math.round(point.y), button:'left', clickCount:1 };
+        const location = { x:Math.round(point.x), y:Math.round(point.y), button, clickCount:1 };
         win.webContents.sendInputEvent({ type:'mouseDown', ...location });
         win.webContents.sendInputEvent({ type:'mouseUp', ...location });
       }
@@ -606,10 +620,13 @@ async function browser() {
         assert.equal(await evaluate("return document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace;"),'presets','catalogue search retains the current Aircraft view');
         await evaluate("const input=document.getElementById('aircraft-find-input');input.value='heading';input.dispatchEvent(new Event('input',{bubbles:true}));await workbenchTest.nextTick();");
         await pointerActivate('[data-aircraft-search-result="flightGuidance.heading.set"] button',width<760);
-        assert.equal(await evaluate("return document.activeElement.closest('[data-command-editor]')?.dataset.commandEditor;"),'flightGuidance.heading.set','real shell opens the exact command editor');
-        assert.equal(await evaluate("return document.querySelector('[data-command-editor=\"flightGuidance.heading.set\"] input').value;"),'','search does not populate a target');
-        await pointerActivate('[aria-label="Close aircraft controls"]',width<760);
-        assert.equal(await evaluate("return document.activeElement.closest('[data-aircraft-search-result]')?.dataset.aircraftSearchResult;"),'flightGuidance.heading.set','real shell restores the result focus');
+        assert(await evaluate("return document.activeElement.contains(cockpitDraft) && cockpitDraft.value==='275' && !document.querySelector('[data-command-editor], [data-aircraft-controls-modal]');"),'search focuses the real cockpit form without overwriting the draft');
+        const findHeading = async () => {
+          await evaluate("document.getElementById('vue-main-root').scrollTop=0;");
+          await pointerActivate('[aria-label="Find controls"]',width<760);
+          await evaluate("const input=document.getElementById('aircraft-find-input');input.value='heading';input.dispatchEvent(new Event('input',{bubbles:true}));await workbenchTest.nextTick();");
+        };
+        await findHeading();
         await capture(`aircraft-discovery-workspace-${width}`);
         if(width===390) {
           win.setContentSize(width,500);
@@ -619,9 +636,9 @@ async function browser() {
           assert(await evaluate("const close=document.querySelector('[aria-label=\"Close Aircraft search\"]').getBoundingClientRect(),input=document.getElementById('aircraft-find-input').getBoundingClientRect();return close.left>=0&&close.right<=innerWidth&&close.bottom<=innerHeight&&input.width>=100;"),'reduced-height phone keeps input and close reachable');
           assert(await evaluate("return document.querySelector('.aircraft-find__results').getBoundingClientRect().bottom<=document.getElementById('vue-main-root').getBoundingClientRect().bottom;"),'reduced-height result list fits above bottom navigation');
           await pointerActivate('[data-aircraft-search-result="flightGuidance.heading.set"] button',true);
-          assert.equal(await evaluate("return document.activeElement.closest('[data-command-editor]')?.dataset.commandEditor;"),'flightGuidance.heading.set','reduced-height list can scroll to and open its last result');
-          await pointerActivate('[aria-label="Close aircraft controls"]',true);
+          assert(await evaluate("return document.activeElement.contains(cockpitDraft) && cockpitDraft.value==='275';"),'reduced-height list opens the existing cockpit control');
           win.setContentSize(width,900);
+          await findHeading();
         }
         await pointerActivate('[data-aircraft-search-mode="page"]',width<760);
         assert.equal(await evaluate("return document.getElementById('aircraft-find-input').value;"),'heading','cockpit link retains the query');
@@ -714,8 +731,8 @@ async function browser() {
         assert.equal(await evaluate("return document.querySelector('.phone-setup').innerText.includes('fixture-private-phone-token');"), false, 'QR credential is never printed');
         await evaluate("document.getElementById('settings-phone-tablet-access').scrollIntoView({block:'start',behavior:'instant'});");
         await capture(`phone-linking-ready-${width}`);
-        assert.equal(await evaluate('return document.querySelectorAll("[data-mobile-voice-setup], [data-phone-voice-access], [data-phone-voice-download]").length;'), 0, 'phone microphone and certificate setup are absent at every width');
-        assert.equal(await evaluate('return workbenchTest.phoneFixture.voiceRequests;'), 0, 'opening phone settings never requests the retired microphone endpoint');
+        assert.equal(await evaluate('return document.querySelectorAll("[data-phone-app], [data-phone-app-enable], [data-mobile-voice-setup], [data-phone-voice-access], [data-phone-voice-download]").length;'), 0, 'native app and browser microphone setup are absent at every width');
+        assert.equal(await evaluate('return workbenchTest.phoneFixture.voiceRequests;'), 0, 'opening phone settings never polls either phone voice endpoint');
         assert.equal(await evaluate('return document.querySelectorAll("#settings-phone-tablet-access [role=img]").length;'), 1, 'only the normal phone connection QR remains');
         assert(await evaluate("return document.getElementById('phone-setup-address').getClientRects().length>0 && document.querySelector('[data-phone-copy]').getClientRects().length>0;"), 'address and copy action are available without a disclosure');
         assert.equal(await evaluate("return document.getElementById('phone-setup-address').textContent;"), 'http://192.168.1.42:8100/phone');
@@ -729,6 +746,7 @@ async function browser() {
         assert.equal(await evaluate('return workbenchTest.tabs.activeTabId;'), 'flight', 'pairing appears over the current workspace without navigating');
         assert.equal(await evaluate('return document.activeElement.id;'), 'device-pairing-approval-title', 'new requests focus the matching-code prompt');
         assert(await evaluate("return document.getElementById('device-pairing-approval-description').innerText.includes('unencrypted');"), 'the PC warns about browser traffic before approval');
+        assert(await evaluate("return document.getElementById('device-pairing-approval-description').innerText.includes('saved panel names and layouts for the active aircraft');"), 'control approval discloses saved panel access');
         assert(await evaluate('const d=document.querySelector("[data-device-pairing-modal]"),r=d.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight && d.scrollWidth<=d.clientWidth+1;'), 'native modal fits desktop and phone widths');
         await capture(`phone-linking-code-${width}`);
         win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,x:2,y:2});
@@ -747,6 +765,25 @@ async function browser() {
           [{requestId:'native-phone',confirmationCode:'654321',allowControls:true}], 'control approval includes the matching request, code and permission');
         assert(await evaluate('return !document.querySelector("[data-device-pairing-modal]").open && workbenchTest.phoneFixture.approvals[0].approvalId;'), 'confirmed approval closes the modal and carries an attempt correlation');
         assert.equal(await evaluate('return document.activeElement.id;'), 'vue-main-root', 'approval restores workspace focus when the Review requests trigger disappears');
+        await capture(`phone-approved-${width}`);
+        assert(await evaluate(`const toast = document.getElementById('app-feedback-toast');
+          const bar = document.querySelector(innerWidth > 760 ? '#vue-footer-root' : '.mobile-tab-bar');
+          return toast.checkVisibility({opacityProperty:true}) && toast.innerText.includes('Controls approved')
+            && toast.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top;`),
+          'the visible approval confirmation clears the footer or phone navigation');
+        if (width > 760) {
+          await pointerActivate('.footer-diagnostics > summary', false);
+          assert(await evaluate(`const panel = document.querySelector('.footer-diagnostics-panel').getBoundingClientRect();
+            const toast = document.getElementById('app-feedback-toast').getBoundingClientRect();
+            return panel.width > 0 && toast.left >= 0 && toast.right <= panel.left;`),
+            'Connection details opens clear of the approval confirmation');
+          if (width === 900) await capture('phone-approved-diagnostics');
+          await evaluate(`document.getElementById('footer-source-link').addEventListener('click', event => {
+            event.preventDefault(); window.sourceClicked = event.currentTarget.href;
+          }, { once: true });`);
+          await pointerActivate('#footer-source-link', false);
+          assert.equal(await evaluate('return window.sourceClicked;'), 'https://github.com/yenbuilds/flight-fabric/releases', 'Source receives the click after approval');
+        }
         if (width === 1440) {
           await evaluate(`await workbenchTest.open('autopilot'); workbenchTest.voice.panelOpen=true; await workbenchTest.nextTick();
             workbenchTest.phoneFixture.requests=[{id:'multi-a',confirmationCode:'111111',expiresAt:Date.now()+120000},{id:'multi-b',confirmationCode:'222222',expiresAt:Date.now()+120000}];
@@ -755,6 +792,7 @@ async function browser() {
           await capture('phone-pairing-over-voice-1440');
           await pointerActivate('[data-phone-approve-view]', false);
           assert.equal(await evaluate('return workbenchTest.phoneFixture.approvals.at(-1).allowControls;'), false);
+          assert.equal(await evaluate("return document.getElementById('app-feedback-toast-title').textContent;"), 'Viewing approved');
           assert(await evaluate('return document.querySelector("[data-device-pairing-modal]").open && document.querySelectorAll("[data-phone-approve]").length===1;'), 'approving one phone leaves the other request open');
           await pointerActivate('[data-phone-approve]', false);
           assert.equal(await evaluate('return document.querySelector("[data-device-pairing-modal]").open;'), false);
@@ -774,6 +812,7 @@ async function browser() {
           await evaluate("workbenchTest.emitWsMessage({type:'devicePairingApprovalResult',requestId:'another-phone',ok:true});");
           assert(await evaluate('return document.querySelector("[data-phone-approve]").getAttribute("aria-disabled")==="true";'), 'another request cannot settle this approval');
           await wait(10100);
+          assert(await evaluate("return !document.getElementById('app-feedback-toast').getClientRects().length;"), 'the approval confirmation dismisses automatically');
           assert(await evaluate('return document.querySelector("[data-phone-approve]").getAttribute("aria-disabled")==="false" && document.querySelector("[data-device-pairing-modal] [role=alert]")?.textContent.includes("not confirmed");'), 'missing approval reply settles with retry feedback across routine host refreshes');
           await pointerActivate('[data-phone-approve]', false);
           const approvedBeforeRevocation=await evaluate('return workbenchTest.phoneFixture.approvals.length;');
@@ -820,6 +859,845 @@ async function browser() {
       app.exit(0);
       return;
     }
+    async function checkPanelStudio() {
+      const url = new URL(process.env.FF_WORKBENCH_TEST_URL);
+      url.search = '?desktop=1';
+      win.setContentSize(1440, 900);
+      await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled:false });
+      await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features:[{ name:'prefers-reduced-motion', value:'reduce' }] });
+      await win.loadURL(url.href);
+      for (let n = 0; n < 180 && !await evaluate('return Boolean(window.workbenchTest);'); n++) await wait(50);
+      await evaluate(`localStorage.setItem('ff_panel_studio_profile', 'bundled/msfs/workingtitle-citation-longitude');
+        workbenchTest.prepareStudio(await (await fetch('/studio-catalogues')).json());
+        await workbenchTest.open('autopilot');`);
+      await wait(160);
+      await capture('studio-waiting');
+      assert(await evaluate("return !!document.querySelector('[data-open-studio]');"));
+      const before = await evaluate('return workbenchTest.sent.length;');
+      await pointerActivate('[data-open-studio]', false);
+      assert.equal(await evaluate('return workbenchTest.tabs.activeTabId;'), 'panel-studio');
+      await pointerActivate('.app-sidebar [data-tab="autopilot"]', false);
+      await pointerActivate('.app-sidebar [data-tab="panel-studio"]', false);
+      const pick = selector => pointerActivate('#tab-panel-studio ' + selector, false);
+      const rightClick = selector => pointerActivate('#tab-panel-studio ' + selector, false, 'right');
+      const tap = selector => pointerActivate('#tab-panel-studio ' + selector, true);
+      const names = () => evaluate(`return document.querySelector('[data-studio-aircraft]').value;`);
+      const studioOptions = () => evaluate(`return Array.from(document.querySelector('[data-studio-aircraft]').options, o => o.value);`);
+      assert.equal(await names(), 'bundled/msfs/pmdg-737', 'a retired Studio choice falls back to the supported starter');
+      assert(await evaluate(`return !workbenchTest.sent.some(m => m.type === 'requestPanelStudio'
+        && m.profileKey === 'bundled/msfs/workingtitle-citation-longitude');`), 'the old preference never opens the hidden profile');
+      const visible = selector => evaluate(`return !!document.querySelector(${JSON.stringify('#tab-panel-studio ' + selector)})?.checkVisibility();`);
+      const heading = '[data-instrument="flightGuidance.heading.set"]';
+      const discard = 'dialog[open] [data-panel-discard]';
+      const studioState = body => evaluate(`const studio=document.querySelector('#tab-panel-studio');
+        const find=selector=>studio.querySelector(selector); ${body}`);
+      const selectAircraft = key => studioState(`const picker=find('[data-studio-aircraft]');
+        picker.value=${JSON.stringify(key)};picker.dispatchEvent(new Event('change'));await workbenchTest.nextTick();`);
+      const gridControls = () => studioState("return Array.from(studio.querySelectorAll('[data-instrument]'), el => el.dataset.instrument);");
+      const advertisedCount = () => studioState(`return Number(find('[data-panel-count]')?.innerText.match(/(\\d+) controls/)?.[1]);`);
+      const selectedName = () => studioState("return find('.panel-strip [data-panel-selected] span').textContent;");
+      // The instrument grid is loaded on first use. Wait for that first render
+      // before inspecting the starter exactly as later interactions do.
+      for (let n = 0; n < 100 && !await visible(heading); n++) await wait(50);
+      assert(await visible('.panel-strip [data-default-guidance-panel][data-panel-selected]') && await visible(heading),
+        'a new 737 library opens directly on the guidance preview');
+      await capture('studio-first');
+      async function checkStarters(simulator) {
+        const initial = await names(), options = await studioOptions();
+        assert.deepEqual(options, Object.keys(STUDIO_STARTERS).filter(key => key.startsWith('bundled/' + simulator + '/')));
+        const start = await evaluate('return workbenchTest.sent.length;');
+        for (const key of options) {
+          await resizeStudio(1180, 820);
+          await selectAircraft(key);
+          assert.equal(await names(), key);
+          assert(await visible('.panel-strip [data-default-guidance-panel][data-panel-selected]') && await visible(heading),
+            key + ' selects its guidance starter');
+          const preview = await gridControls();
+          assert(preview.length >= 5 && new Set(preview).size === preview.length, key + ' previews distinct controls');
+          assert.equal(await advertisedCount(), preview.length, key + ' describes its preview');
+          await pick('[data-panel-edit]');
+          assert(!await visible('[data-panel-delete]'), key + ' cannot delete a built-in from the copy editor');
+          assert.equal(await studioState("return find('[data-panel-name]').value;"), STUDIO_STARTERS[key], key);
+          for (const layout of ['tablet', 'phone']) {
+            if (layout === 'phone') {
+              await resizeStudio(320, 840);
+              await pick('[data-design-screen="phone"]');
+            }
+            assert(await visible('.panel-canvas.editing.' + layout), key + ' uses the ' + layout + ' grid');
+            assert.deepEqual(await gridControls(), preview, key + ' opens the previewed controls on ' + layout);
+            assert(await studioState(`const editor=find('[data-panel-editor]');
+              return editor.scrollWidth<=editor.clientWidth && [...editor.querySelectorAll('[data-instrument]')].every(tile=>
+                tile.offsetHeight>=44 && tile.offsetWidth>=44 && tile.querySelector('.face button'));`),
+              key + ' has usable tiles with known commands and no editor overflow on ' + layout);
+          }
+          await pick('[data-panel-cancel]');
+          assert(!await visible('[data-panel-editor]') && await visible('[data-default-guidance-panel]'),
+            key + ' closes an untouched starter without prompting');
+          const examples = await studioState(`return [...studio.querySelectorAll('[data-default-system-panel]')].map(b=>b.dataset.defaultSystemPanel);`);
+          assert(examples.includes('Exterior lights') && examples.includes('Gear & flaps'), key);
+          assert(examples.includes('Flight deck') && examples.includes('Overhead'), key);
+          assert.deepEqual(await studioState(`return [...studio.querySelectorAll('.panel-strip button small')].map(hint => {
+            const button = hint.closest('button'), name = button.querySelector('span');
+            return [button.dataset.defaultSystemPanel, hint.textContent, name.scrollWidth <= name.clientWidth && button.scrollWidth <= button.clientWidth];
+          });`), [['Flight deck', 'Best on tablet', true], ['Overhead', 'Best on tablet', true]],
+          key + ' shows the tablet recommendation only on combined panels without clipping their names');
+          for (const name of examples) {
+            const selector = '[data-default-system-panel="' + name + '"]';
+            await pick(selector);
+            assert.equal(await selectedName(), name, key + ' selects the requested system');
+            assert(!await visible('[data-panel-editor]'), key + ' previews ' + name + ' without editing');
+            const ids = await gridControls();
+            assert.equal(ids.length, await advertisedCount(), key + ' ' + name);
+            assert.equal(new Set(ids).size, ids.length);
+            if (name === 'Flight deck') {
+              assert(preview.every(id => ids.includes(id)), key + ' keeps its own guidance controls');
+              assert(ids.includes('surfaces.gear.set') && ids.includes('surfaces.flaps.set'), key);
+            }
+            if (name === 'Overhead') {
+              assert(ids.includes('cabin.seatBelts.set') && ids.includes('lights.landing.set'), key);
+            }
+            if (name === 'Exterior lights') {
+              assert(ids.includes('lights.beacon.set'));
+              assert(ids.some(id => /\.(positionMode|strobeMode|strobe)\./.test(id)));
+              if (key === 'bundled/msfs/inibuilds-a350-900') {
+                assert(ids.includes('lights.navMode.set'), key + ' offers OFF, NAV 2 and NAV 1');
+                assert(!ids.includes('lights.nav.set'), key + ' omits the duplicate on/off switch');
+              } else {
+                assert(ids.some(id => /\.(positionMode|navLogoMode|nav)\./.test(id)), key + ' has a navigation light control');
+              }
+              assert(!ids.includes('lights.positionMode.set') || !ids.includes('lights.strobe.set'));
+            }
+            if (name === 'Approach' && ['MCP','FCU'].includes(STUDIO_STARTERS[key]) && /pmdg|fenix|fbw|laminar|zibo/.test(key)) {
+              assert(ids.some(id => id.startsWith('flightGuidance.localizer.')), key + ' includes LOC');
+            }
+            if (name === 'Radios') assert(ids.some(id => /^radios\.(nav|com)2\.swap$/.test(id)), key);
+            assert(!ids.some(id => id.startsWith('configuration.') && id !== 'configuration.apu.start'));
+          }
+        }
+        assert(await evaluate(`return !workbenchTest.sent.slice(${start}).some(m=>m.type==='savePanelStudio');`),
+          'previewing starters never saves a design');
+        await resizeStudio(1440, 900);
+        await selectAircraft(initial);
+      }
+      await checkStarters('msfs');
+      // A customised panel with a shipped name survives opening a new copy
+      // of the template, changing aircraft, reloading and saving that copy.
+      const saves = () => evaluate("return JSON.parse(JSON.stringify(workbenchTest.sent.filter(m=>m.type==='savePanelStudio')));");
+      const panelToast = () => evaluate(`const toast = document.getElementById('app-feedback-toast');
+        for (let n = 0; n < 60 && !toast.checkVisibility({opacityProperty:true}); n++) await new Promise(requestAnimationFrame);
+        if (!toast.checkVisibility({opacityProperty:true}) || !toast.classList.contains('app-feedback-toast--success')) return null;
+        return [toast.querySelector('.app-feedback-toast-title').textContent, toast.querySelector('.app-feedback-toast-copy').textContent];`);
+      const defaultLights = '[data-default-system-panel="Exterior lights"]';
+      await selectAircraft('bundled/msfs/pmdg-777');
+      await pick(defaultLights);
+      await pick('[data-panel-edit]');
+      await rightClick('[data-instrument="lights.beacon.set"]');
+      await pick('[data-tile-face="simple"]');
+      await key('Escape');
+      await pick('[data-panel-save]');
+      const original = (await saves()).at(-1).panels[0];
+      assert.equal(original.name, 'Exterior lights');
+      assert.equal(original.layout.items[original.commandIds.indexOf('lights.beacon.set')].face, 'simple');
+      const n = (await saves()).length;
+      await selectAircraft('bundled/msfs/pmdg-737');
+      await selectAircraft('bundled/msfs/pmdg-777');
+      assert(await visible('[data-instrument="lights.beacon.set"] .flat'));
+      const savedLights = '.panel-strip [data-saved-panel="' + original.id + '"]';
+      assert(await visible(savedLights + '[data-panel-selected]') && await visible(defaultLights)
+        && await visible('[data-default-guidance-panel]') && await visible('[data-default-system-panel="Flight deck"]'),
+        'saved, built-in and tablet panels are available together');
+      await capture('studio-saved-library');
+      await pick('[data-panel-new]');
+      assert(await visible('dialog[open] [data-panel-blank]') && await visible('dialog[open] [data-panel-starter]')
+        && !await visible('dialog[open] [data-default-system-panel]'), 'New panel offers a blank grid or list without repeating the library');
+      await capture('studio-new-panel');
+      await pick('[data-panel-choose-cancel]');
+      assert(await studioState(`return document.activeElement === find('[data-panel-new]');`)
+        && await visible(savedLights + '[data-panel-selected]'),
+        'cancelling returns to the saved panel with focus on New panel');
+      assert.equal((await saves()).length, n, 'cancelling the chooser does not save a design');
+      await studioState(`find('${defaultLights}').focus();await workbenchTest.nextTick();`);
+      assert(await visible(savedLights + '[data-panel-selected]'), 'moving focus through the library keeps the current preview');
+      await pick(defaultLights);
+      assert(await visible(defaultLights + '[data-panel-selected]') && !await visible('[data-panel-editor]'),
+        'a same-name built-in selects a preview independently of the saved panel');
+      await pick(savedLights);
+      assert(await visible(savedLights + '[data-panel-selected]') && await visible('[data-instrument="lights.beacon.set"] .flat'),
+        'selecting the saved panel restores its customised face');
+      await pick(defaultLights);
+      assert.equal((await saves()).length, n, 'switching between saved and built-in panels does not save');
+      await pick('[data-panel-edit]');
+      assert(!await visible('[data-panel-delete]'), 'editing a built-in copy cannot delete its same-name saved panel');
+      assert.equal(await studioState("return find('[data-panel-name]').value;"), 'Exterior lights 2');
+      assert.equal((await saves()).length, n, 'selecting aircraft and opening templates do not save');
+      await capture('studio-copy-editor');
+      // Force a UUID collision. A new copy must never turn into an edit.
+      await evaluate(`Object.defineProperty(crypto, 'randomUUID', {configurable:true, value:()=>${JSON.stringify(original.id)}});`);
+      try {
+        await pick('[data-panel-save]');
+        assert.equal((await saves()).length, n, 'duplicate IDs cannot submit a replacement library');
+        assert(await visible('[data-panel-editor]') && !await visible('[data-panel-delete]'),
+          'the unsaved copy stays open for retry and never owns the original');
+      } finally {
+        await evaluate('delete crypto.randomUUID;');
+      }
+      await pick('[data-panel-save]');
+      const [saved, copy] = (await saves()).at(-1).panels;
+      assert.deepEqual(saved, original, 'a template cannot replace a same-name panel or its layout');
+      assert.notEqual(copy.id, saved.id);
+      assert.equal(copy.name, 'Exterior lights 2');
+      assert.equal(copy.layout.items[copy.commandIds.indexOf('lights.beacon.set')].face, 'auto');
+      await selectAircraft('bundled/msfs/pmdg-737');
+      await pick('[data-default-guidance-panel]');
+      await pick('[data-panel-edit]');
+      await pick('[data-panel-full]');
+      assert(await visible('.expanded'));
+      await rightClick(heading);
+      assert(await visible('.inspector:popover-open'), 'right-click opens widget options in full screen');
+      await pick('[data-tile-size="1x1"]');
+      await pick('[data-tile-face="simple"]');
+      assert(await visible('.inspector:popover-open') && await visible(heading+' .flat')
+        && await visible('[data-tile-size="1x1"][aria-pressed=true]'), 'adjusting the widget keeps the options open');
+      await key('Escape');
+      assert(await visible('.expanded') && !await visible('.inspector')
+        && await evaluate(`return document.activeElement.matches('#tab-panel-studio ${heading}');`),
+        'Escape returns focus to the widget and keeps full screen open');
+      await pick('[data-panel-cancel]');
+      assert(await visible(discard) && await visible('.expanded') &&
+        await evaluate("return document.activeElement.matches('[data-panel-keep-editing]');"),
+        'Back protects unsaved grid edits and focuses Keep editing');
+      await capture('studio-confirm-discard');
+      await key('Escape');
+      assert(!await visible(discard) && await visible('.expanded') && await visible(heading+' .flat') &&
+        await evaluate("return document.activeElement.matches('[data-panel-cancel]');"),
+        'Escape keeps the draft in full screen and returns focus to Back');
+      await pick('[data-panel-cancel]');
+      await key('Return');
+      assert(!await visible(discard) && await visible(heading+'[data-span="1"] .flat'),
+        'the default action keeps the resized widget');
+      await pick('[data-panel-cancel]');
+      await pick(discard);
+      assert(!await visible('.expanded'), 'cancelling a first design must leave the normal starter and aircraft picker accessible');
+      await pick('[data-panel-new]');
+      await pick('[data-panel-starter]');
+      await pick('[data-design-panel]');
+      await pick('[data-panel-full]');
+      await pick('[data-panel-undo]');
+      assert(!await visible('.expanded'), 'undoing conversion to a grid restores the list outside full screen');
+      await pick('[data-panel-cancel]');
+      assert(!await visible('[data-panel-editor]'), 'fully undone edits need no confirmation');
+      await pick('[data-default-guidance-panel]');
+      await pick('[data-panel-edit]');
+      await capture('studio-mcp');
+      assert(await studioState(`return find('#studio-navigation h3').textContent === 'Edit copy'
+        && find('#studio-heading').textContent === 'Panel Studio';`), 'a default opens as a copy in the same workspace');
+      const inView = selector => studioState(`const el=find(${JSON.stringify(selector)}), r=el.getBoundingClientRect();
+        return [r.top+4,r.bottom-4].every(y=>el.contains(document.elementFromPoint(r.left+r.width/2,y)));`);
+      assert(await inView('.layout-grid'), 'the entire 737 starter fits in the desktop editor without scrolling');
+      await resizeStudio(1280, 720);
+      await evaluate(`workbenchTest.liveMap.setDestinationProgress({ visible:true, label:'From YSSY to YMML', text:'66% · 129 NM remaining', percent:66 });
+        await workbenchTest.nextTick();`);
+      await capture('studio-laptop');
+      assert(await evaluate("return !!document.getElementById('dest-progress-label').offsetHeight;")
+        && await inView('.layout-grid'), 'the 737 fits at laptop height with route progress visible');
+      const optionsByTile = selector => studioState(`const tile=find('${selector}'), options=find('.inspector:popover-open');
+        if (!options || tile.ariaPressed!=='true' || !document.activeElement.hasAttribute('data-tile-size')) return false;
+        const t=tile.getBoundingClientRect(), r=options.getBoundingClientRect();
+        return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight
+          && (r.left>=t.right || r.right<=t.left) && options.ariaLabel.includes(tile.ariaLabel.slice('Arrange '.length));`);
+      await pick(heading);
+      await rightClick(heading);
+      await capture('studio-widget-options');
+      assert(await optionsByTile(heading), 'right-click keeps the selected widget visible and names it in the options');
+      await rightClick('[data-tile="0"]');
+      assert(await optionsByTile('[data-tile="0"]'), 'right-click switches to another visible dial');
+      await rightClick('[data-tile="5"]');
+      assert(await optionsByTile('[data-tile="5"]'), 'right-click targets the other dial and fits at the right edge');
+      await pick('[data-panel-name]');
+      assert(!await visible('.inspector'), 'clicking outside closes the options');
+      await studioState(`find('${heading}').focus();`);
+      for (const type of ['keyDown','keyUp']) await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent',
+        { type, key:'F10', code:'F10', windowsVirtualKeyCode:121, modifiers:8 });
+      await wait(80);
+      assert(await optionsByTile(heading), 'Shift+F10 opens the same widget options');
+      await pick('[aria-label="Close options"]');
+      assert(await studioState(`return document.activeElement===find('${heading}') && !find('.inspector');`),
+        'closing the options returns to that widget');
+      await evaluate('workbenchTest.liveMap.hideDestinationProgress();');
+      await resizeStudio(1440, 900);
+      const search = text => studioState(`const field=find('[type=search]');
+        field.value=${JSON.stringify(text)}; field.dispatchEvent(new Event('input')); await workbenchTest.nextTick();`);
+      await search('heading');
+      await pick('[data-panel-add="flightGuidance.heading.set"]');
+      const headingSelected = () => studioState(`return find('${heading}').ariaPressed==='true';`);
+      async function rotateDraft(panel) {
+        // Rotate with a real unsaved edit and the heading inspector open.
+        for (const layout of ['tablet','phone']) {
+          await pick('[data-design-screen="'+layout+'"]');
+          assert(await headingSelected());
+          await checkPanelRotations(win, evaluate, { panel, layout });
+        }
+        await pick('[data-design-screen="tablet"]');
+      }
+      assert(await headingSelected() && await inView(heading), 'find the existing heading tile from search');
+      assert(await studioState(`return find('[data-tile-size="2x2"]').ariaDisabled==='true'
+        && find('[data-tile-size="1x1"]').ariaDisabled==='false';`), 'only sizes with room are offered on the packed tablet');
+      await pick('[data-design-screen="phone"]');
+      assert(await headingSelected(), 'the same tile remains selected in the phone layout');
+      assert(await studioState(`return find('[data-tile-size="2x2"]').ariaPressed==='true'
+        && find('[data-tile-size="2x2"]').ariaDisabled==='false';`), 'the phone has its own available sizes');
+      await pick('[data-design-screen="tablet"]');
+      assert(await headingSelected(), 'the selection survives a return to the tablet');
+      await capture('studio-desktop-inspector');
+      await pick('[aria-label="Deselect control"]');
+      await search('headnig');
+      await pick('[data-clear-panel-search]');
+      assert(await studioState("return document.activeElement===find('[type=search]') && !find('[type=search]').value;"),
+        'clearing an empty search restores the results and focus');
+      // A packed starter should offer room to reposition a tile, without
+      // adding a dummy control or disturbing the other device layout.
+      const headingRow = () => evaluate(`return document.querySelector('#tab-panel-studio ${heading}').style.gridRowStart;`);
+      const row = await headingRow();
+      await pick(heading);
+      await pick('[data-space="0,5"]');
+      assert.equal(await headingRow(), '6');
+      await rotateDraft('MCP');
+      await pick('[data-panel-undo]');
+      assert.equal(await headingRow(), row);
+      const historyKey = async redo => {
+        for (const type of ['keyDown','keyUp']) {
+          await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent',
+            { type, key:redo ? 'Z' : 'z', code:'KeyZ', windowsVirtualKeyCode:90, modifiers:redo ? 10 : 2 });
+        }
+        await wait(80);
+      };
+      await historyKey(true);
+      assert.equal(await headingRow(), '6', 'redo the move from the keyboard');
+      await pick('[type=search]');
+      await historyKey(false);
+      assert.equal(await headingRow(), '6', 'typing history cannot undo a layout edit');
+      await studioState(`find('${heading}').focus();`);
+      await historyKey(false);
+      assert.equal(await headingRow(), row);
+      assert(await headingSelected() && await inView(heading), 'undo brings the selected control back into view');
+      const field = '#tab-panel-studio [data-panel-name]';
+      await evaluate(`const input=document.querySelector('${field}');
+        input.value='Cruise';input.dispatchEvent(new Event('input',{bubbles:true}));
+        workbenchTest.connectAircraft();await workbenchTest.nextTick();`);
+      assert.equal(await evaluate(`return document.querySelector('${field}').value;`), 'Cruise');
+      await pick('[data-design-screen="phone"]');
+      await pick('[data-panel-save]');
+      assert.equal(await selectedName(), 'Cruise');
+      assert(await evaluate(`return [...document.querySelectorAll('#tab-panel-studio [data-instrument] button')].every(el=>el.disabled)
+        && document.querySelector('#tab-panel-studio [data-instrument="flightGuidance.heading.set"] .read').ariaLabel.includes('245');`));
+      assert(await visible('.panel-canvas.phone'), 'the saved preview keeps the edited phone layout');
+      await capture('studio-saved');
+      assert.deepEqual(await panelToast(), ['Panel saved', 'Cruise']);
+      await pick('[data-panel-copy]');
+      assert.equal(await studioState("return find('[data-panel-name]').value;"), 'Cruise copy');
+      assert(!await visible('[data-panel-delete]'), 'a duplicate cannot delete its source');
+      await pick('[data-panel-cancel]');
+      await pick('[data-panel-manage]');
+      assert(await visible('dialog[open] [data-panel-export]')
+        && await visible('dialog[open] [data-panel-layout]') && await visible('dialog[open] [aria-label="Display style"]'),
+        'saved grid options include layout, style and export');
+      await pick('[data-panel-options-close]');
+      await pick('[data-panel-phone]');
+      assert(await evaluate("return workbenchTest.tabs.activeTabId==='settings' && document.activeElement.id==='settings-phone-tablet-access';"),
+        'Use on phone opens the existing connection settings');
+      await pointerActivate('.app-sidebar [data-tab="panel-studio"]', false);
+      assert(await visible('.panel-canvas.phone') && await selectedName() === 'Cruise',
+        'returning from setup keeps the saved panel and its layout');
+      // Model a mobile scroller that paints separately below the application header.
+      await evaluate("document.querySelector('#vue-main-root').style.isolation='isolate';");
+      await pick('[data-panel-full]');
+      const viewer = '.custom-panels.immersive ';
+      assert(await evaluate(`const root=document.querySelector('.custom-panels.immersive');
+        return [[8,8],[innerWidth-8,8],[innerWidth/2,innerHeight-8]].every(([x,y])=>root.contains(document.elementFromPoint(x,y)));`),
+        'the header, sidebar and footer cannot cover the full-screen preview');
+      const tabKey = async (shift, target) => {
+        for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode:'Tab', modifiers:shift ? ['shift'] : [] });
+        await wait(60);
+        assert(await evaluate(`return document.activeElement.matches('${viewer}${target}');`),
+          'Tab cannot focus covered app controls behind a full-screen preview');
+      };
+      if (await evaluate(`return !!document.querySelector('${viewer}[data-panel-step]');`)) {
+        await tabKey(false, '[data-panel-step="previous"]');
+        await tabKey(false, '[data-panel-step="next"]');
+      }
+      await tabKey(false, '[data-panel-close]');
+      await tabKey(false, '[data-panel-handle]');
+      await tabKey(true, '[data-panel-close]');
+      await pointerActivate(viewer + '[data-panel-handle]', false);
+      await pointerActivate(viewer + '[data-panel-fit-option="exact"]', false);
+      assert(await evaluate(`return document.querySelector('${viewer}.panel-canvas[data-fit="exact"]')?.checkVisibility();`),
+        'saved Studio previews have an independent fit preference');
+      await pointerActivate(viewer + '[data-panel-exit]', false);
+      await evaluate("document.querySelector('#vue-main-root').style.removeProperty('isolation');");
+      assert(!await visible('.panel-canvas[data-fit]'), 'the editor workspace keeps its normal sizing');
+      await pick('[data-panel-edit]');
+      await studioState(`const input=find('[data-panel-name]'); input.value='Descent'; input.dispatchEvent(new Event('input'));`);
+      await pick('[data-panel-cancel]');
+      await pick(discard);
+      assert.equal(await selectedName(), 'Cruise',
+        'discarding a name-only change leaves the saved panel intact');
+      await pick('[data-panel-new]');
+      await pick('[data-panel-blank]');
+      await resizeStudio(1040, 840);
+      await capture('studio-sticky');
+      const initialSidebar = await evaluate('return workbenchTest.shell.sidebarCollapsed;');
+      for (const collapsed of [!initialSidebar, initialSidebar]) {
+        await evaluate(`workbenchTest.shell.sidebarCollapsed=${collapsed}; await workbenchTest.nextTick();`);
+        // The expanded sidebar leaves room for two tool rows at this width.
+        const bar = await studioState(`const bar=find('.grid-bar');
+          return { height:bar.offsetHeight, fits:bar.scrollWidth<=bar.clientWidth,
+            nameWidth:find('[data-panel-name]').offsetWidth, title:find('#studio-navigation h3').textContent };`);
+        assert(await inView('[data-panel-cancel]') && await inView('[data-panel-save]') &&
+          bar.title === 'New panel' && bar.height <= (collapsed ? 80 : 130) && bar.fits && bar.nameWidth >= 110,
+          'Back and Save fit with room to name a second panel, sidebar collapsed=' + collapsed + ' ' + JSON.stringify(bar));
+      }
+      await resizeStudio(320,840);
+      await capture('studio-blank-small');
+      assert(await studioState(`return ['[data-panel-cancel]', '[data-panel-save]'].every(selector=>find(selector).offsetHeight===44)
+        && find('.panel-order').offsetHeight===44 && find('.grid-bar').scrollWidth<=find('.grid-bar').clientWidth;`),
+        'the position and save controls fit when adding a second panel at 320px');
+      await studioState(`const order=find('.panel-order select');order.selectedIndex=0;order.dispatchEvent(new Event('change'));`);
+      await pick('[data-panel-cancel]');
+      await capture('studio-confirm-discard-320');
+      assert(await inView(discard) && await inView('[data-panel-keep-editing]'), 'both choices fit at 320px, even for an incomplete draft');
+      await pick('[data-panel-keep-editing]');
+      assert(await studioState("return find('.panel-order select').selectedIndex===0;"), 'keeping the draft retains a position-only change');
+      await resizeStudio(1440,900);
+      await pick('[data-panel-add="flightGuidance.heading.set"]');
+      await search('apu');
+      await pick('[data-panel-add]');
+      await pick('.placement button');
+      const tileCount = () => studioState("return studio.querySelectorAll('[data-tile]').length;");
+      assert.equal(await tileCount(), 2);
+      await historyKey(false);
+      assert.equal(await tileCount(), 1, 'undo removes the focused tile');
+      await historyKey(false);
+      assert.equal(await tileCount(), 0, 'undo stays in the editor after the focused tile disappears');
+      await historyKey(true);
+      await historyKey(true);
+      assert.equal(await tileCount(), 2, 'both edits can be redone without a click');
+      await evaluate(`const input=document.querySelector('${field}'); input.value='Cruise';input.dispatchEvent(new Event('input'));`);
+      assert(await evaluate(`return document.querySelector('#tab-panel-studio [data-panel-save]').disabled &&
+        document.querySelector('#tab-panel-studio .panel-editor').innerText.includes('Choose a different name');`),
+        'placement feedback cannot hide the reason Save is disabled');
+      await pick('[data-panel-cancel]');
+      await pick(discard);
+      await pick('[data-studio-simulator="xplane"]');
+      assert.equal(await names(), 'bundled/xplane/laminar-737-800');
+      await checkStarters('xplane');
+      await pick('[data-studio-start]');
+      const sampleCount = await advertisedCount();
+      assert(sampleCount > 0, 'the sample grid remains available alongside the Laminar starter');
+      await capture('studio-sample');
+      await resizeStudio(320, 840);
+      await capture('studio-sample-small');
+      assert(await studioState('return studio.scrollWidth <= studio.clientWidth;'), 'panel choices fit at 320px');
+      await pick('[data-panel-edit]');
+      assert.equal((await gridControls()).length, sampleCount, 'the sample opens with its own advertised control count');
+      await pick('[data-panel-cancel]');
+      assert(!await visible('[data-panel-editor]'), 'an untouched sample closes immediately');
+      await pick('[data-panel-new]');
+      await pick('[data-panel-blank]');
+      assert(await visible('[data-space]') && !(await gridControls()).length, 'a blank grid starts with no controls');
+      await resizeStudio(1440, 900);
+      // Exercise native drags with the phone grid beside the results list.
+      await search('heading');
+      const source = '[data-panel-add="flightGuidance.heading.set"]';
+      const pointAt = selector => studioState(`const el=find(${JSON.stringify(selector)}), r=el.getBoundingClientRect();
+        const x=r.left+r.width/2, y=r.top+r.height/2;
+        return el.contains(document.elementFromPoint(x,y)) ? {x,y} : null;`);
+      const from = await pointAt(source);
+      const to = await pointAt('[data-space="1,1"]');
+      assert(from && to, 'picker row and target cell are visible');
+      const mouse = (type, point, buttons=0) => win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', {
+        type, ...point, buttons, button:type === 'mouseMoved' ? 'none' : 'left', clickCount:type === 'mouseMoved' ? 0 : 1,
+      });
+      const dragRow = async (start, target) => {
+        await mouse('mouseMoved', start);
+        await mouse('mousePressed', start, 1);
+        await mouse('mouseMoved', { x:start.x-20, y:start.y }, 1);
+        await mouse('mouseMoved', target, 1);
+        await wait(50);
+        assert(await visible('.layout-grid .ghost'), 'a mouse drag from the picker previews the target');
+      };
+      await dragRow(from, to);
+      assert.deepEqual(await pointAt(source), from, 'dragging does not shift the picker');
+      await mouse('mouseMoved', from, 1);
+      await mouse('mouseReleased', from);
+      assert(!await visible('.ghost') && !await visible('.drag-label') && !(await gridControls()).length,
+        'returning to the source cancels the drag without a click to add');
+      await dragRow(from, to);
+      await key('Escape');
+      await mouse('mouseReleased', to);
+      assert(!await visible('.ghost') && !(await gridControls()).length, 'Escape retires the drag before release');
+      await dragRow(from, to);
+      await mouse('mouseReleased', to);
+      assert(await studioState(`const tile=find('${heading}'); return tile.style.gridColumnStart==='2'
+        && tile.style.gridRowStart==='2' && tile.ariaPressed==='true';`), 'mouse drop starts at the requested cell');
+      await pick('[data-panel-undo]');
+      assert(!(await gridControls()).length && await studioState("return find('[data-panel-undo]').disabled;"),
+        'one undo removes the entire drop');
+      assert(await visible('[data-space="1,1"]'), 'undoing the only tile restores visible drop targets');
+      await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:5 });
+      const touchPicker = (type, point) => Promise.all([
+        win.webContents.debugger.sendCommand('Input.dispatchTouchEvent', { type, touchPoints:point ? [point] : [] }),
+        win.webContents.capturePage(),
+      ]);
+      await studioState(`find('.layout-grid').scrollIntoView({block:'center',behavior:'instant'});`);
+      await wait(80);
+      const touchFrom = await pointAt(source), touchTo = await pointAt('[data-space="1,2"]');
+      assert(touchFrom && touchTo, 'picker row and touch drop target are visible');
+      await touchPicker('touchStart', touchFrom);
+      await touchPicker('touchMove', { x:touchFrom.x-30, y:touchFrom.y });
+      await touchPicker('touchMove', touchTo);
+      await wait(80);
+      await capture('studio-picker-drag');
+      assert(await visible('.layout-grid .ghost'), 'dragging a picker row previews its grid footprint');
+      await touchPicker('touchEnd');
+      await wait(100);
+      assert.deepEqual(await gridControls(), ['flightGuidance.heading.set']);
+      assert(await studioState(`const tile=find('${heading}'); return tile.style.gridColumnStart==='2'
+        && tile.style.gridRowStart==='3' && !find('.placement');`), 'a touch drop uses the chosen cell once');
+      await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', {enabled:false});
+      await search('altitude');
+      await capture('studio-picker-added');
+      const next = await pointAt('[data-panel-add="flightGuidance.altitude.set"] .picker-grip');
+      const occupied = await pointAt(heading);
+      assert(next && occupied, 'the grip and previous drop are both in view');
+      await dragRow(next, occupied);
+      await mouse('mouseReleased', occupied);
+      assert(await visible('[data-replace-cancel]') && await visible(heading),
+        'dropping onto another tile requires confirmation before replacing it');
+      await pick('[data-replace-cancel]');
+      await pick('[data-panel-cancel]');
+      await pick(discard);
+      await selectAircraft('bundled/xplane/toliss-a320-family');
+      assert(await visible('[data-studio-start]'), 'the sample grid is still available alongside the A320 FCU');
+      await pick('[data-default-guidance-panel]');
+      await pick('[data-panel-edit]');
+      assert.equal(await evaluate("return document.querySelector('#tab-panel-studio [data-panel-name]').value;"), 'FCU');
+      assert.equal(await evaluate("return document.querySelectorAll('#tab-panel-studio [data-instrument]').length;"), 21);
+      await capture('studio-fcu-tablet');
+      assert(await inView('.layout-grid'), 'the tablet editor shows all six A320 rows');
+      // On a narrow screen, a finger can pan across the tablet design.
+      // Only a drag that starts on the grip should rearrange its tiles.
+      await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:5 });
+      await resizeStudio(390,844);
+      const dragLeft = async selector => {
+        const point = await studioState(`const el=find(${JSON.stringify(selector)});
+          el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+          const r=el.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+          return el.contains(document.elementFromPoint(x,y)) ? {x,y} : null;`);
+        assert(point,'can touch '+selector);
+        await win.webContents.capturePage();
+        const touch = (type,dx=0) => Promise.all([
+          win.webContents.debugger.sendCommand('Input.dispatchTouchEvent',
+            { type, touchPoints:type==='touchEnd' ? [] : [{ x:point.x-dx, y:point.y }] }),
+          win.webContents.capturePage(),
+        ]);
+        await touch('touchStart');
+        for (const dx of [14,40,74,100]) {
+          await wait(45);
+          await touch('touchMove',dx);
+        }
+        // Pause before lifting so inertia won't consume the next tap.
+        await wait(140);
+        await touch('touchEnd');
+        await wait(150);
+      };
+      await dragLeft(heading);
+      assert(!await headingSelected() && await studioState(`return find('.panel-canvas').scrollLeft>30 && find('[data-panel-undo]').disabled
+        && find('${heading}').style.gridColumnStart==='3';`), 'panning across a dial leaves the draft alone');
+      await capture('studio-panned');
+      await dragLeft(heading+' .handle');
+      assert(await studioState(`return find('${heading}').style.gridColumnStart==='2';`), 'a grip drag on the scrolled grid swaps the dials');
+      await tap('[data-panel-undo]');
+      assert(await headingSelected() && await studioState(`return find('${heading}').style.gridColumnStart==='3';`));
+      await tap(heading);
+      assert(!await headingSelected(), 'tapping a tile on the wide grid still toggles selection');
+      await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', {enabled:false});
+      await resizeStudio(1440,900);
+      const athr = '[data-instrument="flightGuidance.autothrust.toggle"]';
+      await pick(athr);
+      await pick('[data-remove-tile]');
+      await search('A/THR');
+      await pick('[data-panel-add="flightGuidance.autothrust.toggle"]');
+      await pick('[data-space="4,2"]');
+      assert(await studioState(`return find('${athr} button').ariaPressed === null
+        && find('[data-tile-size="1x1"]').ariaPressed === 'true';`), 'adding A/THR chooses a compact momentary button');
+      await pick('[data-panel-undo]');
+      await pick('[data-panel-undo]');
+      await search('');
+      // Restore a 1 × 2 dial in the packed tablet. The phone still has
+      // room for the normal 2 × 2 version.
+      await pick(heading);
+      await pick('[data-remove-tile]');
+      await search('heading');
+      await pick('[data-panel-add="flightGuidance.heading.set"]');
+      await pick('[data-space="2,0"]');
+      assert(await headingSelected() && await studioState(`return find('${heading}').style.gridColumnStart==='3'
+        && find('[data-tile-size="1x2"]').ariaPressed==='true';`), 'the dial fits its original compact slot');
+      await rotateDraft('FCU');
+      await pick('[data-design-screen="phone"]');
+      assert(await studioState(`return find('[data-tile-size="2x2"]').ariaPressed==='true';`),
+        'a targeted compact placement keeps the normal size on the other layout');
+      await pick('[data-panel-undo]');
+      await pick('[data-panel-undo]');
+      await search('');
+      await pick('[data-design-screen="phone"]');
+      await capture('studio-xplane');
+      await pick('[data-studio-simulator="msfs"]');
+      assert.equal(await selectedName(), 'Cruise');
+      await pick('[data-panel-edit]');
+      assert(await visible('.canvas-wrap.phone'), 'Edit respects the preview choice');
+      await pick('[data-design-screen="tablet"]');
+      await pick('[data-studio-simulator="xplane"]');
+      assert.equal(await names(), 'bundled/xplane/toliss-a320-family');
+      assert(await visible('.canvas-wrap.phone'), 'a draft keeps its aircraft and grid when switching simulator');
+      async function resizeStudio(width, height) {
+        win.setContentSize(width, height);
+        for (let i = 0; i < 60 && await evaluate('return innerWidth;') !== width; i++) await wait(40);
+        assert.equal(await evaluate('return innerWidth;'), width);
+        await wait(120);
+      }
+      await resizeStudio(820, 900);
+      const sidebarWasCollapsed = await evaluate('return workbenchTest.shell.sidebarCollapsed;');
+      for (const collapsed of [!sidebarWasCollapsed, sidebarWasCollapsed]) {
+        const layout = await evaluate(`workbenchTest.shell.sidebarCollapsed=${collapsed};await workbenchTest.nextTick();
+          const studio=document.querySelector('#tab-panel-studio');
+          const picker=studio.querySelector('.panel-picker').getBoundingClientRect();
+          const grid=studio.querySelector('.canvas-wrap').getBoundingClientRect();
+          return { width:studio.clientWidth, canvas:grid.width, picker:picker.width,
+            together:picker.top < grid.bottom && picker.left >= grid.right };`);
+        assert(layout.together && layout.canvas >= 280 && layout.picker >= 250,
+          'the phone grid and picker both fit at tablet width, sidebar collapsed=' + collapsed + ' ' + JSON.stringify(layout));
+      }
+      await capture('studio-tablet');
+      for (const [width, height] of [[390,844],[820,900],[390,844]]) {
+        await resizeStudio(width,height);
+        assert(await studioState(`const tiles=[...studio.querySelectorAll('[data-instrument]')];
+          return tiles.length===21 && tiles.every(tile=>tile.offsetHeight>=44);`),
+          'the instruments keep their height across repeated toolbar changes at ' + width);
+      }
+      await capture('studio-phone-tools');
+      await pick(heading);
+      await capture('studio-selected');
+      await pick('.tile-tools-link');
+      assert(await evaluate("return document.activeElement.hasAttribute('data-tile-size');"), 'the narrow layout offers direct access to the selected control');
+      await capture('studio-inspector');
+      await pick('[aria-label="Deselect control"]');
+      await pick('.tile-tools-link');
+      assert(await studioState("return document.activeElement===find('[type=search]');"), 'reach the catalogue directly from the phone grid');
+      await search('heading');
+      await pick('[data-panel-add="flightGuidance.heading.set"]');
+      assert(await headingSelected() && await inView(heading), 'return from search to the heading on a phone');
+      await resizeStudio(320, 840);
+      await capture('studio-editor-320');
+      assert(await studioState("return find('.panel-editor').scrollWidth<=find('.panel-editor').clientWidth;"), 'editing fits at 320px');
+      await pick('.tile-tools-link');
+      await capture('studio-options-320');
+      await pick('[data-show-tile]');
+      assert(await inView(heading), 'return to the selected tile from its tools');
+      await pick(heading);
+      await pick('.tile-tools-link');
+      await search('apu');
+      const apu = await studioState("return find('[data-panel-add]').dataset.panelAdd;");
+      await pick('[data-panel-add="'+apu+'"]');
+      await capture('studio-place-320');
+      assert(await inView(heading), 'placing a new control returns to the grid');
+      await pick('[data-space="0,10"]');
+      assert(await studioState(`return find('[data-instrument="${apu}"]').ariaPressed==='true';`),
+        'the new control is selected and ready to adjust');
+      await pick('[data-panel-undo]');
+      assert(!await visible('[data-instrument="'+apu+'"]'), 'undo removes the newly placed control');
+      await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:5 });
+      const added = '[data-instrument="'+apu+'"]';
+      await tap('[data-panel-add="'+apu+'"]');
+      await tap('.place-on-grid .ff-button-secondary');
+      assert(await inView(added), 'auto place brings the new tile into view on touchscreens');
+      await tap('[data-panel-undo]');
+      assert(!await visible(added), 'undo removes the auto-placed tile');
+      await tap('[data-panel-add="'+apu+'"]');
+      await tap(heading);
+      await tap('[data-replace-cancel]');
+      assert(await inView(heading) && !await visible(added), 'cancelling replacement returns to the original tile');
+      await tap('[data-panel-add="'+apu+'"]');
+      await tap(heading);
+      await tap('.inspector .ff-button-primary');
+      assert(await inView(added) && !await visible(heading), 'replacing a tile returns to it on the grid');
+      await tap('[data-panel-undo]');
+      assert(await visible(heading) && !await visible(added), 'undo restores the original tile');
+      await search('flaps');
+      await tap('[data-panel-add="surfaces.flaps.set"]');
+      await tap('[data-instrument="flightGuidance.flightDirectorCaptain.set"]');
+      assert(await inView('.place-on-grid [role=status]') && await studioState(`return find('.place-on-grid').innerText.includes('fit here')
+        && !!find('[data-instrument="flightGuidance.flightDirectorCaptain.set"]') && !find('[data-replace-cancel]');`),
+        'an incompatible target explains the problem beside the placement actions on a phone');
+      await capture('studio-incompatible');
+      await tap('[aria-label="Cancel placement"]');
+      await search('apu');
+      await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled:false });
+      await pick('[data-panel-full]');
+      await pick('[data-panel-add="'+apu+'"]');
+      await studioState(`find('${heading}').focus();`);
+      await key('Escape');
+      assert(await visible('.expanded') && !await visible('.placement'), 'Escape cancels placement before exiting full screen');
+      await pick('[type=search]');
+      await key('Escape');
+      assert(await visible('.expanded') && await studioState("return !find('[type=search]').value;"),
+        'Escape in a populated search clears it without exiting full screen');
+      await key('Escape');
+      assert(!await visible('.expanded'), 'a second Escape exits full screen');
+      // Fill the remaining slots using the catalogue, reserving flaps for a replacement.
+      await studioState(`for (let i=${await tileCount()}; i<32; i++) {
+        find('[data-panel-add][data-can-drag]:not([data-panel-add="surfaces.flaps.set"])').click();
+        await workbenchTest.nextTick();
+        find('.place-on-grid .ff-button-secondary').click();
+        await workbenchTest.nextTick();
+      }`);
+      assert.equal(await tileCount(), 32);
+      await search('flaps');
+      await pick('[data-panel-add="surfaces.flaps.set"]');
+      assert(await inView('.place-on-grid') && await studioState(`return find('.place-on-grid').innerText.includes('Panel full')
+        && !find('[data-space]') && !find('.panel-editor').textContent.includes('Auto place');`),
+        'a full grid offers replacement without promising another slot');
+      await capture('studio-full-capacity');
+      assert(await studioState(`const modes = [...studio.querySelectorAll('.push-pull .modebar button')];
+        return modes.length === 8 && modes.every(button => button.offsetHeight >= 44);`),
+        'a full mixed panel retains all four pairs of FCU push and pull buttons');
+      await pick(heading);
+      await pick('.inspector .ff-button-primary');
+      assert(await inView('[data-instrument="surfaces.flaps.set"]') && !await visible(heading) && await tileCount()===32,
+        'a confirmed replacement still works at the limit');
+      await pick('[data-panel-undo]');
+      await pick(heading);
+      assert(await visible('[data-space]'), 'a full panel still offers space to move an existing tile');
+      await pick('[data-panel-cancel]');
+      await pick(discard);
+      for (const width of [390, 320]) {
+        await resizeStudio(width, 840);
+        assert(await evaluate('return document.getElementById("vue-main-root").scrollWidth <= innerWidth;'),
+          'studio fits at ' + width);
+        assert(await studioState("return find('.panel-library').offsetHeight <= 70 && find('.panel-strip').scrollWidth > find('.panel-strip').clientWidth;"),
+          'the library becomes one scrollable row above the canvas at ' + width);
+        await capture('studio-' + width);
+      }
+      await evaluate(`const profiles = workbenchTest.profiles;
+        profiles.handleMessage({ type:'profileList', profiles:profiles.builtInProfiles.filter(p => p.id !== 'toliss-a320-family') });
+        await workbenchTest.nextTick();`);
+      assert.equal(await names(), 'bundled/msfs/pmdg-737', 'a missing profile falls back to an installed aircraft');
+      await pick('[data-studio-simulator="xplane"]');
+      assert.equal(await names(), 'bundled/xplane/laminar-737-800');
+      assert.equal((await studioOptions()).length, 3, 'only installed X-Plane choices remain');
+      // A returning user has filled every slot and last used a panel near the end.
+      await resizeStudio(1280, 720);
+      const savedMessages = await saves();
+      const cruise = savedMessages.flatMap(message => message.panels).find(panel => panel.name === 'Cruise');
+      await evaluate(`const key = 'bundled/msfs/pmdg-737';
+        const panels = ['Cold and dark', 'Power up', 'Pushback', 'Taxi out', 'Before takeoff', 'Climb', 'Cruise',
+          'Descent', 'Approach', 'Landing', 'After landing', 'Taxi in', 'Parking', 'Shutdown', 'Night lights',
+          'Captain’s approach and landing controls'].map((name, i) => ({ ...${JSON.stringify(cruise)}, id:'test-' + i, name }));
+        localStorage.setItem('ff_panel_studio_selection:' + key, 'test-15');
+        workbenchTest.prepareStudio(await (await fetch('/studio-catalogues')).json(), [[key, { panels, revision:8 }]]);
+        await workbenchTest.nextTick();`);
+      await pick('[data-studio-simulator="msfs"]');
+      await selectAircraft('bundled/msfs/pmdg-737');
+      await wait(150);
+      assert.equal(await names(), 'bundled/msfs/pmdg-737');
+      // The earlier profile-switch exercise deliberately left a 737 draft.
+      // Cancel that draft before inspecting this replacement test library.
+      if (await visible('[data-panel-editor]')) {
+        await pick('[data-panel-cancel]');
+        if (await visible(discard)) await pick(discard);
+      }
+      await capture('studio-library-full');
+      assert(await visible('.panel-search') && await inView('[data-panel-selected]') && await inView('[data-panel-new]'),
+        'the long library keeps the current row and creation tools in view');
+      assert(await studioState(`return find('[data-panel-selected]').dataset.savedPanel === 'test-15'
+        && find('[data-panel-new]').disabled && !find('[data-panel-edit]').disabled
+        && find('.panel-strip').scrollHeight > find('.panel-strip').clientHeight;`), 'a full library can still edit the last saved panel');
+      const libraryGroups = await studioState(`const strip = find('.panel-strip');
+        strip.scrollTop = 0;
+        return [...strip.querySelectorAll('[role=group]')].map(group => [group.ariaLabel, group.querySelectorAll('button').length]);`);
+      assert.deepEqual(libraryGroups, [['My Panels', 16], ['Default Panels', 8]], 'the full personal library precedes all 737 defaults');
+      await pick('[data-saved-panel="test-6"]');
+      await capture('studio-library-top');
+      const panelPositions = () => studioState(`return ['[data-panel-new]', '.panel-search', '.layout-grid'].map(selector =>
+        find(selector).getBoundingClientRect().top);`);
+      const beforeScroll = await panelPositions();
+      await studioState(`const strip = find('.panel-strip');
+        strip.scrollTop += find('[data-saved-panel="test-13"]').getBoundingClientRect().top - strip.getBoundingClientRect().top;`);
+      await capture('studio-library-scroll');
+      assert(await inView('[data-default-guidance-panel]') && await inView('[data-saved-panel="test-15"]'),
+        'scrolling reveals the first default below the final saved panel');
+      assert.deepEqual(await panelPositions(), beforeScroll, 'scrolling the library keeps its tools and the canvas in place');
+      assert.equal(await selectedName(), 'Cruise', 'scrolling does not change the selected panel');
+      const filterPanels = text => studioState(`const field=find('.panel-search'); field.value=${JSON.stringify(text)};
+        field.dispatchEvent(new Event('input')); await workbenchTest.nextTick();`);
+      await filterPanels('radios');
+      assert(await inView('[data-default-system-panel="Radios"]'), 'search reaches built-ins after sixteen personal panels');
+      await pick('[data-default-system-panel="Radios"]');
+      assert(await studioState(`return find('[data-panel-edit]').disabled && find('.panel-search').value === ''
+        && find('[data-panel-selected]').dataset.defaultSystemPanel === 'Radios';`), 'a full library still opens built-ins');
+      await filterPanels('parking');
+      await pick('[data-saved-panel="test-12"]');
+      assert.equal(await selectedName(), 'Parking');
+      assert(await inView('[data-panel-selected]') && await inView('[data-panel-edit]'), 'the selected result stays visible after clearing search');
+      assert.equal((await saves()).length, savedMessages.length, 'switching and filtering never saves a layout');
+      const libraryPosition = () => studioState(`return [find('.panel-strip').scrollTop, document.getElementById('vue-main-root').scrollTop];`);
+      await studioState(`const strip = find('.panel-strip');
+        strip.scrollTop += find('[data-panel-selected]').getBoundingClientRect().top - strip.getBoundingClientRect().top - 80;
+        document.getElementById('vue-main-root').scrollTop=32;`);
+      const position = await libraryPosition();
+      assert(position[0] > 0 && position[1] > 0, 'start with the library and page both scrolled');
+      await pick('[data-panel-edit]');
+      assert(await inView('#studio-heading') && await inView('[data-panel-cancel]') && await studioState(`
+        return find('#studio-navigation h3').textContent === 'Edit Parking'
+          && find('[data-panel-cancel]').ariaLabel === 'Back to panels';`), 'edit identifies the saved panel and offers a way back');
+      await capture('studio-edit-navigation');
+      await pick('[data-panel-cancel]');
+      assert.equal(await selectedName(), 'Parking');
+      assert.deepEqual(await libraryPosition(), position, 'Back restores the panel list and page scroll positions');
+      assert(await studioState("return document.activeElement === find('[data-panel-edit]');"), 'Back returns keyboard focus to Edit');
+      await pick('[data-panel-edit]');
+      await studioState(`const input = find('[data-panel-name]');
+        input.value = 'Unsaved rename'; input.dispatchEvent(new Event('input', { bubbles:true }));`);
+      await pick('[data-panel-delete]');
+      assert(await studioState(`const dialog = find('dialog:modal');
+        return dialog?.querySelector('h3').textContent === 'Delete “Parking”?' &&
+          document.activeElement === dialog.querySelector('[data-panel-keep]');`),
+        'delete identifies the saved panel and focuses the safe option');
+      await capture('studio-confirm-delete');
+      await key('Escape');
+      assert(await studioState(`return !find('dialog[open]') && document.activeElement === find('[data-panel-delete]');`),
+        'Escape returns to the delete button');
+      await pick('[data-panel-delete]');
+      await pick('dialog[open] [data-panel-keep]');
+      assert.equal(await studioState("return find('[data-panel-name]').value;"), 'Unsaved rename');
+      assert.equal((await saves()).length, savedMessages.length, 'both cancellation paths preserve the draft without saving');
+      await pick('[data-panel-delete]');
+      await pick('dialog[open] [data-panel-confirm]');
+      const afterDelete = await saves();
+      assert.equal(afterDelete.length, savedMessages.length + 1);
+      assert.equal(afterDelete.at(-1).panels.length, 15);
+      assert(!afterDelete.at(-1).panels.some(panel => panel.id === 'test-12'));
+      await capture('studio-deleted');
+      assert.deepEqual(await panelToast(), ['Panel deleted', 'Parking']);
+      assert.deepEqual(await evaluate(`return workbenchTest.sent.slice(${before}).filter(m=>m.type==='canonical'
+        || m.type==='executeAircraftCommand' || m.type==='saveAppSettings');`), [], 'designs never send commands or change simulator settings');
+      console.log('Panel Studio passed: offline desktop, both simulators, preview, save, retained drafts and narrow layouts.');
+    }
+    if (process.env.FF_PANEL_STUDIO_ONLY === '1') {
+      await checkPanelStudio();
+      assert.deepEqual(errors, [], 'studio has no renderer errors');
+      app.exit(0);
+      return;
+    }
     async function checkAircraftWaiting() {
       for (const [width, desktop] of [[1440, true], [320, true], [390, false]]) {
         const fixtureUrl = new URL(process.env.FF_WORKBENCH_TEST_URL);
@@ -858,8 +1736,8 @@ async function browser() {
         if (desktop) {
           const expected = {
             KittyHawk: ['FlyByWire A32NX', 'Fenix Airbus A32X', 'iniBuilds Airbus A350',
-              'iniBuilds Airbus A380-800 RR Basic', 'PMDG Boeing 737', 'PMDG Boeing 777', 'TFDi Design MD-11'],
-            XPLANE_WEB: ['Boeing 737-800 (stock)', 'Airbus A330-300 (stock)', 'Zibo Boeing 737-800X', 'ToLiss Airbus A320neo'],
+              'iniBuilds Airbus A380-800', 'PMDG Boeing 737', 'PMDG Boeing 777', 'TFDi Design MD-11'],
+            XPLANE_WEB: ['Boeing 737-800 (stock)', 'Airbus A330-300 (stock)', 'Zibo Boeing 737-800X', 'ToLiss Airbus A320 family'],
           };
           const protocols = width === 320 ? ['XPLANE_WEB', 'KittyHawk'] : ['KittyHawk', 'XPLANE_WEB'];
           for (const [index, protocol] of protocols.entries()) {
@@ -907,7 +1785,7 @@ async function browser() {
           workbenchTest.status.ingestMessage({type:'simState',simconnectConnected:true,inMenu:false}); await workbenchTest.nextTick();`);
         assert(await evaluate("return document.querySelector('[data-aircraft-page-mode]').dataset.aircraftPageMode==='generic' && !!document.getElementById('controls-diagnostics');"), 'a loaded fallback aircraft gets standard controls');
         assert.equal(await evaluate("return document.getElementById('aircraft-profile-name').textContent.trim();"), 'Standard controls');
-        assert(await evaluate("return document.activeElement===document.querySelector('[data-aircraft-controls-trigger]');"), 'detection restores focus when the welcome action disappears');
+        assert(await evaluate("return document.activeElement===document.querySelector('.aircraft-find__launcher');"), 'detection restores focus when the welcome action disappears');
         await evaluate("workbenchTest.status.resetTelemetry('simconnectDisconnected'); workbenchTest.specific.clearSnapshot('disconnected'); await workbenchTest.nextTick();");
         assert(await evaluate("return workbenchTest.status.aircraftNameLabel==='Waiting for aircraft' && /Waiting for your simulator/.test(document.querySelector('.aircraft-welcome')?.innerText || '');"), 'a simulator disconnect returns to the waiting page');
         await evaluate(`workbenchTest.status.resetTelemetry('aircraftChanged'); workbenchTest.specific.prepareForAircraftChange(); await workbenchTest.nextTick();`);
@@ -948,20 +1826,6 @@ async function browser() {
         await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
         await win.loadURL(fixtureUrl.href);
         for (let n = 0; n < 180 && !await evaluate('return Boolean(window.workbenchTest);'); n++) await wait(50);
-        if (name === 'desktop') {
-          await evaluate("localStorage.removeItem('ff_aircraft_orientation_closed_v1');");
-          await win.loadURL(fixtureUrl.href);
-          for (let n = 0; n < 180 && !await evaluate('return Boolean(window.workbenchTest);'); n++) await wait(50);
-          await evaluate("await workbenchTest.open('autopilot');");
-          assert(await evaluate("return !document.querySelector('[data-aircraft-orientation]').open;"), 'new visitors see controls before optional help');
-          await pointerActivate('[data-aircraft-orientation] summary', false);
-          assert(await evaluate("return localStorage.getItem('ff_aircraft_orientation_closed_v1')==='';"), 'opening help saves the preference');
-          await win.loadURL(fixtureUrl.href);
-          for (let n = 0; n < 180 && !await evaluate('return Boolean(window.workbenchTest);'); n++) await wait(50);
-          await evaluate("await workbenchTest.open('autopilot');");
-          assert(await evaluate("return document.querySelector('[data-aircraft-orientation]').open;"), 'explicitly opened help survives reload');
-          await pointerActivate('[data-aircraft-orientation] summary', false);
-        }
         await evaluate(`const voice=workbenchTest.voice; window.voiceNavigationCalls=[];
           voice.setBridgeAvailable(${desktopVoice}); voice.setupDismissed=false;
           voice.applyRuntimeInfo({enabled:${ready},available:${ready},pushToTalk:{accelerator:${ready ? "'Control+F9'" : "''"},registered:${ready}}});
@@ -998,22 +1862,18 @@ async function browser() {
         await capture(`voice-navigation-${name}-opened`);
         await key('Escape');
         assert(await evaluate("return !workbenchTest.voice.panelOpen && document.activeElement.matches('[data-aircraft-voice-control-trigger]');"), 'dialog closes back to the visible Voice commands button');
-        await evaluate("document.querySelector('[data-aircraft-orientation]').open=true; await workbenchTest.nextTick();");
-        await pointerActivate('.aircraft-orientation-actions button:nth-last-child(2)', touch);
+        assert(await evaluate("return !document.querySelector('[data-aircraft-orientation], [data-aircraft-controls-trigger]');"), 'no duplicate tools or optional help');
+        await pointerActivate('.aircraft-find__launcher', touch);
         assert.equal(await evaluate('return document.activeElement.id;'), 'aircraft-find-input');
         await key('Escape');
-        if (await evaluate("return !!document.getElementById('aircraft-page-presets');")) {
-          await pointerActivate('.aircraft-orientation-actions button:first-child', touch);
-          assert.equal(await evaluate('return document.activeElement.id;'), 'aircraft-page-presets');
-        }
         if (desktopVoice) {
-          await pointerActivate('.aircraft-orientation-actions button:last-child', touch);
-          assert(await evaluate("return workbenchTest.tabs.activeTabId==='settings' && !workbenchTest.voice.panelOpen && document.activeElement.id==='settings-voice-control';"), 'orientation also opens setup directly');
-          await pointerActivate('[data-voice-back-to-aircraft]', touch);
-          assert(await evaluate("return document.activeElement.matches('[data-aircraft-voice-control-trigger]');"), 'Back to Aircraft restores the visible Voice commands button');
+          await pointerActivate(command, touch);
+          await pointerActivate('[data-voice-settings-link]', touch);
+          assert(await evaluate("return workbenchTest.tabs.activeTabId==='settings' && !workbenchTest.voice.panelOpen && document.activeElement.id==='settings-voice-control';"), 'the voice dialog opens setup');
+          assert(await evaluate("return !document.querySelector('[data-voice-back-to-aircraft]') && document.querySelector('[data-voice-test]').getClientRects().length>0;"), 'setup opens directly without a separate return action');
+          await pointerActivate(`${touch ? '.mobile-tab-bar' : '.app-sidebar'} [data-tab="autopilot"]`, touch);
+          assert.equal(await evaluate('return workbenchTest.tabs.activeTabId;'), 'autopilot');
         }
-        await evaluate("workbenchTest.voice.setState('sent'); await workbenchTest.nextTick();");
-        assert(await evaluate("return !document.querySelector('[data-aircraft-orientation]').open && localStorage.getItem('ff_aircraft_orientation_closed_v1')==='1';"), 'successful voice use collapses orientation');
         if (name === 'desktop') {
           for (const query of ['voice control', 'voice commands']) {
             await pointerActivate('.sidebar-search', false);
@@ -1047,9 +1907,163 @@ async function browser() {
       for (let n = 0; n < 180 && !await evaluate('return Boolean(window.workbenchTest);'); n++) await wait(50);
       assert(await evaluate("return new URLSearchParams(location.search).get('tab')==='autopilot' && workbenchTest.tabs.activeTabId==='autopilot';"), 'approved pairing opens Controls');
       assert.equal(await evaluate('return workbenchTest.profiles.authorizationScope;'), 'read-only', 'navigation does not grant authorization; the backend reply remains authoritative');
+      const shortcut = '.mobile-tab[data-tab="panels"]';
+      const phoneBar = () => evaluate("return [...document.querySelectorAll('.mobile-tab-bar .mobile-tab')].map(el=>el.innerText.trim());");
+      assert.deepEqual(await phoneBar(), ['Flight','Controls','Simbrief','Logbook','More']);
+      assert(await evaluate("return document.querySelector('#aircraft-presets-tab').ariaSelected==='true' && !workbenchTest.sent.some(m=>m.type==='requestAircraftPanels') && !document.querySelector('#aircraft-panels-view [data-panel-command]');"),
+        'a read-only phone opens Presets without requesting saved panels');
       await evaluate("await workbenchTest.authorize('aircraft-control');");
-      assert(await evaluate("return document.querySelector('[data-second-screen-open-controls]').getClientRects().length>0;"), 'confirmed access exposes a direct Controls action on a phone');
+      assert(!await evaluate("return !!document.querySelector('#second-screen-guide, #device-pairing-request');"), 'the approved device opens Controls without onboarding cards');
+      win.setContentSize(320, 844);
+      await wait(120);
       await capture('phone-controls-ready');
+      assert(await evaluate("return document.querySelector('#aircraft-presets-tab').ariaSelected==='true' && !workbenchTest.sent.some(m=>m.type==='requestAircraftPanels');"), 'granting control keeps Presets selected');
+      await pointerActivate('#aircraft-panels-tab', true);
+      assert(await evaluate("return document.querySelector('#aircraft-panels-tab').ariaSelected==='true' && workbenchTest.sent.filter(m=>m.type==='requestAircraftPanels').length===1;"),
+        'a deliberate selection opens Panels and requests the aircraft library once');
+      assert(await evaluate(`const panel=document.querySelector('#aircraft-panels-view [data-panel-select]');
+        return workbenchTest.tabs.activeTabId==='autopilot' && document.querySelector('#aircraft-panels-tab').ariaSelected==='true'
+          && panel?.checkVisibility() && panel.selectedOptions[0]?.textContent==='Cruise' && panel.getBoundingClientRect().bottom<innerHeight
+          && panel.querySelector('optgroup[label="My Panels"]') && panel.querySelector('optgroup[label="Default Panels"]')
+          && !document.querySelector('#aircraft-panels-view [data-panel-edit]') && document.documentElement.scrollWidth<=innerWidth;`),
+        'Controls → Panels opens the saved panel on a narrow phone without editing access');
+      await capture('phone-saved-panels');
+      assert.deepEqual(await phoneBar(), ['Flight','Controls','Panels','Simbrief','More']);
+      assert(await evaluate(`return [...document.querySelectorAll('.mobile-tab-bar .mobile-tab')].every(el =>
+        el.offsetHeight >= 44 && el.offsetWidth >= 44 && el.lastElementChild.scrollWidth <= el.clientWidth);`),
+        'phone navigation fits at 320px');
+      const openPanel = async () => {
+        await pointerActivate(shortcut, true);
+        for (let n = 0; n < 100 && !await evaluate("return !!document.querySelector('.immersive .panel-canvas');"); n++) await wait(50);
+        assert(await evaluate(`const panel=document.querySelector('.custom-panels.immersive');
+          return document.querySelector('.app-workbench').inert && panel?.getBoundingClientRect().height===innerHeight
+            && panel.querySelector('.panel-canvas') && document.activeElement.matches('[data-panel-handle]');`),
+          'one tap opens the existing full-screen controls and focuses the switcher');
+      };
+      const exitPanel = async () => {
+        await pointerActivate('.immersive [data-panel-close]', true);
+        assert(await evaluate(`return !document.querySelector('.custom-panels.immersive, .app-workbench[inert]')
+          && document.activeElement.matches('${shortcut}');`), 'Exit restores the shortcut and uncovers the prior page');
+      };
+      const scrollPage = () => evaluate(`const main=document.getElementById('vue-main-root');
+        main.scrollTop=640; await new Promise(requestAnimationFrame); return main.scrollTop;`);
+      const scrollTop = () => evaluate("return document.getElementById('vue-main-root').scrollTop;");
+      const inlineScroll = await scrollPage();
+      await openPanel();
+      assert.equal(await evaluate("return document.querySelector('.custom-panels.immersive').ariaLabel;"), 'Cruise');
+      await capture('phone-panels-shortcut');
+      await exitPanel();
+      assert.equal(await scrollTop(), inlineScroll, 'moving the inline panel preserves its scroll position');
+      await pointerActivate('#aircraft-cockpit-tab', true);
+      const cockpitScroll = await scrollPage();
+      assert(cockpitScroll > 200, 'the user has scrolled into the cockpit');
+      await capture('phone-cockpit-shortcut');
+      await openPanel();
+      assert(!await evaluate("return !!document.querySelector('.immersive [data-panel-step]');"),
+        'the single Cruise panel keeps the drawer without step buttons');
+      await openDrawer();
+      await pointerActivate('[data-panel-drawer][open] [data-panel-pick="builtin:guidance"]', true);
+      const chosenPanel = await evaluate("return document.querySelector('.custom-panels.immersive').ariaLabel;");
+      assert.notEqual(chosenPanel, 'Cruise');
+      await exitPanel();
+      assert.equal(await scrollTop(), cockpitScroll);
+      assert(await evaluate("return document.querySelector('#aircraft-cockpit-tab').ariaSelected==='true';"),
+        'switching panels leaves the original cockpit section in place');
+      await pointerActivate('.mobile-tab[data-tab="dispatch"]', true);
+      await openPanel();
+      assert.equal(await evaluate("return document.querySelector('.custom-panels.immersive').ariaLabel;"), chosenPanel);
+      await key('Escape');
+      assert(await evaluate(`return workbenchTest.tabs.activeTabId==='dispatch' && document.activeElement.matches('${shortcut}');`),
+        'Escape returns to SimBrief');
+      await pointerActivate('#mobile-more-btn', true);
+      await capture('phone-panels-more');
+      await pointerActivate('#mobile-more-sheet [data-tab="timeline"]', true);
+      assert(await evaluate("return workbenchTest.tabs.activeTabId==='timeline' && document.querySelector('#mobile-more-btn').classList.contains('active');"),
+        'Logbook remains reachable in More');
+      await pointerActivate('.mobile-tab[data-tab="autopilot"]', true);
+      await pointerActivate('#aircraft-panels-tab', true);
+      assert(await evaluate(`const picker=document.querySelector('[data-panel-select]');
+        picker.selectedIndex=1; picker.dispatchEvent(new Event('change')); await workbenchTest.nextTick();
+        return picker.value.startsWith('builtin:') && !!document.querySelector('#aircraft-panels-view .panel-canvas');`),
+        'the paired phone picker opens a default from a single saved panel');
+      await pointerActivate('#aircraft-presets-tab', true);
+      win.setContentSize(844, 390);
+      await wait(120);
+      assert(await evaluate("return document.querySelector('#aircraft-presets-tab').ariaSelected==='true';"),
+        'rotating the phone keeps the chosen view');
+      await pointerActivate('#aircraft-panels-tab', true);
+      assert(await evaluate("return workbenchTest.sent.filter(m=>m.type==='requestAircraftPanels').length===1;"),
+        'returning to Panels reuses the loaded library');
+      await evaluate("workbenchTest.status.resetTelemetry('simconnectDisconnected'); workbenchTest.status.simConnected=false; await workbenchTest.nextTick();");
+      assert(await evaluate("return !document.querySelector('#aircraft-panels-tab, #second-screen-guide');"),
+        'without an aircraft the tabs and guide stay out of the way');
+      await pointerActivate(shortcut, true);
+      assert(await evaluate("return document.querySelector('.immersive [role=status]').innerText.includes('Load an aircraft') && !document.querySelector('.immersive .panel-canvas');"),
+        'the shortcut remains available without presenting controls for a disconnected aircraft');
+      await exitPanel();
+      win.setContentSize(390, 844);
+      await win.loadURL(new URL('/remote?scope=aircraft-control&tab=flight', process.env.FF_WORKBENCH_TEST_URL).href);
+      for (let n = 0; n < 180 && !await evaluate('return Boolean(window.workbenchTest);'); n++) await wait(50);
+      await evaluate(`window.panelRequests=[];
+        workbenchTest.panels.connect('aircraft-control', request => { panelRequests.push(request); return true; });
+        await workbenchTest.nextTick();`);
+      assert.equal(await evaluate('return panelRequests.length;'), 0, 'Flight does not fetch an unpinned library');
+      await pointerActivate(shortcut, true);
+      assert(await evaluate(`return panelRequests.length===1 && document.activeElement.matches('.immersive [data-panel-close]')
+        && document.querySelector('.immersive [role=status]').innerText.includes('Loading');`), 'the first read can be dismissed');
+      await evaluate(`workbenchTest.panels.receive({type:'aircraftPanels',requestId:panelRequests[0].requestId,error:'unavailable'});
+        await workbenchTest.nextTick();`);
+      await key('Tab');
+      assert(await evaluate("return document.activeElement.matches('.immersive [role=alert] button');"),
+        'a failed read offers a keyboard-accessible retry');
+      await key('Return');
+      assert(await evaluate("return panelRequests.length===2 && document.querySelector('.immersive [role=status]').innerText.includes('Loading');"),
+        'Reload requests the current library once');
+      await key('Escape');
+      assert(await evaluate(`return !document.querySelector('.immersive') && document.activeElement.matches('${shortcut}');`),
+        'Escape still exits while the retry is pending and the Reload button has disappeared');
+      await pointerActivate(shortcut, true);
+      assert(await evaluate("return panelRequests.length===2 && document.querySelector('.immersive [role=status]').innerText.includes('Loading');"),
+        'reopening while pending shares the retry');
+      await exitPanel();
+      await evaluate('workbenchTest.panels.receive({...panelRequests[1], revision:1, panels:[]}); await workbenchTest.nextTick();');
+      assert(await evaluate("return !document.querySelector('.immersive') && workbenchTest.tabs.activeTabId==='flight';"),
+        'a late response cannot cover Flight again');
+      await openPanel();
+      assert.equal(await evaluate('return panelRequests.length;'), 2, 'the built-in panel reuses the loaded library');
+      await capture('phone-panels-from-flight');
+      async function openDrawer() {
+        await pointerActivate('.immersive [data-panel-handle]', true);
+        // Let the drawer settle before targeting a panel or the exit button.
+        assert(await evaluate(`const drawer=document.querySelector('[data-panel-drawer][open]');
+          if (!drawer) return false;
+          await Promise.all(drawer.getAnimations({subtree:true}).map(animation=>animation.finished));
+          return drawer.contains(document.activeElement);`), 'the open panel drawer owns focus');
+      }
+      await openDrawer();
+      await pointerActivate('[data-panel-drawer] [data-panel-exit]', true);
+      assert(await evaluate(`return !document.querySelector('.immersive, [data-panel-drawer][open]') &&
+        document.activeElement.matches('${shortcut}') && workbenchTest.tabs.activeTabId==='flight';`),
+        'the drawer exit also restores Flight and the shortcut');
+      await openPanel();
+      await openDrawer();
+      await evaluate("await workbenchTest.authorize('read-only');");
+      assert(await evaluate(`return !document.querySelector('.immersive, .app-workbench[inert], ${shortcut}')
+        && document.activeElement.matches('.mobile-tab[data-tab="livemap"]') && workbenchTest.tabs.activeTabId==='flight';`),
+        'losing access dismisses the panel and returns focus to Flight');
+      for (const [width, height, phone] of [[390, 844, true], [844, 390, true], [768, 1024, false], [1024, 768, false]]) {
+        win.setContentSize(width, height);
+        await win.loadURL(new URL('/remote?scope=aircraft-control&tab=autopilot', process.env.FF_WORKBENCH_TEST_URL).href);
+        for (let n = 0; n < 180 && !await evaluate('return Boolean(window.workbenchTest);'); n++) await wait(50);
+        await evaluate("await workbenchTest.authorize('aircraft-control'); await workbenchTest.open('autopilot');");
+        const state = await evaluate(`return {
+          view:document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace,
+          reads:workbenchTest.sent.filter(m=>m.type==='requestAircraftPanels').length
+        };`);
+        assert.deepEqual(state, { view:'presets', reads:0 }, width + 'x' + height + ' paired startup');
+        assert.equal(await evaluate(`return !!document.querySelector('${shortcut}');`), phone,
+          'only a paired phone gets the shortcut, including landscape');
+      }
       console.log('Voice navigation passed: direct Settings setup, no modal in main navigation, Aircraft tools, focus, desktop/phone/remote access and matching-code pairing handoff.');
     }
     if (process.env.FF_VOICE_NAVIGATION_ONLY === '1') {
@@ -1202,6 +2216,10 @@ async function browser() {
       await win.webContents.capturePage(); await wait(100);
       await evaluate("window.recordingStatusBeforeDisconnect={...workbenchTest.status.$state}; workbenchTest.status.resetTelemetry('wsDisconnected'); await workbenchTest.nextTick();");
       assert.equal(await evaluate("return Boolean(document.getElementById(recordingDialogId)?.getClientRects().length);"), false, `${name}: disconnect also closes stale recording details`);
+      await evaluate(`workbenchTest.status.ingestMessage({type:'simState',simconnectConnected:false});
+        workbenchTest.status.ingestMessage({type:'phase',value:'CRUISE'}); await workbenchTest.nextTick();`);
+      assert(await evaluate(`return !document.querySelector('#phase-badge, #phase-badge-mobile')
+        && document.getElementById('menu-state-top').textContent.trim()==='SIM: OFFLINE';`), `${name}: an offline snapshot hides the last phase`);
       await evaluate("Object.assign(workbenchTest.status,recordingStatusBeforeDisconnect); await workbenchTest.nextTick();");
       await pointerActivate('#recording-details-btn', touch);
       await key('Escape');
@@ -1257,7 +2275,7 @@ async function browser() {
       await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
       await wait(150);
       const nav = await evaluate("return {desktop:[...document.querySelectorAll('.desktop-tab[data-tab]')].map(el=>el.dataset.tab),mobile:[...document.querySelectorAll('.mobile-tab[data-tab]')].map(el=>el.dataset.tab),retired:Boolean(document.querySelector('[data-workspace-option], #workspace-welcome, #workspace-suggestion')),legacy:localStorage.getItem('ff_workspace_v1')};");
-      assert.deepEqual(nav.desktop, ['autopilot', 'livemap', 'dispatch', 'timeline', 'settings', 'system'], name + ': aircraft controls lead the fixed desktop order');
+      assert.deepEqual(nav.desktop, ['autopilot', 'panel-studio', 'livemap', 'dispatch', 'timeline', 'settings', 'system'], name + ': aircraft controls lead the fixed desktop order');
       assert.deepEqual(nav.mobile, ['livemap', 'autopilot', 'dispatch', 'timeline'], name + ': fixed mobile order');
       assert.equal(nav.retired, false);
       assert.equal(nav.legacy, 'planning', 'old settings remain harmless and untouched');
@@ -1767,9 +2785,8 @@ async function browser() {
     await evaluate(`window.voiceOriginalRecordingAutoStart=workbenchTest.settingsEditor.recordingAutoStart;
       const field=document.getElementById('setting-recording-auto-start');field.checked=!voiceOriginalRecordingAutoStart;field.dispatchEvent(new Event('change',{bubbles:true}));await workbenchTest.nextTick();
       window.voiceOriginalConfirm=window.confirm;window.confirm=()=>false;`);
-    await evaluate("document.querySelector('[data-voice-back-to-aircraft]').scrollIntoView({block:'center'});");
-    await pointerActivate('[data-voice-back-to-aircraft]', false);
-    assert.equal(await evaluate('return workbenchTest.tabs.activeTabId;'), 'settings', 'Back to Aircraft respects unsaved app preferences');
+    await pointerActivate('.app-sidebar [data-tab="autopilot"]', false);
+    assert.equal(await evaluate('return workbenchTest.tabs.activeTabId;'), 'settings', 'leaving voice setup respects unsaved app preferences');
     await evaluate("workbenchTest.shell.openNavigator();await workbenchTest.nextTick();const query=document.getElementById('app-navigator-query');query.value='microphone';query.dispatchEvent(new Event('input',{bubbles:true}));await workbenchTest.nextTick();");
     await key('Return');
     assert.equal(await evaluate('return document.activeElement.id;'), 'settings-voice-control', 'search focuses voice configuration');
@@ -1777,9 +2794,8 @@ async function browser() {
     await evaluate("window.confirm=voiceOriginalConfirm;const field=document.getElementById('setting-recording-auto-start');field.checked=voiceOriginalRecordingAutoStart;field.dispatchEvent(new Event('change',{bubbles:true}));await workbenchTest.nextTick();await workbenchTest.open('autopilot');");
     await pointerActivate('[data-aircraft-voice-control-trigger]', false);
     await pointerActivate('[data-voice-settings-link]', false);
-    await pointerActivate('[data-voice-back-to-aircraft]', false);
+    await pointerActivate('.app-sidebar [data-tab="autopilot"]', false);
     assert.equal(await evaluate('return workbenchTest.tabs.activeTabId;'), 'autopilot');
-    assert(await evaluate("return document.activeElement.matches('[data-aircraft-voice-control-trigger]');"), 'explicit Back returns usable voice-button focus');
     // Optional setup can be dismissed; configured errors still surface.
     await evaluate("workbenchTest.voice.applyRuntimeInfo({available:true,enabled:true,pushToTalk:{accelerator:'',registered:false}});await workbenchTest.nextTick();");
     await pointerActivate('.app-sidebar [data-voice-setup-dismiss]', false);
@@ -2008,6 +3024,7 @@ async function browser() {
     await checkSettingsNavigation();
     assert.deepEqual(errors, [], 'no browser runtime or asset errors');
     reportPhase('Voice navigation');
+    await checkPanelStudio();
     await checkAircraftWaiting();
     await checkVoiceNavigation();
     await checkPhoneSetup();
@@ -2077,6 +3094,13 @@ async function main() {
     plugins: [vue(), { name: 'workbench-fixture', configureServer(vite) {
       vite.middlewares.use('/workbench-tailwind.css', (_req, res) => { res.setHeader('Content-Type', 'text/css'); res.end(css); });
       vite.middlewares.use('/workbench-fixture', (_req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ capabilities, values, profiles })); });
+      vite.middlewares.use('/studio-catalogues', (_req, res) => {
+        const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
+        const { buildPanelDesignCatalogue } = require(runtime('aircraft/control/aircraft-command-catalogue.js'));
+        const keys = Object.keys(STUDIO_STARTERS);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(Object.fromEntries(keys.map(key => [key, buildPanelDesignCatalogue(loader.loadProfile(key))]))));
+      });
       vite.middlewares.use('/remote', (_req, res) => { res.setHeader('Content-Type', 'text/html'); res.end(fs.readFileSync(path.join(ROOT, 'tests/fixtures/app-workbench-browser.html'), 'utf8')); });
       vite.middlewares.use('/assets', (req, res, next) => { const name = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, ''); const asset = path.resolve(ROOT, 'frontend/assets', name); const root = path.resolve(ROOT, 'frontend/assets');
         if (!asset.startsWith(`${root}${path.sep}`) || !fs.existsSync(asset) || !fs.statSync(asset).isFile()) return next();

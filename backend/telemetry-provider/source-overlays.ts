@@ -1,6 +1,6 @@
 'use strict';
 
-import { getLightingOverlayRecipe, resolveLightingOverlay } from '../aircraft/control/integration-behavior.js';
+import { getLightingOverlayRecipe, resolveEngagementLvars, resolveLightingOverlay } from '../aircraft/control/integration-behavior.js';
 
 const { isSdkSourceType } = require('./sdk-registry') as {
   isSdkSourceType: (value: unknown) => boolean;
@@ -27,13 +27,11 @@ const {
   hasMeaningfulSourceValue: (value: unknown) => boolean;
   isRecord: (value: unknown) => value is AnyRecord;
 };
-const { decodeLights } = require('../telemetry-provider/simulator-state') as {
-  decodeLights: (value: number) => AnyRecord;
-};
 
 type AnyRecord = Record<string, any>;
 
 type SourceOverlayContext = {
+  engagement?: ReturnType<typeof resolveEngagementLvars>;
   lvarSnapshot: AnyRecord | null;
   lvarSidecarSource: AnyRecord | null;
   lvarSidecarConnected: boolean;
@@ -147,6 +145,14 @@ function createSourceOverlayContext({
   const lvarAutomationPresence = getLvarAutomationPresence(lvarValues, {
     autopilotKeys: getProfileAutopilotRuntimeKeys(profile),
   });
+  const engagement = profile?.integration?.telemetry?.autopilot?.engagementLvars
+    ? resolveEngagementLvars(profile, frame?.lvars) : undefined;
+  if (engagement) {
+    lvarAutomationPresence.hasAutopilotData = engagement.autopilot != null;
+    lvarAutomationPresence.hasAutothrottleData = engagement.autothrottle != null;
+    lvarAutomationPresence.hasAutomationData = lvarAutomationPresence.hasAutopilotData
+      || lvarAutomationPresence.hasAutothrottleData || lvarAutomationPresence.hasModeSelectorData;
+  }
   const lvarSidecarConnected = lvarSidecarSource?.connected === true || Object.keys(lvarValues).length > 0;
   const sdkSource = secondarySources.find(src => isSdkSourceType(src?.type)) || null;
   const frameSdkPayload = getFrameSdkPayload(frame);
@@ -162,6 +168,7 @@ function createSourceOverlayContext({
   const sdkHasAutomationData = sdkConnected && hasSdkAutomationData(sdkNormalized, sdkValues);
 
   return {
+    ...(engagement && { engagement }),
     lvarSnapshot: frame?.lvars || null,
     lvarSidecarSource,
     lvarSidecarConnected,
@@ -421,19 +428,8 @@ function resolveLightsForBroadcast({
     return lights ? { ...baseLights, ...lights, raw: null, available: true }
       : { ...baseLights, available: false };
   }
+  // The provider already selected the fresh base mask. Only overlay profile fields here.
   const lightLvarConfig = profile?.dataSource?.lvars?.lights || null;
-  const standardLightStates = coerceSdkNumber(sourceContext.lvarValues.standard_light_states);
-
-  // The gauge/calculator API is an independent path from the Rust primary
-  // SimConnect data definition. Prefer its standard mask when present, then
-  // layer aircraft-specific SDK/LVAR values over it below.
-  if (standardLightStates != null) {
-    baseLights = {
-      ...baseLights,
-      ...decodeLights(Math.trunc(standardLightStates)),
-      available: true,
-    };
-  }
 
   if (sourceContext.sdkHasData) {
     const nav = sdkBoolPresenceFrom(sourceContext, ['lights', 'nav'], 'nav');
@@ -539,10 +535,10 @@ function resolveAutopilotSourceOverlay({
     ? profileSpdLvar.trim()
     : null;
 
-  const apLvar = combineKnownBooleans(
-    ...getProfileAutopilotRuntimeKeys(profile).map((key) => lvarBool(key)),
-  );
-  const athrLvar = lvarBool('autothrottle');
+  const { engagement } = sourceContext;
+  const apLvar = engagement ? engagement.autopilot
+    : combineKnownBooleans(...getProfileAutopilotRuntimeKeys(profile).map((key) => lvarBool(key)));
+  const athrLvar = engagement ? engagement.autothrottle : lvarBool('autothrottle');
   const lnavLvar = lvarBool('mode_lnav');
   const vnavLvar = lvarBool('mode_vnav');
   const locLvar = lvarBool('mode_loc');
@@ -572,6 +568,7 @@ function resolveAutopilotSourceOverlay({
   const simconnectWindowsReliable = !preferredSource || preferredSource === 'simconnect';
   const autopilotSimVarReliable = profile?.integration?.telemetry?.autopilot?.simVarReliable !== false;
   const simconnectEngagementReliable = simconnectWindowsReliable && autopilotSimVarReliable;
+  const allowEngagementFallback = simconnectEngagementReliable && !engagement;
   const simconnectMachReliable = simconnectWindowsReliable && !profileSpdLvar;
   const simconnectFallback = (overlayValue: unknown, baseValue: unknown): unknown =>
     overlayValue != null ? overlayValue : (simconnectWindowsReliable ? baseValue : null);
@@ -581,10 +578,10 @@ function resolveAutopilotSourceOverlay({
 
   const lvarOverlay = {
     ...baseFdm,
-    apMaster: apLvar != null ? apLvar : (simconnectEngagementReliable ? baseFdm.apMaster : null),
+    apMaster: apLvar != null ? apLvar : (allowEngagementFallback ? baseFdm.apMaster : null),
     apFdActive: simconnectModeFallback(null, baseFdm.apFdActive),
-    athrActive: athrLvar != null ? athrLvar : (simconnectEngagementReliable ? baseFdm.athrActive : null),
-    athrArmed: simconnectEngagementReliable ? baseFdm.athrArmed : null,
+    athrActive: athrLvar != null ? athrLvar : (allowEngagementFallback ? baseFdm.athrActive : null),
+    athrArmed: allowEngagementFallback ? baseFdm.athrArmed : null,
     apHdgHold: simconnectModeFallback(hdgModeLvar, baseFdm.apHdgHold),
     apNavHold: simconnectModeFallback(null, baseFdm.apNavHold),
     apAltHold: simconnectModeFallback(altModeLvar, baseFdm.apAltHold),
@@ -635,10 +632,10 @@ function resolveAutopilotSourceOverlay({
 
   return {
     ...lvarOverlay,
-    apMaster: apSdk != null ? apSdk : lvarOverlay.apMaster,
+    apMaster: !engagement && apSdk != null ? apSdk : lvarOverlay.apMaster,
     apFdActive: fdSdk != null ? fdSdk : lvarOverlay.apFdActive,
-    athrActive: atSdk != null ? atSdk : lvarOverlay.athrActive,
-    athrArmed: atArmedSdk != null ? atArmedSdk : lvarOverlay.athrArmed,
+    athrActive: !engagement && atSdk != null ? atSdk : lvarOverlay.athrActive,
+    athrArmed: !engagement && atArmedSdk != null ? atArmedSdk : lvarOverlay.athrArmed,
     apLnavHold: lnavSdk != null ? lnavSdk : lvarOverlay.apLnavHold,
     apVnavHold: vnavSdk != null ? vnavSdk : lvarOverlay.apVnavHold,
     apLvlChgHold: flchSdk != null ? flchSdk : lvarOverlay.apLvlChgHold,

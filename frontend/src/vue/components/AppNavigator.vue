@@ -33,12 +33,14 @@ const descriptions = {
   autopilot: 'Cockpit controls, presets and CDU', dispatch: 'Flight plan, fuel and briefing',
   timeline: 'Saved flights, replay and landing review', settings: 'Preferences and integrations',
   system: 'Connection, devices and services',
+  'panel-studio': 'Design custom aircraft panels without starting the simulator',
   'toolbar-panel': 'Install, update or repair the MSFS toolbar',
   'voice-settings': 'Settings for microphone, push to talk and spoken feedback',
   'voice-control': 'Aircraft tool with example phrases and a talk button',
   'phone-setup': 'Connect devices with a QR code or pairing code',
 };
 const searchKeywords = {
+  'panel-studio': ['editor', 'layout', 'offline'],
   setup: ['setup', 'introduction', 'intro', 'welcome', 'guide', 'getting', 'started'],
   'voice-control': ['voice', 'commands', 'phrases'],
   'voice-settings': ['voice', 'control', 'microphone', 'mic', 'push', 'to', 'talk', 'push-to-talk', 'ptt', 'setup'],
@@ -89,10 +91,7 @@ async function navigate(tab) {
     if (tab.id === 'toolbar-panel') await focusToolbarPanelSettings(tabs);
     else if (tab.id === 'voice-control') await voice.openPanel(tabs);
     else if (tab.id === 'phone-setup' && canSetUpPhone.value) await openPhoneSettings(tabs);
-    else if (tab.id === 'voice-settings') {
-      voice.settingsReturnToAircraft = false;
-      await focusVoiceSettings(tabs);
-    }
+    else if (tab.id === 'voice-settings') await focusVoiceSettings(tabs);
     else document.getElementById('vue-main-root')?.focus({ preventScroll: true });
   }
   navigating = false;

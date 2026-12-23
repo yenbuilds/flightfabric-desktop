@@ -35,7 +35,9 @@ module.exports = async function checkSettingsNavigation({ win, evaluate, capture
     assert(await evaluate(`return document.querySelectorAll('#setting-recording-auto-start').length===1 &&
       [...document.querySelectorAll('#tab-settings input[id^="setting-"],#tab-settings select[id^="setting-"]')].every(el=>el.form?.id==='settings-form') &&
       !document.querySelector('form form');`), 'all preferences share one form without nesting the voice forms');
-    assert(await evaluate("return getComputedStyle(document.getElementById('voice-settings-configuration')).display==='none';"), 'voice starts with a compact overview');
+    assert(await evaluate(`const toggle=document.querySelector('[data-voice-recognition-toggle]');
+      return toggle.querySelector('[role="switch"]').checked && toggle.parentElement.textContent.trim()==='Enable voice control'
+        && !document.querySelector('[data-voice-configuration-toggle]') && document.querySelector('[data-voice-test]').getClientRects().length>0;`), 'voice setup is visible with one labelled enable switch');
     assert(await evaluate("return ['setting-ws-port','setting-http-port'].every(id=>document.getElementById(id).getClientRects().length>0);"), 'network port fields are available without a second expansion');
     const sectionIds = await evaluate("return [...document.querySelectorAll('.settings-section-links a')].map(a=>a.hash.slice(1));");
     assert.deepEqual(sectionIds, ['settings-general','settings-voice-control','settings-phone-tablet-access','settings-advanced','vue-settings-about-root']);
@@ -70,14 +72,9 @@ module.exports = async function checkSettingsNavigation({ win, evaluate, capture
       const {focusVoiceSettings}=await import('/frontend/src/vue/settings-navigation.js');
       await focusVoiceSettings(workbenchTest.tabs);
     `);
-    assert(await evaluate("return document.activeElement.id==='settings-voice-control' && getComputedStyle(document.getElementById('voice-settings-configuration')).display!=='none';"), 'existing Voice shortcut reveals setup and focuses its section');
-    await evaluate("workbenchTest.voice.voiceTest.phase='listening'; await workbenchTest.nextTick();");
-    assert(await evaluate("return document.querySelector('[data-voice-configuration-toggle]').disabled;"), 'an active voice test cannot be hidden by collapsing setup');
-    assert(await evaluate("return !document.querySelector('[data-voice-open-test]') && document.querySelector('[data-voice-test]').contains(document.getElementById('voice-input-device'));"), 'expanded setup has one microphone test action beside its input selection');
-    await evaluate("workbenchTest.voice.voiceTest.phase='idle';await workbenchTest.nextTick();document.querySelector('[data-voice-configuration-toggle]').click();await workbenchTest.nextTick();");
-    await pointerActivate('[data-voice-open-test]', width === 320);
-    assert.equal(await evaluate('return workbenchTest.voice.voiceTest.phase;'), 'idle', 'Test microphone opens the controls without recording automatically');
-    assert(await evaluate("return document.activeElement.matches('[data-voice-test-start]');"), 'opening the microphone test restores focus after its shortcut disappears');
+    assert.equal(await evaluate('return document.activeElement.id;'), 'settings-voice-control', 'Voice shortcut focuses its section');
+    assert(await evaluate("return document.querySelectorAll('[data-voice-test-start]').length===1 && document.querySelector('[data-voice-test]').contains(document.getElementById('voice-input-device'));"), 'one microphone test is available beside input selection');
+    assert.equal(await evaluate('return workbenchTest.voice.voiceTest.phase;'), 'idle', 'opening setup does not start recording');
     await capture(`settings-navigation-${width}-microphone`);
     await evaluate(`
       const {focusToolbarPanelSettings}=await import('/frontend/src/vue/settings-navigation.js');
@@ -107,6 +104,10 @@ module.exports = async function checkSettingsNavigation({ win, evaluate, capture
     `);
     assert(await evaluate("return document.querySelector('#settings-pending-meta').textContent.includes('Try again') && !workbenchTest.settingsForm.saveBusy;"), 'save errors stay visible beside the persistent retry action');
     await capture(`settings-navigation-${width}-save-error`);
+    assert(await evaluate(`const toast=document.getElementById('app-feedback-toast');
+      return toast.checkVisibility({opacityProperty:true}) && toast.innerText.includes('Save failed') &&
+        toast.getBoundingClientRect().bottom <= document.getElementById('settings-pending-bar').getBoundingClientRect().top;`),
+      'the toast leaves the pending save actions visible');
     assert(await evaluate(`const bar=document.querySelector('.settings-pending-shell').getBoundingClientRect(),main=document.querySelector('#vue-main-root').getBoundingClientRect();return bar.bottom<main.bottom;`), 'save feedback leaves the app footer and phone navigation available');
     await evaluate(`
       document.getElementById('settings-pending-save-btn').click();await workbenchTest.nextTick();
@@ -115,6 +116,10 @@ module.exports = async function checkSettingsNavigation({ win, evaluate, capture
       emitAppSettingsSaved({ok:true,requestId:saved.requestId,settings:saved.settings});await workbenchTest.nextTick();
     `);
     assert(await evaluate("return !workbenchTest.settingsForm.pendingVisible && !workbenchTest.settingsForm.saveBusy && workbenchTest.settingsForm.statusMessage.includes('saved');"), 'retry and acknowledgement settle the shared form and clear the Save bar');
+    await capture(`settings-navigation-${width}-saved`);
+    assert(await evaluate(`const toast=document.getElementById('app-feedback-toast');
+      return toast.checkVisibility({opacityProperty:true}) && toast.classList.contains('app-feedback-toast--success')
+        && toast.innerText.includes('Settings saved');`), 'a confirmed settings save shows success');
     assert.equal(await evaluate("return document.getElementById('setting-simconnect-protocol').value;"), 'XPLANE_WEB', 'the saved simulator stays selected after acknowledgement');
     await evaluate(`const target=document.getElementById('settings-phone-tablet-access'),main=document.querySelector('#vue-main-root'),nav=document.querySelector('.settings-section-nav');main.scrollTop+=target.getBoundingClientRect().top-main.getBoundingClientRect().top-nav.getBoundingClientRect().height;`);
     await capture(`settings-navigation-${width}-manual-scroll`);

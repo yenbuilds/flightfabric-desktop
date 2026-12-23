@@ -888,6 +888,251 @@ async function main() {
     } finally { app.unmount(); }
   });
 
+  await test('panel flaps use each aircraft’s decoded handle, including UP, zero, phone clock differences and stale detents', async () => {
+    const { buildAircraftCommandCatalogue } = require(lightingRuntime('aircraft/control/aircraft-command-catalogue.js'));
+    const { effectScope, ref } = await import(vueModuleUrl);
+    const { usePanelReadings } = await import(toFrontendUrl('src', 'vue', 'composables', 'usePanelReadings.js'));
+    const id = 'surfaces.flaps.set';
+    const airbus = ['up', '1', '2', '3', 'full'];
+    // Samples are normalized field values, in physical handle order, before the panel converts them to labels.
+    for (const [profile, field, samples] of [
+      ['msfs/pmdg-737', 'flightControls.flapHandleIndex', [0, 1, 2, 3, 4, 5, 6, 7, 8]],
+      ['msfs/pmdg-777', 'controls.flapsLabel', ['UP', '1', '5', '15', '20', '25', '30']],
+      ['msfs/tfdi-md-11', 'controls.flapsHandle', [0, 1, 2, 3, 4, 5]],
+      ['msfs/inibuilds-a350-900', 'controls.flapsHandle', [0, 25, 50, 75, 100]],
+      ['msfs/inibuilds-a380-800-rr', 'controls.flaps', airbus],
+      ['msfs/fbw-a380x', 'controls.flapsIndex', [0, 1, 2, 3, 4]],
+      ['xplane/toliss-a320-family', 'controls.flaps', airbus],
+      ['msfs/fenix-a320', 'controls.flapsHandle', airbus],
+      ['msfs/fbw-a32nx', 'controls.flapsHandle', airbus],
+    ]) {
+      setActivePinia(createPinia());
+      const controls = useAircraftControlsStore(), aircraft = useAircraftSpecificStore();
+      const catalogue = buildAircraftCommandCatalogue(lightingLoader.loadProfile('bundled/' + profile),
+        { profileRevision: 1, resolveControl: () => ({ ok: true }) });
+      const { profileKey, profileRevision, configurationId: templateId } = catalogue;
+      controls.applyControlCapabilities({ aircraftCommands: catalogue });
+      aircraft.applyProfile({ _profileKey: profileKey, profileRevision, aircraftSpecificTemplateId: templateId });
+      const scope = effectScope();
+      try {
+        const { instruments } = scope.run(() => usePanelReadings(ref(true)));
+        const detents = controls.getAircraftCommand(id).input.values;
+        assert.equal(detents.length, samples.length, profile);
+        for (const [index, sample] of samples.entries()) {
+          const values = { [field]: sample };
+          if (profile === 'msfs/tfdi-md-11') values['controls.flapsSettled'] = true;
+          for (const serverClockOffsetMs of [-2500, 2500, 0]) {
+            const published = Date.now() + serverClockOffsetMs - 30;
+            const sampled = new Date(published - 180).toISOString();
+            assert.ok(aircraft.ingestState({ profileKey, profileRevision, templateId, available: true,
+              serverClockOffsetMs, updatedAt: new Date(published).toISOString(), sourceStatus: { overall: 'connected' }, values,
+              valueUpdatedAt: Object.fromEntries(Object.keys(values).map(key => [key, sampled])) }));
+            assert.equal(instruments.value[id]?.value, detents[index], profile + ' handle ' + sample + ' offset ' + serverClockOffsetMs);
+          }
+          if (profile === 'msfs/tfdi-md-11' && sample === 2) {
+            aircraft.values['controls.flapsSettled'] = false;
+            assert.equal(instruments.value[id], undefined, 'crossing the takeoff range is not a selection');
+          }
+        }
+        aircraft.valueUpdatedAt[field] = new Date(Date.now() - 10000).toISOString();
+        assert.equal(instruments.value[id], undefined, profile + ' stale lever');
+      } finally { scope.stop(); }
+    }
+  });
+
+  await test('per-side panel tiles use the displayed unit and restore STD without a pressure target', async () => {
+    const { buildAircraftCommandCatalogue } = require(lightingRuntime('aircraft/control/aircraft-command-catalogue.js'));
+    const { effectScope, ref } = await import(vueModuleUrl);
+    const { usePanelReadings } = await import(toFrontendUrl('src', 'vue', 'composables', 'usePanelReadings.js'));
+    const profiles = ['xplane/toliss-a320-family', 'xplane/laminar-a330-300', 'xplane/zibo-737-800', 'xplane/laminar-737-800',
+      'msfs/fenix-a319', 'msfs/fenix-a320', 'msfs/fenix-a321', 'msfs/fbw-a32nx', 'msfs/fbw-a380x', 'msfs/tfdi-md-11'];
+    for (const profile of profiles) {
+      setActivePinia(createPinia());
+      const controls = useAircraftControlsStore(), aircraft = useAircraftSpecificStore();
+      const catalogue = buildAircraftCommandCatalogue(lightingLoader.loadProfile('bundled/' + profile),
+        { profileRevision: 1, resolveControl: () => ({ ok: true }) });
+      const { profileKey, profileRevision, configurationId: templateId } = catalogue;
+      controls.applyControlCapabilities({ aircraftCommands: catalogue });
+      aircraft.applyProfile({ _profileKey: profileKey, profileRevision, aircraftSpecificTemplateId: templateId });
+      const scope = effectScope();
+      try {
+        const { instruments } = scope.run(() => usePanelReadings(ref(true)));
+        function sample(values) {
+          const updatedAt = new Date().toISOString();
+          assert.ok(aircraft.ingestState({ profileKey, profileRevision, templateId, available: true, updatedAt,
+            sourceStatus: { overall: 'connected' }, values,
+            valueUpdatedAt: Object.fromEntries(Object.keys(values).map(key => [key, updatedAt])) }));
+          return instruments.value;
+        }
+        for (const side of ['captain', 'firstOfficer']) {
+          const base = 'baro.' + side + '.', std = base + 'std', hpa = base + 'qnhHpa', inches = base + 'qnhInHg';
+          const selector = 'flightGuidance.baroUnit' + (side === 'captain' ? 'Captain' : 'FirstOfficer');
+          if (profile === 'msfs/tfdi-md-11') {
+            assert.equal(sample({ [base + 'value']: 29.83 })[inches].value, 29.83);
+            assert.equal(controls.getAircraftCommand(std), null);
+            continue;
+          }
+          const display = (standard, metric) => {
+            if (profile.startsWith('xplane/')) return { [std]: standard, [base + 'unitHpa']: metric, [base + 'hpa']: 1010, [base + 'inHg']: 29.83 };
+            if (profile.includes('fenix')) return { 'baro.healthy': true, [base + 'qnh']: !standard,
+              [selector]: metric ? 'hpa' : 'inhg', [base + 'hpa']: 1010, [base + 'inhg']: 29.83 };
+            if (profile === 'msfs/fbw-a380x') return { [base + 'active']: true, [std]: standard };
+            return { 'baro.healthy': true, [selector]: !metric, [base + 'mode']: standard ? 0 : 1,
+              [base + 'valueMode']: standard ? 0 : metric ? 1 : 2, [base + 'value']: metric ? 1010 : 29.83 };
+          };
+          assert.equal(sample(display(false, false))[std].commandId, std, profile);
+          assert.equal(sample(display(true, false))[std].commandId, base + 'exitStd', profile);
+          assert.equal(sample({})[std], undefined, profile);
+          if (profile === 'msfs/fbw-a380x') {
+            assert.equal(sample({ [std]: true, [base + 'active']: false })[std], undefined);
+            assert.equal(controls.getAircraftCommand(inches), null);
+            continue;
+          }
+          assert.equal(sample(display(false, false))[inches].value, 29.83, profile);
+          if (profile === 'xplane/laminar-737-800') {
+            assert.equal(sample(display(false, true))[inches].alternate, '1010 hPa');
+            continue;
+          }
+          const imperial = sample(display(false, false))[hpa];
+          assert.deepEqual([imperial.commandId, imperial.value], [inches, 29.83], profile);
+          const metric = sample(display(false, true))[inches];
+          assert.deepEqual([metric.commandId, metric.value], [hpa, 1010], profile);
+          assert.equal(sample(display(true, true))[hpa].value, null);
+          if (profile === 'msfs/fbw-a32nx') {
+            assert.equal(sample({ ...display(false, true), [base + 'mode']: 2 })[hpa].alternate, 'QFE');
+            assert.equal(sample({ ...display(false, true), [selector]: true })[hpa].alternate, '—');
+          }
+        }
+      } finally { scope.stop(); }
+    }
+  });
+
+  await test('autobrake lamps require a fresh unambiguous mode and the aircraft’s power indication', async () => {
+    const { buildAircraftCommandCatalogue } = require(lightingRuntime('aircraft/control/aircraft-command-catalogue.js'));
+    const { effectScope, ref } = await import(vueModuleUrl);
+    const { usePanelReadings } = await import(toFrontendUrl('src', 'vue', 'composables', 'usePanelReadings.js'));
+    for (const profile of ['msfs/fenix-a320', 'xplane/toliss-a320-family']) {
+      setActivePinia(createPinia());
+      const controls = useAircraftControlsStore(), aircraft = useAircraftSpecificStore();
+      const catalogue = buildAircraftCommandCatalogue(lightingLoader.loadProfile('bundled/' + profile),
+        { profileRevision: 1, resolveControl: () => ({ ok: true }) });
+      const { profileKey, profileRevision, configurationId: templateId } = catalogue;
+      controls.applyControlCapabilities({ aircraftCommands: catalogue });
+      aircraft.applyProfile({ _profileKey: profileKey, profileRevision, aircraftSpecificTemplateId: templateId });
+      const scope = effectScope();
+      try {
+        const { instruments } = scope.run(() => usePanelReadings(ref(true)));
+        const brake = () => instruments.value['surfaces.autobrake.set']?.value;
+        const updatedAt = new Date().toISOString();
+        const fenix = profile === 'msfs/fenix-a320';
+        const values = { 'controls.autobrake.low': false, 'controls.autobrake.medium': false, 'controls.autobrake.max': false,
+          ...(fenix ? { 'baro.healthy': true, 'controls.speedbrakePosition': 0 } : {}) };
+        assert.ok(aircraft.ingestState({ profileKey, profileRevision, templateId, available: true, updatedAt,
+          sourceStatus: { overall: 'connected' }, values,
+          valueUpdatedAt: Object.fromEntries(Object.keys(values).map(key => [key, updatedAt])) }));
+        assert.equal(brake(), 'off', profile);
+        for (const mode of ['low', 'medium', 'max']) {
+          aircraft.values['controls.autobrake.' + mode] = true;
+          assert.equal(brake(), mode);
+          aircraft.values['controls.autobrake.' + mode] = false;
+        }
+        aircraft.values['controls.autobrake.low'] = aircraft.values['controls.autobrake.medium'] = true;
+        assert.equal(brake(), undefined, 'two simultaneous indications cannot select a mode');
+        aircraft.values['controls.autobrake.low'] = false;
+        if (fenix) {
+          assert.equal(instruments.value['surfaces.spoilersArmed.set'].value, true);
+          aircraft.values['baro.healthy'] = false;
+          assert.equal(brake(), undefined);
+          assert.equal(instruments.value['surfaces.spoilersArmed.set'], undefined);
+          aircraft.values['controls.speedbrakePosition'] = 1;
+          assert.equal(instruments.value['surfaces.spoilers.set'], undefined);
+          aircraft.values['baro.healthy'] = true;
+          assert.equal(instruments.value['surfaces.spoilers.set'].value, 'retracted');
+        }
+        aircraft.valueUpdatedAt['controls.autobrake.max'] = new Date(Date.now() - 10000).toISOString();
+        assert.equal(brake(), undefined, 'a stale inactive lamp invalidates the whole selector');
+      } finally { scope.stop(); }
+    }
+  });
+
+  await test('every system template is an independent, portable layout for its own catalogue', async () => {
+    const { buildPanelDesignCatalogue } = require(lightingRuntime('aircraft/control/aircraft-command-catalogue.js'));
+    const { createDefaultApproachPanel, createDefaultSystemPanels, writePanelFile, readPanelFile, sizesFor, fitsSize, isGridCommand } =
+      await import(pathToFileURL(path.join(frontendRoot, 'src/aircraft/panel-layout.js')));
+    const { createDefaultGuidancePanel } = await import(pathToFileURL(path.join(frontendRoot, 'src/vue/aircraft-specific/panel-templates.js')));
+    for (const entry of lightingLoader.listProfiles()) {
+      const profileKey = `bundled/${entry.simulator}/${entry.id}`;
+      const catalogue = buildPanelDesignCatalogue(lightingLoader.loadProfile(profileKey));
+      const commands = new Map(catalogue.commands.map(command => [command.id, command]));
+      const find = id => commands.get(id);
+      const guidance = createDefaultGuidancePanel({ configurationId: catalogue.configurationId, commands: Object.fromEntries(commands) });
+      const { systems, tablet } = createDefaultSystemPanels(find, guidance);
+      if (guidance) {
+        const [deck, overhead] = tablet;
+        assert.deepEqual(tablet.map(p => p.name), ['Flight deck', 'Overhead'], profileKey);
+        const box = (panel, id) => panel.layout.items[panel.commandIds.indexOf(id)].tablet;
+        const top = box(deck, guidance.commandIds[0])[1] - guidance.layout.items[0].tablet[1];
+        guidance.commandIds.forEach((id, i) => {
+          const original = guidance.layout.items[i].tablet;
+          const [x, y, w, h] = original;
+          assert.deepEqual(box(deck, id), [x, y + top, w, h], profileKey + ' ' + id);
+          assert.notEqual(box(deck, id), original, 'editable geometry is independent');
+        });
+        const flaps = box(deck, 'surfaces.flaps.set');
+        assert.ok(box(deck, 'flightGuidance.speed.set')[1] < flaps[1]);
+        assert.ok(flaps[0] < box(deck, 'surfaces.gear.set')[0]);
+        if (find('surfaces.spoilers.set')) assert.ok(box(deck, 'surfaces.spoilers.set')[0] < flaps[0]);
+        if (find('radios.com1.setStandby') && find('radios.com2.setStandby')) {
+          for (const radio of ['com1', 'com2']) {
+            const [x, y] = box(deck, 'radios.' + radio + '.swap');
+            assert.ok(y > flaps[1]);
+            assert.deepEqual(box(deck, 'radios.' + radio + '.setStandby').slice(0, 2), [x + 1, y]);
+          }
+        }
+        if (entry.id === 'fbw-a380x') assert.ok(overhead.commandIds.includes('configuration.apu.start'));
+        else assert.ok(overhead.commandIds.includes('cabin.seatBelts.set'));
+        for (const id of overhead.commandIds.filter(id => id.startsWith('cabin.'))) {
+          assert.ok(box(overhead, id)[1] < box(overhead, 'lights.landing.set')[1]);
+        }
+      }
+      const approach = createDefaultApproachPanel(find, guidance);
+      if (entry.id === 'laminar-737-800') {
+        assert.ok(approach.commandIds.includes('flightGuidance.autopilot.disconnect'));
+        assert.ok(!approach.commandIds.includes('flightGuidance.autopilot1.set'));
+        assert.equal(guidance.instruments['flightGuidance.autopilot.disconnect'].toggle, 'hold');
+      }
+      const defaultPanels = [...systems, ...tablet, approach].filter(Boolean);
+      const allKeys = [guidance, ...defaultPanels].filter(Boolean).map(panel => panel.defaultPanelKey);
+      assert.equal(new Set(allKeys).size, allKeys.length, 'each default panel in an aircraft profile has its own key');
+      for (const panel of defaultPanels) {
+        assert.equal(panel.id, undefined, 'a starter never owns a saved identity');
+        const { defaultPanelKey, ...contents } = panel;
+        assert.match(defaultPanelKey, /^[a-z-]+$/);
+        assert.deepEqual(readPanelFile(writePanelFile(panel, profileKey)), { ...contents, profileKey });
+        for (const screen of ['phone', 'tablet']) {
+          const boxes = pattern => panel.commandIds.flatMap((id, i) => pattern.test(id) ? [panel.layout.items[i][screen]] : []);
+          const modes = boxes(/^flightGuidance\.(localizer|approach)\./);
+          if (panel === approach && modes.length === 2) assert.equal(modes[0][1], modes[1][1], 'LOC and APP share a row');
+          for (const group of ['engineBleed', 'engineStart', 'engineManualStart', 'engineMaster', 'engineAntiIce', 'fuelControl', 'pack']) {
+            const row = boxes(new RegExp('^systems[.]' + group + '[1-4][.]set$'));
+            for (const [x, y, w] of row.slice(1)) {
+              assert.equal(y, row[0][1], profileKey + ' ' + screen + ' ' + group + ' stay together');
+              assert.equal(w, row[0][2], 'matching controls have equal widths');
+              assert.ok(x > row[0][0], 'numbered switches run left to right');
+            }
+          }
+        }
+        panel.commandIds.forEach((id, i) => {
+          const command = find(id);
+          assert.ok(isGridCommand(command), profileKey + ' ' + id);
+          for (const screen of ['phone', 'tablet']) {
+            assert.ok(fitsSize(panel.layout.items[i][screen], sizesFor(id, command.input.kind)), profileKey + ' ' + id);
+          }
+        });
+      }
+    }
+  });
+
   await test('all bundled profiles expose discoverable controls, voice hints and preset destinations', async () => {
     for (const entry of lightingLoader.listProfiles()) {
       let commands, catalogue;
@@ -908,12 +1153,17 @@ async function main() {
         }
       });
       assert.equal(html.includes('data-aircraft-command-browser'), commands.length > 0, entry.id);
-      assert.equal((html.match(/data-command-editor=/g) || []).length, commands.length, entry.id);
+      assert.doesNotMatch(html, /<form|data-command-value|data-command-editor|type="submit"/, entry.id + ' catalogue is read-only');
+      assert.equal((html.match(/data-command-reference=/g) || []).length, commands.length, entry.id);
       for (const command of commands) {
-        assert.ok(html.includes(`data-command-editor="${command.id}"`), `${entry.id}: ${command.id}`);
-        assert.ok(command.speech?.patterns?.length, `${entry.id}: ${command.id} needs a voice hint`);
+        assert.ok(html.includes(`data-command-reference="${command.id}"`), `${entry.id}: ${command.id}`);
+        const manual = /^systems\.(engineMode|engineMaster[12]|engineManualStart[12]|autoStart|engineStart[12]|fuelControl[12])\.set$/.test(command.id)
+          || /^baro\.(captain|firstOfficer)\.exitStd$/.test(command.id)
+          || /^radios\.nav[12]\.(mhz|khz)(Up|Down)$/.test(command.id);
+        if (manual) assert.equal(command.speech, undefined, `${entry.id}: ${command.id} stays out of voice`);
+        else assert.ok(command.speech?.patterns?.length, `${entry.id}: ${command.id} needs a voice hint`);
       }
-      assert.doesNotMatch(html, /data-command-editor="configuration\./, 'presets retain their dedicated controls');
+      assert.doesNotMatch(html, /data-command-reference="configuration\./, 'presets retain their dedicated controls');
       const presets = await renderComponent(path.join('src', 'vue', 'components', 'AircraftPresets.vue'), () => {
         useAircraftControlsStore().applyControlCapabilities({ aircraftCommands: { ...catalogue, commands: Object.values(catalogue.commands) } });
       });
@@ -923,7 +1173,7 @@ async function main() {
     }
   });
 
-  await test('command browser validates inputs, sends canonical requests and clears drafts on aircraft changes', async () => {
+  await test('panel command editor validates inputs, sends canonical requests and clears drafts on aircraft changes', async () => {
     const savedDocument = globalThis.Document, savedShadowRoot = globalThis.ShadowRoot;
     globalThis.Document = class {}; globalThis.ShadowRoot = class {};
     const { createRenderer, nextTick } = await import(vueModuleUrl);
@@ -935,12 +1185,15 @@ async function main() {
     controls.requestControlCommand = async payload => {
       sent.push(payload); if (sent.length === 1) await new Promise(resolve => { release = resolve; }); return true;
     };
-    const app = renderer.createApp(component); app.use(pinia);
+    const panel = { id: 'test', name: 'Test', commandIds: ['flightGuidance.speed.set', 'cabin.seatBelts.set',
+      'lights.beacon.set', 'flightGuidance.lnav.engage', 'surfaces.flaps.set', 'flightGuidance.course.firstOfficer',
+      'surfaces.autobrake.set', 'flightGuidance.approach.engage'] };
+    const app = renderer.createApp(component, { panel }); app.use(pinia);
     const descendants = node => [node, ...node.children.flatMap(descendants)];
     const active = () => descendants(root);
-    const editor = id => active().find(node => node.props['data-command-editor'] === id);
+    const editor = id => active().find(node => node.props['data-panel-command'] === id);
     const target = id => descendants(editor(id)).find(node => ['input', 'select'].includes(node.kind));
-    const submit = id => editor(id).props.onSubmit({ preventDefault() {} });
+    const submit = id => descendants(editor(id)).find(node => node.kind === 'form').props.onSubmit({ preventDefault() {} });
     const root = makeNode('root');
     try {
       app.mount(root);
@@ -1003,7 +1256,7 @@ async function main() {
     const profileKey = 'bundled/msfs/fbw-a380x';
     const capability = buildAircraftControlCapabilities(loader.loadProfile(profileKey), { profileRevision: 1,
       capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration'], integrationTransports: ['simconnect-sequence'] } });
-    for (const scenario of ['ready', 'mixed', 'unpowered', 'missing', 'stale', 'viewer', 'pending', 'other-profile']) {
+    for (const scenario of ['ready', 'clock-skew', 'mixed', 'unpowered', 'missing', 'stale', 'viewer', 'pending', 'other-profile']) {
       const { html } = await renderComponent(path.join('src', 'vue', 'components', 'BaroControls.vue'),
         ({ useAircraftControlsStore, useAircraftSpecificStore }) => {
           const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore();
@@ -1012,12 +1265,13 @@ async function main() {
           const values = { 'baro.captain.active': true, 'baro.firstOfficer.active': scenario !== 'unpowered',
             'baro.captain.std': scenario === 'mixed', 'baro.firstOfficer.std': false };
           if (scenario === 'missing') delete values['baro.firstOfficer.std'];
-          const updatedAt = new Date().toISOString();
+          const serverClockOffsetMs = scenario === 'clock-skew' ? -2500 : 0;
+          const updatedAt = new Date(Date.now() + serverClockOffsetMs).toISOString();
           const valueUpdatedAt = Object.fromEntries(Object.keys(values).map(key => [key, updatedAt]));
           if (scenario === 'stale') valueUpdatedAt['baro.firstOfficer.std'] = new Date(Date.now() - 3000).toISOString();
           specific.applyProfile({ _profileKey: profileKey, profileRevision: 1, aircraftSpecificTemplateId: 'fbw-a380x' });
           specific.ingestState({ profileKey, profileRevision: 1, templateId: 'fbw-a380x', available: true,
-            sourceStatus: { overall: 'connected' }, updatedAt, values, valueUpdatedAt, unavailable: [] });
+            sourceStatus: { overall: 'connected' }, serverClockOffsetMs, updatedAt, values, valueUpdatedAt, unavailable: [] });
           if (scenario === 'pending') controls.setCommandPending({ type: 'canonical', commandId: 'baro.captain.std', input: {} });
           if (scenario === 'other-profile') controls.applyControlCapabilities({ aircraftCommands: { profileKey: 'bundled/msfs/other', profileRevision: 2, commands: [] } });
         });
@@ -1026,7 +1280,7 @@ async function main() {
       assert.doesNotMatch(html, /<input|Set QNH|Altimeter units/);
       const std = html.match(/<button[^>]*>Set STD<\/button>/)?.[0];
       assert.ok(std, scenario);
-      assert.equal(std.includes('disabled'), !['ready', 'mixed'].includes(scenario), scenario);
+      assert.equal(std.includes('disabled'), !['ready', 'clock-skew', 'mixed'].includes(scenario), scenario);
       if (scenario === 'mixed') {
         assert.match(html, /Captain altimeter[^>]*>STD<\/output>/);
         assert.match(html, /First officer altimeter[^>]*>STD off<\/output>/);
@@ -2206,54 +2460,29 @@ async function main() {
     assert.match(disabled, /id="vue-landing-root"/, 'disabling takeoffs keeps the landing report available');
   });
 
-  await test('SecondScreenGuide hides its complete panel on mobile while retaining desktop guidance', async () => {
-    globalThis.location = {
-      pathname: '/remote',
-      search: '?wsPort=9199',
-    };
+  await test('SecondScreenGuide keeps a connected browser clear unless the PC reports a problem', async () => {
     try {
-      const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'SecondScreenGuide.vue'),
-        ({ useProfilesStore, useStatusStore }) => {
+      for (const scope of ['read-only', 'aircraft-control', 'full-control']) {
+        const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SecondScreenGuide.vue'), ({ useProfilesStore, useStatusStore }) => {
+          globalThis.location = { pathname: '/remote' };
           useStatusStore().setWebsocket('ready');
-          globalThis.location = {
-            pathname: '/remote',
-            search: '?wsPort=9199',
-          };
-          useProfilesStore().setAuthorizationScope('read-only');
-        },
-      );
-
-      assert.match(html, /id="second-screen-guide"/, 'remote browser should render the first-run second-screen guide');
-      assert.match(html, /id="second-screen-guide"[^>]*class="[^"]*\bhidden\b[^"]*min-\[641px\]:block/, 'the complete guide container should stay hidden through the mobile breakpoint');
-      assert.match(html, /Your aircraft, at your fingertips/, 'guide should make repeat-flight behavior explicit');
-      assert.match(html, /New flights appear automatically/, 'guide should tell users a new flight needs no scan');
-      assert.match(html, /id="second-screen-control-status"[^>]*>\s*Viewer mode\s*</, 'guide should expose the current read-only state');
-      assert.match(html, /Approve the matching code in the prompt on your FlightFabric PC/, 'read-only guidance should explain the camera-less approval path');
-    } finally {
-      delete globalThis.location;
-    }
+          useProfilesStore().setAuthorizationScope(scope);
+        });
+        assert.doesNotMatch(html, /id="second-screen-guide"/, scope + ' needs no welcome card');
+      }
+    } finally { delete globalThis.location; }
   });
 
-  await test('SecondScreenGuide describes the unchanged pairing lifetime when controls are active', async () => {
+  await test('SecondScreenGuide explains how to restore controls when disabled on the PC', async () => {
     try {
-      const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'SecondScreenGuide.vue'),
-        ({ useProfilesStore, useStatusStore }) => {
-          useStatusStore().setWebsocket('ready');
-          globalThis.location = {
-            pathname: '/remote',
-            search: '?wsPort=9199&aircraftControlToken=fixture-token',
-          };
-          useProfilesStore().setAuthorizationScope('aircraft-control');
-        },
-      );
-
-      assert.match(html, /id="second-screen-control-status"[^>]*>\s*Controls ready\s*</, 'paired phone should expose its acknowledged control state');
-      assert.match(html, /After restarting FlightFabric, request a new pairing code\./, 'paired guidance should explain when a new code is needed');
-    } finally {
-      delete globalThis.location;
-    }
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SecondScreenGuide.vue'), ({ useProfilesStore, useStatusStore }) => {
+        globalThis.location = { pathname: '/remote' };
+        useStatusStore().setWebsocket('ready');
+        useProfilesStore().setAuthorizationScope('read-only', 'disabled');
+      });
+      assert.match(html, /id="second-screen-pairing-disabled"[\s\S]*Settings → Devices/);
+      assert.doesNotMatch(html, /Request a new code/);
+    } finally { delete globalThis.location; }
   });
 
   await test('SecondScreenGuide identifies a saved Phone link with an expired pairing token', async () => {
@@ -2270,7 +2499,7 @@ async function main() {
         },
       );
 
-      assert.match(html, /id="second-screen-control-status"[^>]*>\s*Pairing expired\s*</, 'stale paired URL should not be described as generic viewer mode');
+      assert.match(html, /Control access has expired/, 'expired access has a specific explanation');
       assert.match(html, /id="second-screen-pairing-expired"[^>]*>[\s\S]*Request a new code below/, 'stale pairing guidance should offer the camera-less recovery path');
       assert.match(html, /approve it on your PC/, 'stale pairing guidance should explain why the saved token expired');
     } finally {
@@ -2287,9 +2516,7 @@ async function main() {
           useProfilesStore().resetAuthorizationScope();
           useStatusStore().setWebsocket(connection);
         });
-        assert.match(html, /id="second-screen-connecting"/, `${connection}: wait for acknowledged access`);
-        assert.doesNotMatch(html, /Pairing expired|approval has expired|id="second-screen-pairing-expired"/, `${connection}: a stored token does not prove expiry`);
-        assert.doesNotMatch(html, /Controls paired/, 'a stored token must not imply authorization either');
+        assert.doesNotMatch(html, /id="second-screen-guide"/, connection + ' waits for acknowledged access');
       }
     } finally { delete globalThis.location; }
   });
@@ -2487,11 +2714,26 @@ async function main() {
     const root = makeNode('root');
     const descendants = node => [node, ...node.children.flatMap(descendants)];
     const node = id => descendants(root).find(entry => entry.props.id === id);
+    const tabs = useTabsStore();
+    const originalInterval = window.setInterval;
+    let poll;
     try {
+      window.setInterval = callback => { poll = callback; return null; };
       app.mount(root);
       assert.equal(refreshes, 1, 'remote mount should refresh safe connection information');
+      poll();
+      assert.equal(refreshes, 1, 'other tabs do not poll the browser bootstrap');
+      tabs.setActiveTab('system'); await nextTick();
+      assert.equal(refreshes, 2, 'opening System refreshes immediately');
+      poll();
+      assert.equal(refreshes, 3, 'the visible System tab stays current');
+      tabs.panelShortcutOpen = true; await nextTick();
+      poll();
+      assert.equal(refreshes, 3, 'Panels pauses the underlying System tab');
+      tabs.setActiveTab('autopilot'); await nextTick();
       assert.deepEqual(sent, [], 'remote mount must not request history or other devices');
       profiles.setAuthorizationScope('full-control'); await nextTick();
+      poll();
       assert.deepEqual(sent.map(message => message.type), ['requestHistoryIndexStatus']);
       const check = node('system-history-index-check-btn').props.onClick;
       const rebuild = node('system-history-index-rebuild-btn').props.onClick;
@@ -2510,6 +2752,7 @@ async function main() {
       profiles.setAuthorizationScope('full-control'); await nextTick();
       assert.equal(node('system-device-pairing-requests'), undefined, 'reauthorization must not reveal stale approval codes');
     } finally {
+      window.setInterval = originalInterval;
       app.unmount();
       setAppService('sendWs', null);
     }
@@ -3563,9 +3806,8 @@ async function main() {
     assert.match(html, /data-aircraft-page-mode="generic"/, 'an unmatched aircraft should select the generic control surface');
     assert.match(html, /aria-label="Find on Aircraft page"/, 'the generic Aircraft page should expose its shared search');
     assert.match(html, />Find controls</, 'Aircraft search should start as a compact discoverable launcher');
-    assert.match(html, /data-aircraft-controls-trigger/, 'the generic fallback should expose the shared Control library');
-    assert.match(html, />Control library</, 'Control library should use a clear, discoverable launcher label');
-    assert.match(html, /aria-controls="aircraft-controls-modal"/, 'the library launcher should identify its modal target');
+    assert.doesNotMatch(html, /data-aircraft-controls-trigger|data-aircraft-orientation/, 'the toolbar has no duplicate library or help section');
+    assert.match(html, /aria-controls="aircraft-controls-modal"[^>]*>Browse all controls/, 'search offers the full catalogue');
     assert.doesNotMatch(html, /data-aircraft-integration-guide-trigger|aircraft-integration-cheatsheet-modal/, 'the retired integration guide should not return beside the library');
     assert.match(html, /aria-label="Close Aircraft search"/, 'expanded Aircraft search should have an explicit close control');
     assert.match(html, /placeholder="Find controls, presets or voice phrases\.\.\."/, 'Aircraft search starts with catalogue discovery');
@@ -3590,7 +3832,7 @@ async function main() {
       /@media \(max-width: 760px\), \(max-height: 500px\) and \(pointer: coarse\)/,
       'portrait and landscape phones should share the compact task toolbar',
     );
-    assert.match(html, /data-aircraft-controls-trigger[^>]*>[\s\S]*?aircraft-library-short-label[^>]*>Library</, 'phones should reach Control library directly with a compact label');
+    assert.match(html, /Browse all controls/, 'the full reference is available from search');
     assert.doesNotMatch(html, /aircraft-secondary-tools-panel|aircraft-tools-toggle/, 'a single remaining tool should not hide behind a disclosure');
     assert.doesNotMatch(searchSource, /mobileRibbonSearchHidden|hideOnMobile/, 'Find controls should remain available alongside every family section navigator');
     assert.match(
@@ -3867,7 +4109,6 @@ async function main() {
         ({ useVoiceControlStore }) => useVoiceControlStore().applyRuntimeInfo({ available: true, enabled: true, pushToTalk }));
       assert.match(html, /Set up push to talk/);
       assert.match(html, /data-voice-controller-choose/);
-      assert.match(html, /Existing bindings stay configured until you remove them/);
       assert.match(html, /aria-describedby="voice-controller-foreground"/);
       assert.match(html, /controller button also reaches MSFS and other apps/);
       if (controller) {
@@ -4833,8 +5074,9 @@ async function main() {
     assert.ok(order.every(index => index >= 0), 'every advertised group should render a section');
     assert.deepEqual([...order].sort((a, b) => a - b), order, 'sections follow cockpit order rather than the alphabet');
     assert.match(html, /Selected heading[\s\S]*Say “set heading \[setting\]”/, 'each control keeps its spoken phrase beside its label');
-    assert.match(html, /Both standard pressure[\s\S]*Execute/, 'fixed actions keep a direct execute control');
-    assert.doesNotMatch(html, /data-command-editor="configuration\./, 'presets keep their dedicated Presets section');
+    assert.match(html, /Both standard pressure[\s\S]*Show control/, 'fixed actions link to the cockpit');
+    assert.doesNotMatch(html, /<form|type="submit"|data-command-value|data-command-editor/, 'the reference cannot operate controls');
+    assert.doesNotMatch(html, /data-command-reference="configuration\./, 'presets keep their dedicated Presets section');
     assert.doesNotMatch(html, /Unavailable APU|Not available|Not supported|Readback/, 'unsupported inventory and readbacks stay out of the user library');
     assert.doesNotMatch(html, />\s*flightGuidance\.heading\.set\s*</, 'internal command IDs are not shown as text');
     assert.match(modalSource, /<Teleport to="body"/, 'the library should escape aircraft-page clipping');
@@ -4883,7 +5125,7 @@ async function main() {
     assert.match(html, /aria-label="Find on Aircraft page"/, 'trusted aircraft templates should share the centralized Aircraft search');
     assert.doesNotMatch(html, /aircraft-find--mobile-hidden/, 'templates without section navigation should retain mobile search');
     assert.match(html, /id="aircraft-specific-section"/, 'specific mode should mount the trusted aircraft section');
-    assert.match(html, /data-aircraft-controls-trigger/, 'trusted aircraft templates should expose the same shared Control library');
+    assert.match(html, /Browse all controls/, 'the full reference is available from search');
     assert.match(html, /data-aircraft-template="ifly-737-max-8"/, 'the registered iFly template should render');
     assert.match(html, /Aircraft data is stale/, 'transient source health should retain its readable warning inside the selected template');
     assert.doesNotMatch(html, /id="controls-diagnostics"/, 'specific mode should not mount the generic controls beneath it');
@@ -5481,7 +5723,7 @@ async function main() {
       {
         profileKey: 'bundled/xplane/toliss-a320-family',
         templateId: 'toliss-a320-family',
-        aircraftLabel: 'ToLiss Airbus A320neo',
+        aircraftLabel: 'ToLiss Airbus A320 family',
         sectionPrefix: 'toliss-',
         sectionIds: ['fcu', 'efis', 'configuration', 'exterior', 'overhead'],
         otherIds: /^target-/,
@@ -6066,16 +6308,6 @@ async function main() {
       'propulsion.throttle.flexMct',
       'propulsion.throttle.climb',
       'propulsion.throttle.idle',
-      'flightGuidance.ap1.off',
-      'flightGuidance.ap1.on',
-      'flightGuidance.autothrust.off',
-      'flightGuidance.autothrust.on',
-      'flightGuidance.localizer.off',
-      'flightGuidance.localizer.on',
-      'flightGuidance.approach.off',
-      'flightGuidance.approach.on',
-      ...['strobe', 'beacon', 'nav', 'logo', 'wing', 'landing', 'taxi']
-        .flatMap((lightId) => [`lights.${lightId}.off`, `lights.${lightId}.on`]),
       'controls.gear.up',
       'controls.gear.down',
       'controls.parkingBrake.released',
@@ -6096,7 +6328,11 @@ async function main() {
       'flightGuidance.trkFpaMode': false,
       'flightGuidance.headingDeg': 43,
       'flightGuidance.altitudeFt': 37000,
-      'flightGuidance.verticalValue': -650.5,
+      'flightGuidance.verticalValue': 0,
+      'flightGuidance.speedDashes': false, 'flightGuidance.headingDashes': false, 'flightGuidance.verticalDashes': true,
+      'flightGuidance.fd1': true, 'flightGuidance.fd2': true, 'flightGuidance.metricAltitude': false,
+      'lights.individual.landing2': true, 'lights.individual.taxi1': true,
+      'lights.individual.runwayTurnoff2': false, 'lights.individual.runwayTurnoff3': false,
       'flightGuidance.ap1': true,
       'flightGuidance.ap2': false,
       'flightGuidance.autothrust': true,
@@ -6133,8 +6369,10 @@ async function main() {
       'systems.outsideAirTemperatureC': -52.4,
       'systems.mach': 0.84,
     };
-    assert.equal(Object.keys(values).length, 45, 'the fixture should exercise every A380X adapter field');
-    assert.equal(actionIds.length, 41, 'the fixture should exercise every A380X adapter action capability');
+    const commands = [
+      ...['autopilot1', 'autopilot2', 'flightDirector', 'autothrust', 'localizer', 'approach', 'metricAltitude', 'headingReference'].map(id => 'flightGuidance.' + id + '.set'),
+      ...['strobe', 'beacon', 'nav', 'logo', 'wing', 'landing', 'taxi', 'runwayTurnoff'].map(id => 'lights.' + id + '.set'),
+    ];
 
     const { html } = await renderComponent(
       path.join('src', 'vue', 'components', 'aircraft-specific', 'templates', 'FbwA380xAircraftPanel.vue'),
@@ -6146,7 +6384,7 @@ async function main() {
           profileKey: 'bundled/msfs/fbw-a380x',
           sourceStatus: 'connected',
           values,
-          isCommandSupported: id => actionIds.includes(id),
+          isCommandSupported: id => actionIds.includes(id) || commands.includes(id),
           actionCapabilities: Object.fromEntries(actionIds.map((actionId) => [actionId, true])),
         },
       },
@@ -6170,9 +6408,14 @@ async function main() {
     assert.match(html, /data-a380-selector="speed"[\s\S]*>287 <span[^>]*>kt<\/span>/, 'selected speed should render with its FCU unit');
     assert.match(html, /data-a380-selector="heading"[\s\S]*>043 <span[^>]*>deg<\/span>/, 'selected heading should retain three digits');
     assert.match(html, /data-a380-selector="altitude"[\s\S]*>37,000 <span[^>]*>ft<\/span>/, 'selected altitude should use grouped feet');
-    assert.match(html, /AP 2[\s\S]*?OFF[\s\S]*?Read only/, 'AP2 should remain an explicit read-only readback');
-    assert.match(html, /VERTICAL TARGET[\s\S]*?-650[\s\S]*?Read only; no unit is inferred/, 'ambiguous V\/S-FPA should remain read-only and unitless');
-    assert.match(html, /data-a380-light="runway-turnoff-readonly"[\s\S]*Read only\. A distinct verified write route is not mapped\./, 'runway-turnoff should remain honestly read-only');
+    assert.match(html, /data-a380-mode="ap2"[\s\S]*?OFF[\s\S]*?ENGAGE/);
+    assert.match(html, /data-a380-selector="verticalSpeed"[\s\S]*?>---- <span/);
+    const buttons = [...html.matchAll(/<button[^>]*data-aircraft-command="([^"]+)"[^>]*>/g)];
+    assert.deepEqual(buttons.map(match => match[1]).sort(), commands.flatMap(id => [id, id]).sort());
+    for (const [button, id] of buttons) {
+      assert.doesNotMatch(button, /\sdisabled(?:=| |>)/, id);
+      if (id.startsWith('lights.')) assert.doesNotMatch(button, /aria-pressed/, 'lamp output is separate from selector position');
+    }
     assert.match(html, /data-a380-engine="4"[\s\S]*ENG 4 N1[\s\S]*RUN[\s\S]*84\.4%/, 'the fourth engine should render its running and N1 readbacks');
 
     const renderedActionIds = [...html.matchAll(/data-aircraft-action="([^"]+)"/g)].map((match) => match[1]);
@@ -6180,7 +6423,7 @@ async function main() {
     assert.deepEqual(
       [...uniqueRenderedActionIds].sort(),
       [...actionIds].sort(),
-      'the panel should expose all and only the 41 adapter actions',
+      'the panel should expose all remaining direct adapter actions',
     );
     assert.equal(
       renderedActionIds.filter((actionId) => actionId === 'controls.spoilers.set').length,
@@ -6188,12 +6431,7 @@ async function main() {
       'the one bounded spoiler action should render at its five supported detents',
     );
 
-    for (const lightActionId of actionIds.filter((actionId) => actionId.startsWith('lights.'))) {
-      const lightButton = html.match(new RegExp(`<button(?=[^>]*data-aircraft-action="${lightActionId.replaceAll('.', '\\.')}")[^>]*>`))?.[0] || '';
-      assert.ok(lightButton, `${lightActionId} should render`);
-      assert.doesNotMatch(lightButton, /\saria-pressed=/, `${lightActionId} must not present a lamp output as selector position`);
-      assert.doesNotMatch(lightButton, /border-cyan-400\/60|bg-cyan-400\/15/, `${lightActionId} must not style lamp output as selector position`);
-    }
+
     assert.match(html, /data-a380-light="strobe"[\s\S]*OUTPUT ON/, 'live lamp output should remain visible as readback');
 
     const renderedIds = [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
@@ -6233,11 +6471,12 @@ async function main() {
     assert.match(speedSubmit, /\sdisabled(?:=| |>)/, 'speed capability must not bypass missing live target readback');
     assert.match(speedSubmit, /title="Waiting for aircraft data\."/, 'missing target readback should explain why the write is disabled');
 
-    for (const actionId of ['lights.beacon.off', 'lights.beacon.on']) {
-      const button = html.match(new RegExp(`<button(?=[^>]*data-aircraft-action="${actionId.replaceAll('.', '\\.')}")[^>]*>`))?.[0] || '';
-      assert.match(button, /\sdisabled(?:=| |>)/, `${actionId} should disable while its physical group is pending`);
-      assert.match(button, /aria-busy="true"/, `${actionId} should expose pending state accessibly`);
-      assert.match(button, /title="Command in progress\."/, `${actionId} should explain its pending guard`);
+    const beacon = [...html.matchAll(/<button[^>]*data-aircraft-command="lights.beacon.set"[^>]*>/g)];
+    assert.equal(beacon.length, 2);
+    for (const [button] of beacon) {
+      assert.match(button, /\sdisabled(?:=| |>)/);
+      assert.match(button, /aria-busy="true"/);
+      assert.match(button, /title="Command in progress\."/);
     }
   });
 
@@ -6264,10 +6503,11 @@ async function main() {
     );
 
     assert.match(html, /Aircraft writes disabled by operator\./, 'the page should expose the store-provided global reason');
-    for (const actionId of ['flightGuidance.ap1.off', 'flightGuidance.ap1.on']) {
-      const button = html.match(new RegExp(`<button(?=[^>]*data-aircraft-action="${actionId.replaceAll('.', '\\.')}")[^>]*>`))?.[0] || '';
-      assert.match(button, /\sdisabled(?:=| |>)/, `${actionId} should obey global write availability`);
-      assert.match(button, /title="Aircraft writes disabled by operator\."/, `${actionId} should expose the global disabled reason`);
+    const buttons = [...html.matchAll(/<button[^>]*data-aircraft-command="flightGuidance.autopilot1.set"[^>]*>/g)];
+    assert.equal(buttons.length, 2);
+    for (const [button] of buttons) {
+      assert.match(button, /\sdisabled(?:=| |>)/);
+      assert.match(button, /title="Aircraft writes disabled by operator\."/);
     }
   });
 
@@ -7482,6 +7722,10 @@ async function main() {
     assert.match(html, /iniBuilds Airbus A350-1000/, 'template should render the concrete variant heading');
     assert.match(html, /12,000 ft/, 'published FCU altitude readback should be formatted');
     for (const commandId of [
+      'flightGuidance.autopilot1.set',
+      'flightGuidance.autopilot2.set',
+      'lights.navMode.set',
+      'lights.logoMode.set',
       'flightGuidance.speed.set',
       'flightGuidance.heading.set',
       'flightGuidance.altitude.set',
@@ -7494,7 +7738,7 @@ async function main() {
     assert.match(html, /data-aircraft-action="lights\.nose\.taxi"[^>]*aria-pressed="true"/, 'nose-light readback should select TAXI');
     assert.match(html, /data-aircraft-action="cabin\.emergencyExit\.arm"[^>]*aria-pressed="true"/, 'emergency-exit readback should select ARM');
     assert.match(html, /data-aircraft-action="systems\.airFlow\.normal"[^>]*aria-pressed="true"/, 'airflow readback should select NORM');
-    assert.match(html, /AP1\/AP2, A\/THR, LOC, APPR/, 'auto-reset flight-guidance write boundary should be explicit');
+    assert.match(html, /A\/THR, LOC, APPR/, 'remaining unsupported flight-guidance controls should be explicit');
     assert.match(html, /are view only/, 'flight-critical system write boundary should be explicit');
     assert.doesNotMatch(html, /INI_|MobiFlight|MF\.SimVars/, 'raw vendor routes must remain encapsulated outside the Vue contract');
   });
@@ -8387,10 +8631,18 @@ async function main() {
             'flightGuidance.machMode': true,
             'flightGuidance.trkFpaMode': false,
             'flightGuidance.headingDeg': 90,
+            'flightGuidance.headingManaged': false,
+            'flightGuidance.headingDashes': true,
+            'flightGuidance.verticalValue': 0,
+            'flightGuidance.verticalDashes': true,
             'flightGuidance.altitudeFt': 12000,
             'flightGuidance.altitudeIncrementMode': 'thousand',
             'flightGuidance.ap1': true,
           },
+          getCommand: id => ({
+            'flightGuidance.heading.set': { dial: { dashed: 'flightGuidance.headingDashes' } },
+            'flightGuidance.verticalSpeed.set': { dial: { dashed: 'flightGuidance.verticalDashes' } },
+          })[id],
           actionCapabilities: {
             'flightGuidance.speed.set': true,
             'flightGuidance.heading.set': true,
@@ -8406,6 +8658,8 @@ async function main() {
     assert.equal(hasDisabledAttribute(tagFor(machHtml, 'input', 'data-fenix-selector-input', 'speed')), true, 'a sub-100 Fenix speed value denotes Mach mode and must block knot writes');
     assert.match(machHtml, /Select SPD mode in the cockpit\./, 'Mach blocking must tell the pilot how to enable a knot target');
     assert.match(machHtml, /LIVE MACH RAW 0\.78/, 'ambiguous fractional Mach readback should be shown exactly as a raw value');
+    assert.match(machHtml, /data-fenix-fcu-selector="heading"[^]*?LIVE ---</, 'a dashed heading can have its managed lamp off');
+    assert.match(machHtml, /data-fenix-fcu-selector="verticalSpeed"[^]*?LIVE -----</, 'dashed V/S hides the retained zero');
     assert.doesNotMatch(machHtml, /LIVE (?:1|0\.78) KTS/, 'ambiguous Mach readback must never be rounded or labelled as knots');
     assert.match(machHtml, /data-aircraft-action="flightGuidance\.altitudeThousand\.set"/, 'the live 1000-foot selector state must choose the thousand-step backend action');
     assert.doesNotMatch(machHtml, /data-aircraft-action="flightGuidance\.altitudeHundred\.set"/, 'the inactive altitude-step action must not be exposed');
@@ -10938,8 +11192,61 @@ async function main() {
     assert.doesNotMatch(html, /Score Impact|scoreImpactText|scoreImpactClass/, 'score impact should be removed from the summary UI');
   });
 
+  await test('737 cockpit steps and transfer use the same live NAV pairs as Panels', async () => {
+    const profile = { profileKey: 'bundled/msfs/pmdg-737', profileRevision: 1 };
+    const actions = ['outer.decrement', 'inner.decrement', 'transfer', 'inner.increment', 'outer.increment'];
+    const actionCapabilities = Object.fromEntries(['nav1', 'nav2'].flatMap(key => actions.map(op => [key + '.' + op, true])));
+    for (const scenario of ['missing-active', 'missing-standby', 'stale', 'revision-mismatch', 'ready']) {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'aircraft-specific', 'templates', 'Pmdg737AircraftPanel.vue'),
+        ({ useAircraftControlsStore, useAircraftSpecificStore }) => {
+          const controls = useAircraftControlsStore();
+          controls.applyControlCapabilities({ aircraftCommands: { ...profile, commands: [] } });
+          controls.setAvailability({ enabled: true });
+          useAircraftSpecificStore().applyProfile({ _profileKey: profile.profileKey, aircraftSpecificTemplateId: 'pmdg-737',
+            profileRevision: scenario === 'revision-mismatch' ? 2 : 1 });
+          controls.applyNavRadios({ ...profile, radios: {
+            nav1: { installed: true, activeMhz: scenario === 'missing-active' ? null : 113.2,
+              standbyMhz: scenario === 'missing-standby' ? null : 110.3 },
+            nav2: { installed: true, activeMhz: 112.3, standbyMhz: 109.55 },
+          } }, Date.now() - (scenario === 'stale' ? 3000 : 0));
+        }, { props: { sourceStatus: 'connected', actionCapabilities,
+          values: { 'radios.nav1ActiveMhz': 114.5, 'radios.nav1StandbyMhz': 115.7 } } });
+      const buttons = html.match(/<button[^>]*data-aircraft-action="nav[12]\.[^"]+"[^>]*>/g);
+      assert.equal(buttons.length, 10);
+      for (const button of buttons) {
+        const disabled = scenario === 'stale' || scenario === 'revision-mismatch'
+          || (button.includes('nav1.') && scenario !== 'ready');
+        assert.equal(/\sdisabled(?:=|\s|>)/.test(button), disabled, scenario + ': ' + button);
+      }
+      if (scenario === 'ready') assert.match(html, />113\.20<.*>110\.30</s);
+      assert.doesNotMatch(html, />114\.50<|>115\.70</, 'duplicated cockpit fields cannot revive or replace a NAV bank');
+    }
+  });
+
+  await test('the COM cockpit card validates both channels on the current spacing grid', async () => {
+    const profile = { profileKey: 'bundled/msfs/fbw-a32nx', profileRevision: 1 };
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'ComRadios.vue'),
+      ({ useAircraftControlsStore, useAircraftSpecificStore }) => {
+        const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore();
+        const commands = ['com1', 'com2'].flatMap(key => ['setStandby', 'swap'].map(op => ({ id: 'radios.' + key + '.' + op })));
+        controls.applyControlCapabilities({ aircraftCommands: { ...profile, commands } });
+        controls.setAvailability({ enabled: true });
+        specific.applyProfile({ _profileKey: profile.profileKey, profileRevision: 1, aircraftSpecificTemplateId: 'fbw-a32nx' });
+        // COM 1's previous 8.33 kHz standby is no longer valid after changing to 25 kHz spacing.
+        const values = Object.fromEntries([1, 2].flatMap(index => Object.entries({ installed: true, status: 0,
+          activeMhz: 118.7, standbyMhz: 124.855, spacingMode: index === 1 ? 0 : 1 })
+          .map(([key, value]) => ['radios.com' + index + '.' + key, value])));
+        const updatedAt = new Date().toISOString();
+        specific.ingestState({ ...profile, templateId: 'fbw-a32nx', available: true, updatedAt, values,
+          sourceStatus: { overall: 'connected' }, valueUpdatedAt: Object.fromEntries(Object.keys(values).map(id => [id, updatedAt])) });
+      });
+    assert.match(html, /id="com-1-frequency"[^>]*disabled/);
+    assert.match(html, /id="com-2-frequency"[^>]*value="124.855"/);
+    assert.doesNotMatch(html, /id="com-2-frequency"[^>]*disabled/);
+  });
+
   await test('generic NAV panel handles zero, one, two, unknown and stale receivers', async () => {
-    for (const scenario of ['none', 'one', 'two', 'unknown', 'stale', 'missing-frequency', 'read-only', 'unsupported']) {
+    for (const scenario of ['none', 'one', 'two', 'unknown', 'stale', 'missing-frequency', 'missing-active', 'read-only', 'unsupported']) {
       const { html } = await renderComponent(path.join('src', 'vue', 'components', 'GenericNavRadios.vue'), ({ useAircraftControlsStore }) => {
         const controls = useAircraftControlsStore();
         controls.applyControlCapabilities({ aircraftCommands: {
@@ -10949,16 +11256,16 @@ async function main() {
         controls.setAvailability({ enabled: scenario !== 'read-only', reason: 'Read-only connection.' });
         if (scenario !== 'unknown') controls.applyNavRadios({
           profileKey: 'bundled/msfs/generic', profileRevision: 1, radios: {
-            nav1: { installed: scenario !== 'none', activeMhz: 108, standbyMhz: scenario === 'missing-frequency' ? null : 110.30 },
+            nav1: { installed: scenario !== 'none', activeMhz: scenario === 'missing-active' ? null : 108, standbyMhz: scenario === 'missing-frequency' ? null : 110.30 },
             nav2: { installed: scenario === 'two', activeMhz: 117.95, standbyMhz: 110.50 },
           },
         }, Date.now() - (scenario === 'stale' ? 3000 : 0));
       });
       const count = (html.match(/data-nav-radio=/g) || []).length;
-      assert.equal(count, scenario === 'two' ? 2 : ['one', 'missing-frequency', 'read-only'].includes(scenario) ? 1 : 0, scenario);
+      assert.equal(count, scenario === 'two' ? 2 : ['one', 'missing-frequency', 'missing-active', 'read-only'].includes(scenario) ? 1 : 0, scenario);
       if (scenario === 'none') assert.match(html, /No NAV radios reported/);
       if (['unknown', 'stale'].includes(scenario)) assert.match(html, /Waiting for NAV radio data/);
-      if (['missing-frequency', 'read-only'].includes(scenario)) {
+      if (['missing-frequency', 'missing-active', 'read-only'].includes(scenario)) {
         assert.match(html, /<input[^>]*disabled/);
         assert.equal((html.match(/<button[^>]*disabled/g) || []).length, 2);
       }
@@ -10990,14 +11297,11 @@ async function main() {
     assert.match(launcher, /<svg[^>]*aria-hidden="true"[\s\S]*<\/svg>\s*<span[^>]*>MCDU \/ CDU<\/span>/, 'the CDU launcher should carry a decorative CDU icon before its label');
     assert.match(launcher, /aria-label="Open MCDU \/ CDU"/, 'the abbreviated phone launcher should retain the complete accessible label');
     assert.match(launcher, /aria-haspopup="dialog"/, 'the CDU launcher should announce its dialog');
-    const order = ['aria-label="Find on Aircraft page"', 'data-aircraft-voice-control-trigger', 'data-cdu-trigger', 'data-aircraft-controls-trigger']
+    const order = ['aria-label="Find on Aircraft page"', 'data-aircraft-voice-control-trigger', 'data-cdu-trigger']
       .map((marker) => withCdu.html.indexOf(marker));
     assert.ok(order.every((index) => index >= 0), 'every page tool should render for the PMDG 737');
-    assert.deepEqual([...order].sort((a, b) => a - b), order, 'Find, Voice commands and CDU precede the direct Control library launcher');
-    const library = withCdu.html.slice(withCdu.html.lastIndexOf('<button', withCdu.html.indexOf('data-aircraft-controls-trigger')), withCdu.html.indexOf('</button>', withCdu.html.indexOf('data-aircraft-controls-trigger')));
-    assert.match(library, /class="aircraft-integration-guide-button ff-touch-target"/, 'Control library shares the compact styling of its neighbours');
-    assert.match(library, /aria-label="Control library"/, 'the abbreviated phone launcher keeps the complete accessible label');
-    assert.equal((withCdu.html.match(/data-aircraft-controls-trigger/g) || []).length, 1, 'Control library should have one primary home');
+    assert.deepEqual([...order].sort((a, b) => a - b), order, 'Find, Voice commands and CDU keep their order');
+    assert.doesNotMatch(withCdu.html, /data-aircraft-controls-trigger|Help with aircraft controls/);
 
     const generic = await renderComponent(path.join('src', 'vue', 'components', 'AircraftTabShell.vue'));
     assert.doesNotMatch(generic.html, /data-cdu-trigger/, 'aircraft without a CDU integration should not offer the launcher');

@@ -134,6 +134,29 @@ profiles:
     provenance:
       sources:
         - type: official-docs
+          name: X-Plane 12.4.4-r2 radio commands and frequency datarefs for Laminar 737-800
+          url: https://developer.x-plane.com/article/8-33-khz-radios-for-users-and-authors/
+          authority: simulator-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-12-21
+          notes: Resources/plugins/DataRefs.txt and Commands.txt document the writable COM channels in kHz,
+            NAV in 10 kHz units and both transfer commands per band. The installed aircraft references
+            both banks of these receivers for display. Cockpit response and channel spacing need live checks.
+          coveredNames:
+            - sim/cockpit2/radios/actuators/com1_frequency_hz_833
+            - sim/cockpit2/radios/actuators/com1_standby_frequency_hz_833
+            - sim/radios/com1_standy_flip
+            - sim/cockpit2/radios/actuators/com2_frequency_hz_833
+            - sim/cockpit2/radios/actuators/com2_standby_frequency_hz_833
+            - sim/radios/com2_standy_flip
+            - sim/cockpit2/radios/actuators/nav1_frequency_hz
+            - sim/cockpit2/radios/actuators/nav1_standby_frequency_hz
+            - sim/radios/nav1_standy_flip
+            - sim/cockpit2/radios/actuators/nav2_frequency_hz
+            - sim/cockpit2/radios/actuators/nav2_standby_frequency_hz
+            - sim/radios/nav2_standy_flip
+        - type: official-docs
           name: Laminar stock 737-800 mode control panel button assignments, X-Plane 12.4.4-r2
           url: https://developer.x-plane.com/article/obj8-file-format-specification/
           authority: aircraft-vendor

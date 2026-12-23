@@ -1,6 +1,6 @@
 {
   "name": "flight-fabric",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "description": "Flight telemetry, debriefs, and overlays for MSFS 2024 and X-Plane 12",
   "engines": {
     "node": ">=22.12"
@@ -65,7 +65,7 @@
     "test:simconnect-sdk": "node --test tests/scripts/test-simconnect-sdk.js",
     "release:simconnect:check": "node scripts/verify-simconnect-sdk.js",
     "test:electron:window-state": "node tests/scripts/test-electron-window-state-runtime.js",
-    "test:voice": "node --test frontend/tests/aircraft/apu-controls.test.js frontend/tests/voice/state-queries.test.js frontend/tests/voice/flight-plan-queries.test.js frontend/tests/voice/command-interpreter.test.js frontend/tests/voice/first-command.test.js frontend/tests/voice/local-readback.test.js frontend/tests/voice/pcm-capture.test.js frontend/tests/voice/push-to-talk-tone.test.js frontend/tests/voice/shortcut-recorder.test.js frontend/tests/voice/voice-controller.test.js frontend/tests/voice/voice-setup-test.test.js frontend/tests/voice/voice-status-relay.test.js tests/scripts/test-generic-nav-voice.js tests/scripts/test-a32nx-approach-voice.js tests/scripts/test-a32nx-atc-voice.js tests/scripts/test-atc-aircraft-families.js tests/scripts/test-approach-aircraft-families.js electron/tests/voice-model-provisioning.test.js electron/tests/voice-runtime.test.js electron/tests/voice-controller-ptt.test.js electron/tests/windows-local-tts.test.js electron/tests/voice-readback.test.js",
+    "test:voice": "node --test frontend/tests/aircraft/apu-controls.test.js frontend/tests/voice/state-queries.test.js frontend/tests/voice/flight-plan-queries.test.js frontend/tests/voice/command-interpreter.test.js frontend/tests/voice/first-command.test.js frontend/tests/voice/local-readback.test.js frontend/tests/voice/pcm-capture.test.js frontend/tests/voice/push-to-talk-tone.test.js frontend/tests/voice/shortcut-recorder.test.js frontend/tests/voice/voice-controller.test.js frontend/tests/voice/voice-setup-test.test.js frontend/tests/voice/voice-status-relay.test.js frontend/tests/voice/phone-app-host.test.js tests/scripts/test-generic-nav-voice.js tests/scripts/test-a32nx-approach-voice.js tests/scripts/test-a32nx-atc-voice.js tests/scripts/test-atc-aircraft-families.js tests/scripts/test-approach-aircraft-families.js electron/tests/voice-model-provisioning.test.js electron/tests/voice-runtime.test.js electron/tests/voice-controller-ptt.test.js electron/tests/windows-local-tts.test.js electron/tests/voice-readback.test.js",
     "test:electron:output-guard": "node --test tests/scripts/test-electron-release-output-failure-guard.js",
     "test:electron:ipc-runtime": "node tests/scripts/test-electron-ipc-runtime.js",
     "test:electron:sqlite": "node tests/scripts/test-electron-sqlite-runtime.js",
@@ -130,7 +130,9 @@
     "prepare": "husky",
     "test:approach-families-browser": "node tests/scripts/test-approach-families-browser.js",
     "test:aircraft-layout-browser": "npm run frontend:build && node tests/scripts/test-aircraft-layout-browser.js",
+    "preview:panels": "node tests/scripts/test-aircraft-layout-browser.js --panel-preview",
     "test:mobile-voice": "npm run build:backend:runtime && node --test tests/scripts/test-phone-voice-disabled.js",
+    "test:phone-app": "npm run build:backend:runtime && node --test dist/backend/tests/core/phone-app.test.js tests/scripts/test-phone-app-runtime.js tests/scripts/test-phone-voice-disabled.js frontend/tests/voice/phone-app-host.test.js",
     "test:updates": "node --test electron/tests/update-manifest.test.js electron/tests/update-service.test.js electron/tests/update-backend.test.js tests/scripts/desktop-update-release.test.js",
     "release:updates": "node scripts/desktop-update-release.js",
     "test:updates:browser": "node tests/scripts/test-desktop-updates-browser.js",
@@ -159,6 +161,7 @@
     "@typescript-eslint/parser": "^8.59.1",
     "ajv": "^8.18.0",
     "ajv-formats": "^3.0.1",
+    "bonjour-service": "1.4.4",
     "dotenv": "^17.4.2",
     "eslint": "^8.57.0",
     "eslint-plugin-import": "^2.32.0",
@@ -172,6 +175,6 @@
     "rimraf": "6.1.4",
     "glob": "14.0.7",
     "minimatch": "11.0.10",
-    "postcss-selector-parser": "7.1.6"
+    "postcss-selector-parser": "7.1.8"
   }
 }

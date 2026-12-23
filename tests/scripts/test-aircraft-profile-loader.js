@@ -175,6 +175,7 @@ function matchingHasPathIdentity(matching = {}) {
 
 function matchingHasXplaneIdentity(matching = {}) {
   const xplane = matching.xplane || {};
+  if (xplane.variants?.some(rule => rule.acfPathPattern && rule.icao?.length)) return true;
   return [
     xplane.acfPaths,
     xplane.acfFileNames,
@@ -1960,6 +1961,13 @@ const detectedTolissA320 = loader.detectProfile(null, {
   },
 });
 test('Detects bundled X-Plane ToLiss A320 family from A320neo acf filename', detectedTolissA320?.id === 'toliss-a320-family');
+for (const model of ['319', '321']) {
+  const filename = 'a' + model + '.acf';
+  test('ToLiss A' + model + ' matches the installation path before ICAO is available',
+    loader.detectProfile(null, { xplane: { acfPath: 'Aircraft/ToLissA' + model + '/' + filename } })?.id === 'toliss-a320-family');
+  test('Another vendor using ' + filename + ' keeps the generic profile',
+    loader.detectProfile(null, { xplane: { acfPath: 'Aircraft/Other/' + filename } })?._qualifiedId === 'bundled/xplane/generic');
+}
 
 section('Active Profile Management');
 loader.clearCache();
@@ -2028,12 +2036,12 @@ test(
   fenixA320Lvars?.aircraftSpecific?.templateId === 'fenix-a32x' &&
     fenixA320Lvars?.aircraftSpecific?.integrationId === 'fenix-a32x' &&
     fenixA320Lvars?.aircraftSpecific?.profileKey === 'bundled/msfs/fenix-a320' &&
-    fenixA320Lvars?.aircraftSpecific?.fields?.length === 161 &&
-    fenixA320Lvars?.aircraftSpecific?.confirmationFields?.length === 159 &&
-    fenixA320Lvars?.subscriptions?.length === 158 &&
+    fenixA320Lvars?.aircraftSpecific?.fields?.length === 174 &&
+    fenixA320Lvars?.aircraftSpecific?.confirmationFields?.length === 169 &&
+    fenixA320Lvars?.subscriptions?.length === 161 &&
     Object.keys(defaultAircraftIntegrationRegistry.resolveIntegration('fenix-a32x', {
       profileKey: 'bundled/msfs/fenix-a320',
-    })?.actions || {}).length === 327 &&
+    })?.actions || {}).length === 333 &&
     defaultAircraftIntegrationRegistry.resolveIntegration('fenix-a32x', {
       profileKey: 'local/msfs/fenix-a320',
     }) === null,
@@ -2079,9 +2087,9 @@ test(
 const fenixFamilyContractMatches = ['a319', 'a320', 'a321'].every((variant) => {
   loader.setActiveProfile(`fenix-${variant}`);
   const config = loader.getLvarConfig();
-  return config?.aircraftSpecific?.fields?.length === 161 &&
-    config?.aircraftSpecific?.confirmationFields?.length === 159 &&
-    config?.subscriptions?.length === 158;
+  return config?.aircraftSpecific?.fields?.length === 174 &&
+    config?.aircraftSpecific?.confirmationFields?.length === 169 &&
+    config?.subscriptions?.length === 161;
 });
 loader.setActiveProfile('fenix-a320');
 test('All exact Fenix family profiles compile the same fields and confirmations', fenixFamilyContractMatches);
@@ -2476,7 +2484,7 @@ test(
   iniA350Config?.aircraftSpecific?.templateId === 'inibuilds-a350'
     && iniA350Config?.aircraftSpecific?.integrationId === 'inibuilds-a350'
     && iniA350Config?.aircraftSpecific?.profileKey === 'bundled/msfs/inibuilds-a350-900'
-    && iniA350Config?.aircraftSpecific?.fields?.length === 72
+    && iniA350Config?.aircraftSpecific?.fields?.length === 84
     && iniA350Config.aircraftSpecific.fields.some(field => (
       field.id === 'flightGuidance.altitudeFt'
         && field.source?.type === 'lvar'
@@ -2486,19 +2494,21 @@ test(
       field.id === 'controls.parkingBrake'
         && field.source?.type === 'simvar'
     ))
-    && iniA350Config.subscriptions.length === 63
+    && iniA350Config.subscriptions.length === 66
+    && ['INI_AP1_ON', 'INI_AP2_ON', 'INI_SPOILERS_ARMED', 'INI_SPOILERS_HANDLE_POSITION'].every(name =>
+      iniA350Config.subscriptions.some(field => field.expression === '(L:' + name + ')'))
 );
 test(
   'iniBuilds A350 exposes guarded numeric FCU, published selector and standard surface actions',
-  Object.keys(iniA350Integration?.actions || {}).length === 93
-    && iniA350Config.aircraftSpecific.confirmationFields.length === 52
+  Object.keys(iniA350Integration?.actions || {}).length === 101
+    && iniA350Config.aircraftSpecific.confirmationFields.length === 64
     && iniA350Integration?.actions?.['flightGuidance.heading.set']?.input?.max === 359
     && iniA350Integration?.actions?.['flightGuidance.altitude.set']?.input?.step === 100
     && iniA350Integration?.actions?.['flightGuidance.altitude.set']?.routes?.[0]?.operations?.[0]?.name === 'L:INI_ALTITUDE_DIAL'
     && iniA350Integration?.actions?.['flightGuidance.altitude.set']?.routes?.[0]?.readback?.expectedInput === true
     && iniA350Integration?.actions?.['lights.nose.takeoff']?.routes?.[0]?.readback?.expectedValue === 'takeoff'
     && iniA350Integration?.actions?.['controls.flaps.increase']?.routes?.[0]?.readback?.confirmation === 'changed'
-    && iniA350Integration?.actions?.['flightGuidance.ap1.on'] === undefined
+    && iniA350Integration?.actions?.['flightGuidance.ap1.on']?.routes?.[0]?.readback?.fieldId === 'flightGuidance.ap1'
     && loader.getActiveProfile()?.integration?.controls?.genericFallback === false
     && loader.getActiveProfile()?.integration?.controls?.standardSurfaceFallback === true
 );
@@ -2516,7 +2526,7 @@ test(
   iniA3501000Config?.aircraftSpecific?.templateId === 'inibuilds-a350'
     && iniA3501000Config?.aircraftSpecific?.integrationId === 'inibuilds-a350'
     && iniA3501000Config?.aircraftSpecific?.profileKey === 'bundled/msfs/inibuilds-a350-1000'
-    && iniA3501000Config?.aircraftSpecific?.fields?.length === 72
+    && iniA3501000Config?.aircraftSpecific?.fields?.length === 84
 );
 
 loader.setActiveProfile('microsoft-737-max-8');
@@ -3013,7 +3023,7 @@ test(
   a380Lvars?.aircraftSpecific?.templateId === 'fbw-a380x' &&
     a380Lvars?.aircraftSpecific?.integrationId === 'fbw-a380x' &&
     a380Lvars?.aircraftSpecific?.profileKey === 'bundled/msfs/fbw-a380x' &&
-    a380Lvars?.aircraftSpecific?.fields?.length === 75 &&
+    a380Lvars?.aircraftSpecific?.fields?.length === 84 &&
     a380Lvars.aircraftSpecific.fields.some(field => (
       field.id === 'propulsion.throttleLever4Angle' &&
       field.source?.type === 'lvar' &&
@@ -3023,7 +3033,7 @@ test(
     a380Lvars.aircraftSpecific.fields.some(field => (
       field.id === 'flightGuidance.altitudeFt' &&
       field.source?.type === 'lvar' &&
-      field.source?.key === 'aircraft_specific_flight_guidance_altitude_ft' &&
+      field.source?.key === 'selected_altitude' &&
       field.decode?.type === 'number' &&
       field.decode?.precision === 0
     )) &&
@@ -3051,14 +3061,14 @@ test(
     a380Lvars?.subscriptions?.some(s => s.key === 'autothrottle' && s.expression === '(L:A32NX_AUTOTHRUST_STATUS)') === true &&
     a380Lvars?.subscriptions?.some(s => s.key === 'flaps' && s.expression === '(L:A32NX_FLAPS_HANDLE_INDEX)') === true &&
     a380Lvars?.subscriptions?.some(s => s.key === 'selected_speed' && s.expression === '(L:A32NX_AUTOPILOT_SPEED_SELECTED)') === true &&
-    a380Lvars?.subscriptions?.some(s => s.key === 'selected_heading' && s.expression === '(L:A32NX_AUTOPILOT_HEADING_SELECTED)') === true &&
-    a380Lvars?.subscriptions?.some(s => s.key === 'selected_vertical_speed' && s.expression === '(L:A32NX_AUTOPILOT_VS_SELECTED)') === true &&
+    a380Lvars?.subscriptions?.some(s => s.key === 'selected_heading' && s.expression === '(L:A32NX_FCU_HEADING_SELECTED)' && s.unit === 'Degrees') === true &&
+    a380Lvars?.subscriptions?.some(s => s.key === 'selected_vertical_speed' && s.expression === '(L:A32NX_AUTOPILOT_VS_SELECTED)' && s.unit === 'Feet per minute') === true &&
     a380Lvars?.subscriptions?.some(s => s.key === 'mode_loc' && s.expression === '(L:A32NX_FCU_LOC_MODE_ACTIVE)') === true &&
     a380Lvars?.subscriptions?.some(s => s.key === 'mode_app' && s.expression === '(L:A32NX_FCU_APPR_MODE_ACTIVE)') === true &&
     a380Lvars?.subscriptions?.some(s => (
-      s.key === 'aircraft_specific_flight_guidance_altitude_ft' &&
-      s.expression === '(L:A32NX_FCU_AFS_DISPLAY_ALT_VALUE)' &&
-      s.unit === 'Number'
+      s.key === 'selected_altitude' &&
+      s.expression === '(A:AUTOPILOT ALTITUDE LOCK VAR:3)' &&
+      s.unit === 'Feet'
     )) === true &&
     a380Lvars?.subscriptions?.some(s => s.key === 'spoilers_armed' && s.expression === '(L:A32NX_SPOILERS_ARMED)') === true &&
     a380Lvars?.subscriptions?.some(s => s.key === 'spoilers_handle' && s.expression === '(L:A32NX_SPOILERS_HANDLE_POSITION)') === true &&
@@ -3071,10 +3081,11 @@ const a380Integration = defaultAircraftIntegrationRegistry.resolveIntegration('f
   profileKey: 'bundled/msfs/fbw-a380x',
 });
 const expectedA380ActionIds = [
+  'baro.captain.exitStd', 'baro.firstOfficer.exitStd',
   ...['captain', 'firstOfficer', 'both'].map(side => `baro.${side}.std`),
   'systems.apuMaster.on',
   'systems.apuStart.start',
-  ...['ap1', 'autothrust', 'localizer', 'approach'].flatMap(name => [
+  ...['ap1', 'ap2', 'fd1', 'fd2', 'metricAltitude', 'trkFpaMode', 'autothrust', 'localizer', 'approach'].flatMap(name => [
     `flightGuidance.${name}.off`,
     `flightGuidance.${name}.on`,
   ]),
@@ -3101,6 +3112,7 @@ const expectedA380ActionIds = [
   'controls.spoilersArmed.off',
   'controls.spoilersArmed.on',
   'controls.spoilers.set',
+  ...['up', 'one', 'two', 'three', 'full'].map(detent => 'controls.flaps.' + detent),
   'controls.flaps.decrease',
   'controls.flaps.increase',
   'controls.gear.up',
@@ -3109,11 +3121,11 @@ const expectedA380ActionIds = [
 test(
   'A380X exposes guarded FCU, baro, lighting and surface actions with unique confirmation fields',
   JSON.stringify(Object.keys(a380Integration?.actions || {}).sort()) === JSON.stringify(expectedA380ActionIds) &&
-    expectedA380ActionIds.length === 57 &&
-    a380Lvars.aircraftSpecific.confirmationFields.length === 55 &&
-    new Set(a380Lvars.aircraftSpecific.confirmationFields.map(field => field.id)).size === 55 &&
+    expectedA380ActionIds.length === 74 &&
+    a380Lvars.aircraftSpecific.confirmationFields.length === 60 &&
+    new Set(a380Lvars.aircraftSpecific.confirmationFields.map(field => field.id)).size === 60 &&
     Object.values(a380Integration?.actions || {}).every(action => (
-      action.verification === 'untested' &&
+      action.verification === (require('../helpers/pre-execution-catalogue-projection').executionBaseline.fbw380Parked.includes(action.id) ? 'partial' : 'untested') &&
       action.guard?.retry === 'never' &&
       action.routes?.length === 1 &&
       (
@@ -3144,7 +3156,7 @@ test(
     a380Integration.actions['controls.spoilers.set'].input.max === 1 &&
     a380Integration.actions['controls.spoilers.set'].input.step === 0.25 &&
     [
-      'flightGuidance.ap2.on',
+      'flightGuidance.altitudeHold.engage',
       'flightGuidance.speed.managed',
       'flightGuidance.altitude.selected',
       'lights.strobe.auto',

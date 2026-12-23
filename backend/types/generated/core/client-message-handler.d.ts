@@ -44,6 +44,7 @@ export type ClientMessageContext = {
     setOriginTarget?: (target: TargetLocation) => TargetLocation | null;
     clearOriginTarget?: () => void;
     replayMessages?: ReadonlyArray<Record<string, unknown>>;
+    commandGrant?: () => boolean;
     provider?: {
         getLiveControlSignal?: () => AbortSignal;
         requestCdu?: (message: AnyRecord, canWrite: () => boolean) => AnyRecord | Promise<AnyRecord>;

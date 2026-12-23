@@ -20,6 +20,8 @@ const TEST_STEPS = [
   ['node', ['--test', 'electron/tests/update-manifest.test.js', 'electron/tests/update-service.test.js', 'electron/tests/update-backend.test.js', 'tests/scripts/desktop-update-release.test.js']],
   ['node', ['--test', 'tests/scripts/test-run-test-suite-isolation.js']],
   ['npm', ['run', 'build:backend:runtime']],
+  // Toolbar and browser fixtures consume frontend-dist from this checkout.
+  ['npm', ['run', 'frontend:build']],
   ['node', ['--test', 'tests/scripts/test-aircraft-definition-validation.js']],
   ['node', ['--test', 'tests/scripts/test-update-data-compatibility.js']],
   ['npm', ['run', 'test:backend:companions']],
@@ -28,6 +30,7 @@ const TEST_STEPS = [
   ['node', ['--test', 'dist/backend/tests/autotaxi/pushback.test.js', 'dist/backend/tests/autotaxi/autotaxi.test.js', 'dist/backend/tests/autotaxi/aircraft-config.test.js', 'dist/backend/tests/autotaxi/taxi-ground.test.js', 'frontend/tests/aircraft/autotaxi-chase-view.test.js', 'frontend/tests/aircraft/taxi-map.test.js', 'frontend/tests/aircraft/departure-preview.test.js', 'frontend/tests/aircraft/pushback-controls.test.js', 'frontend/tests/aircraft/pushback-map.test.js']],
   ['node', ['--test', 'dist/backend/tests/telemetry-provider/cdu/cdu.test.js', 'frontend/tests/aircraft/cdu-controller.test.js']],
   ['node', ['--test', 'dist/backend/tests/core/device-pairing.test.js', 'dist/backend/tests/core/toolbar-presets.test.js']],
+  ['node', ['--test', 'dist/backend/tests/core/phone-app.test.js']],
   ['node', ['--test', 'dist/backend/tests/stability/approach-assessment.test.js', 'frontend/tests/timeline/approach-alerts.test.js']],
   ['node', ['--test', 'dist/backend/tests/landing/landing-replay-analysis.test.js']],
   ['node', [
@@ -83,6 +86,7 @@ const TEST_STEPS = [
   ['node', ['--test', 'tests/scripts/test-workbench-browser-lifecycle.js']],
   ['node', ['tests/scripts/test-app-workbench-browser.js']],
   ['node', ['--test', 'tests/scripts/test-phone-voice-disabled.js']],
+  ['node', ['--test', 'tests/scripts/test-phone-app-runtime.js']],
   ['node', ['tests/scripts/test-onboarding-browser.js']],
   ['node', ['tests/scripts/test-aircraft-layout-browser.js']],
   ['node', ['tests/scripts/test-app-navigator-browser.js']],

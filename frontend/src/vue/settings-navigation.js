@@ -4,7 +4,6 @@ import { nextTick } from 'vue';
 export async function focusSettingsSection(id) {
   const section = document.getElementById(id);
   if (!section?.getClientRects().length || section.closest('[inert]')) return;
-  section.dispatchEvent(new Event('settings-reveal'));
   if (section.tagName === 'DETAILS') section.open = true;
   await nextTick();
   if (!section.getClientRects().length || section.closest('[inert]')) return;
@@ -31,11 +30,10 @@ export async function focusVoiceSettings(tabs) {
   await focusSettingsSection('settings-voice-control');
 }
 
-export async function openVoiceSettings(tabs, voice, { fromAircraft = false } = {}) {
+export async function openVoiceSettings(tabs, voice) {
   if (!voice.bridgeAvailable) return false;
   if (tabs.activeTabId !== 'settings' && !tabs.requestTabChange('settings')) return false;
   tabs.closeMoreSheet();
-  voice.settingsReturnToAircraft = fromAircraft;
   voice.panelOpen = false;
   await focusVoiceSettings(tabs);
   return true;

@@ -36,6 +36,12 @@
 schemaVersion: 1
 integration:
   id: inibuilds-a350
+  # A350 1.2.8 [RADIOS] in the common configuration used by these presets.
+  # Simulator banks only. See docs/COM-RADIO-CONTROLS.md.
+  msfsRadioBanks:
+    profiles: [bundled/msfs/inibuilds-a350-900, bundled/msfs/inibuilds-a350-1000]
+    com: true
+    nav: true
   aircraft:
     vendor: iniBuilds
     family: A350
@@ -83,6 +89,7 @@ integration:
     defaults: none
     bindings:
       surfaces.flaps.set:
+        indication: { fields: [controls.flapsHandle], states: { '0': up, '25': '1', '50': '2', '75': '3', '100': full } }
         input: { kind: enum, values: [ up, '1', '2', '3', full ] }
         choices:
           '1': { action: controls.flaps.set, value: 25 }
@@ -91,6 +98,7 @@ integration:
           up: { action: controls.flaps.set, value: 0 }
           full: { action: controls.flaps.set, value: 100 }
       surfaces.autobrakeArmed.set:
+        indication: { fields: [controls.autobrakeArmed] }
         choices: { 'false': controls.autobrake.disarm, 'true': controls.autobrake.arm }
       configuration.apu.start:
         description: APU master ON, then request START. Requires aircraft electrical power.
@@ -99,13 +107,18 @@ integration:
           - { label: APU START, action: systems.apuStart.start }
       flightGuidance.speed.set:
         action: flightGuidance.speed.set
+        dial: { field: flightGuidance.speedValue }
         input: { kind: number, min: 100, max: 399, step: 1, units: knots }
-      flightGuidance.heading.set: flightGuidance.heading.set
+      flightGuidance.heading.set:
+        action: flightGuidance.heading.set
+        dial: { field: flightGuidance.headingDeg }
       flightGuidance.altitude.set:
         action: flightGuidance.altitude.set
+        dial: { field: flightGuidance.altitudeFt }
         input: { kind: number, min: 0, max: 49000, step: 100, units: feet }
       flightGuidance.verticalSpeed.set:
         action: flightGuidance.verticalSpeed.set
+        dial: { field: flightGuidance.verticalSpeedFpm }
         input: { kind: number, min: -6000, max: 6000, step: 100, units: feet-per-minute }
       surfaces.gear.set:
         choices: { up: controls.gear.up, down: controls.gear.down }
@@ -116,6 +129,7 @@ integration:
       surfaces.spoilersArmed.set:
         choices: { 'false': controls.spoilersArmed.off, 'true': controls.spoilersArmed.on }
       surfaces.spoilers.set:
+        indication: { fields: [controls.speedbrakePercent], states: { '0': retracted, '50': half, '100': full } }
         input: { kind: enum, values: [ retracted, half, full ] }
         choices:
           retracted: { action: controls.speedbrake.set, value: 0 }
@@ -123,7 +137,12 @@ integration:
           full: { action: controls.speedbrake.set, value: 100 }
       lights.strobeMode.set:
         choices: { off: lights.strobe.off, auto: lights.strobe.auto, on: lights.strobe.on }
+      lights.navMode.set:
+        choices: { off: lights.nav.off, nav2: lights.nav.nav2, nav1: lights.nav.nav1 }
       lights.nav.set:
+        indication:
+          fields: [lights.navMode]
+          states: { off: false, nav1: true, nav2: NAV 2 }
         choices: { 'false': lights.nav.off, 'true': lights.nav.nav1 }
       lights.beacon.set:
         choices: { 'false': lights.beacon.off, 'true': lights.beacon.on }
@@ -175,6 +194,9 @@ integration:
       navigation.firstOfficer.ls:
         choices: { 'true': flightGuidance.lsFirstOfficer.on, 'false': flightGuidance.lsFirstOfficer.off }
       lights.taxi.set:
+        indication:
+          fields: [lights.noseMode]
+          states: { off: false, taxi: true, takeoff: Takeoff }
         description: 'Uses the shared nose light selector: TAXI or OFF.'
         choices:
           'true':
@@ -182,17 +204,27 @@ integration:
           'false':
             - { label: Nose light OFF, action: lights.nose.off }
       cabin.seatBelts.set:
+        indication: { fields: [cabin.seatBeltsMode] }
         choices: { off: cabin.seatBelts.off, auto: cabin.seatBelts.auto, on: cabin.seatBelts.on }
       cabin.noSmoking.set:
+        indication: { fields: [cabin.noSmokingMode] }
         choices: { off: cabin.noSmoking.off, auto: cabin.noSmoking.auto, on: cabin.noSmoking.on }
       cabin.emergencyExit.set:
+        indication: { fields: [cabin.emergencyExitMode] }
         choices: { off: cabin.emergencyExit.off, arm: cabin.emergencyExit.arm, on: cabin.emergencyExit.on }
       lights.wing.set:
         choices: { 'false': lights.wing.off, 'true': lights.wing.on }
       lights.logoMode.set:
         choices: { off: lights.logo.off, auto: lights.logo.auto, on: lights.logo.on }
       cabin.noMobile.set:
+        indication: { fields: [cabin.noMobileMode] }
         choices: { off: cabin.noMobile.off, auto: cabin.noMobile.auto, on: cabin.noMobile.on }
+      flightGuidance.autopilot1.set:
+        indication: { fields: [flightGuidance.ap1] }
+        choices: { 'false': flightGuidance.ap1.off, 'true': flightGuidance.ap1.on }
+      flightGuidance.autopilot2.set:
+        indication: { fields: [flightGuidance.ap2] }
+        choices: { 'false': flightGuidance.ap2.off, 'true': flightGuidance.ap2.on }
       flightGuidance.flightDirector.set:
         choices: { 'false': flightGuidance.flightDirector.off, 'true': flightGuidance.flightDirector.on }
       flightGuidance.metricAltitude.set:
@@ -202,17 +234,23 @@ integration:
       flightGuidance.firstOfficer.verticalView:
         choices: { 'false': flightGuidance.verticalViewFirstOfficer.off, 'true': flightGuidance.verticalViewFirstOfficer.on }
       systems.apuMaster.set:
+        indication: { fields: [systems.apuMaster] }
         choices: { 'false': systems.apuMaster.off, 'true': systems.apuMaster.on }
       systems.ramAir.set:
+        indication: { fields: [systems.ramAir] }
         choices: { 'false': systems.ramAir.off, 'true': systems.ramAir.on }
       systems.wingAntiIce.set:
+        indication: { fields: [systems.wingAntiIce], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.wingAntiIce.off, on: systems.wingAntiIce.on }
       systems.probeHeat.set:
+        indication: { fields: [systems.probeWindowHeatMode] }
         choices: { auto: systems.probeWindowHeat.auto, on: systems.probeWindowHeat.on }
       systems.crossBleed.set:
+        indication: { fields: [systems.crossBleedMode] }
         choices: { closed: systems.crossBleed.closed, auto: systems.crossBleed.auto, open: systems.crossBleed.open }
       systems.packFlow.set:
+        indication: { fields: [systems.airFlowMode] }
         input: { kind: enum, values: [ manual, low, normal, high ] }
         choices:
           manual: systems.airFlow.manual
@@ -263,6 +301,16 @@ integration:
           decode:
             type: number
             precision: 0
+    flightGuidance.ap1:
+      id: flightGuidance.ap1
+      sources:
+        - route: { type: lvar, name: 'L:INI_AP1_ON', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.ap2:
+      id: flightGuidance.ap2
+      sources:
+        - route: { type: lvar, name: 'L:INI_AP2_ON', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.flightDirector:
       id: flightGuidance.flightDirector
       sources:
@@ -342,7 +390,8 @@ integration:
             falseValues:
               - 0
 
-    # lights
+    # Three-position selectors run from the top (0) to OFF (2).
+    # See the 2.0.0 cockpit comparison in docs/A350-PROFILE-VALIDATION.md.
     lights.strobeMode:
       id: lights.strobeMode
       sources:
@@ -353,9 +402,9 @@ integration:
           decode:
             type: enum
             values:
-              "0": off
+              "0": on
               "1": auto
-              "2": on
+              "2": off
     lights.beacon:
       id: lights.beacon
       sources:
@@ -379,9 +428,9 @@ integration:
           decode:
             type: enum
             values:
-              "0": off
+              "0": nav1
               "1": nav2
-              "2": nav1
+              "2": off
     lights.logoMode:
       id: lights.logoMode
       sources:
@@ -392,9 +441,9 @@ integration:
           decode:
             type: enum
             values:
-              "0": off
+              "0": on
               "1": auto
-              "2": on
+              "2": off
     lights.wing:
       id: lights.wing
       sources:
@@ -431,9 +480,9 @@ integration:
           decode:
             type: enum
             values:
-              "0": off
+              "0": takeoff
               "1": taxi
-              "2": takeoff
+              "2": off
 
     # cabin
     cabin.seatBeltsMode:
@@ -446,9 +495,9 @@ integration:
           decode:
             type: enum
             values:
-              "0": off
+              "0": on
               "1": auto
-              "2": on
+              "2": off
     cabin.noSmokingMode:
       id: cabin.noSmokingMode
       sources:
@@ -459,9 +508,9 @@ integration:
           decode:
             type: enum
             values:
-              "0": off
+              "0": on
               "1": auto
-              "2": on
+              "2": off
     cabin.noMobileMode:
       id: cabin.noMobileMode
       sources:
@@ -472,9 +521,9 @@ integration:
           decode:
             type: enum
             values:
-              "0": off
+              "0": on
               "1": auto
-              "2": on
+              "2": off
     cabin.emergencyExitMode:
       id: cabin.emergencyExitMode
       sources:
@@ -485,9 +534,9 @@ integration:
           decode:
             type: enum
             values:
-              "0": off
+              "0": on
               "1": arm
-              "2": on
+              "2": off
 
     # systems
     systems.ignitionMode:
@@ -839,25 +888,24 @@ integration:
       sources:
         - route:
             type: lvar
-            name: A:SPOILERS HANDLE POSITION
-            unit: Percent
+            name: L:INI_SPOILERS_HANDLE_POSITION
+            unit: Number
           decode:
             type: number
+            scale: 100
             precision: 0
     controls.spoilersArmed:
       id: controls.spoilersArmed
       sources:
         - route:
-            type: simvar
-            name: SPOILERS ARMED
-            unit: Bool
+            type: lvar
+            name: L:INI_SPOILERS_ARMED
+            unit: Number
           decode:
             type: boolean
             trueValues:
-              - true
               - 1
             falseValues:
-              - false
               - 0
     controls.gearHandleDown:
       id: controls.gearHandleDown
@@ -1221,6 +1269,75 @@ integration:
             expectedInput: true
             timeoutMs: 3000
       verification: untested
+    # AP buttons always request one press. Only the channel annunciators confirm it.
+    flightGuidance.ap1.off:
+      id: flightGuidance.ap1.off
+      guard:
+        groupId: iniA350.flightGuidance.autopilot
+        cooldownMs: 750
+        retry: never
+      verification: untested
+      routes:
+        - id: iniA350.flightGuidance.ap1.off.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_AP_1
+          value: 1
+          readback:
+            fieldId: flightGuidance.ap1
+            expectedValue: false
+            timeoutMs: 3000
+            freshness: field
+    flightGuidance.ap1.on:
+      id: flightGuidance.ap1.on
+      guard:
+        groupId: iniA350.flightGuidance.autopilot
+        cooldownMs: 750
+        retry: never
+      verification: untested
+      routes:
+        - id: iniA350.flightGuidance.ap1.on.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_AP_1
+          value: 1
+          readback:
+            fieldId: flightGuidance.ap1
+            expectedValue: true
+            timeoutMs: 3000
+            freshness: field
+    flightGuidance.ap2.off:
+      id: flightGuidance.ap2.off
+      guard:
+        groupId: iniA350.flightGuidance.autopilot
+        cooldownMs: 750
+        retry: never
+      verification: untested
+      routes:
+        - id: iniA350.flightGuidance.ap2.off.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_AP_2
+          value: 1
+          readback:
+            fieldId: flightGuidance.ap2
+            expectedValue: false
+            timeoutMs: 3000
+            freshness: field
+    flightGuidance.ap2.on:
+      id: flightGuidance.ap2.on
+      guard:
+        groupId: iniA350.flightGuidance.autopilot
+        cooldownMs: 750
+        retry: never
+      verification: untested
+      routes:
+        - id: iniA350.flightGuidance.ap2.on.native
+          transport: input-event
+          inputEvent: AIRLINER_FCU_AP_2
+          value: 1
+          readback:
+            fieldId: flightGuidance.ap2
+            expectedValue: true
+            timeoutMs: 3000
+            freshness: field
     flightGuidance.flightDirector.off:
       id: flightGuidance.flightDirector.off
       guard:
@@ -1520,7 +1637,7 @@ integration:
       routes:
         - id: iniA350.lights.strobe.off.mobiflight
           transport: mobiflight-calculator
-          code: 0 (>L:INI_LIGHTS_STROBE, Number)
+          code: 2 (>L:INI_LIGHTS_STROBE, Number)
           readback:
             fieldId: lights.strobeMode
             expectedValue: off
@@ -1529,7 +1646,7 @@ integration:
           transport: lvar
           lvar: L:INI_LIGHTS_STROBE
           unit: Number
-          value: 0
+          value: 2
           readback:
             fieldId: lights.strobeMode
             expectedValue: off
@@ -1568,7 +1685,7 @@ integration:
       routes:
         - id: iniA350.lights.strobe.on.mobiflight
           transport: mobiflight-calculator
-          code: 2 (>L:INI_LIGHTS_STROBE, Number)
+          code: 0 (>L:INI_LIGHTS_STROBE, Number)
           readback:
             fieldId: lights.strobeMode
             expectedValue: on
@@ -1577,7 +1694,7 @@ integration:
           transport: lvar
           lvar: L:INI_LIGHTS_STROBE
           unit: Number
-          value: 2
+          value: 0
           readback:
             fieldId: lights.strobeMode
             expectedValue: on
@@ -1640,7 +1757,7 @@ integration:
       routes:
         - id: iniA350.lights.nav.off.mobiflight
           transport: mobiflight-calculator
-          code: 0 (>L:INI_LIGHTS_NAV, Number)
+          code: 2 (>L:INI_LIGHTS_NAV, Number)
           readback:
             fieldId: lights.navMode
             expectedValue: off
@@ -1649,7 +1766,7 @@ integration:
           transport: lvar
           lvar: L:INI_LIGHTS_NAV
           unit: Number
-          value: 0
+          value: 2
           readback:
             fieldId: lights.navMode
             expectedValue: off
@@ -1688,7 +1805,7 @@ integration:
       routes:
         - id: iniA350.lights.nav.nav1.mobiflight
           transport: mobiflight-calculator
-          code: 2 (>L:INI_LIGHTS_NAV, Number)
+          code: 0 (>L:INI_LIGHTS_NAV, Number)
           readback:
             fieldId: lights.navMode
             expectedValue: nav1
@@ -1697,7 +1814,7 @@ integration:
           transport: lvar
           lvar: L:INI_LIGHTS_NAV
           unit: Number
-          value: 2
+          value: 0
           readback:
             fieldId: lights.navMode
             expectedValue: nav1
@@ -1712,7 +1829,7 @@ integration:
       routes:
         - id: iniA350.lights.logo.off.mobiflight
           transport: mobiflight-calculator
-          code: 0 (>L:INI_LIGHTS_LOGO, Number)
+          code: 2 (>L:INI_LIGHTS_LOGO, Number)
           readback:
             fieldId: lights.logoMode
             expectedValue: off
@@ -1721,7 +1838,7 @@ integration:
           transport: lvar
           lvar: L:INI_LIGHTS_LOGO
           unit: Number
-          value: 0
+          value: 2
           readback:
             fieldId: lights.logoMode
             expectedValue: off
@@ -1760,7 +1877,7 @@ integration:
       routes:
         - id: iniA350.lights.logo.on.mobiflight
           transport: mobiflight-calculator
-          code: 2 (>L:INI_LIGHTS_LOGO, Number)
+          code: 0 (>L:INI_LIGHTS_LOGO, Number)
           readback:
             fieldId: lights.logoMode
             expectedValue: on
@@ -1769,7 +1886,7 @@ integration:
           transport: lvar
           lvar: L:INI_LIGHTS_LOGO
           unit: Number
-          value: 2
+          value: 0
           readback:
             fieldId: lights.logoMode
             expectedValue: on
@@ -1880,7 +1997,7 @@ integration:
       routes:
         - id: iniA350.lights.nose.off.mobiflight
           transport: mobiflight-calculator
-          code: 0 (>L:INI_LIGHTS_NOSE, Number)
+          code: 2 (>L:INI_LIGHTS_NOSE, Number)
           readback:
             fieldId: lights.noseMode
             expectedValue: off
@@ -1889,7 +2006,7 @@ integration:
           transport: lvar
           lvar: L:INI_LIGHTS_NOSE
           unit: Number
-          value: 0
+          value: 2
           readback:
             fieldId: lights.noseMode
             expectedValue: off
@@ -1928,7 +2045,7 @@ integration:
       routes:
         - id: iniA350.lights.nose.takeoff.mobiflight
           transport: mobiflight-calculator
-          code: 2 (>L:INI_LIGHTS_NOSE, Number)
+          code: 0 (>L:INI_LIGHTS_NOSE, Number)
           readback:
             fieldId: lights.noseMode
             expectedValue: takeoff
@@ -1937,7 +2054,7 @@ integration:
           transport: lvar
           lvar: L:INI_LIGHTS_NOSE
           unit: Number
-          value: 2
+          value: 0
           readback:
             fieldId: lights.noseMode
             expectedValue: takeoff
@@ -1954,7 +2071,7 @@ integration:
       routes:
         - id: iniA350.cabin.seatBelts.off.mobiflight
           transport: mobiflight-calculator
-          code: 0 (>L:INI_SEATBELTS_SWITCH, Number)
+          code: 2 (>L:INI_SEATBELTS_SWITCH, Number)
           readback:
             fieldId: cabin.seatBeltsMode
             expectedValue: off
@@ -1963,7 +2080,7 @@ integration:
           transport: lvar
           lvar: L:INI_SEATBELTS_SWITCH
           unit: Number
-          value: 0
+          value: 2
           readback:
             fieldId: cabin.seatBeltsMode
             expectedValue: off
@@ -2002,7 +2119,7 @@ integration:
       routes:
         - id: iniA350.cabin.seatBelts.on.mobiflight
           transport: mobiflight-calculator
-          code: 2 (>L:INI_SEATBELTS_SWITCH, Number)
+          code: 0 (>L:INI_SEATBELTS_SWITCH, Number)
           readback:
             fieldId: cabin.seatBeltsMode
             expectedValue: on
@@ -2011,7 +2128,7 @@ integration:
           transport: lvar
           lvar: L:INI_SEATBELTS_SWITCH
           unit: Number
-          value: 2
+          value: 0
           readback:
             fieldId: cabin.seatBeltsMode
             expectedValue: on
@@ -2026,7 +2143,7 @@ integration:
       routes:
         - id: iniA350.cabin.noSmoking.off.mobiflight
           transport: mobiflight-calculator
-          code: 0 (>L:INI_NO_SMOKING_SWITCH, Number)
+          code: 2 (>L:INI_NO_SMOKING_SWITCH, Number)
           readback:
             fieldId: cabin.noSmokingMode
             expectedValue: off
@@ -2035,7 +2152,7 @@ integration:
           transport: lvar
           lvar: L:INI_NO_SMOKING_SWITCH
           unit: Number
-          value: 0
+          value: 2
           readback:
             fieldId: cabin.noSmokingMode
             expectedValue: off
@@ -2074,7 +2191,7 @@ integration:
       routes:
         - id: iniA350.cabin.noSmoking.on.mobiflight
           transport: mobiflight-calculator
-          code: 2 (>L:INI_NO_SMOKING_SWITCH, Number)
+          code: 0 (>L:INI_NO_SMOKING_SWITCH, Number)
           readback:
             fieldId: cabin.noSmokingMode
             expectedValue: on
@@ -2083,7 +2200,7 @@ integration:
           transport: lvar
           lvar: L:INI_NO_SMOKING_SWITCH
           unit: Number
-          value: 2
+          value: 0
           readback:
             fieldId: cabin.noSmokingMode
             expectedValue: on
@@ -2098,7 +2215,7 @@ integration:
       routes:
         - id: iniA350.cabin.noMobile.off.mobiflight
           transport: mobiflight-calculator
-          code: 0 (>L:INI_SIGNS_NO_MOBILE, Number)
+          code: 2 (>L:INI_SIGNS_NO_MOBILE, Number)
           readback:
             fieldId: cabin.noMobileMode
             expectedValue: off
@@ -2107,7 +2224,7 @@ integration:
           transport: lvar
           lvar: L:INI_SIGNS_NO_MOBILE
           unit: Number
-          value: 0
+          value: 2
           readback:
             fieldId: cabin.noMobileMode
             expectedValue: off
@@ -2146,7 +2263,7 @@ integration:
       routes:
         - id: iniA350.cabin.noMobile.on.mobiflight
           transport: mobiflight-calculator
-          code: 2 (>L:INI_SIGNS_NO_MOBILE, Number)
+          code: 0 (>L:INI_SIGNS_NO_MOBILE, Number)
           readback:
             fieldId: cabin.noMobileMode
             expectedValue: on
@@ -2155,7 +2272,7 @@ integration:
           transport: lvar
           lvar: L:INI_SIGNS_NO_MOBILE
           unit: Number
-          value: 2
+          value: 0
           readback:
             fieldId: cabin.noMobileMode
             expectedValue: on
@@ -2170,7 +2287,7 @@ integration:
       routes:
         - id: iniA350.cabin.emergencyExit.off.mobiflight
           transport: mobiflight-calculator
-          code: 0 (>L:INI_EMER_EXIT_SWITCH, Number)
+          code: 2 (>L:INI_EMER_EXIT_SWITCH, Number)
           readback:
             fieldId: cabin.emergencyExitMode
             expectedValue: off
@@ -2179,7 +2296,7 @@ integration:
           transport: lvar
           lvar: L:INI_EMER_EXIT_SWITCH
           unit: Number
-          value: 0
+          value: 2
           readback:
             fieldId: cabin.emergencyExitMode
             expectedValue: off
@@ -2218,7 +2335,7 @@ integration:
       routes:
         - id: iniA350.cabin.emergencyExit.on.mobiflight
           transport: mobiflight-calculator
-          code: 2 (>L:INI_EMER_EXIT_SWITCH, Number)
+          code: 0 (>L:INI_EMER_EXIT_SWITCH, Number)
           readback:
             fieldId: cabin.emergencyExitMode
             expectedValue: on
@@ -2227,7 +2344,7 @@ integration:
           transport: lvar
           lvar: L:INI_EMER_EXIT_SWITCH
           unit: Number
-          value: 2
+          value: 0
           readback:
             fieldId: cabin.emergencyExitMode
             expectedValue: on
@@ -2771,37 +2888,39 @@ integration:
       id: controls.spoilersArmed.off
       guard:
         cooldownMs: 500
-        groupId: iniA350.controls.spoilersArmed
+        groupId: iniA350.controls.speedbrake
         retry: never
       routes:
         - id: iniA350.controls.spoilersArmed.off.simconnectSequence
           transport: simconnect-sequence
           operations:
             - type: event
-              name: SPOILERS_ARM_OFF
+              name: INI.SPOILERS_ARM_OFF
               value: 0
           readback:
             fieldId: controls.spoilersArmed
             expectedValue: false
             timeoutMs: 3000
+            freshness: field
       verification: untested
     controls.spoilersArmed.on:
       id: controls.spoilersArmed.on
       guard:
         cooldownMs: 500
-        groupId: iniA350.controls.spoilersArmed
+        groupId: iniA350.controls.speedbrake
         retry: never
       routes:
         - id: iniA350.controls.spoilersArmed.on.simconnectSequence
           transport: simconnect-sequence
           operations:
             - type: event
-              name: SPOILERS_ARM_ON
+              name: INI.SPOILERS_ARM_ON
               value: 0
           readback:
             fieldId: controls.spoilersArmed
             expectedValue: true
             timeoutMs: 3000
+            freshness: field
       verification: untested
     controls.speedbrake.set:
       id: controls.speedbrake.set
@@ -2819,10 +2938,10 @@ integration:
           transport: simconnect-sequence
           operations:
             - type: event
-              name: SPOILERS_SET
+              name: INI.SPOILERS_SET
               inputValue:
                 source: input
-                scale: 163.83
+                scale: 163.84
                 round: nearest
           readback:
             fieldId: controls.speedbrakePercent
@@ -3456,8 +3575,19 @@ profiles:
           name: Microsoft Flight Simulator 2024 SDK aircraft events
           url: https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/Key_Events/Key_Events.htm
           retrievedAt: 2026-09-02
-          notes: Covers the adapter's GEAR_UP, GEAR_DOWN, FLAPS_INCR, FLAPS_DECR, PARKING_BRAKE_SET, SPOILERS_ARM_OFF,
-            SPOILERS_ARM_ON and SPOILERS_SET standard surface routes.
+          notes: Covers the adapter's GEAR_UP, GEAR_DOWN, FLAPS_INCR, FLAPS_DECR and PARKING_BRAKE_SET standard surface routes.
+        - type: official-sdk
+          authority: aircraft-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          name: iniBuilds A350 2.0.0 exterior lights, flight guidance and pedestal
+          url: https://forum.inibuilds.com/topic/25015-key-lvars-list-a350/
+          retrievedAt: 2026-12-23
+          notes: Installed A350_Interior.behavior.xml and en-US position labels establish all eight three-position
+            light and sign selectors and AIRLINER_FCU_AP_1 and AIRLINER_FCU_AP_2 presses with separate INI_AP1_ON and INI_AP2_ON indications.
+            A350_Interior_SST.behavior.xml defines INI.SPOILERS_ARM_ON, INI.SPOILERS_ARM_OFF and INI.SPOILERS_SET with
+            INI_SPOILERS_ARMED and INI_SPOILERS_HANDLE_POSITION readback. Only the -900 was sampled live on 2.0.0.
+            See docs/A350-PROFILE-VALIDATION.md for hashes, positions and test limits.
         - type: official-docs
           authority: aircraft-vendor
           access: public
@@ -3574,8 +3704,19 @@ profiles:
           name: Microsoft Flight Simulator 2024 SDK aircraft events
           url: https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/Key_Events/Key_Events.htm
           retrievedAt: 2026-09-02
-          notes: Covers the adapter's GEAR_UP, GEAR_DOWN, FLAPS_INCR, FLAPS_DECR, PARKING_BRAKE_SET, SPOILERS_ARM_OFF,
-            SPOILERS_ARM_ON and SPOILERS_SET standard surface routes.
+          notes: Covers the adapter's GEAR_UP, GEAR_DOWN, FLAPS_INCR, FLAPS_DECR and PARKING_BRAKE_SET standard surface routes.
+        - type: official-sdk
+          authority: aircraft-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          name: iniBuilds A350 2.0.0 exterior lights, flight guidance and pedestal
+          url: https://forum.inibuilds.com/topic/25015-key-lvars-list-a350/
+          retrievedAt: 2026-12-23
+          notes: Installed A350_Interior.behavior.xml and en-US position labels establish all eight three-position
+            light and sign selectors and AIRLINER_FCU_AP_1 and AIRLINER_FCU_AP_2 presses with separate INI_AP1_ON and INI_AP2_ON indications.
+            A350_Interior_SST.behavior.xml defines INI.SPOILERS_ARM_ON, INI.SPOILERS_ARM_OFF and INI.SPOILERS_SET with
+            INI_SPOILERS_ARMED and INI_SPOILERS_HANDLE_POSITION readback. Only the -900 was sampled live on 2.0.0.
+            See docs/A350-PROFILE-VALIDATION.md for hashes, positions and test limits.
         - type: official-docs
           authority: aircraft-vendor
           access: public

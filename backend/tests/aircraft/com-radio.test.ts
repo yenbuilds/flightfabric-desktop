@@ -22,7 +22,7 @@ function harness() {
     sleep: async (ms) => { time += ms; },
     sendEvent: async (name, value) => {
       calls.push({ name, value }); time += 1;
-      if (name.includes('SET_HZ')) { state.standbyMhz = value / 1000000; state.updatedAt.standbyMhz = time; }
+      if (name.includes('SET_HZ')) { state.standbyMhz = value / 1000000; state.updatedAt.activeMhz = state.updatedAt.standbyMhz = time; }
       else { [state.activeMhz, state.standbyMhz] = [state.standbyMhz, state.activeMhz];
         state.updatedAt.activeMhz = state.updatedAt.standbyMhz = time; }
       return { ok: true, sendId: calls.length };
@@ -47,6 +47,7 @@ test('COM freshness is per field, clears missing timestamps and honors disconnec
     { value: field.name.endsWith('Installed') ? true : field.name.endsWith('SpacingMode') ? 1 : field.name.endsWith('Status') ? 0 : 123.45,
       updatedAt: new Date(1000).toISOString() }]));
   assert.equal(captureComRadio(samples, 'running', 1, 1000).activeMhz, 123.45);
+  assert.equal(captureComRadio(samples, 'running', 1, 1200, 1050).activeMhz, null, 'previous simulator session');
   samples.com1ActiveMhz.updatedAt = null;
   assert.equal(captureComRadio(samples, 'running', 1, 1000).activeMhz, null);
   assert.equal(captureComRadio(samples, 'running', 1, 3001).standbyMhz, null);
@@ -92,6 +93,79 @@ test('standby tuning never swaps; swap readback reports actual active; same targ
   assert.equal((await h.run({ operation: 'swap' })).radio.frequencyMhz, 123.005);
   assert.equal((await h.run()).noOp, true);
   assert.equal(h.calls.length, 2);
+  h.state.standbyMhz = h.state.activeMhz;
+  assert.equal((await h.run({ operation: 'swap' })).noOp, true);
+  assert.equal(h.calls.length, 2, 'identical banks need no swap or later confirmation');
+});
+
+test('each COM write needs both bank samples strictly after that write', async () => {
+  for (const stage of ['setStandby', 'swap', 'switchTo-standby', 'switchTo-swap']) {
+    for (const field of ['activeMhz', 'standbyMhz']) {
+      const h = harness();
+      const secondStep = stage === 'switchTo-swap';
+      await h.params.sleep(100);
+      const result = await h.run({
+        index: 2,
+        operation: stage.startsWith('switchTo') ? 'switchTo' : stage,
+        sendEvent: async (name, value) => {
+          const sent = h.params.now();
+          const ack = await h.params.sendEvent(name, value);
+          if (secondStep && h.calls.length === 1) {
+            // The first readbacks arrive before the acknowledgement. A later
+            // sample can still predate the second dispatch.
+            await h.params.sleep(100);
+          } else {
+            // A matching sample newer than the baseline was already in transit.
+            h.state.updatedAt[field] = sent - 20;
+          }
+          return ack;
+        },
+      });
+      assert.equal(result.code, 'radio_readback_timeout', stage + ' ' + field);
+      assert.equal(h.calls.length, secondStep ? 2 : 1, 'no retry or unconfirmed transfer');
+    }
+  }
+});
+
+test('a delayed timer cannot turn a late COM standby change into a swap', async () => {
+  const h = harness();
+  const result = await h.run({
+    sendEvent: async (name, value) => {
+      const prior = h.state.standbyMhz;
+      const ack = await h.params.sendEvent(name, value);
+      h.state.standbyMhz = prior;
+      return ack;
+    },
+    sleep: async () => {
+      await h.params.sleep(2600);
+      h.state.standbyMhz = h.calls[0].value / 1000000;
+      h.state.updatedAt.activeMhz = h.state.updatedAt.standbyMhz = h.params.now();
+    },
+  });
+  assert.equal(result.code, 'radio_readback_timeout');
+  assert.deepEqual(h.calls.map(call => call.name), ['COM_STBY_RADIO_SET_HZ']);
+});
+
+test('same-millisecond COM readbacks wait for the next sample without repeating the write', async () => {
+  const h = harness();
+  await h.params.sleep(100);
+  let polls = 0;
+  const result = await h.run({
+    sendEvent: async (name, value) => {
+      const sent = h.params.now();
+      const ack = await h.params.sendEvent(name, value);
+      h.state.updatedAt.activeMhz = h.state.updatedAt.standbyMhz = sent;
+      return ack;
+    },
+    sleep: async ms => {
+      await h.params.sleep(ms);
+      polls++;
+      h.state.updatedAt.activeMhz = h.state.updatedAt.standbyMhz = h.params.now();
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(polls, 2, 'standby and swap each wait for an unambiguous sample');
+  assert.deepEqual(h.calls.map(call => call.name), ['COM_STBY_RADIO_SET_HZ', 'COM1_RADIO_SWAP']);
 });
 
 test('invalid channels, missing power or stale banks reject before dispatch', async () => {
@@ -183,12 +257,31 @@ test('COM transactions pass exact Hz through the real sidecar bridge validator',
   }
 });
 
-test('only the reviewed exact A32NX profile exposes COM commands and malformed contracts are rejected', () => {
+test('standby tuning requires a new and unchanged active bank, including on standby-only commands', async () => {
+  for (const stale of [true, false]) {
+    const h = harness();
+    const result = await h.run({ operation: 'setStandby', sendEvent: async (name, value) => {
+      const prior = h.state.updatedAt.activeMhz;
+      const ack = await h.params.sendEvent(name, value);
+      if (stale) h.state.updatedAt.activeMhz = prior;
+      else h.state.activeMhz = 122.8;
+      return ack;
+    } });
+    assert.equal(result.code, stale ? 'radio_readback_timeout' : 'radio_changed');
+    assert.equal(h.calls.length, 1);
+  }
+});
+
+test('direct COM switching is specific to reviewed profiles and malformed contracts are rejected', () => {
   const source = defaultAircraftIntegrationRegistry.resolveForProfile(PROFILE._profileKey);
   for (const candidate of [PROFILE, { ...PROFILE, _profileKey: 'local/msfs/fbw-a32nx' },
     { id: 'generic', simulator: 'msfs' }, { id: 'pmdg-737', simulator: 'msfs', _profileKey: 'bundled/msfs/pmdg-737', integration: { aircraftSpecific: { adapter: 'pmdg-737' } } }]) {
     const commands = buildAircraftControlCapabilities(candidate, { capabilities }).aircraftCommands.commands.filter((command) => command.id.startsWith('radios.com'));
-    assert.equal(commands.length, candidate === PROFILE ? 6 : 0);
+    if (candidate.id === 'pmdg-737') {
+      assert.deepEqual(commands.map(command => command.id), ['radios.com1.setStandby', 'radios.com1.swap',
+        'radios.com2.setStandby', 'radios.com2.swap']);
+      assert.ok(commands.every(command => command.msfsRadio));
+    } else assert.equal(commands.length, candidate === PROFILE ? 6 : 0);
   }
   for (const mutate of [
     (route) => { route.operations[0].name = 'COM_RADIO_SET_HZ'; },
@@ -200,8 +293,49 @@ test('only the reviewed exact A32NX profile exposes COM commands and malformed c
   }
 });
 
-test('real provider and command service share a per-radio lock and return observed result metadata', async () => {
+test('revoking panel approval during bridge startup or standby tuning stops remaining COM writes', async () => {
+  for (const stage of ['startup', 'standby']) {
+    const provider = new SimConnectTelemetryProvider();
+    const h = harness();
+    provider._connected = true; provider._simRunning = true;
+    provider._getActiveAircraftIntegrationConfig = () => ({});
+    provider._getAircraftIntegrationTransportCapabilities = () => ({ 'simconnect-sequence': true });
+    provider._captureComRadioState = h.params.capture;
+    let approved = true;
+    let release: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let reached: () => void;
+    const waiting = new Promise<void>(resolve => { reached = resolve; });
+    provider._lvarBridge = {
+      setNamedVar: async () => ({ ok: true }),
+      sendEvent: async (name, value) => {
+        const ack = await h.params.sendEvent(name, value);
+        if (stage === 'standby') { reached(); await pending; }
+        return ack;
+      },
+    };
+    provider._ensureControlWriteBridge = async () => {
+      if (stage === 'startup') { reached(); await pending; }
+      return provider._lvarBridge;
+    };
+    const command = provider.executeAircraftControlAction({ type: 'aircraft-integration', name: 'fbw-a32nx' }, {
+      profileKey: PROFILE._profileKey, profileRevision: 1, request: { actionId: 'radios.com1.switchTo', value: 123.005 },
+      validateContext: () => approved ? null : { code: 'auth_required', error: 'Permission revoked' },
+    });
+    await Promise.race([waiting, command.then(() => assert.fail('radio command ended before the pending step'))]);
+    approved = false;
+    release!();
+    const result = await command;
+    assert.equal(result.ok, false);
+    assert.equal(result.code, stage === 'startup' ? 'auth_required' : 'stale_radio_context');
+    assert.deepEqual(h.calls.map(call => call.name), stage === 'startup' ? [] : ['COM_STBY_RADIO_SET_HZ']);
+    assert.equal(provider._aircraftIntegrationActionsInFlight.size, 0);
+  }
+});
+
+test('real provider and command service share a per-radio lock and return observed result metadata', async (t) => {
   const h = harness(); const provider = new SimConnectTelemetryProvider();
+  t.mock.timers.enable({ apis: ['Date'], now: h.params.now() });
   provider.aircraftControlCapabilities = capabilities;
   provider._connected = true; provider._simRunning = true;
   provider._getActiveAircraftIntegrationConfig = () => ({});
@@ -209,8 +343,11 @@ test('real provider and command service share a per-radio lock and return observ
   provider._captureComRadioState = h.params.capture;
   let release;
   const bridge = { setNamedVar: async () => ({ ok: true }), sendEvent: async (name, value) => {
-    await new Promise((resolve) => { release = resolve; }); return h.params.sendEvent(name, value);
+    await new Promise((resolve) => { release = resolve; });
+    t.mock.timers.tick(1);
+    return h.params.sendEvent(name, value);
   } };
+  provider._lvarBridge = bridge;
   const run = (operation, value?) => provider._executeAircraftIntegrationAction(bridge, { name: 'fbw-a32nx' }, 'test', {
     profileKey: PROFILE._profileKey, profileRevision: 1, request: { actionId: `radios.com1.${operation}`, value },
   });
@@ -218,6 +355,12 @@ test('real provider and command service share a per-radio lock and return observ
   assert.equal((await run('swap')).code, 'action_in_progress');
   release(); assert.equal((await pending).radio.frequencyMhz, 123.005);
   assert.equal((await run('swap')).code, 'action_cooldown');
+  provider._aircraftIntegrationActionLastAttemptAt.clear();
+  const interrupted = run('switchTo', 123.025);
+  provider._simConnectionEpoch = (provider._simConnectionEpoch || 0) + 1;
+  release();
+  assert.equal((await interrupted).code, 'stale_radio_context');
+  assert.equal(h.calls.length, 2, 'reconnecting cannot trigger the second write');
   const result = await executeAircraftCommand({ aircraftControlCapabilities: capabilities,
     executeAircraftControlAction: async () => ({ ok: true, code: 'executed', radio: { index: 1, bank: 'active', frequencyMhz: 123.005 } }),
   }, { commandId: 'radios.com1.switchTo', input: { value: 123.005 } }, { profile: PROFILE });

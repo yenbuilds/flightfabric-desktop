@@ -228,8 +228,128 @@ function mappedFixture(key, initial, options: any = {}) {
   provider._waitForAircraftIntegrationReadback = (b, r, c, baseline) => wait(b, { ...r, timeoutMs: 15 }, c, baseline);
   const execute = (actionId, value = undefined) => provider._executeAircraftIntegrationAction(bridge,
     { name: config.integrationId }, 'test', { profileKey: key, profileRevision: config.profileRevision, request: { actionId, value } });
-  return { provider, snapshot, config, calls, publish, execute };
+  return { provider, bridge, snapshot, config, calls, publish, execute };
 }
+
+test('A350 cabin sign selectors read ON at the top and OFF at the bottom', async () => {
+  for (const [selector, lvar, middle] of [['seatBelts', 'SEATBELTS_SWITCH', 'auto'],
+    ['noSmoking', 'NO_SMOKING_SWITCH', 'auto'], ['noMobile', 'SIGNS_NO_MOBILE', 'auto'],
+    ['emergencyExit', 'EMER_EXIT_SWITCH', 'arm']]) {
+    const prefix = 'cabin.' + selector, field = prefix + 'Mode';
+    for (const [raw, position] of ['on', middle, 'off'].entries()) {
+      const f = mappedFixture('bundled/msfs/inibuilds-a350-900', { [field]: (raw + 1) % 3 }, {
+        onWrite: publish => publish(field, raw),
+      });
+      const result = await f.execute(prefix + '.' + position);
+      assert.equal(result.ok, true);
+      assert.equal(result.confirmedValue, position);
+      assert.deepEqual(f.calls, [raw + ' (>L:INI_' + lvar + ', Number)']);
+    }
+  }
+});
+
+test('A350 AP presses require fresh channel indications, suppress repeats and never retry an unconfirmed press', async () => {
+  for (const variant of ['900', '1000']) for (const channel of [1, 2]) {
+    const key = 'bundled/msfs/inibuilds-a350-' + variant;
+    const field = 'flightGuidance.ap' + channel;
+    const other = 'flightGuidance.ap' + (3 - channel);
+    for (const target of [true, false]) {
+      const action = field + (target ? '.on' : '.off');
+      const same = mappedFixture(key, { [field]: Number(target) });
+      assert.equal((await same.execute(action)).ok, true);
+      assert.equal(same.calls.length, 0);
+      const missing = mappedFixture(key, { [other]: Number(!target) });
+      assert.equal((await missing.execute(action)).ok, false);
+      assert.equal(missing.calls.length, 0);
+      for (const match of [true, false]) {
+        const f = mappedFixture(key, { [field]: Number(!target) }, {
+          onWrite: publish => publish(match ? field : other, Number(target)),
+        });
+        assert.equal((await f.execute(action)).ok, match);
+        assert.equal(f.calls.length, 1);
+        assert.deepEqual(f.calls[0].slice(0, 2), ['AIRLINER_FCU_AP_' + channel, 1]);
+      }
+    }
+  }
+});
+
+test('A380 FCU presses depend on power and independently confirmed button indications', async () => {
+  const key = 'bundled/msfs/inibuilds-a380-800-rr', power = 'flightGuidance.powered';
+  for (const [name, event, intent] of [
+    ['ap1', 'FCU_AP_1', 'on'], ['ap2', 'FCU_AP_2', 'on'],
+    ['localizer', 'FCU_LOC', 'on'], ['approach', 'FCU_APPR', 'on'],
+    ['altitudeHold', 'FCU_ALT', 'engage'], ['autothrust', 'FCU_ATHR', 'press'],
+    ['lsCaptain', 'EFIS_LS_LEFT', 'on'], ['lsFirstOfficer', 'EFIS_LS_RIGHT', 'on'],
+    ['verticalViewCaptain', 'EFIS_VV_LEFT', 'on'], ['verticalViewFirstOfficer', 'EFIS_VV_RIGHT', 'on'],
+    ['metricAltitude', 'FCU_METER', 'on'], ['trackFpa', 'FCU_TRK_FPA', 'trk'],
+  ]) {
+    const field = 'flightGuidance.' + name, action = field + '.' + intent;
+    for (const initial of [{ [power]: 0, [field]: 0 }, { [power]: 1 }]) {
+      const blocked = mappedFixture(key, initial);
+      assert.equal((await blocked.execute(action)).ok, false, action);
+      assert.equal(blocked.calls.length, 0);
+    }
+    if (intent !== 'press') {
+      const alreadyActive = mappedFixture(key, { [power]: 1, [field]: 1 });
+      assert.equal((await alreadyActive.execute(action)).ok, true, action);
+      assert.equal(alreadyActive.calls.length, 0);
+    }
+    for (const match of [true, false]) {
+      const fixture = mappedFixture(key, { [power]: 1, [field]: 0 }, {
+        onWrite: publish => publish(match ? field : 'flightGuidance.flightDirector', 1),
+      });
+      assert.equal((await fixture.execute(action)).ok, match, action);
+      assert.equal(fixture.calls.length, 1);
+      assert.deepEqual(fixture.calls[0].slice(0, 2), ['AIRLINER_' + event, 1]);
+    }
+  }
+});
+
+test('A380 FCU follows observed AP and LOC/APPR transfers without synthesizing the other lamp', async () => {
+  const key = 'bundled/msfs/inibuilds-a380-800-rr';
+  for (const [first, second, dual] of [
+    ['ap1', 'ap2', false],
+    ['ap1', 'ap2', true],
+    ['localizer', 'approach', false],
+  ] as const) {
+    const a = 'flightGuidance.' + first, b = 'flightGuidance.' + second;
+    const f = mappedFixture(key, {
+      'flightGuidance.powered': 1, 'flightGuidance.approach': Number(dual), [a]: 1, [b]: 0,
+    }, {
+      onWrite: publish => { publish(a, Number(dual)); publish(b, 1); },
+    });
+    const lamps = () => [a, b].map(fieldId => f.provider._captureAircraftIntegrationReadback(
+      f.bridge, { fieldId, freshness: 'field' },
+      { profileKey: key, adapterId: f.config.integrationId, profileRevision: f.config.profileRevision }).observed);
+    assert.deepEqual(lamps(), [true, false]);
+    assert.equal((await f.execute(b + '.on')).ok, true);
+    assert.deepEqual(lamps(), [dual, true]);
+    assert.equal(f.calls.length, 1);
+  }
+});
+
+test('A380 RTO press requires ground contact and a known detent', async () => {
+  for (const [ground, initial, allowed] of [[1,0,true], [1,2,false], [0,0,false]] as const) {
+    const fixture = mappedFixture('bundled/msfs/inibuilds-a380-800-rr',
+      { 'controls.onGround': ground, 'controls.autobrake': initial },
+      { onWrite: publish => publish('controls.autobrake', 4) });
+    assert.equal((await fixture.execute('controls.autobrake.rto')).ok, allowed);
+    assert.equal(fixture.calls.length, Number(allowed));
+  }
+});
+
+test('A350 reports the pedestal arm switch even when the standard spoiler flag disagrees', async () => {
+  for (const variant of ['900', '1000']) for (const target of [true, false]) {
+    const key = 'bundled/msfs/inibuilds-a350-' + variant, field = 'controls.spoilersArmed';
+    const f = mappedFixture(key, { [field]: Number(!target) }, {
+      onWrite: publish => publish(field, Number(target)),
+    });
+    f.provider._data.spoilersArmed = target;
+    assert.equal((await f.execute(field + (target ? '.on' : '.off'))).ok, true);
+    assert.equal(f.calls.length, 1);
+    assert.deepEqual(f.calls[0].slice(0, 2), ['INI.SPOILERS_ARM_' + (target ? 'ON' : 'OFF'), 0]);
+  }
+});
 
 test('A350 landing autobrake confirms system state, suppresses repeated toggles and refuses stale or unpowered state', async () => {
   const key = 'bundled/msfs/inibuilds-a350-1000';
@@ -250,6 +370,38 @@ test('A350 landing autobrake confirms system state, suppresses repeated toggles 
     assert.equal(f.calls.length, problem === 'silent' ? 1 : 0, problem);
   }
 });
+
+for (const [aircraft, field, source, positions] of [
+  ['inibuilds-a350-900', 'controls.flapsHandle', 'flaps', [0, 25, 50, 75, 100]],
+  ['inibuilds-a380-800-rr', 'controls.flaps', 'flapsIndex', ['up', '1', '2', '3', 'full']],
+] as const) {
+  test(`${aircraft} panel receives its own flap sample time, including UP and invalidation`, async () => {
+    const { buildAircraftSpecificState } = require('../../aircraft/state/aircraft-specific-state');
+    const { config, provider } = mappedFixture('bundled/msfs/' + aircraft, {});
+    const now = Date.now();
+    const stamp = new Date(now - 250).toISOString();
+    const project = async (index, sampled, nowEpochMs = now) => {
+      const updatedAt = new Date(nowEpochMs).toISOString();
+      const native = { status: 'running', updatedAt,
+        values: { flaps: index * 25, flapsIndex: index },
+        valueUpdatedAt: { flaps: updatedAt, flapsIndex: updatedAt, [source]: sampled } };
+      provider._rustSimvarBridge.getSnapshot = () => native;
+      provider._handleRustSimvarSnapshot(native);
+      const frame = await provider.nextFrame();
+      return buildAircraftSpecificState({ frame, nowEpochMs, staleAfterMs: 2000,
+        config: { ...config, fields: config.fields.filter(item => item.id === field) } });
+    };
+    for (const index of [1, 2, 3, 4, 0]) {
+      const state = await project(index, stamp);
+      assert.equal(state.values[field], positions[index]);
+      assert.equal(state.valueUpdatedAt[field], stamp);
+    }
+    assert.deepEqual((await project(1, null)).unavailable, [field]);
+    assert.deepEqual((await project(1, stamp, now + 3000)).unavailable, [field]);
+    provider._resetTelemetryForAircraftChange('test');
+    assert.deepEqual((await project(1, stamp)).unavailable, [field]);
+  });
+}
 
 test('A350 flap targets confirm the selection ahead of surface travel, including UP zero', async () => {
   for (const target of [0, 50, 100]) {

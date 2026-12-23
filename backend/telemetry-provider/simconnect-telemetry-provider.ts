@@ -1,7 +1,10 @@
 import { encodeSquawkBco16 } from '../utils/transponder-code.js';
 import { StallWarningFilter } from './stall-warning-filter';
+import {
+  NAV_RADIO_FIELDS, captureNavRadios, integrationNavIntent, planIntegrationNavReadback, planNavRadioChange,
+} from './nav-radio-state';
 import { resolveMinimumsExecution } from '../aircraft/recipes/guarded-display-entry.js';
-import { getAircraftReadbackFailureHint, resolveProfileKeyEventPolicy } from '../aircraft/control/integration-behavior.js';
+import { getAircraftReadbackFailureHint, resolveProfileKeyEventPolicy, resolveSpoilerLever } from '../aircraft/control/integration-behavior.js';
 import { createProviderCdu } from './cdu/provider.js';
 import { createTaxiGuidance } from './aircraft-taxi-ground.js';
 import { createAircraftPushback } from './aircraft-pushback.js';
@@ -99,7 +102,6 @@ const { makeSpoilersObj } = require('../aircraft/state/spoilers');
 const { decodeLights } = require('../telemetry-provider/simulator-state');
 import { inferSurfaceCondition } from '../utils/weather-telemetry';
 const { encodeFrequencyBcd16Mhz } = require('../utils/radio-frequency');
-const { NAV_RADIO_FIELDS, captureNavRadios } = require('./nav-radio-state');
 const { COM_RADIO_DEFINITIONS, COM_RADIO_FIELDS, captureComRadio, executeComRadioTransaction } = require('./com-radio-control');
 const { resolveBarometerExecution } = require('../aircraft/recipes/barometer-execution');
 const {
@@ -672,6 +674,7 @@ class SimConnectTelemetryProvider {
     this._rustSimvarSnapshotSequence = 0;
     this._rustLightStatesUpdatedAt = null;
     this._rustLightStatesSequence = 0;
+    this._rustFlapsUpdatedAt = { flaps: null, flapsIndex: null };
     this._rustNavRadioSamples = {};
     this._rustComRadioSamples = {};
     this._rustControlReadbackNotBeforeMs = 0;
@@ -848,7 +851,7 @@ class SimConnectTelemetryProvider {
     return this._cdu.request(message, () => canWrite() && this._data?.userInput !== false);
   }
 
-  async executeAircraftControlAction(action, options = {}) {
+  async executeAircraftControlAction(action, options: AnyRecord = {}) {
     if (!action || typeof action !== 'object') {
       return {
         ok: false,
@@ -865,6 +868,40 @@ class SimConnectTelemetryProvider {
       };
     }
 
+    const navIntent = action.type === 'aircraft-integration'
+      ? integrationNavIntent(defaultAircraftIntegrationRegistry.resolveIntegration(action.name,
+        { profileKey: options.profileKey })?.commands?.bindings, options.request?.actionId || options.request?.target)
+      : null;
+    const genericNav = action.type === 'key-event' && options.resolvedBy === 'generic' && options.request?.control === 'radios';
+    if (!genericNav && !navIntent) {
+      return this._dispatchAircraftControlAction(action, options);
+    }
+
+    // Tuning and swapping share one receiver. Claim it before waiting for the
+    // sidecar so two concurrent requests cannot execute in reverse order.
+    const guardKeys = (navIntent?.targets ?? [options.request.target]).map((target) => `nav:${target}`);
+    if (guardKeys.some((key) => this._profileKeyEventsInFlight.has(key))) {
+      return { ok: false, code: 'action_in_progress', error: 'This NAV radio already has a pending command.' };
+    }
+    for (const key of guardKeys) this._profileKeyEventsInFlight.add(key);
+    try {
+      const epoch = this._simConnectionEpoch;
+      const samples = this._rustNavRadioSamples;
+      const telemetry = this._rustSimvarBridge;
+      const isNavCurrent = (bridge) => this._connected && !this._stopping && this._simRunning !== false
+        && this._systemState?.sim !== 0 && this._data?.userInput !== false
+        && this._simConnectionEpoch === epoch && this._rustNavRadioSamples === samples
+        && this._rustSimvarBridge === telemetry && this._lvarBridge === bridge
+        && ['running', 'connected'].includes(telemetry?.getSnapshot?.()?.status)
+        && !['disabled', 'stopped', 'disconnected', 'error'].includes(bridge.getSnapshot?.()?.status);
+      return await this._dispatchAircraftControlAction(action, { ...options, isNavCurrent, navIntent });
+    } finally {
+      for (const key of guardKeys) this._profileKeyEventsInFlight.delete(key);
+    }
+  }
+
+  async _dispatchAircraftControlAction(action, options) {
+    const epoch = this._simConnectionEpoch;
     const bridge = await this._ensureControlWriteBridge();
     if (!bridge) {
       return {
@@ -874,6 +911,12 @@ class SimConnectTelemetryProvider {
       };
     }
 
+    if (epoch !== this._simConnectionEpoch) {
+      return { ok: false, code: 'stale_connection', error: 'Simulator connection changed before dispatch.' };
+    }
+    // The panel may disconnect or lose its grant while the bridge starts.
+    const contextError = options.validateContext?.();
+    if (contextError) return { ok: false, ...contextError };
     const backendSource = bridge.getSnapshot?.().source || null;
     const writesThroughGenericProfile = action.type === 'key-event'
       || action.type === 'simvar'
@@ -962,7 +1005,7 @@ class SimConnectTelemetryProvider {
       try {
         while (this._canInitialize(generation)) {
           const requestSequence = this._sdkInitRequestSequence;
-          await this._initSdkBridgeOnce(generation);
+          await this._initSdkBridgeOnce(generation, requestSequence);
           if (requestSequence === this._sdkInitRequestSequence) break;
         }
       } finally {
@@ -975,7 +1018,7 @@ class SimConnectTelemetryProvider {
     await initPromise;
   }
 
-  async _initSdkBridgeOnce(generation) {
+  async _initSdkBridgeOnce(generation, requestSequence) {
     if (!this._canInitialize(generation)) return;
 
     // Always register the aircraft listener so SDK-backed aircraft loaded later
@@ -988,17 +1031,13 @@ class SimConnectTelemetryProvider {
     }
 
     const resolvedSdk = this._resolveActiveSdkProfile();
-    if (!resolvedSdk) {
-      if (this._canInitialize(generation)) {
-        this._sdkBridge?.connect(null);
-        this._broadcastDataSourcesIfLvarStatusChanged();
-      }
-      return;
-    }
-
-    if (!this._sdkBridge || this._sdkBridge?._adapter?.id !== resolvedSdk.adapter.id) {
+    if (!resolvedSdk || !this._sdkBridge || this._sdkBridge._adapter?.id !== resolvedSdk.adapter.id) {
       const previousBridge = this._sdkBridge;
       if (previousBridge) {
+        // Dropping a ClientData subscription leaves its SimConnect session
+        // alive. Reusing it on return can subscribe without receiving data.
+        // Invalidate the readings immediately, then retire the session.
+        previousBridge.connect?.(null);
         await previousBridge.stop();
         if (!this._canInitialize(generation)) return;
         if (this._bridgeMayBeLive(previousBridge)) {
@@ -1008,7 +1047,11 @@ class SimConnectTelemetryProvider {
           this._sdkBridge = null;
         }
       }
-      if (!this._canInitialize(generation)) return;
+      if (requestSequence !== this._sdkInitRequestSequence) return;
+      if (!resolvedSdk) {
+        this._broadcastDataSourcesIfLvarStatusChanged();
+        return;
+      }
       this._sdkBridge = new SdkBridge(resolvedSdk.adapter);
     }
 
@@ -1030,6 +1073,7 @@ class SimConnectTelemetryProvider {
       return;
     }
 
+    if (requestSequence !== this._sdkInitRequestSequence) return;
     bridge.connect(resolvedSdk.profileSdk.target);
     this._broadcastDataSourcesIfLvarStatusChanged();
   }
@@ -1268,6 +1312,13 @@ class SimConnectTelemetryProvider {
     for (const varDef of SIMCONNECT_VARS) {
       if (!Object.prototype.hasOwnProperty.call(values, varDef.name)) continue;
       const value = this._coerceRustSimvarValue(varDef, values[varDef.name]);
+      if (varDef.name === 'flaps' || varDef.name === 'flapsIndex') {
+        // Handle percent and detent index can arrive independently. Neither
+        // can refresh the other or a previous aircraft's sample.
+        const sampled = snapshot?.valueUpdatedAt?.[varDef.name];
+        this._rustFlapsUpdatedAt[varDef.name] = Number.isFinite(value) && typeof sampled === 'string'
+          && Date.parse(sampled) >= this._rustControlReadbackNotBeforeMs ? sampled : null;
+      }
       if (NAV_RADIO_FIELDS.has(varDef.name)) {
         const fieldUpdatedAt = snapshot?.valueUpdatedAt?.[varDef.name];
         this._rustNavRadioSamples[varDef.name] = { value,
@@ -1457,6 +1508,7 @@ class SimConnectTelemetryProvider {
     this._rustSimvarSnapshotSequence = 0;
     this._rustLightStatesUpdatedAt = null;
     this._rustLightStatesSequence = 0;
+    this._rustFlapsUpdatedAt = { flaps: null, flapsIndex: null };
     this._rustNavRadioSamples = {};
     this._rustComRadioSamples = {};
     this._sampleCount = 0;
@@ -2068,6 +2120,7 @@ class SimConnectTelemetryProvider {
   }
 
   _captureAircraftIntegrationReadback(bridge, readback, context: AnyRecord = {}) {
+    if (readback?.nav) return readback.nav.capture(this._captureNavRadioState(), this._rustNavRadioSamples);
     if (readback?.readyWhen) {
       const { readyWhen, ...valueReadback } = readback;
       const value = this._captureAircraftIntegrationReadback(bridge, valueReadback, context);
@@ -2204,7 +2257,7 @@ class SimConnectTelemetryProvider {
       && sample.sequence > baseline.sequence
       && (readback?.freshness !== 'field' || sample.updatedAtMs > baseline.updatedAtMs);
     return {
-      confirmed: sample.fresh && sequenceAdvanced && (readback?.confirmation === 'changed'
+      confirmed: sample.fresh && sequenceAdvanced && (!readback?.nav || sample.companionMatches) && (readback?.confirmation === 'changed'
         ? sample.observed != null && !Object.is(sample.observed, baseline.observed)
         : Object.is(sample.observed, readback?.expectedValue)),
       observed: sample.observed,
@@ -2231,6 +2284,7 @@ class SimConnectTelemetryProvider {
         resolve,
         Math.min(AIRCRAFT_INTEGRATION_READBACK_POLL_MS, remainingMs),
       ));
+      if (readback?.nav && Date.now() > deadline) break;
       confirmation = captureConfirmation();
     }
     return confirmation;
@@ -2328,6 +2382,9 @@ class SimConnectTelemetryProvider {
           ))
         ) {
           return withExecutionState({ ok: false, error: 'A trusted SimConnect event operation failed validation.' });
+        }
+        if (generationContext.beforeEvent && !generationContext.beforeEvent(index, eventName)) {
+          return withExecutionState({ ok: false, error: 'The radio connection or its authorization changed before dispatch.' });
         }
         ack = await bridge.sendEvent(eventName, eventValue, eventParameters);
         executionStarted = true;
@@ -3163,6 +3220,9 @@ class SimConnectTelemetryProvider {
     }
 
     if (route.transport === 'simconnect-sequence' && route.comRadio) {
+      const epoch = this._simConnectionEpoch;
+      const samples = this._rustComRadioSamples;
+      const telemetry = this._rustSimvarBridge;
       const guardKey = `${profileKey}:${adapterId}:${integrationAction.guard.groupId}`;
       if (this._aircraftIntegrationActionsInFlight.has(guardKey)) {
         return { ok: false, code: 'action_in_progress', error: 'This COM radio already has a pending command.', backendSource };
@@ -3177,6 +3237,9 @@ class SimConnectTelemetryProvider {
           ...route.comRadio, value: inputResult.value,
           capture: () => this._captureComRadioState(route.comRadio.index),
           isCurrent: () => !this._stopping && this._connected
+            && !options.validateContext?.()
+            && this._simConnectionEpoch === epoch && this._rustComRadioSamples === samples
+            && this._rustSimvarBridge === telemetry && this._lvarBridge === bridge
             && this._simRunning !== false && this._systemState?.sim !== 0 && this._data?.userInput !== false
             && Boolean(this._getActiveAircraftIntegrationConfig(profileKey, adapterId, options.profileRevision)),
           sendEvent: (name, value) => bridge.sendEvent(name, value),
@@ -3351,6 +3414,25 @@ class SimConnectTelemetryProvider {
         };
       }
     }
+    const { navIntent } = options;
+    const navCurrent = () => options.isNavCurrent(bridge) && !options.validateContext?.()
+      && Boolean(this._getActiveAircraftIntegrationConfig(profileKey, adapterId, options.profileRevision));
+    if (navIntent) {
+      const before = this._captureNavRadioState();
+      if (!navCurrent() || resolvedReadbacks.length !== navIntent.targets.length) {
+        return { ok: false, code: 'radio_unavailable', error: 'The NAV radio connection is unavailable.', backendSource };
+      }
+      for (const [index, target] of navIntent.targets.entries()) {
+        const nav = planIntegrationNavReadback(target, navIntent.operation, inputResult.value, before);
+        const readback = resolvedReadbacks[index];
+        if (!nav || readback.fieldId !== nav.fieldId) {
+          return { ok: false, code: 'radio_unavailable',
+            error: 'Fresh active and standby NAV frequencies are required.', backendSource };
+        }
+        resolvedReadbacks[index] = { fieldId: nav.fieldId, expectedValue: nav.expectedValue,
+          timeoutMs: readback.timeoutMs, nav };
+      }
+    }
     const baselineReadbacks = resolvedReadbacks.map((readback) => (
       this._captureAircraftIntegrationReadback(
         bridge,
@@ -3470,6 +3552,18 @@ class SimConnectTelemetryProvider {
         requiredConditions.push(route.precondition);
       }
       const dispatchedAtMs = Date.now();
+      // A newer frame may still carry a sample taken before the write. The
+      // paired preset also has a separate dispatch instant for each receiver.
+      if (navIntent) baselineReadbacks[0].sequence = dispatchedAtMs;
+      const beforeEvent = navIntent && ((index: number, name: string) => {
+        if (!navCurrent()) return false;
+        if (navIntent.operation === 'setBothActive') {
+          if (name !== `${navIntent.targets[index]?.toUpperCase()}_RADIO_SET`
+            || !resolvedReadbacks[index].nav.capture(this._captureNavRadioState(), this._rustNavRadioSamples).fresh) return false;
+          baselineReadbacks[index].sequence = Date.now();
+        }
+        return true;
+      });
       const inputEventAircraft = route.transport === 'input-event' ? this._lastDetectedAircraftTitle : undefined;
       const ack: AnyRecord = route.transport === 'sdk'
         ? await this._executeAircraftIntegrationSdkValues(
@@ -3485,7 +3579,7 @@ class SimConnectTelemetryProvider {
           ? await this._executeAircraftIntegrationSimConnectSequence(
             bridge,
             resolvedSequenceOperations,
-            { ...readbackContext, requiredSdkAdapter, requiredConditions },
+            { ...readbackContext, requiredSdkAdapter, requiredConditions, beforeEvent },
           )
           : route.transport === 'lvar'
             ? await this._executeAircraftIntegrationLvar(bridge, route)
@@ -3590,7 +3684,11 @@ class SimConnectTelemetryProvider {
       // SDK-backed standard-event routes (including PMDG gear) must keep their
       // SDK/profile generation through confirmation. A cached matching handle
       // or a late SimConnect rejection must not turn a failed command into success.
-      if (route.transport === 'simconnect-sequence' && requiredSdkAdapter) {
+      if (navIntent && !navCurrent()) {
+        return { ok: false, code: 'radio_unavailable', error: 'The radio connection changed during confirmation.',
+          ...executionState, backendSource };
+      }
+      if (navIntent || (route.transport === 'simconnect-sequence' && requiredSdkAdapter)) {
         const exception = bridge.findRecentSimConnectException?.(ack.sendIds || [], dispatchedAtMs);
         if (exception) return { ok: false, code: 'aircraft_integration_simconnect_exception',
           error: 'SimConnect rejected the aircraft control after initial transport acknowledgement.',
@@ -3599,8 +3697,8 @@ class SimConnectTelemetryProvider {
           return { ok: false, code: 'stale_profile', error: 'Aircraft changed during control confirmation.',
             ...executionState, backendSource };
         }
-        if (this._sdkBridge?.isDataConnected?.() !== true
-          || this._sdkBridge?.getSnapshot?.()?.adapterId !== requiredSdkAdapter) {
+        if (requiredSdkAdapter && (this._sdkBridge?.isDataConnected?.() !== true
+          || this._sdkBridge?.getSnapshot?.()?.adapterId !== requiredSdkAdapter)) {
           return { ok: false, code: 'sdk_transport_unavailable', error: 'SDK connectivity changed during control confirmation.',
             ...executionState, backendSource };
         }
@@ -3656,7 +3754,9 @@ class SimConnectTelemetryProvider {
         )
           ? bridge.findRecentSimConnectException(ack.sendIds || [], dispatchedAtMs)
           : null;
-        const readbackDetail = failedReadback?.confirmation === 'changed'
+        const readbackDetail = failedReadback?.nav
+          ? 'The active and standby NAV readings did not confirm the expected pair.'
+          : failedReadback?.confirmation === 'changed'
           ? (
               sequenceAdvanced
                 ? `A newer aircraft state arrived, but ${failedReadback.fieldId} remained ${formatAircraftControlReadbackValue(confirmation.observed)} instead of changing from ${formatAircraftControlReadbackValue(failedBaseline.observed)}.`
@@ -3734,14 +3834,27 @@ class SimConnectTelemetryProvider {
   }
 
   _captureNavRadioState() {
-    return captureNavRadios(this._rustNavRadioSamples, this._rustSimvarBridge?.getSnapshot?.()?.status);
+    return captureNavRadios(this._rustNavRadioSamples, this._rustSimvarBridge?.getSnapshot?.()?.status,
+      Date.now(), this._simConnectionStartedAtMs);
   }
 
   _captureComRadioState(index: 1 | 2) {
-    return captureComRadio(this._rustComRadioSamples, this._rustSimvarBridge?.getSnapshot?.()?.status, index);
+    return captureComRadio(this._rustComRadioSamples, this._rustSimvarBridge?.getSnapshot?.()?.status,
+      index, Date.now(), this._simConnectionStartedAtMs);
   }
 
   async _executeGenericKeyEvent(bridge, eventName, eventValue, eventParameters, backendSource, options) {
+    const navRadiosBefore = options.request?.control === 'radios' ? this._captureNavRadioState() : null;
+    const nav = navRadiosBefore && planNavRadioChange(options.request, navRadiosBefore);
+    if (nav) {
+      if (nav.ok === false) return { ...nav, backendSource };
+      const contextError = options.validateContext?.();
+      if (contextError) return { ok: false, ...contextError, backendSource };
+      if (!options.isNavCurrent?.(bridge)) {
+        return { ok: false, code: 'radio_unavailable', error: 'The NAV radio connection is no longer current.', backendSource };
+      }
+      if (nav.result.noOp) return { ...nav.result, backendSource };
+    }
     const before = this._captureGenericControlReadback(bridge, eventName, options);
     const dispatchedAtMs = Date.now();
     const diagnostics: AnyRecord = {
@@ -3756,10 +3869,11 @@ class SimConnectTelemetryProvider {
       native: null,
       sendIds: [],
       acknowledged: false,
-      ...(options.request?.control === 'radios' ? { navRadiosBefore: this._captureNavRadioState() } : {}),
+      ...(nav ? { navRadiosBefore } : {}),
     };
     let ack;
     let failure: AnyRecord | null = null;
+    let navConfirmedInTime = false;
     try {
       ack = await bridge.sendEvent(eventName, eventValue, eventParameters);
       diagnostics.native = ack?.transport || null;
@@ -3788,9 +3902,15 @@ class SimConnectTelemetryProvider {
             failure.error = 'Aircraft profile changed after dispatch; aircraft state is unconfirmed.';
             break;
           }
-          if (this._stopping || ['stopped', 'disconnected', 'error'].includes(bridge.getSnapshot?.().status)) {
+          if (this._stopping || ['stopped', 'disconnected', 'error'].includes(bridge.getSnapshot?.().status)
+            || (nav && (!options.isNavCurrent(bridge) || options.validateContext?.()))) {
             failure = { ok: false, code: 'observation_interrupted', error: 'The simulator connection ended after dispatch; aircraft state is unconfirmed.' };
             break;
+          }
+          // Keep observing for late native exceptions. A delayed final timer
+          // may see newer samples, so retain proof of an in-window pair.
+          if (nav && !navConfirmedInTime) {
+            navConfirmedInTime = nav.matches(this._captureNavRadioState(), this._rustNavRadioSamples, dispatchedAtMs, deadline);
           }
           const remainingMs = deadline - Date.now();
           if (remainingMs <= 0) break;
@@ -3803,15 +3923,19 @@ class SimConnectTelemetryProvider {
     diagnostics.readback = describeGenericLightReadback(before,
       this._captureGenericControlReadback(bridge, eventName, options), eventValue, dispatchedAtMs);
     diagnostics.elapsedMs = Date.now() - dispatchedAtMs;
-    if (options.request?.control === 'radios') diagnostics.navRadiosAfter = this._captureNavRadioState();
-    diagnostics.outcome = failure?.code || 'sent_unconfirmed';
+    if (nav) {
+      diagnostics.navRadiosAfter = this._captureNavRadioState();
+      if (!failure && (!navConfirmedInTime || !nav.matches(diagnostics.navRadiosAfter, this._rustNavRadioSamples, dispatchedAtMs))) {
+        failure = { ok: false, code: 'radio_readback_timeout',
+          error: 'The NAV radio did not confirm both frequencies. No automatic retry was sent.' };
+      }
+    }
+    const result = failure || nav?.result || { ok: true, code: 'sent_unconfirmed' };
+    diagnostics.outcome = result.code;
     if (failure) diagnostics.error = failure.error;
-    // One bounded record per command is available in backend logs even when
-    // optional debug broadcasting is disabled in the packaged application.
-    console.info(`[AircraftControl] ${JSON.stringify(diagnostics)}`);
     Debug.log('aircraft-control', 'generic_command_diagnostics', diagnostics);
     return {
-      ...(failure || { ok: true, code: 'sent_unconfirmed' }),
+      ...result,
       backendSource,
       executionStarted: true,
       diagnostics,
@@ -3850,16 +3974,6 @@ class SimConnectTelemetryProvider {
 
     const profileKey = typeof options?.profileKey === 'string' ? options.profileKey.trim() : '';
     if (options.resolvedBy === 'generic') {
-      if (options.request?.control === 'radios') {
-        const radio = this._captureNavRadioState()[options.request.target];
-        if (radio?.installed !== true || radio.standbyMhz == null
-          || (options.request.operation === 'swap' && radio.activeMhz == null)) {
-          return {
-            ok: false, code: 'radio_unavailable', backendSource,
-            error: radio?.installed === false ? 'This NAV radio is not installed.' : 'Fresh NAV radio readback is required before tuning or swapping.',
-          };
-        }
-      }
       return this._executeGenericKeyEvent(bridge, eventName, eventValue, eventParameters, backendSource, options);
     }
     const pulsePolicy = resolveProfileKeyEventPolicy(profileKey, eventName);
@@ -4316,13 +4430,29 @@ class SimConnectTelemetryProvider {
       _source: 'simconnect',
     };
     
-    // Build lights object from LIGHT STATES bitmask (standard SimConnect format)
-    const nativeLightSample = captureLightMaskSample({
+    // Aircraft-specific fields and the light stream must see the same mask.
+    // Keep its own sample time, even when other fields update more often.
+    const lvarConfig = this._lvarConfig || profileLoader.getLvarConfig();
+    const bridgeSnapshot = this._lvarBridge?.getSnapshot?.() || null;
+    const lvarValues = { ...(bridgeSnapshot?.values || {}) };
+    const lightNowMs = Date.now();
+    let lightSample = captureLightMaskSample({
       source: 'simvar:lightStates', raw: d.lightStates,
       snapshot: { ...this._rustSimvarBridge?.getSnapshot?.(), updatedAt: this._rustLightStatesUpdatedAt },
-      sequence: this._rustLightStatesSequence, nowMs: Date.now(),
+      sequence: this._rustLightStatesSequence, nowMs: lightNowMs,
     });
-    const lights = { ...decodeLights(nativeLightSample.mask ?? 0), available: nativeLightSample.fresh };
+    if (Object.prototype.hasOwnProperty.call(lvarValues, 'standard_light_states')) {
+      const gauge = captureLightMaskSample({
+        source: 'lvar:standard_light_states', raw: lvarValues.standard_light_states,
+        snapshot: bridgeSnapshot, sequence: bridgeSnapshot.snapshotSequence,
+        profileMatches: bridgeSnapshot.profileId === lvarConfig.profileId,
+        fieldKey: 'standard_light_states', notBeforeMs: this._rustControlReadbackNotBeforeMs,
+        nowMs: lightNowMs,
+      });
+      if (gauge.fresh) lightSample = gauge;
+      else delete lvarValues.standard_light_states;
+    }
+    const lights = { ...decodeLights(lightSample.mask ?? 0), available: lightSample.fresh };
     
     // WOW (weight on wheels)
     const wow = d.wow ?? false;
@@ -4397,6 +4527,7 @@ class SimConnectTelemetryProvider {
       
       // Config
       lights,
+      lightStatesUpdatedAt: lightSample.fresh ? lightSample.updatedAt : null,
       navRadios: {
         ...this._getActiveAircraftControlProfileGeneration(),
         radios: this._captureNavRadioState(),
@@ -4405,7 +4536,9 @@ class SimConnectTelemetryProvider {
         return [`com${index}`, this._captureComRadioState(index)];
       })),
       flaps: d.flaps ?? 0,          // SimConnect FLAPS HANDLE PERCENT: 0-100 (primary source)
+      flapsUpdatedAt: this._rustFlapsUpdatedAt.flaps,
       flapsIndex: d.flapsIndex ?? null,    // SimConnect FLAPS HANDLE INDEX: 0-N
+      flapsIndexUpdatedAt: this._rustFlapsUpdatedAt.flapsIndex,
       flapsAngleDeg: d.flapsAngleDeg ?? null,  // TRAILING EDGE FLAPS LEFT ANGLE: actual degrees
       flapsConfigurationAvailable,
       spoilers: spoilersObj,
@@ -4457,6 +4590,7 @@ class SimConnectTelemetryProvider {
         available: this._available,
         connected: this._connected,
         inFlightContext,
+        atWorldMap: menuState.atWorldMap,
         simRunning,
         systemSim,
         dialogMode: systemDialogMode,
@@ -4502,37 +4636,20 @@ class SimConnectTelemetryProvider {
       // AIRCRAFT WARNINGS
       warnings: buildSimConnectWarnings(d, boolOrNull),
 
-      // LVAR bridge metadata
-      // Runtime values are intentionally empty until sidecar integration is added.
-      lvars: (() => {
-        const lvarConfig = this._lvarConfig || profileLoader.getLvarConfig();
-        const bridgeSnapshot = this._lvarBridge?.getSnapshot?.() || null;
-        const values = { ...(bridgeSnapshot?.values || {}) };
-        if (Object.prototype.hasOwnProperty.call(values, 'standard_light_states')) {
-          const sample = captureLightMaskSample({
-            source: 'lvar:standard_light_states', raw: values.standard_light_states,
-            snapshot: bridgeSnapshot, sequence: bridgeSnapshot.snapshotSequence,
-            profileMatches: bridgeSnapshot.profileId === lvarConfig.profileId,
-            fieldKey: 'standard_light_states', notBeforeMs: this._rustControlReadbackNotBeforeMs,
-            nowMs: Date.now(),
-          });
-          if (!sample.fresh) delete values.standard_light_states;
-        }
-        return {
-          enabled: lvarConfig.enabled,
-          profileId: lvarConfig.profileId,
-          source: bridgeSnapshot?.source || 'profile-config',
-          status: bridgeSnapshot?.status || (config.lvarSidecar?.enable ? 'starting' : 'disabled'),
-          subscriptions: lvarConfig.subscriptions,
-          values,
-          updatedAt: bridgeSnapshot?.updatedAt || null,
-          valueUpdatedAt: bridgeSnapshot?.profileId === lvarConfig.profileId
-            && this._connected && !this._stopping && this._simRunning !== false
-            && this._systemState?.sim !== 0 && this._data?.userInput !== false
-            ? { ...(bridgeSnapshot?.valueUpdatedAt || {}) } : {},
-          error: bridgeSnapshot?.error || null,
-        };
-      })(),
+      lvars: {
+        enabled: lvarConfig.enabled,
+        profileId: lvarConfig.profileId,
+        source: bridgeSnapshot?.source || 'profile-config',
+        status: bridgeSnapshot?.status || (config.lvarSidecar?.enable ? 'starting' : 'disabled'),
+        subscriptions: lvarConfig.subscriptions,
+        values: lvarValues,
+        updatedAt: bridgeSnapshot?.updatedAt || null,
+        valueUpdatedAt: bridgeSnapshot?.profileId === lvarConfig.profileId
+          && this._connected && !this._stopping && this._simRunning !== false
+          && this._systemState?.sim !== 0 && this._data?.userInput !== false
+          ? { ...(bridgeSnapshot?.valueUpdatedAt || {}) } : {},
+        error: bridgeSnapshot?.error || null,
+      },
 
       // SDK bridge data — populated when dataSource.sdk is configured and the active
       // adapter has a live sidecar connection.
@@ -4557,8 +4674,9 @@ class SimConnectTelemetryProvider {
       })(),
     };
 
+    frame.spoilers = resolveSpoilerLever(lvarConfig.aircraftSpecific, frame.lvars) ?? frame.spoilers;
     this._broadcastDataSourcesIfLvarStatusChanged();
-    
+
     // ═══════════════════════════════════════════════════════════════════════
     // SAMPLE COUNTER & WARMUP
     // Track samples since connection for warning detection warmup period.

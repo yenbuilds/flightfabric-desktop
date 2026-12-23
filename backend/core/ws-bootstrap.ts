@@ -5,6 +5,7 @@ const WebSocket = require('ws');
 const { randomUUID } = require('node:crypto') as typeof import('node:crypto');
 const net = require('net') as typeof import('net');
 const { MSG } = require('./message-types');
+import { now } from './time-source';
 import {
   projectSerializedServerMessageForClient,
   serializedMessageType,
@@ -409,6 +410,8 @@ export function createWsServer({
     ws.send?.(JSON.stringify({
       type: MSG.AUTHORIZATION_SCOPE,
       backendInstanceId,
+      // Paired LAN browsers compare PC sample times against a different clock.
+      ...(!ws.__ffLoopbackClient ? { serverTimeMs: now() } : {}),
       scope: ws.__ffPrivilegedClient === true
         ? 'full-control'
         : (ws.__ffAircraftControlClient === true ? 'aircraft-control' : (ws.__ffToolbarPresetClient === true ? 'toolbar-presets' : 'read-only')),

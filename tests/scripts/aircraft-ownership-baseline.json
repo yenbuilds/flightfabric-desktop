@@ -55,10 +55,9 @@
     ]
   },
   "frontend/src/voice/baro-state-queries.js": {
-    "reason": "Existing barometer query family selection and display observations; retained while preserving voice behavior.",
+    "reason": "Existing voice query family selection. Display observations are now shared with panels.",
     "accepted": [
-      "aircraft-source-placement:26b14f99bd5c1bd5cc9d479156591bb1321f09c820278e37f4e946a24d4bd715",
-      "aircraft-source-placement:cd52ac947e0a75a50637294eabdcbfd556b3c5951eb01bd59e356da2ff06496c"
+      "aircraft-source-placement:26b14f99bd5c1bd5cc9d479156591bb1321f09c820278e37f4e946a24d4bd715"
     ]
   },
   "frontend/src/voice/state-queries.js": {
@@ -126,9 +125,9 @@
     ]
   },
   "frontend/toolbar/presets.js": {
-    "reason": "Checked-in generated toolbar bundle of existing preset observation rules. Reviewed 2 November 2026: changes add neutral catalogue lighting IDs, panel/flood labels, default targets and a collapsed combined-lighting disclosure. No aircraft branches, raw mappings or observation rules were added; source ownership remains unchanged. Focused toolbar runtime tests cover independent readback availability, zero targets and overlapping commands. Reviewed 11 December 2026: brightness sliders follow the live reading and hold a sent value until it reads back, and the flood row reads back catalogue-declared switchFields positions. The added code names no aircraft and adds no branches, raw mappings or observation rules; the flagged names remain the existing observation rules. Toolbar runtime tests cover following, holding and switch freshness. See docs/COCKPIT-LIGHTING-VALIDATION.md.",
+    "reason": "Checked-in generated toolbar bundle of existing preset observation rules. Reviewed 2 November 2026: changes add neutral catalogue lighting IDs, panel/flood labels, default targets and a collapsed combined-lighting disclosure. No aircraft branches, raw mappings or observation rules were added; source ownership remains unchanged. Focused toolbar runtime tests cover independent readback availability, zero targets and overlapping commands. Reviewed 11 December 2026: brightness sliders follow the live reading and hold a sent value until it reads back, and the flood row reads back catalogue-declared switchFields positions. The added code names no aircraft and adds no branches, raw mappings or observation rules; the flagged names remain the existing observation rules. Toolbar runtime tests cover following, holding and switch freshness. See docs/COCKPIT-LIGHTING-VALIDATION.md. Reviewed 21 December 2026: only the shared timestamp checks changed in this generated declaration. The local toolbar uses zero clock offset and keeps the same publication, sample and receipt limits. Aircraft observation rules remain with their existing owners. Toolbar preset readback tests cover expiry and capability loss.",
     "accepted": [
-      "aircraft-source-placement:e8bfb1ced9ee57b6acafb352c2fa0dd8251232aa86563a81cbe3037c328643eb"
+      "aircraft-source-placement:2426a1e7d277d2cd169f811e535eb0bf4b57f6e65e202c138da0765263543d4c"
     ]
   }
 }

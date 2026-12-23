@@ -3,6 +3,7 @@ import test = require('node:test');
 
 const loader = require('../../aircraft/profiles/aircraft-profile-loader');
 const { defaultAircraftIntegrationRegistry: registry } = require('../../aircraft/integration-engine');
+const { buildAircraftCommandCatalogue } = require('../../aircraft/control/aircraft-command-catalogue');
 const { executeAircraftCommand, resolveAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 const capabilities = { simulator: 'msfs', actionTypes: ['aircraft-integration', 'key-event'],
@@ -13,6 +14,90 @@ const profiles = [
   'pmdg-777', 'pmdg-777-200er', 'pmdg-777-200lr', 'pmdg-777f',
   'fenix-a319', 'fenix-a320', 'fenix-a321', 'fbw-a32nx', 'fbw-a380x', 'headwind-a330',
 ];
+
+test('bundled panel indications match their aircraft fields and switch positions', () => {
+  for (const integration of registry.list()) {
+    const bindings = integration.commands?.bindings;
+    if (!bindings) continue;
+    for (const key of integration.trustedProfileKeys) {
+      const profile = loader.setActiveProfile(key);
+      const { fields } = loader.getAircraftSpecificConfig();
+      const { inventory } = buildAircraftCommandCatalogue(profile, { resolveControl: () => ({ ok: true }) });
+      for (const { id, input, indication } of inventory) {
+        if (!bindings[id]) continue;
+        if (id.startsWith('lights.') && id.endsWith('.set')) assert.ok(indication, `${key} ${id}`);
+        if (!indication) continue;
+        if (indication.exclusive) {
+          const context = `${key} ${id} maps a bank of indicator lamps to one position`;
+          assert.equal(input.kind, 'enum', context);
+          assert.equal(indication.exclusive.length, indication.fields.length + 1, context);
+          for (const position of indication.exclusive) assert.ok(input.values.includes(position), context);
+        }
+        for (const fieldId of indication.fields) {
+          const field = fields.find(entry => entry.id === fieldId);
+          const context = `${key} ${id} reads ${fieldId}`;
+          assert.ok(field, context);
+          const { decode } = field;
+          if (indication.exclusive) {
+            assert.equal(decode.type, 'boolean', context);
+            continue;
+          }
+          if (decode.type === 'number') {
+            assert.ok(indication.states, context);
+            continue;
+          }
+          const positions = decode.type === 'enum' ? Object.values(decode.values) : [false, true];
+          for (const position of positions) {
+            // The momentary START position is neither OFF nor ON for this two-position control.
+            if (id === 'systems.apuMaster.set' && position === 'start') {
+              assert.notEqual(typeof indication.states?.start, 'boolean', context);
+              continue;
+            }
+            if (indication.states) assert.ok(Object.hasOwn(indication.states, String(position)), context);
+            else if (input.kind === 'enum') assert.ok(input.values.includes(position), context);
+            else assert.equal(typeof position, 'boolean', context);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('A350 light commands and indications agree with the cockpit positions on both transports', () => {
+  const { decodeAircraftSpecificValue } = require('../../aircraft/state/aircraft-specific-state');
+  // Top, centre, bottom in the 2.0.0 cockpit. A write/read round trip alone
+  // cannot distinguish a reversed selector from the correct one.
+  const selectors = {
+    strobe: ['on', 'auto', 'off'], nav: ['nav1', 'nav2', 'off'],
+    logo: ['on', 'auto', 'off'], nose: ['takeoff', 'taxi', 'off'],
+  };
+  for (const variant of ['900', '1000']) {
+    const profileKey = 'bundled/msfs/inibuilds-a350-' + variant;
+    const profile = loader.setActiveProfile(profileKey);
+    const config = loader.getLvarConfig();
+    for (const [selector, positions] of Object.entries(selectors)) {
+      const fieldId = 'lights.' + selector + 'Mode';
+      const field = config.aircraftSpecific.fields.find(item => item.id === fieldId);
+      const name = 'L:INI_LIGHTS_' + selector.toUpperCase();
+      assert.equal(config.subscriptions.find(item => item.key === field.source.key).expression, '(' + name + ')');
+      for (const [raw, position] of positions.entries()) {
+        assert.equal(decodeAircraftSpecificValue(raw, field.decode), position);
+        const command = resolveAircraftCommand(request(selector + 'Mode', position), { profile, capabilities });
+        assert.equal(command.ok, true);
+        const action = registry.resolveAction({ profileKey, adapterId: 'inibuilds-a350', actionId: command.controlRequest.actionId });
+        const [calculator, direct] = action.routes;
+        assert.equal(calculator.code, raw + ' (>' + name + ', Number)');
+        assert.equal(direct.lvar, name);
+        assert.equal(direct.value, raw);
+        for (const route of action.routes) {
+          assert.equal(route.readback.fieldId, fieldId);
+          assert.equal(route.readback.expectedValue, position);
+        }
+      }
+      assert.equal(decodeAircraftSpecificValue(3, field.decode), undefined, 'invalid detent is unknown');
+    }
+  }
+});
 
 for (const id of ['pmdg-737', 'pmdg-737-600', 'pmdg-737-700', 'pmdg-737-900']) {
   test(`${id}: strobe voice targets preserve the combined position switch and require confirmation`, async () => {

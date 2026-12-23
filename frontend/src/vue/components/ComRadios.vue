@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
 import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
 import { parseComRadioFrequency } from '../../aircraft/com-radio.js';
-import { freshAircraftValue } from '../../voice/state-queries.js';
+import { freshAircraftPublicationTime, freshAircraftValue } from '../../aircraft/fresh-aircraft-value.js';
 
 const controls = useAircraftControlsStore();
 const specific = useAircraftSpecificStore();
@@ -15,17 +15,22 @@ onMounted(() => { timer = setInterval(() => { now.value = Date.now(); }, 500); }
 onUnmounted(() => clearInterval(timer));
 const context = computed(() => `${controls.aircraftCommandCatalogue.profileKey}:${controls.aircraftCommandCatalogue.profileRevision}`);
 const radios = computed(() => [1, 2].filter((index) => controls.isAircraftCommandSupported(`radios.com${index}.setStandby`)));
-const fresh = computed(() => specific.available && specific.sourceStatus === 'connected'
+const simulatorBanks = computed(() => radios.value.some(index => controls.getAircraftCommand(`radios.com${index}.setStandby`)?.msfsRadio));
+const fresh = computed(() => specific.available
   && specific.activeProfileKey === controls.aircraftCommandCatalogue.profileKey
   && specific.activeProfileRevision === controls.aircraftCommandCatalogue.profileRevision
-  && Number.isFinite(Date.parse(specific.updatedAt)) && now.value - Date.parse(specific.updatedAt) <= 2000
-  && now.value - Date.parse(specific.updatedAt) >= -1000);
+  && freshAircraftPublicationTime(specific, Math.max(now.value, Date.now())) !== null);
 watch(context, () => { drafts.value = {}; sending.value = {}; });
 watch(() => controls.availability.enabled, () => { drafts.value = {}; });
 watch(fresh, (value) => { if (!value) drafts.value = {}; });
 function read(index, property) {
   const id = `radios.com${index}.${property}`;
-  return fresh.value ? freshAircraftValue(specific, id, Math.max(now.value, Date.now())) : null;
+  if (!fresh.value) return null;
+  const at = Math.max(now.value, Date.now());
+  const value = freshAircraftValue(specific, id, at);
+  if (property !== 'activeMhz' && property !== 'standbyMhz') return value;
+  const spacing = freshAircraftValue(specific, `radios.com${index}.spacingMode`, at);
+  return Number.isFinite(value) ? parseComRadioFrequency(value, spacing) : null;
 }
 const format = (value) => typeof value === 'number' ? value.toFixed(3) : '—';
 const draft = (index) => drafts.value[index] ?? (read(index, 'standbyMhz') == null ? '' : format(read(index, 'standbyMhz')));
@@ -60,9 +65,11 @@ watch(() => specific.values, () => {
 <template>
   <section v-if="radios.length" class="com-radios ff-panel rounded-xl border border-surface-200 bg-surface-100 p-3 sm:p-4" aria-label="COM radios" data-com-radios>
     <h2 class="text-sm font-semibold text-gray-100">COM radios</h2>
-    <p class="mt-1 text-xs text-muted-fg">Tune standby, swap, or switch directly to a confirmed channel.</p>
+    <p v-if="simulatorBanks" class="mt-1 text-xs text-muted-fg">VHF 1 and 2 use MSFS frequencies. The cockpit display may differ.</p>
+    <p v-else class="mt-1 text-xs text-muted-fg">Tune standby, swap, or switch directly to a confirmed channel.</p>
     <div class="mt-3 grid gap-3 md:grid-cols-2">
       <form v-for="index in radios" :key="`${context}:${index}`" class="min-w-0 rounded-lg border border-surface-200 bg-surface-50 p-3"
+        :data-aircraft-commands="`radios.com${index}.setStandby radios.com${index}.swap radios.com${index}.switchTo`"
         :data-com-radio="index" :data-aircraft-search-label="`COM ${index} VHF frequency standby swap`" :aria-busy="Boolean(busy(index))"
         @submit.prevent="send(index, 'setStandby')">
         <h3 class="text-sm font-semibold">COM {{ index }}</h3>
@@ -83,7 +90,7 @@ watch(() => specific.values, () => {
         <div class="mt-2 grid grid-cols-2 gap-2">
           <button type="submit" :disabled="disabled(index, 'setStandby')" :aria-label="`Set COM ${index} standby frequency`">Set standby</button>
           <button type="button" :disabled="disabled(index, 'swap')" :aria-label="`Swap COM ${index} frequencies`" @click="send(index, 'swap')">Swap</button>
-          <button type="button" class="col-span-2" :disabled="disabled(index, 'switchTo')" :aria-label="`Switch COM ${index} to entered frequency`" @click="send(index, 'switchTo')">Switch to {{ target(index) == null ? 'frequency' : format(target(index)) }}</button>
+          <button v-if="controls.isAircraftCommandSupported(`radios.com${index}.switchTo`)" type="button" class="col-span-2" :disabled="disabled(index, 'switchTo')" :aria-label="`Switch COM ${index} to entered frequency`" @click="send(index, 'switchTo')">Switch to {{ target(index) == null ? 'frequency' : format(target(index)) }}</button>
         </div>
         <button v-if="edited(index)" type="button" class="mt-2 w-full" :disabled="Boolean(busy(index))" @click="delete drafts[index]">Cancel edit</button>
         <p class="mt-2 text-xs text-muted-fg">Say “COM {{ index === 1 ? 'one' : 'two' }} standby 123.450”</p>

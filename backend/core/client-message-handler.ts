@@ -39,6 +39,8 @@ const aircraftControlService = require('../aircraft/control/aircraft-control-ser
 const { isClientMessageAuthorized } = require('./client-message-authorization');
 import { createFlightPlanRelay, normalizeRouteAirportCode, sanitizeFlightPlanFields } from './flight-plan-relay';
 import { isLocalDesktop, PUBLIC_STORAGE_LABELS } from './server-message-projection';
+import { aircraftPanelLibrary } from './aircraft-panels';
+import { buildPanelDesignCatalogue } from '../aircraft/control/aircraft-command-catalogue';
 const { sanitizeVoiceStatusFields } = require('./voice-status-relay') as typeof import('./voice-status-relay');
 
 type AnyRecord = Record<string, any>;
@@ -95,6 +97,8 @@ export type ClientMessageContext = {
   setOriginTarget?: (target: TargetLocation) => TargetLocation | null;
   clearOriginTarget?: () => void;
   replayMessages?: ReadonlyArray<Record<string, unknown>>;
+  // Set for a phone app voice command; rechecked before each simulator write.
+  commandGrant?: () => boolean;
   provider?: {
     getLiveControlSignal?: () => AbortSignal;
     requestCdu?: (message: AnyRecord, canWrite: () => boolean) => AnyRecord | Promise<AnyRecord>;
@@ -113,6 +117,24 @@ function serializeAircraftControlRequest<T>(operation: () => T | Promise<T>): Pr
   const result = aircraftControlRequestTail.then(operation, operation);
   aircraftControlRequestTail = result.then(() => undefined, () => undefined);
   return result;
+}
+
+// Reserve the entire recipe before joining the queue. A slow confirmation
+// can outlast the provider cooldown, so checking only at dispatch is too late.
+const pendingControlGroups = new Set<string>();
+async function queueAircraftWrite(groups: readonly string[], operation: () => Promise<AnyRecord>): Promise<AnyRecord> {
+  if (groups.some(group => pendingControlGroups.has(group))) {
+    return {
+      ok: false, code: 'action_in_progress', error: 'This aircraft control is already in use.',
+      profileKey: profileLoader.getActiveProfileId(), profileRevision: profileLoader.getActiveProfileRevision(),
+    };
+  }
+  for (const group of groups) pendingControlGroups.add(group);
+  try {
+    return await serializeAircraftControlRequest(operation);
+  } finally {
+    for (const group of groups) pendingControlGroups.delete(group);
+  }
 }
 
 // Last known fuel unit preference - replayed to newly-connected clients on requestState.
@@ -655,6 +677,7 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     setOriginTarget,
     clearOriginTarget,
     replayMessages,
+    commandGrant,
     provider,
     broadcast,
     timeNow = Date.now,
@@ -676,6 +699,51 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     || createFlightCsvStore({ flightCsvWriter, recordingBundleGuard, Debug });
 
   switch (msg.type) {
+    case 'requestPanelStudio':
+    case 'savePanelStudio':
+    case 'requestAircraftPanels':
+    case 'saveAircraftPanels': {
+      const requestId = typeof msg.requestId === 'string' ? msg.requestId.slice(0, 100) : null;
+      const type = MSG.AIRCRAFT_PANELS;
+      const studio = msg.type === 'requestPanelStudio' || msg.type === 'savePanelStudio';
+      const save = msg.type === 'savePanelStudio' || msg.type === 'saveAircraftPanels';
+      const reply = { type, requestId, ...(studio ? { studio: true } : {}) };
+      let result: ReturnType<typeof aircraftPanelLibrary>;
+      let catalogue: ReturnType<typeof buildPanelDesignCatalogue> | undefined;
+      const profileKey = msg.profileKey;
+      try {
+        if (studio) {
+          // Only the privileged desktop may open a different bundled profile.
+          // Never resolve a client-supplied path or change the active profile.
+          const entry = profileLoader.listProfiles().find((item: AnyRecord) =>
+            !item.abstract && item.qualifiedId === profileKey);
+          const profile = entry && profileLoader.loadProfile(entry.qualifiedId);
+          if (!profile || profile._profileKey !== profileKey) {
+            ws.send(JSON.stringify({ ...reply, error: 'profile' }));
+            return;
+          }
+          if (!save) catalogue = buildPanelDesignCatalogue(profile);
+        } else {
+          const profile = profileLoader.getActiveProfile();
+          if (!profileKey || profileKey !== (profile?._profileKey || profile?._qualifiedId)
+              || msg.profileRevision !== profileLoader.getActiveProfileRevision()) {
+            ws.send(JSON.stringify({ ...reply, error: 'profile' }));
+            return;
+          }
+        }
+        result = aircraftPanelLibrary(profileKey, save ? { revision: msg.revision, panels: msg.panels } : undefined);
+      } catch {
+        ws.send(JSON.stringify({ ...reply, error: 'unavailable' }));
+        return;
+      }
+      ws.send(JSON.stringify({ ...reply, ...result.library, catalogue, error: result.error,
+        ...(!studio ? { profileRevision: msg.profileRevision } : {}) }));
+      // Studio metadata and inactive aircraft layouts stay on the desktop.
+      if (save && !result.error && profileKey === profileLoader.getActiveProfileId()) {
+        broadcast?.({ type, ...result.library, profileRevision: profileLoader.getActiveProfileRevision() });
+      }
+      return;
+    }
     case 'requestCduState':
     case 'sendCduKey': {
       try {
@@ -842,38 +910,35 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
       break;
     }
 
-    case 'executeAircraftControl': {
+    case 'executeAircraftControl':
+    case 'executeAircraftCommand': {
+      const command = msg.type === 'executeAircraftCommand';
+      const type = command ? MSG.AIRCRAFT_COMMAND_RESULT : MSG.AIRCRAFT_CONTROL_RESULT;
       const requestId = msg.requestId || null;
       try {
+        const presetsOnly = ws.__ffToolbarPresetClient === true
+          && ws.__ffPrivilegedClient !== true && ws.__ffAircraftControlClient !== true;
+        const groups = aircraftControlService.aircraftControlGroups(msg, { command, presetsOnly });
         const liveControlSignal = provider?.getLiveControlSignal?.();
-        const result = await serializeAircraftControlRequest(async () => {
-          const activeProfile = profileLoader.getActiveProfile();
-          return aircraftControlService.executeAircraftControl(provider, msg, {
-            liveControlSignal,
-            canExecute: () => isClientMessageAuthorized(ws, 'executeAircraftControl') && (ws.readyState === undefined || ws.readyState === 1),
-            profile: activeProfile,
-            profileRevision: typeof profileLoader.getActiveProfileRevision === 'function'
-              ? profileLoader.getActiveProfileRevision()
-              : null,
-            requireProfileToken: true,
-            requireStableSimState: true,
-            simState: lastSimState,
-            getSimState: typeof getSimState === 'function' ? getSimState : undefined,
-          });
-        });
-        ws.send(JSON.stringify({
-          ...result,
-          type: MSG.AIRCRAFT_CONTROL_RESULT,
-          requestId,
+        const execute = command ? aircraftControlService.executeAircraftCommand : aircraftControlService.executeAircraftControl;
+        const result = await queueAircraftWrite(groups, () => execute(provider, msg, {
+          liveControlSignal,
+          presetsOnly,
+          canExecute: () => isClientMessageAuthorized(ws, msg.type) && (ws.readyState === undefined || ws.readyState === 1)
+            && (!command || commandGrant === undefined || commandGrant()),
+          profile: profileLoader.getActiveProfile(),
+          profileRevision: profileLoader.getActiveProfileRevision?.() ?? null,
+          requireProfileToken: true,
+          requireStableSimState: true,
+          simState: lastSimState,
+          getSimState,
         }));
+        ws.send(JSON.stringify({ ...result, type, requestId }));
       } catch (err) {
-        Debug.log('ws', 'executeAircraftControl error', { error: err.message });
+        Debug.log('ws', msg.type + ' error', { error: err.message });
         ws.send(JSON.stringify({
-          type: MSG.AIRCRAFT_CONTROL_RESULT,
-          requestId,
-          ok: false,
-          code: 'internal_error',
-          error: 'Aircraft control request failed internally.',
+          type, requestId, ok: false, code: 'internal_error',
+          error: command ? 'Aircraft command request failed internally.' : 'Aircraft control request failed internally.',
         }));
       }
       break;
@@ -1041,43 +1106,6 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
       break;
     }
 
-    case 'executeAircraftCommand': {
-      const requestId = msg.requestId || null;
-      try {
-        const liveControlSignal = provider?.getLiveControlSignal?.();
-        const result = await serializeAircraftControlRequest(async () => {
-          const activeProfile = profileLoader.getActiveProfile();
-          return aircraftControlService.executeAircraftCommand(provider, msg, {
-            liveControlSignal,
-            presetsOnly: ws.__ffToolbarPresetClient === true && ws.__ffPrivilegedClient !== true && ws.__ffAircraftControlClient !== true,
-            canExecute: () => isClientMessageAuthorized(ws, 'executeAircraftCommand') && (ws.readyState === undefined || ws.readyState === 1),
-            profile: activeProfile,
-            profileRevision: typeof profileLoader.getActiveProfileRevision === 'function'
-              ? profileLoader.getActiveProfileRevision()
-              : null,
-            requireProfileToken: true,
-            requireStableSimState: true,
-            simState: lastSimState,
-            getSimState: typeof getSimState === 'function' ? getSimState : undefined,
-          });
-        });
-        ws.send(JSON.stringify({
-          ...result,
-          type: MSG.AIRCRAFT_COMMAND_RESULT,
-          requestId,
-        }));
-      } catch (err) {
-        Debug.log('ws', 'executeAircraftCommand error', { error: err.message });
-        ws.send(JSON.stringify({
-          type: MSG.AIRCRAFT_COMMAND_RESULT,
-          requestId,
-          ok: false,
-          code: 'internal_error',
-          error: 'Aircraft command request failed internally.',
-        }));
-      }
-      break;
-    }
 
     case 'applyFlightAnalysisRescore':
     case 'revertFlightAnalysisRescore': {

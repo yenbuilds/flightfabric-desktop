@@ -210,7 +210,7 @@ function requestPairingEndpoint(port: number, method: 'GET' | 'POST', pathname: 
   });
 }
 
-test('remote browser entry requires pairing before dashboard and data routes', async (t) => {
+test('remote browser entry requires pairing before dashboard, proxies and extension routes', async (t) => {
   t.mock.method(require('node:os'), 'networkInterfaces', () => ({
     'Wi-Fi': [{ family: 'IPv4', internal: false, address: '192.168.1.70' }],
     Ethernet: [{ family: 'IPv4', internal: false, address: '192.168.1.20' }],
@@ -218,9 +218,16 @@ test('remote browser entry requires pairing before dashboard and data routes', a
   }));
   let now = 0;
   const pairing = createDevicePairingManager({ now: () => now, sessionTtlMs: 20000 });
+  let additionalRequests = 0;
   const { httpServer: server } = startHttpServer({
     wsPort: 9199, httpPort: 0, remoteAccessEnable: true, devicePairing: pairing,
     Debug: { log() {} },
+    handleAdditionalRequest(req, res) {
+      if (req.url !== '/api/example') return false;
+      additionalRequests++;
+      res.end('paired');
+      return true;
+    },
   });
   await once(server, 'listening');
   t.after(() => server.close());
@@ -237,6 +244,7 @@ test('remote browser entry requires pairing before dashboard and data routes', a
   for (const path of ['/api/simbrief', '/api/toolbar/bootstrap', '/toolbar/', '/api/example', '/future']) {
     assert.equal((await get(path)).statusCode, 403);
   }
+  assert.equal(additionalRequests, 0);
   assert.equal(JSON.parse((await get('/api/bootstrap')).body).pairingRequired, true);
   const request = pairing.createRequest('127.0.0.1');
   if (!request.ok) throw new Error('Pairing request failed');
@@ -252,10 +260,12 @@ test('remote browser entry requires pairing before dashboard and data routes', a
   assert.match(desktop.body, /192\.168\.1\.70/);
   assert.match(desktop.body, /192\.168\.1\.20/);
   assert.equal((await get('/phone', cookie)).headers.location, '/remote?wsPort=9199');
+  assert.equal((await get('/api/example', cookie)).body, 'paired');
   assert.equal((await get('/api/simbrief', cookie)).statusCode, 400);
   now = 20000;
-  assert.equal((await get('/api/simbrief', cookie)).statusCode, 403);
+  assert.equal((await get('/api/example', cookie)).statusCode, 403);
   assert.equal((await get('/phone', cookie)).headers.location, '/pair');
+  assert.equal(additionalRequests, 1);
 });
 
 test('browser pairing requires PC approval and returns only an HttpOnly session cookie', async () => {

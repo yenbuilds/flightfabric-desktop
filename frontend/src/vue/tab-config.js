@@ -4,6 +4,7 @@ const DESKTOP_TABS = Object.freeze([
   { id: 'livemap', label: 'Live', icon: 'livemap' },
   { id: 'flight', label: 'Overview', icon: 'flight' },
   { id: 'autopilot', label: 'Aircraft controls', icon: 'autopilot' },
+  { id: 'panel-studio', label: 'Panel Studio', icon: 'panel-studio' },
   { id: 'dispatch', label: 'Simbrief', icon: 'dispatch' },
   { id: 'timeline', label: 'Logbook', icon: 'timeline' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
@@ -30,12 +31,13 @@ const MOBILE_PRIMARY_TABS = Object.freeze([
 
 // Navigation no longer depends on saved workspace choices. Keep every route
 // reachable and group Map/Overview only at the presentation boundary.
-export function resolveTabs() {
+export function resolveTabs(includeStudio = false) {
+  const primary = includeStudio ? DESKTOP_TABS : DESKTOP_TABS.filter(tab => tab.id !== 'panel-studio');
   return {
-    desktopPrimary: DESKTOP_TABS,
+    desktopPrimary: primary,
     desktopSecondary: [],
     mobilePrimary: MOBILE_PRIMARY_TABS,
-    mobileMore: DESKTOP_TABS.filter(tab => !MOBILE_PRIMARY_TABS.some(primary => primary.id === tab.id)),
+    mobileMore: primary.filter(tab => !MOBILE_PRIMARY_TABS.some(item => item.id === tab.id)),
   };
 }
 
@@ -44,8 +46,8 @@ export function navigationTabId(tabId) {
   return tabId === 'flight' ? 'livemap' : tabId;
 }
 
-export function resolveNavigation() {
-  const resolved = resolveTabs();
+export function resolveNavigation(includeStudio = false, phonePanels = false) {
+  const resolved = resolveTabs(includeStudio);
   const group = (primary, secondary) => {
     const seen = new Set();
     const collect = list => list.flatMap(tab => {
@@ -58,6 +60,13 @@ export function resolveNavigation() {
   };
   const [desktopPrimary, desktopSecondary] = group(resolved.desktopPrimary, resolved.desktopSecondary);
   const [mobilePrimary, mobileMore] = group(resolved.mobilePrimary, resolved.mobileMore);
+  if (phonePanels) {
+    // Panels opens over the current page. It has no route or persisted tab ID.
+    const logbook = mobilePrimary.findIndex(tab => tab.id === 'timeline');
+    mobileMore.unshift(...mobilePrimary.splice(logbook, 1));
+    const controls = mobilePrimary.findIndex(tab => tab.id === 'autopilot');
+    mobilePrimary.splice(controls + 1, 0, { id: 'panels', label: 'Panels', icon: 'panel-studio', dialog: true });
+  }
   return { desktopPrimary, desktopSecondary, mobilePrimary, mobileMore };
 }
 

@@ -16,6 +16,9 @@ const FCU_VARIABLES = {
   'flightGuidance.verticalValue': 'N_FCU_VS',
   'flightGuidance.machMode': 'B_FCU_SPEED_MACH',
   'flightGuidance.trkFpaMode': 'B_FCU_TRACK_FPA_MODE',
+  'flightGuidance.speedDashes': 'B_FCU_SPEED_DASHED',
+  'flightGuidance.headingDashes': 'B_FCU_HEADING_DASHED',
+  'flightGuidance.verticalDashes': 'B_FCU_VERTICALSPEED_DASHED',
 };
 const FCU_IDS = Object.keys(FCU_VARIABLES);
 const OBSERVED_AT = '2026-10-12T01:00:00.000Z';
@@ -37,7 +40,8 @@ function withFcuConfig(profileKey, run) {
       assert.equal(subscription.expression, `(L:${FCU_VARIABLES[field.id]})`);
       assert.equal(subscription.unit, 'Number');
       const confirmationField = config.confirmationFields.find(item => item.id === field.id);
-      assert.deepEqual(confirmationField, field, 'display and command confirmation use the same resolved field');
+      if (field.id.endsWith('Dashes')) assert.equal(confirmationField, undefined, 'display flags never confirm writes');
+      else assert.deepEqual(confirmationField, field, 'display and command confirmation use the same resolved field');
     }
     run({ ...config, fields });
   } finally {
@@ -55,6 +59,9 @@ function fcuSnapshot(config, overrides = {}, updatedAt = OBSERVED_AT) {
     'flightGuidance.verticalValue': -1500,
     'flightGuidance.machMode': 0,
     'flightGuidance.trkFpaMode': 0,
+    'flightGuidance.speedDashes': 0,
+    'flightGuidance.headingDashes': 0,
+    'flightGuidance.verticalDashes': 0,
     ...overrides,
   };
   return {
@@ -91,6 +98,9 @@ test('Fenix FCU selected targets and independent modes resolve for each exact tr
         'flightGuidance.verticalValue': -1500,
         'flightGuidance.machMode': false,
         'flightGuidance.trkFpaMode': false,
+        'flightGuidance.speedDashes': false,
+        'flightGuidance.headingDashes': false,
+        'flightGuidance.verticalDashes': false,
       });
       assert.deepEqual(state.unavailable, []);
       assert.equal(state.profileRevision, config.profileRevision);
@@ -117,6 +127,22 @@ test('Fenix FCU selected targets and independent modes resolve for each exact tr
   }
 });
 
+test('Fenix A320 IAE WF retains all three targets behind dashed FCU windows', () => {
+  withFcuConfig(PROFILE_KEYS[1], config => {
+    const state = projectState(config, fcuSnapshot(config, {
+      'flightGuidance.speedValue': 100, 'flightGuidance.headingDeg': 250,
+      'flightGuidance.altitudeFt': 100, 'flightGuidance.verticalValue': 0,
+      'flightGuidance.speedDashes': 1, 'flightGuidance.headingDashes': 1, 'flightGuidance.verticalDashes': 1,
+    }));
+    for (const id of ['speedDashes', 'headingDashes', 'verticalDashes']) {
+      assert.equal(state.values['flightGuidance.' + id], true);
+    }
+    assert.equal(state.values['flightGuidance.speedValue'], 100);
+    assert.equal(state.values['flightGuidance.headingDeg'], 250);
+    assert.equal(state.values['flightGuidance.verticalValue'], 0);
+  });
+});
+
 test('Fenix FCU keeps numeric precision and rejects deliberately invalid source encodings', () => {
   withFcuConfig(PROFILE_KEYS[1], config => {
     // Artificial decoder boundary samples exercise rounding, not a cockpit claim.
@@ -131,10 +157,9 @@ test('Fenix FCU keeps numeric precision and rejects deliberately invalid source 
     assert.equal(rounded.values['flightGuidance.altitudeFt'], 10000);
     assert.equal(rounded.values['flightGuidance.verticalValue'], -3.13);
     for (const invalid of [undefined, null, '1', true, 2]) {
-      const state = projectState(config, fcuSnapshot(config, {
-        'flightGuidance.machMode': invalid, 'flightGuidance.trkFpaMode': invalid,
-      }));
-      assert.deepEqual(state.unavailable, ['flightGuidance.machMode', 'flightGuidance.trkFpaMode']);
+      const flags = FCU_IDS.filter(id => id.endsWith('Mode') || id.endsWith('Dashes'));
+      const state = projectState(config, fcuSnapshot(config, Object.fromEntries(flags.map(id => [id, invalid]))));
+      assert.deepEqual(state.unavailable, flags);
       assert.equal(state.values['flightGuidance.speedValue'], 250, 'unknown mode does not invent target units');
     }
     for (const invalid of [undefined, null, '250', true, NaN, Infinity]) {

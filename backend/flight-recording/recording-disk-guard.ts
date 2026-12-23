@@ -37,7 +37,10 @@ type DiskError = Error & {
 };
 
 const GIB_BYTES = 1024 * 1024 * 1024;
+// Even all three 200 MiB writers at their caps fit inside one reserve.
+const MINIMUM_FREE_GIB = 2;
 const DEFAULT_RECHECK_INTERVAL_MS = 30 * 1000;
+const ACTIVE_PROBE_TIMEOUT_MS = 5000;
 const DEFAULT_RESUME_MARGIN_GB = 0.5;
 const DISK_CAPACITY_ERROR_CODES = new Set(['EDQUOT', 'ENOSPC', 'FF_LOW_DISK']);
 
@@ -131,14 +134,14 @@ async function probeDiskSpace(targetDir: string): Promise<DiskProbeResult> {
 }
 
 function createRecordingDiskGuard(options: RecordingDiskGuardOptions) {
-  const minFreeGb = toFiniteNonNegative(options.minFreeGb, 2);
+  const minFreeGb = Math.max(MINIMUM_FREE_GIB, toFiniteNonNegative(options.minFreeGb, MINIMUM_FREE_GIB));
   const resumeMarginGb = toFiniteNonNegative(options.resumeMarginGb, DEFAULT_RESUME_MARGIN_GB);
   const resumeFreeGb = minFreeGb + resumeMarginGb;
   const recheckIntervalMs = Math.max(
     1000,
     toFiniteNonNegative(options.recheckIntervalMs, DEFAULT_RECHECK_INTERVAL_MS),
   );
-  const now = typeof options.now === 'function' ? options.now : Date.now;
+  const now = typeof options.now === 'function' ? options.now : () => performance.now();
   const syncProbe = options.probeSync || probeDiskSpaceSync;
   const asyncProbe = options.probeAsync || probeDiskSpace;
 
@@ -147,6 +150,7 @@ function createRecordingDiskGuard(options: RecordingDiskGuardOptions) {
   let lastStartProbeAt = Number.NEGATIVE_INFINITY;
   let lastActiveProbeAt = Number.NEGATIVE_INFINITY;
   let activeProbe: Promise<DiskFloorDecision | null> | null = null;
+  let missedActiveCheck = false;
 
   const allowDecision = (probe: DiskProbeResult): DiskFloorDecision => ({
     ...probe,
@@ -201,7 +205,8 @@ function createRecordingDiskGuard(options: RecordingDiskGuardOptions) {
     let decision: DiskFloorDecision;
 
     if (!probe.checked) {
-      blockedKind = 'unverified';
+      // Losing the volume must not relax the recovery threshold after ENOSPC.
+      blockedKind ??= 'unverified';
       decision = blockDecision(probe, blockedKind, previousKind);
     } else if (blockedKind === 'low_disk' && probe.freeDiskGb < resumeFreeGb) {
       decision = blockDecision(probe, blockedKind, previousKind);
@@ -218,14 +223,33 @@ function createRecordingDiskGuard(options: RecordingDiskGuardOptions) {
     return decision;
   }
 
-  function checkActive(targetDir: string): Promise<DiskFloorDecision | null> {
+  async function boundedProbe(targetDir: string): Promise<DiskProbeResult> {
+    const unavailable = { checked: false, freeDiskGb: -1, reason: 'Could not verify free disk space during recording' };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const deadline = new Promise<DiskProbeResult>(resolve => {
+        timer = setTimeout(() => resolve(unavailable), ACTIVE_PROBE_TIMEOUT_MS);
+      });
+      return await Promise.race([asyncProbe(targetDir), deadline]);
+    } catch {
+      return unavailable;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Only the caller that starts a check observes its result. A new recording
+  // retires the previous probe, including its authority to change the floor.
+  function checkActive(targetDir: string): Promise<DiskFloorDecision | null> | null {
     const currentTime = now();
     if (activeProbe || currentTime - lastActiveProbeAt < recheckIntervalMs) {
-      return activeProbe || Promise.resolve(null);
+      return null;
     }
     lastActiveProbeAt = currentTime;
-    const pending = asyncProbe(targetDir).then((probe) => {
-      if (!probe.checked) {
+    const pending = boundedProbe(targetDir).then((probe) => {
+      if (activeProbe !== pending) return null;
+      if (!probe.checked && !missedActiveCheck) {
+        missedActiveCheck = true;
         return {
           ...allowDecision(probe),
           reason: probe.reason || 'Could not verify free disk space during recording',
@@ -233,11 +257,16 @@ function createRecordingDiskGuard(options: RecordingDiskGuardOptions) {
       }
 
       const previousKind = blockedKind;
-      if (probe.freeDiskGb < minFreeGb) {
-        blockedKind = 'low_disk';
+      missedActiveCheck = false;
+      if (!probe.checked || probe.freeDiskGb < minFreeGb) {
+        blockedKind = probe.checked || previousKind === 'low_disk' ? 'low_disk' : 'unverified';
         const decision = blockDecision(probe, blockedKind, previousKind);
+        if (!probe.checked) {
+          decision.shouldStop = true;
+          decision.reason = 'Flight recording stopped because free disk space could not be verified twice in a row.';
+        }
         lastStartDecision = decision;
-        lastStartProbeAt = currentTime;
+        lastStartProbeAt = now();
         return decision;
       }
 
@@ -253,6 +282,7 @@ function createRecordingDiskGuard(options: RecordingDiskGuardOptions) {
   }
 
   function markDiskCapacityFailure(): void {
+    activeProbe = null;
     const previousKind = blockedKind;
     blockedKind = 'low_disk';
     lastStartProbeAt = now();
@@ -270,6 +300,8 @@ function createRecordingDiskGuard(options: RecordingDiskGuardOptions) {
   }
 
   function noteRecordingStarted(): void {
+    activeProbe = null;
+    missedActiveCheck = false;
     lastActiveProbeAt = now();
   }
 
@@ -293,7 +325,7 @@ function createRecordingDiskGuard(options: RecordingDiskGuardOptions) {
 
 function createLowDiskError(decision: DiskFloorDecision): DiskError {
   const error = new Error(decision.reason || 'Recording stopped at the free disk safety floor') as DiskError;
-  error.code = 'FF_LOW_DISK';
+  error.code = decision.checked === false ? 'FF_DISK_UNVERIFIED' : 'FF_LOW_DISK';
   error.freeDiskGb = decision.freeDiskGb;
   error.minFreeGb = decision.minFreeGb;
   error.requiredFreeGb = decision.requiredFreeGb;

@@ -1,11 +1,7 @@
-// Lightweight, centralized debug logging to the console, on when DEBUG_ENABLE=1.
-//
-// SECURITY NOTE: in packaged mode, paths in messages and data objects are
-// redacted to prevent PII exposure.
+// Development-only console diagnostics. Redact home paths before printing.
 
 const config = require('./config.js') as {
   debug: { enable: boolean };
-  env?: { isPackaged?: boolean };
   osPaths?: {
     appData?: string | null;
     home?: string | null;
@@ -23,7 +19,6 @@ type DebugEntry = {
 };
 
 const enabled = config.debug.enable;
-const isPackaged = config.env?.isPackaged ?? false;
 
 function redactPathString(str: string): string {
   let redacted = str;
@@ -45,7 +40,6 @@ function redactPathString(str: string): string {
 }
 
 function redactPaths(obj: unknown, seen = new WeakSet<object>()): unknown {
-  if (!isPackaged) return obj;
   if (obj === null || obj === undefined) return obj;
 
   if (typeof obj === 'string') {
@@ -87,7 +81,7 @@ export function log(section: string, message: string, data?: unknown): void {
       redactionError: err?.message || String(err),
     };
   }
-  const safeMessage = isPackaged ? redactPathString(message) : message;
+  const safeMessage = redactPathString(message);
 
   const entry: DebugEntry = {
     ts: timeSource.now(),

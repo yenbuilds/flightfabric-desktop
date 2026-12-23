@@ -185,8 +185,12 @@ export const useStatusStore = defineStore('status', {
       if (state.websocket === 'connecting') return { boxShadow: '0 0 6px rgba(251, 191, 36, 0.45)' };
       return { boxShadow: '0 0 6px rgba(239, 68, 68, 0.5)' };
     },
-    phaseVisible: (state) => Boolean(state.phase && state.phase !== '--'),
-    phaseLabel: (state) => state.phase || '--',
+    // A snapshot can deliver the phase before or after simulator status.
+    // Keep the reading for a live connection, but never display it offline.
+    phaseLabel: (state) => (state.simConnected && state.phase) || '--',
+    phaseVisible() {
+      return this.phaseLabel !== '--';
+    },
     simLabel: (state) => {
       if (!state.simConnected) return 'SIM: OFFLINE';
       return state.simInMenu ? 'SIM: IN MENU' : 'SIM: IN FLIGHT';
@@ -251,7 +255,7 @@ export const useStatusStore = defineStore('status', {
     systemBannerOffsetPx() {
       return this.systemBannerCount > 0 ? `${this.systemBannerCount * SYSTEM_BANNER_HEIGHT_PX}px` : '';
     },
-    quickGlanceVisible: (state) => /approach|final|landing/i.test(state.phase || ''),
+    quickGlanceVisible: (state) => !isSimulatorOffline(state) && /approach|final|landing/i.test(state.phase || ''),
     activeAssistCategories: (state) => ASSIST_CATEGORIES
       .map((category) => ({
         ...category,
@@ -434,6 +438,7 @@ export const useStatusStore = defineStore('status', {
       if (message.type === 'simState') {
         this.simStateKnown = true;
         this.simConnected = message.simconnectConnected === true;
+        if (!this.simConnected) this.phase = '--';
         this.simInMenu = this.simConnected && message.inMenu === true;
         this.lifecycleState = typeof message.lifecycleState === 'string' ? message.lifecycleState : '';
         this.inFlightContext = message.inFlightContext === true;

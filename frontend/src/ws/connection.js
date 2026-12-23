@@ -356,6 +356,8 @@ export function createConnection({
       const wsUrl = getSocketUrl();
       setConnectionInfo(getWsUrl());
 
+      const startedAt = Date.now();
+      let serverClockOffsetMs = 0;
       const socket = new WebSocketRef(wsUrl);
       ws = socket;
       const isCurrentSocket = () => ws === socket && attempt === connectAttempt;
@@ -404,6 +406,16 @@ export function createConnection({
             message?.type === 'authorizationScope'
             && ['read-only', 'aircraft-control', 'full-control'].includes(message.scope)
           ) {
+            // The PC stamps its grant between socket creation and receipt.
+            // Use the start bound so request latency counts towards sample age.
+            // Never infer an offset from telemetry, which may be cached replay.
+            const receivedAt = Date.now();
+            const stamp = message.serverTimeMs;
+            if (!authorizationAcknowledged && Number.isSafeInteger(stamp) && stamp > 0
+                && receivedAt >= startedAt && receivedAt - startedAt <= 500
+                && (stamp < startedAt || stamp > receivedAt)) {
+              serverClockOffsetMs = stamp - startedAt;
+            }
             authorizationScope = message.scope;
             authorizationAcknowledged = true;
             // A backend restart can rotate the token between bootstrap and the
@@ -419,7 +431,7 @@ export function createConnection({
               return;
             }
           }
-          onMessage(message);
+          onMessage(message, serverClockOffsetMs);
         } catch {
           console.error('[WS] Message handling failed.');
         }

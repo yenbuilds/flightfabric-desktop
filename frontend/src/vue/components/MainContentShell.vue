@@ -1,5 +1,6 @@
 <script setup>
 import AircraftTabShell from './AircraftTabShell.vue';
+import PanelStudio from './PanelStudio.vue';
 import FlightWorkspaceBar from './FlightWorkspaceBar.vue';
 import FlightTabShell from './FlightTabShell.vue';
 import LandingPanel from './LandingPanel.vue';
@@ -37,6 +38,10 @@ const tabs = useTabsStore();
       <div id="vue-autopilot-root">
         <AircraftTabShell />
       </div>
+    </div>
+
+    <div id="tab-panel-studio" class="tab-section" :class="tabs.tabSectionClass('panel-studio')">
+      <PanelStudio :active="tabs.activeTabId === 'panel-studio'" />
     </div>
 
     <div id="tab-landing" class="tab-section" :class="tabs.tabSectionClass('landing')">

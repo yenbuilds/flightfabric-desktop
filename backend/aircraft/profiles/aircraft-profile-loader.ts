@@ -810,6 +810,19 @@ function scoreAircraftCfgMatch(profile: LoadedProfile | null | undefined, metada
   return configuredGroups > 0 ? score : 0;
 }
 
+// Detection may precede ICAO telemetry. Control dispatch also checks the
+// reported type against the codes for this specific aircraft file.
+function xplaneVariantIcaos(
+  variants: readonly { acfPathPattern: string; icao: string[] }[],
+  acfPath: string,
+): readonly string[] {
+  try {
+    return variants.find(rule => new RegExp(rule.acfPathPattern, 'i').test(acfPath))?.icao ?? [];
+  } catch {
+    return [];
+  }
+}
+
 function scoreProfileMatch(
   profile: LoadedProfile | null | undefined,
   title: unknown,
@@ -950,7 +963,8 @@ function scoreProfileMatch(
       ? xplaneMatching.aliases.map(toXplaneSlug).filter(Boolean)
       : [];
 
-    if (acfPath && profileAcfPaths.includes(acfPath)) {
+    if (acfPath && (profileAcfPaths.includes(acfPath)
+      || (xplaneMatching.variants && xplaneVariantIcaos(xplaneMatching.variants, acfPath).length))) {
       matched = true;
       score += 100;
     }
@@ -1361,9 +1375,17 @@ function getLvarConfig(): {
     if (seenKeys.has(key)) return key;
     const expression = normalizeExpression(rawValue);
     if (!expression) return null;
-    const existingKey = keysByExpression.get(expression.toLowerCase());
-    if (existingKey) return existingKey;
     const unit = typeof options.unit === 'string' ? options.unit.trim() : '';
+    const existingKey = keysByExpression.get(expression.toLowerCase());
+    if (existingKey) {
+      // Selected targets are registered before the integration fields. Share
+      // their declared engineering units so both paths see the same target.
+      if (existingKey.startsWith('selected_') && unit && unit !== 'Number') {
+        const subscription = subscriptions.find(item => item.key === existingKey);
+        if (subscription && !subscription.unit) subscription.unit = unit;
+      }
+      return existingKey;
+    }
     const dataType = typeof options.dataType === 'string' ? options.dataType.trim().toLowerCase() : '';
     subscriptions.push({
       key,
@@ -1684,6 +1706,7 @@ const aircraftProfileLoaderApi = {
   loadRecordedProfile,
   resolveProfileOverride,
   detectProfile,
+  xplaneVariantIcaos,
   listProfiles,
 
   getActiveProfile,

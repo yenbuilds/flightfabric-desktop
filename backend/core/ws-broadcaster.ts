@@ -8,12 +8,15 @@
 //   so non-WS consumers can subscribe via event-bus.
 
 const WebSocket = require('ws');
+const { MSG } = require('./message-types') as { MSG: Readonly<Record<string, string>> };
+import { now } from './time-source';
 
 type BroadcastPayload = Record<string, unknown> & {
   type?: string | null;
 };
 
 type WsClientLike = {
+  __ffLoopbackClient?: boolean;
   bufferedAmount?: number;
   readyState: number;
   send: (message: string) => void;
@@ -37,6 +40,17 @@ type DebugLike = {
 // keeps a stalled client from exhausting FlightFabric's memory.
 export const MAX_WS_BUFFERED_BYTES = 1024 * 1024;
 
+// Only independent display snapshots can skip repeats. Preserve every flight
+// track sample, lifecycle event and command result. Autopilot displays also
+// depend on live speed, altitude and heading when selected targets are absent.
+// Refresh unchanged readbacks within the browser's two-second freshness window.
+const LAN_REFRESH_MS = 500;
+const LAN_SNAPSHOTS = new Set([
+  MSG.LIGHTS, MSG.GEAR, MSG.FLAPS, MSG.SPOILERS, MSG.NAV_RADIOS,
+  MSG.SURFACE, MSG.CONTROLS, MSG.ASSISTS, MSG.ENGINES, MSG.FUEL, MSG.ENVIRONMENT,
+  MSG.RATES, MSG.IAS_TREND, MSG.CROSSWIND,
+]);
+
 export function createBroadcast({
   wss,
   eventBus,
@@ -46,6 +60,28 @@ export function createBroadcast({
   eventBus: EventBusLike;
   Debug: DebugLike;
 }): (obj: BroadcastPayload) => void {
+  const lastSent = new WeakMap<WsClientLike, Map<string, { value: string; at: number }>>();
+
+  function skipLanRepeat(client: WsClientLike, obj: BroadcastPayload, value: string): boolean {
+    const type = obj?.type;
+    if (type === MSG.AIRCRAFT_CHANGED || type === MSG.AIRCRAFT_PROFILE
+      || (type === MSG.SIM_STATE && obj.simconnectConnected !== true)) {
+      lastSent.delete(client);
+      return false;
+    }
+    if (!type || !LAN_SNAPSHOTS.has(type)) return false;
+    let history = lastSent.get(client);
+    if (!history) {
+      history = new Map();
+      lastSent.set(client, history);
+    }
+    const at = now();
+    const previous = history.get(type);
+    if (previous?.value === value && at >= previous.at && at - previous.at < LAN_REFRESH_MS) return true;
+    history.set(type, { value, at });
+    return false;
+  }
+
   return function broadcast(obj: BroadcastPayload): void {
     let msg: string;
     try {
@@ -81,6 +117,7 @@ export function createBroadcast({
         continue;
       }
       try {
+        if (client.__ffLoopbackClient === false && skipLanRepeat(client, obj, msg)) continue;
         client.send(msg);
       } catch (error) {
         const err = error as { message?: string };

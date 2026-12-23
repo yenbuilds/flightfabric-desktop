@@ -4,6 +4,7 @@ import AppShell from './components/AppShell.vue';
 import DevicePairingRequest from './components/DevicePairingRequest.vue';
 import { useAppSettingsStore } from './stores/app-settings.js';
 import { useAircraftControlsStore } from './stores/aircraft-controls.js';
+import { useAircraftPanelsStore, usePanelStudioStore } from './stores/aircraft-panels.js';
 import { useAircraftSpecificStore } from './stores/aircraft-specific.js';
 import { useFlightStore } from './stores/flight.js';
 import { useFeedbackStore } from './stores/feedback.js';
@@ -42,6 +43,7 @@ mountVueIsland('vue-app-root', pairingPage ? DevicePairingRequest : AppShell, pa
 
 const appSettings = useAppSettingsStore(pinia);
 const aircraftControls = useAircraftControlsStore(pinia);
+const aircraftPanels = useAircraftPanelsStore(pinia);
 const aircraftSpecific = useAircraftSpecificStore(pinia);
 const feedback = useFeedbackStore(pinia);
 const flight = useFlightStore(pinia);
@@ -89,6 +91,8 @@ export const vueRuntimeContext = {
   stores: {
     appSettings,
     aircraftControls,
+    aircraftPanels,
+    panelStudio: usePanelStudioStore(pinia),
     aircraftSpecific,
     feedback,
     flight,

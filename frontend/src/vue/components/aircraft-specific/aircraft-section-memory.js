@@ -140,6 +140,9 @@ export function useAircraftSectionMemory({ memoryKey, sections, onRestore } = {}
         restoreTimer = null;
         restoredStorageKey = storageKey;
         resetIfMissing = false;
+        // Explicit search navigation takes priority over a remembered section
+        // when the first visit to Cockpit controls came from a search result.
+        if (typeof document !== 'undefined' && document.activeElement?.hasAttribute?.('data-aircraft-destination')) return;
         restoreSection(storageKey, shouldReset);
       }, 0);
     });

@@ -17,7 +17,7 @@ export type ComRadioState = {
     standbyMhz: number | null;
     updatedAt: Record<string, number>;
 };
-export declare function captureComRadio(samples: Record<string, Sample>, status: unknown, index: 1 | 2, nowMs?: number): ComRadioState;
+export declare function captureComRadio(samples: Record<string, Sample>, status: unknown, index: 1 | 2, nowMs?: number, notBeforeMs?: number): ComRadioState;
 /** Bounded transaction under the provider's per-radio lock. Never retries a write. */
 export declare function executeComRadioTransaction({ index, operation, value, capture, isCurrent, sendEvent, findException, now, sleep, }: {
     index: 1 | 2;

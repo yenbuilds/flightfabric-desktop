@@ -110,6 +110,13 @@ export function createCduController({ send, getProfile, getCanWrite, onChange,
   }
   return {
     reset,
+    // Locking a panel retires unsent input even if it is unlocked before the
+    // next acknowledgement. Keep the display and the in-flight result live.
+    cancelQueuedKeys() {
+      if (!queue.length) return;
+      cancelQueue('Queued keys cancelled. Check the aircraft before continuing.');
+      publish();
+    },
     read() {
       if (lastResponseAt && now() - lastResponseAt > 2500) {
         state = { ...state, screen: null };

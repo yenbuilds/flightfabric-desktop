@@ -27,6 +27,7 @@ export type AircraftCommandDefinition = Readonly<{
     description?: string;
     group: string;
     id: string;
+    indication?: CommandIndication;
     input: AircraftCommandInput;
     kind?: 'action' | 'preset';
     label: string;
@@ -63,8 +64,29 @@ export type AircraftCommandObservation = Readonly<{
     label: string;
     inhibitsRequest?: boolean;
 }>;
+type CommandIndication = Readonly<{
+    fields: readonly string[];
+    states?: Readonly<Record<string, boolean | string>>;
+    when?: Readonly<Record<string, boolean>>;
+    exclusive?: readonly string[];
+}>;
+type CommandDial = Readonly<{
+    field: string;
+    round?: 'floor';
+    managed?: string;
+    dashed?: string;
+    when?: Readonly<Record<string, boolean>>;
+    mode?: Readonly<{
+        field: string;
+        value: boolean | string;
+        alternate: string;
+    }>;
+    scaleField?: string;
+    scaleCommands?: Readonly<Record<string, string>>;
+}>;
 export type AircraftCommandBinding = Readonly<{
     commandId: string;
+    msfsRadio?: true;
     label?: string;
     speech?: AircraftCommandSpeech;
     input?: AircraftCommandInput;
@@ -74,6 +96,8 @@ export type AircraftCommandBinding = Readonly<{
         label: string;
     }>[];
     observations?: readonly AircraftCommandObservation[];
+    indication?: CommandIndication;
+    dial?: CommandDial;
 } & ({
     kind: 'fixed';
     request: AircraftCommandRequest;
@@ -138,6 +162,8 @@ type BindingObject = Readonly<{
     input?: AircraftCommandInput;
     description?: string;
     observations?: readonly AircraftCommandObservation[];
+    indication?: CommandIndication;
+    dial?: CommandDial;
 }>;
 type BindingData = string | BindingObject;
 export type IntegrationCommands = Readonly<{
@@ -147,6 +173,7 @@ export type IntegrationCommands = Readonly<{
 type CommandDefinitionData = Readonly<{
     label: string;
     group?: string;
+    indication?: CommandIndication;
     kind?: 'action' | 'preset';
     description?: string;
     input: AircraftCommandInput;

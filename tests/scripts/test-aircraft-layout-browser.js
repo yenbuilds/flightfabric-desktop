@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { checkPanelRotations } = require('../fixtures/panel-viewports');
 const ROOT = path.resolve(__dirname, '../..');
 const OUTPUT = process.env.FF_AIRCRAFT_LAYOUT_OUTPUT || path.join(ROOT, '.tmp', 'aircraft-layout-browser');
 const AIRCRAFT = ['pmdg-737', 'pmdg-777', 'fenix-a320', 'fbw-a32nx', 'fbw-a380x', 'inibuilds-a350-900'];
@@ -214,22 +215,32 @@ async function browser() {
           await key('Enter');
           assert.equal(await evaluate('return layoutTest.sent.length;'),before,'Enter in search cannot execute');
           await click(resultSelector(heading.id));
-          assert.deepEqual(await evaluate("return {tag:document.activeElement.tagName,id:document.activeElement.closest('[data-command-editor]')?.dataset.commandEditor};"),{tag:'H4',id:heading.id},'library focuses the exact editor heading');
-          assert.equal(await evaluate(`return document.querySelector('[data-command-editor="${heading.id}"] input').value;`),'','navigation never prefills a target');
+          const destination = await evaluate(`const el=document.activeElement;
+            return { id:el.dataset.aircraftDestination, action:el.matches('input,select,button'),
+              editor:!!el.closest('[data-command-editor]'), view:document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace,
+              heading:!!el.querySelector('[data-aircraft-action="mcp.heading.set"],[data-aircraft-action="flightGuidance.heading.set"],[data-aircraft-command="flightGuidance.heading.set"]') };`);
+          assert.deepEqual(destination,{id:heading.id,action:false,editor:id==='fbw-a32nx',view:'controls',heading:id!=='fbw-a32nx'},id+' opens the actual heading control or the single missing editor');
+          if (id === 'fbw-a32nx') assert.equal(await evaluate('return document.querySelector("[data-command-editor] input").value;'),'','navigation never prefills a target');
           await key('Enter');
-          assert.equal(await evaluate('return layoutTest.sent.length;'),before,'Enter on the heading cannot execute');
-          const shortcut = await evaluate("const event=new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true});document.dispatchEvent(event);return {prevented:event.defaultPrevented,focus:document.activeElement.tagName};");
-          assert.deepEqual(shortcut,{prevented:false,focus:'H4'},'page shortcut yields to the open library');
+          assert.equal(await evaluate('return layoutTest.sent.length;'),before,'Enter after navigation cannot execute');
+          const reopen = async () => {
+            await evaluate("document.getElementById('vue-main-root').scrollTop=0;");
+            await click('[aria-label="Find controls"]');
+          };
+          await reopen();
+          await click('.aircraft-find [aria-controls="aircraft-controls-modal"]');
+          assert(await evaluate("return !!document.querySelector('[data-command-reference]') && !document.querySelector('[data-aircraft-controls-modal] :is(form,button[type=submit],[data-command-value])');"),'browse all controls is read-only');
+          const shortcut = await evaluate("const event=new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true});document.dispatchEvent(event);return {prevented:event.defaultPrevented,focus:document.activeElement.type};");
+          assert.deepEqual(shortcut,{prevented:false,focus:'search'},'page shortcut yields to the open library');
           await click('[aria-label="Close aircraft controls"]');
-          assert.equal(await evaluate("return document.activeElement.closest('[data-aircraft-search-result]')?.dataset.aircraftSearchResult;"),heading.id,'close returns to the result');
-          assert.equal(await evaluate("return document.getElementById('aircraft-find-input').value;"),heading.label,'library preserves search');
+          assert(await evaluate("return document.activeElement.matches('.aircraft-find [aria-controls=\"aircraft-controls-modal\"]');"),'close returns to Browse all controls');
           if (id === 'pmdg-737' && width === 1440) {
             const types = await evaluate("return ['boolean','enum','none'].map(kind=>Object.values(layoutTest.controls.aircraftCommandCatalogue.commands).find(c=>c.kind!=='preset'&&c.input.kind===kind));");
             for (const command of types) {
               assert(command,'a realistic catalogue covers every editor input kind');
               await query(command.label); await click(resultSelector(command.id));
-              assert.equal(await evaluate("return document.activeElement.closest('[data-command-editor]')?.dataset.commandEditor;"),command.id,'every input kind has exact navigation');
-              await click('[aria-label="Close aircraft controls"]');
+              assert.equal(await evaluate("return document.activeElement.dataset.aircraftDestination;"),command.id,'every input kind has exact navigation');
+              await reopen();
             }
           }
           await query('lights');
@@ -259,11 +270,26 @@ async function browser() {
           await evaluate("layoutTest.controls.setAvailability({enabled:false,reason:'Pair this device to enable aircraft controls.'});await layoutTest.settle();");
           assert(await evaluate("return document.querySelector('.aircraft-find__reason').textContent.includes('Pair this device');"),'existing permission reason is visible');
           await click(resultSelector(heading.id));
-          assert.equal(await evaluate(`return document.querySelector('[data-command-editor="${heading.id}"] button[type=submit]').disabled;`),true,'read-only users may inspect but cannot execute');
-          await key('Escape');
+          assert.equal(await evaluate("return document.activeElement.dataset.aircraftDestination;"),heading.id,'unavailable controls can be located without execution');
+          if (id==='fbw-a32nx') assert(await evaluate("return document.querySelector('[data-command-editor] button[type=submit]').disabled;"), 'the single editor respects availability');
           await evaluate("layoutTest.controls.setAvailability({enabled:true});await layoutTest.settle();");
           assert.equal(await evaluate('return layoutTest.sent.length;'),before,'all discovery journeys send zero aircraft commands');
         }
+      }
+      // These mode buttons are themselves tagged as control groups. Focus
+      // must land outside the button, even on a second press of Enter.
+      for (const id of [ZIBO, STOCK_737]) {
+        await evaluate(`await layoutTest.scenario('${id}'); await layoutTest.remount(); document.getElementById('vue-main-root').scrollTop=0;`);
+        await ready('[data-aircraft-template]');
+        const mode = 'flightGuidance.headingSelect.engage';
+        const before = await evaluate('return layoutTest.sent.length;');
+        await click('[aria-label="Find controls"]');
+        await query(await evaluate(`return layoutTest.controls.getAircraftCommand('${mode}').label;`));
+        await click(resultSelector(mode));
+        assert(await evaluate(`const button=document.querySelector('[data-aircraft-command="${mode}"][data-aircraft-highlight]');
+          return button && button!==document.activeElement && document.activeElement.contains(button);`), id+' highlights the exact mode without focusing an action');
+        await key('Enter');
+        assert.equal(await evaluate('return layoutTest.sent.length;'),before,'Enter cannot engage a mode after navigation');
       }
       // Same-profile removal retires a selected command and restores query focus.
       await evaluate("await layoutTest.scenario('pmdg-737');await layoutTest.remount();");
@@ -272,30 +298,34 @@ async function browser() {
         const catalogue=layoutTest.controls.aircraftCommandCatalogue;
         layoutTest.controls.applyControlCapabilities({aircraftCommands:{...catalogue,commands:Object.values(catalogue.commands).filter(c=>c.id!=='flightGuidance.heading.set')}});await layoutTest.settle();`);
       assert.equal(await evaluate("return document.activeElement.id;"),'aircraft-find-input','a removed focused result returns to the query');
-      await evaluate("await layoutTest.scenario('pmdg-737');await layoutTest.remount();");
-      await click('[aria-label="Find controls"]'); await query('heading');
-      await click(resultSelector('flightGuidance.heading.set'));
-      await evaluate(`const catalogue=layoutTest.controls.aircraftCommandCatalogue;
-        layoutTest.controls.applyControlCapabilities({aircraftCommands:{...catalogue,commands:Object.values(catalogue.commands)}});await layoutTest.settle();
-        if(!document.activeElement.closest('[data-command-editor]'))throw new Error('A benign catalogue refresh stole editor focus');
-        layoutTest.controls.applyControlCapabilities({aircraftCommands:{...catalogue,commands:Object.values(catalogue.commands).filter(c=>c.id!=='flightGuidance.heading.set')}});await layoutTest.settle();`);
-      assert.equal(await evaluate("return !!document.querySelector('[data-aircraft-controls-modal]');"),false,'removed selection closes its editor');
-      assert.equal(await evaluate("return document.activeElement.id;"),'aircraft-find-input','removed result returns to the query');
-      // After arrival the library is ordinary browsing: retiring the original
-      // search result must not dismiss a different, still-supported editor.
-      await evaluate("await layoutTest.scenario('pmdg-737');await layoutTest.remount();");
-      await click('[aria-label="Find controls"]'); await query('heading');
-      await click(resultSelector('flightGuidance.heading.set'));
-      await click('[data-command-editor="flightGuidance.altitude.set"] input');
-      const continuedEditing = await evaluate(`const input=document.activeElement;input.value='15000';input.dispatchEvent(new Event('input',{bubbles:true}));
+      // This aircraft displays heading but needs a single editor to set it.
+      await evaluate("await layoutTest.scenario('fbw-a32nx');await layoutTest.remount();");
+      const sentBefore = await evaluate('return layoutTest.sent.length;');
+      await click('[aria-label="Find controls"]');
+      await click('.aircraft-find [aria-controls="aircraft-controls-modal"]');
+      await evaluate(`const input=document.querySelector('[data-aircraft-controls-modal] input[type=search]');
+        input.value='selected heading';input.dispatchEvent(new Event('input',{bubbles:true}));await layoutTest.settle();`);
+      await click('[data-command-reference="flightGuidance.heading.set"] button');
+      assert(await evaluate("return !document.querySelector('[data-aircraft-controls-modal]') && document.querySelectorAll('#aircraft-cockpit-view [data-command-editor]').length===1;"), 'Show control leaves the catalogue for one cockpit editor');
+      await win.webContents.capturePage();
+      fs.writeFileSync(path.join(OUTPUT,'discovery-single-editor.png'),(await win.webContents.capturePage()).toPNG());
+      await click('[data-command-editor="flightGuidance.heading.set"] input');
+      await evaluate(`const input=document.activeElement;input.value='275';input.dispatchEvent(new Event('input',{bubbles:true}));
         const catalogue=layoutTest.controls.aircraftCommandCatalogue;
-        layoutTest.controls.applyControlCapabilities({aircraftCommands:{...catalogue,commands:Object.values(catalogue.commands).filter(c=>c.id!=='flightGuidance.heading.set')}});await layoutTest.settle();
-        return {open:!!document.querySelector('[data-aircraft-controls-modal]'),editor:document.activeElement.closest('[data-command-editor]')?.dataset.commandEditor||'',value:document.querySelector('[data-command-editor="flightGuidance.altitude.set"] input')?.value||''};`);
-      assert.deepEqual(continuedEditing,{open:true,editor:'flightGuidance.altitude.set',value:'15000'},'removing the original search result preserves a different editor and its draft');
+        layoutTest.controls.applyControlCapabilities({aircraftCommands:{...catalogue,commands:Object.values(catalogue.commands)}});await layoutTest.settle();
+        if(document.activeElement!==input || input.value!=='275')throw new Error('A benign catalogue refresh stole the draft');
+      `);
+      assert.equal(await evaluate('return layoutTest.sent.length;'), sentBefore, 'navigation and editing never dispatch');
+      await click('[data-command-editor] button[type="submit"]');
+      assert.deepEqual(await evaluate('return layoutTest.sent.slice(' + sentBefore + ');'),
+        [{type:'canonical',commandId:'flightGuidance.heading.set',input:{value:275}}], 'only explicit Set sends the requested heading');
+      await evaluate(`const catalogue=layoutTest.controls.aircraftCommandCatalogue;
+        layoutTest.controls.applyControlCapabilities({aircraftCommands:{...catalogue,commands:Object.values(catalogue.commands).filter(c=>c.id!=='flightGuidance.heading.set')}});await layoutTest.settle();`);
+      assert(await evaluate("return !document.querySelector('[data-command-editor]') && document.activeElement.matches('.aircraft-find__launcher');"),'removed control retires its editor and restores focus');
       await evaluate("await layoutTest.scenario('pmdg-737');await layoutTest.remount();");
       await click('[aria-label="Find controls"]'); await query('heading');
       await evaluate(`document.querySelector('${resultSelector('flightGuidance.heading.set')}').click();await layoutTest.scenario('pmdg-777');`);
-      assert.equal(await evaluate("return !!document.querySelector('[data-aircraft-controls-modal]');"),false,'aircraft replacement cancels a deferred reveal');
+      assert.equal(await evaluate("return !!document.querySelector('[data-aircraft-controls-modal], [data-aircraft-destination], [data-command-editor]');"),false,'aircraft replacement cancels a deferred reveal');
       assert.equal(await evaluate("return document.getElementById('aircraft-find-input').value;"),'','aircraft change clears old search');
       await click('[aria-label="Find controls"]'); await query('lights');
       await evaluate("document.querySelector('[data-aircraft-search-result] button').focus();");
@@ -507,6 +537,2299 @@ async function browser() {
         selected:document.querySelector('[role=tab][aria-selected=true]')?.dataset.aircraftView};`);
       // Use the same independently scrolling main region as the real app.
       await evaluate(`const main=document.createElement('main');main.id='vue-main-root';main.style.cssText='height:calc(100vh - 32px);overflow:auto;position:relative';const app=document.getElementById('app');app.parentNode.insertBefore(main,app);main.appendChild(app);await layoutTest.remount();`);
+      // Use the real catalogue, command forms, focus and storage preferences.
+      // Only PC layout persistence and the simulator transport are fixtures.
+      await evaluate('layoutTest.mockPanels();');
+      const setInput = (selector, value) => evaluate(`const input=document.querySelector(${JSON.stringify(selector)});
+        input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('input',{bubbles:true}));await layoutTest.settle();`);
+      const panelIds = () => evaluate('return [...document.querySelectorAll("[data-panel-command]")].map(el=>el.dataset.panelCommand);');
+      async function checkPanelFeedback(label) {
+        const changes = await evaluate(`
+          const {controls} = layoutTest, root = document.querySelector('.custom-panels');
+          const original = { ...controls.availability };
+          const measure = async () => {
+            await layoutTest.settle();
+            await new Promise(requestAnimationFrame);
+            const boxes = [...root.querySelectorAll('[data-panel-command]')].map(el => {
+              const {x,y,width,height} = el.getBoundingClientRect();
+              return [x,y,width,height];
+            });
+            if (!boxes.length || !boxes[0][2]) throw new Error('Expected visible panel controls');
+            return JSON.stringify([root.scrollHeight, boxes]);
+          };
+          const baseline = await measure(), changes = [];
+          const check = async state => { if (await measure() !== baseline) changes.push(state); };
+          const key = 'aircraft-command:' + root.querySelector('[data-panel-command]').dataset.panelCommand;
+          controls.setCommandPending(key);
+          await check('pending');
+          controls.clearCommandPending(key);
+          for (const status of ['sent','failed','unconfirmed']) {
+            controls.setFeedback({status, commandKey:key, actionText:status==='sent' ? 'Command sent.' :
+              status==='failed' ? 'Control busy. Command not sent.' : 'Selection not confirmed.'});
+            await check(status);
+          }
+          controls.resetFeedback();
+          controls.setAvailability({enabled:false, reason:'Waiting for the aircraft to finish loading.'});
+          await check('unavailable');
+          controls.setAvailability(original);
+          await check('ready');
+          const input = root.querySelector('.aircraft-command-panel input');
+          if (input) {
+            for (const value of ['270', '']) {
+              input.value = value;
+              input.dispatchEvent(new Event('input', {bubbles:true}));
+              await check(value ? 'entered target' : 'cleared target');
+            }
+          }
+          return changes;`);
+        assert.deepEqual(changes, [], label + ' keeps every control and the bottom edge stationary');
+      }
+      async function checkTargetAboveKeyboard() {
+        // Safari can report the full height briefly on focus, then pan the
+        // visible area as the software keyboard finishes opening.
+        assert(await evaluate(`const sheet=document.querySelector('dialog[open]');
+          const initial=sheet.getBoundingClientRect();
+          const top=32, height=270;
+          sheet.style.setProperty('--ff-visual-viewport-offset-top',top+'px');
+          sheet.style.setProperty('--ff-keyboard-inset',(innerHeight-top-height)+'px');
+          sheet.style.setProperty('--ff-visual-viewport-height',height+'px');
+          const bounds=sheet.getBoundingClientRect();
+          const reachable=['[aria-label="Close"]','input','[role=slider]','button[type=submit]'].every(s=>{
+            const el=sheet.querySelector(s), r=el.getBoundingClientRect();
+            return r.top>=Math.max(top,bounds.top) && r.bottom<=Math.min(top+height,bounds.bottom) &&
+              el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+          });
+          for (const key of ['offset-top','height']) sheet.style.removeProperty('--ff-visual-viewport-'+key);
+          sheet.style.removeProperty('--ff-keyboard-inset');
+          return initial.bottom<=innerHeight/2 && reachable;`), 'target opens high and stays usable above the phone keyboard');
+      }
+      async function checkDialogFeedback() {
+        await evaluate(`const dialog = document.querySelector('[data-instrument] dialog[open]');
+          const command = dialog.closest('[data-instrument]').dataset.instrument;
+          const key = 'aircraft-command:' + command;
+          const action = dialog.querySelector('[type=submit], .dialog-choices button');
+          const positions = () => JSON.stringify([...dialog.querySelectorAll('button,input,[role=slider]')].map(el => {
+            const {x,y,width,height} = el.getBoundingClientRect();
+            return [x,y,width,height,el.value];
+          }));
+          const before = positions();
+          const check = async blocked => {
+            await layoutTest.settle();
+            const status = dialog.querySelector('[role=status]')?.innerText.trim();
+            if (!dialog.open || positions() !== before || action.disabled !== blocked || !!status !== blocked)
+              throw new Error(command + ' must keep its draft and controls in place while showing the blocking reason');
+          };
+          layoutTest.controls.setCommandPending(key);
+          await check(true);
+          layoutTest.controls.clearCommandPending(key);
+          await check(false);
+          if (command === 'radios.com1.setStandby') {
+            layoutTest.specific.receivedAt -= 4000;
+            await check(true);
+            layoutTest.setAircraftValues({});
+            await check(false);
+          }`);
+      }
+      async function openStudio() {
+        await evaluate('await layoutTest.openStudio();');
+        await ready('[data-panel-new]');
+      }
+      async function showLivePanels(scope = 'full-control') {
+        await evaluate(`await layoutTest.showLivePanels('${scope}');`);
+        await ready('[data-panel-selected]');
+        await ready('[data-panel-command]');
+      }
+      async function checkDesktopPanels() {
+        assert(await evaluate(`const view=document.querySelector('#aircraft-panels-view');
+          return !!view.querySelector('[data-panel-selected]') && !!view.querySelector('[data-panel-manage]')
+            && !view.querySelector('[data-panel-lock], [data-panel-pin], [data-panel-full], [data-panel-new], [data-panel-edit], [data-panel-copy], input[type=file]');`),
+          'desktop keeps panel selection and options without device or editing actions');
+      }
+      async function openPanelChoices() {
+        await openStudio();
+        await click('[data-panel-new]');
+        await ready('dialog[open] [data-panel-blank]');
+      }
+      async function copyDefaultPanel(selector) {
+        await openStudio();
+        await ready(selector);
+        await click(selector);
+        assert(await evaluate(`const panel=layoutTest.panels.selected;
+          return panel.isDefaultPanel && document.querySelector(${JSON.stringify(selector)}).matches('[data-panel-selected]')
+            && !document.querySelector('[data-panel-editor]');`), selector + ' opens directly for use');
+        await click('[data-panel-edit]');
+        await ready('[data-panel-save]');
+        assert(!await evaluate("return !!document.querySelector('[data-panel-delete]');"), 'built-in copies cannot delete the original');
+      }
+      const heading = 'flightGuidance.heading.set', altitude = 'flightGuidance.altitude.set';
+      // Rebuild the actual store catalogue as control availability changes on the
+      // same profile. Never carry an old target across removal and reinstatement.
+      const interruptHeading = () => evaluate(`const store=layoutTest.controls, catalogue=store.aircraftCommandCatalogue;
+        const commands=Object.values(catalogue.commands);
+        const publish=commands=>store.applyControlCapabilities({aircraftCommands:{...catalogue,commands}});
+        const lightsTop=()=>document.querySelector('.aircraft-command-panel [data-panel-command="lights.landing.set"] button')?.getBoundingClientRect().top;
+        const before=lightsTop();
+        publish(commands.filter(command=>command.id!=='flightGuidance.heading.set'));
+        await layoutTest.settle();
+        const missing=!document.querySelector('[data-panel-command="flightGuidance.heading.set"] input');
+        const during=lightsTop();
+        publish(commands);await layoutTest.settle();
+        if (before!==during || before!==lightsTop()) throw new Error('Heading availability moved the landing light controls');
+        return missing;`);
+      const beforePanels = await evaluate('return layoutTest.sent.length;');
+      // Model the browser parking a document for later restoration on a phone.
+      const parkPage = () => evaluate(`window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}));
+        await layoutTest.settle();
+        window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+        await layoutTest.settle();`);
+      const writes = () => evaluate(`return layoutTest.sent.slice(${beforePanels}).filter(c=>!String(c.type).startsWith('request'));`);
+      const checkWidth = async width => {
+        await wait(100);
+        assert(await evaluate(`return document.getElementById('vue-main-root').scrollWidth<=innerWidth
+          && [...document.querySelectorAll('.aircraft-view-bar button, .custom-panels button')].filter(b=>b.checkVisibility())
+            .every(b=>{
+              const {width,height}=b.getBoundingClientRect();
+              // The wide pull tab has its own strip above the 44px controls.
+              return b.matches('[data-panel-handle]') ? width>=96 && height>=24 : height>=44;
+            });`), 'panel overflow or touch height at ' + width);
+      };
+      // Count the reading timer acquired by opening this panel, independent of
+      // Chromium's background throttling or how quickly the fixture runs.
+      await evaluate(`const originalSet = window.setInterval, originalClear = window.clearInterval;
+        const timers = new Set();
+        window.setInterval = (fn, ms, ...args) => {
+          const id = originalSet(fn, ms, ...args);
+          if (ms === 500) timers.add(id);
+          return id;
+        };
+        window.clearInterval = id => { timers.delete(id); originalClear(id); };
+        layoutTest.readingTimers = timers;
+        layoutTest.restoreTimers = () => { window.setInterval = originalSet; window.clearInterval = originalClear; };`);
+      await click('#aircraft-panels-tab');
+      await ready('[data-default-guidance-panel][data-panel-selected]');
+      const timersAcrossVisibility = await evaluate(`
+        const counts = [layoutTest.readingTimers.size];
+        try {
+          for (const hidden of [true, false]) {
+            Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+            document.dispatchEvent(new Event('visibilitychange'));
+            await layoutTest.settle();
+            counts.push(layoutTest.readingTimers.size);
+          }
+          for (const event of ['pagehide', 'pageshow']) {
+            window.dispatchEvent(new PageTransitionEvent(event, { persisted: true }));
+            await layoutTest.settle();
+            counts.push(layoutTest.readingTimers.size);
+          }
+          return counts;
+        } finally {
+          delete document.hidden;
+          layoutTest.restoreTimers();
+        }`);
+      assert.deepEqual(timersAcrossVisibility, [1, 0, 1, 0, 1], 'exactly one refresh timer while the live panel is visible');
+      await checkDesktopPanels();
+      await ready('[data-panel-command="flightGuidance.heading.set"] button:enabled');
+      await capture('custom-start.png');
+      await click('[data-panel-manage]');
+      await ready('dialog[open] [data-panel-layout]');
+      await click('dialog[open] [aria-label="Display style"] button[aria-pressed="false"]');
+      await ready('.panel-canvas.simple');
+      await click('dialog[open] [aria-label="Display style"] button[aria-pressed="false"]');
+      await click('[data-panel-options-close]');
+      await ready('.panel-canvas.cockpit');
+      await showLivePanels('aircraft-control');
+      win.setContentSize(320, 960);
+      await checkWidth(320);
+      await capture('custom-start-320.png');
+      await click('[data-panel-full]');
+      await evaluate(`const {panels} = layoutTest, initial = panels.selected.id;
+        const heading = '[data-panel-command="flightGuidance.heading.set"]';
+        const measure = () => JSON.stringify([...document.querySelectorAll('.immersive [data-panel-command]')].map(el => {
+          const {x,y,width,height} = el.getBoundingClientRect();
+          return [el.dataset.panelCommand,x,y,width,height];
+        }));
+        for (const id of [initial, 'builtin:flight-deck']) {
+          panels.select(id);
+          await layoutTest.settle();
+          // A tablet layout for even one frame puts different keys under a tap.
+          await new Promise(requestAnimationFrame);
+          if (!document.querySelector('.immersive .panel-canvas.phone')) throw new Error(id+' first painted the wrong layout');
+          const before = measure();
+          if (panels.selected.id !== id || !document.querySelector(heading + ' button:enabled')) throw new Error(id+' needs a live heading control');
+          for (const connected of [false,true]) {
+            layoutTest.setSdkControls(connected);
+            await layoutTest.settle();
+            await new Promise(requestAnimationFrame);
+            if (panels.selected.id !== id || measure() !== before) throw new Error('SDK change moved controls on '+id);
+            const tile = document.querySelector(heading);
+            if (!!tile.querySelector('button:enabled') !== connected || tile.innerText.includes('Unavailable') === connected) {
+              throw new Error(id+' must only enable heading with a live SDK route');
+            }
+          }
+        }
+        panels.select(initial);await layoutTest.settle();`);
+      await click('[data-panel-close]');
+      win.setContentSize(1440, 960);
+      await checkWidth(1440);
+      await checkPanelFeedback('Paired grid');
+      await click('[data-panel-full]');
+      await checkPanelFeedback('Full-screen paired grid');
+      await click('[data-panel-close]');
+      await openPanelChoices();
+      await click('[data-panel-starter]');
+      assert.equal(await evaluate('return document.querySelector("[data-panel-name]").value;'), 'Control list');
+      await setInput('[data-panel-name]', 'Final');
+      await capture('custom-edit.png');
+      assert.equal(await evaluate('return document.querySelectorAll("[data-panel-item]").length;'), 3);
+      await click('[data-panel-item="' + altitude + '"] button');
+      assert.equal(await evaluate('return document.activeElement.dataset.panelItem;'), altitude, 'native focus follows a move');
+      await click('[data-panel-item="' + heading + '"] button:last-child');
+      await click('.panel-list-heading button');
+      await click('[data-panel-preview]');
+      assert(await evaluate(`const preview=document.querySelector('.phone-preview');
+        preview.querySelector('form').requestSubmit();
+        return [...preview.querySelectorAll('button,input,select')].every(item=>item.disabled);`),
+      'phone preview is inert, including keyboard submission');
+      await capture('custom-phone-preview.png');
+      await click('[data-panel-preview]');
+      await click('[data-panel-save]');
+      assert.deepEqual(await panelIds(), [altitude, heading, 'lights.landing.set']);
+      const savedList = () => evaluate('return [layoutTest.panels.selected.id, layoutTest.panels.revision];');
+      const finalList = await savedList();
+      const beforeChoosing = await writes();
+      assert(await evaluate(`return !!document.querySelector('[data-saved-panel][data-panel-selected]')
+        && !!document.querySelector('[data-default-guidance-panel]') && !!document.querySelector('[data-default-system-panel]')
+        && !document.querySelector('[data-panel-blank]').checkVisibility();`),
+        'the library keeps built-in panels available alongside saved lists');
+      await openPanelChoices();
+      await click('[data-panel-choose-cancel]');
+      assert(await evaluate(`return document.activeElement.matches('[data-panel-new]');`),
+        'cancelling the chooser returns focus to New panel');
+      assert.deepEqual(await savedList(), finalList, 'cancelling keeps the selected panel and saved revision');
+      assert.deepEqual(await panelIds(), [altitude, heading, 'lights.landing.set']);
+      assert.deepEqual(await writes(), beforeChoosing, 'browsing panel choices sends no commands');
+      await click('[data-panel-manage]');
+      assert(await evaluate(`const options=document.querySelector('.panel-toolbar dialog[open]');
+        return !!options?.querySelector('[data-panel-export]') && !options.querySelector('[data-panel-layout], [aria-label="Display style"]');`),
+        'list options offer export without grid settings');
+      await click('[data-panel-options-close]');
+      await click('[data-panel-copy]');
+      await setInput('[data-panel-name]', 'Taxi');
+      await click('[data-panel-item="' + heading + '"] button:last-child');
+      await setInput('[aria-label="Find panel controls"]', 'taxi');
+      await click('[data-panel-add="lights.taxi.set"]');
+      await click('[data-panel-save]');
+      assert.deepEqual(await panelIds(), [altitude, 'lights.landing.set', 'lights.taxi.set']);
+      await click('.panel-strip [data-saved-panel]');
+      await click('[data-panel-edit]');
+      await setInput('[data-panel-name]', 'Abandoned');
+      await click('[data-panel-cancel]');
+      await click('dialog[open] [data-panel-discard]');
+      assert.equal(await evaluate('return document.querySelector("[data-panel-selected]").textContent;'), 'Final');
+      await showLivePanels();
+      await checkDesktopPanels();
+      await checkPanelFeedback('Desktop list');
+      for (const width of [1440,390,320]) {
+        win.setContentSize(width,900);
+        await evaluate("layoutTest.setAircraftValues({'mcp.headingDeg': 275, 'mcp.altitudeFt': 3000});");
+        await checkWidth(width);
+        await capture('custom-final-' + width + '.png');
+        assert(await evaluate("return document.querySelector('.aircraft-command-panel').innerText.includes('275°');"), 'fresh cockpit reading');
+        await openStudio();
+        await click('[data-panel-edit]');
+        await checkWidth(width);
+        await capture('custom-edit-' + width + '.png');
+        await click('[data-panel-cancel]');
+        assert(!await evaluate("return !!document.querySelector('[data-panel-editor]');"), 'viewing an unchanged list needs no confirmation');
+        await showLivePanels();
+      }
+      // Check before the fixture's next periodic snapshot can refresh the sample.
+      assert(!await evaluate(`layoutTest.specific.receivedAt -= 4000;await layoutTest.settle();
+        return document.querySelector('.aircraft-command-panel').innerText.includes('275°');`), 'expired observations are hidden');
+      await evaluate("await layoutTest.scenario('fenix-a320');");
+      await click('#aircraft-panels-tab');
+      await openPanelChoices();
+      await click('[data-panel-blank]');
+      await click('[data-panel-add="' + heading + '"]');
+      await click('[data-panel-save]');
+      await showLivePanels();
+      assert.deepEqual(await panelIds(), [heading]);
+      await evaluate("await layoutTest.scenario('pmdg-737');await layoutTest.remount();layoutTest.setPanelScope('aircraft-control');");
+      await click('#aircraft-panels-tab');
+      assert.deepEqual(await panelIds(), [altitude, heading, 'lights.landing.set']);
+      assert.equal(await evaluate('return !!document.querySelector("[data-panel-edit]");'), false, 'paired screens have no editor');
+      assert(await evaluate(`const bar=document.querySelector('.panel-toolbar');
+        return bar.offsetHeight<=56 && !!bar.querySelector('[data-panel-lock]') && !!bar.querySelector('[data-panel-full]')
+          && !bar.querySelector('[data-panel-pin], [data-panel-layout], .segment');`),
+        'a paired screen keeps the selector, lock and full screen on one row');
+      const input = '[data-panel-command="' + heading + '"] input';
+      const submit = '[data-panel-command="' + heading + '"] button[type="submit"]';
+      await checkPanelFeedback('Paired list');
+      await setInput(input,'999');
+      assert(await evaluate(`return document.querySelector('${submit}').disabled;`), 'invalid input');
+      await click(input);
+      await setInput(input,'270');
+      // A PC edit to Taxi reaches every paired screen while Final is in use.
+      const afterEdit = await evaluate(`const library=layoutTest.panels;
+        const {profileKey,profileRevision,revision,savedPanels:panels}=library;
+        const edited=JSON.parse(JSON.stringify(panels));
+        edited.find(p=>p.name==='Taxi').name='Ground';
+        library.receive({profileKey,profileRevision,revision:revision+1,panels:edited});
+        await layoutTest.settle();
+        const field=document.querySelector('${input}');
+        return {updated:document.querySelector('.panel-strip').innerText.includes('Ground'),
+          heading:field.value,focused:field===document.activeElement};`);
+      assert.deepEqual(afterEdit,{updated:true,heading:'270',focused:true},
+        'an unrelated PC layout edit must preserve the paired screen’s unsent heading and focus');
+      await evaluate("layoutTest.controls.setAvailability({enabled:false,reason:'Lost pairing'});");
+      assert(await evaluate(`return document.querySelector('${submit}').disabled;`), 'disabled controls');
+      await evaluate("layoutTest.controls.setAvailability({enabled:true});");
+      assert.deepEqual(await writes(), [], 'editing and navigation never write aircraft commands');
+      await click(submit);
+      assert.deepEqual(await writes(), [{ type:'canonical',commandId:heading,input:{value:270} }]);
+      assert.equal(await evaluate('return layoutTest.lastCommandShowsToast;'), false, 'list commands omit bottom toasts');
+      await setInput(input,'275');
+      await parkPage();
+      assert.equal(await evaluate(`return document.querySelector('${input}').value;`),'','parked list retires its old target');
+      await setInput(input,'275');
+      assert(await interruptHeading(), 'the list dropped the unavailable command input');
+      assert.equal(await evaluate(`return document.querySelector('${input}').value;`),'',
+        'a restored command must not revive an obsolete target');
+      await setInput(input,'280');
+      assert.equal(await evaluate(`const {profileKey,profileRevision,revision,savedPanels:panels,selected}=layoutTest.panels;
+        const edited=JSON.parse(JSON.stringify(panels));
+        edited.find(p=>p.id===selected.id).commandIds.unshift('radios.com1.setStandby');
+        layoutTest.panels.receive({profileKey,profileRevision,revision:revision+1,panels:edited});
+        await layoutTest.settle();
+        return document.querySelector('${input}').value;`), '', 'changing the active layout retires old form input');
+      assert(await evaluate(`const radio=document.querySelector('[data-panel-command="radios.com1.setStandby"]');
+        const positions=()=>[...document.querySelectorAll('.aircraft-command-panel input, .aircraft-command-panel button')]
+          .map(el=>el.getBoundingClientRect().top).join(',');
+        const update=async()=>{ layoutTest.setAircraftValues({'radios.com1.activeMhz':118.7, 'radios.com1.standbyMhz':124.85,
+          'radios.com1.installed':true, 'radios.com1.status':0, 'radios.com1.spacingMode':1});await layoutTest.settle(); };
+        await update();
+        if (!radio.innerText.includes('124.850')) return false;
+        const before=positions();
+        layoutTest.specific.receivedAt-=4000;await layoutTest.settle();
+        const stable=!radio.innerText.includes('124.850') && positions()===before;
+        await update();
+        return stable && radio.innerText.includes('124.850') && positions()===before;`),
+        'a wrapped radio label keeps the targets stationary as the frequency expires and returns');
+      assert.equal((await writes()).length,1,'layout updates never submit a draft');
+      // One paired phone can use multiple panels without leaving full screen.
+      const tap = async point => {
+        await win.webContents.debugger.sendCommand('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[point] });
+        await win.webContents.debugger.sendCommand('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+        await wait(120);
+      };
+      // Some Android traces include only the start and end of a swipe.
+      const skipNextMove = () => evaluate("window.addEventListener('pointermove', e=>e.stopImmediatePropagation(), {capture:true,once:true});");
+      async function swipe(selector, dx, dy, { hold = 0, cancel = false, returnToStart = false, during, via = [] } = {}) {
+        const point = await evaluate(`const el=document.querySelector(${JSON.stringify(selector)});
+          el.scrollIntoView({block:'nearest',behavior:'instant'});
+          const r=el.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+          return el.contains(document.elementFromPoint(x,y)) ? {x,y} : null;`);
+        assert(point, 'finger can reach ' + selector);
+        const touch = (type, ...touchPoints) => Promise.all([
+          win.webContents.debugger.sendCommand('Input.dispatchTouchEvent', { type, touchPoints }),
+          win.webContents.capturePage(),
+        ]);
+        await touch('touchStart',point);
+        if (hold) await wait(hold);
+        for (const [x,y] of via) await touch('touchMove',{x:point.x+x,y:point.y+y});
+        if (dx || dy) await touch('touchMove',{x:point.x+dx,y:point.y+dy});
+        if (during) await during();
+        if (returnToStart) await touch('touchMove',point);
+        await touch(cancel ? 'touchCancel' : 'touchEnd');
+        await wait(100);
+      }
+      const escape = async () => {
+        for (const type of ['keyDown', 'keyUp']) await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent',
+          { type, windowsVirtualKeyCode:27, code:'Escape', key:'Escape' });
+        await wait(80);
+      };
+      const handle = '[data-panel-handle]';
+      const drawerOpen = '[data-panel-drawer][open]';
+      const checkGrip = async () => {
+        assert(await evaluate(`const grip=document.querySelector('${handle}'), r=grip.getBoundingClientRect();
+          const panel=grip.closest('.immersive').querySelector('.panel-canvas, .aircraft-command-panel').getBoundingClientRect();
+          const buttons=[grip,...document.querySelectorAll('.immersive [data-panel-step], .immersive [data-panel-close]')];
+          const targets=buttons.map(b=>b.getBoundingClientRect()).sort((a,b)=>a.left-b.left);
+          if (!targets.every((t,i)=>t.width>=44 && t.height>=44 && t.left>=0 && t.right<=innerWidth &&
+            t.bottom+2<=panel.top && (!i || t.left>=targets[i-1].right))) return false;
+          return r.top>=0 && r.height>=24 && r.bottom+2<=panel.top &&
+            (grip.dataset.side!=='top' || Math.abs(r.left+r.width/2-innerWidth/2)<1);`),
+          'the entire grip hit area has clearance above the controls');
+      };
+      const backAtHandle = () => evaluate(`return !document.querySelector('dialog[open]') && document.activeElement.matches('${handle}');`);
+      const togglePanelLock = async () => {
+        await click(handle);
+        await click(drawerOpen + ' [data-panel-lock]');
+        assert(await backAtHandle(),'locking and unlocking return to the panel');
+      };
+      // A scroll container can establish the containing block for fixed children.
+      // Reproduce that condition while the page is shorter than the viewport.
+      await evaluate("document.querySelector('#vue-main-root').style.transform='translateZ(0)';");
+      await click('[data-panel-full]');
+      await checkPanelFeedback('Full-screen paired list');
+      assert(await evaluate(`// Locking retires the form. Measure the newly mounted controls each time.
+        const firstTop = () => document.querySelector('[data-panel-command]').getBoundingClientRect().top;
+        const top = firstTop(), save = Storage.prototype.setItem;
+        try {
+          Storage.prototype.setItem = () => { throw new DOMException('Storage blocked', 'SecurityError'); };
+          for (const locked of [true, false]) {
+            document.querySelector('[data-panel-handle]').click();
+            await layoutTest.settle();
+            document.querySelector('[data-panel-drawer][open] [data-panel-lock]').click();
+            await layoutTest.settle();
+            if (layoutTest.panels.controlsLocked !== locked || firstTop() !== top) return false;
+          }
+          return true;
+        } finally { Storage.prototype.setItem = save; }`), 'blocked storage cannot add a row when locking the panel');
+      assert(await evaluate(`const root=document.querySelector('.custom-panels.immersive');
+        return root.contains(document.elementFromPoint(innerWidth/2,innerHeight-4))
+          && root.getBoundingClientRect().top===0 && root.clientHeight===innerHeight;`),
+        'the live panel occupies the viewport outside the scrolling page');
+      await click('[data-panel-close]');
+      assert(await evaluate("return document.activeElement.matches('[data-panel-full]') && !document.querySelector('.immersive');"),
+        'a single tap leaves the panel and restores focus');
+      await evaluate("document.querySelector('#vue-main-root').style.removeProperty('transform');");
+      await click('[data-panel-full]');
+      await togglePanelLock();
+      await checkGrip();
+      const stepPanel = direction => swipe('[data-panel-step="' + direction + '"]',0,0);
+      await evaluate(`window.panelPulses=[];
+        Object.defineProperty(navigator,'vibrate',{configurable:true,value:ms=>window.panelPulses.push(ms)});`);
+      await stepPanel('previous');
+      assert.equal(await evaluate('return layoutTest.panels.selected.name;'),'Ground',
+        'Previous wraps from the first saved panel to the last saved panel');
+      await stepPanel('next');
+      assert.equal(await evaluate('return layoutTest.panels.selected.name;'),'Final',
+        'Next wraps back to the first saved panel without crossing into defaults');
+      assert.deepEqual(await evaluate('return window.panelPulses;'),[], 'no vibration by default');
+      await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+      await click(handle);
+      await click('[data-panel-haptics]');
+      await click('[aria-label="Close panel selector"]');
+      await stepPanel('next');
+      assert.deepEqual(await evaluate('return window.panelPulses;'),[8], 'one short pulse on switching');
+      await click(handle);
+      await click('[data-panel-haptics]');
+      await click('[aria-label="Close panel selector"]');
+      await stepPanel('previous');
+      assert.deepEqual(await evaluate('return window.panelPulses;'),[8], 'turning off stops feedback');
+      await evaluate('delete navigator.vibrate; delete window.panelPulses;');
+      await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled',{enabled:false});
+      assert(await evaluate(`return document.querySelector('.aircraft-command-panel').inert
+        && document.querySelector('${input}').disabled && document.querySelector('${handle}').ariaLabel.includes('locked');`),
+        'the full screen grip reports the lock on saved lists');
+      await tap(await evaluate(`const r=document.querySelector('${handle}').getBoundingClientRect();
+        return {x:r.left+r.width/2,y:r.top+r.height/2};`));
+      await ready(drawerOpen);
+      assert(await evaluate(`return !document.querySelector('.panel-strip, [data-panel-edit], [data-panel-layout-option], [data-panel-fit-option]')
+        && document.activeElement.matches('[data-panel-pick][aria-current]');`), 'the current list panel has focus on a paired screen');
+      assert.deepEqual(await evaluate(`return [...document.querySelectorAll('[data-panel-drawer] nav [role=group]')].map(group=>group.ariaLabel);`),
+        ['My Panels','Default Panels'], 'the drawer separates personal and built-in panels');
+      assert.deepEqual(await evaluate(`return [...document.querySelectorAll('[data-panel-pick] small')].map(s=>s.closest('button').dataset.panelPick);`),
+        ['builtin:flight-deck', 'builtin:overhead'], 'combined layouts have a tablet hint in the same group');
+      assert.deepEqual(await evaluate(`return [...document.querySelectorAll('[data-panel-pick]')].map(b=>b.dataset.panelPick);`),
+        await evaluate('return layoutTest.panels.available.map(p=>p.id);'), 'the drawer still lists both groups in full');
+      await click(drawerOpen + ' [data-panel-pin]');
+      assert(await evaluate('return layoutTest.panels.pinnedId===layoutTest.panels.selected.id;'));
+      await click(drawerOpen + ' [data-panel-pin]');
+      await click('[data-panel-pick]:not([aria-current])');
+      assert.equal(await evaluate('return layoutTest.panels.selected.name;'), 'Ground');
+      assert(await backAtHandle(), 'switching closes the drawer and returns focus to the handle');
+      assert(await evaluate("return document.querySelector('[data-panel-lock]').ariaPressed==='true';"),'panel selection leaves the lock on');
+      await togglePanelLock();
+      await click(handle);
+      await click('[data-panel-pick]:not([aria-current])');
+      assert.equal(await evaluate('return layoutTest.panels.selected.name;'), 'Final');
+      await click(handle);
+      await ready(drawerOpen);
+      assert.equal((await writes()).length, 1, 'switching never writes a simulator command');
+      await evaluate("layoutTest.setPanelScope('read-only');");
+      assert.deepEqual(await panelIds(), [], 'revocation hides saved layouts');
+      assert(await evaluate(`return !document.querySelector('dialog[open], [data-panel-handle]');`),
+        'revoking access removes the switcher and releases the modal');
+      await evaluate("layoutTest.setPanelScope('full-control');");
+      await openStudio();
+      await click('[data-panel-edit]');
+      await click('[data-panel-delete]');
+      await click('[data-panel-confirm]');
+      assert.equal(await evaluate('return document.querySelector("[data-panel-selected]").textContent;'), 'Taxi');
+      await showLivePanels();
+      assert.equal((await writes()).length,1,'deleting never dispatches');
+      win.setContentSize(1280,850);
+      await click('[aria-label="Find controls"]');
+      await click('.aircraft-find [aria-controls="aircraft-controls-modal"]');
+      await setInput('[aria-label="Search aircraft controls"]', 'heading');
+      await click('[data-command-reference="' + heading + '"] button:last-child');
+      await ready('[data-panel-offer]');
+      await click('.panel-start .panel-tools button');
+      assert(await evaluate(`return !!document.querySelector('[data-panel-item="${heading}"]');`),
+        'library offers an editable draft without applying the selected command');
+      await click('[data-panel-cancel]');
+      await click('dialog[open] [data-panel-discard]');
+      await click('[aria-label="Find controls"]');
+      await setInput('#aircraft-find-input','heading');
+      await click('[data-aircraft-search-result="' + heading + '"] button:last-child');
+      await click('.panel-start .ff-button-primary');
+      assert(await evaluate(`return !!document.querySelector('[data-panel-item="${heading}"]');`),
+        'catalogue results can start a new panel');
+      await click('[data-panel-cancel]');
+      await click('dialog[open] [data-panel-discard]');
+      assert.equal((await writes()).length,1,'neither discovery shortcut sends a command');
+      await evaluate(`const controls=layoutTest.controls, current=controls.aircraftCommandCatalogue;
+        const commands={...current.commands};delete commands['lights.taxi.set'];
+        controls.aircraftCommandCatalogue={...current,commands};await layoutTest.settle();`);
+      assert(await evaluate(`const row=document.querySelector('[data-panel-command="lights.taxi.set"]');
+        return row.innerText.includes('Unavailable')&&!row.querySelector('button');`),'missing action stays in place without an editor');
+      await evaluate("await layoutTest.scenario('zibo-737');");
+      await click('#aircraft-panels-tab');
+      // A phone can use the built-ins before anyone designs a panel on the PC.
+      // The drawer remains available even when the current group has no neighbours.
+      async function checkPairedLibrary(savedCount) {
+        await evaluate("layoutTest.setPanelScope('aircraft-control');await layoutTest.settle();");
+        await ready('[data-default-guidance-panel]');
+        assert.equal(await evaluate("return document.querySelectorAll('[data-saved-panel]').length;"), savedCount);
+        assert(await evaluate(`return !!document.querySelector('[data-default-system-panel="Flight deck"]')
+          && !document.querySelector('[data-panel-new], [data-panel-edit], [data-panel-manage]');`),
+          'a paired screen receives tablet and focused panels without editing permissions');
+        const first = await evaluate('return layoutTest.panels.available[0].id;');
+        assert.equal(await evaluate('return layoutTest.panels.selected.id;'), first);
+        await click('[data-panel-full]');
+        if (savedCount === 1) {
+          assert(!await evaluate("return !!document.querySelector('[data-panel-step]');"), 'a lone saved panel has no arrows');
+          await checkGrip();
+          await click(handle);
+          await click('[data-panel-pick="builtin:guidance"]');
+          assert(await backAtHandle(), 'the drawer opens a default from the single saved panel');
+        }
+        const defaults = await evaluate('return layoutTest.panels.groups.at(-1).panels.map(panel=>panel.id);');
+        const current = () => evaluate('return layoutTest.panels.selected.id;');
+        assert.equal(await current(), defaults[0]);
+        await stepPanel('previous');
+        assert.equal(await current(), defaults.at(-1), 'Previous wraps within Default Panels');
+        await stepPanel('next');
+        assert.equal(await current(), defaults[0], 'Next wraps within Default Panels');
+        await stepPanel('next');
+        assert.equal(await current(), defaults[1], 'Next follows the default group order');
+        if (savedCount === 1) {
+          await click(handle);
+          await click('[data-panel-pick="' + first + '"]');
+          assert.equal(await current(), first, 'the drawer returns to My Panels');
+          assert(!await evaluate("return !!document.querySelector('[data-panel-step]');"));
+        } else await stepPanel('previous');
+        await click('[data-panel-close]');
+        await evaluate("layoutTest.setPanelScope('full-control');await layoutTest.settle();");
+        await ready('[data-panel-manage]');
+      }
+      await checkPairedLibrary(0);
+      await openPanelChoices();
+      await click('[data-panel-starter]');
+      await click('[data-panel-save]');
+      await showLivePanels();
+      assert((await panelIds()).includes(heading),'a separate X-Plane panel uses the same command');
+      await checkPairedLibrary(1);
+      await openStudio();
+      await click('[data-panel-edit]');
+      await click('[data-panel-delete]');
+      await click('[data-panel-confirm]');
+      await showLivePanels();
+      await ready('[data-default-guidance-panel][data-panel-selected]');
+      assert.equal((await writes()).length,1,'deleting the last panel restores the starter');
+      await copyDefaultPanel('[data-studio-start]');
+      await click('[data-panel-save]');
+      await showLivePanels();
+      const speedRead = '[data-instrument="flightGuidance.speed.set"] .read';
+      await ready(speedRead);
+      for (const open of [true, false]) {
+        const label = await evaluate(`layoutTest.setAircraftValues({'mcp.speed':180,'mcp.speedWindowOpen':${open}});
+          await layoutTest.settle();return document.querySelector('${speedRead}').ariaLabel;`);
+        assert(label.includes(open ? '180' : 'unknown'),'a closed MCP speed window cannot show a previous selection');
+      }
+      for (const aircraft of ['pmdg-737','fenix-a320']) {
+        win.setContentSize(1440,960);
+        await settled('return innerWidth;', width => width === 1440);
+        await evaluate("await layoutTest.scenario('" + aircraft + "');");
+        await click('#aircraft-panels-tab');
+        await ready('[data-studio-start]');
+        const setup = aircraft === 'pmdg-737' ? '[data-pmdg-sdk-setup]' : '#aircraft-mobiflight-notice';
+        assert(await evaluate(`const {specific} = layoutTest;
+          const top = () => document.querySelector('[data-studio-start]').getBoundingClientRect().top;
+          const before = top();
+          if (specific.templateId === 'fenix-a32x') {
+            layoutTest.previousDependencies = specific.dependencies;
+            specific.dependencies = {mobiflightEventModule:{required:true, connected:false, status:'missing'}};
+            await layoutTest.settle();
+          }
+          return document.querySelector('${setup}')?.getClientRects().length === 0 && top() === before;`),
+          aircraft + ' setup stays outside the panel layout');
+        await click('#aircraft-cockpit-tab');
+        assert(await evaluate(`return document.querySelector('${setup}').getClientRects().length > 0;`),
+          aircraft + ' setup remains visible on Cockpit');
+        if (aircraft === 'fenix-a320') await evaluate('layoutTest.specific.dependencies = layoutTest.previousDependencies;');
+        await click('#aircraft-panels-tab');
+        await copyDefaultPanel('[data-studio-start]');
+        assert.equal(await evaluate('return document.querySelector("[data-panel-name]").value;'), 'Approach');
+        await setInput('[data-panel-name]', 'Approach');
+        const tile = '[data-instrument="' + heading + '"]';
+        await ready(tile);
+        await click(tile);
+        await click('[data-tile-face="simple"]');
+        await click('[data-tile-size="2x1"]');
+        await click('[data-design-screen="phone"]');
+        assert.equal(await evaluate('return layoutTest.panels.editing;'),true);
+        await parkPage();
+        assert.equal(await evaluate('return document.querySelector("[data-panel-name]").value;'),'Approach',
+          'suspension preserves an unsaved layout');
+        assert(await evaluate(`return document.querySelector('${tile}').ariaPressed==='true';`), 'the phone layout keeps the selected instrument');
+        await click('[data-tile-face="auto"]');
+        await click('[data-design-screen="tablet"]');
+        assert(await evaluate(`return document.querySelector('${tile}').ariaPressed==='true';`), 'the tablet layout keeps the selected instrument');
+        await click('[data-tile-size="2x2"]');
+        if (aircraft === 'fenix-a320') {
+          await click('[data-instrument="surfaces.gear.set"]');
+          await click('[data-tile-hold]');
+        }
+        await capture('studio-edit-' + aircraft + '.png');
+        await click('[data-panel-save]');
+        await showLivePanels();
+        assert.equal(await evaluate('return layoutTest.panels.selected.layout.items[1].face;'),'auto');
+        assert.equal((await writes()).length,aircraft==='pmdg-737'?1:2,'editing visual layouts never executes controls');
+        await checkDesktopPanels();
+        await checkPanelFeedback('Desktop grid');
+        await click('#aircraft-cockpit-tab');
+        assert.equal(await evaluate("return layoutTest.panels.showPanel('Approach');"), '');
+        await ready(tile);
+        assert.equal(await evaluate("return document.querySelector('#aircraft-panels-tab').getAttribute('aria-selected');"),'true');
+        if (aircraft === 'fenix-a320') {
+          const file = { format:'flightfabric.panel', version:1, profileKey:'bundled/msfs/pmdg-737',
+            name:'Approach', commandIds:['flightGuidance.heading.set','example.unavailable'] };
+          const pickPanel = (name, text, checkBeforeRead = false) => evaluate(`
+            const input=document.querySelector('.custom-panels input[type=file]'), data=new DataTransfer();
+            const dataPart = ${Buffer.isBuffer(text) ? 'new Uint8Array(' + JSON.stringify([...text]) + ')' : JSON.stringify(text)};
+            data.items.add(new File([dataPart],${JSON.stringify(name)},{type:'application/json'}));
+            input.files=data.files;
+            let read=false;
+            if (${checkBeforeRead}) input.files[0].arrayBuffer=async()=>{read=true;return new ArrayBuffer(0)};
+            input.dispatchEvent(new Event('change',{bubbles:true}));
+            await layoutTest.settle();
+            return read;`);
+          const text = JSON.stringify(file);
+          await openPanelChoices();
+          for (const [name, bytes] of [['panel.txt',0],['panel.json.txt',0],['panel.json',65537]]) {
+            assert.equal(await pickPanel(name, text.padEnd(bytes), true), false, 'reject before reading ' + name);
+            assert(await evaluate(`return !!document.querySelector('.custom-panels dialog[open] .panel-alert')
+              && !document.querySelector('[data-panel-editor]');`));
+          }
+          for (const invalid of [text.replace('{','{"name":"Other",'), Buffer.from(text.replace('Approach','Caf\u00e9'),'latin1')]) {
+            await pickPanel('panel.json', invalid);
+            await ready('.custom-panels .panel-alert');
+            assert.equal(await evaluate('return !!document.querySelector("[data-panel-editor]");'),false);
+          }
+          await pickPanel('panel.JSON', text.padEnd(65536));
+          await ready('[data-panel-cancel]');
+          assert.match(await evaluate("return document.querySelector('.panel-editor .panel-alert').textContent;"),
+            /Different aircraft.*Unavailable controls: 1/);
+          assert.equal(await evaluate("return document.querySelector('[data-panel-name]').value;"), 'Approach 2');
+          await click('[data-panel-cancel]');
+          await ready(tile);
+          assert.equal((await writes()).length,2,'spoken navigation and import never dispatch aircraft commands');
+          // A cloud-backed file can finish reading after a different panel was chosen.
+          for (const fail of [true, false]) {
+            await evaluate(`const input=document.querySelector('.custom-panels input[type=file]'), data=new DataTransfer();
+              data.items.add(new File(['pending'],'layout.json',{type:'application/json'}));
+              input.files=data.files;
+              input.files[0].arrayBuffer=()=>new Promise((resolve,reject)=>{layoutTest.finishImport=()=>${fail}
+                ? reject(new Error('read failed'))
+                : resolve(new TextEncoder().encode(JSON.stringify({format:'flightfabric.panel',version:1,profileKey:layoutTest.panels.profileKey,
+                  name:'Imported',commandIds:['flightGuidance.heading.set']})).buffer);});
+              input.dispatchEvent(new Event('change',{bubbles:true}));`);
+            await click('.panel-strip [data-saved-panel]:not([data-panel-selected])');
+            const result = await evaluate(`layoutTest.finishImport();await layoutTest.settle();await layoutTest.settle();
+              return { draft:!!document.querySelector('[data-panel-editor]'), error:!!document.querySelector('.custom-panels .panel-alert') };`);
+            assert.deepEqual(result,{draft:false,error:false},'a late file read cannot disturb the new selection');
+            assert.equal(await evaluate("return layoutTest.panels.selected.name;"), 'My panel');
+            await click('.panel-strip [data-saved-panel]:not([data-panel-selected])');
+            await ready(tile);
+          }
+          const previous = await evaluate('return layoutTest.panels.selected.id;');
+          const name = '<b>Caf\u00e9/COM</b>';
+          await pickPanel('copy.json', JSON.stringify({ ...file, name, id:previous, target:270 }));
+          await ready('[data-panel-save]');
+          await click('[data-panel-save]');
+          await ready('[data-panel-command="example.unavailable"]');
+          await click('[data-panel-manage]');
+          const copy = await evaluate(`
+            const title=document.querySelector('[data-panel-selected]');
+            const missing=document.querySelector('[data-panel-command="example.unavailable"]');
+            const original=HTMLAnchorElement.prototype.click;
+            let filename;
+            try {
+              HTMLAnchorElement.prototype.click=function(){filename=this.download};
+              document.querySelector('[data-panel-export]').click();
+            } finally { HTMLAnchorElement.prototype.click=original; }
+            const panel=JSON.parse(JSON.stringify(layoutTest.panels.selected));
+            return {panel, title:title.textContent, markup:!!title.querySelector('b'),
+              unavailable:missing.textContent.includes('Unavailable') && !missing.querySelector('button,input'), filename};`);
+          assert.notEqual(copy.panel.id,previous);
+          assert.deepEqual(copy,{panel:{id:copy.panel.id,name,commandIds:file.commandIds}, title:name, markup:false,
+            unavailable:true, filename:'FlightFabric--b-Caf\u00e9-COM--b-.json'});
+          assert(!await evaluate("return !!document.querySelector('.panel-toolbar dialog[open]');"), 'export closes the options');
+          const equivalent = name.normalize('NFD');
+          await pickPanel('copy.json', JSON.stringify({ ...file, name:equivalent }));
+          await ready('[data-panel-save]');
+          assert.equal(await evaluate("return document.querySelector('[data-panel-name]').value;"), equivalent + ' 2');
+          await setInput('[data-panel-name]', equivalent.toUpperCase());
+          assert(await evaluate("return document.querySelector('[data-panel-save]').disabled;"),
+            'a manually entered equivalent name cannot overwrite another panel');
+          await click('[data-panel-cancel]');
+          await click('dialog[open] [data-panel-keep-editing]');
+          assert.equal(await evaluate("return document.querySelector('[data-panel-name]').value;"), equivalent.toUpperCase(),
+            'cancelling an edited import preserves the draft until explicitly discarded');
+          await click('[data-panel-cancel]');
+          await click('dialog[open] [data-panel-discard]');
+          assert.equal((await writes()).length,2,'saving and exporting an imported copy never sends a command');
+          await evaluate(`layoutTest.panels.select(${JSON.stringify(previous)});await layoutTest.settle();`);
+          await showLivePanels();
+          await ready(tile);
+        }
+        const readings = aircraft === 'fenix-a320'
+          ? { 'flightGuidance.headingDeg':245, 'flightGuidance.altitudeFt':3000, 'flightGuidance.speedValue':180,
+            'flightGuidance.trkFpaMode':false, 'flightGuidance.machMode':false, 'flightGuidance.headingManaged':false,
+            'flightGuidance.headingDashes':false, 'flightGuidance.speedDashes':false,
+            'flightGuidance.ap1':true, 'controls.flapsHandle':'1','lights.landingLeftMode':'on', 'lights.landingRightMode':'off' }
+          : { 'mcp.headingDeg':245, 'mcp.speed':180, 'mcp.altitudeFt':3000 };
+        for (const width of [1440,390,320]) {
+          win.setContentSize(width,width===1440?960:844);
+          await evaluate('layoutTest.setAircraftValues(' + JSON.stringify(readings) + ');await layoutTest.settle();');
+          await wait(150);
+          await evaluate('document.querySelector(".panel-canvas").scrollIntoView({block:"center",behavior:"instant"});');
+          assert.equal(await evaluate('return innerWidth;'),width, 'the renderer uses the requested screen width');
+          await capture('studio-' + aircraft + '-' + width + '.png');
+          assert(await evaluate(`return document.querySelector('${tile} .read').ariaLabel.includes('245')
+            && document.getElementById('vue-main-root').scrollWidth<=innerWidth;`), 'current heading and no horizontal overflow at '+width);
+          assert.equal(await evaluate(`return !!document.querySelector('${tile} .modebar');`),aircraft==='fenix-a320');
+        }
+        if (aircraft === 'pmdg-737') {
+          // A mixed Approach grid has two-row levers as well as single-row
+          // buttons. Its outer box alone doesn't establish that it fits.
+          await showLivePanels('aircraft-control');
+          await click('[data-panel-full]');
+          for (const [width,height] of [[844,326],[390,698],[778,338]]) {
+            win.setContentSize(width,height);
+            assert(await settled(`const c=document.querySelector('.panel-canvas[data-fit="auto"]');
+              if(innerWidth!==${width} || !c?.classList.contains('${width>height?'tablet':'phone'}')) return false;
+              const frame=c.getBoundingClientRect(), g=c.querySelector('.layout-grid');
+              const rows=[...g.querySelectorAll('[data-instrument]')].map(t=>t.getBoundingClientRect());
+              const bottom=Math.max(...rows.map(r=>r.bottom));
+              return rows.every(r=>r.left>=frame.left-1 && r.right<=frame.right+1 && r.top>=frame.top-1)
+                && bottom<=frame.bottom+1 && bottom>=frame.bottom-0.12*frame.height
+                && [...g.querySelectorAll('.face button')].filter(b=>b.checkVisibility()).every(b=>{
+                  const r=b.getBoundingClientRect();
+                  return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                });`, Boolean), 'mixed panel fits without scrolling at '+width+'x'+height);
+          }
+          await click('[data-panel-close]');
+          win.setContentSize(320,844);
+          await ready('.panel-canvas.phone');
+        }
+        if (aircraft === 'fenix-a320') {
+          const rail = '[data-instrument="surfaces.flaps.set"] .flaprail';
+          const travel = await evaluate(`return document.querySelector('${rail} .groove').getBoundingClientRect().width / 4;`);
+          await swipe(rail,travel,0,{hold:220,cancel:true});
+          await swipe(rail+' .flapPull',travel,1,{returnToStart:true});
+          await swipe(rail+' .flapPull',3,-30);
+          await click('.flapValue');
+          assert.equal(await evaluate(`return document.querySelector('dialog[open] [aria-pressed=true]')?.textContent;`), '1',
+            'the flap readout still opens the precision picker');
+          await capture('panel-flaps-320.png');
+          await checkDialogFeedback();
+          await escape();
+          assert.equal(await evaluate("return document.querySelector('.flapValue').textContent;"),'1',
+            'cancelling leaves the actual position on the panel');
+          assert.equal((await writes()).length,2,'previewing a flap position sends no command');
+          await swipe(rail+' .flapPull',travel*2,2,{during:async()=>{
+            assert.equal((await writes()).length,2,'an immediate flap drag only previews until release');
+          }});
+          assert.equal((await writes()).length,3,'releasing a new flap position writes once');
+          assert.equal(await evaluate('return layoutTest.lastCommandShowsToast;'), false, 'grid commands omit bottom toasts');
+          assert.deepEqual((await writes()).at(-1),{type:'canonical',commandId:'surfaces.flaps.set',input:{value:'3'}});
+          const gear = '[data-instrument="surfaces.gear.set"] .matte';
+          await swipe(gear,0,0);
+          await swipe(gear,0,0,{hold:700,cancel:true});
+          assert.equal((await writes()).length,3,'a tap or interrupted hold cannot change protected gear');
+          await swipe(gear,0,0,{hold:700,during:async () => {
+            assert.equal((await writes()).length,3,'wait for release even after engaging');
+          }});
+          assert.equal((await writes()).length,4,'a protected press sends once on release');
+          assert.deepEqual((await writes()).at(-1),{type:'canonical',commandId:'surfaces.gear.set',input:{value:'up'}});
+          const spaceKey = type => win.webContents.debugger.sendCommand('Input.dispatchKeyEvent',
+            {type,windowsVirtualKeyCode:32,code:'Space',key:' '});
+          await evaluate(`document.querySelector('${gear}:last-child').focus();`);
+          await spaceKey('keyDown');
+          await spaceKey('keyUp');
+          assert.equal((await writes()).length,4,'brief keyboard activation is protected too');
+          await spaceKey('keyDown');
+          await wait(700);
+          await spaceKey('keyUp');
+          assert.equal((await writes()).length,5,'a held keyboard action fires only once');
+          assert.deepEqual((await writes()).at(-1),{type:'canonical',commandId:'surfaces.gear.set',input:{value:'down'}});
+          const lever = '[data-instrument="surfaces.gear.set"] .lever';
+          const lights = '[data-instrument="lights.landing.set"] .lever';
+          // On a narrow phone Landing lights wraps, Spoilers stays on one line
+          // and only the landing lights have a Mixed indication.
+          const switchShape = id => evaluate(`
+            const face=document.querySelector('[data-instrument="${id}"] .face');
+            const pivot=face.querySelector('.pivot').getBoundingClientRect();
+            return [pivot.top-face.getBoundingClientRect().top,pivot.width,pivot.height].map(Math.round);`);
+          assert(await evaluate(`return document.querySelector('${lights}').disabled;`),'mixed lights have no opposite position');
+          const spoilers = await switchShape('surfaces.spoilersArmed.set');
+          assert.deepEqual(await switchShape('lights.landing.set'),spoilers,'neighbouring switches line up despite their labels');
+          await evaluate("layoutTest.setAircraftValues({'lights.landingRightMode':'on'});await layoutTest.settle();");
+          assert.deepEqual(await switchShape('lights.landing.set'),spoilers,'clearing Mixed leaves the switch in place');
+          await swipe(lights,0,0);
+          assert.deepEqual((await writes()).slice(5),[{type:'canonical',commandId:'lights.landing.set',input:{value:false}}],
+            'the centre of a known switch selects its opposite position once');
+          await evaluate("layoutTest.flight.setFlightState('live');await layoutTest.settle();");
+          await wait(20);
+          const showGear = state => evaluate(`layoutTest.flight.updateGear({gearState:'${state}'});await layoutTest.settle();`);
+          const gearShape = () => evaluate(`
+            const slot=document.querySelector('${lever} .gearSlot');
+            const handle=slot.querySelector('i').getBoundingClientRect();
+            return [slot.getBoundingClientRect().height,handle.width,handle.height];`);
+          await showGear('TRANSIT');
+          assert(await evaluate(`return document.querySelector('${lever}').disabled;`),'in-transit gear cannot be toggled');
+          const dimensions = await gearShape();
+          await showGear('UP');
+          assert.deepEqual(await gearShape(),dimensions,'the transit indication does not resize the gear handle');
+          await swipe(lever,0,0);
+          await swipe(lever,0,0,{hold:700,during:()=>showGear('TRANSIT')});
+          assert.equal((await writes()).length,6,'a tap or changing indication cannot bypass the gear hold');
+          await showGear('UP');
+          await swipe(lever+' .gearSlot i',0,0,{hold:700,during:async()=>{
+            assert.deepEqual(await gearShape(),dimensions,'pressing the gear handle does not shrink its slot or grip');
+          }});
+          assert.deepEqual((await writes()).slice(6),[{type:'canonical',commandId:'surfaces.gear.set',input:{value:'down'}}],
+            'the gear handle honours hold protection and sends once');
+          await evaluate("layoutTest.flight.setFlightState('connecting');");
+        }
+        await click(tile + ' .read');
+        assert(await evaluate(`const field=document.querySelector('dialog[open] input');
+          return field===document.activeElement && field.selectionStart===0 && field.selectionEnd===field.value.length;`),
+          'tapping the readout selects the number for precise entry');
+        await checkTargetAboveKeyboard();
+        if (aircraft === 'pmdg-737') {
+          await setInput(tile + ' dialog input','265');
+          const updateLayout = changed => evaluate(`const store=layoutTest.panels;
+            const {profileKey,profileRevision,revision,selected}=store;
+            const panels=JSON.parse(JSON.stringify(store.savedPanels));
+            const active=panels.find(panel=>panel.id===selected.id);
+            if (${changed}) {
+              const [speed,dial]=active.layout.items;
+              [speed.phone,dial.phone]=[dial.phone,speed.phone];
+            } else panels.push({id:'new-panel',name:'Runway',commandIds:['lights.landing.set']});
+            store.receive({profileKey,profileRevision,revision:revision+1,panels});
+            await layoutTest.settle();
+            return document.querySelector('dialog[open] input')?.value || '';`);
+          assert.equal(await updateLayout(false),'265','an unrelated panel update keeps the open target');
+          const retained = await evaluate(`const store=layoutTest.controls, catalogue=store.aircraftCommandCatalogue;
+            store.applyControlCapabilities({aircraftCommands:{...catalogue,commands:Object.values(catalogue.commands)
+              .filter(command=>command.id!=='lights.taxi.set')}});
+            await layoutTest.settle();
+            return document.querySelector('dialog[open] input')?.value;`);
+          assert.equal(retained,'265','an unrelated capability refresh preserves the staged target');
+          assert(await interruptHeading());
+          assert.equal(await evaluate("return !!document.querySelector('dialog[open]');"), false,
+            'an interrupted command closes its target even if that command is restored');
+          await click(tile + ' .read');
+          await setInput(tile + ' dialog input','265');
+          await parkPage();
+          assert.equal(await evaluate("return !!document.querySelector('dialog[open]');"), false,
+            'a parked instrument must drop its unsent target');
+          await click(tile + ' .read');
+          await setInput(tile + ' dialog input','265');
+          assert.equal(await updateLayout(true),'','moving the dial retires its open target');
+          assert.equal((await writes()).length,1,'neither update submits the target');
+          await click(tile + ' .read');
+        }
+        await setInput(tile + ' dialog input','270');
+        await click(tile + ' dialog button[type="submit"]');
+        assert.deepEqual((await writes()).at(-1),{type:'canonical',commandId:heading,input:{value:270}});
+        assert(await evaluate(`layoutTest.specific.receivedAt-=4000;await layoutTest.settle();
+          return document.querySelector('${tile} .read').ariaLabel.includes('unknown');`),
+          'delivery alone cannot light an expired display');
+      }
+      const adjusted = [];
+      const originalWrites = (await writes()).length;
+      for (const [aircraft, command, checks] of [
+        ['pmdg-737','surveillance.squawk.set',[['0042','Raise'],['1200','Lower'],['0000','Lower'],['7777','Raise']]],
+        ['fbw-a32nx','radios.com1.setStandby',[['118.015','Raise'],['118.025','Lower'],['118.000','Lower'],['136.990','Raise']]],
+      ]) {
+        await evaluate("await layoutTest.scenario('" + aircraft + "');");
+        await click('#aircraft-panels-tab');
+        await openPanelChoices();
+        await click('[data-panel-blank]');
+        await click('[data-panel-add="' + command + '"]');
+        await click('[data-panel-save]');
+        await showLivePanels();
+        const tile = '[data-instrument="' + command + '"]';
+        if (command === 'radios.com1.setStandby') {
+          await evaluate(`layoutTest.setAircraftValues({'radios.com1.activeMhz':118.7, 'radios.com1.standbyMhz':124.85,
+            'radios.com1.installed':true, 'radios.com1.status':0, 'radios.com1.spacingMode':1});await layoutTest.settle();`);
+        }
+        await click(tile + ' .read');
+        for (const [entry, button] of checks) {
+          await setInput(tile + ' dialog input',entry);
+          await click(tile + ' dialog [aria-label="' + button + ' target"]');
+          assert.equal(await evaluate(`return document.querySelector('${tile} dialog button[type="submit"]').disabled;`),
+            false, command + ' remains valid when nudging ' + entry);
+          adjusted.push(await evaluate(`return document.querySelector('${tile} dialog input').value;`));
+        }
+        if (command === 'radios.com1.setStandby') {
+          await evaluate("layoutTest.setAircraftValues({'radios.com1.spacingMode':0});await layoutTest.settle();");
+          await setInput(tile + ' dialog input','124.855');
+          assert(await evaluate(`return document.querySelector('${tile} dialog button[type="submit"]').disabled;`));
+          await setInput(tile + ' dialog input','124.850');
+          await checkTargetAboveKeyboard();
+          await checkDialogFeedback();
+          await click(tile + ' dialog [aria-label="Raise target"]');
+          assert.equal(await evaluate(`return document.querySelector('${tile} dialog input').value;`), '124.875');
+        }
+        await click(tile + ' dialog [aria-label="Close"]');
+      }
+      assert.deepEqual(adjusted, ['0043','1177','0000','7777','118.025','118.015','118','136.99'],
+        'nudges preserve four digits and skip invalid squawks and COM channels');
+      assert.equal((await writes()).length, originalWrites, 'nudging and dismissing a target never submits it');
+      // The 737 starter is an ordinary editable panel. Exercise both screen
+      // layouts using the bundled command catalogue and fresh cockpit fields.
+      assert(await evaluate('return !!document.querySelector("[data-default-guidance-panel]");'), 'a saved grid leaves guidance available');
+      await evaluate("await layoutTest.scenario('pmdg-737');");
+      await click('#aircraft-panels-tab');
+      await copyDefaultPanel('[data-default-guidance-panel]');
+      assert.equal(await evaluate('return document.querySelector("[data-panel-name]").value;'), 'MCP');
+      assert.equal(await evaluate('return document.querySelectorAll("[data-instrument]").length;'), 22);
+      await click('[data-design-screen="phone"]');
+      const mcpKey = id => '[data-instrument="flightGuidance.' + id + '"]';
+      const fdLeft = mcpKey('flightDirectorCaptain.set'), fdRight = mcpKey('flightDirectorFirstOfficer.set');
+      const atArm = mcpKey('autothrottleArm.set');
+      await click(atArm);
+      await click('.tile-tools-link');
+      await capture('mcp-switch-inspector.png');
+      assert(await evaluate(`return !document.querySelector('[data-tile-hold]') &&
+        document.querySelector('.inspector').textContent.includes('Hold until Release');`), 'Studio explains the mandatory A/T ARM hold');
+      await click(fdLeft);
+      assert(await evaluate(`return !document.querySelector('[data-tile-hold]').disabled &&
+        document.querySelector('[data-tile-hold]').ariaPressed === 'false';`), 'F/D protection stays optional');
+      await click(mcpKey('lnav.engage'));
+      assert.equal((await writes()).length, originalWrites, 'previewing a mode key never commands the aircraft');
+      await click('[data-panel-save]');
+      await showLivePanels('aircraft-control');
+      await ready('.panel-toolbar [data-panel-full]');
+      assert.equal((await panelIds()).length, 22);
+      const mcpFields = {
+        'mcp.courseCaptainDeg': 247, 'mcp.courseFirstOfficerDeg': 247, 'mcp.verticalSpeedFpm': -800,
+        'mcp.speed': 180, 'mcp.speedWindowOpen': true, 'mcp.speedIsMach': false,
+        'mcp.headingDeg': 245, 'mcp.altitudeFt': 3000, 'afds.cmdA': true, 'afds.cmdB': false,
+        'afds.flightDirectorCaptain': true, 'afds.flightDirectorFirstOfficer': false, 'afds.autothrottleArm': true,
+        'afds.lnav': false, 'afds.headingSelect': true, 'afds.speed': true, 'afds.verticalSpeed': true,
+      };
+      const reportMcp = fields => evaluate('layoutTest.setAircraftValues(' + JSON.stringify(fields) + ');await layoutTest.settle();');
+      await reportMcp(mcpFields);
+      const windowLabel = id => evaluate('return document.querySelector(' + JSON.stringify(mcpKey(id) + ' .read') + ').ariaLabel;');
+      const modeLabel = id => evaluate('return document.querySelector(' + JSON.stringify(mcpKey(id) + ' .pad') + ').ariaLabel;');
+      assert.match(await windowLabel('verticalSpeed.set'), /-800/);
+      assert.match(await windowLabel('course.firstOfficer'), /247/);
+      assert.match(await windowLabel('mach.set'), /unknown/);
+      assert.match(await modeLabel('autopilot1.engage'), /, active/);
+      await reportMcp({ 'mcp.speed': 0.78, 'mcp.speedIsMach': true });
+      assert.match(await windowLabel('mach.set'), /0\.78/);
+      assert.match(await windowLabel('speed.set'), /unknown/);
+      await reportMcp({ 'mcp.speed': null });
+      assert.match(await windowLabel('mach.set'), /unknown/);
+      await reportMcp(mcpFields);
+      await click('[data-panel-full]');
+      const setLayout = async choice => {
+        await click(handle);
+        await click('[data-panel-layout-option="' + choice + '"]');
+        await click('[aria-label="Close panel selector"]');
+      };
+      const setFit = async choice => {
+        await click(handle);
+        await click('[data-panel-fit-option="' + choice + '"]');
+        await click('[aria-label="Close panel selector"]');
+        await ready('.panel-canvas[data-fit="' + choice + '"]');
+      };
+      async function resizePhone(landscape) {
+        const [width,height] = landscape ? [844,390] : [390,844];
+        win.setContentSize(width,height);
+        assert(await settled('return innerWidth===' + width + ' && innerHeight===' + height + ';',Boolean));
+      }
+      async function rotatePanel(panel) {
+        const before = await writes();
+        for (const fit of ['auto','comfort','exact']) {
+          if (fit!=='auto') await setFit(fit);
+          await checkPanelRotations(win, evaluate, { panel, fit });
+        }
+        await setFit('auto');
+        // Turn a dial, rotate the viewport while the finger is down, then
+        // release. A proposed value must never cross the orientation change.
+        await resizePhone(false);
+        await ready('.panel-canvas.phone');
+        const knob = '[data-instrument="'+heading+'"]';
+        await swipe(knob+' .rotor',0,-46,{hold:220,during:async () => {
+          await ready(knob+' .turning');
+          await resizePhone(true);
+          await ready('.panel-canvas.tablet');
+        }});
+        assert(!await evaluate("return !!document.querySelector('.instrument.touching, dialog[open]');"),
+          'rotating cancels the active turn without opening a dialog');
+        assert.deepEqual(await writes(),before,'rotation and fit changes cannot send commands');
+      }
+      const checkTileSpacing = async () => {
+        const overlap = await evaluate(`const tiles=[...document.querySelectorAll('.panel-canvas [data-instrument]')];
+          for(const [index,tile] of tiles.entries()) {
+            const a=tile.getBoundingClientRect();
+            for(const other of tiles.slice(index+1)) {
+              const b=other.getBoundingClientRect();
+              if(a.left<b.right-1 && b.left<a.right-1 && a.top<b.bottom-1 && b.top<a.bottom-1)
+                return [tile.dataset.instrument, other.dataset.instrument];
+            }
+          }
+          return [];`);
+        assert.deepEqual(overlap, [], 'each instrument occupies its own space, including push/pull buttons');
+      };
+      const fitsScreen = async label => {
+        const fit = await settled(`const root=document.querySelector('.custom-panels.expanded'), canvas=root.querySelector('.panel-canvas');
+          const view=canvas.getBoundingClientRect(), grid=canvas.querySelector('.layout-grid').getBoundingClientRect();
+          return root.scrollHeight<=root.clientHeight && root.scrollWidth<=root.clientWidth &&
+            grid.left>=view.left-1 && grid.right<=view.right+1 && grid.top>=view.top-1 && grid.bottom<=view.bottom+1 &&
+            root.querySelector('.panel-result').getBoundingClientRect().bottom<=view.top+1 &&
+            [...canvas.querySelectorAll('[data-instrument]')].every(tile=>{
+              const r=tile.getBoundingClientRect();
+              return r.top>=grid.top-1 && r.bottom<=grid.bottom+1 && r.left>=grid.left-1 && r.right<=grid.right+1;
+            });`, Boolean);
+        assert(fit,label);
+        await checkGrip();
+        await checkTileSpacing();
+      };
+      assert.equal(await evaluate("return document.querySelector('.panel-result').textContent.trim();"), '', 'idle panels leave room for controls');
+      await rotatePanel('MCP');
+      const swapDials = screen => evaluate(`const lib = layoutTest.panels;
+        const {profileKey, profileRevision, revision, savedPanels, selected} = lib;
+        const panels = JSON.parse(JSON.stringify(savedPanels));
+        const panel = panels.find(p=>p.id===selected.id);
+        const item = id => panel.layout.items[panel.commandIds.indexOf('flightGuidance.'+id+'.set')];
+        const heading = item('heading'), speed = item('speed'), screen = '${screen}';
+        [heading[screen],speed[screen]] = [speed[screen],heading[screen]];
+        lib.receive({profileKey,profileRevision,revision:revision+1,panels});
+        await layoutTest.settle();
+        if (lib.revision !== revision+1) throw new Error('Expected the paired device to receive the PC edit');`);
+      for (const [width, height, size] of [[1024, 768, 'tablet'], [390, 844, 'phone'], [320, 720, 'phone']]) {
+        win.setContentSize(width, height);
+        await settled('return innerWidth;', current => current === width);
+        await ready('.panel-canvas.' + size);
+        await checkWidth(width);
+        await checkGrip();
+        await capture('mcp-' + width + '.png');
+        if (width === 320) {
+          win.setContentSize(320,568);
+          await checkWidth(320);
+          const scrollPosition = () => evaluate("return document.querySelector('.panel-canvas').scrollTop;");
+          await evaluate("document.querySelector('.panel-canvas').scrollTop=100;");
+          const position = await scrollPosition();
+          assert(position > 0, 'a short phone can scroll the MCP');
+          await togglePanelLock();
+          assert.equal(await scrollPosition(),position,'locking keeps the same controls in view');
+          await togglePanelLock();
+          assert.equal(await scrollPosition(),position,'unlocking keeps the same controls in view');
+          await parkPage();
+          assert.equal(await scrollPosition(),position,'resuming the page keeps the same controls in view');
+          await swapDials('tablet');
+          assert.equal(await scrollPosition(),position,'a tablet-only edit keeps the phone scrolled to the same controls');
+          win.setContentSize(width,height);
+          await checkWidth(width);
+        }
+        if (width === 390) {
+          await click(mcpKey('heading.set') + ' .read');
+          await setInput('dialog[open] input','270');
+          await swapDials('tablet');
+          assert.equal(await evaluate("return document.querySelector('dialog[open] input')?.value;"),'270',
+            'a tablet-only edit preserves the phone draft');
+          await escape();
+          // A PC edit can put Speed + under the finger between pressing Heading +
+          // and the synthetic click following touchend. Swap back for the next gesture.
+          await swipe(mcpKey('heading.set')+' [data-nudge="1"]',0,0,{hold:50,during:()=>swapDials('phone')});
+          assert.equal((await writes()).length,originalWrites,'a PC edit during a touch cannot send either dial command');
+          await swapDials('phone');
+          assert(await evaluate(`const button=document.querySelector('${fdLeft} button');
+            const label=button.querySelector('.switch-track span').getBoundingClientRect();
+            return button.contains(document.elementFromPoint(label.left+label.width/2,label.top+label.height/2));`),
+            'the grip leaves the captain flight director reading tappable');
+          const knob = mcpKey('heading.set') + ' .rotor';
+          const draftValue = () => evaluate("return document.querySelector('dialog[open] input')?.value;");
+          await swipe(knob,0,0);
+          await swipe(knob,2,-5);
+          await swipe(knob,0,-5,{hold:220});
+          await swipe(knob,20,-50,{hold:220,cancel:true});
+          await swipe(knob,20,-50,{hold:220,returnToStart:true});
+          await swipe(knob,20,-50,{hold:220,during:()=>evaluate("window.dispatchEvent(new Event('resize'));")});
+          assert.equal(await draftValue(), undefined, 'taps and interrupted turns do not open a target');
+          assert.equal((await writes()).length,originalWrites,'small movements, cancellation, return or resize never send');
+          const panelHeight = () => evaluate("return document.querySelector('.panel-canvas').clientHeight;");
+          const unlockedHeight = await panelHeight();
+          await togglePanelLock();
+          assert.equal(await panelHeight(),unlockedHeight,'the lock indicator reserves no footer space');
+          await reportMcp({ 'mcp.headingDeg': 246 });
+          assert.match(await windowLabel('heading.set'), /246/, 'readings stay live while locked');
+          await swipe(knob,0,-50,{hold:220});
+          await togglePanelLock();
+          await reportMcp(mcpFields);
+          assert.equal((await writes()).length,originalWrites,'locked dials cannot send');
+          for (const drift of [-20,20]) {
+            const before = (await writes()).length;
+            // A thumb can start moving immediately, curve off the knob and
+            // continue outside the tile. A slower deliberate turn also works.
+            await swipe(knob, drift, -50, {hold:drift<0 ? 0 : 220, via:[[0,-10],[drift/4,-23],[drift/2,-38]], during:async () => {
+              await ready(mcpKey('heading.set') + ' .read[aria-label*=" 250 "]');
+              assert.equal((await writes()).length,before,'no command during the turn');
+            }});
+            assert.deepEqual((await writes()).slice(before),[{type:'canonical',commandId:heading,input:{value:250}}],
+              'sideways thumb drift does not change a vertical turn, and release sends once');
+            assert.equal(await draftValue(),undefined,'direct turns do not summon the editor');
+            await click(mcpKey('heading.set')+' .read');
+            await setInput('dialog[open] input','250');
+            await swipe('dialog[open] [role=slider]',40,0);
+            assert.equal(await draftValue(),'254','the wheel refines the draft without restarting from the live reading');
+            await swipe('dialog[open] [role=slider]',-60,0,{cancel:true});
+            assert.equal(await draftValue(),'254','a cancelled swipe restores the draft');
+            await click('dialog[open] [aria-label="Raise target"]');
+            assert.equal(await draftValue(),'255');
+            if (drift < 0) await capture('mcp-adjust-390.png');
+            assert(await evaluate(`const d=document.querySelector('dialog[open]');
+              return d.querySelector('[role=slider]').ariaValueNow==='255' && !/Say |Target \\(|Step /.test(d.innerText);`),
+              'the adjusted heading is announced without extra instructions in the dialog');
+            await escape();
+            assert.match(await windowLabel('heading.set'), /245/);
+          }
+          assert.equal((await writes()).length,originalWrites+2,'review and dismissal do not command the simulator');
+          const increase = mcpKey('heading.set') + ' [data-nudge="1"]';
+          await swipe(increase,0,0);
+          assert.deepEqual((await writes()).at(-1),{type:'canonical',commandId:heading,input:{value:246}});
+          await reportMcp({'mcp.headingDeg':246});
+          await skipNextMove();
+          await swipe(increase,-36,0,{hold:650});
+          assert.equal((await writes()).length,originalWrites+3,'releasing away cancels a repeating nudge even without a move event');
+          await swipe(increase,0,0,{hold:800,during:async () => {
+            assert.equal((await writes()).length,originalWrites+3,'holding plus only previews the repeated steps');
+          }});
+          assert.equal((await writes()).length,originalWrites+4,'releasing plus sends the final value once');
+          assert((await writes()).at(-1).input.value > 247,'long press moves more than one step');
+          await reportMcp(mcpFields);
+        }
+      }
+      const panelBounds = () => evaluate(`const root=document.querySelector('.custom-panels.expanded');
+        const r=root.querySelector('.panel-canvas').getBoundingClientRect();
+        return [Math.round(r.left),Math.round(root.clientWidth-r.right)];`);
+      const margins = await panelBounds();
+      assert(margins.every(n=>n>=0 && n<10),'the grip reserves no column beside the grid');
+      await fitsScreen('Auto fit packs all 737 rows into a 320 × 720 screen');
+      await setFit('comfort');
+      assert(await evaluate("const c=document.querySelector('.panel-canvas');return c.scrollHeight>c.clientHeight;"),
+        'Comfort retains the taller rows');
+      // The last button in tab order (APP) sits above the lowest grid row.
+      // At 720px it is still in view even though the grid scrolls.
+      win.setContentSize(320,520);
+      await settled('return innerHeight;', height=>height===520);
+      await evaluate(`const first=document.querySelector('${handle}');
+        first.focus();
+        first.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true,cancelable:true}));`);
+      assert(await settled(`const c=document.querySelector('.immersive .panel-canvas');
+        const last=document.activeElement, r=last.getBoundingClientRect();
+        return c.contains(last) && c.scrollTop>0 && last.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));`, Boolean),
+        'Shift+Tab from the panel handle reveals the last control in Comfort mode');
+      assert(await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));
+        return document.activeElement===document.querySelector('${handle}');`),
+        'Tab wraps back to the panel handle');
+      win.setContentSize(320,720);
+      await settled('return innerHeight;', height=>height===720);
+      await setFit('auto');
+      await fitsScreen('Auto fit restores the compact grid without rotating');
+      await tap(await evaluate(`const r=document.querySelector('${handle}').getBoundingClientRect();
+        return {x:innerWidth/2,y:r.bottom+1};`));
+      assert(await evaluate("return !document.querySelector('dialog[open]');"),'the gap below the grip does not open the drawer');
+      await swipe(handle,0,18);
+      await swipe(handle,0,80,{cancel:true});
+      await swipe(handle,0,80,{returnToStart:true});
+      await swipe(handle,0,80,{during:()=>evaluate("window.dispatchEvent(new Event('resize'))")});
+      await swipe(handle,75,10);
+      assert(await evaluate("return !document.querySelector('dialog[open]');"),'a short or interrupted pull leaves the top drawer closed');
+      await swipe(handle,5,90,{during:async () => {
+        const bottom=await settled(`return document.querySelector('${drawerOpen} .drawer-body')?.getBoundingClientRect().bottom;`,
+          current=>Math.abs(current-90)<3);
+        assert(Math.abs(bottom-90)<3,'the top drawer follows the pull before release');
+      }});
+      await ready(drawerOpen);
+      await capture('mcp-switcher-top-320.png');
+      // Rotate with the drawer open. The settings must remain scrollable
+      // without a tap going through to the aircraft.
+      const beforeDrawer = await writes();
+      await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:5 });
+      win.setContentSize(720,320);
+      await ready('.panel-canvas.tablet');
+      for (const selector of ['[data-panel-pick][aria-current]', '[data-panel-layout-option="phone"]',
+        '[data-panel-fit-option="exact"]','[data-panel-side="top"]','[data-panel-exit]']) {
+        const reachable = await evaluate(`const el=document.querySelector('${drawerOpen} ${selector}');
+          el.scrollIntoView({block:'center',behavior:'instant'});
+          const r=el.getBoundingClientRect();
+          return r.width>=44 && r.height>=44 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));`);
+        assert(reachable,'drawer target after rotating a small phone: '+selector);
+      }
+      await capture('mcp-drawer-landscape.png');
+      win.setContentSize(320,720);
+      await ready('.panel-canvas.phone');
+      await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled:false });
+      assert.deepEqual(await writes(),beforeDrawer);
+      await swipe(drawerOpen + ' .drawer-foot button',0,-80);
+      assert(await backAtHandle(),'swiping up from the footer dismisses without exiting full screen');
+      await click(handle);
+      await click('[data-panel-side="left"]');
+      await click('[aria-label="Close panel selector"]');
+      await checkGrip();
+      await swipe(handle,18,0);
+      await swipe(handle,75,0,{cancel:true});
+      await swipe(handle,85,0,{returnToStart:true});
+      await swipe(handle,80,0,{during:()=>evaluate("window.dispatchEvent(new Event('resize'))")});
+      await swipe(handle,10,75);
+      assert(await evaluate("return !document.querySelector('dialog[open]');"),'short, interrupted and vertical gestures leave the drawer closed');
+      await swipe(handle,90,5,{during:async () => {
+        const width = await settled(`return document.querySelector('${drawerOpen} .drawer-body')?.getBoundingClientRect().right;`,
+          current=>Math.abs(current-90)<3);
+        assert(Math.abs(width-90)<3,'the drawer follows the grip before release');
+      }});
+      await ready(drawerOpen);
+      const otherPanel = '[data-panel-pick]:not([aria-current])';
+      await swipe(otherPanel,-72,0,{cancel:true});
+      assert(await evaluate(`return !!document.querySelector('${drawerOpen}');`),'cancelled dismissal keeps the drawer open');
+      await swipe(otherPanel,-72,0);
+      assert(await backAtHandle(),'swiping a row toward the left edge dismisses without selecting it');
+      assert.equal(await evaluate('return layoutTest.panels.selected.name;'),'MCP');
+      await click(handle);
+      await click('[data-panel-side="right"]');
+      await checkWidth(320);
+      await capture('mcp-switcher-320.png');
+      await tap({x:12, y:360});
+      assert(await backAtHandle(), 'tapping outside closes the drawer without touching a control');
+      assert(await evaluate(`return document.querySelector('${handle}').getBoundingClientRect().right >= innerWidth - 10;`));
+      await checkGrip();
+      assert.deepEqual(await panelBounds(),margins,'moving the grip does not move the panel');
+      await swipe(handle,-85,0);
+      await ready(drawerOpen);
+      await swipe(drawerOpen + ' [data-panel-lock]',70,0);
+      assert(await backAtHandle(),'right-edge dismissal stays on the panel');
+      assert(!await evaluate('return layoutTest.panels.controlsLocked;'),'swiping across Lock never activates it');
+      await click(handle);
+      await click('[data-panel-side="top"]');
+      await escape();
+      assert(await backAtHandle(), 'Escape closes only the drawer');
+      await setLayout('tablet');
+      await ready('.panel-canvas.tablet');
+      await checkWidth(320);
+      assert(await evaluate(`const grid=document.querySelector('.panel-canvas.tablet');
+        return grid.scrollWidth > grid.clientWidth && [...grid.querySelectorAll('button')]
+          .filter(b => b.checkVisibility()).every(b => b.getBoundingClientRect().width >= 44);`),
+        'a six-column layout on a narrow phone pans within its grid without shrinking touch targets');
+      await capture('mcp-locked-tablet-320.png');
+      await setFit('exact');
+      await fitsScreen('Fit exactly handles a wide tablet grid forced onto a phone');
+      assert(await evaluate("const c=document.querySelector('.panel-canvas');return c.scrollWidth<=c.clientWidth;"),
+        'no sideways scrollbar remains under a scaled tablet grid');
+      await swipe(mcpKey('heading.set')+' .read',0,0);
+      await ready('dialog[open] input');
+      assert(await evaluate("return document.querySelector('dialog[open] [type=submit]').getBoundingClientRect().height>=44;"),
+        'precise entry remains full size inside an exactly fitted panel');
+      await escape();
+      await setFit('auto');
+      await click(handle);
+      await click('[data-panel-exit]');
+      async function switchGridStyle() {
+        await click('[data-panel-full]');
+        await click(handle);
+        await click('[data-panel-style][aria-pressed="false"]');
+        await click('[aria-label="Close panel selector"]');
+      }
+      await switchGridStyle();
+      await ready('.panel-canvas.simple');
+      const nudges = mcpKey('heading.set') + ' .nudge';
+      const sizes = await evaluate(`return [...document.querySelectorAll('${nudges}')].map(button => button.offsetWidth);`);
+      assert(sizes.length === 2 && sizes.every(width => width >= 44), 'Simple heading steps need full touch targets at 320px: ' + sizes);
+      await capture('mcp-simple-tablet-320.png');
+      await click(handle);
+      await click('[data-panel-exit]');
+      await switchGridStyle();
+      await setLayout('phone');
+      win.setContentSize(1024, 768);
+      await settled('return innerWidth;', current => current === 1024);
+      await checkWidth(1024);
+      assert(await evaluate('return !!document.querySelector(".panel-canvas.phone");'), 'locked layout survives rotation');
+      await setLayout('auto');
+      await ready('.panel-canvas.tablet');
+      await click(mcpKey('heading.set') + ' .read');
+      await ready('dialog[open] input');
+      await escape();
+      assert(await evaluate(`return !document.querySelector('dialog[open]') && !!document.querySelector('${handle}');`),
+        'Escape in a dial keeps the viewer in full screen');
+      assert.equal((await writes()).length, originalWrites+4, 'layout changes never write to the simulator');
+      const switchState = tile => evaluate(`const b = document.querySelector('${tile} button');
+        return [b.ariaPressed, b.disabled, b.ariaBusy];`);
+      const switchWrites = (await writes()).length;
+      await click(fdRight + ' button');
+      assert.deepEqual((await writes()).slice(switchWrites), [
+        { type: 'canonical', commandId: 'flightGuidance.flightDirectorFirstOfficer.set', input: { value: true } },
+      ], 'one click on the tablet lever requests the opposite observed position');
+      assert.deepEqual(await switchState(fdRight), ['false',false,'false'], 'delivery alone cannot move the lever');
+      await reportMcp({ 'afds.flightDirectorFirstOfficer': true });
+      assert.deepEqual(await switchState(fdRight), ['true',false,'false']);
+      win.setContentSize(390,844);
+      await ready('.panel-canvas.phone');
+      const beforeAdjust = await writes();
+      const currentHeading = mcpKey('heading.set')+' .read';
+      const headingBounds = () => evaluate(`const r=document.querySelector('${currentHeading}').getBoundingClientRect();
+        return [r.left,r.top,r.width,r.height].map(Math.round);`);
+      const beforeKeyboard = await headingBounds();
+      await swipe(currentHeading,0,0);
+      await ready('dialog[open] input');
+      assert(await evaluate(`const field=document.querySelector('dialog[open] input');
+        return document.activeElement===field && getComputedStyle(field).outlineStyle==='none';`),
+        'tapping the digits keeps editing focus without a persistent ring');
+      // A keyboard can pan the visible area, or reduce the whole viewport
+      // until a portrait phone is wider than the remaining page height.
+      await evaluate(`const style=document.querySelector('.immersive').style;
+        style.setProperty('--ff-visual-viewport-offset-top','32px');
+        style.setProperty('--ff-visual-viewport-height','360px');
+        style.setProperty('--ff-keyboard-inset',(innerHeight-392)+'px');`);
+      const [x,y,w,h] = beforeKeyboard;
+      assert.deepEqual(await headingBounds(), [x,y+32,w,h], 'the panel follows the visible top behind the dialog');
+      assert.equal(await evaluate("return document.querySelector('.immersive').getBoundingClientRect().top;"), 0,
+        'a panned keyboard keeps the page covered above the panel');
+      await evaluate(`const style=document.querySelector('.immersive').style;
+        for (const key of ['visual-viewport-offset-top','visual-viewport-height','keyboard-inset']) style.removeProperty('--ff-'+key);`);
+      win.setContentSize(390,360);
+      await settled('return innerHeight;', height=>height===360);
+      await capture('mcp-keyboard-390.png');
+      assert.deepEqual(await headingBounds(), beforeKeyboard, 'the keyboard cannot trigger landscape scaling');
+      await resizePhone(false);
+      for (const type of ['keyDown','keyUp']) await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent',
+        { type, windowsVirtualKeyCode:9, code:'Tab', key:'Tab' });
+      assert(await settled(`const next=document.activeElement;
+        return next.matches('dialog[open] button') && getComputedStyle(next).outlineStyle!=='none';`, Boolean),
+        'Tab after touch moves focus to a visibly marked dialog control');
+      await setInput('dialog[open] input','275');
+      await resizePhone(true);
+      await ready('.panel-canvas.tablet');
+      await capture('mcp-adjust-landscape.png');
+      assert.equal(await evaluate("return document.querySelector('dialog[open] input')?.value;"),'275',
+        'rotation preserves an unsent heading');
+      await swipe('dialog[open] [aria-label="Raise target"]',0,0);
+      await resizePhone(false);
+      await ready('.panel-canvas.phone');
+      assert.equal(await evaluate("return document.querySelector('dialog[open] input')?.value;"),'276');
+      await escape();
+      assert.deepEqual(await writes(),beforeAdjust,'rotating and closing a precise target cannot submit it');
+      for (const id of ['course.captain','course.firstOfficer','mach.set']) {
+        if (id === 'mach.set') {
+          assert(await evaluate(`return document.querySelector('${mcpKey(id)} .read').disabled;`), 'IAS cannot stage a Mach target');
+          await reportMcp({ 'mcp.speed':0.78 });
+        }
+        await swipe(mcpKey(id) + ' .read',0,0);
+        await ready(mcpKey(id) + ' dialog[open] input');
+        await escape();
+      }
+      await reportMcp({ 'mcp.speed':180 });
+      await swipe(fdLeft + ' button',0,0);
+      await evaluate(`layoutTest.controls.setCommandPending('aircraft-command:flightGuidance.flightDirectorCaptain.set');
+        await layoutTest.settle();`);
+      assert.deepEqual(await switchState(fdLeft), ['true',true,'true'], 'pending keeps the previous reading');
+      assert.deepEqual(await switchState(fdRight), ['true',true,'false'], 'only the requested switch is marked pending');
+      await swipe(fdLeft + ' button',0,0);
+      await capture('mcp-pending-390.png');
+      const gridBounds = () => evaluate("return document.querySelector('.panel-canvas .layout-grid').getBoundingClientRect().toJSON();");
+      const pendingBounds = await gridBounds();
+      await evaluate(`layoutTest.controls.resetPendingCommands();
+        layoutTest.controls.setFeedback({status:'failed', actionText:'Control busy. Command not sent.',
+          commandKey:'aircraft-command:flightGuidance.flightDirectorCaptain.set'});
+        await layoutTest.settle();`);
+      assert(await evaluate(`const result=document.querySelector('.panel-result');
+        return result.textContent.trim()==='Control busy. Command not sent.' && result.offsetHeight===0;`),
+        'the phone announces a rejection without adding a row above the controls');
+      assert.deepEqual(await gridBounds(),pendingBounds,'a failed command must not move or resize the phone grid');
+      await evaluate("layoutTest.controls.setFeedback({status:'unconfirmed',actionText:'Selection not confirmed.'}); await layoutTest.settle();");
+      assert.deepEqual(await gridBounds(),pendingBounds,'an unconfirmed command must not move or resize the phone grid');
+      assert.equal(await evaluate(`return document.querySelector('${fdLeft}').classList.contains('flash');`), false,
+        'a rejected command does not highlight the switch as sent');
+      assert.deepEqual(await switchState(fdLeft), ['true',false,'false'], 'a rejection leaves the observed position unchanged');
+      await evaluate("layoutTest.controls.resetFeedback();");
+      await reportMcp({ 'afds.flightDirectorCaptain': false });
+      assert.deepEqual(await switchState(fdLeft), ['false',false,'false']);
+      const armButton = atArm + ' button';
+      await swipe(armButton,0,0);
+      await swipe(armButton,15,0,{hold:700});
+      await skipNextMove();
+      await swipe(armButton,36,0,{hold:700});
+      assert.equal((await writes()).length,switchWrites+2,'releasing away never activates a protected switch even without a move event');
+      await swipe(armButton,0,0,{hold:700,cancel:true});
+      await swipe(armButton,0,0,{hold:700,during:()=>reportMcp({'afds.autothrottleArm':false})});
+      await reportMcp({'afds.autothrottleArm':true});
+      await swipe(armButton,0,0,{hold:700,during:async () => {
+        assert.equal((await writes()).length,switchWrites+2,'a tap, cancellation or changed reading cannot activate A/T ARM');
+        await capture('mcp-release-390.png');
+      }});
+      assert.deepEqual((await writes()).slice(switchWrites+1), [
+        { type: 'canonical', commandId: 'flightGuidance.flightDirectorCaptain.set', input: { value: false } },
+        { type: 'canonical', commandId: 'flightGuidance.autothrottleArm.set', input: { value: false } },
+      ], 'a phone tap and a completed hold each send one specific target');
+      assert(await evaluate("return !document.querySelector('dialog[open]');"),'switches stay on the panel');
+      await reportMcp({'afds.flightDirectorCaptain':null,'afds.autothrottleArm':null});
+      for (const tile of [fdLeft, atArm]) assert.deepEqual(await switchState(tile), [null,true,'false']);
+      await swipe(fdLeft + ' button',0,0);
+      await swipe(armButton,0,0,{hold:700});
+      assert.equal((await writes()).length,switchWrites+3,'no inverse can be issued from an unknown position');
+      await reportMcp(mcpFields);
+      win.setContentSize(1024,768);
+      await ready('.panel-canvas.tablet');
+      await click(mcpKey('lnav.engage') + ' .pad');
+      assert.deepEqual((await writes()).at(-1), { type: 'canonical', commandId: 'flightGuidance.lnav.engage', input: {} });
+      assert.match(await modeLabel('lnav.engage'), /, inactive/, 'dispatch alone cannot illuminate LNAV');
+      await reportMcp({ 'afds.lnav': true, 'afds.headingSelect': false });
+      assert.match(await modeLabel('lnav.engage'), /, active/);
+      assert.match(await modeLabel('headingSelect.engage'), /, inactive/);
+      // Dispatch, a correlated result, and a fresh cockpit observation are
+      // separate events. Keep the original recorder for other panel checks.
+      const deferReplies = () => evaluate(`const {controls}=layoutTest;
+        const record=controls._onControlCommand;
+        layoutTest.restoreCommands=()=>controls.bindCommandAction(record);
+        controls.bindCommandAction((command, {onResult})=>{
+          if (!controls.setCommandPending(command)) return false;
+          layoutTest.reply=ok=>{controls.clearCommandPending(command); onResult?.({ok});};
+          return record(command);
+        });`);
+      const reply = ok => evaluate('layoutTest.reply(' + ok + ');await layoutTest.settle();');
+      const targetVisible = id => evaluate(`return !!document.querySelector('${mcpKey(id)} .face.turning');`);
+      await deferReplies();
+      const headingNudge = direction => mcpKey('heading.set') + ' [data-nudge="' + direction + '"]';
+      const initialTaps = (await writes()).length;
+      await swipe(headingNudge(1),0,0);
+      await reply(true);
+      assert(await targetVisible('heading.set'), 'first tap awaits an observation before the retry');
+      await click(mcpKey('heading.set') + ' .read');
+      await click('dialog[open] button[type="submit"]');
+      await reply(false);
+      assert(!await targetVisible('heading.set'), 'resubmitting the same target transfers ownership to the new result');
+      await swipe(headingNudge(1),0,0);
+      // Expire the previous preview precisely between touchstart and touchend.
+      await evaluate(`const original=window.setTimeout;
+        try {
+          window.setTimeout=(fn,ms,...args)=>{
+            if (ms!==1500) return original(fn,ms,...args);
+            layoutTest.expireTarget=()=>fn(...args);
+            return -1;
+          };
+          layoutTest.reply(true);
+        } finally { window.setTimeout=original; }
+        await layoutTest.settle();`);
+      await swipe(headingNudge(-1),0,0,{during:()=>evaluate('layoutTest.expireTarget();')});
+      await reply(true);
+      assert.deepEqual((await writes()).slice(initialTaps).map(cmd=>cmd.input.value),[246,246,246,245],
+        'each tap writes once from the heading visible when the finger landed');
+      await reportMcp({ 'mcp.headingDeg':246 });
+      assert.match(await windowLabel('heading.set'), /245/, 'an earlier turn arriving after expiry cannot replace the reversal');
+      await reportMcp({ 'mcp.headingDeg':245 });
+      assert(!await targetVisible('heading.set'), 'the reversal clears on matching telemetry');
+      await evaluate('layoutTest.restoreCommands();');
+      assert(await evaluate(`layoutTest.specific.receivedAt -= 4000;await layoutTest.settle();
+        return document.querySelector('${mcpKey('lnav.engage')} .pad').ariaLabel.includes('state unknown')
+          && document.querySelector('${armButton}').disabled && document.querySelector('${fdRight} button').ariaPressed === null;`),
+        'expired readings disable the switches and clear the indicated positions');
+      await click(handle);
+      await click('[data-panel-exit]');
+      assert(await evaluate(`return document.activeElement.matches('[data-panel-full]') && !!document.querySelector('.panel-strip');`),
+        'exiting full screen restores the tabs and keyboard focus');
+      // Resize through Studio. The two course windows already ship as 2 × 1.
+      const compactDials = [
+        ['speed.set', 30, 183], ['heading.set', -30, 242],
+        ['altitude.set', 40, 3400], ['verticalSpeed.set', -20, -1000],
+        ['course.captain', 10, 0], ['course.firstOfficer', -10, 359],
+      ];
+      const beforeDials = (await writes()).length;
+      win.setContentSize(1440, 960);
+      await settled('return innerWidth;', current => current === 1440);
+      await openStudio();
+      await click('[data-panel-edit]');
+      await click('[data-design-screen="phone"]');
+      for (const [id] of compactDials.slice(0,4)) {
+        await click(mcpKey(id));
+        await click('[data-tile-size="2x1"]');
+      }
+      await click('[data-panel-save]');
+      await showLivePanels('aircraft-control');
+      await ready('.panel-toolbar [data-panel-full]');
+      await click('[data-panel-full]');
+      win.setContentSize(390,844);
+      await ready('.panel-canvas.phone');
+      await reportMcp({ ...mcpFields, 'mcp.courseCaptainDeg':359, 'mcp.courseFirstOfficerDeg':0 });
+      const courseReadout = mcpKey('course.captain') + ' .read';
+      const noEditor = () => evaluate("return !document.querySelector('dialog[open]');");
+      await swipe(courseReadout,4,40);
+      await swipe(courseReadout,6,0);
+      assert(await noEditor(),'lifting during a short slide does not open precise entry');
+      await swipe(courseReadout,0,0,{hold:220});
+      await swipe(courseReadout,5,0,{hold:220});
+      await swipe(courseReadout,15,40,{hold:220});
+      await swipe(courseReadout,30,0,{hold:220,cancel:true});
+      await swipe(courseReadout,30,0,{hold:220,returnToStart:true});
+      await swipe(courseReadout,30,0,{hold:220,during:()=>reportMcp({'mcp.courseCaptainDeg':null})});
+      await swipe(courseReadout,30,0,{hold:220});
+      await reportMcp({'mcp.courseCaptainDeg':359});
+      await togglePanelLock();
+      await swipe(courseReadout,30,0,{hold:220});
+      await togglePanelLock();
+      assert.equal((await writes()).length,beforeDials,'scrolls, small movements, cancelled, unknown or locked turns never send');
+      assert(await noEditor(),'lifting after a held or cancelled gesture never opens number entry');
+      await deferReplies();
+      const mcpReadbacks = ['mcp.speed','mcp.headingDeg','mcp.altitudeFt','mcp.verticalSpeedFpm','mcp.courseCaptainDeg','mcp.courseFirstOfficerDeg'];
+      for (const [index,[id,dx,expected]] of compactDials.entries()) {
+        const readout = mcpKey(id) + ' .read';
+        await swipe(readout,dx,3,{via:Math.abs(dx)>10 ? [[Math.sign(dx)*10,0]] : [],during:async () => {
+          // Chromium can deliver a short movement on the next frame.
+          await ready(readout + '[aria-label*=" ' + expected + ' "]');
+          assert.equal((await writes()).length,beforeDials+index,'preview only until release');
+          if (id === 'altitude.set') await capture('mcp-compact-adjust-390.png');
+        }});
+        assert.deepEqual((await writes()).slice(beforeDials+index),[
+          { type:'canonical', commandId:'flightGuidance.'+id, input:{value:expected} },
+        ],id + ' sends one target on release');
+        assert(await noEditor(),id + ' stays on the panel');
+        assert(await targetVisible(id), 'the pending value is only a target');
+        await reply(true);
+        await reportMcp({ 'afds.cmdA': true });
+        const pendingLabel = await windowLabel(id);
+        assert(await targetVisible(id) && pendingLabel.includes(' ' + expected + ' '), id + ' keeps the target over old telemetry');
+        await reportMcp({ [mcpReadbacks[index]]:expected });
+        assert(!await targetVisible(id) && await windowLabel(id) === pendingLabel, id + ' confirms without a jump');
+      }
+      await reportMcp(mcpFields);
+      await swipe(courseReadout,0,0);
+      await ready(mcpKey('course.captain') + ' dialog[open] input');
+      await escape();
+      await click(handle);
+      await click('[data-panel-exit]');
+      await switchGridStyle();
+      win.setContentSize(320,720);
+      await ready('.panel-canvas.simple.phone');
+      await checkWidth(320);
+      await capture('mcp-compact-simple-320.png');
+      // Reproduce an Android WebView trace where a swipe delivered only
+      // pointerdown and pointerup. Preserve the browser's real end position.
+      await skipNextMove();
+      await swipe(mcpKey('heading.set') + ' .read',20,0);
+      assert.deepEqual((await writes()).slice(beforeDials + compactDials.length),
+        [{type:'canonical',commandId:heading,input:{value:247}}],'a compact Simple dial uses the release position even without a move event');
+      assert(await noEditor(), 'an abbreviated swipe is not a tap');
+      await reply(true);
+      const compactHeading = mcpKey('heading.set') + ' .read';
+      await swipe(compactHeading,20,0);
+      assert.equal((await writes()).at(-1).input.value,249,'the next adjustment starts from the visible target');
+      await reportMcp({'mcp.headingDeg':247});
+      assert.match(await windowLabel('heading.set'), /249/, 'a previous readback cannot replace a newer turn');
+      await reply(false);
+      assert.match(await windowLabel('heading.set'), /247/, 'a rejected turn immediately shows the observed heading');
+      await swipe(compactHeading,20,0);
+      await reply(true);
+      await reportMcp({'mcp.headingDeg':null});
+      assert.match(await windowLabel('heading.set'), /unknown/, 'a lost reading invalidates the pending target');
+      await reportMcp(mcpFields);
+      await swipe(compactHeading,20,0);
+      await reply(true);
+      await ready(compactHeading+'[aria-label*=" 245 "]');
+      assert(!await targetVisible('heading.set'), 'without a matching reading the target expires');
+      await evaluate('layoutTest.restoreCommands();');
+      await click(handle);
+      await click('[data-panel-exit]');
+      // The ToLiss panel uses the real X-Plane catalogue and the same saved
+      // grid as the 737. The browser fixture only replaces aircraft replies.
+      win.setContentSize(1024,768);
+      await evaluate(`await layoutTest.scenario('${TOLISS}');`);
+      await click('#aircraft-panels-tab');
+      await copyDefaultPanel('[data-default-guidance-panel]');
+      assert.equal(await evaluate('return document.querySelector("[data-panel-name]").value;'), 'FCU');
+      await click('[data-design-screen="phone"]');
+      // A compact row beneath two tall pairs of dials must hit the same
+      // visible row on drop, even as the editor adds free rows at the end.
+      const fd = '[data-instrument="flightGuidance.flightDirectorCaptain.set"]';
+      const fdColumn = () => evaluate(`return getComputedStyle(document.querySelector('${fd}')).gridColumnStart;`);
+      const distanceToAP1 = () => evaluate(`const tile=document.querySelector('${fd}');
+        tile.scrollIntoView({block:'center',behavior:'instant'});
+        return document.querySelector('[data-instrument="flightGuidance.autopilot1.set"]').getBoundingClientRect().left
+          - tile.getBoundingClientRect().left;`);
+      await swipe(fd, await distanceToAP1(), 0);
+      assert.equal(await fdColumn(), '2', 'the flight director swaps with the neighbouring AP 1');
+      await click('[data-panel-undo]');
+      assert.equal(await fdColumn(), '1');
+      await resizePhone(false);
+      await swipe(fd,await distanceToAP1(),0,{during:async () => {
+        await ready('.layout-grid .ghost');
+        await resizePhone(true);
+        assert(await settled("return !document.querySelector('.layout-grid .ghost');",Boolean),
+          'rotation clears the drag preview even when Studio keeps the same layout');
+      }});
+      assert.equal(await fdColumn(), '1', 'releasing after rotation cannot move a tile');
+      await click('[data-panel-save]');
+      await showLivePanels('aircraft-control');
+      await ready('[data-panel-full]');
+      assert.equal((await panelIds()).length, 21);
+      const fcu = key => '[data-instrument="' + key + '"]';
+      const fcuChange = fields => evaluate('layoutTest.setAircraftValues(' + JSON.stringify(fields) + ');await layoutTest.settle();');
+      const report = { 'fcu.headingDeg':245, 'fcu.headingDashed':false, 'fcu.headingManaged':false,
+        'fcu.speedKts':180, 'fcu.speedDashed':false, 'fcu.speedManaged':false, 'fcu.speedIsMach':false,
+        'fcu.altitudeFt':3000, 'fcu.trackMode':false, 'fcu.verticalSpeedFpm':-800, 'fcu.verticalSpeedDashed':false,
+        'flightGuidance.ap1':true, 'flightGuidance.ap2':false, 'navigation.captain.range':'40', 'navigation.firstOfficer.range':'20' };
+      await fcuChange(report);
+      await click('[data-panel-full]');
+      const fcuWrites = (await writes()).length;
+      await rotatePanel('FCU');
+      const captainRange = fcu('navigation.captain.range');
+      const officerMode = fcu('navigation.firstOfficer.mode');
+      for (const [width,height,size] of [[1024,768,'tablet'],[768,1024,'tablet'],[375,667,'phone'],[320,720,'phone'],[390,844,'phone']]) {
+        win.setContentSize(width,height);
+        await settled('return innerWidth;', current=>current===width);
+        await ready('.panel-canvas.' + size);
+        await checkWidth(width);
+        await checkGrip();
+        await checkTileSpacing();
+        assert(await evaluate(`const grid = document.querySelector('.panel-canvas .layout-grid');
+          const visible = selector => [...grid.querySelectorAll(selector)].filter(b=>b.checkVisibility());
+          return visible('.rotor').length===4 && visible('.push-pull .modebar button').length===8
+            && [...grid.querySelectorAll('button')].filter(b=>b.checkVisibility()).every(b=>{
+              const r=b.getBoundingClientRect(), face=b.closest('.face').getBoundingClientRect();
+              return r.width>=44 && r.height>=44 && r.top>=face.top-1 && r.bottom<=face.bottom+1 && r.left>=face.left-1 && r.right<=face.right+1;
+            });`),'FCU touch targets at ' + width);
+        await capture('fcu-' + width + '.png');
+        if (width===1024) {
+          await click(captainRange + ' [aria-label="Range 1 80 NM"]');
+          await click(officerMode + ' [aria-label="ND mode 2 PLAN"]');
+        }
+      }
+      await fitsScreen('all 21 FCU tiles fit a 390 × 844 screen by default');
+      const hit = (selector,hold=0) => swipe(selector,0,0,{hold});
+      const guidance = key => fcu('flightGuidance.' + key);
+      const modeKey = (key,side) => guidance(key + '.set') + ' .modebar button:' + side + '-child';
+      const headingMode = () => evaluate(`return document.querySelector('${guidance('heading.set')} .dial-mode')?.textContent;`);
+      const ap1 = guidance('autopilot1.set');
+      const disconnect = guidance('autopilot.disconnect') + ' button';
+      const savedDesign = () => evaluate("return JSON.stringify(layoutTest.panels.selected.layout);");
+      const originalFcu = await savedDesign();
+      await setFit('exact');
+      win.setContentSize(375,667);
+      await settled('return innerWidth;', current=>current===375);
+      await fitsScreen('Fit exactly includes the FCU push/pull controls on a short phone');
+      await capture('fcu-exact-375.png');
+      win.setContentSize(844,390);
+      await ready('.panel-canvas.tablet');
+      await fitsScreen('the FCU fits a landscape phone after rotation');
+      await capture('fcu-exact-landscape.png');
+      await swipe(modeKey('heading','first'),0,0,{hold:750,during:async () => {
+        assert.equal((await writes()).length,fcuWrites+2,'a held Push does not repeat or send before release');
+      }});
+      assert.equal(await headingMode(),'selected','a press cannot change the observed mode');
+      assert(!await evaluate("return !!document.querySelector('.push-pull .modebar button[aria-pressed]');"),
+        'Push and Pull are momentary buttons, including the independent vertical selector');
+      win.setContentSize(390,844);
+      await ready('.panel-canvas.phone');
+      await fitsScreen('the FCU returns to portrait without inheriting the landscape scale');
+      await setFit('auto');
+      assert.equal(await savedDesign(),originalFcu,'fit choices and rotation leave the saved design intact');
+      await fcuChange({ 'fcu.headingManaged':true, 'fcu.headingDashed':true });
+      assert.match(await windowLabel('heading.set'), /dashes/);
+      assert.equal(await headingMode(),'managed','the managed indication survives dashed digits');
+      await evaluate(`document.querySelector('${modeKey('heading','last')}').focus();`);
+      for (const [type,autoRepeat] of [['keyDown',false],['keyDown',true],['keyDown',true],['keyUp',false]]) {
+        await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
+          type,autoRepeat,windowsVirtualKeyCode:13,code:'Enter',key:'Enter',text:type==='keyDown'?'\r':'',
+        });
+        await wait(70);
+      }
+      assert.equal((await writes()).length,fcuWrites+4,'a held Enter requests Pull once');
+      assert.equal(await headingMode(),'managed','Pull waits for aircraft feedback');
+      await fcuChange(report);
+      assert.equal(await headingMode(),'selected');
+      await hit(modeKey('verticalSpeed','first'));
+      await hit(modeKey('verticalSpeed','last'));
+      await swipe(guidance('verticalSpeed.set')+' .rotor',0,30,{hold:220});
+      await hit(ap1 + ' button');
+      assert.deepEqual(await switchState(ap1),['true',false,'false'],'AP 1 waits for the aircraft observation');
+      await fcuChange({ 'flightGuidance.ap1':false });
+      assert.deepEqual(await switchState(ap1),['false',false,'false']);
+      await hit(fcu('navigation.firstOfficer.ls') + ' button');
+      await hit(guidance('headingReference.set') + ' .reference button:last-child');
+      assert.deepEqual((await writes()).slice(fcuWrites),[
+        ['navigation.captain.range','80'],['navigation.firstOfficer.mode','plan'],
+        ['flightGuidance.headingMode.set','managed'],['flightGuidance.headingMode.set','selected'],
+        ['flightGuidance.verticalSelector.push'],['flightGuidance.verticalSelector.pull'],
+        ['flightGuidance.verticalSpeed.set',-1100],['flightGuidance.autopilot1.set',false],
+        ['navigation.firstOfficer.ls',true],['flightGuidance.headingReference.set','trk'],
+      ].map(([commandId,value])=>({type:'canonical',commandId,input:value===undefined?{}:{value}})));
+      await fcuChange({ 'fcu.speedIsMach':true, 'fcu.trackMode':true });
+      for (const [key,display] of [['heading','TRK'],['verticalSpeed','FPA'],['speed','MACH']]) {
+        const readout=guidance(key+'.set')+' .read';
+        assert.deepEqual(await evaluate(`const b=document.querySelector('${readout}');return [b.textContent.trim(),b.disabled];`),
+          [display,true],'FCU alternate units do not accept an incompatible target');
+      }
+      await fcuChange(report);
+      await hit(disconnect);
+      assert.equal((await writes()).length,fcuWrites+10,'a tap cannot disconnect the autopilot');
+      await hit(disconnect,710);
+      assert.deepEqual((await writes()).at(-1),{type:'canonical',commandId:'flightGuidance.autopilot.disconnect',input:{}});
+      const athr = guidance('autothrust.toggle') + ' button';
+      assert.equal(await evaluate(`return document.querySelector('${athr}').ariaPressed;`), null, 'A/THR has no inferred on/off state');
+      const beforePress = (await writes()).length;
+      await hit(athr);
+      assert.deepEqual((await writes()).slice(beforePress),[{type:'canonical',commandId:'flightGuidance.autothrust.toggle',input:{}}]);
+      await hit(captainRange + ' [aria-label="Next Range 1"]');
+      assert.deepEqual((await writes()).at(-1),{type:'canonical',commandId:'navigation.captain.range',input:{value:'80'}});
+      await swipe(fcu('baro.firstOfficer.qnhHpa')+' .read',20,0,{hold:220});
+      assert.deepEqual((await writes()).at(-1),{type:'canonical',commandId:'baro.firstOfficer.qnhHpa',input:{value:1012}});
+      const captainQnh = fcu('baro.captain.qnhHpa');
+      const officerQnh = fcu('baro.firstOfficer.qnhHpa');
+      const qnhLabel = tile => evaluate(`return document.querySelector('${tile} .read').ariaLabel;`);
+      assert.match(await qnhLabel(captainQnh), /29\.90 inHg/);
+      assert(await evaluate(`layoutTest.specific.valueUpdatedAt['baro.captain.unitHpa']=new Date(Date.now()-4000).toISOString();
+        await layoutTest.settle();
+        const dial=document.querySelector('${captainQnh} .read');
+        return dial.disabled && dial.ariaLabel.includes('unknown') && !document.querySelector('${officerQnh} .read').disabled;`),
+        'a stale unit blanks just that side instead of switching to hPa');
+      await fcuChange({ 'baro.captain.unitHpa':false });
+      await swipe(captainQnh+' .read',20,0,{hold:220});
+      assert.deepEqual((await writes()).at(-1),{type:'canonical',commandId:'baro.captain.qnhInHg',input:{value:29.92}});
+      await click(captainQnh+' .read');
+      await setInput(captainQnh+' dialog input','29.95');
+      const beforeUnitChange = (await writes()).length;
+      await fcuChange({ 'baro.captain.unitHpa':true, 'baro.firstOfficer.unitHpa':false });
+      assert(!await evaluate(`return document.querySelector('${captainQnh} dialog').open;`), 'unit change retires the old entry');
+      assert.equal((await writes()).length,beforeUnitChange);
+      assert.match(await qnhLabel(captainQnh), /1013 hPa/);
+      assert.match(await qnhLabel(officerQnh), /29\.83 inHg/);
+      const officerStd = fcu('baro.firstOfficer.std') + ' button';
+      const beforeStd = (await writes()).length;
+      await hit(officerStd);
+      await fcuChange({ 'baro.firstOfficer.std':true });
+      assert.equal(await evaluate(`return document.querySelector('${officerStd}').ariaPressed;`), 'true');
+      await hit(officerStd);
+      assert.deepEqual((await writes()).slice(beforeStd), ['std','exitStd'].map(operation =>
+        ({type:'canonical',commandId:'baro.firstOfficer.'+operation,input:{}})), 'second tap restores the local setting without sending pressure');
+      await fcuChange({ 'baro.firstOfficer.std':false });
+      assert.match(await qnhLabel(officerQnh), /29\.83 inHg/);
+      await fcuChange({ 'baro.firstOfficer.std':true });
+      assert.match(await qnhLabel(officerQnh), /unknown inHg/);
+      await click(officerQnh+' .read');
+      assert.match(await evaluate(`return document.querySelector('${officerQnh} dialog').ariaLabel;`), /inHg/);
+      await setInput(officerQnh+' dialog input','29.80');
+      await click(officerQnh+' dialog button[type=submit]');
+      assert.deepEqual((await writes()).at(-1),{type:'canonical',commandId:'baro.firstOfficer.qnhInHg',input:{value:29.8}});
+      // Read the same expired sample for all three checks. The fixture
+      // publishes fresh telemetry every 500 ms between browser calls.
+      const expired = await evaluate(`layoutTest.specific.receivedAt-=4000;await layoutTest.settle();
+        const button=document.querySelector('${ap1} button');
+        return { ap:[button.ariaPressed, button.disabled, button.ariaBusy],
+          stdDisabled:document.querySelector('${officerStd}').disabled,
+          mode:document.querySelector('${guidance('heading.set')} .dial-mode')?.textContent,
+          rangeDisabled:document.querySelector('${captainRange} [aria-label="Next Range 1"]').disabled };`);
+      assert.deepEqual(expired.ap,[null,true,'false'],'stale AP lamps no longer offer a toggle');
+      assert(expired.stdDisabled, 'stale pressure mode prevents a toggle');
+      assert.equal(expired.mode,undefined,'lost readings clear the selected mode');
+      assert(expired.rangeDisabled, 'lost readings prevent relative range changes');
+      await click(handle);
+      await click('[data-panel-exit]');
+
+      // The new aircraft must supply the readings even when another
+      // aircraft already has a saved panel with the same name.
+      async function openStarter(aircraft, title, values, liveSwitch) {
+        const checkAutoFlight = async expected => {
+          if (aircraft !== 'tfdi-md-11') return;
+          const button = guidance('autoflight.request') + ' button.pad';
+          const observed = await evaluate(`const button=document.querySelector('${button}');
+            return [button.querySelector('small')?.textContent,button.classList.contains('on'),button.getAttribute('aria-pressed')];`);
+          assert.deepEqual(observed, [expected, expected === 'AP1', null], 'AUTO FLIGHT reports the channel on a momentary button');
+        };
+        const before = await writes();
+        win.setContentSize(1024,768);
+        await evaluate(`await layoutTest.scenario('${aircraft}');`);
+        await click('#aircraft-panels-tab');
+        await copyDefaultPanel('[data-default-guidance-panel]');
+        assert.equal(await evaluate('return layoutTest.panels.selected.title;'), title, 'the guidance starter belongs to the active aircraft');
+        await click('[data-panel-save]');
+        await showLivePanels('aircraft-control');
+        await ready('[data-panel-full]');
+        await evaluate(`layoutTest.setAircraftValues(${JSON.stringify(values)});await layoutTest.settle();`);
+        await click('[data-panel-full]');
+        await ready('.panel-canvas.tablet');
+        await checkAutoFlight('AP1');
+        await capture(aircraft + '-starter-1024.png');
+        await rotatePanel(title);
+        await resizePhone(false);
+        await ready('.panel-canvas.phone');
+        await fitsScreen(title + ' fits a portrait phone');
+        await checkAutoFlight('AP1');
+        await capture(aircraft + '-starter-390.png');
+        assert.match(await windowLabel('speed.set'), /180/);
+        if (aircraft !== 'tfdi-md-11') assert.match(await windowLabel('verticalSpeed.set'), /-800/);
+        assert.match(await windowLabel('altitude.set'), /3000/);
+        assert.match(await windowLabel('heading.set'), /245/);
+        await evaluate("layoutTest.setSourceStatus('stale');await layoutTest.settle();");
+        await checkAutoFlight('—');
+        if (liveSwitch) assert.deepEqual(await switchState(liveSwitch), [null,true,'false'], title + ' disables stale switches');
+        assert.match(await windowLabel('heading.set'), /unknown|unavailable/);
+        await evaluate("layoutTest.setSourceStatus('connected');await layoutTest.settle();");
+        await checkAutoFlight('AP1');
+        if (liveSwitch) assert.deepEqual(await switchState(liveSwitch), ['true',false,'false'], title + ' recovers fresh switches');
+        assert.deepEqual(await writes(),before,title + ' editing, rotation and readback never issue commands');
+        return before.length;
+      }
+      const descent = { 'flightGuidance.headingDeg':245, 'flightGuidance.altitudeFt':3000 };
+      const fenixWrites = await openStarter('fenix-a320','Fenix A320 FCU',{
+        ...descent, 'flightGuidance.speedValue':180, 'flightGuidance.verticalValue':-800,
+        'flightGuidance.speedDashes':false, 'flightGuidance.headingDashes':false, 'flightGuidance.verticalDashes':false,
+        'flightGuidance.machMode':false, 'flightGuidance.trkFpaMode':false, 'flightGuidance.ap1':true,
+        'flightGuidance.autothrust':true, 'flightGuidance.headingManaged':false, 'flightGuidance.speedManaged':false,
+        'flightGuidance.altitudeIncrementMode':'thousand',
+        'navigation.captain.range':'40', 'navigation.firstOfficer.range':'20',
+      },ap1);
+      const altitudeUp = guidance('altitude.set') + ' [data-nudge="1"]';
+      await hit(guidance('altitude.set') + ' .read');
+      await ready('dialog[open] input');
+      await fcuChange({ 'flightGuidance.altitudeIncrementMode':'hundred' });
+      assert.equal(await evaluate("return !!document.querySelector('dialog[open]');"), false, 'a new scale cancels staged entry');
+      await fcuChange({ 'flightGuidance.altitudeIncrementMode':null });
+      assert(await evaluate(`return document.querySelector('${altitudeUp}').disabled;`), 'an unknown scale cannot select a default');
+      // Parked IAE WF, 23 December. All three windows dashed with the
+      // managed lamps off and 100 ft retained on the 1,000 ft scale.
+      await fcuChange({ 'flightGuidance.altitudeIncrementMode':'thousand', 'flightGuidance.altitudeFt':100,
+        'flightGuidance.speedValue':100, 'flightGuidance.headingDeg':250, 'flightGuidance.verticalValue':0,
+        'flightGuidance.speedDashes':true, 'flightGuidance.headingDashes':true, 'flightGuidance.verticalDashes':true,
+        'flightGuidance.ap1':false, 'flightGuidance.autothrust':false });
+      assert.equal(await headingMode(),'selected');
+      for (const key of ['speed','heading','verticalSpeed']) assert.match(await windowLabel(key + '.set'), /dashes/);
+      assert.match(await windowLabel('altitude.set'), /100 ft/);
+      await capture('fenix-a320-parked-390.png');
+      await hit(guidance('altitude.set') + ' .read');
+      await ready('dialog[open] input');
+      assert.equal(await evaluate("return document.activeElement === document.querySelector('dialog[open] input') && document.activeElement.value;"), '100');
+      await checkTargetAboveKeyboard();
+      await setInput('dialog[open] input','3050');
+      assert(await evaluate("return document.querySelector('dialog[open] [type=submit]').disabled;"));
+      assert.equal((await writes()).length, fenixWrites, 'opening the altitude editor and typing cannot change scale');
+      await setInput('dialog[open] input','3000');
+      await hit('dialog[open] [type=submit]');
+      await fcuChange({ 'flightGuidance.altitudeFt':2500, 'flightGuidance.verticalDashes':false });
+      assert.match(await windowLabel('verticalSpeed.set'), / 0 /, 'a visible zero is distinct from dashes');
+      await hit(altitudeUp);
+      await fcuChange({ 'flightGuidance.altitudeFt':3000, 'flightGuidance.ap1':true,
+        'flightGuidance.speedValue':180, 'flightGuidance.headingDeg':245, 'flightGuidance.verticalValue':-800,
+        'flightGuidance.speedDashes':false, 'flightGuidance.headingDashes':false });
+      await hit(altitudeUp);
+      await fcuChange({ 'flightGuidance.altitudeFt':4000, 'flightGuidance.altitudeIncrementMode':'hundred' });
+      await hit(altitudeUp);
+      await hit(modeKey('heading','first'));
+      await hit(ap1 + ' button');
+      assert.deepEqual((await writes()).slice(fenixWrites), [
+        {type:'canonical',commandId:'flightGuidance.altitude.set',input:{value:3000}},
+        {type:'canonical',commandId:'flightGuidance.altitude.set',input:{value:2600}},
+        {type:'canonical',commandId:'flightGuidance.altitudeThousand.set',input:{value:4000}},
+        {type:'canonical',commandId:'flightGuidance.altitudeHundred.set',input:{value:4100}},
+        {type:'canonical',commandId:'flightGuidance.headingMode.set',input:{value:'managed'}},
+        {type:'canonical',commandId:'flightGuidance.autopilot1.set',input:{value:false}},
+      ]);
+      assert.deepEqual(await switchState(ap1),['true',false,'false'],'Fenix AP1 does not follow a sent target');
+      await fcuChange({ 'flightGuidance.ap1':false, 'flightGuidance.headingManaged':true,
+        'flightGuidance.speedManaged':true, 'flightGuidance.altitudeManaged':true });
+      assert.deepEqual(await switchState(ap1),['false',false,'false']);
+      assert.equal(await headingMode(),'managed');
+      assert.match(await windowLabel('heading.set'), /245/, 'managed lamps do not hide visible targets');
+      assert.match(await windowLabel('speed.set'), /180/);
+      await fcuChange({ 'flightGuidance.headingDashes':true, 'flightGuidance.speedDashes':true });
+      assert.match(await windowLabel('heading.set'), /dashes/, 'managed heading hides the retained 245');
+      assert.match(await windowLabel('speed.set'), /dashes/, 'managed speed hides the retained 180');
+      assert.match(await windowLabel('altitude.set'), /4000/, 'managed altitude retains the numeric window');
+      await capture('fenix-a320-managed-390.png');
+      await fcuChange({ 'flightGuidance.headingManaged':false, 'flightGuidance.headingDeg':0, 'flightGuidance.headingDashes':false });
+      assert.match(await windowLabel('heading.set'), / 0 /, 'selected north remains a valid heading');
+      // A separate high-altitude sample uses the same two raw windows in Mach and FPA.
+      await fcuChange({ 'flightGuidance.machMode':true, 'flightGuidance.speedValue':0.78,
+        'flightGuidance.trkFpaMode':true, 'flightGuidance.verticalValue':-1.5, 'flightGuidance.altitudeFt':31000 });
+      assert.match(await windowLabel('mach.set'), /dashes/, 'the active Mach window follows managed speed');
+      await fcuChange({ 'flightGuidance.speedManaged':false, 'flightGuidance.speedDashes':false });
+      assert.match(await windowLabel('mach.set'), /0\.78/);
+      assert.match(await windowLabel('flightPathAngle.set'), /-1\.5/);
+      await fcuChange({ 'flightGuidance.verticalDashes':true });
+      assert.match(await windowLabel('flightPathAngle.set'), /dashes/);
+      await fcuChange({ 'flightGuidance.verticalDashes':null });
+      assert.match(await windowLabel('flightPathAngle.set'), /unknown|unavailable/, 'missing dash data cannot expose a retained target');
+      for (const key of ['speed','heading','verticalSpeed']) {
+        assert(await evaluate(`return document.querySelector('${guidance(key+'.set')} .read').disabled;`),
+          'Fenix alternate mode blocks ' + key + ' entry');
+      }
+      await click(handle);
+      await click('[data-panel-exit]');
+
+      const leftArm = guidance('autothrottleArmLeft.set'), rightArm = guidance('autothrottleArmRight.set');
+      const mcp777Writes = await openStarter('pmdg-777','777 MCP',{
+        ...descent, 'flightGuidance.speedKts':180, 'flightGuidance.vsFpm':-800,
+        'flightGuidance.headingMode':'HDG', 'flightGuidance.verticalMode':'VS',
+        'flightGuidance.autothrottleArmedLeft':true, 'flightGuidance.autothrottleArmedRight':false,
+      },leftArm);
+      await hit(leftArm + ' button');
+      await hit(rightArm + ' button',710);
+      assert.deepEqual(await switchState(rightArm),['false',false,'false'],'777 waits for right A/T readback');
+      await reportMcp({ 'flightGuidance.autothrottleArmedRight':true });
+      assert.deepEqual(await switchState(rightArm),['true',false,'false']);
+      await hit(leftArm + ' button',710);
+      await reportMcp({ 'flightGuidance.autothrottleArmedLeft':false });
+      assert.deepEqual(await switchState(leftArm),['false',false,'false']);
+      assert.deepEqual(await switchState(rightArm),['true',false,'false'],'left and right A/T arms are independent');
+      await hit(guidance('headingReference.set') + ' .reference button:last-child');
+      await hit(guidance('verticalReference.set') + ' .reference button:last-child');
+      assert.deepEqual((await writes()).slice(mcp777Writes),[
+        {type:'canonical',commandId:'flightGuidance.autothrottleArmRight.set',input:{value:true}},
+        {type:'canonical',commandId:'flightGuidance.autothrottleArmLeft.set',input:{value:false}},
+        {type:'canonical',commandId:'flightGuidance.headingReference.set',input:{value:'trk'}},
+        {type:'canonical',commandId:'flightGuidance.verticalReference.set',input:{value:'fpa'}},
+      ],'777 arm switches require a hold and selectors send distinct commands');
+      await reportMcp({ 'flightGuidance.headingMode':'TRK', 'flightGuidance.headingDeg':243,
+        'flightGuidance.verticalMode':'FPA', 'flightGuidance.fpaDeg':-2.5 });
+      assert.match(await windowLabel('heading.set'), /243/);
+      assert.match(await windowLabel('flightPathAngle.set'), /-2\.5/);
+      assert(await evaluate(`return document.querySelector('${guidance('verticalSpeed.set')} .read').disabled;`));
+      await click(handle);
+      await click('[data-panel-exit]');
+
+      // Use the aircraft's own decoded fields. The generic heading in a
+      // fixture must never light an invalid window from another source.
+      const boeing = { 'mcp.heading':245, 'mcp.speed':180, 'mcp.speedWindowOpen':true,
+        'mcp.altitude':3000, 'mcp.verticalSpeed':-800, 'flightGuidance.fdCaptain':true };
+      const director = guidance('flightDirector.set'), captainFd = guidance('flightDirectorCaptain.set');
+      for (const [aircraft,title,values,liveSwitch,change,blank] of [
+        ['fbw-a32nx','A32NX FCU',{ ...descent, 'flightGuidance.ap1':true, 'flightGuidance.speedValue':180,
+          'flightGuidance.verticalValue':-800, 'flightGuidance.trkFpaMode':false, 'flightGuidance.machMode':false,
+          'flightGuidance.speedDashes':false, 'flightGuidance.headingDashes':false, 'flightGuidance.verticalDashes':false },
+          ap1, { 'flightGuidance.speedDashes':true }, 'speed.set'],
+        ['fbw-a380x','A380X FCU',{ ...descent, 'flightGuidance.ap1':true, 'flightGuidance.ap2':false,
+          'flightGuidance.speedValue':180, 'flightGuidance.verticalValue':-800, 'flightGuidance.trkFpaMode':false,
+          'flightGuidance.machMode':false, 'flightGuidance.speedDashes':false, 'flightGuidance.headingDashes':false,
+          'flightGuidance.verticalDashes':false }, ap1, { 'flightGuidance.verticalDashes':true }, 'verticalSpeed.set'],
+        ['inibuilds-a350-900','A350 FCU',{ ...descent, 'flightGuidance.flightDirector':true, 'flightGuidance.speedValue':180,
+          'flightGuidance.ap1':true, 'flightGuidance.ap2':false,
+          'flightGuidance.verticalSpeedFpm':-800 }, director, { 'flightGuidance.speedValue':null }, 'speed.set'],
+        [A380,'A380 FCU',{ 'flightGuidance.powered':true, 'flightGuidance.trackFpa':false, 'flightGuidance.speedValue':180,
+          'flightGuidance.headingValue':245, 'flightGuidance.altitudeValue':3000, 'flightGuidance.verticalSpeedValue':-800,
+          'flightGuidance.flightDirector':true }, director, { 'flightGuidance.powered':false }, 'altitude.set'],
+        ['tfdi-md-11','MD-11 AFS',{ 'afs.speedValue':180, 'afs.headingValue':245, 'afs.altitudeValue':3000,
+          'afs.apState':'ap1', 'afs.apMaster':true,
+          'afs.speedMode':'ias', 'afs.headingMode':'heading', 'afs.altitudeUnit':'feet' }, null,
+          { 'afs.altitudeUnit':'metres', 'afs.altitudeValue':900 }, 'altitude.set'],
+        [STOCK_737,'737-800 MCP',boeing,captainFd,{ 'mcp.speedIsMach':true, 'mcp.speed':0.78 },'speed.set'],
+        [ZIBO,'Zibo 737 MCP',{ ...boeing, 'mcp.verticalSpeedWindowOpen':true },captainFd,
+          { 'mcp.verticalSpeedWindowOpen':false },'verticalSpeed.set'],
+        [STOCK_A330,'A330 FCU',{ 'fcu.speedKts':180, 'fcu.headingDeg':245, 'fcu.altitudeFt':3000,
+          'fcu.verticalSpeedFpm':-800, 'fcu.verticalSpeedDashed':false, 'flightGuidance.ap1':true },
+          ap1, { 'fcu.trackMode':true },'heading.set'],
+      ]) {
+        const start = await openStarter(aircraft,title,values,liveSwitch);
+        await hit(guidance('heading.set') + ' [data-nudge="1"]');
+        assert.deepEqual((await writes()).slice(start), [
+          {type:'canonical',commandId:'flightGuidance.heading.set',input:{value:246}},
+        ],title + ' sends one typed command');
+        assert.match(await windowLabel('heading.set'), /245/, title + ' waits for independent feedback');
+        if (aircraft === 'inibuilds-a350-900' || aircraft === 'fbw-a380x') {
+          for (const channel of [1,2]) {
+            const selector = guidance('autopilot' + channel + '.set') + ' button.pad';
+            assert.equal(await evaluate(`return document.querySelector('${selector}').getAttribute('aria-pressed');`), String(channel === 1));
+            await hit(selector);
+            assert.deepEqual((await writes()).at(-1), { type:'canonical', commandId:'flightGuidance.autopilot' + channel + '.set',
+              input:{value:channel === 2} });
+          }
+        }
+        if (aircraft === A380) {
+          await fcuChange({ 'flightGuidance.headingValue':159.7504425048828, 'flightGuidance.altitudeValue':10000,
+            'flightGuidance.speedValue':100, 'flightGuidance.verticalSpeedValue':0 });
+          assert.match(await windowLabel('heading.set'), /159 °/);
+          await hit(guidance('heading.set') + ' [data-nudge="1"]');
+          assert.deepEqual((await writes()).at(-1), { type:'canonical', commandId:'flightGuidance.heading.set', input:{value:160} });
+          await fcuChange({ 'flightGuidance.headingValue':160 });
+          for (const key of ['autopilot1.set','autopilot2.set','localizer.set','approach.set','autothrust.toggle','altitudeHold.engage']) {
+            await hit(guidance(key) + ' button.pad');
+            assert.deepEqual((await writes()).at(-1), { type:'canonical', commandId:'flightGuidance.' + key,
+              input:key.endsWith('.set') ? {value:true} : {} });
+          }
+          await fcuChange({ 'flightGuidance.speedDashed':true, 'flightGuidance.speedManaged':true,
+            'flightGuidance.headingDashed':true, 'flightGuidance.verticalSpeedDashed':true });
+          for (const key of ['speed','heading','verticalSpeed']) {
+            assert.match(await windowLabel(key + '.set'), /dashes/);
+            assert(await evaluate(`return document.querySelector('${guidance(key + '.set')} .read').disabled;`));
+          }
+          await hit(guidance('verticalSpeed.reveal') + ' button.pad');
+          assert.deepEqual((await writes()).at(-1), { type:'canonical',commandId:'flightGuidance.verticalSpeed.reveal',input:{} });
+          assert.match(await windowLabel('verticalSpeed.set'), /dashes/);
+          await fcuChange({ 'flightGuidance.verticalSpeedDashed':false });
+          assert.match(await windowLabel('verticalSpeed.set'), / 0 /);
+        }
+        await fcuChange(change);
+        assert.match(await windowLabel(blank),aircraft.startsWith('fbw-') ? /dashes/ : /unknown|unavailable/,title + ' clears the inactive window');
+        await click(handle);
+        await click('[data-panel-exit]');
+      }
+      const openSystem = async (aircraft, name, values) => {
+        win.setContentSize(1024, 768);
+        await evaluate(`await layoutTest.scenario('${aircraft}');`);
+        await click('#aircraft-panels-tab');
+        await copyDefaultPanel('[data-default-system-panel="' + name + '"]');
+        await click('[data-panel-save]');
+        await showLivePanels('aircraft-control');
+        await ready('[data-panel-full]');
+        await fcuChange(values);
+        await click('[data-panel-full]');
+        await ready('.panel-canvas.tablet');
+        if (name === 'Flight deck' || name === 'Overhead') {
+          for (const [width,height] of [[1180,820],[768,930]]) {
+            win.setContentSize(width,height);
+            assert(await settled('return innerWidth===' + width + ' && innerHeight===' + height + ';',Boolean));
+            await fitsScreen(name + ' fits the tablet');
+            assert(await evaluate(`const levers=[...document.querySelectorAll('.panel-canvas .face:has(.lever)')];
+              return levers.length>0 && levers.every(face=>face.querySelector('.lbl').getBoundingClientRect().bottom
+                <=face.querySelector('button.matte').getBoundingClientRect().top+.5);`),
+              name + ' keeps lever labels clear of ON and UP');
+          }
+        } else {
+          for (const landscape of [true, false]) {
+            await resizePhone(landscape);
+            await fitsScreen(name + ' fits the phone');
+          }
+        }
+        return (await writes()).length;
+      };
+      const closeSystem = () => click('[data-panel-close]');
+      await openSystem(A380, 'Flight deck', { 'flightGuidance.powered':true, 'flightGuidance.headingValue':159.7504425048828,
+        'flightGuidance.headingDashed':false, 'flightGuidance.speedDashed':false, 'flightGuidance.speedManaged':false,
+        'flightGuidance.altitudeValue':10000, 'flightGuidance.speedValue':100, 'flightGuidance.ap1':true,
+        'controls.flaps':'1', 'controls.spoilersArmed':true, 'controls.onGround':true });
+      assert.match(await windowLabel('heading.set'), /159 °/);
+      assert.equal(await evaluate(`return document.querySelector('${guidance('autopilot1.set')} button.pad').getAttribute('aria-pressed');`), 'true');
+      await capture('inibuilds-a380-flight-deck.png');
+      await closeSystem();
+      const transfer = '[data-instrument="radios.com2.swap"] .transfer';
+      const radioStart = await openSystem(STOCK_737, 'Radios', {
+        'radios.com2.activeMhz': 118.7, 'radios.com2.standbyMhz': 124.855,
+        'radios.nav2.activeMhz': 112.3, 'radios.nav2.standbyMhz': 109.55,
+      });
+      assert.match(await evaluate(`return document.querySelector('${transfer}').ariaLabel;`), /118\.700.*124\.855/);
+      await hit(transfer);
+      await hit('[data-instrument="radios.nav2.setStandby"] [data-nudge="1"]');
+      assert.deepEqual((await writes()).slice(radioStart), [
+        { type:'canonical', commandId:'radios.com2.swap', input:{} },
+        { type:'canonical', commandId:'radios.nav2.setStandby', input:{value:109.6} },
+      ]);
+      await evaluate("layoutTest.setSourceStatus('stale');await layoutTest.settle();");
+      assert(await evaluate(`return document.querySelector('${transfer}').disabled;`), 'stale radios cannot transfer');
+      await closeSystem();
+      for (const aircraft of ['pmdg-737', 'fenix-a320']) {
+        const start = await openSystem(aircraft, 'Radios', {
+          'radios.com2.installed': true, 'radios.com2.status': 0, 'radios.com2.spacingMode': 1,
+          'radios.com2.activeMhz': 118.7, 'radios.com2.standbyMhz': 124.855,
+        });
+        const nav = '[data-instrument="radios.nav1.swap"] .transfer';
+        await evaluate(`
+          const {controls} = layoutTest;
+          const {profileKey,profileRevision} = controls.aircraftCommandCatalogue;
+          controls.applyNavRadios({profileKey,profileRevision,radios:{
+            nav1:{installed:true,activeMhz:113.2,standbyMhz:110.3},
+            nav2:{installed:true,activeMhz:112.3,standbyMhz:109.55}
+          }});
+          await layoutTest.settle();
+        `);
+        assert.match(await evaluate(`return document.querySelector('${transfer}').textContent;`), /VHF 2.*Active/i);
+        assert.match(await evaluate(`return document.querySelector('${transfer}').getAttribute('aria-description');`), /MSFS/);
+        assert.match(await evaluate(`return document.querySelector('${nav}').ariaLabel;`), /113\.20.*110\.30/);
+        await hit(transfer);
+        await hit(nav);
+        assert.deepEqual((await writes()).slice(start), [
+          { type:'canonical', commandId:'radios.com2.swap', input:{} },
+          { type:'canonical', commandId:'radios.nav1.swap', input:{} },
+        ], aircraft + ' keeps VHF 2 and NAV 1 distinct');
+        const enabledSteps = () => evaluate(`
+          return [1, 2].map(index => ['mhzDown','mhzUp','khzDown','khzUp'].filter(op =>
+            !document.querySelector('[data-instrument="radios.nav' + index + '.' + op + '"] .face button').disabled
+          ).length);
+        `);
+        if (aircraft === 'pmdg-737') {
+          await hit('[data-instrument="radios.nav1.khzUp"] .face button');
+          assert.deepEqual((await writes()).at(-1), { type:'canonical', commandId:'radios.nav1.khzUp', input:{} });
+          assert.deepEqual(await enabledSteps(), [4, 4]);
+          const vhf2 = '[data-instrument="radios.com2.setStandby"]';
+          for (const [width,height] of [[1180,820],[844,390],[320,720]]) {
+            win.setContentSize(width,height);
+            assert(await settled('return innerWidth===' + width + ' && innerHeight===' + height + ';',Boolean));
+            await fitsScreen('737 radios fit at ' + width);
+            assert(await evaluate(`const tile=document.querySelector('${vhf2} .face');
+              const buttons=[...tile.querySelectorAll('.vhf-steps button')];
+              return !tile.querySelector('.rotor') && buttons.length===4
+                && buttons.every(b=>b.offsetWidth>=44 && b.offsetHeight>=44 && b.scrollWidth<=b.clientWidth)
+                && tile.scrollHeight<=tile.clientHeight;`), 'VHF tuning buttons fit at ' + width);
+            await capture('737-radios-' + width + '.png');
+          }
+          await fcuChange({ 'radios.com2.standbyMhz':124.855 });
+          await hit(vhf2 + ' [data-mhz="1"]');
+          await fcuChange({ 'radios.com2.standbyMhz':125.855 });
+          await hit(vhf2 + ' [data-mhz="-1"]');
+          await fcuChange({ 'radios.com2.standbyMhz':124.855 });
+          await hit(vhf2 + ' [data-nudge="-1"]');
+          assert.deepEqual((await writes()).slice(start+3), [125.855,124.855,124.85].map(value => ({
+            type:'canonical',commandId:'radios.com2.setStandby',input:{value},
+          })), 'whole MHz preserves the suffix and fine tuning changes only the standby channel');
+          await resizePhone(false);
+          await evaluate(`
+            const {controls} = layoutTest;
+            const {profileKey,profileRevision} = controls.aircraftCommandCatalogue;
+            controls.applyNavRadios({profileKey,profileRevision,radios:{
+              nav1:{installed:true,activeMhz:null,standbyMhz:110.35}, nav2:controls.navRadios.nav2
+            }});
+            await layoutTest.settle();
+          `);
+          assert.deepEqual(await enabledSteps(), [0, 4], 'a blank active bank disables only that receiver');
+        }
+        await evaluate('layoutTest.controls.resetNavRadios(); await layoutTest.settle();');
+        if (aircraft === 'pmdg-737') assert.deepEqual(await enabledSteps(), [0, 0], 'all stepped controls wait for receiver data');
+        assert(await evaluate(`return document.querySelector('${nav}').disabled;`), 'missing NAV readings prevent transfer');
+        await closeSystem();
+      }
+      await openSystem('fbw-a32nx','Radios',{
+        'radios.com1.installed':true, 'radios.com1.status':0, 'radios.com1.spacingMode':1,
+        'radios.com1.activeMhz':118.7, 'radios.com1.standbyMhz':124.85,
+      });
+      await deferReplies();
+      const standby = '[data-instrument="radios.com1.setStandby"]';
+      await hit(standby + ' [data-nudge="1"]');
+      await reply(true);
+      assert.equal((await writes()).at(-1).input.value,124.855);
+      await fcuChange({ 'radios.com1.spacingMode':0 });
+      assert(await evaluate(`return document.querySelector('${standby} .read').ariaLabel.includes('124.85 ')
+        && !document.querySelector('${standby} .turning');`),'a 25 kHz radio cannot retain an 8.33 kHz target');
+      await hit(standby + ' [data-nudge="1"]');
+      assert.equal((await writes()).at(-1).input.value,124.875);
+      await reply(false);
+      await hit(standby + ' [data-mhz="-1"]');
+      assert.equal((await writes()).at(-1).input.value,123.85);
+      await reply(false);
+      const beforeLimit = (await writes()).length;
+      await fcuChange({ 'radios.com1.standbyMhz':136.85 });
+      await hit(standby + ' [data-mhz="1"]');
+      await fcuChange({ 'radios.com1.standbyMhz':118.85 });
+      await hit(standby + ' [data-mhz="-1"]');
+      assert.equal((await writes()).length,beforeLimit,'a whole MHz step cannot change the suffix at the band limits');
+      await evaluate("layoutTest.setSourceStatus('stale');await layoutTest.settle();");
+      assert(await evaluate(`return [...document.querySelectorAll('${standby} .vhf-steps button')].every(b=>b.disabled);`),
+        'stale VHF banks disable both pairs of buttons');
+      await evaluate('layoutTest.restoreCommands();');
+      await closeSystem();
+      const engineStart = await openSystem('fbw-a32nx', 'Engines & APU', {
+        'controls.engineMaster1':false, 'systems.apuMaster':false, 'systems.apuStart':false, 'systems.apuAvailable':false,
+      });
+      const master = '[data-instrument="systems.engineMaster1.set"] .lever';
+      const start = '[data-instrument="configuration.apu.start"] .pad';
+      await hit(master);
+      await hit(start);
+      assert.equal((await writes()).length, engineStart, 'ordinary taps do not operate engine masters or start the APU');
+      await hit(master, 750);
+      await hit(start, 750);
+      assert.deepEqual((await writes()).slice(engineStart), [
+        { type:'canonical', commandId:'systems.engineMaster1.set', input:{value:true} },
+        { type:'canonical', commandId:'configuration.apu.start', input:{} },
+      ]);
+      await fcuChange({ 'systems.apuStart':true });
+      assert(await evaluate(`return document.querySelector('${start}').disabled;`), 'a start in progress inhibits another request');
+      await evaluate("layoutTest.setSourceStatus('stale');await layoutTest.settle();");
+      assert(await evaluate(`return document.querySelector('${master}').disabled;`));
+      await closeSystem();
+      await openSystem('pmdg-737','Gear & flaps',{ 'flightControls.speedbrakeArmed':false, 'flightControls.speedbrakePercent':100,
+        'flightControls.flapHandleIndex':1 });
+      await deferReplies();
+      const flapDisplay = () => evaluate(`return [document.querySelector('.flapValue').textContent,
+        !!document.querySelector('.turning .flapValue'), document.querySelector('.detents .lit').textContent];`);
+      const flapTravel = await evaluate("return document.querySelector('.flaprail .groove').getBoundingClientRect().width/4;");
+      await swipe('.flaprail .flapPull',flapTravel,0);
+      await reply(true);
+      await fcuChange({ 'flightControls.flapHandleIndex':1 });
+      assert.deepEqual(await flapDisplay(),['5',true,'1'],'the target stays visible while the observed detent is still 1');
+      await fcuChange({ 'flightControls.flapHandleIndex':3 });
+      assert.deepEqual(await flapDisplay(),['5',false,'5'],'flaps 5 confirmed');
+      await swipe('.flaprail .flapPull',-flapTravel,0);
+      await reply(false);
+      assert.deepEqual(await flapDisplay(),['5',false,'5'],'rejection restores the actual detent');
+      await evaluate('layoutTest.restoreCommands();');
+      const brake = '[data-instrument="surfaces.spoilers.set"]';
+      await fcuChange({ 'flightControls.speedbrakePercent':100 });
+      assert.equal(await evaluate(`return document.querySelector('${brake} .positions [aria-pressed=true]').textContent;`), 'full');
+      await hit(brake + ' .positions button:nth-child(2)');
+      assert.deepEqual((await writes()).at(-1), { type:'canonical', commandId:'surfaces.spoilers.set', input:{ value:'half' } });
+      await fcuChange({ 'flightControls.speedbrakePercent':62.5 });
+      assert.equal(await evaluate(`return document.querySelector('${brake} .positions [aria-pressed=true]').textContent;`), 'half');
+      await fcuChange({ 'flightControls.speedbrakePercent':50 });
+      assert(await evaluate(`return !document.querySelector('${brake} [aria-pressed=true]');`), 'no selection between observed detents');
+      await fcuChange({ 'flightControls.speedbrakeArmed':true, 'flightControls.speedbrakePercent':0 });
+      assert(await evaluate(`return document.querySelector('${brake} .lbl').textContent.includes('Armed')
+        && !document.querySelector('${brake} [aria-pressed=true]');`), 'armed does not imply stowed');
+      await closeSystem();
+      const a350 = 'inibuilds-a350-900';
+      const lightsStart = await openSystem(a350,'Exterior lights',{
+        'lights.logoMode':'on', 'lights.navMode':'off', 'lights.strobeMode':'on', 'lights.noseMode':'off',
+        'lights.beacon':true, 'lights.landing':true, 'lights.wing':false,
+      });
+      await capture('a350-lights-390.png');
+      for (const [kind,selected] of [['nav',0],['logo',2],['nose',0],['strobe',2]]) {
+        const positions = '[data-instrument="lights.' + kind + 'Mode.set"] .positions button';
+        assert.deepEqual(await evaluate(`return [...document.querySelectorAll('${positions}')].map(b=>b.getAttribute('aria-pressed'));`),
+          [0,1,2].map(i=>String(i===selected)),kind + ' has three selectable positions');
+        await hit(positions + ':nth-child(2)');
+      }
+      assert.deepEqual((await writes()).slice(lightsStart), Object.entries({nav:'nav2',logo:'auto',nose:'taxi',strobe:'auto'})
+        .map(([kind,value])=>({type:'canonical',commandId:'lights.'+kind+'Mode.set',input:{value}})));
+      await closeSystem();
+      const gearStart = await openSystem(a350,'Gear & flaps',{
+        'controls.flapsHandle':25, 'controls.spoilersArmed':false, 'controls.speedbrakePercent':0,
+        'controls.autobrakeArmed':true, 'systems.busVoltage':28,
+      });
+      await capture('a350-gear-390.png');
+      assert.equal(await evaluate("return document.querySelector('.flapValue').textContent;"), '1');
+      await swipe('.flaprail .flapPull',await evaluate("return document.querySelector('.flaprail .groove').getBoundingClientRect().width/4;"),0);
+      await hit('[data-instrument="surfaces.spoilersArmed.set"] .lever');
+      const autoBrake = '[data-instrument="surfaces.autobrakeArmed.set"] button.pad';
+      await hit(autoBrake);
+      assert.deepEqual((await writes()).slice(gearStart), [
+        { type:'canonical', commandId:'surfaces.flaps.set', input:{value:'2'} },
+        { type:'canonical', commandId:'surfaces.spoilersArmed.set', input:{value:true} },
+        { type:'canonical', commandId:'surfaces.autobrakeArmed.set', input:{value:false} },
+      ]);
+      await fcuChange({ 'controls.autobrakeArmed':null, 'controls.flapsHandle':null });
+      assert(await evaluate(`return document.querySelector('${autoBrake}').disabled && !document.querySelector('.flapPull');`));
+      await closeSystem();
+      for (const name of ['Flight deck','Overhead']) {
+        await openSystem('fbw-a32nx',name,{ 'cabin.seatBelts':true, 'lights.beacon':true });
+        await closeSystem();
+      }
+      win.setContentSize(1440, 960);
+      assert.deepEqual(errors, [], 'no custom panel browser errors');
+      console.log('Custom panels passed on desktop and simulated phones and tablets in both orientations.');
+      if (process.env.FF_CUSTOM_PANELS_ONLY === '1') return;
+      await evaluate("layoutTest.setPanelScope('read-only');");
       for (const id of allFamilies ? ['pmdg-737','pmdg-777','fenix-a320','fbw-a32nx','inibuilds-a350-900'] : ['pmdg-737']) {
         for (const width of [1440,390,320]) {
           win.setContentSize(width,900);
@@ -520,6 +2843,18 @@ async function browser() {
             assert.deepEqual(await evaluate(`return [...document.querySelectorAll('[data-lighting-preset]')]
               .filter(form => form.checkVisibility()).map(form => form.dataset.lightingPreset);`),
             ['cockpit', 'flood', 'displays'], 'three independent primary lighting controls');
+            if (id === 'fenix-a320' && width === 320) {
+              const preset = '[data-lighting-preset="cockpit"]';
+              await setInput(preset + ' input[type=number]','50');
+              const before = await evaluate('return layoutTest.sent.length;');
+              await swipe(preset + ' input[type=range]',48,0);
+              assert(await evaluate(`const form=document.querySelector('${preset}');
+                const slider=form.querySelector('input[type=range]');
+                return Number(slider.value)>50 && slider.value===form.querySelector('input[type=number]').value
+                  && [...form.querySelectorAll('input,button')].every(el=>el.offsetHeight>=44);`),
+                'a phone swipe adjusts the brightness draft and keeps the controls reachable');
+              assert.equal(await evaluate('return layoutTest.sent.length;'),before,'brightness waits for Set');
+            }
             for (const [target, value] of [['cockpit', 40], ['flood', 0], ['displays', 75], ['all', 30]]) {
               if (target === 'all') await click('[data-lighting-combined] > summary');
               await evaluate(`const form = document.querySelector('[data-lighting-preset="${target}"]');
@@ -586,7 +2921,7 @@ async function browser() {
       assert.deepEqual(errors,[],'preset-first views have no browser errors');
       console.log(`Preset-first Aircraft passed: ${allFamilies ? 'five aircraft families' : 'PMDG 737'} at desktop/390px/320px; view selection, hidden controls, one preset section, untouched section memory, retained drafts, visible search, keyboard navigation, aircraft-change focus and no navigation dispatch.`);
     }
-    if (process.env.FF_AIRCRAFT_PRESETS_ONLY === '1') {
+    if (process.env.FF_AIRCRAFT_PRESETS_ONLY === '1' || process.env.FF_CUSTOM_PANELS_ONLY === '1') {
       await checkPresetFirstViews();
       win.destroy();app.exit(0);return;
     }
@@ -635,6 +2970,7 @@ async function browser() {
         assert.deepEqual(layout.targets.map(target => target.id), ['toliss-target-speed', 'toliss-target-heading', 'toliss-target-altitude', 'toliss-target-vertical-speed']);
         assert.ok(layout.targets.every(target => target.height >= 44), `ToLiss ${width}: target inputs keep touch height`);
         assert.ok(layout.enabledButtons > 40, `ToLiss ${width}: controls are available on a connected aircraft`);
+        await ready('[data-aircraft-template="toliss-a320-family"] [data-aircraft-command="flightGuidance.autothrust.toggle"]:enabled');
         assert.deepEqual(layout.smallButtons, [], `ToLiss ${width}: buttons keep their touch height`);
         assert.equal(layout.objectText, false, `ToLiss ${width}: every readout shows a cockpit value`);
         for (const expected of ['flightGuidance.ap1:OFF', 'flightGuidance.fd1:ON', 'controls.parkingBrake:ON', 'lights.beacon:ON']) {
@@ -914,7 +3250,7 @@ async function browser() {
           buttons: [...document.querySelectorAll('[data-aircraft-template="inibuilds-a380"] button')].filter(button => !button.closest('[data-aircraft-section-ribbon]')).map(button => ({ height: button.getBoundingClientRect().height, disabled: button.disabled, targetSubmit: button.matches('[data-a380-fcu-targets] button[type="submit"]') })),
         };`);
         assert.equal(layout.overflow, false, `A380 ${width}: no horizontal overflow`);
-        assert.equal(layout.groups, 27); assert.equal(layout.presets, 1); assert.equal(layout.duplicateLights, 0);
+        assert.equal(layout.groups, 40); assert.equal(layout.presets, 1); assert.equal(layout.duplicateLights, 0);
         assert.ok(layout.buttons.every(button => button.height >= 44 && (button.targetSubmit ? button.disabled : !button.disabled)));
         fs.writeFileSync(path.join(OUTPUT, `inibuilds-a380-${width}.png`), (await win.webContents.capturePage()).toPNG());
         await evaluate(`document.querySelector('[data-com-radios]').scrollIntoView({ behavior: 'instant' });`);
@@ -940,8 +3276,9 @@ async function browser() {
       assert.equal(await evaluate(`return ['speed', 'heading', 'verticalSpeed'].every(id => document.querySelector('#a380-' + id + '-target').disabled);`), true, 'Mach/TRK/FPA cannot receive knots/heading/V/S targets');
       await evaluate(`layoutTest.setAircraftValues({ 'flightGuidance.speedValue': 200, 'flightGuidance.trackFpa': false, 'flightGuidance.verticalSpeedDashed': true }); await layoutTest.settle();`);
       assert.equal(await evaluate(`return document.querySelector('#a380-verticalSpeed-target').disabled;`), true, 'hidden V/S is not an active numeric target');
+      assert.match(await evaluate(`return document.querySelector('[data-a380-target="verticalSpeed"]').textContent;`), /-----/);
       await evaluate(`document.querySelector('[data-a380-target="verticalSpeed"] button[type="button"]').click(); await layoutTest.settle();`);
-      assert.deepEqual(await evaluate('return layoutTest.sent.at(-1);'), { control: 'aircraft-specific', operation: 'execute', actionId: 'flightGuidance.verticalSpeed.reveal' });
+      assert.deepEqual(await evaluate('return layoutTest.sent.at(-1);'), { type:'canonical',commandId:'flightGuidance.verticalSpeed.reveal',input:{} });
       await evaluate(`layoutTest.setAircraftValues({ 'flightGuidance.verticalSpeedDashed': false }); await layoutTest.settle();`);
       await evaluate(`document.querySelector('[aria-label="Nose TAXI"]').click(); await layoutTest.settle();`);
       assert.deepEqual(await evaluate('return layoutTest.sent.at(-1);'), { type: 'canonical', commandId: 'lights.noseMode.set', input: { value: 'taxi' } });
@@ -951,6 +3288,12 @@ async function browser() {
       }
       await evaluate(`document.querySelector('[aria-label="Flight director OFF"]').click(); await layoutTest.settle();`);
       assert.deepEqual(await evaluate('return layoutTest.sent.at(-1);'), { type: 'canonical', commandId: 'flightGuidance.flightDirector.set', input: { value: false } });
+      for (const [label, command, input] of [['AP 1 ON','autopilot1.set',{value:true}], ['AP 2 OFF','autopilot2.set',{value:false}],
+        ['LOC ON','localizer.set',{value:true}], ['APPR ON','approach.set',{value:true}], ['A/THR Press','autothrust.toggle',{}],
+        ['ALT hold Press','altitudeHold.engage',{}], ['HDG / TRK TRK','headingReference.set',{value:'trk'}]]) {
+        await evaluate(`document.querySelector('[aria-label="${label}"]').click(); await layoutTest.settle();`);
+        assert.deepEqual(await evaluate('return layoutTest.sent.at(-1);'), { type:'canonical',commandId:'flightGuidance.' + command,input });
+      }
       await evaluate(`document.querySelector('[aria-label="Seat belts AUTO"]').click(); await layoutTest.settle();`);
       assert.deepEqual(await evaluate('return layoutTest.sent.at(-1);'), { type: 'canonical', commandId: 'cabin.seatBelts.set', input: { value: 'auto' } });
       await evaluate(`document.querySelector('[aria-label="Engine 4 bleed ON"]').click(); await layoutTest.settle();`);
@@ -1121,11 +3464,11 @@ async function browser() {
             return { height: document.querySelector('.aircraft-page-tools').getBoundingClientRect().height,
               find: visible(document.querySelector('.aircraft-find__launcher')),
               voice: visible(document.querySelector('[data-aircraft-voice-control-trigger]')),
-              library: visible(document.querySelector('[data-aircraft-controls-trigger]')),
+              library: !!document.querySelector('[data-aircraft-controls-trigger]'),
               cdu: !document.querySelector('[data-cdu-trigger]') || visible(document.querySelector('[data-cdu-trigger]')),
               healthySummary: visible(document.querySelector('.aircraft-connection-summary--healthy')) };`);
           assert.ok(toolsLayout.height >= 44 && toolsLayout.height <= 112, `${id}: ${width}px actions fit in at most two compact rows: ${JSON.stringify(toolsLayout)}`);
-          assert.equal(toolsLayout.find && toolsLayout.voice && toolsLayout.library && toolsLayout.cdu, true, `${id}: Find, Voice commands, Control library and supported CDU stay directly accessible`);
+          assert.equal(toolsLayout.find && toolsLayout.voice && !toolsLayout.library && toolsLayout.cdu, true, `${id}: Find, Voice commands and supported CDU stay directly accessible`);
           assert.equal(toolsLayout.healthySummary, false, `${id}: duplicate healthy context does not consume the initial phone view`);
           // Reduced motion must not introduce a flex transition from zero width.
           // Measure in the same turn as expansion, before a paint can hide it.
@@ -1306,11 +3649,11 @@ async function browser() {
       assert.equal(await evaluate(`return document.querySelector('[data-aircraft-preset="configuration.lights.takeoff"] button').disabled;`), false, `${id}: grouped takeoff preset is ready`);
       await evaluate(`document.querySelector('[data-aircraft-preset="configuration.lights.takeoff"] button').click(); await layoutTest.settle();`);
       assert.deepEqual(await evaluate('return layoutTest.sent.at(-1);'), { type: 'canonical', commandId: 'configuration.lights.takeoff', input: {} }, `${id}: grouped preset dispatches its existing command`);
-      assert.equal(await evaluate(`return document.querySelector('[data-aircraft-controls-trigger]').getBoundingClientRect().height >= 44;`), true, `${id}: library remains a touch-sized direct launcher`);
-      await evaluate(`document.querySelector('[data-aircraft-controls-trigger]').click(); await layoutTest.settle();`);
+      await evaluate(`document.querySelector('.aircraft-find__launcher').click(); await layoutTest.settle();
+        document.querySelector('.aircraft-find [aria-controls="aircraft-controls-modal"]').click(); await layoutTest.settle();`);
       await ready('[data-aircraft-controls-modal] input[type="search"]');
       assert.equal(await evaluate('return document.activeElement.type;'), 'search', `${id}: dialog focuses search`);
-      const count = await evaluate('return document.querySelectorAll("[data-command-editor]").length;');
+      const count = await evaluate('return document.querySelectorAll("[data-command-reference]").length;');
       const expected = await evaluate('return Object.values(layoutTest.controls.aircraftCommandCatalogue.commands).filter(command => command.kind !== "preset").length;');
       assert.equal(count, expected, `${id}: every non-preset command remains accessible`);
       assert.equal(await evaluate('return document.documentElement.scrollWidth > innerWidth;'), false, `${id}: dialog fits phone`);
@@ -1318,14 +3661,14 @@ async function browser() {
       fs.writeFileSync(path.join(OUTPUT, `${id}-library.png`), (await win.webContents.capturePage()).toPNG());
       const command = await evaluate(`return Object.values(layoutTest.controls.aircraftCommandCatalogue.commands).find(command => command.kind !== 'preset' && command.input.kind === 'boolean');`);
       await evaluate(`const search = document.querySelector('[data-aircraft-controls-modal] input[type="search"]'); search.value = ${JSON.stringify(command.label)}; search.dispatchEvent(new Event('input', { bubbles: true })); await layoutTest.settle();`);
-      assert.ok(await evaluate(`return document.querySelectorAll('[data-command-editor]').length < ${count};`), `${id}: library search narrows the results`);
-      await evaluate(`document.querySelector('[data-command-editor="${command.id}"] [data-command-value="true"]').click(); await layoutTest.settle();`);
-      assert.deepEqual(await evaluate('return layoutTest.sent.at(-1);'), { type: 'canonical', commandId: command.id, input: { value: true } }, `${id}: library dispatches the selected command`);
+      assert.ok(await evaluate(`return document.querySelectorAll('[data-command-reference]').length < ${count};`), `${id}: library search narrows the results`);
+      assert(await evaluate("return !document.querySelector('[data-aircraft-controls-modal] form');"), 'filtered reference has no executable editors');
       await evaluate(`document.querySelector('[aria-label="Close aircraft controls"]').focus(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));`);
       assert.equal(await evaluate('return document.activeElement.closest("[data-aircraft-controls-modal]") !== null;'), true, `${id}: dialog retains keyboard focus`);
       await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await layoutTest.settle();`);
       assert.equal(await evaluate('return Boolean(document.querySelector("[data-aircraft-controls-modal]"));'), false);
-      assert.equal(await evaluate('return document.activeElement.matches("[data-aircraft-controls-trigger]");'), true, 'closing restores focus to the visible Control library launcher');
+      assert(await evaluate("return document.activeElement.matches('.aircraft-find [aria-controls=\"aircraft-controls-modal\"]');"), 'closing restores focus inside search');
+      await evaluate("document.querySelector('.aircraft-find__collapse').click(); await layoutTest.settle();");
     }
     if (process.env.FF_CDU_LAYOUT_ONLY !== '1' && process.env.FF_AUTOTAXI_LAYOUT_ONLY !== '1') {
       const resizeTools = async (width, height) => {
@@ -1348,51 +3691,37 @@ async function browser() {
         await win.webContents.capturePage(); await wait(100);
       };
       await evaluate(`await layoutTest.cockpitScenario('pmdg-777');`);
-      const toolActivations = [];
+      const voiceTool = '[data-aircraft-voice-control-trigger]';
       for (const [width, touch] of [[1440, false], [900, false], [390, true], [320, true]]) {
         await resizeTools(width, 844);
         await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled:touch, maxTouchPoints:touch ? 5 : 1 });
         await evaluate(`window.scrollTo({ top:0, behavior:'instant' });`);
-        for (const [trigger, modal] of [
-          ['data-aircraft-voice-control-trigger', 'aircraft-voice-control-modal'],
-          ['data-aircraft-controls-trigger', 'aircraft-controls-modal'],
-        ]) {
-          assert(await evaluate(`return document.querySelector('[${trigger}]').checkVisibility();`), `${width}px: ${trigger} is directly available`);
-          await activateTool(`[${trigger}]`, touch);
-          const opened = await evaluate(`return Boolean(document.getElementById('${modal}'));`);
-          toolActivations.push({ width, input:touch ? 'touch' : 'mouse', trigger, opened });
-          win.webContents.sendInputEvent({ type:'keyDown', keyCode:'Escape' });
-          win.webContents.sendInputEvent({ type:'keyUp', keyCode:'Escape' });
-          await wait(100);
-          if (opened) assert.equal(await evaluate(`return !document.getElementById('${modal}') && document.activeElement.matches('[${trigger}]');`), true, `${width}px: closing ${modal} restores its visible launcher`);
-        }
-
+        await activateTool(voiceTool, touch);
+        assert(await evaluate("return !!document.getElementById('aircraft-voice-control-modal');"), width + 'px: Voice opens with mouse or touch');
+        win.webContents.sendInputEvent({ type:'keyDown', keyCode:'Escape' });
+        win.webContents.sendInputEvent({ type:'keyUp', keyCode:'Escape' });
+        await wait(100);
+        assert(await evaluate("return !document.getElementById('aircraft-voice-control-modal') && document.activeElement.matches('[data-aircraft-voice-control-trigger]');"), width + 'px: closing Voice restores its launcher');
       }
-      assert.deepEqual(toolActivations.filter(result => !result.opened), [], 'every Aircraft action opens its dialog with native mouse/touch input');
       await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled:false, maxTouchPoints:1 });
       await resizeTools(390, 844);
       await evaluate(`window.scrollTo({ top: 0, behavior: 'instant' });`);
-      const library = await evaluate(`const rect = document.querySelector('[data-aircraft-controls-trigger]').getBoundingClientRect();
+      const findTool = await evaluate(`const rect = document.querySelector('.aircraft-find__launcher').getBoundingClientRect();
         return { left: rect.left, right: rect.right, height: rect.height, disclosures: document.querySelectorAll('.aircraft-tools-toggle, #aircraft-secondary-tools-panel').length };`);
-      assert.ok(library.left >= 0 && library.right <= 390 && library.height >= 44, `phone Control library launcher fits and stays touch sized: ${JSON.stringify(library)}`);
-      assert.equal(library.disclosures, 0, 'a single remaining tool does not hide behind a Tools disclosure');
+      assert.ok(findTool.left >= 0 && findTool.right <= 390 && findTool.height >= 44, `phone Find controls launcher fits and stays touch sized: ${JSON.stringify(findTool)}`);
+      assert.equal(findTool.disclosures, 0, 'a single remaining tool does not hide behind a Tools disclosure');
       await evaluate(`document.querySelector('[data-aircraft-voice-control-trigger]').click(); await layoutTest.settle();`);
       await ready('#aircraft-voice-control-modal');
-      const browse = await evaluate(`return [...document.querySelectorAll('#aircraft-voice-control-modal button')].find(button => /^Browse \d+ voice command/.test(button.textContent.trim()))?.getAttribute('aria-controls') || '';`);
-      if (browse) {
-        await evaluate(`[...document.querySelectorAll('#aircraft-voice-control-modal button')].find(button => /^Browse \d+ voice command/.test(button.textContent.trim())).click(); await layoutTest.settle();`);
-        await ready('[data-aircraft-controls-modal] input[type="search"]');
-        assert.equal(browse, 'aircraft-controls-modal', 'voice phrase browsing opens Control library');
-        await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await layoutTest.settle();`);
-        assert.equal(await evaluate(`return !document.getElementById('aircraft-controls-modal') && document.activeElement.matches('[data-aircraft-voice-control-trigger]');`), true, 'closing the library opened from Voice returns to the Voice launcher');
-      } else {
-        await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await layoutTest.settle();`);
-      }
-      await evaluate(`document.querySelector('[data-aircraft-controls-trigger]').focus();`);
+      await evaluate(`document.querySelector('#aircraft-voice-control-modal [aria-controls="aircraft-controls-modal"]').click(); await layoutTest.settle();`);
+      await ready('[data-aircraft-controls-modal] input[type="search"]');
+      assert(await evaluate("return !!document.querySelector('[data-command-reference]') && !document.querySelector('[data-aircraft-controls-modal] form');"), 'Voice opens the read-only library');
+      await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await layoutTest.settle();`);
+      assert(await evaluate(`return !document.getElementById('aircraft-controls-modal') && document.activeElement.matches('[data-aircraft-voice-control-trigger]');`), 'closing the library opened from Voice returns to the Voice launcher');
+      await evaluate(`document.querySelector('.aircraft-find__launcher').focus();`);
       for (const width of [1440, 390]) {
         await resizeTools(width, 844);
-        assert(await evaluate(`return document.activeElement.matches('[data-aircraft-controls-trigger]')
-          && document.activeElement.getBoundingClientRect().height > 0;`), 'Control library keeps focus across desktop and phone sizes');
+        assert(await evaluate(`return document.activeElement.matches('.aircraft-find__launcher')
+          && document.activeElement.getBoundingClientRect().height > 0;`), 'Find controls keeps focus across desktop and phone sizes');
       }
       await evaluate(`document.querySelector('.aircraft-find__launcher').click(); await layoutTest.settle(); document.querySelector('[data-aircraft-search-mode="page"]').click(); await layoutTest.settle(); const input = document.getElementById('aircraft-find-input'); input.focus(); input.value = 'heading'; input.dispatchEvent(new Event('input', { bubbles: true })); await layoutTest.settle();`);
       for (const [width, height] of [[1440, 1000], [700, 390], [320, 700]]) {
@@ -1408,6 +3737,133 @@ async function browser() {
       assert.equal(await evaluate(`return document.querySelector('[data-aircraft-setup-required]')?.getBoundingClientRect().height > 0 && document.getElementById('aircraft-mobiflight-notice')?.getBoundingClientRect().height > 0;`), true, 'setup reasons and recovery remain visible on phone');
       await evaluate(`layoutTest.specific.dependencies = { mobiflightEventModule: { required: true, connected: false, status: 'missing', fallbackActive: true } }; await layoutTest.settle();`);
       assert.equal(await evaluate(`return document.querySelector('[data-aircraft-control-mode="direct-lvar-fallback"]')?.getBoundingClientRect().height > 0;`), true, 'fallback control routing remains explicit on phone');
+      await win.webContents.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
+    }
+    if (!process.env.FF_AUTOTAXI_LAYOUT_ONLY && !process.env.FF_AIRCRAFT_TOOLS_ONLY) {
+      const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click(); await layoutTest.settle();`);
+      const liveCdu = '.immersive [data-cdu-panel] .cdu-screen[data-powered="true"]';
+      const handleFits = `const handle = document.querySelector('[data-panel-handle] .handle-tab');
+        const box = handle.getBoundingClientRect(), icon = handle.querySelector('svg').getBoundingClientRect();
+        const label = document.createRange();
+        label.selectNodeContents(handle.querySelector('span'));
+        const text = label.getBoundingClientRect();
+        return label.getClientRects().length === 1 && text.left >= box.left && text.right < icon.left
+          && text.top >= box.top && text.bottom <= box.bottom && icon.right <= box.right;`;
+      const noTraffic = async reason => {
+        const count = await evaluate('return layoutTest.cduSent.length;');
+        await wait(600); // Longer than the 500 ms display refresh.
+        assert.equal(await evaluate('return layoutTest.cduSent.length;'), count, reason);
+      };
+      await evaluate('layoutTest.mockPanels(); await layoutTest.scenario("fenix-a320");');
+      await click('#aircraft-panels-tab');
+      await ready('[data-default-guidance-panel]');
+      assert(await evaluate('return !document.querySelector("[data-default-cdu-panel]") && !!document.querySelector("[data-cdu-trigger]");'),
+        'Fenix keeps its external link only');
+      for (const id of ['fbw-a32nx', 'pmdg-777', 'pmdg-737']) {
+        await evaluate(`await layoutTest.scenario('${id}');`);
+        await click('#aircraft-panels-tab');
+        await ready('[data-default-cdu-panel]');
+        assert.deepEqual(await evaluate('return layoutTest.panels.groups.at(-1).panels.slice(0,2).map(p=>p.name);'),
+          id === 'fbw-a32nx' ? ['FCU', 'MCDU'] : ['MCP', 'CDU']);
+        if (id === 'pmdg-737') {
+          await evaluate("layoutTest.setPanelScope('aircraft-control'); await layoutTest.settle();");
+          await click('[data-panel-full]');
+          await noTraffic('there is no background CDU poll on the MCP');
+          await click('[data-panel-step="next"]');
+        } else await click('[data-default-cdu-panel]');
+        await ready(liveCdu);
+        assert(await evaluate(`return document.querySelectorAll('[role=dialog][aria-modal=true] .cdu-screen').length === 1
+          && !document.querySelector('[data-cdu-modal], [data-panel-layout-option], [data-panel-edit], [data-panel-export]');`));
+        for (const [width, height] of [[1440,900], [1024,768], [390,844], [320,690], [320,568], [568,320], [844,390]]) {
+          win.setContentSize(width, height);
+          await win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor:1, mobile:false });
+          await win.webContents.capturePage();
+          await evaluate('await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));');
+          const fits = await settled(`
+            const el = s => document.querySelector(s);
+            const surface = el('[data-cdu-panel]'), keypad = el('.cdu-keypad'), content = el('.cdu-content');
+            const last = [...keypad.querySelectorAll('button')].at(-1);
+            const bounds = surface.getBoundingClientRect();
+            const visible = last.getBoundingClientRect().bottom <= innerHeight + .5 && keypad.scrollHeight <= keypad.clientHeight + 1;
+            keypad.scrollTop = keypad.scrollHeight; content.scrollTop = content.scrollHeight;
+            const reachable = last.getBoundingClientRect().bottom <= innerHeight + .5;
+            keypad.scrollTop = content.scrollTop = 0;
+            return { fits: innerWidth === ${width} && innerHeight === ${height} && bounds.width === innerWidth
+              && bounds.top >= el('[data-panel-handle]').getBoundingClientRect().bottom
+              && bounds.bottom <= innerHeight && reachable && (${height < 690 && width < 700} || visible)
+              && [surface, content, keypad, el('.immersive')].every(e=>e.scrollWidth <= e.clientWidth + 1)
+              && [...keypad.querySelectorAll('button')].every(b=>b.offsetHeight >= 32 && b.offsetWidth >= 44)
+              && el('.cdu-screen').getBoundingClientRect().top > 0,
+              visible, reachable, height: bounds.height, width: content.scrollWidth, scroll: keypad.scrollHeight-keypad.clientHeight };
+          `, result => result.fits);
+          fs.writeFileSync(path.join(OUTPUT, `${id}-panel-cdu-${width}x${height}.png`), (await win.webContents.capturePage()).toPNG());
+          assert(fits.fits, `${id} fullscreen CDU ${width}x${height}: ${JSON.stringify(fits)}`);
+          assert(await evaluate(handleFits), `${id} switcher label fits beside the arrow at ${width}x${height}`);
+        }
+        if (id !== 'pmdg-737') {
+          await click('[data-panel-close]');
+          assert(await evaluate(`return !document.querySelector('[data-cdu-panel], [data-panel-edit], [data-panel-manage]')
+            && document.activeElement.matches('[data-panel-full]');`), 'Exit restores focus without an editable CDU');
+          assert(await evaluate(`return !document.querySelector('[data-panel-new], [data-panel-lock], [data-panel-pin]');`),
+            'the desktop CDU also leaves editing and device controls out of the toolbar');
+          const name = id === 'fbw-a32nx' ? 'MCDU' : 'CDU';
+          assert.equal(await evaluate(`return layoutTest.panels.showPanel('${name}');`), '');
+          await evaluate('await layoutTest.settle();');
+          assert(await evaluate("return !!document.querySelector('[data-cdu-panel]');"),
+            `Show ${name} panel reopens the same instrument after Exit`);
+          await click('[data-panel-close]');
+        }
+      }
+      const keys = () => evaluate("return layoutTest.cduSent.filter(m=>m.type==='sendCduKey').map(m=>m.key);");
+      assert.deepEqual(await keys(), [], 'entry and rotation send no keys');
+      const toggleLock = async () => { await click('[data-panel-handle]'); await click('[data-panel-drawer] [data-panel-lock]'); };
+      await evaluate(`layoutTest.holdCduKey();
+        const enable = document.querySelector('.cdu-toolbar button[aria-pressed]');
+        enable.click(); enable.focus(); await layoutTest.settle();`);
+      for (const key of ['K', 'L']) {
+        await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type:'keyDown', key });
+        await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type:'keyUp', key });
+      }
+      await toggleLock();
+      assert(await evaluate(handleFits), 'the CDU label fits beside the lock');
+      assert(await evaluate(`return [...document.querySelectorAll('.cdu-key')].every(b=>b.disabled)
+        && !!document.querySelector('.cdu-toolbar [aria-pressed=false]:disabled');`), 'Lock releases keyboard capture and stops touch input');
+      await toggleLock();
+      await evaluate('layoutTest.releaseCduKey();');
+      await wait(120);
+      assert.deepEqual(await keys(), ['K'], 'unlock cannot replay type-ahead');
+      await evaluate(`layoutTest.holdCduKey(); for (const key of ['A','X']) document.querySelector('[data-key="'+key+'"]').click();`);
+      await click('[data-panel-step="previous"]');
+      await evaluate('layoutTest.releaseCduKey();');
+      await noTraffic('switching stops polling and cancels unsent input even after a late reply');
+      assert.deepEqual(await keys(), ['K','A']);
+      await click('[data-panel-handle]');
+      await click('[data-panel-pick="builtin:cdu"]');
+      await ready(liveCdu);
+      await evaluate("window.dispatchEvent(new Event('pagehide')); await layoutTest.settle();");
+      await noTraffic('a hidden panel stops polling');
+      assert.equal(await evaluate(`const before = layoutTest.cduSent.length;
+        window.dispatchEvent(new Event('pageshow')); await layoutTest.settle();
+        return layoutTest.cduSent.length - before;`), 1, 'returning requests the screen once');
+      await ready(liveCdu);
+      await click('[data-panel-handle]');
+      await click('[data-panel-drawer] [data-panel-pin]');
+      assert.equal(await evaluate("return localStorage.getItem('ff_aircraft_panel_start:'+layoutTest.panels.profileKey);"), 'builtin:cdu');
+      await click('[data-panel-exit]');
+      await noTraffic('closing the fullscreen CDU leaves no active display');
+      await evaluate(`await layoutTest.scenario('fenix-a320'); await layoutTest.scenario('pmdg-737');`);
+      await ready(liveCdu);
+      assert(await evaluate("return !!document.querySelector('.cdu-toolbar [aria-pressed=false]');"), 'a pinned CDU starts with physical keyboard capture off');
+      await evaluate("layoutTest.panels.togglePin(); layoutTest.setPanelScope('read-only'); await layoutTest.settle();");
+      assert(await evaluate("return !document.querySelector('[data-cdu-panel]');"));
+      await noTraffic('revoking panel access retires the CDU');
+      // Unpinning leaves the last panel selected. The following first-use
+      // checks share this test browser and expect a fresh MCP/FCU selection.
+      await evaluate(`for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('ff_aircraft_panel_v1:') && localStorage.getItem(key) === 'builtin:cdu') {
+          localStorage.removeItem(key);
+        }
+      }`);
       await win.webContents.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
     }
     for (const id of (process.env.FF_AUTOTAXI_LAYOUT_ONLY === '1' || process.env.FF_AIRCRAFT_TOOLS_ONLY === '1' ? [] : ['fenix-a320', 'fbw-a32nx', 'pmdg-737', 'pmdg-777'])) {
@@ -1645,6 +4101,9 @@ async function browser() {
       assert.equal(await evaluate(`return document.activeElement.hasAttribute('data-cdu-trigger');`), true);
     }
     if (!process.env.FF_CDU_LAYOUT_ONLY && !process.env.FF_AIRCRAFT_TOOLS_ONLY && !process.env.FF_AUTOTAXI_LAYOUT_ONLY) {
+      // The CDU tests above override renderer metrics independently of the
+      // native window. Restore it before checking responsive aircraft views.
+      await win.webContents.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
       await checkTolissPage();
       await checkZiboPage();
       await checkStock737Page();
@@ -1656,9 +4115,9 @@ async function browser() {
     }
     assert.deepEqual(errors, [], 'no runtime errors');
     console.log(process.env.FF_CDU_LAYOUT_ONLY === '1'
-      ? 'CDU layout passed: Fenix launcher and FBW/PMDG screens at desktop, phone and landscape sizes; readable default display, reachable scrolling keypads, type-ahead, help, units, disconnects and focus restoration.'
+      ? 'CDU layout passed for the Fenix launcher and FBW/PMDG dialog and fullscreen panels, including key entry, navigation, lock, pin, visibility and access changes.'
       : process.env.FF_AIRCRAFT_TOOLS_ONLY === '1'
-      ? 'Aircraft phone tools passed: disclosure, guide, voice, resize focus, search continuity, and visible stale/setup/fallback context.'
+      ? 'Aircraft phone tools passed: search, voice, resize focus, search continuity, and visible stale/setup/fallback context.'
       : process.env.FF_AUTOTAXI_LAYOUT_ONLY === '1'
       ? 'PMDG 737 Pushback & taxi passed at desktop, 390px, 320px and landscape: navigation, route preview, maps and stand choices use fake transport.'
       : 'Aircraft layout passed: six families at desktop, 390px, 320px and landscape; phone search/tools, grouped presets, unique controls, command dialog and focus restoration.');
@@ -1669,7 +4128,7 @@ async function browser() {
       fs.writeFileSync(path.join(OUTPUT, 'failure.png'), (await win.webContents.capturePage()).toPNG());
       fs.writeFileSync(path.join(OUTPUT, 'failure-layout.json'), JSON.stringify(await evaluate(`return {
         viewport: [innerWidth, innerHeight], scroll: [scrollX, scrollY], focused: document.activeElement.outerHTML.slice(0, 500),
-        elements: [...document.querySelectorAll('.aircraft-page-tools, .aircraft-page-title, .aircraft-page-tool-actions, .aircraft-find, .aircraft-find__panel, [data-aircraft-controls-trigger]')].map(el => {
+        elements: [...document.querySelectorAll('.aircraft-page-tools, .aircraft-page-title, .aircraft-page-tool-actions, .aircraft-find, .aircraft-find__panel')].map(el => {
           const style = getComputedStyle(el); return { class: el.className, rect: el.getBoundingClientRect().toJSON(),
             display: style.display, position: style.position, width: style.width, flex: style.flex, minWidth: style.minWidth, maxWidth: style.maxWidth };
         }) };`), null, 2));
@@ -1689,6 +4148,7 @@ async function main() {
   const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
   const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
   const { buildAircraftControlCapabilities } = require(runtime('aircraft/control/aircraft-control-service.js'));
+  const { buildPanelDesignCatalogue } = require(runtime('aircraft/control/aircraft-command-catalogue.js'));
   const registry = require(runtime('aircraft/integration-engine/index.js')).defaultAircraftIntegrationRegistry;
   const { createPmdgCdu, decodePmdgScreen } = require(runtime('telemetry-provider/cdu/pmdg-737.js'));
   const { createPmdg777Cdu } = require(runtime('telemetry-provider/cdu/pmdg-777.js'));
@@ -1712,12 +4172,14 @@ async function main() {
     const screen = id.startsWith('pmdg-') ? decodePmdgScreen(raw) : decodeFbwScreen({ title: '{green}APPR{end}', scratchpad: '{cyan}YSSY{end}', lines, displayBrightness: 1 });
     return { mode: 'integrated', label: adapter.label, setup: adapter.setup, functionKeys: adapter.functionKeys, entryKeys: adapter.entryKeys, screen, sessionId: 'fixture' };
   };
-  const fixtures = Object.fromEntries([...new Set([...AIRCRAFT, ...AUTOTAXI_AIRCRAFT, A380, ...INCLUDED_A32X])].map(id => {
+  const fixtures = Object.fromEntries([...new Set([...AIRCRAFT, ...AUTOTAXI_AIRCRAFT, A380, 'tfdi-md-11', ...INCLUDED_A32X])].map(id => {
     const templateId = templateFor(id);
     const profile = loader.loadProfile(`bundled/msfs/${id}`);
-    const capabilities = buildAircraftControlCapabilities(profile, { profileRevision: 1,
-      capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration', 'key-event', 'lvar'],
-        integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator', 'input-event'] } });
+    const provider = { simulator: 'msfs', actionTypes: ['aircraft-integration', 'key-event', 'lvar'],
+      integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator', 'input-event'] };
+    const capabilities = buildAircraftControlCapabilities(profile, { profileRevision: 1, capabilities: provider });
+    const withoutSdk = id === 'pmdg-737' ? buildAircraftControlCapabilities(profile, { profileRevision: 1,
+      capabilities: { ...provider, integrationTransports: provider.integrationTransports.filter(t => t !== 'sdk') } }) : undefined;
     const values = Object.fromEntries(Object.values(registry.getById(templateId)?.fields || {}).map(field => {
       const decode = field.sources[0]?.decode;
       return [field.id, decode?.type === 'boolean' ? false : decode?.type === 'enum' ? Object.values(decode.values)[0] : 0];
@@ -1733,7 +4195,7 @@ async function main() {
       [`radios.com${index}.spacingMode`]: 1, [`radios.com${index}.activeMhz`]: index === 1 ? 122.8 : 121.5,
       [`radios.com${index}.standbyMhz`]: index === 1 ? 123.45 : 124.85,
     });
-    if (id === A380) Object.assign(values, { 'flightGuidance.powered': true,
+    if (id === A380) Object.assign(values, { 'flightGuidance.powered': true, 'controls.onGround': true,
       'flightGuidance.speedValue': 200, 'flightGuidance.headingValue': 270,
       'flightGuidance.altitudeValue': 10000, 'flightGuidance.verticalSpeedValue': 0 });
     if (INCLUDED_A32X.includes(id)) Object.assign(values, {
@@ -1741,7 +4203,8 @@ async function main() {
       'fcu.altitudeFtNative': 11000, 'fcu.verticalSpeedFpmNative': 0,
       'fcu.verticalSpeedFpm': -700, 'systems.mainBusVoltage': 28,
     });
-    return [id, { profile: { id, name: profile.name, aircraftTitle: id === 'generic' ? 'Cessna 172 Skyhawk' : profile.name }, templateId, capabilities, values, cdu: cduFixture(id) }];
+    return [id, { profile: { id, name: profile.name, aircraftTitle: id === 'generic' ? 'Cessna 172 Skyhawk' : profile.name },
+      catalogue: buildPanelDesignCatalogue(profile), templateId, capabilities, withoutSdk, values, cdu: cduFixture(id) }];
   }));
   {
     // X-Plane ToLiss A320neo: a parked cockpit with the FCU speed managed (dashed)
@@ -1757,13 +4220,15 @@ async function main() {
     Object.assign(values, { 'fcu.speedKts': 148, 'fcu.speedDashed': true, 'fcu.speedManaged': true,
       'fcu.headingDeg': 160, 'fcu.altitudeFt': 37000, 'fcu.verticalSpeedFpm': 0, 'fcu.verticalSpeedDashed': true,
       'flightGuidance.fd1': true, 'flightGuidance.fd2': true, 'navigation.captain.mode': 'arc', 'navigation.captain.range': '10',
-      'baro.captain.hpa': 1010, 'baro.firstOfficer.hpa': 1010, 'baro.captain.inHg': 29.83, 'baro.firstOfficer.inHg': 29.83, 'controls.parkingBrake': true, 'lights.beacon': true,
+      'baro.captain.unitHpa': false, 'baro.captain.hpa': 1013, 'baro.captain.inHg': 29.90,
+      'baro.firstOfficer.unitHpa': true, 'baro.firstOfficer.hpa': 1010, 'baro.firstOfficer.inHg': 29.83,
+      'controls.parkingBrake': true, 'lights.beacon': true,
       'systems.apuMaster': true, 'systems.apuAvailable': true, 'systems.apuN': 100 });
     for (const command of Object.values(capabilities.aircraftCommands.commands)) {
       for (const field of command.brightnessFields || []) values[field] = 80;
     }
     fixtures[TOLISS] = { profile: { id: TOLISS, name: profile.name, aircraftTitle: 'ToLiss A320neo' },
-      templateId: TOLISS_INTEGRATION, capabilities, values, cdu: null };
+      catalogue: buildPanelDesignCatalogue(profile), templateId: TOLISS_INTEGRATION, capabilities, values, cdu: null };
   }
   {
     // X-Plane Zibo 737-800X: parked with the speed window open, the V/S window
@@ -1784,7 +4249,7 @@ async function main() {
       'controls.parkingBrake': true, 'controls.autobrake': 'off', 'lights.beacon': true, 'lights.position': 'steady',
       'lights.navOn': true, 'cabin.seatBelts': 'on', 'cabin.seatBeltsPosition': 2, 'systems.apuBleed': true });
     fixtures[ZIBO] = { profile: { id: ZIBO, name: profile.name, aircraftTitle: 'Zibo 737-800X' },
-      templateId: ZIBO_INTEGRATION, capabilities, values, cdu: null };
+      catalogue: buildPanelDesignCatalogue(profile), templateId: ZIBO_INTEGRATION, capabilities, values, cdu: null };
   }
   // X-Plane stock aircraft, parked as recorded in the 9 December 2026 checks:
   // the 737 with its speed window open and position lights STEADY, the A330
@@ -1815,13 +4280,57 @@ async function main() {
       return [field.id, decode?.type === 'boolean' ? false : decode?.type === 'enum' ? Object.values(decode.values)[0] : 0];
     }));
     fixtures[id] = { profile: { id, name: profile.name, aircraftTitle: title },
-      templateId: integration, capabilities, values: Object.assign(values, parked), cdu: null };
+      catalogue: buildPanelDesignCatalogue(profile), templateId: integration, capabilities, values: Object.assign(values, parked), cdu: null };
   }
   fixtures.__pushbackE2E = process.env.FF_PUSHBACK_E2E === '1';
   const pushbackE2E = fixtures.__pushbackE2E
     ? require('../fixtures/pushback-e2e.cjs')(runtime, fixtures['pmdg-737'].capabilities.aircraftCommands) : null;
   const { createViteTestServer } = require('./vite-test-server');
   const { default: vue } = await import(pathToFileURL(path.join(ROOT, 'frontend/node_modules/@vitejs/plugin-vue/dist/index.mjs')).href);
+  if (process.argv.includes('--panel-preview')) {
+    // Bundle only the actual editor and public command descriptors. This
+    // review file can be opened offline without a Vite server or simulator.
+    const { build } = await import(pathToFileURL(path.join(ROOT, 'frontend/node_modules/vite/dist/node/index.js')).href);
+    const { output } = await build({
+      configFile: false, root: ROOT, logLevel: 'error', plugins: [vue()],
+      resolve: { alias: { vue: path.join(ROOT, 'frontend/node_modules/vue/dist/vue.runtime.esm-bundler.js'),
+        pinia: path.join(ROOT, 'frontend/node_modules/pinia/dist/pinia.mjs') } },
+      build: { write: false, cssCodeSplit: false, rollupOptions: {
+        input: path.join(ROOT, 'tests/fixtures/aircraft-panels-preview.js'), output: { format: 'iife', inlineDynamicImports: true },
+      } },
+    });
+    const samples = [['pmdg-737','PMDG 737'],['fenix-a320','Fenix A320'],['pmdg-777','PMDG 777'],
+      ['fbw-a32nx','FlyByWire A32NX'],['inibuilds-a350-900','iniBuilds A350'],[A380,'iniBuilds A380'],['tfdi-md-11','TFDi MD-11'],
+      [STOCK_737,'Laminar 737-800'],[STOCK_A330,'Laminar A330-300'],[ZIBO,'Zibo 737-800X'],[TOLISS,'ToLiss A320']]
+      .map(([id,name]) => {
+        const { profileKey, profileRevision, configurationId, commands } = fixtures[id].capabilities.aircraftCommands;
+        return { name, catalogue: { profileKey, profileRevision, configurationId, commands: commands.filter(c => c.kind !== 'preset' || c.id === 'configuration.apu.start') } };
+      });
+    const destination = path.join(ROOT, '.tmp', 'FlightFabric-panels.html');
+    const css = output.filter(file => file.fileName.endsWith('.css')).map(file => file.source).join('\n');
+    const script = output.find(file => file.type === 'chunk').code;
+    fs.writeFileSync(destination, `<!doctype html><html lang="en" class="dark"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; media-src data:">
+      <title>FlightFabric • Panel Studio</title><style>${layoutCss}\n${css}
+      body{padding:clamp(12px,3vw,40px);max-width:1200px;margin:auto;overflow:auto;height:auto}
+      header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+      header select{min-height:44px;border:1px solid rgb(var(--border));background:rgb(var(--panel));padding:8px}
+      header h1{font-size:1.25rem;font-weight:650}header p{font-size:.875rem;color:rgb(var(--muted-foreground))}
+      header button{border-radius:8px;padding:10px 16px;color:rgb(var(--success));border:1px solid rgb(var(--success) / .55);min-height:44px}
+      header select{border-radius:8px}header{padding-bottom:12px;border-bottom:1px solid rgb(var(--border))}
+      header h1{display:flex;align-items:center;gap:10px}header img{width:32px}header p{margin-top:6px}
+      @media(max-width:480px){body{padding:6px}header{gap:6px}header button,header select{font-size:13px;padding:7px}}
+      </style><header><div><h1><img alt="" src="data:image/svg+xml;base64,${fs.readFileSync(path.join(ROOT,'frontend/assets/app-mark.svg')).toString('base64')}">FlightFabric · Panel Studio</h1>
+      <p>Offline preview · Simulated values and recorded speech · Layouts saved in this browser</p></div>
+      <audio id="sample-speech" src="data:audio/wav;base64,${fs.readFileSync(path.join(ROOT,'tests/fixtures/voice/heading-270-zira.wav')).toString('base64')}"></audio>
+      <button id="sample-play" type="button">Play voice demo</button>
+      <select id="sample" aria-label="Sample aircraft"></select></header><main id="app"></main>
+      <script id="samples" type="application/json">${JSON.stringify(samples).replaceAll('<','\\u003c')}</script>
+      <script>${script.replaceAll('</script','<\\/script')}</script></html>`);
+    console.log('Offline preview written to', destination);
+    return;
+  }
   const server = await createViteTestServer({ configFile: false, root: ROOT, logLevel: 'error',
     cacheDir: path.join(OUTPUT, 'vite-cache'), optimizeDeps: { entries: ['tests/fixtures/aircraft-layout-browser.js'] },
     plugins: [vue(), { name: 'aircraft-layout-fixture', configureServer(vite) {
@@ -1841,14 +4350,14 @@ async function main() {
     const env = { ...process.env, FF_AIRCRAFT_LAYOUT_TEST_URL: `http://127.0.0.1:${server.httpServer.address().port}/aircraft-layout-test` };
     delete env.ELECTRON_RUN_AS_NODE;
     const child = require('node:child_process').spawn(require('../../electron/node_modules/electron'), [__filename], { env, cwd: ROOT, windowsHide: true, stdio: 'inherit' });
-    // This covers the complete multi-aircraft/viewport suite, including native
-    // screenshot capture. Individual rendering waits remain bounded above. An idle
-    // run takes about 200 s since section navigation covers eleven aircraft pages.
+    // The aircraft pages take about 200 s. The 11 starter panels add over
+    // 200 native rotation cycles (~250 s). Individual render waits stay bounded.
+    const timeoutMs = 550000;
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; child.kill(); }, 240000);
+    const timer = setTimeout(() => { timedOut = true; child.kill(); }, timeoutMs);
     const code = await new Promise((resolve, reject) => { child.on('error', reject); child.on('exit', resolve); });
     clearTimeout(timer);
-    assert.equal(timedOut, false, 'aircraft layout browser checks exceeded 240 seconds');
+    assert.equal(timedOut, false, `aircraft layout browser checks exceeded ${timeoutMs / 1000} seconds`);
     assert.equal(code, 0, 'aircraft layout browser checks');
   } finally { await pushbackE2E?.dispose(); await server.close(); }
 }

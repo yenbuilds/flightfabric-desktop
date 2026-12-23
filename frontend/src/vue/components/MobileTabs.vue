@@ -94,6 +94,13 @@ watch(
   },
 );
 
+watch(() => tabs.panelShortcutOpen, open => {
+  if (open) return;
+  const targets = [document.querySelector('.mobile-tab[data-tab="panels"]'),
+    document.querySelector('.mobile-tab[aria-current="page"]'), document.getElementById('vue-main-root')];
+  targets.find(isAvailableFocusTarget)?.focus({ preventScroll: true });
+}, { flush: 'post' });
+
 useDocumentEvent('keydown', onKeydown);
 </script>
 
@@ -109,7 +116,8 @@ useDocumentEvent('keydown', onKeydown);
         ? `${tab.ariaLabel || tab.label}, setup required`
         : tab.ariaLabel || tab.label"
       :aria-current="tabs.activeNavigationTabId === tab.id ? 'page' : undefined"
-      :aria-controls="tab.id === 'livemap' ? 'tab-livemap tab-flight' : `tab-${tab.id}`"
+      :aria-haspopup="tab.dialog ? 'dialog' : undefined"
+      :aria-controls="tab.dialog ? undefined : tab.id === 'livemap' ? 'tab-livemap tab-flight' : `tab-${tab.id}`"
       type="button"
       @click="tabs.requestNavigationTabChange(tab.id)"
     >

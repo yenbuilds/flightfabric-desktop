@@ -318,16 +318,11 @@ const appRoot = isDev
   : path.dirname(app.getPath('exe'));
 
 // -----------------------------------------------------------------------------
-// Debug Logging (SECURITY: No PII, bounded disk usage)
+// Development diagnostics
 // -----------------------------------------------------------------------------
-// In packaged mode:
-//   - Logs only to console (no file writes by default)
-//   - Paths are redacted to prevent PII exposure (e.g., /Users/john/...)
-//   - File logging can be enabled with ELECTRON_DEBUG_FILE=1 for troubleshooting
-// In dev mode:
-//   - Full logging to file and console for development convenience
-
-const DEBUG_LOG_TO_FILE = isDev || process.env.ELECTRON_DEBUG_FILE === '1';
+// Packaged apps ignore inherited debug switches, even on a developer's PC.
+const DEBUG_LOG_ENABLED = isDev && process.env.NODE_ENV !== 'production';
+const DEBUG_LOG_TO_FILE = DEBUG_LOG_ENABLED && process.env.ELECTRON_DEBUG_FILE === '1';
 const DEBUG_LOG_MAX_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB max log file
 let debugLogPath = null;
 
@@ -338,8 +333,6 @@ let debugLogPath = null;
  * @returns {string} Redacted message
  */
 function redactPaths(msg) {
-  if (isDev) return msg; // No redaction in dev mode
-  
   // Redact common user path patterns
   // Windows: C:\Users\username\...
   // macOS/Linux: /Users/username/..., /home/username/...
@@ -387,6 +380,7 @@ function formatDebugArg(value) {
 }
 
 function debugLog(...args) {
+  if (!DEBUG_LOG_ENABLED) return;
   const rawMsg = args.map(formatDebugArg).join(' ');
   const msg = `[${new Date().toISOString()}] ${redactPaths(rawMsg)}`;
   console.log(msg);
@@ -406,7 +400,6 @@ function debugLog(...args) {
 debugLog('=== Electron Starting ===');
 debugLog('isDev:', isDev);
 debugLog('app.isPackaged:', app.isPackaged);
-// SECURITY: Don't log full paths in packaged mode (redacted automatically)
 debugLog('appRoot:', appRoot);
 debugLog('process.execPath:', process.execPath);
 debugLog('__dirname:', __dirname);
@@ -636,6 +629,7 @@ function activateBackendLaunch(proc, ports) {
     const bootstrap = Object.freeze({
       wsAuthToken: message.wsAuthToken,
       remoteAccessEnabled: message.remoteAccessEnabled === true,
+      phoneAppSupported: message.phoneAppSupported === true,
     });
     activeBackendLaunch = Object.freeze({ process: proc, ports, bootstrap });
   });
@@ -1650,9 +1644,14 @@ async function checkBackendPortsForSpawn(ports) {
 }
 
 function appendBackendOutput(type, text) {
-  const line = String(text || '').trim();
+  let line = String(text || '').trim();
   if (!line) return;
-  if (type === 'stderr') console.error('[backend:err]', line);
+  if (!DEBUG_LOG_ENABLED) {
+    // Keep only bounded failure context for the local launcher. Startup reads
+    // its readiness marker separately from the original process stream.
+    if (type !== 'stderr' && !BACKEND_SHUTDOWN_REASON_LINE.test(line)) return;
+    line = maskHomeFolder(line).slice(0, BACKEND_EXIT_ERROR_LINE_MAX_CHARS);
+  } else if (type === 'stderr') console.error('[backend:err]', line);
   else console.log('[backend]', line);
   lastBackendOutput.push({ type, text: line, ts: Date.now() });
   if (lastBackendOutput.length > 100) lastBackendOutput.shift();

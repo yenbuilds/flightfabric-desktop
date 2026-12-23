@@ -559,6 +559,7 @@ async function runSimbridgeCore({
   onUpdateReadiness = null,
 }: AnyRecord = {}) {
   let httpServerHandle = null;
+  let phoneApp: ReturnType<typeof import('./phone-app').createPhoneAppService> | null = null;
   let updateCheckerHandle = null;
   let flightCsvStore: FlightCsvStore | null = null;
   let coreShutdownStarted = false;
@@ -666,16 +667,12 @@ async function runSimbridgeCore({
   const GPS_CHANGE_THRESHOLD = 0.000001; // GPS coordinate change threshold
   const ALTITUDE_CHANGE_THRESHOLD_FT = 0.1; // Altitude change threshold in feet
   const HEADING_CHANGE_THRESHOLD_DEG = 0.1; // Heading change threshold in degrees
-  const configuredMinFreeDiskGb = Number(config.recording?.minFreeDiskGb);
-  const minFreeDiskGb = Number.isFinite(configuredMinFreeDiskGb)
-    ? Math.max(0, configuredMinFreeDiskGb)
-    : 2;
   const recordingDiskGuard = createRecordingDiskGuard({
-    minFreeGb: minFreeDiskGb,
+    minFreeGb: config.recording?.minFreeDiskGb,
     resumeMarginGb: DISK_RESUME_MARGIN_GB,
     recheckIntervalMs: DISK_CHECK_INTERVAL_MS,
-    now: () => timeSource.now(),
   });
+  const { minFreeGb: minFreeDiskGb } = recordingDiskGuard.getState();
 
   function getAirportGeometryLookupContext(): AnyRecord {
     const dataSource = getDataSourceInfo().primary?.type || null;
@@ -692,6 +689,7 @@ async function runSimbridgeCore({
   let broadcast: (_message?: AnyRecord) => void = () => {};
   const wsAuthToken = crypto.randomBytes(32).toString('hex');
   const remoteControls = config.http?.remoteAircraftControlEnable === true;
+  const phoneAppSupported = remoteControls && config.http?.phoneAppEnable === true;
   const devicePairing = createDevicePairingManager();
   const terminalApproval = typeof onTerminalApproval === 'function' && !onDesktopBootstrap;
   if (terminalApproval) onTerminalApproval(devicePairing.approveTerminalRequest);
@@ -814,6 +812,18 @@ async function runSimbridgeCore({
           ok: false, error: 'Phone voice is unavailable in this version of FlightFabric.' }));
         return;
       }
+      // A phone app voice command consumes its finished recording's single
+      // authorization; the grant is rechecked before every simulator write.
+      let commandGrant: (() => boolean) | undefined;
+      if (msg.type === 'executeAircraftCommand' && msg.phoneVoiceSessionId !== undefined) {
+        commandGrant = ws.__ffPrivilegedClient === true
+          ? phoneApp?.authorizeDispatch(msg.phoneVoiceSessionId) || undefined : undefined;
+        if (!commandGrant) {
+          ws.send(JSON.stringify({ type: MSG.AIRCRAFT_COMMAND_RESULT, requestId: msg.requestId || null,
+            ok: false, error: 'Phone voice session expired. Please record the command again.' }));
+          return;
+        }
+      }
       if (msg.type === 'approveDevicePairingRequest') {
         const allowControls = msg.allowControls === true;
         const approved = (!allowControls || remoteControls)
@@ -851,6 +861,7 @@ async function runSimbridgeCore({
             setOriginTarget,
             clearOriginTarget,
           replayMessages: getReplayMessages(runtimeState, ws.__ffSubscribedTypes),
+          commandGrant,
           provider,
           broadcast,
           timeNow: timeSource.now,
@@ -938,6 +949,7 @@ async function runSimbridgeCore({
   httpServerHandle = startHttpServer({
     desktopOrigin,
     terminalApproval,
+    handleAdditionalRequest: (req, res) => phoneApp?.handleHttp(req, res) === true,
     isShuttingDown: () => isShutdownRequested(shutdownSignal),
     wsPort,
     httpPort: httpPort ?? config.http?.port,
@@ -953,6 +965,26 @@ async function runSimbridgeCore({
     httpServerHandle?.httpServer,
     'HTTP',
   );
+  if (phoneAppSupported && httpServerHandle?.httpServer) {
+    const { createPhoneAppService } = require('./phone-app') as typeof import('./phone-app');
+    const { loadPhoneAppIdentity } = require('./phone-app-trust') as typeof import('./phone-app-trust');
+    const { getLocalIPs, isPrivateLanIpv4 } = require('./http-server') as typeof import('./http-server');
+    phoneApp = createPhoneAppService({
+      httpServer: httpServerHandle.httpServer,
+      desktopOrigin,
+      port: httpServerHandle.httpPort > 0 && httpServerHandle.httpPort < 65535 ? httpServerHandle.httpPort + 1 : 0,
+      getIps: () => getLocalIPs().filter(isPrivateLanIpv4),
+      identityLoader: (directory, options) => loadPhoneAppIdentity(directory, {
+        ...options, windowsSystemRoot: config.osPaths.systemRoot,
+      }),
+      directory: require('node:path').join(require('../utils/storage-paths').getSettingsDir(), 'phone-app'),
+      token: wsAuthToken,
+      initiallyEnabled: config.http.phoneAppEnable,
+      saveEnabled: enabled => {
+        require('./user-settings').updateUserSettings({ phoneApp: { enabled } }, { strict: true });
+      },
+    });
+  }
   httpServerHandle?.httpServer?.prependListener('request', (_req, res) => {
     activeUpdateBoundaryRequests += 1;
     let settled = false;
@@ -1757,7 +1789,7 @@ async function runSimbridgeCore({
   try {
     await Promise.all([wsListeningPromise, httpListeningPromise]);
     onDesktopBootstrap?.({
-      wsAuthToken, remoteAccessEnabled: config.http?.remoteAccessEnable === true,
+      wsAuthToken, remoteAccessEnabled: config.http?.remoteAccessEnable === true, phoneAppSupported,
     });
     await provider.start();
   } catch (error) {
@@ -1772,6 +1804,7 @@ async function runSimbridgeCore({
         updateCheckerHandle,
         stopHandle,
         closeServersTask: () => Promise.all([
+          phoneApp?.dispose(),
           closeWsServer(wss, 2000),
           closeHttpServer(httpServerHandle?.httpServer, 2000),
         ]),
@@ -1801,7 +1834,7 @@ async function runSimbridgeCore({
 
   // Conservative flight end detection (avoids false positives from pause/AI takeover)
   // Flight ends when: (1) aircraft title changes, OR (2) SimConnect disconnects for >5s,
-  // OR (3) the simulator stops while SimConnect stays open for >5s,
+  // OR (3) the simulator stops or returns to a stationary world map for 5s,
   // OR (4) parked with all engines off for PARKED_ENGINES_OFF_MS once an engine
   // has run or the aircraft has been airborne, otherwise PARKED_ENGINES_NEVER_RUN_MS
   let flightEndGuardState = {
@@ -1873,10 +1906,6 @@ async function runSimbridgeCore({
     altitudeChangeThresholdFt: ALTITUDE_CHANGE_THRESHOLD_FT,
     headingChangeThresholdDeg: HEADING_CHANGE_THRESHOLD_DEG,
   };
-
-  // Avoid probing on every telemetry tick; the guard also independently
-  // throttles and de-duplicates checks as a second line of defense.
-  let lastDiskCheckMs = 0;
 
   // Movement detector state (only used while flightActive=false)
   let motionBaseline = null; // { ts:number, ias:number, gs:number }
@@ -2068,6 +2097,7 @@ async function runSimbridgeCore({
 
   function handleRecordingBundleTerminalError(recordingSessionId: string, error: unknown): void {
     const diskCapacityFailure = isDiskCapacityError(error);
+    const diskUnverified = (error as { code?: unknown } | null)?.code === 'FF_DISK_UNVERIFIED';
     if (diskCapacityFailure) recordingDiskGuard.markDiskCapacityFailure();
     const ownedBundle = recordingBundleLifecycle.getActiveRecordingBundle()
       || recordingBundleLifecycle.getFinalizingRecordingBundle();
@@ -2085,28 +2115,28 @@ async function runSimbridgeCore({
     if (recordingBundleFailureHandling) return;
     recordingBundleFailureHandling = true;
     aircraftSpecificRecordingFinalizing = true;
-    if ((error as { code?: unknown } | null)?.code === 'FF_LOW_DISK') {
+    if (diskUnverified || (error as { code?: unknown } | null)?.code === 'FF_LOW_DISK') {
       const lowDiskError = error as AnyRecord;
       broadcast({
         type: MSG.DISK_WARNING,
         level: 'critical',
-        message: 'Flight recording stopped at the free disk safety floor.',
-        freeDiskGb: Number.isFinite(lowDiskError.freeDiskGb) ? lowDiskError.freeDiskGb : undefined,
+        message: diskUnverified ? lowDiskError.message : 'Flight recording stopped at the free disk safety floor.',
+        freeDiskGb: !diskUnverified && Number.isFinite(lowDiskError.freeDiskGb) ? lowDiskError.freeDiskGb : undefined,
         minFreeGb: Number.isFinite(lowDiskError.minFreeGb) ? lowDiskError.minFreeGb : minFreeDiskGb,
-        resumeFreeGb: minFreeDiskGb + DISK_RESUME_MARGIN_GB,
+        resumeFreeGb: lowDiskError.requiredFreeGb ?? (minFreeDiskGb + DISK_RESUME_MARGIN_GB),
       });
     }
     broadcast({
       type: MSG.FLIGHT_RECORDING,
       status: 'error',
-      error: diskCapacityFailure
+      error: diskUnverified ? (error as Error).message : diskCapacityFailure
         ? 'Flight recording stopped at the disk capacity safety limit; all recording files are closing'
         : 'A flight recording bundle member failed; all recorders are stopping',
       flightId,
       recordingSessionId,
     });
     const errorTimeMs = timeSource.now();
-    const errorEndReason = diskCapacityFailure
+    const errorEndReason = diskUnverified ? 'disk_space_unverified' : diskCapacityFailure
       ? ((error as { code?: unknown } | null)?.code === 'FF_LOW_DISK'
         ? 'low_disk_safety_floor'
         : 'disk_capacity_error')
@@ -2121,7 +2151,7 @@ async function runSimbridgeCore({
       endReason: errorEndReason,
       // A safety-floor or native capacity stop must only drain already
       // accepted bytes. Do not append final-checkpoint rows while closing.
-      skipFinalCheckpoint: diskCapacityFailure,
+      skipFinalCheckpoint: diskCapacityFailure || diskUnverified,
     };
     try { recordingBundleLifecycle.markRecordingBundleFinalizing(recordingSessionId); } catch {}
     flightRecordingStartEpochMs = null;
@@ -2139,7 +2169,7 @@ async function runSimbridgeCore({
         healthy: false,
         finalizedAtEpochMs: errorTimeMs,
         endReason: errorEndReason,
-        degradedReason: diskCapacityFailure ? 'low disk safety stop' : 'recording member failed',
+        degradedReason: diskUnverified ? 'disk space unverified' : diskCapacityFailure ? 'low disk safety stop' : 'recording member failed',
       }));
       const tracked = finalizeAfterRoute.finally(() => {
         try { recordingBundleLifecycle.finishRecordingBundle(recordingSessionId); } catch {}
@@ -2365,7 +2395,6 @@ async function runSimbridgeCore({
       }
       recordingDiskGuard.noteRecordingStarted();
       landingSummaryReader.cancel();
-      lastDiskCheckMs = recordingStartEpochMs;
       pendingRecordingBundleStartupErrors.delete(recordingSessionId);
       recordingBundleFailureHandling = false;
       aircraftSpecificStateProjector.reset();
@@ -2972,6 +3001,7 @@ async function runSimbridgeCore({
       updateCheckerHandle,
       stopHandle: (handle, label, timeoutMs) => stopHandle(handle, label, timeoutMs, strict),
       closeServersTask: () => Promise.all([
+        runWithTimeout(() => phoneApp?.dispose() ?? Promise.resolve(), 2500, 'Phone app close', strict),
         runWithTimeout(() => closeWsServer(wss, 2000, strict), 2500, 'WebSocket server close', strict),
         runWithTimeout(() => closeHttpServer(httpServerHandle?.httpServer, 2000, strict), 2500, 'HTTP server close', strict),
       ]),
@@ -3237,7 +3267,7 @@ async function runSimbridgeCore({
   // ───────────────────────────────────────────────────────────────────────────
   // Tick Helper Group: Lifecycle Guards and State Gates
   // ───────────────────────────────────────────────────────────────────────────
-  function processFlightEndAndSafetyGuards(frame, nowEpochMs, simconnectConnectedForLifecycle) {
+  function processFlightEndAndSafetyGuards(frame, nowEpochMs, simconnectConnectedForLifecycle, previousActivity) {
     if (pendingAircraftChange && recordingAircraft) {
       // Aircraft identity polling can briefly churn after touchdown. Keep the
       // flight alive until landing-runner has emitted the accepted landing's
@@ -3284,6 +3314,11 @@ async function runSimbridgeCore({
       nowEpochMs,
       simconnectConnected: simconnectConnectedForLifecycle === true,
       simRunning: frame?.simconnect?.simRunning,
+      stationaryAtWorldMap: frame?.simconnect?.atWorldMap === true
+        && frame.paused === false && !frame.inReplay
+        && Number.isFinite(frame.lat) && Number.isFinite(frame.lon) && Number.isFinite(frame.alt_msl)
+        && frame.lat === previousActivity?.lat && frame.lon === previousActivity?.lon
+        && frame.alt_msl === previousActivity?.alt_msl,
       disconnectGraceMs: SIMCONNECT_DISCONNECT_GRACE_MS,
       simStoppedGraceMs: SIMCONNECT_DISCONNECT_GRACE_MS,
     });
@@ -3313,6 +3348,8 @@ async function runSimbridgeCore({
         console.warn(`[flight] SimConnect stayed disconnected for ${elapsedSec}s; ending flight and finalizing recording.`);
       } else if (flightEndGuardUpdate.endReason.startsWith('sim_stopped:')) {
         console.warn(`[flight] Simulator stayed stopped for ${elapsedSec}s; ending flight and finalizing recording.`);
+      } else if (flightEndGuardUpdate.endReason.startsWith('world_map:')) {
+        console.info(`[flight] Returned to world map for ${elapsedSec}s; ending flight and finalizing recording.`);
       }
       endFlight(nowEpochMs, flightEndGuardUpdate.endReason);
     }
@@ -3406,39 +3443,24 @@ async function runSimbridgeCore({
       && flightCsvWriter.isRecording?.() === true
       && !recordingBundleFailureHandling
     ) {
-      const timeSinceLastCheck = nowEpochMs - lastDiskCheckMs;
-      if (timeSinceLastCheck >= DISK_CHECK_INTERVAL_MS) {
-        lastDiskCheckMs = nowEpochMs;
-
-        const checkedRecordingSessionId = activeRecordingBundle.recordingSessionId;
-        void recordingDiskGuard.checkActive(activeRecordingBundle.outputDir).then((diskDecision) => {
-          if (!diskDecision) return;
-          if (!diskDecision.checked) {
-            Debug.log('storage', 'Periodic Flight Logs volume check was unavailable', {
-              reason: diskDecision.reason,
-            });
-            return;
-          }
-          if (diskDecision.shouldStop) {
-            const stillActiveBundle = recordingBundleLifecycle.getActiveRecordingBundle();
-            if (
-              stillActiveBundle?.recordingSessionId !== checkedRecordingSessionId
-              || flightCsvWriter.isRecording?.() !== true
-              || recordingBundleFailureHandling
-            ) {
-              return;
-            }
-            handleRecordingBundleTerminalError(
-              checkedRecordingSessionId,
-              createLowDiskError(diskDecision),
-            );
-          }
-        }).catch((err) => {
-          Debug.log('storage', 'Periodic disk check failed', { error: err.message });
-        });
-      }
-    } else {
-      lastDiskCheckMs = 0;
+      // The guard owns the monotonic interval, deadline and single in-flight probe.
+      const checkedRecordingSessionId = activeRecordingBundle.recordingSessionId;
+      void recordingDiskGuard.checkActive(activeRecordingBundle.outputDir)?.then((diskDecision) => {
+        if (!diskDecision) return;
+        if (diskDecision.shouldStop) {
+          const stillActiveBundle = recordingBundleLifecycle.getActiveRecordingBundle();
+          if (
+            stillActiveBundle?.recordingSessionId !== checkedRecordingSessionId
+            || flightCsvWriter.isRecording?.() !== true
+            || recordingBundleFailureHandling
+          ) return;
+          handleRecordingBundleTerminalError(checkedRecordingSessionId, createLowDiskError(diskDecision));
+        } else if (!diskDecision.checked) {
+          Debug.log('storage', 'Periodic Flight Logs volume check was unavailable', { reason: diskDecision.reason });
+        }
+      }).catch((err) => {
+        Debug.log('storage', 'Periodic disk check failed', { error: err.message });
+      });
     }
 
     return slewActiveNow;
@@ -4273,7 +4295,8 @@ async function runSimbridgeCore({
 
     // Track previous frame for telemetry activity detection
     // Retain only the primitive fields used for comparison to bound memory use.
-    const activeFieldCount = countActiveTelemetryFields(frame, previousFrameForActivity, telemetryActivityThresholds);
+    const previousActivity = previousFrameForActivity;
+    const activeFieldCount = countActiveTelemetryFields(frame, previousActivity, telemetryActivityThresholds);
     previousFrameForActivity = extractActivityFields(frame);
 
     // Capture VS0 from first telemetry frame after aircraft change
@@ -4293,7 +4316,7 @@ async function runSimbridgeCore({
     const scLifecycle = frame && frame.simconnect;
     const simconnectConnectedForLifecycle = scLifecycle && scLifecycle.connected;
 
-    const slewActiveNow = processFlightEndAndSafetyGuards(frame, nowEpochMs, simconnectConnectedForLifecycle);
+    const slewActiveNow = processFlightEndAndSafetyGuards(frame, nowEpochMs, simconnectConnectedForLifecycle, previousActivity);
 
     const activeProfileForEngineCount = profileLoader.getActiveProfile();
     const engineLevels = getEngineLevels(

@@ -136,8 +136,12 @@
 .footer-voice { display: inline-flex; align-items: center; gap: .35rem; }
 .footer-voice svg { width: .85rem; height: .85rem; }
 .footer-voice[data-listening='true'] { color: rgb(var(--primary)); }
+#vue-app-root { --footer-diagnostics-width: 21rem; }
 .footer-diagnostics > summary { font-size: .67rem; padding: .2rem .35rem; }
 .footer-diagnostics-panel { bottom: calc(100% + .6rem); }
+@media (width > 760px) {
+  #vue-app-root:has(.footer-diagnostics[open]) .app-feedback-toast { right: calc(var(--footer-diagnostics-width) + 2rem); }
+}
 
 .flight-workspace-toolbar { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: 1rem; flex: none; }
 .workspace-heading { display: flex; align-items: baseline; gap: .65rem; min-width: 0; }
@@ -277,12 +281,4 @@
 .setup-input-choices .setup-illustration { width: min(100%, 5rem); height: 3.5rem; }
 .setup-details > summary { display: list-item; min-height: 2.75rem; padding: .7rem 0; cursor: pointer; font-size: .8125rem; color: rgb(var(--foreground)); }
 .setup-details[open] > summary { margin-bottom: .5rem; }
-.aircraft-orientation { margin: 0 0 1rem; border-bottom: 1px solid rgb(var(--border) / .6); }
-.aircraft-orientation-actions { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0 0 1rem; }
-.aircraft-orientation-actions button { display: flex; flex: 1 1 12rem; align-items: center; gap: .6rem; padding: .5rem; text-align: left; border-radius: .5rem; }
-.aircraft-orientation-actions button:hover { background: rgb(var(--muted)); }
-.aircraft-orientation-actions .setup-illustration { width: 3.75rem; height: 3rem; }
-.aircraft-orientation-actions strong, .aircraft-orientation-actions small { display: block; }
-.aircraft-orientation-actions strong { font-size: .8125rem; font-weight: 600; }
-.aircraft-orientation-actions small { margin-top: .2rem; font-size: .75rem; color: rgb(var(--muted-foreground)); }
 @media (max-width: 380px) { .setup-test-heading { gap: .5rem; } .setup-test-heading .setup-illustration { width: 4rem; height: 3.5rem; } .setup-input-choices { gap: .35rem; } }

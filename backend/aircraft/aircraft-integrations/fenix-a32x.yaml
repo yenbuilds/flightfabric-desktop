@@ -73,9 +73,8 @@
 # between detents, while the virtual throttle writes fixed detent values.
 # Keep the extracted group in its original registration position. Build the
 # remainder separately so the final merge catches collisions on either side.
-# Fenix reports 0=INHG, 1=HPA and, for the altitude-scale toggle,
-# 0=1000 ft, 1=100 ft. The latter ordering is explicit in the shipped
-# toggle template's ANIMTIP_0/ANIMTIP_1 mapping.
+# Fenix reports 0=INHG, 1=HPA. The altitude-scale tooltip describes
+# the next action, not the current increment.
 # Verified live 2026-09-18 on Fenix A320 2.4.0.4720: one click at scale 1
 # moved the target 1,000 ft, at scale 0 it moved 100 ft.
 
@@ -123,6 +122,12 @@
 schemaVersion: 1
 integration:
   id: fenix-a32x
+  # Fenix 3.0.0.8339 [RADIOS] in each fuselage configuration.
+  # Simulator banks only. See docs/COM-RADIO-CONTROLS.md.
+  msfsRadioBanks:
+    profiles: [bundled/msfs/fenix-a319, bundled/msfs/fenix-a320, bundled/msfs/fenix-a321]
+    com: true
+    nav: true
   aircraft:
     vendor: Fenix Simulations
     family: A32x
@@ -199,18 +204,33 @@ integration:
           - { fieldId: systems.apuMasterFault, expectedValue: true, label: APU fault }
           - { fieldId: systems.apuAvailable, expectedValue: true, label: APU available, inhibitsRequest: true }
           - { fieldId: systems.apuStart, expectedValue: true, label: APU starting, inhibitsRequest: true }
-      flightGuidance.mach.set: flightGuidance.mach.set
+      flightGuidance.mach.set:
+        action: flightGuidance.mach.set
+        dial: { field: flightGuidance.speedValue, dashed: flightGuidance.speedDashes, mode: { field: flightGuidance.machMode, value: true, alternate: SPD } }
       flightGuidance.altitude.set:
         action: flightGuidance.altitude.set
+        dial:
+          field: flightGuidance.altitudeFt
+          managed: flightGuidance.altitudeManaged
+          scaleField: flightGuidance.altitudeIncrementMode
+          scaleCommands:
+            hundred: flightGuidance.altitudeHundred.set
+            thousand: flightGuidance.altitudeThousand.set
         input: { kind: number, min: 0, max: 49000, step: 100, units: feet }
       flightGuidance.verticalSpeed.set:
         action: flightGuidance.verticalSpeed.set
+        dial: { field: flightGuidance.verticalValue, dashed: flightGuidance.verticalDashes, mode: { field: flightGuidance.trkFpaMode, value: false, alternate: FPA } }
         input: { kind: number, min: -6000, max: 6000, step: 100, units: feet-per-minute }
-      flightGuidance.flightPathAngle.set: flightGuidance.flightPathAngle.set
+      flightGuidance.flightPathAngle.set:
+        action: flightGuidance.flightPathAngle.set
+        dial: { field: flightGuidance.verticalValue, dashed: flightGuidance.verticalDashes, mode: { field: flightGuidance.trkFpaMode, value: true, alternate: V/S } }
       flightGuidance.speed.set:
         action: flightGuidance.speed.set
+        dial: { field: flightGuidance.speedValue, managed: flightGuidance.speedManaged, dashed: flightGuidance.speedDashes, mode: { field: flightGuidance.machMode, value: false, alternate: MACH } }
         input: { kind: number, min: 100, max: 399, step: 1, units: knots }
-      flightGuidance.heading.set: flightGuidance.heading.set
+      flightGuidance.heading.set:
+        action: flightGuidance.heading.set
+        dial: { field: flightGuidance.headingDeg, managed: flightGuidance.headingManaged, dashed: flightGuidance.headingDashes, mode: { field: flightGuidance.trkFpaMode, value: false, alternate: TRK } }
       flightGuidance.altitudeHundred.set: flightGuidance.altitudeHundred.set
       flightGuidance.altitudeThousand.set: flightGuidance.altitudeThousand.set
       flightGuidance.autopilot1.set:
@@ -295,6 +315,7 @@ integration:
       navigation.firstOfficer.ls:
         choices: { 'true': navigation.firstOfficer.ls.on, 'false': navigation.firstOfficer.ls.off }
       surfaces.flaps.set:
+        indication: { fields: [controls.flapsHandle] }
         input: { kind: enum, values: [ up, '1', '2', '3', full ] }
         choices:
           '1': controls.flaps.one
@@ -303,6 +324,10 @@ integration:
           up: controls.flaps.up
           full: controls.flaps.full
       surfaces.autobrake.set:
+        indication:
+          when: { baro.healthy: true }
+          fields: [controls.autobrake.low, controls.autobrake.medium, controls.autobrake.max]
+          exclusive: [off, low, medium, max]
         input: { kind: enum, values: [ off, disarm, low, medium, max ] }
         choices:
           off: controls.autobrake.off
@@ -311,20 +336,35 @@ integration:
           medium: controls.autobrake.medium
           max: controls.autobrake.max
       surfaces.spoilers.set:
+        indication: { when: { baro.healthy: true }, fields: [controls.speedbrakePosition], states: { '1': retracted, '2': half, '3': full } }
         input: { kind: enum, values: [ retracted, half, full ] }
         choices: { retracted: controls.speedbrake.retracted, half: controls.speedbrake.half, full: controls.speedbrake.full }
       surfaces.spoilersArmed.set:
+        indication: { when: { baro.healthy: true }, fields: [controls.speedbrakePosition], states: { '0': true, '1': false, '2': Half, '3': Full } }
         choices: { 'false': controls.speedbrake.retracted, 'true': controls.speedbrake.armed }
-      baro.captain.qnhHpa: baro.captain.qnhHpa
-      baro.captain.qnhInHg: baro.captain.qnhInHg
+      baro.captain.qnhHpa:
+        action: baro.captain.qnhHpa
+        dial: { field: baro.captain.hpa, when: { baro.healthy: true } }
+      baro.captain.qnhInHg:
+        action: baro.captain.qnhInHg
+        dial: { field: baro.captain.inhg, when: { baro.healthy: true } }
       baro.captain.std: baro.captain.std
-      baro.firstOfficer.qnhHpa: baro.firstOfficer.qnhHpa
-      baro.firstOfficer.qnhInHg: baro.firstOfficer.qnhInHg
+      baro.captain.exitStd: baro.captain.exitStd
+      baro.firstOfficer.qnhHpa:
+        action: baro.firstOfficer.qnhHpa
+        dial: { field: baro.firstOfficer.hpa, when: { baro.healthy: true } }
+      baro.firstOfficer.qnhInHg:
+        action: baro.firstOfficer.qnhInHg
+        dial: { field: baro.firstOfficer.inhg, when: { baro.healthy: true } }
       baro.firstOfficer.std: baro.firstOfficer.std
+      baro.firstOfficer.exitStd: baro.firstOfficer.exitStd
       baro.both.qnhHpa: baro.both.qnhHpa
       baro.both.qnhInHg: baro.both.qnhInHg
       baro.both.std: baro.both.std
       lights.landing.set:
+        indication:
+          fields: [lights.landingLeftMode, lights.landingRightMode]
+          states: { retract: false, off: false, on: true }
         description: Left and right landing lights; the nose light selector is separate.
         choices:
           'true':
@@ -334,18 +374,27 @@ integration:
             - { label: Landing light left OFF, action: lights.landingLeft.off }
             - { label: Landing light right OFF, action: lights.landingRight.off }
       lights.landingLeft.set:
+        indication:
+          fields: [lights.landingLeftMode]
+          states: { retract: false, off: false, on: true }
         choices:
           'true':
             - { label: Landing light left ON, action: lights.landingLeft.on }
           'false':
             - { label: Landing light left OFF, action: lights.landingLeft.off }
       lights.landingRight.set:
+        indication:
+          fields: [lights.landingRightMode]
+          states: { retract: false, off: false, on: true }
         choices:
           'true':
             - { label: Landing light right ON, action: lights.landingRight.on }
           'false':
             - { label: Landing light right OFF, action: lights.landingRight.off }
       lights.taxi.set:
+        indication:
+          fields: [lights.noseMode]
+          states: { off: false, taxi: true, takeoff: Takeoff }
         description: 'Uses the shared nose light selector: TAXI or OFF.'
         choices:
           'true':
@@ -359,58 +408,83 @@ integration:
           'false':
             - { label: Runway turnoff lights OFF, action: lights.runwayTurnoff.off }
       cabin.seatBelts.set:
+        indication: { fields: [cabin.seatBelts], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: cabin.seatBelts.off, on: cabin.seatBelts.on }
       cabin.noSmoking.set:
+        indication: { fields: [cabin.noSmokingMode] }
         choices: { off: cabin.noSmoking.off, auto: cabin.noSmoking.auto, on: cabin.noSmoking.on }
       cabin.emergencyExit.set:
         choices: { off: cabin.emergencyExit.off, arm: cabin.emergencyExit.arm, on: cabin.emergencyExit.on }
       lights.wing.set:
         choices: { 'false': lights.wing.off, 'true': lights.wing.on }
+      systems.engineMode.set:
+        input: { kind: enum, values: [ crank, normal, start ] }
+        indication: { fields: [systems.engineMode] }
+        choices: { crank: systems.engineMode.crank, normal: systems.engineMode.normal, start: systems.engineMode.start }
+      systems.engineManualStart1.set:
+        indication: { fields: [systems.engineManualStart1] }
+        choices: { 'false': systems.engineManualStart1.off, 'true': systems.engineManualStart1.on }
+      systems.engineManualStart2.set:
+        indication: { fields: [systems.engineManualStart2] }
+        choices: { 'false': systems.engineManualStart2.off, 'true': systems.engineManualStart2.on }
       systems.apuMaster.set:
+        indication: { fields: [systems.apuMasterOn] }
         choices: { 'false': systems.apuMaster.off, 'true': systems.apuMaster.on }
       systems.apuBleed.set:
+        indication: { fields: [systems.apuBleed], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.apuBleed.off, on: systems.apuBleed.on }
       systems.wingAntiIce.set:
+        indication: { fields: [systems.wingAntiIce], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.wingAntiIce.off, on: systems.wingAntiIce.on }
       systems.probeHeat.set:
         choices: { auto: systems.probeHeat.auto, on: systems.probeHeat.on }
       systems.crossBleed.set:
+        indication: { fields: [systems.crossBleedMode], states: { 'shut': closed, 'auto': auto, 'open': open } }
         choices: { closed: systems.crossBleed.shut, auto: systems.crossBleed.auto, open: systems.crossBleed.open }
       systems.packFlow.set:
+        indication: { fields: [systems.packFlowMode] }
         input: { kind: enum, values: [ low, normal, high ] }
         choices: { low: systems.packFlow.low, normal: systems.packFlow.normal, high: systems.packFlow.high }
       systems.ramAir.set:
         choices: { 'false': systems.ramAir.off, 'true': systems.ramAir.on }
       systems.brakeFan.set:
+        indication: { fields: [systems.brakeFan] }
         choices: { 'false': systems.brakeFan.off, 'true': systems.brakeFan.on }
       systems.engineAntiIce1.set:
+        indication: { fields: [systems.engineAntiIce1], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.engineAntiIce1.off, on: systems.engineAntiIce1.on }
       systems.engineBleed1.set:
+        indication: { fields: [systems.engineBleed1], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.engineBleed1.off, on: systems.engineBleed1.on }
       systems.pack1.set:
+        indication: { fields: [systems.pack1], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.pack1.off, on: systems.pack1.on }
       systems.battery1.set:
         input: { kind: enum, values: [ off, auto ] }
         choices: { off: systems.battery1.off, auto: systems.battery1.auto }
       systems.engineAntiIce2.set:
+        indication: { fields: [systems.engineAntiIce2], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.engineAntiIce2.off, on: systems.engineAntiIce2.on }
       systems.engineBleed2.set:
+        indication: { fields: [systems.engineBleed2], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.engineBleed2.off, on: systems.engineBleed2.on }
       systems.pack2.set:
+        indication: { fields: [systems.pack2], states: { 'false': off, 'true': on } }
         input: { kind: enum, values: [ off, on ] }
         choices: { off: systems.pack2.off, on: systems.pack2.on }
       systems.battery2.set:
         input: { kind: enum, values: [ off, auto ] }
         choices: { off: systems.battery2.off, auto: systems.battery2.auto }
       systems.apuGenerator.set:
+        indication: { fields: [systems.apuGenerator] }
         choices: { 'false': systems.apuGenerator.off, 'true': systems.apuGenerator.on }
       visibility.captain.wiper:
         input: { kind: enum, values: [ off, slow, fast ] }
@@ -1560,6 +1634,24 @@ integration:
               - 1
             falseValues:
               - 0
+
+    # The windows can be dashed with the managed lamps off and targets
+    # still populated. Display only, see docs/FENIX-PROFILE-VALIDATION.md.
+    flightGuidance.speedDashes:
+      id: flightGuidance.speedDashes
+      sources:
+        - route: { type: lvar, name: 'L:B_FCU_SPEED_DASHED', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.headingDashes:
+      id: flightGuidance.headingDashes
+      sources:
+        - route: { type: lvar, name: 'L:B_FCU_HEADING_DASHED', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.verticalDashes:
+      id: flightGuidance.verticalDashes
+      sources:
+        - route: { type: lvar, name: 'L:B_FCU_VERTICALSPEED_DASHED', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
 
     # lights
     lights.landingLeftMode:
@@ -10372,6 +10464,22 @@ integration:
               expectedInput: true
               timeoutMs: 2500
               freshness: field
+    baro.captain.exitStd:
+      id: baro.captain.exitStd
+      verification: untested
+      guard:
+        groupId: fenixA32x.baro
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: baro.healthy, expectedValue: true, freshness: field }
+      routes:
+        - id: fenixA32x.baro.captain.exitStd
+          transport: mobiflight-calculator
+          code: (L:S_FCU_EFIS1_BARO_STD, Number) -- (>L:S_FCU_EFIS1_BARO_STD, Number)
+          readbacks:
+            - { fieldId: baro.healthy, expectedValue: true, timeoutMs: 2500, freshness: field }
+            - { fieldId: baro.captain.qnh, expectedValue: true, timeoutMs: 2500, freshness: field }
     baro.captain.std:
       id: baro.captain.std
       guard:
@@ -10738,6 +10846,22 @@ integration:
               expectedInput: true
               timeoutMs: 2500
               freshness: field
+    baro.firstOfficer.exitStd:
+      id: baro.firstOfficer.exitStd
+      verification: untested
+      guard:
+        groupId: fenixA32x.baro
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: baro.healthy, expectedValue: true, freshness: field }
+      routes:
+        - id: fenixA32x.baro.firstOfficer.exitStd
+          transport: mobiflight-calculator
+          code: (L:S_FCU_EFIS2_BARO_STD, Number) -- (>L:S_FCU_EFIS2_BARO_STD, Number)
+          readbacks:
+            - { fieldId: baro.healthy, expectedValue: true, timeoutMs: 2500, freshness: field }
+            - { fieldId: baro.firstOfficer.qnh, expectedValue: true, timeoutMs: 2500, freshness: field }
     baro.firstOfficer.std:
       id: baro.firstOfficer.std
       guard:

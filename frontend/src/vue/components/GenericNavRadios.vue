@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
-import { parseNavRadioFrequency } from '../../aircraft/nav-radio.js';
+import { freshNavRadios, navRadioReady, parseNavRadioFrequency } from '../../aircraft/nav-radio.js';
 
 const controls = useAircraftControlsStore();
 const receivers = [{ id: 'nav1', label: 'NAV 1' }, { id: 'nav2', label: 'NAV 2' }];
@@ -13,8 +13,7 @@ onMounted(() => { timer = setInterval(() => { now.value = Date.now(); }, 250); }
 onUnmounted(() => clearInterval(timer));
 const context = computed(() => [controls.aircraftCommandCatalogue.profileKey, controls.aircraftCommandCatalogue.profileRevision].join(':'));
 const hasCommands = computed(() => receivers.some(({ id }) => controls.isAircraftCommandSupported(`radios.${id}.setStandby`)));
-const fresh = computed(() => controls.navRadiosReceivedAt != null
-  && now.value - controls.navRadiosReceivedAt <= 2000);
+const fresh = computed(() => freshNavRadios(controls, Math.max(now.value, Date.now())) !== null);
 const visible = computed(() => fresh.value ? receivers.filter(({ id }) => controls.navRadios[id].installed === true) : []);
 const unknown = computed(() => fresh.value ? receivers.filter(({ id }) => controls.navRadios[id].installed == null) : receivers);
 watch(context, () => { drafts.value = {}; sending.value = {}; });
@@ -22,8 +21,7 @@ watch(fresh, (value) => { if (!value) drafts.value = {}; });
 watch(() => controls.availability.enabled, () => { drafts.value = {}; });
 watch(() => controls.navRadios, (radios) => {
   for (const { id } of receivers) {
-    if (radios[id].installed !== true || (radios[id].standbyMhz != null
-      && radios[id].standbyMhz === parseNavRadioFrequency(drafts.value[id]))) delete drafts.value[id];
+    if (!navRadioReady(radios[id]) || radios[id].standbyMhz === parseNavRadioFrequency(drafts.value[id])) delete drafts.value[id];
   }
 });
 
@@ -41,11 +39,11 @@ const busy = (id) => sending.value[id] === true || ['setStandby', 'swap'].some((
   controls.isCommandPending(`aircraft-command:radios.${id}.${operation}`)
 ));
 function disabled(id, operation) {
-  const radio = controls.navRadios[id];
-  return !fresh.value || radio.installed !== true || radio.standbyMhz == null
+  const radio = freshNavRadios(controls)?.[id];
+  return !navRadioReady(radio)
     || controls.availability.enabled !== true || busy(id)
     || !controls.isAircraftCommandSupported(`radios.${id}.${operation}`)
-    || (operation === 'swap' ? radio.activeMhz == null || edited(id)
+    || (operation === 'swap' ? edited(id)
       : parseNavRadioFrequency(draft(id)) == null || parseNavRadioFrequency(draft(id)) === radio.standbyMhz);
 }
 async function send(id, operation) {
@@ -69,10 +67,12 @@ async function send(id, operation) {
   <section v-if="hasCommands" class="nav-radios" aria-labelledby="generic-nav-radios-title" data-generic-nav-radios>
     <header class="nav-radios__header">
       <h2 id="generic-nav-radios-title">Navigation radios</h2>
-      <p>Set a standby frequency, then swap when you’re ready to use it.</p>
+      <p v-if="controls.getAircraftCommand('radios.nav1.setStandby')?.msfsRadio">MSFS frequencies may differ from FMS tuning.</p>
+      <p v-else>Set a standby frequency, then swap when you’re ready to use it.</p>
     </header>
     <div v-if="visible.length" class="nav-radios__grid">
       <form v-for="receiver in visible" :key="`${context}:${receiver.id}`" class="nav-radio"
+        :data-aircraft-commands="`radios.${receiver.id}.setStandby radios.${receiver.id}.swap`"
         :data-nav-radio="receiver.id" :data-aircraft-control-group="`generic-${receiver.id}`"
         :data-aircraft-search-label="`${receiver.label} navigation radio frequency standby swap`"
         :aria-busy="busy(receiver.id)" @submit.prevent="send(receiver.id, 'setStandby')">
@@ -88,7 +88,7 @@ async function send(id, operation) {
           autocomplete="off" spellcheck="false" maxlength="6" placeholder="110.30"
           :value="draft(receiver.id)" :aria-invalid="invalid(receiver.id)"
           :aria-describedby="`${receiver.id}-frequency-help`"
-          :disabled="busy(receiver.id) || controls.availability.enabled !== true || controls.navRadios[receiver.id].standbyMhz == null"
+          :disabled="busy(receiver.id) || controls.availability.enabled !== true || !navRadioReady(controls.navRadios[receiver.id])"
           @focus="selectFrequency"
           @keydown.esc.prevent="cancelEdit(receiver.id)"
           @input="drafts[receiver.id] = $event.target.value">
@@ -104,7 +104,7 @@ async function send(id, operation) {
         <button v-if="edited(receiver.id)" type="button" class="nav-radio__cancel" :disabled="busy(receiver.id)"
           :aria-label="`Cancel ${receiver.label} frequency edit`" @click="cancelEdit(receiver.id)">Cancel edit</button>
         <p :id="`${receiver.id}-radio-status`" class="nav-radio__status" role="status">
-          {{ busy(receiver.id) ? 'Sending…' : controls.navRadios[receiver.id].standbyMhz == null || controls.navRadios[receiver.id].activeMhz == null
+          {{ busy(receiver.id) ? 'Sending…' : !navRadioReady(controls.navRadios[receiver.id])
             ? 'Waiting for radio data.' : controls.availability.enabled !== true ? controls.availability.reason
               : edited(receiver.id) ? 'Set standby or cancel your edit before swapping.' : 'Swap exchanges active and standby.' }}
         </p>

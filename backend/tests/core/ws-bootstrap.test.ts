@@ -1350,11 +1350,15 @@ for (const controlsEnabled of [true, false]) {
     assert.equal(connections, 0, 'unapproved sockets get neither initial state nor broadcasts');
 
     for (const [cookie, scope] of [[viewer, 'read-only'], [controller, controlsEnabled ? 'aircraft-control' : 'read-only']] as const) {
+      const startedAt = Date.now();
       const client = connect(cookie, 'token=desktop&aircraftControlToken=old-link');
       const received = [];
       client.on('message', data => received.push(JSON.parse(data.toString())));
       await new Promise<void>(resolve => client.on('message', () => { if (received.length === 2) resolve(); }));
       assert.equal(received[0].scope, scope);
+      assert.ok(Number.isSafeInteger(received[0].serverTimeMs)
+        && received[0].serverTimeMs >= startedAt && received[0].serverTimeMs <= Date.now(),
+        'the approved LAN handshake includes the PC clock before any cached telemetry');
       assert.equal(received[1].type, 'simState');
       const closed = once(client, 'close');
       client.close();

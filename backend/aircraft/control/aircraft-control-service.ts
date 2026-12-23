@@ -51,11 +51,13 @@ type ProviderControlCapabilities = {
 };
 type AircraftIntegrationAction = Readonly<{
   id: string;
+  guard: Readonly<{ groupId: string }>;
   input?: Readonly<{ max: number; min: number; step: number; type: 'number' }>;
   routes?: readonly Readonly<{ transport?: string }>[];
   verification: 'untested' | 'partial' | 'verified';
 }>;
 type AircraftIntegrationDefinition = Readonly<{
+  msfsRadioBanks?: Readonly<{ nav: boolean }>;
   actions: Readonly<Record<string, AircraftIntegrationAction>>;
   aircraft: Readonly<{
     family: string;
@@ -841,6 +843,33 @@ function resolveDeclaredAircraftIntegration(
   return defaultAircraftIntegrationRegistry.resolveIntegration(adapterId, { profileKey });
 }
 
+// Both command bindings and direct controls end at the same profile actions.
+// Only their trusted guard groups participate in queue admission. Execution
+// still resolves the live profile, permissions, capabilities and simulator state.
+function aircraftControlGroups(
+  rawRequest: unknown,
+  { command, presetsOnly }: { command: boolean; presetsOnly: boolean },
+): string[] {
+  const profile = profileLoader.getActiveProfile();
+  const profileKey = getProfileKey(profile);
+  const integration = resolveDeclaredAircraftIntegration(profile, profileKey);
+  if (!integration) return [];
+
+  const translated = command ? resolveAircraftCommandRequest(rawRequest, profile) : null;
+  if (translated && (!translated.ok || (presetsOnly && translated.definition.kind !== 'preset'))) return [];
+  const revision = resolveCurrentProfileRevision({});
+  const groups = new Set<string>();
+  for (const step of translated?.controlRequests ?? [rawRequest]) {
+    const request = normalizeControlRequest(step);
+    if (!request || validateProfileToken(request, profileKey, revision, true)) return [];
+    if (!request.actionId) continue;
+    const action = integration.actions[request.actionId];
+    if (!action || !normalizeAircraftIntegrationActionInput(action, request.value).ok) return [];
+    groups.add(JSON.stringify([profileKey, revision, integration.id, action.guard.groupId]));
+  }
+  return [...groups];
+}
+
 function getAircraftSpecificActionMap(profile: unknown): GenericRecord | null {
   const declaredAdapterId = getDeclaredAircraftIntegrationAdapterId(profile);
   if (declaredAdapterId !== null) {
@@ -922,6 +951,9 @@ function isGenericMsfsFallbackAllowed(profile: unknown, request: NormalizedContr
   }
 
   if (controls?.standardLightFallback === true && request.control === 'lights') {
+    return true;
+  }
+  if (request.control === 'radios' && resolveDeclaredAircraftIntegration(profile)?.msfsRadioBanks?.nav) {
     return true;
   }
 
@@ -1739,10 +1771,11 @@ async function executeAircraftControl(
   return normalized;
 }
 
-// One line of evidence per executed command (see control-evidence.ts). A
+// Optional developer evidence per executed command (see control-evidence.ts). A
 // problem here must never reach the caller, so everything is guarded.
 function keepControlEvidence(result: GenericRecord, resolved: GenericRecord, startedAtMs: number): void {
   try {
+    if (!controlEvidence.isControlEvidenceEnabled()) return;
     const title = typeof profileLoader.getLastDetectedTitle === 'function' ? profileLoader.getLastDetectedTitle() : null;
     controlEvidence.recordControlEvidence(controlEvidence.buildControlEvidence(result, resolved, { elapsedMs: Date.now() - startedAtMs, aircraftTitle: title }));
   } catch { /* best effort */ }
@@ -1920,6 +1953,7 @@ async function executeAircraftCommand(
 }
 
 const aircraftControlServiceApi = {
+  aircraftControlGroups,
   validateSimState,
   AUTOPILOT_ACTION_KEYS,
   AUTOPILOT_SELECTOR_KEYS,

@@ -4,6 +4,7 @@ const { captureGenericLightReadback, describeGenericLightReadback } = require('.
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 const { LvarSidecarBridge } = require('../../telemetry-provider/lvar-sidecar-bridge');
 const { executeAircraftControl, executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
+const { buildAircraftSpecificState } = require('../../aircraft/state/aircraft-specific-state');
 const { readBundledProfile } = require('../../aircraft/profiles/aircraft-profile-sources');
 const { loadProfile } = require('../../aircraft/profiles/aircraft-profile-loader');
 const genericProfile = readBundledProfile('bundled/msfs/generic');
@@ -175,7 +176,8 @@ test('negative acknowledgement and transport exception retain one dispatch and d
   }
 });
 
-test('canonical generic commands preserve diagnostics through command-service normalization', async () => {
+test('canonical generic commands preserve diagnostics without printing them to the console', async (t) => {
+  const info = t.mock.method(console, 'info', () => {});
   const h = harness();
   const result = await executeAircraftCommand(h.provider,
     { commandId: 'lights.beacon.set', input: { value: true } },
@@ -183,6 +185,7 @@ test('canonical generic commands preserve diagnostics through command-service no
   assert.equal(result.code, 'sent_unconfirmed');
   assert.equal(result.steps[0].diagnostics.eventName, 'BEACON_LIGHTS_SET');
   assert.equal(result.diagnostics.eventName, 'BEACON_LIGHTS_SET');
+  assert.equal(info.mock.callCount(), 0);
 });
 
 test('readback classification preserves unknown, stale, source disagreement and already-matching states', () => {
@@ -240,6 +243,49 @@ test('stale or wrong-aircraft gauge light data cannot overwrite the displayed na
   }
 });
 
+test('aircraft light fields carry the selected mask sample time and never invent OFF', async () => {
+  const h = harness({ initialSampleAgeMs: 300 });
+  h.provider._connected = true;
+  h.provider._lvarBridge = h.bridge;
+  h.provider._lvarConfig = { enabled: true, profileId: profileKey, subscriptions: [] };
+  const config = {
+    profileKey, profileRevision, templateId: 'test',
+    fields: ['beacon', 'wing'].map(name => ({
+      id: 'lights.' + name,
+      source: { type: 'simvar', name: 'LIGHT ' + name.toUpperCase(), path: 'lights.' + name },
+      decode: { type: 'boolean', trueValues: [true], falseValues: [false] },
+    })),
+  };
+  const project = (frame, nowEpochMs = Date.now()) => buildAircraftSpecificState({
+    config, frame, nowEpochMs, simState: { simconnectConnected: true, inMenu: false },
+  });
+  const native = project(await h.provider.nextFrame());
+  assert.deepEqual(native.values, { 'lights.beacon': false, 'lights.wing': false });
+  assert.equal(native.valueUpdatedAt['lights.beacon'], h.native.updatedAt);
+
+  const sampled = new Date(Date.now() - 100).toISOString();
+  h.gauge.values = { standard_light_states: bits.beacon };
+  Object.assign(h.gauge, { valueUpdatedAt: { standard_light_states: sampled } });
+  const frame = await h.provider.nextFrame();
+  const gauge = project(frame);
+  assert.deepEqual(gauge.values, { 'lights.beacon': true, 'lights.wing': false });
+  assert.deepEqual(gauge.valueUpdatedAt, { 'lights.beacon': sampled, 'lights.wing': sampled });
+  assert.deepEqual(project(frame, Date.parse(sampled) + 2001).values, {}, 'replay cannot renew a light observation');
+
+  h.gauge.profileId = 'other-aircraft';
+  const fallback = project(await h.provider.nextFrame());
+  assert.deepEqual(fallback.values, native.values);
+  assert.deepEqual(fallback.valueUpdatedAt, native.valueUpdatedAt);
+  h.updateNative({ ias: 120 });
+  assert.deepEqual(project(await h.provider.nextFrame()).valueUpdatedAt, native.valueUpdatedAt,
+    'an unrelated delta neither refreshes nor clears the light sample');
+  h.updateNative({ lightStates: null });
+  const missing = project(await h.provider.nextFrame());
+  assert.deepEqual(missing.values, {});
+  assert.deepEqual(missing.valueUpdatedAt, {});
+  assert.deepEqual(missing.unavailable, ['lights.beacon', 'lights.wing']);
+});
+
 test('unrelated gauge snapshots cannot refresh a cached light field', async () => {
   const h = harness();
   const gaugeBridge = new LvarSidecarBridge();
@@ -288,28 +334,154 @@ test('unrelated native updates cannot refresh a stale light reading', async () =
   assert.equal(h.provider._captureGenericControlReadback(h.bridge, 'BEACON_LIGHTS_SET', { profileKey }).native.fresh, false);
 });
 
-test('generic NAV standby and swap commands reach SimConnect once with documented BCD16 payloads', async () => {
-  await Promise.all([1, 2].flatMap((index) => ['setStandby', 'swap'].map(async (operation) => {
-    const h = harness();
-    h.updateNative({ [`nav${index}Available`]: 1, [`nav${index}ActiveMhz`]: 108, [`nav${index}StandbyMhz`]: 117.95 });
-    const result = await executeAircraftCommand(h.provider,
-      { commandId: `radios.nav${index}.${operation}`, input: operation === 'setStandby' ? { value: 110.30 } : {} },
-      { profile: { ...genericProfile, _profileKey: profileKey }, profileRevision });
+function navHarness() {
+  const h = harness();
+  h.provider._connected = true;
+  h.provider._lvarBridge = h.bridge;
+  h.updateNative({ nav1Available: 1, nav1ActiveMhz: 108, nav1StandbyMhz: 117.95,
+    nav2Available: 1, nav2ActiveMhz: 108, nav2StandbyMhz: 117.95 }, Date.now() - 100);
+  const command = (index, operation, value = 110.30) => executeAircraftCommand(h.provider,
+    { commandId: `radios.nav${index}.${operation}`, input: operation === 'setStandby' ? { value } : {} },
+    { profile: { ...genericProfile, _profileKey: profileKey }, profileRevision });
+  return { ...h, command };
+}
+
+test('generic NAV commands dispatch once and confirm only the requested receiver and banks', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 11, 22) });
+  for (const index of [1, 2]) for (const operation of ['setStandby', 'swap']) {
+    const h = navHarness();
+    const pending = h.command(index, operation);
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(100);
+    const swap = operation === 'swap';
+    h.updateNative({ [`nav${index}ActiveMhz`]: swap ? 117.95 : 108, [`nav${index}StandbyMhz`]: swap ? 108 : 110.30 });
+    t.mock.timers.tick(1400);
+    const result = await pending;
     assert.deepEqual(h.messages, [{ message: {
       type: 'sendEvent', name: operation === 'setStandby' ? `NAV${index}_STBY_SET` : `NAV${index}_RADIO_SWAP`,
       value: operation === 'setStandby' ? 0x1030 : 0,
     }, ackType: 'sendEventAck' }]);
-    assert.equal(result.code, 'sent_unconfirmed');
+    assert.equal(result.code, 'executed');
+    assert.equal(result.confirmedValue, swap ? 117.95 : 110.30);
+    assert.equal(result.radio, undefined, 'NAV results must not be announced as COM frequencies');
+    assert.equal(result.diagnostics.outcome, 'executed');
+    assert.deepEqual(result.diagnostics.sendIds, [41, 42]);
     assert.equal(result.diagnostics.navRadiosBefore[`nav${index}`].installed, true);
-    assert.equal(result.diagnostics.navRadiosAfter[`nav${index}`].standbyMhz, 117.95);
-  })));
+    assert.equal(result.diagnostics.navRadiosAfter[`nav${index}`].standbyMhz, swap ? 108 : 110.30);
+  }
+});
+
+test('generic NAV waits for rejection packets but requires matching readings inside the observation window', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 11, 22) });
+  for (const inTime of [false, true]) {
+    const h = navHarness();
+    const pending = h.command(1, 'setStandby');
+    await new Promise(resolve => setImmediate(resolve));
+    const matching = { nav1ActiveMhz: 108, nav1StandbyMhz: 110.30 };
+    t.mock.timers.tick(100);
+    if (inTime) h.updateNative(matching);
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(1500);
+    h.updateNative(matching);
+    assert.equal((await pending).code, inTime ? 'executed' : 'radio_readback_timeout');
+    assert.equal(h.messages.length, 1);
+  }
+});
+
+test('generic NAV treats already tuned standby and identical-bank swaps as no-ops', async () => {
+  const h = navHarness();
+  h.updateNative({ nav2StandbyMhz: 108 });
+  for (const result of [await h.command(1, 'setStandby', 117.95), await h.command(2, 'swap')]) {
+    assert.equal(result.code, 'executed');
+    assert.equal(result.noOp, true);
+    assert.equal(result.idempotent, true);
+    assert.equal(result.executionStarted, undefined);
+  }
+  assert.equal(h.messages.length, 0);
+});
+
+test('generic NAV does not confirm stale, partial or conflicting readback and never retries', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 11, 22) });
+  for (const reason of ['unchanged', 'other-receiver', 'old-active', 'old-banks', 'active-moved',
+    'half-swap', 'reset', 'reconnect', 'disconnected', 'profile', 'exception']) {
+    const h = navHarness();
+    const pending = h.command(1, reason === 'half-swap' ? 'swap' : 'setStandby');
+    await new Promise(resolve => setImmediate(resolve));
+    const dispatched = Date.now();
+    t.mock.timers.tick(100);
+    const matching = { nav1ActiveMhz: 108, nav1StandbyMhz: 110.30 };
+    if (reason === 'other-receiver') h.updateNative({ nav2ActiveMhz: 108, nav2StandbyMhz: 110.30 });
+    if (reason === 'old-active') h.updateNative({ nav1StandbyMhz: 110.30 });
+    if (reason === 'old-banks') h.updateNative(matching, dispatched - 10);
+    if (reason === 'active-moved') h.updateNative({ ...matching, nav1ActiveMhz: 112.15 });
+    if (reason === 'half-swap') h.updateNative({ nav1ActiveMhz: 117.95, nav1StandbyMhz: 117.95 });
+    if (['reset', 'reconnect', 'disconnected', 'profile', 'exception'].includes(reason)) {
+      if (reason === 'reset') h.provider._resetTelemetryForAircraftChange('test');
+      if (reason === 'reconnect') {
+        h.provider._handleRustSimvarStatus({ status: 'disconnected' });
+        h.provider._handleRustSimvarStatus({ status: 'running' });
+      }
+      if (reason === 'disconnected') h.native.status = 'disconnected';
+      if (reason === 'profile') h.provider._getActiveAircraftControlProfileGeneration = () => ({ profileKey, profileRevision: 13 });
+      h.updateNative({ ...matching, nav1Available: 1 });
+      if (reason === 'exception') h.bridge._onStdout(`${JSON.stringify({ type: 'exception', exception: 5, sendId: 42 })}\n`);
+    }
+    t.mock.timers.tick(1400);
+    const result = await pending;
+    const expected = { profile: 'stale_profile', exception: 'simconnect_exception', reset: 'observation_interrupted',
+      reconnect: 'observation_interrupted', disconnected: 'observation_interrupted' }[reason] || 'radio_readback_timeout';
+    assert.equal(result.code, expected, reason);
+    assert.equal(result.diagnostics.outcome, expected, reason);
+    assert.equal(result.ok, false, reason);
+    assert.equal(result.confirmedValue, undefined, reason);
+    assert.equal(result.executionStarted, true, reason);
+    assert.equal(h.messages.length, 1, reason);
+  }
+});
+
+test('NAV ownership covers bridge setup, observation and recovery independently for each receiver', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 11, 22) });
+  const h = navHarness();
+  let release;
+  const bridge = new Promise(resolve => { release = resolve; });
+  h.provider._ensureControlWriteBridge = () => bridge;
+  const first = h.command(1, 'setStandby');
+  assert.equal((await h.command(1, 'swap')).code, 'action_in_progress');
+  const other = h.command(2, 'swap');
+  release(h.bridge);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await h.command(1, 'swap')).code, 'action_in_progress');
+  t.mock.timers.tick(100);
+  h.updateNative({ nav2ActiveMhz: 117.95, nav2StandbyMhz: 108 });
+  t.mock.timers.tick(1400);
+  assert.equal((await first).code, 'radio_readback_timeout');
+  assert.equal((await other).confirmedValue, 117.95);
+  assert.equal((await h.command(1, 'setStandby', 117.95)).noOp, true);
+  assert.equal(h.messages.length, 2);
+});
+
+test('generic NAV rejects old sessions and profile changes before dispatch', async () => {
+  for (const reason of ['profile', 'session', 'reconnected']) {
+    const h = navHarness();
+    if (reason === 'reconnected') h.provider._simConnectionStartedAtMs = Date.now();
+    h.provider._ensureControlWriteBridge = async () => {
+      if (reason === 'profile') h.provider._getActiveAircraftControlProfileGeneration = () => ({ profileKey, profileRevision: 13 });
+      if (reason === 'session') h.provider._resetTelemetryForAircraftChange('test');
+      if (reason === 'session') h.updateNative({ nav1Available: 1, nav1ActiveMhz: 108, nav1StandbyMhz: 117.95 });
+      return h.bridge;
+    };
+    const result = await h.command(1, 'swap');
+    assert.equal(result.code, reason === 'profile' ? 'stale_profile' : 'radio_unavailable');
+    assert.equal(h.messages.length, 0);
+  }
 });
 
 test('generic NAV writes reject absent, unknown, stale and disconnected radios without dispatch', async () => {
-  for (const reason of ['absent', 'unknown', 'missing-standby', 'stale', 'disconnected', 'wrong-receiver', 'missing-active']) {
-    const h = harness();
+  for (const reason of ['absent', 'unknown', 'missing-standby', 'stale', 'disconnected', 'wrong-receiver',
+    'missing-active', 'missing-active-tune']) {
+    const h = navHarness();
     h.updateNative({ nav1Available: reason === 'absent' ? 0 : reason === 'unknown' ? null : 1,
-      nav1ActiveMhz: reason === 'missing-active' ? null : 108,
+      nav1ActiveMhz: reason.startsWith('missing-active') ? null : 108,
       nav1StandbyMhz: reason === 'missing-standby' ? null : 117.95, nav2Available: 0 });
     if (reason === 'stale') {
       h.provider._handleRustSimvarSnapshot({ values: { nav1StandbyMhz: 117.95 }, updatedAt: new Date().toISOString(),

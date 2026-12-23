@@ -1,17 +1,15 @@
 import { computed, ref, watch } from 'vue';
 import { defineStore } from 'pinia';
-import { sendWs } from '../../../app-shared.js';
+import { getUiHelpers, sendWs } from '../../../app-shared.js';
 import { subscribeWsMessage } from '../../app/runtime-signals.js';
 import { useProfilesStore } from './profiles.js';
 import { useStatusStore } from './status.js';
 import { useSystemHostStore } from './system-host.js';
-import { useFeedbackStore } from './feedback.js';
 
 // One connection-owned approval queue, shared by the app modal and Settings.
 export const useDevicePairingStore = defineStore('devicePairing', () => {
   const profiles = useProfilesStore(), status = useStatusStore();
   const host = useSystemHostStore();
-  const feedback = useFeedbackStore();
   const eligible = computed(() => profiles.authorizationScope === 'full-control'
     && status.websocket === 'ready');
   const enabled = ref(false), loaded = ref(false), open = ref(false), now = ref(Date.now());
@@ -99,9 +97,10 @@ export const useDevicePairingStore = defineStore('devicePairing', () => {
       displayed.value = displayed.value.filter(current => current.id !== request.id);
       error.value = '';
       if (!displayed.value.length) open.value = false;
-      feedback.showToast(allowControls
+      const confirmation = allowControls
         ? { title: 'Controls approved', message: 'Your device can now open Aircraft controls.' }
-        : { title: 'Viewing approved', message: 'Your device can now view the live dashboard.' });
+        : { title: 'Viewing approved', message: 'Your device can now view the live dashboard.' };
+      getUiHelpers().showToast?.('success', confirmation.title, confirmation.message);
     }
   }
   function connect() {

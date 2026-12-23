@@ -20,6 +20,10 @@ defineProps({
     <circle cx="12" cy="12" r="2" stroke-width="2" />
     <circle cx="16" cy="18" r="2" stroke-width="2" />
   </svg>
+  <svg v-else-if="kind === 'panel-studio'" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="3" y="3" width="7" height="11" rx="1.5" /><rect x="14" y="3" width="7" height="6" rx="1.5" />
+    <rect x="3" y="18" width="7" height="3" rx="1" /><rect x="14" y="13" width="7" height="8" rx="1.5" />
+  </svg>
   <svg v-else-if="kind === 'voice'" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
     <rect x="9" y="2.5" width="6" height="12" rx="3" stroke-width="1.8" />
     <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" stroke-width="1.8" stroke-linecap="round" />

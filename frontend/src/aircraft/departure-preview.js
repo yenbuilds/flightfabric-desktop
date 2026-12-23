@@ -4,15 +4,21 @@ export function createDeparturePreview({ send, changed, now = Date.now, setTimeo
   const prefix = 'departure-' + now() + '-' + Math.random().toString(36).slice(2) + '-';
   let context = {}, key = '', revision = 0, sequence = 0, pending = null, timer = null;
   let data = null, error = '', previewError = '', lastReply = -Infinity, nextAt = 0, destroyed = false;
-  const usable = () => context.connected && context.visible !== false && context.enabled !== false
+  const eligible = () => context.connected && context.enabled !== false
     && context.profileKey && /^[A-Z0-9]{3,8}$/.test(context.icao) && /^(0?[1-9]|[12][0-9]|3[0-6])[LRC]?$/.test(context.runway);
+  const usable = () => eligible() && context.visible !== false;
   const fresh = () => Boolean(data?.aircraft) && now() - lastReply < 2000;
   function publish() { changed({ data, error: error || previewError, loading: pending?.operation === 'preview', fresh: fresh() }); }
   function reset() { revision++; pending = null; data = null; error = ''; previewError = ''; lastReply = -Infinity; nextAt = now() + 400; publish(); }
   function update(next) {
     context = { ...next, icao: String(next.icao || '').trim().toUpperCase(), runway: String(next.runway || '').trim().toUpperCase() };
-    const nextKey = [context.profileKey, context.profileRevision, context.icao, context.runway, usable()].join(':');
+    const nextKey = [context.profileKey, context.profileRevision, context.icao, context.runway, eligible()].join(':');
     if (key !== nextKey) { key = nextKey; reset(); }
+    else if (timer !== null && !usable()) {
+      // Same destination and connection. Keep the map, but require live status
+      // on return and ignore replies to requests made before leaving Cockpit.
+      revision++; pending = null; lastReply = -Infinity; nextAt = 0; publish();
+    }
     if (!usable()) { if (timer !== null) clearTimeout(timer); timer = null; return; }
     if (timer === null && !destroyed) timer = setTimeout(tick, 50);
   }

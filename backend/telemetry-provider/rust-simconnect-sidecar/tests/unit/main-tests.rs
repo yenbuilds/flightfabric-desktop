@@ -1,6 +1,155 @@
 
         use super::*;
 
+        fn simvar_batch(start: Instant) -> Vec<ActiveRequest> {
+            (0..3).map(|n| ActiveRequest {
+                request_id: n + 10,
+                definition_id: n + 20,
+                mode: RequestMode::PollOnce,
+                poll_interval: Duration::from_millis(100),
+                last_requested_at: start + Duration::from_millis(n.into()),
+            }).collect()
+        }
+
+        fn next_simvar_poll(requests: &[ActiveRequest]) -> Option<Instant> {
+            simvar_deadline(requests, SubscriptionKind::Simvar, true)
+        }
+
+        #[test]
+        fn fast_batch_follows_last_registration_and_failed_sends_do_not_spin() {
+            let start = Instant::now();
+            let at = |n| start + Duration::from_millis(n);
+            let mut requests = simvar_batch(start);
+            let mut schedule = ServiceSchedule::new(at(200));
+            assert_eq!(schedule.next_wake(next_simvar_poll(&requests)), at(102));
+            for n in 0..102 {
+                let w = schedule.take_due(at(n), next_simvar_poll(&requests));
+                assert!(!w.start_maintenance && !w.dispatch);
+            }
+            let mut attempted = vec![];
+            // Two sends fail every batch. The stall after 202 ms must not
+            // cause a burst of missed polls or a zero-timeout retry.
+            for (t, expected) in [
+                (102, 3), (103, 3), (200, 3), (202, 6), (553, 9),
+                (554, 9), (600, 9), (652, 9), (653, 12),
+            ] {
+                let work = schedule.take_due(at(t), next_simvar_poll(&requests));
+                if work.dispatch {
+                    poll_batch(&mut requests, at(t), |r, d| {
+                        attempted.push((r, d));
+                        r == 11
+                    });
+                }
+                assert_eq!(attempted.len(), expected, "at {t}");
+                assert!(schedule.next_wake(next_simvar_poll(&requests)) > at(t));
+            }
+            assert_eq!(attempted, [(10, 20), (11, 21), (12, 22)].repeat(4));
+        }
+
+        #[test]
+        fn independent_health_and_simvar_deadlines_coalesce_even_under_command_load() {
+            let start = Instant::now();
+            let at = |n| start + Duration::from_millis(n);
+            let mut requests = simvar_batch(start);
+            for r in &mut requests { r.last_requested_at = start; }
+            let mut schedule = ServiceSchedule::new(at(200));
+            let (mut maintenance, mut polls, mut checks) = (0, 0, 0);
+            for t in 1..=30_000 {
+                let work = schedule.take_due(at(t), next_simvar_poll(&requests));
+                if work.start_maintenance { maintenance += 1; }
+                if work.finish_maintenance { checks += 1; }
+                if work.dispatch {
+                    polls += 1;
+                    poll_batch(&mut requests, at(t), |_, _| true);
+                }
+                assert_eq!(maintenance, t / 200);
+                assert_eq!(checks, maintenance);
+                assert_eq!(polls, t / 100);
+                if t == 6_000 { assert_eq!(checks, 30); }
+            }
+            assert_eq!((checks, polls), (150, 300));
+        }
+
+        #[test]
+        fn loading_health_waits_for_queued_replies_before_reregistration() {
+            let start = Instant::now();
+            let at = |n| start + Duration::from_millis(n);
+            let mut schedule = ServiceSchedule::new(at(200));
+            let mut checks = 0;
+            for tick in 1..=150 {
+                let service = at(tick * 200);
+                let poll = service + Duration::from_millis(2);
+                assert_eq!(schedule.next_wake(Some(poll)), service);
+                let early = schedule.take_due(service, Some(poll));
+                assert!(early.start_maintenance && !early.dispatch && !early.finish_maintenance);
+                assert_eq!(schedule.next_wake(Some(poll)), poll);
+                let due = schedule.take_due(poll, Some(poll));
+                assert!(due.dispatch && due.finish_maintenance && !due.start_maintenance);
+                checks += 1;
+                let extra = schedule.take_due(at(tick * 200 + 102), Some(at(tick * 200 + 102)));
+                assert!(extra.dispatch && !extra.finish_maintenance);
+            }
+            assert_eq!(checks, 150);
+        }
+
+        #[test]
+        fn idle_sdk_lvar_and_legacy_rates_keep_their_own_timing() {
+            let start = Instant::now();
+            let mut requests = simvar_batch(start);
+            assert_eq!(simvar_deadline(&requests, SubscriptionKind::Lvar, true), None);
+            assert_eq!(simvar_deadline(&requests, SubscriptionKind::Simvar, false), None);
+            assert_eq!(next_simvar_poll(&[]), None);
+            for r in &mut requests { r.mode = RequestMode::SimFrame; }
+            assert_eq!(next_simvar_poll(&requests), None);
+            poll_batch(&mut requests, start + Duration::from_secs(1), |_, _| panic!());
+            for interval in [50, 150, 200, 500, 5000] {
+                let mut requests = simvar_batch(start);
+                for r in &mut requests {
+                    r.poll_interval = Duration::from_millis(interval);
+                    r.last_requested_at = start;
+                }
+                let mut schedule = ServiceSchedule::new(start + SERVICE_INTERVAL);
+                let mut sent = 0;
+                for n in 1..=5000 {
+                    let now = start + Duration::from_millis(n);
+                    let work = schedule.take_due(now, next_simvar_poll(&requests));
+                    assert_eq!(work.dispatch, n % 200 == 0);
+                    assert_eq!(work.start_maintenance, work.dispatch);
+                    assert_eq!(work.finish_maintenance, work.dispatch);
+                    if work.dispatch {
+                        poll_batch(&mut requests, now, |_, _| {
+                            sent += 1;
+                            true
+                        });
+                    }
+                }
+                assert_eq!(sent, (5000 / (interval.div_ceil(200) * 200)) * 3);
+            }
+        }
+
+        #[test]
+        fn replacement_retires_the_old_batch_even_at_its_deadline() {
+            let start = Instant::now();
+            let at = |n| start + Duration::from_millis(n);
+            let mut requests = simvar_batch(start);
+            let mut schedule = ServiceSchedule::new(at(200));
+            let old = next_simvar_poll(&requests).unwrap();
+            clear_subscription_requests(&mut requests, |_, _| panic!(), |_| {});
+            assert_eq!(schedule.next_wake(next_simvar_poll(&requests)), at(200));
+            requests = simvar_batch(at(101));
+            assert!(!schedule.take_due(old, next_simvar_poll(&requests)).dispatch);
+            assert!(!schedule.take_due(at(200), next_simvar_poll(&requests)).dispatch);
+            assert!(schedule.take_due(at(203), next_simvar_poll(&requests)).dispatch);
+            let mut sends = 0;
+            poll_batch(&mut requests, at(203), |_, _| {
+                sends += 1;
+                false
+            });
+            assert_eq!(sends, 3);
+            assert_eq!(next_simvar_poll(&requests), Some(at(303)));
+            assert!(!schedule.take_due(at(204), next_simvar_poll(&requests)).dispatch);
+        }
+
         #[test]
         fn subscription_cleanup_stops_streams_but_only_clears_one_shot_definitions() {
             let mut requests = [RequestMode::PollOnce, RequestMode::SimFrame]

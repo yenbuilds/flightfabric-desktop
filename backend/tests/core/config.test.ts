@@ -72,6 +72,7 @@ console.log('\n--- Dev Mode (default) ---\n');
 // Clear any cached config module
 delete require.cache[require.resolve('../../core/config')];
 // Ensure dev mode
+process.env.NODE_ENV = 'test';
 delete process.env.ELECTRON_PACKAGED;
 delete process.env.FLIGHT_ENV_MODE;
 delete process.env.ELECTRON_RUN_AS_NODE;

@@ -344,10 +344,14 @@ class SdkBridge {
       throw failure;
     }
     this._proc = child;
+    this._lineBuffer = '';
     this._lastConnectCommandProcess = null;
     this._lastConnectCommandKey = null;
 
-    child.stdout.on('data', (chunk) => this._onStdout(chunk));
+    child.stdout.on('data', (chunk) => {
+      // A final buffered snapshot must not restore readings after disconnect.
+      if (this._proc === child && !this._stopPromise) this._onStdout(chunk);
+    });
     child.stdout.on('error', (error) => this._handlePipeError(child, 'stdout', error));
     child.stderr.on('data', (chunk) => this._onStderr(chunk));
     child.stderr.on('error', (error) => this._handlePipeError(child, 'stderr', error));

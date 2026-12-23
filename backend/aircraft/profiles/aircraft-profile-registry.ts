@@ -107,6 +107,7 @@ function validateProfile(profile: GenericRecord): GenericRecord {
     const hasXplaneRules =
       matching.xplane &&
       ((Array.isArray(matching.xplane.acfPaths) && matching.xplane.acfPaths.length > 0) ||
+        (Array.isArray(matching.xplane.variants) && matching.xplane.variants.length > 0) ||
         (Array.isArray(matching.xplane.acfFileNames) && matching.xplane.acfFileNames.length > 0) ||
         (Array.isArray(matching.xplane.aliases) && matching.xplane.aliases.length > 0));
     if (profile.id !== 'generic' && !hasMsfsRules && !hasXplaneRules) {

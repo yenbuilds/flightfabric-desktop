@@ -156,6 +156,41 @@ test('keys typed while one is in flight queue in order and go out spaced after e
   } finally { controller.dispose(); }
 });
 
+test('locking cancels type-ahead through unlock and leaving retires late CDU replies', () => {
+  const sent = [], timers = new Set();
+  let model, clock = 1000;
+  const controller = createCduController({ send: request => sent.push(request),
+    getProfile: () => ({ profileKey: 'test', profileRevision: 1 }), getCanWrite: () => true,
+    onChange: value => { model = value; }, now: () => clock,
+    setTimeoutRef: callback => { timers.add(callback); return callback; }, clearTimeoutRef: callback => timers.delete(callback) });
+  const reply = (request, ok = true) => controller.receive({ ...request, type: 'cduState', ok, sessionId: 's',
+    screen: { powered: true, rows: [] } });
+  controller.read(); reply(sent.at(-1));
+  controller.press('K'); controller.press('L');
+  controller.cancelQueuedKeys();
+  assert.equal(model.pending, true, 'the first key was already sent');
+  reply(sent.at(-1));
+  assert.equal(timers.size, 0, 'the acknowledgement cannot restart the queue');
+  assert.equal(model.state.screen.powered, true);
+  assert.match(model.error, /cancelled/);
+  controller.press('A');
+  assert.equal(timers.size, 1);
+  controller.cancelQueuedKeys();
+  assert.equal(timers.size, 0, 'locking during the spacing gap cancels its timer');
+  clock += CDU_KEY_SPACING_MS;
+  controller.press('X'); const oldKey = sent.at(-1);
+  controller.press('Y'); controller.read(); const oldRead = sent.at(-1);
+  controller.dispose();
+  assert.equal(timers.size, 0);
+  controller.read(); reply(sent.at(-1));
+  const current = model;
+  reply(oldKey, false); reply(oldRead);
+  assert.equal(model, current);
+  assert.equal(controller.press('S'), true);
+  assert.deepEqual(sent.filter(m => m.key).map(m => m.key), ['K', 'X', 'S']);
+  controller.dispose();
+});
+
 test('a failed or timed-out key drops the typed-ahead keys instead of typing blind', () => {
   const sent = [], timers = new Map(); let counter = 0, model, clock = 1000;
   const profile = { profileKey: 'test', profileRevision: 1 };

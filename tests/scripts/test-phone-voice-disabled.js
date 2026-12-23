@@ -1,6 +1,6 @@
 'use strict';
 
-// Exercise the shipped composition with every former preview opt-in set.
+// Exercise the shipped composition with both browser and native opt-ins saved.
 // All data and listeners belong to this disposable test process.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,17 +31,20 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
   assert(!path.relative(home, settingsFile).startsWith('..'), 'never touch real user settings');
   fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
   fs.writeFileSync(settingsFile, JSON.stringify({ mobileVoice: { enabled: true, trustedHttpsEnabled: true, localCertificateEnabled: true },
+    phoneApp: { enabled: true },
     network: { remoteAccess: true, remoteAircraftControl: true, updateChecks: false },
     recording: { autoStart: false } }));
   // Model an old test installation. The release must not even read its key.
-  const identityFile = path.join(path.dirname(settingsFile), 'mobile-voice', 'identity.json');
-  fs.mkdirSync(path.dirname(identityFile), { recursive: true });
+  const identityFiles = ['mobile-voice', 'phone-app'].map(folder => path.join(path.dirname(settingsFile), folder, 'identity.json'));
   const identityBytes = 'inactive test identity; not a real certificate or key';
-  fs.writeFileSync(identityFile, identityBytes);
+  for (const file of identityFiles) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, identityBytes);
+  }
   const readFile = fs.readFileSync;
   let identityReads = 0, tlsServers = 0;
   t.mock.method(fs, 'readFileSync', function(file, ...args) {
-    if (path.resolve(String(file)) === identityFile) identityReads++;
+    if (identityFiles.includes(path.resolve(String(file)))) identityReads++;
     return readFile.call(this, file, ...args);
   });
   t.mock.method(https, 'createServer', () => { tlsServers++; throw new Error('Phone TLS listener must stay disabled'); });
@@ -58,6 +61,7 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
   const ready = new Promise(resolve => { markReady = resolve; });
   const { runSimbridgeCore } = require(runtime('core', 'simbridge-core.js'));
   assert.equal(require(runtime('core', 'config.js')).http.mobileVoiceEnable, false);
+  assert.equal(require(runtime('core', 'config.js')).http.phoneAppEnable, false);
   let bootstrap;
   const work = runSimbridgeCore({ wsPort: 0, httpPort: 0, shutdownSignal: shutdown.signal,
     desktopOrigin: 'http://127.0.0.1:8000', onDesktopBootstrap: payload => { bootstrap = payload; },
@@ -82,12 +86,14 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
   assert.equal(publicBootstrap.pairingRequired, true);
   assert(bootstrap.wsAuthToken, 'desktop bootstrap still works');
   assert.notEqual(bootstrap.phoneVoiceSupported, true, 'the desktop cannot advertise phone capture');
+  assert.equal(bootstrap.phoneAppSupported, false, 'ordinary browser control never advertises the native app');
   async function assertHttpDisabled(headers, clientLabel) {
     for (const route of ['/api/mobile-voice', '/api/mobile-voice?setup=1', '/mobile-voice/ca.cer',
-      '/mobile-voice/ca.cer?download=1', '/mobile-voice/audio', '/mobile-voice/host']) {
+      '/mobile-voice/ca.cer?download=1', '/mobile-voice/audio', '/mobile-voice/host',
+      '/api/phone-app', '/api/phone-app?setup=1', '/phone-app/host', '/app/v1']) {
       for (const method of ['GET', 'POST', 'HEAD']) {
         const response = await fetch(base + route, { method, headers,
-          ...(method === 'POST' ? { body: 'enable' } : {}) });
+          ...(method === 'POST' ? { body: JSON.stringify({ action: 'enable' }) } : {}) });
         assert.equal(response.status, 410, `${clientLabel}: ${method} ${route} stays unavailable`);
         assert.equal(response.headers.get('content-disposition'), null, 'no certificate attachment');
         assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -118,10 +124,10 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
     throw new Error('Expected backend reply did not arrive');
   }
   for (const port of [httpPort, wsPort]) {
-    for (const route of ['/mobile-voice/host', '/mobile-voice/audio']) {
+    for (const route of ['/mobile-voice/host', '/mobile-voice/audio', '/phone-app/host', '/app/v1']) {
       const client = new WebSocket(`ws://127.0.0.1:${port}${route}?token=${bootstrap.wsAuthToken}`, { handshakeTimeout: 3000 });
       clients.push(client);
-      await assert.rejects(once(client, 'open'), /Unexpected server response: (400|410)|socket hang up/,
+      await assert.rejects(once(client, 'open'), /Unexpected server response: (400|404|410)|socket hang up/,
         'retired host/audio upgrades cannot connect on either active listener');
     }
   }
@@ -132,6 +138,11 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
   const rejected = await reply(desktop, msg => msg.requestId === 'stale-phone-command');
   assert.equal(rejected.ok, false);
   assert.match(rejected.error, /Phone voice is unavailable/);
+  desktop.send(JSON.stringify({ type: 'executeAircraftCommand', requestId: 'stale-native-command',
+    phoneVoiceSessionId: 'b'.repeat(32), commandId: 'autopilot.heading.set', input: { value: 270 } }));
+  const native = await reply(desktop, msg => msg.requestId === 'stale-native-command');
+  assert.equal(native.ok, false);
+  assert.match(native.error, /Phone voice session expired/);
 
   // Normal phone access still uses the existing explicit approval flow.
   assert.equal((await fetch(`${base}/phone`, { redirect: 'manual' })).status, 302);
@@ -147,26 +158,29 @@ test('release runtime cannot enable phone voice, serve certificates or accept au
     origin: base, headers: { Cookie: cookie } });
   assert.equal((await reply(phone, msg => msg.type === 'authorizationScope')).scope, 'aircraft-control');
   await assertHttpDisabled({ ...browserHeaders, Cookie: cookie }, 'paired phone');
-  for (const mobileVoiceSessionId of ['a'.repeat(32), '', null]) {
-    const requestId = `paired-phone-${String(mobileVoiceSessionId)}`;
-    phone.send(JSON.stringify({ type: 'executeAircraftCommand', requestId,
-      mobileVoiceSessionId, commandId: 'autopilot.heading.set', value: 270 }));
-    const result = await reply(phone, msg => msg.requestId === requestId);
-    assert.equal(result.ok, false);
-    assert.equal(result.error, 'Aircraft control request failed.',
-      'paired clients retain the existing sanitized error envelope');
+  for (const field of ['mobileVoiceSessionId', 'phoneVoiceSessionId']) {
+    for (const id of ['a'.repeat(32), '', null]) {
+      const requestId = `paired-${field}-${String(id)}`;
+      phone.send(JSON.stringify({ type: 'executeAircraftCommand', requestId,
+        [field]: id, commandId: 'autopilot.heading.set', input: { value: 270 } }));
+      const result = await reply(phone, msg => msg.requestId === requestId);
+      assert.equal(result.ok, false);
+      assert.equal(result.error, 'Aircraft control request failed.',
+        'paired clients retain the existing sanitized error envelope');
+    }
   }
-  for (const route of ['/mobile-voice/host', '/mobile-voice/audio']) {
+  for (const route of ['/mobile-voice/host', '/mobile-voice/audio', '/phone-app/host', '/app/v1']) {
     const client = new WebSocket(`ws://127.0.0.1:${wsPort}${route}`, {
       origin: base, headers: { Cookie: cookie }, handshakeTimeout: 3000 });
     clients.push(client);
-    await assert.rejects(once(client, 'open'), /Unexpected server response: 410/,
+    const status = route.startsWith('/mobile-voice/') ? 410 : 404;
+    await assert.rejects(once(client, 'open'), new RegExp(`Unexpected server response: ${status}`),
       'pairing cannot restore retired phone audio/host upgrades');
   }
 
   assert.equal(tlsServers, 0, 'no TLS/certificate listener can be created');
   assert.equal(identityReads, 0, 'the old private-key cache is never loaded');
-  assert.equal(readFile(identityFile, 'utf8'), identityBytes, 'old test data is untouched');
-  assert.equal(Object.keys(require.cache).some(file => /[\\/]core[\\/]mobile-voice(?:-identity)?\.js$/.test(file)), false,
+  for (const file of identityFiles) assert.equal(readFile(file, 'utf8'), identityBytes, 'old test data is untouched');
+  assert.equal(Object.keys(require.cache).some(file => /[\\/]core[\\/](?:mobile-voice(?:-identity)?|phone-app(?:-trust)?)\.js$/.test(file)), false,
     'production never loads the retired certificate/audio service');
 });

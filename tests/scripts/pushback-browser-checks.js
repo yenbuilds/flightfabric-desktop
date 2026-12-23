@@ -21,6 +21,17 @@ module.exports = async function checkPushback({ win, evaluate, ready, settled, w
   assert.match(await evaluate(`return document.querySelector('[data-taxi-departure-help]').textContent;`), /runway determines your pushback direction/);
   assert.equal(await evaluate(`return document.querySelector('[data-pushback-start]').textContent;`), 'Start pushback');
   assert.equal(await evaluate(`return layoutTest.pushbackSent.some(m => m.operation === 'start');`), false, 'the explained automatic pushback still requires explicit Start');
+  const traffic = () => evaluate(`return [layoutTest.taxiSent.length, layoutTest.pushbackSent.length, layoutTest.departureSent.length];`);
+  await evaluate(`document.querySelector('#aircraft-panels-tab').click(); await layoutTest.settle();`);
+  const idle = await traffic();
+  await wait(1250);
+  assert.deepEqual(await traffic(), idle, 'Panels pauses idle taxi, pushback and departure preview requests');
+  assert.equal(await evaluate(`return document.querySelector('[data-pushback-start]').disabled;`), true, 'cached geometry cannot enable Start');
+  await evaluate(`document.querySelector('#aircraft-cockpit-tab').click(); await layoutTest.settle();`);
+  await settled(`return document.querySelector('[data-pushback-start]')?.disabled;`, v => v === false);
+  assert.ok((await traffic()).every((count, i) => count > idle[i]), 'returning to Cockpit refreshes all three before starting');
+  assert.deepEqual(await evaluate(`const m = layoutTest.departureSent[${idle[2]}]; return [m.operation, m.scene];`),
+    ['status', false], 'returning revalidates the existing route without downloading the airport map again');
   assert.equal(await evaluate(`return document.querySelectorAll('#aircraft-page-autotaxi figure').length;`), 1, 'one shared guidance map');
   assert.deepEqual(await evaluate(`return ['[data-pushback-map]', '[data-pushback-path]', '[data-pushback-final-heading]', '[data-taxi-onward]'].map(s => !!document.querySelector(s));`), [true, true, true, true]);
   assert.deepEqual(await evaluate(`return [...document.querySelectorAll('[data-taxi-destination] input:not([type="radio"])')].map(el => el.value);`), ['YMML', '16'], 'departure comes from the loaded plan');
@@ -50,6 +61,12 @@ module.exports = async function checkPushback({ win, evaluate, ready, settled, w
   const starts = await evaluate(`return layoutTest.pushbackSent.filter(m => m.operation === 'start');`);
   assert.equal(starts.length, 1); assert.equal(starts[0].icao, 'YMML'); assert.equal(starts[0].runway, '16');
   assert.equal(starts[0].previewId, 'shown-16', 'Start binds to the path shown');
+  await evaluate(`document.querySelector('#aircraft-panels-tab').click(); await layoutTest.settle();`);
+  const running = await evaluate(`return layoutTest.pushbackSent.length;`);
+  await settled(`return layoutTest.pushbackSent.length;`, n => n > running);
+  assert.equal(await evaluate(`return layoutTest.pushbackSent.at(-1).operation;`), 'status', 'active pushback keeps its heartbeat behind Panels');
+  assert.equal(await evaluate(`return layoutTest.pushbackSent.some(m => m.operation === 'stop');`), false, 'opening Panels does not stop pushback');
+  await evaluate(`document.querySelector('#aircraft-cockpit-tab').click(); await layoutTest.settle();`);
   assert.equal(await evaluate(`return document.querySelector('input[placeholder="YMML"]').disabled;`), true, 'destination locked during pushback');
   assert.equal(await evaluate(`return document.querySelector('[data-taxi-show-route]').disabled;`), true, 'a new route waits until pushback ends');
   assert.equal(await evaluate(`return layoutTest.taxiSent.every(m => ['status', 'preview', 'parkings'].includes(m.operation));`), true, 'taxi guidance only reads during pushback');

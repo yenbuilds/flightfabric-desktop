@@ -1,5 +1,7 @@
-import { computed, ref } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { defineStore } from 'pinia';
+import { useSystemHostStore } from './system-host.js';
+import { useProfilesStore } from './profiles.js';
 import {
   DEFAULT_TAB_ID,
   normalizeTabId,
@@ -20,14 +22,24 @@ export const useTabsStore = defineStore('tabs', () => {
   const pullRefreshLabel = ref('Pull to reconnect');
   const beforeChangeGuards = new Set();
 
-  const routeTabs = resolveTabs();
-  const desktopPrimaryTabs = computed(() => routeTabs.desktopPrimary);
-  const desktopSecondaryTabs = computed(() => routeTabs.desktopSecondary);
-  const navigation = resolveNavigation();
-  const desktopNavigationPrimaryTabs = computed(() => navigation.desktopPrimary);
-  const desktopNavigationSecondaryTabs = computed(() => navigation.desktopSecondary);
-  const mobileNavigationPrimaryTabs = computed(() => navigation.mobilePrimary);
-  const mobileNavigationMoreTabs = computed(() => navigation.mobileMore);
+  const systemHost = useSystemHostStore(), profiles = useProfilesStore();
+  const canUsePanelStudio = computed(() => systemHost.isElectron || profiles.profileSelectionAvailable);
+  const phoneQuery = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 599px), (max-height: 599px)') : null;
+  const phoneViewport = ref(phoneQuery?.matches === true);
+  const updatePhoneViewport = event => { phoneViewport.value = event.matches; };
+  phoneQuery?.addEventListener?.('change', updatePhoneViewport);
+  onScopeDispose(() => phoneQuery?.removeEventListener?.('change', updatePhoneViewport));
+  const phonePanels = computed(() => phoneViewport.value && !systemHost.isElectron && profiles.authorizationScope === 'aircraft-control');
+  const panelShortcutOpen = ref(false);
+  watch(phonePanels, available => { if (!available) panelShortcutOpen.value = false; }, { flush: 'sync' });
+  const routeTabs = computed(() => resolveTabs(canUsePanelStudio.value));
+  const desktopPrimaryTabs = computed(() => routeTabs.value.desktopPrimary);
+  const desktopSecondaryTabs = computed(() => routeTabs.value.desktopSecondary);
+  const navigation = computed(() => resolveNavigation(canUsePanelStudio.value, phonePanels.value));
+  const desktopNavigationPrimaryTabs = computed(() => navigation.value.desktopPrimary);
+  const desktopNavigationSecondaryTabs = computed(() => navigation.value.desktopSecondary);
+  const mobileNavigationPrimaryTabs = computed(() => navigation.value.mobilePrimary);
+  const mobileNavigationMoreTabs = computed(() => navigation.value.mobileMore);
   const activeNavigationTabId = computed(() => navigationTabId(activeTabId.value));
   const isMoreTabActive = computed(() => (
     mobileNavigationMoreTabs.value.some((tab) => tab.id === activeNavigationTabId.value)
@@ -38,6 +50,7 @@ export const useTabsStore = defineStore('tabs', () => {
   }));
 
   function setActiveTab(tabId) {
+    panelShortcutOpen.value = false;
     activeTabId.value = normalizeTabId(tabId);
     if (navigationTabId(activeTabId.value) === 'livemap') lastFlightTabId.value = activeTabId.value;
     moreSheetOpen.value = false;
@@ -59,6 +72,11 @@ export const useTabsStore = defineStore('tabs', () => {
   }
 
   function requestNavigationTabChange(tabId, options = {}) {
+    if (tabId === 'panels') {
+      if (!phonePanels.value) return false;
+      panelShortcutOpen.value = true;
+      return true;
+    }
     return requestTabChange(tabId === 'livemap' ? lastFlightTabId.value : tabId, options);
   }
 
@@ -126,6 +144,9 @@ export const useTabsStore = defineStore('tabs', () => {
   return {
     activeTabId,
     activeNavigationTabId,
+    phoneViewport,
+    panelShortcutOpen,
+    canUsePanelStudio,
     desktopNavigationPrimaryTabs,
     desktopNavigationSecondaryTabs,
     mobileNavigationPrimaryTabs,

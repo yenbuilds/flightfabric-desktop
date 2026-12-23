@@ -14,6 +14,7 @@ const ENV_KEYS = [
   'DEBUG_ENABLE',
   'ELECTRON_PACKAGED',
   'FLIGHT_ENV_MODE',
+  'NODE_ENV',
 ];
 
 function snapshotEnv(): EnvSnapshot {
@@ -29,11 +30,11 @@ function restoreEnv(snapshot: EnvSnapshot): void {
 
 function clearCoreModuleCache(): void {
   for (const modulePath of [
-    './debug',
-    './config',
-    './user-settings',
-    './time-source',
-    '../utils/storage-paths',
+    '../../core/debug',
+    '../../core/config',
+    '../../core/user-settings',
+    '../../core/time-source',
+    '../../utils/storage-paths',
   ]) {
     try {
       delete require.cache[require.resolve(modulePath)];
@@ -41,7 +42,7 @@ function clearCoreModuleCache(): void {
   }
 }
 
-test('packaged debug logging redacts cyclic objects without throwing', () => {
+test('packaged debug logging stays silent and opted-in development logs redact cyclic objects', () => {
   const envSnapshot = snapshotEnv();
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flight-fabric-debug-test-'));
   const originalLog = console.log;
@@ -60,18 +61,23 @@ test('packaged debug logging redacts cyclic objects without throwing', () => {
     console.log = (...args: unknown[]) => {
       if (typeof args[0] === 'string' && args[0].includes('[DEBUG:debug-test]')) debugLines.push(args);
     };
-    const Debug = require('../../core/debug') as typeof import('../../core/debug');
-
     const cyclic: Record<string, unknown> = {
       filePath: path.join(tempRoot, 'FlightFabric', 'flight.csv'),
     };
     cyclic.self = cyclic;
 
-    assert.doesNotThrow(() => {
-      Debug.log('debug-test', `path ${path.join(tempRoot, 'flight.csv')}`, cyclic);
-    });
+    const emit = () => require('../../core/debug').log('debug-test', `path ${path.join(tempRoot, 'flight.csv')}`, cyclic);
+    assert.doesNotThrow(emit);
+    assert.equal(debugLines.length, 0);
+
+    process.env.NODE_ENV = 'development';
+    process.env.ELECTRON_PACKAGED = '0';
+    process.env.FLIGHT_ENV_MODE = 'dev';
+    clearCoreModuleCache();
+    assert.doesNotThrow(emit);
 
     assert.equal(debugLines.length, 1);
+    assert.equal(String(debugLines[0][1]).includes(tempRoot), false);
     const data = debugLines[0][2] as Record<string, any>;
     assert.equal(data.filePath.includes(tempRoot), false);
     assert.equal(data.self, '[Circular]');

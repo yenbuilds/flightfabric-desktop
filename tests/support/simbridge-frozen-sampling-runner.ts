@@ -8,10 +8,30 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const mode = process.argv[2];
-assert(['xplane-pause', 'msfs-menu'].includes(mode));
+assert(['xplane-pause', 'msfs-menu', 'msfs-world-map', 'disk-unknown', 'disk-low'].includes(mode));
+const worldMap = mode === 'msfs-world-map';
+const diskTest = mode.startsWith('disk-');
 const runtime = (...parts: string[]) => path.join(__dirname, '../../backend', ...parts);
 const clock = require(runtime('core/time-source.js')).createFixedSource(1_800_000_000_000);
 const writer = require(runtime('flight-recording/flight-csv-writer.js'));
+const fs = require('node:fs');
+const eventBus = require(runtime('core/event-bus.js'));
+const terminal = [];
+const ended = [];
+eventBus.on('flight:ended', ({ reason }) => ended.push({ tick, reason }));
+eventBus.on('telemetry:flightRecording', message => {
+  if (message.endReason || message.status === 'error') terminal.push(message.status);
+});
+if (diskTest) {
+  const disk = require(runtime('flight-recording/recording-disk-guard.js'));
+  const factory = disk.createRecordingDiskGuard;
+  disk.createRecordingDiskGuard = options => factory({
+    ...options, now: clock.get,
+    probeSync: () => ({ checked: true, freeDiskGb: 10 }),
+    probeAsync: async () => mode === 'disk-low'
+      ? { checked: true, freeDiskGb: 1.99 } : { checked: false, freeDiskGb: -1 },
+  });
+}
 const tickFrames = require(runtime('lifecycle/tick-frame.js'));
 const originalFactory = tickFrames.createTickFrameFactory;
 tickFrames.createTickFrameFactory = options => originalFactory({ ...options, monotonicTimeSource: { now: clock.get } });
@@ -25,6 +45,7 @@ const FIELD_ELEVATION_FT = 20;
 const writesByTick = new Map<number, number>();
 let tick = -1;
 let recordingBy10s = false;
+let recording;
 const writeSample = writer.writeSample;
 writer.writeSample = sample => {
   writesByTick.set(tick, (writesByTick.get(tick) || 0) + 1);
@@ -90,8 +111,10 @@ if (mode === 'xplane-pause') {
           lat, lon, altMsl: altFt, ra: raFt, wow: 0, ias: 138, gs: 140, vs: -700 / 60,
           heading: 0.4, pitch: -2.5, bank: 0.2, gearHandle: 1, flaps: 100, flapsIndex: 4,
           eng1Combustion: 1, eng2Combustion: 1, parkingBrake: 0,
-          // SIM DISABLED stays clear; only the camera state reports a menu.
-          paused: 0, cameraState: frozen(t) ? 12 : 2,
+          // A non-pilot camera also raises inMenu. Brief map transitions
+          // and an explicit pause must both preserve this recording.
+          paused: !worldMap && t >= 410 && t < 510 ? 1 : 0,
+          cameraState: frozen(t) ? (worldMap || (t >= 380 && t < 510) ? 12 : 7) : 2,
         },
         updatedAt: new Date(clock.get()).toISOString(),
       });
@@ -109,7 +132,34 @@ runSimbridgeCore({
     nextFrame: async () => {
       tick++;
       clock.advance(100);
-      if (tick === 100) recordingBy10s = writer.isRecording();
+      if (tick === 100) {
+        recordingBy10s = writer.isRecording();
+        recording = writer.getStats();
+      }
+      if (worldMap && tick === FREEZE_START + 50) assert.equal(writer.isRecording(), true);
+      if ((worldMap || diskTest) && tick === FREEZE_END) {
+        assert.equal(writer.isRecording(), false);
+        const manifestPath = path.join(path.dirname(recording.filePath), 'manifest.json');
+        for (let tries = 0; !fs.existsSync(manifestPath) && tries < 500; tries++) {
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        const certificate = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        if (worldMap) {
+          assert.deepEqual(ended, [{ tick: FREEZE_START + 50, reason: 'world_map:5s' }]);
+          assert.deepEqual(terminal, ['finalizing', 'stopped']);
+          const { verifyRecordingBundleStatusWithCsvBuffer } = require(runtime('flight-recording/recording-bundle-status.js'));
+          const verified = await verifyRecordingBundleStatusWithCsvBuffer(recording.filePath, fs.readFileSync(recording.filePath));
+          assert.equal(verified.healthy, true, verified.error);
+          assert.equal(verified.certificate.recordingSessionId, recording.recordingSessionId);
+          assert.equal(verified.certificate.endReason, ended[0].reason);
+        } else {
+          assert.deepEqual(terminal, ['error']);
+          assert.equal(certificate.status, 'degraded');
+          assert.equal(certificate.endReason, mode === 'disk-low' ? 'low_disk_safety_floor' : 'disk_space_unverified');
+        }
+        shutdown.abort('test_complete');
+        return new Promise(() => {});
+      }
       if (tick === 931) {
         shutdown.abort('test_complete');
         return new Promise(() => {});
@@ -120,6 +170,10 @@ runSimbridgeCore({
   pollRateMs: 1, wsPort: 0, httpPort: 0, shutdownSignal: shutdown.signal,
 }).then(() => {
   assert.ok(recordingBy10s, 'the approach must be recording before the freeze');
+  if (worldMap || diskTest) {
+    console.log('TEST:recording_sampling_pass:' + mode + ':' + JSON.stringify(terminal));
+    return;
+  }
   const flare = writesBetween(301, 310);
   const firstSecond = writesBetween(FREEZE_START, FREEZE_START + 9);
   const secondsTwoAndThree = writesBetween(FREEZE_START + 10, FREEZE_START + 29);

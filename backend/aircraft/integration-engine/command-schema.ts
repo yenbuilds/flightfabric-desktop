@@ -25,6 +25,7 @@ export type AircraftCommandDefinition = Readonly<{
   description?: string;
   group: string;
   id: string;
+  indication?: CommandIndication;
   input: AircraftCommandInput;
   kind?: 'action' | 'preset';
   label: string;
@@ -55,8 +56,33 @@ export type AircraftCommandObservation = Readonly<{
   inhibitsRequest?: boolean;
 }>;
 
+// One switch or a group operated together. The values are decoded aircraft
+// observations, independent of command delivery and confirmation.
+type CommandIndication = Readonly<{
+  fields: readonly string[];
+  states?: Readonly<Record<string, boolean | string>>;
+  when?: Readonly<Record<string, boolean>>;
+  // First choice when all lamps are off, then one choice per lamp.
+  exclusive?: readonly string[];
+}>;
+
+// A displayed number can share a window with another unit. An optional
+// increment selector chooses between existing commands for the same target.
+type CommandDial = Readonly<{
+  field: string;
+  round?: 'floor';
+  managed?: string;
+  dashed?: string;
+  when?: Readonly<Record<string, boolean>>;
+  mode?: Readonly<{ field: string; value: boolean | string; alternate: string }>;
+  // Keep the command IDs at the same depth as enum values on paired clients.
+  scaleField?: string;
+  scaleCommands?: Readonly<Record<string, string>>;
+}>;
+
 export type AircraftCommandBinding = Readonly<{
   commandId: string;
+  msfsRadio?: true;
   label?: string;
   speech?: AircraftCommandSpeech;
   input?: AircraftCommandInput;
@@ -64,6 +90,8 @@ export type AircraftCommandBinding = Readonly<{
   // Multi-position switches the preset sets, shown read-only beside its brightness reading.
   switchFields?: readonly Readonly<{ fieldId: string; label: string }>[];
   observations?: readonly AircraftCommandObservation[];
+  indication?: CommandIndication;
+  dial?: CommandDial;
 } & (
   | { kind: 'fixed'; request: AircraftCommandRequest }
   | { kind: 'input'; inputKey: string; request: AircraftCommandRequest }
@@ -97,12 +125,15 @@ type BindingObject = Readonly<{
   input?: AircraftCommandInput;
   description?: string;
   observations?: readonly AircraftCommandObservation[];
+  indication?: CommandIndication;
+  dial?: CommandDial;
 }>;
 type BindingData = string | BindingObject;
 export type IntegrationCommands = Readonly<{ defaults: 'none' | 'generic'; bindings: Readonly<Record<string, BindingData>> }>;
 type CommandDefinitionData = Readonly<{
   label: string;
   group?: string;
+  indication?: CommandIndication;
   kind?: 'action' | 'preset';
   description?: string;
   input: AircraftCommandInput;
@@ -149,14 +180,34 @@ const observation = strictObject({
   fieldId: logicalIdSchema, expectedValue: { anyOf: [{ type: 'boolean' }, { type: 'string' }] }, label,
   inhibitsRequest: { type: 'boolean' },
 }, ['fieldId', 'expectedValue', 'label']);
+const when = { type: 'object', minProperties: 1, maxProperties: 8, propertyNames: logicalIdSchema,
+  additionalProperties: { type: 'boolean' } };
+const indication = strictObject({
+  fields: { type: 'array', minItems: 1, maxItems: 16, uniqueItems: true, items: logicalIdSchema },
+  when, exclusive: { type: 'array', minItems: 2, maxItems: 17, uniqueItems: true, items: enumValue },
+  // Readback keys include uppercase SDK labels and fractional handle positions.
+  states: { type: 'object', minProperties: 1, maxProperties: 64,
+    propertyNames: { type: 'string', pattern: '^(?:[A-Za-z0-9][A-Za-z0-9-]*|(?:0|[1-9][0-9]*)[.][0-9]{1,6})(?![\\s\\S])' },
+    additionalProperties: { anyOf: [{ type: 'boolean' }, { type: 'string', minLength: 1, maxLength: 40 }] } },
+}, ['fields']);
+const dial = strictObject({
+  field: logicalIdSchema, managed: logicalIdSchema, dashed: logicalIdSchema,
+  round: { const: 'floor' },
+  when,
+  mode: strictObject({ field: logicalIdSchema, value: { anyOf: [{ type: 'boolean' }, label] },
+    alternate: { type: 'string', minLength: 1, maxLength: 8 } }),
+  scaleField: logicalIdSchema,
+  scaleCommands: { type: 'object', minProperties: 2, maxProperties: 8,
+    propertyNames: enumValue, additionalProperties: logicalIdSchema },
+}, ['field']);
 const bindingOptions = { input: inputSchema, observations: { type: 'array', minItems: 1, maxItems: 16, items: observation } };
 const bindingSchema = { oneOf: [
   // `generic` takes the shared generic binding; any other string is an action id.
   { anyOf: [{ const: GENERIC }, logicalIdSchema] },
-  strictObject({ ...actionRequest, ...bindingOptions }, ['action']),
+  strictObject({ ...actionRequest, ...bindingOptions, dial }, ['action']),
   strictObject({ ...genericRequest, ...bindingOptions }, ['control', 'operation']),
   strictObject({ choices: { type: 'object', minProperties: 1, maxProperties: 64, propertyNames: enumValue,
-    additionalProperties: { oneOf: [request, steps] } }, description: text, ...bindingOptions }, ['choices']),
+    additionalProperties: { oneOf: [request, steps] } }, description: text, indication, ...bindingOptions }, ['choices']),
   strictObject({ steps, description: text, ...bindingOptions }, ['steps']),
   strictObject({ sameAs: logicalIdSchema }),
 ] };
@@ -173,6 +224,7 @@ const validateSharedCommands = createDocumentValidator<SharedCommandsDocument>(s
     additionalProperties: strictObject({
       label,
       group: requestName,
+      indication,
       kind: { enum: ['action', 'preset'] },
       description: text,
       input: inputSchema,
@@ -230,6 +282,16 @@ export function assertIntegrationCommands(definition: AircraftIntegrationDefinit
     for (const { fieldId } of binding.observations || []) {
       if (!Object.hasOwn(definition.fields, fieldId)) fail(`unknown observation field "${fieldId}"`);
     }
+    for (const fieldId of [...(binding.indication?.fields || []), ...Object.keys(binding.indication?.when || {})]) {
+      if (!Object.hasOwn(definition.fields, fieldId)) fail(`unknown indication field "${fieldId}"`);
+    }
+    if (binding.dial) {
+      const { field, managed, dashed, when, mode, scaleField, scaleCommands } = binding.dial;
+      if (!!scaleField !== !!scaleCommands) fail('a dial scale requires both a field and commands');
+      for (const id of [field, managed, dashed, mode?.field, scaleField, ...Object.keys(when || {})]) {
+        if (id && !Object.hasOwn(definition.fields, id)) fail(`unknown dial field "${id}"`);
+      }
+    }
     if (binding.sameAs !== undefined) {
       const target = Object.hasOwn(commands.bindings, binding.sameAs) ? commands.bindings[binding.sameAs] : undefined;
       if (target === undefined || binding.sameAs === commandId) fail('sameAs must name another binding in this list');
@@ -260,16 +322,33 @@ function compileStep({ label: stepLabel, settleMs: pause, ...request }: StepData
   return { label: stepLabel, request: compileRequest(request), ...(pause ? { settleMs: pause } : {}) };
 }
 
+function assertIndication(owner: string, input: AircraftCommandInput, reading?: CommandIndication) {
+  if (!reading) return;
+  if (input.kind !== 'boolean' && input.kind !== 'enum') throw new TypeError(`${owner}: indications require boolean or enum input.`);
+  if (reading.exclusive && (input.kind !== 'enum' || reading.states || reading.exclusive.length !== reading.fields.length + 1
+      || !reading.exclusive.every(choice => input.values.includes(choice)))) {
+    throw new TypeError(`${owner}: exclusive indications require an inactive choice and one choice per field.`);
+  }
+  if (!reading.states) return;
+  const states = new Set(Object.values(reading.states));
+  const choices = input.kind === 'boolean' ? [false, true] : input.values;
+  if (!choices.every(choice => states.has(choice)) || (input.kind === 'enum' && states.size !== choices.length)) {
+    throw new TypeError(`${owner}: indication states must describe the command choices.`);
+  }
+}
+
 function definitionsFrom(commands: SharedCommandsDocument['commands']): Readonly<Record<string, AircraftCommandDefinition>> {
   const definitions: Record<string, AircraftCommandDefinition> = {};
   for (const [id, data] of Object.entries(commands)) {
     const input = data.input;
+    assertIndication(`Command "${id}"`, input, data.indication);
     if (input.kind === 'number' && input.min > input.max) throw new TypeError(`Command "${id}" has min above max.`);
     if (input.kind === 'enum' && Object.entries(input.aliases || {})
       .some(([alias, value]) => input.values.includes(alias) || !input.values.includes(value))) {
       throw new TypeError(`Command "${id}" aliases must name other spellings of its values.`);
     }
     definitions[id] = { id, label: data.label, group: data.group ?? id.split('.')[0], input,
+      ...(data.indication ? { indication: data.indication } : {}),
       ...(data.kind === undefined ? {} : { kind: data.kind }),
       ...(data.description === undefined ? {} : { description: data.description }),
       ...(data.speech === undefined ? {} : { speech: data.speech }) };
@@ -301,13 +380,17 @@ function compileBindings(data: Readonly<Record<string, BindingData>>, context: C
     if (context.generic === null && requestsOf(binding).some(item => typeof item === 'string' || item.action !== undefined)) {
       fail('generic bindings use generic requests only');
     }
-    if (context.generic === null && binding.observations) fail('generic bindings have no aircraft fields to observe');
+    if (context.generic === null && (binding.observations || binding.indication)) fail('generic bindings have no aircraft fields to observe');
     if (binding.input && binding.input.kind !== definition.input.kind) fail(`input must stay ${definition.input.kind}`);
     const input = binding.input || definition.input;
+    if (binding.dial && input.kind !== 'number') fail('a dial requires a numeric input');
+    assertIndication(`${context.owner} command "${commandId}"`, input, binding.indication ?? definition.indication);
     const common = {
       commandId,
       ...(binding.input ? { input: binding.input } : {}),
       ...(binding.observations ? { observations: binding.observations } : {}),
+      ...(binding.indication ? { indication: binding.indication } : {}),
+      ...(binding.dial ? { dial: binding.dial } : {}),
     };
     const description = binding.description ?? '';
     const withValue = (steps: readonly StepData[]) => steps.some(step => step.value !== undefined);
@@ -357,6 +440,18 @@ function compileBindings(data: Readonly<Record<string, BindingData>>, context: C
       throw new TypeError(`${context.owner} command "${commandId}": sameAs must name another binding, not a sameAs, of a command with the same input.`);
     }
     compiled.set(commandId, { ...target, commandId });
+  }
+  for (const { commandId, input, dial } of compiled.values()) {
+    if (!dial?.scaleCommands) continue;
+    const base = input || context.definitions[commandId].input;
+    for (const id of Object.values(dial.scaleCommands)) {
+      const target = compiled.get(id);
+      const numeric = target?.input || context.definitions[id]?.input;
+      if (target?.kind !== 'input' || target.dial?.scaleField || context.definitions[id].kind === 'preset'
+          || base.kind !== 'number' || numeric?.kind !== 'number' || base.units !== numeric.units) {
+        throw new TypeError(`${context.owner} command "${commandId}": invalid dial scale command "${id}".`);
+      }
+    }
   }
   return freezeDeep(Object.keys(data).map(commandId => compiled.get(commandId) as AircraftCommandBinding));
 }

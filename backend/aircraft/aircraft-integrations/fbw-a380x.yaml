@@ -113,7 +113,9 @@ integration:
     defaults: none
     bindings:
       baro.captain.std: baro.captain.std
+      baro.captain.exitStd: baro.captain.exitStd
       baro.firstOfficer.std: baro.firstOfficer.std
+      baro.firstOfficer.exitStd: baro.firstOfficer.exitStd
       baro.both.std: baro.both.std
       radios.nav1.setStandby: generic
       radios.nav1.swap: generic
@@ -139,18 +141,26 @@ integration:
       flightGuidance.verticalSpeedHold.set: generic
       flightGuidance.flightLevelChange.set: generic
       flightGuidance.localizer.set:
+        indication: { fields: [flightGuidance.localizer] }
         choices: { 'false': flightGuidance.localizer.off, 'true': flightGuidance.localizer.on }
       flightGuidance.approach.set:
+        indication: { fields: [flightGuidance.approach] }
         choices: { 'false': flightGuidance.approach.off, 'true': flightGuidance.approach.on }
     # Uses the routes already on the aircraft panel: generic requests are disabled for this
     # aircraft, so generic bindings would hide these commands.
       surfaces.gear.set:
         choices: { up: controls.gear.up, down: controls.gear.down }
+      surfaces.flaps.set:
+        indication: { fields: [controls.flapsIndex], states: { '0': up, '1': '1', '2': '2', '3': '3', '4': full } }
+        input: { kind: enum, values: [ up, '1', '2', '3', full ] }
+        choices: { up: controls.flaps.up, '1': controls.flaps.one, '2': controls.flaps.two, '3': controls.flaps.three, full: controls.flaps.full }
       surfaces.flaps.adjust:
         choices: { increase: controls.flaps.increase, decrease: controls.flaps.decrease }
       surfaces.parkingBrake.set:
+        indication: { fields: [controls.parkingBrake] }
         choices: { 'false': controls.parkingBrake.released, 'true': controls.parkingBrake.set }
       surfaces.spoilers.set:
+        indication: { fields: [controls.spoilersHandle], states: { '0': retracted, '0.5': half, '1': full } }
         input: { kind: enum, values: [ retracted, half, full ] }
         choices:
           retracted: { action: controls.spoilers.set, value: 0 }
@@ -165,12 +175,14 @@ integration:
       lights.strobe.set:
         choices: { 'false': lights.strobe.off, 'true': lights.strobe.on }
       lights.landing.set:
+        indication: { fields: [lights.individual.landing2] }
         choices:
           'true':
             - { label: Landing lights ON, action: lights.individual.landing.on }
           'false':
             - { label: Landing lights OFF, action: lights.individual.landing.off }
       lights.taxi.set:
+        indication: { fields: [lights.individual.taxi1] }
         description: Nose taxi light only; runway turnoff lights are controlled separately.
         choices:
           'true':
@@ -199,16 +211,25 @@ integration:
     # FCU setters use the A380X custom events, shared by page and voice.
       flightGuidance.speed.set:
         action: flightGuidance.speed.set
+        dial: { field: flightGuidance.speedValue, managed: flightGuidance.speedManaged, dashed: flightGuidance.speedDashes, mode: { field: flightGuidance.machMode, value: false, alternate: MACH } }
         input: { kind: number, min: 100, max: 399, step: 1, units: knots }
-      flightGuidance.mach.set: flightGuidance.mach.set
-      flightGuidance.heading.set: flightGuidance.heading.set
+      flightGuidance.mach.set:
+        action: flightGuidance.mach.set
+        dial: { field: flightGuidance.speedValue, dashed: flightGuidance.speedDashes, mode: { field: flightGuidance.machMode, value: true, alternate: SPD } }
+      flightGuidance.heading.set:
+        action: flightGuidance.heading.set
+        dial: { field: flightGuidance.headingDeg, dashed: flightGuidance.headingDashes, mode: { field: flightGuidance.trkFpaMode, value: false, alternate: TRK } }
       flightGuidance.altitude.set:
         action: flightGuidance.altitude.set
+        dial: { field: flightGuidance.altitudeFt, managed: flightGuidance.altitudeManaged }
         input: { kind: number, min: 100, max: 49000, step: 100, units: feet }
       flightGuidance.verticalSpeed.set:
         action: flightGuidance.verticalSpeed.set
+        dial: { field: flightGuidance.verticalValue, dashed: flightGuidance.verticalDashes, mode: { field: flightGuidance.trkFpaMode, value: false, alternate: FPA } }
         input: { kind: number, min: -6000, max: 6000, step: 100, units: feet-per-minute }
-      flightGuidance.flightPathAngle.set: flightGuidance.flightPathAngle.set
+      flightGuidance.flightPathAngle.set:
+        action: flightGuidance.flightPathAngle.set
+        dial: { field: flightGuidance.fpaDeg, dashed: flightGuidance.verticalDashes, mode: { field: flightGuidance.trkFpaMode, value: true, alternate: V/S } }
     # The APU master action already waits inside its own route (a delay operation); the description
     # only states that pause.
       configuration.apu.start:
@@ -221,6 +242,7 @@ integration:
           - { fieldId: systems.apuAvailable, expectedValue: true, label: APU available, inhibitsRequest: true }
           - { fieldId: systems.apuStart, expectedValue: true, label: APU starting, inhibitsRequest: true }
       lights.runwayTurnoff.set:
+        indication: { fields: [lights.individual.runwayTurnoff2, lights.individual.runwayTurnoff3] }
         choices:
           'true':
             - { label: Runway turnoff lights ON, action: lights.individual.runwayTurnoff.on }
@@ -230,9 +252,29 @@ integration:
         choices: { 'false': lights.wing.off, 'true': lights.wing.on }
       lights.logo.set:
         choices: { 'false': lights.logo.off, 'true': lights.logo.on }
+      flightGuidance.autopilot2.set:
+        indication: { fields: [flightGuidance.ap2] }
+        choices: { 'false': flightGuidance.ap2.off, 'true': flightGuidance.ap2.on }
+      flightGuidance.flightDirector.set:
+        indication: { fields: [flightGuidance.fd1, flightGuidance.fd2] }
+        choices:
+          'false':
+            - { label: Captain FD off, action: flightGuidance.fd1.off }
+            - { label: First officer FD off, action: flightGuidance.fd2.off }
+          'true':
+            - { label: Captain FD on, action: flightGuidance.fd1.on }
+            - { label: First officer FD on, action: flightGuidance.fd2.on }
+      flightGuidance.metricAltitude.set:
+        indication: { fields: [flightGuidance.metricAltitude] }
+        choices: { 'false': flightGuidance.metricAltitude.off, 'true': flightGuidance.metricAltitude.on }
+      flightGuidance.headingReference.set:
+        indication: { fields: [flightGuidance.trkFpaMode], states: { 'false': hdg, 'true': trk } }
+        choices: { hdg: flightGuidance.trkFpaMode.off, trk: flightGuidance.trkFpaMode.on }
       flightGuidance.autopilot1.set:
+        indication: { fields: [flightGuidance.ap1] }
         choices: { 'false': flightGuidance.ap1.off, 'true': flightGuidance.ap1.on }
       flightGuidance.autothrust.set:
+        indication: { fields: [flightGuidance.autothrust] }
         choices: { 'false': flightGuidance.autothrust.off, 'true': flightGuidance.autothrust.on }
       propulsion.throttleDetent.set:
         choices:
@@ -394,12 +436,58 @@ integration:
             precision: 2
 
     # flightGuidance
+    # Stable v2024.1.0 FCU. The AFS display variables stay at zero in this release.
+    flightGuidance.speedDashes:
+      id: flightGuidance.speedDashes
+      sources:
+        - route: { type: lvar, name: 'L:A32NX_FCU_SPD_MANAGED_DASHES', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.headingDashes:
+      id: flightGuidance.headingDashes
+      sources:
+        - route: { type: lvar, name: 'L:A32NX_FCU_HDG_MANAGED_DASHES', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.verticalDashes:
+      id: flightGuidance.verticalDashes
+      sources:
+        - route: { type: lvar, name: 'L:A32NX_FCU_VS_MANAGED', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.speedManaged:
+      id: flightGuidance.speedManaged
+      sources:
+        - route: { type: lvar, name: 'L:A32NX_FCU_SPD_MANAGED_DOT', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.altitudeManaged:
+      id: flightGuidance.altitudeManaged
+      sources:
+        - route: { type: lvar, name: 'L:A32NX_FCU_ALT_MANAGED', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.fd1:
+      id: flightGuidance.fd1
+      sources:
+        - route: { type: lvar, name: 'A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:1', unit: Bool }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.fd2:
+      id: flightGuidance.fd2
+      sources:
+        - route: { type: lvar, name: 'A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:2', unit: Bool }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.metricAltitude:
+      id: flightGuidance.metricAltitude
+      sources:
+        - route: { type: lvar, name: 'L:A32NX_METRIC_ALT_TOGGLE', unit: Number }
+          decode: { type: boolean, trueValues: [1], falseValues: [0] }
+    flightGuidance.fpaDeg:
+      id: flightGuidance.fpaDeg
+      sources:
+        - route: { type: lvar, name: 'L:A32NX_AUTOPILOT_FPA_SELECTED', unit: Degrees }
+          decode: { type: number, precision: 1 }
     flightGuidance.speedValue:
       id: flightGuidance.speedValue
       sources:
         - route:
             type: lvar
-            name: L:A32NX_FCU_AFS_DISPLAY_SPD_MACH_VALUE
+            name: L:A32NX_AUTOPILOT_SPEED_SELECTED
             unit: Number
           decode:
             type: number
@@ -409,8 +497,8 @@ integration:
       sources:
         - route:
             type: lvar
-            name: L:A32NX_FCU_AFS_DISPLAY_HDG_TRK_VALUE
-            unit: Number
+            name: L:A32NX_FCU_HEADING_SELECTED
+            unit: Degrees
           decode:
             type: number
             precision: 0
@@ -419,8 +507,8 @@ integration:
       sources:
         - route:
             type: lvar
-            name: L:A32NX_FCU_AFS_DISPLAY_ALT_VALUE
-            unit: Number
+            name: A:AUTOPILOT ALTITUDE LOCK VAR:3
+            unit: Feet
           decode:
             type: number
             precision: 0
@@ -429,8 +517,8 @@ integration:
       sources:
         - route:
             type: lvar
-            name: L:A32NX_FCU_AFS_DISPLAY_VS_FPA_VALUE
-            unit: Number
+            name: L:A32NX_AUTOPILOT_VS_SELECTED
+            unit: Feet per minute
           decode:
             type: number
             precision: 1
@@ -439,8 +527,8 @@ integration:
       sources:
         - route:
             type: lvar
-            name: L:A32NX_FCU_AFS_DISPLAY_MACH_MODE
-            unit: Number
+            name: A:AUTOPILOT MANAGED SPEED IN MACH
+            unit: Bool
           decode:
             type: boolean
             trueValues:
@@ -452,7 +540,7 @@ integration:
       sources:
         - route:
             type: lvar
-            name: L:A32NX_FCU_AFS_DISPLAY_TRK_FPA_MODE
+            name: L:A32NX_TRK_FPA_MODE_ACTIVE
             unit: Number
           decode:
             type: boolean
@@ -1157,6 +1245,23 @@ integration:
     # A380X Flight Deck API and vendor FlyByWireInterface::updateEfisSync:
     # PUSH selects STD; PULL returns to local pressure. The A320 is the reverse.
     # CP_ACTIVE and DISPLAY_BARO_IS_STD belong to each independent EFIS panel.
+    baro.captain.exitStd:
+      id: baro.captain.exitStd
+      verification: untested
+      guard:
+        groupId: fbwA380x.baro
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: baro.captain.active, expectedValue: true, freshness: field }
+      routes:
+        - id: fbwA380x.baro.captain.exitStd
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: A32NX.FCU_EFIS_L_BARO_PULL, value: 0 }
+          readbacks:
+            - { fieldId: baro.captain.active, expectedValue: true, timeoutMs: 2500, freshness: field }
+            - { fieldId: baro.captain.std, expectedValue: false, timeoutMs: 2500, freshness: field }
     baro.captain.std:
       id: baro.captain.std
       verification: untested
@@ -1191,6 +1296,23 @@ integration:
               expectedValue: true
               timeoutMs: 2500
               freshness: field
+    baro.firstOfficer.exitStd:
+      id: baro.firstOfficer.exitStd
+      verification: untested
+      guard:
+        groupId: fbwA380x.baro
+        cooldownMs: 750
+        retry: never
+        requires:
+          - { fieldId: baro.firstOfficer.active, expectedValue: true, freshness: field }
+      routes:
+        - id: fbwA380x.baro.firstOfficer.exitStd
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: A32NX.FCU_EFIS_R_BARO_PULL, value: 0 }
+          readbacks:
+            - { fieldId: baro.firstOfficer.active, expectedValue: true, timeoutMs: 2500, freshness: field }
+            - { fieldId: baro.firstOfficer.std, expectedValue: false, timeoutMs: 2500, freshness: field }
     baro.firstOfficer.std:
       id: baro.firstOfficer.std
       verification: untested
@@ -1279,6 +1401,106 @@ integration:
               freshness: field
 
     # flightGuidance
+    flightGuidance.ap2.off:
+      id: flightGuidance.ap2.off
+      guard: { groupId: fbwA380x.flightGuidance.ap2, cooldownMs: 750, retry: never }
+      routes:
+        - id: fbwA380x.flightGuidance.ap2.off.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: A32NX.FCU_AP_2_PUSH, value: 0 }
+          readback: { fieldId: flightGuidance.ap2, expectedValue: false, timeoutMs: 3000, freshness: field }
+      verification: untested
+    flightGuidance.ap2.on:
+      id: flightGuidance.ap2.on
+      guard: { groupId: fbwA380x.flightGuidance.ap2, cooldownMs: 750, retry: never }
+      routes:
+        - id: fbwA380x.flightGuidance.ap2.on.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: A32NX.FCU_AP_2_PUSH, value: 0 }
+          readback: { fieldId: flightGuidance.ap2, expectedValue: true, timeoutMs: 3000, freshness: field }
+      verification: untested
+    flightGuidance.fd1.off:
+      id: flightGuidance.fd1.off
+      guard: { groupId: fbwA380x.flightGuidance.fd1, cooldownMs: 750, retry: never }
+      routes:
+        - id: fbwA380x.flightGuidance.fd1.off.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: TOGGLE_FLIGHT_DIRECTOR, value: 1 }
+          readback: { fieldId: flightGuidance.fd1, expectedValue: false, timeoutMs: 3000, freshness: field }
+      verification: partial
+    flightGuidance.fd1.on:
+      id: flightGuidance.fd1.on
+      guard: { groupId: fbwA380x.flightGuidance.fd1, cooldownMs: 750, retry: never }
+      routes:
+        - id: fbwA380x.flightGuidance.fd1.on.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: TOGGLE_FLIGHT_DIRECTOR, value: 1 }
+          readback: { fieldId: flightGuidance.fd1, expectedValue: true, timeoutMs: 3000, freshness: field }
+      verification: partial
+    flightGuidance.fd2.off:
+      id: flightGuidance.fd2.off
+      guard: { groupId: fbwA380x.flightGuidance.fd2, cooldownMs: 750, retry: never }
+      routes:
+        - id: fbwA380x.flightGuidance.fd2.off.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: TOGGLE_FLIGHT_DIRECTOR, value: 2 }
+          readback: { fieldId: flightGuidance.fd2, expectedValue: false, timeoutMs: 3000, freshness: field }
+      verification: partial
+    flightGuidance.fd2.on:
+      id: flightGuidance.fd2.on
+      guard: { groupId: fbwA380x.flightGuidance.fd2, cooldownMs: 750, retry: never }
+      routes:
+        - id: fbwA380x.flightGuidance.fd2.on.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: TOGGLE_FLIGHT_DIRECTOR, value: 2 }
+          readback: { fieldId: flightGuidance.fd2, expectedValue: true, timeoutMs: 3000, freshness: field }
+      verification: partial
+    flightGuidance.trkFpaMode.off:
+      id: flightGuidance.trkFpaMode.off
+      guard: { groupId: fbwA380x.flightGuidance.trkFpaMode, cooldownMs: 750, retry: never }
+      routes:
+        - id: fbwA380x.flightGuidance.trkFpaMode.off.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: A32NX.FCU_TRK_FPA_TOGGLE_PUSH, value: 0 }
+          readback: { fieldId: flightGuidance.trkFpaMode, expectedValue: false, timeoutMs: 3000, freshness: field }
+      verification: partial
+    flightGuidance.trkFpaMode.on:
+      id: flightGuidance.trkFpaMode.on
+      guard: { groupId: fbwA380x.flightGuidance.trkFpaMode, cooldownMs: 750, retry: never }
+      routes:
+        - id: fbwA380x.flightGuidance.trkFpaMode.on.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: A32NX.FCU_TRK_FPA_TOGGLE_PUSH, value: 0 }
+          readback: { fieldId: flightGuidance.trkFpaMode, expectedValue: true, timeoutMs: 3000, freshness: field }
+      verification: partial
+    flightGuidance.metricAltitude.off:
+      id: flightGuidance.metricAltitude.off
+      guard: { groupId: fbwA380x.flightGuidance.metricAltitude, cooldownMs: 750, retry: never }
+      routes:
+        - id: fbwA380x.flightGuidance.metricAltitude.off.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: lvar, name: 'L:A32NX_METRIC_ALT_TOGGLE', unit: Number, value: 0 }
+          readback: { fieldId: flightGuidance.metricAltitude, expectedValue: false, timeoutMs: 3000, freshness: field }
+      verification: partial
+    flightGuidance.metricAltitude.on:
+      id: flightGuidance.metricAltitude.on
+      guard: { groupId: fbwA380x.flightGuidance.metricAltitude, cooldownMs: 750, retry: never }
+      routes:
+        - id: fbwA380x.flightGuidance.metricAltitude.on.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: lvar, name: 'L:A32NX_METRIC_ALT_TOGGLE', unit: Number, value: 1 }
+          readback: { fieldId: flightGuidance.metricAltitude, expectedValue: true, timeoutMs: 3000, freshness: field }
+      verification: partial
     flightGuidance.ap1.off:
       id: flightGuidance.ap1.off
       guard:
@@ -1451,7 +1673,7 @@ integration:
             fieldId: flightGuidance.speedValue
             expectedInput: true
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     flightGuidance.mach.set:
       id: flightGuidance.mach.set
       input:
@@ -1509,7 +1731,7 @@ integration:
             fieldId: flightGuidance.headingDeg
             expectedInput: true
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     flightGuidance.altitude.set:
       id: flightGuidance.altitude.set
       input:
@@ -1535,7 +1757,7 @@ integration:
             fieldId: flightGuidance.altitudeFt
             expectedInput: true
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     flightGuidance.verticalSpeed.set:
       id: flightGuidance.verticalSpeed.set
       input:
@@ -1564,7 +1786,7 @@ integration:
             fieldId: flightGuidance.verticalValue
             expectedInput: true
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     flightGuidance.flightPathAngle.set:
       id: flightGuidance.flightPathAngle.set
       input:
@@ -1590,7 +1812,7 @@ integration:
             fieldId: flightGuidance.trkFpaMode
             expectedValue: true
           readback:
-            fieldId: flightGuidance.verticalValue
+            fieldId: flightGuidance.fpaDeg
             expectedInput: true
             timeoutMs: 3000
       verification: untested
@@ -1747,7 +1969,7 @@ integration:
             fieldId: lights.strobe
             expectedValue: false
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     lights.strobe.on:
       id: lights.strobe.on
       guard:
@@ -1768,7 +1990,7 @@ integration:
             fieldId: lights.strobe
             expectedValue: true
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     lights.beacon.off:
       id: lights.beacon.off
       guard:
@@ -1789,7 +2011,7 @@ integration:
             fieldId: lights.beacon
             expectedValue: false
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     lights.beacon.on:
       id: lights.beacon.on
       guard:
@@ -1810,7 +2032,7 @@ integration:
             fieldId: lights.beacon
             expectedValue: true
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     lights.nav.off:
       id: lights.nav.off
       guard:
@@ -1831,7 +2053,7 @@ integration:
             fieldId: lights.nav
             expectedValue: false
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     lights.nav.on:
       id: lights.nav.on
       guard:
@@ -1852,7 +2074,7 @@ integration:
             fieldId: lights.nav
             expectedValue: true
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     lights.logo.off:
       id: lights.logo.off
       guard:
@@ -1873,7 +2095,7 @@ integration:
             fieldId: lights.logo
             expectedValue: false
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     lights.logo.on:
       id: lights.logo.on
       guard:
@@ -1894,7 +2116,7 @@ integration:
             fieldId: lights.logo
             expectedValue: true
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     lights.wing.off:
       id: lights.wing.off
       guard:
@@ -1915,7 +2137,7 @@ integration:
             fieldId: lights.wing
             expectedValue: false
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     lights.wing.on:
       id: lights.wing.on
       guard:
@@ -1936,7 +2158,7 @@ integration:
             fieldId: lights.wing
             expectedValue: true
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     lights.landing.off:
       id: lights.landing.off
       guard:
@@ -2076,7 +2298,7 @@ integration:
             fieldId: controls.spoilersArmed
             expectedValue: false
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     controls.spoilersArmed.on:
       id: controls.spoilersArmed.on
       guard:
@@ -2094,7 +2316,7 @@ integration:
             fieldId: controls.spoilersArmed
             expectedValue: true
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     controls.spoilers.set:
       id: controls.spoilers.set
       input:
@@ -2120,7 +2342,57 @@ integration:
             fieldId: controls.spoilersHandle
             expectedInput: true
             timeoutMs: 3000
-      verification: untested
+      verification: partial
+    controls.flaps.up:
+      id: controls.flaps.up
+      guard: { groupId: fbwA380x.controls.flaps, cooldownMs: 300, retry: never }
+      routes:
+        - id: fbwA380x.controls.flaps.up.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: FLAPS_UP, value: 0 }
+          readback: { fieldId: controls.flapsIndex, expectedValue: 0, timeoutMs: 3000, freshness: field }
+      verification: partial
+    controls.flaps.one:
+      id: controls.flaps.one
+      guard: { groupId: fbwA380x.controls.flaps, cooldownMs: 300, retry: never }
+      routes:
+        - id: fbwA380x.controls.flaps.one.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: FLAPS_1, value: 0 }
+          readback: { fieldId: controls.flapsIndex, expectedValue: 1, timeoutMs: 3000, freshness: field }
+      verification: partial
+    controls.flaps.two:
+      id: controls.flaps.two
+      guard: { groupId: fbwA380x.controls.flaps, cooldownMs: 300, retry: never }
+      routes:
+        - id: fbwA380x.controls.flaps.two.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: FLAPS_2, value: 0 }
+          readback: { fieldId: controls.flapsIndex, expectedValue: 2, timeoutMs: 3000, freshness: field }
+      verification: partial
+    controls.flaps.three:
+      id: controls.flaps.three
+      guard: { groupId: fbwA380x.controls.flaps, cooldownMs: 300, retry: never }
+      routes:
+        - id: fbwA380x.controls.flaps.three.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: FLAPS_3, value: 0 }
+          readback: { fieldId: controls.flapsIndex, expectedValue: 3, timeoutMs: 3000, freshness: field }
+      verification: partial
+    controls.flaps.full:
+      id: controls.flaps.full
+      guard: { groupId: fbwA380x.controls.flaps, cooldownMs: 300, retry: never }
+      routes:
+        - id: fbwA380x.controls.flaps.full.simconnectSequence
+          transport: simconnect-sequence
+          operations:
+            - { type: event, name: FLAPS_DOWN, value: 0 }
+          readback: { fieldId: controls.flapsIndex, expectedValue: 4, timeoutMs: 3000, freshness: field }
+      verification: partial
     controls.flaps.decrease:
       id: controls.flaps.decrease
       guard:
@@ -2139,7 +2411,7 @@ integration:
             fieldId: controls.flapsIndex
             confirmation: changed
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     controls.flaps.increase:
       id: controls.flaps.increase
       guard:
@@ -2158,7 +2430,7 @@ integration:
             fieldId: controls.flapsIndex
             confirmation: changed
             timeoutMs: 3000
-      verification: untested
+      verification: partial
     controls.gear.up:
       id: controls.gear.up
       guard:
@@ -2528,7 +2800,7 @@ integration:
             expectedValue: false
             timeoutMs: 3000
             freshness: field
-      verification: untested
+      verification: partial
     lights.individual.landing.on:
       id: lights.individual.landing.on
       guard:
@@ -2549,7 +2821,7 @@ integration:
             expectedValue: true
             timeoutMs: 3000
             freshness: field
-      verification: untested
+      verification: partial
     lights.individual.taxi.off:
       id: lights.individual.taxi.off
       guard:
@@ -2570,7 +2842,7 @@ integration:
             expectedValue: false
             timeoutMs: 3000
             freshness: field
-      verification: untested
+      verification: partial
     lights.individual.taxi.on:
       id: lights.individual.taxi.on
       guard:
@@ -2591,7 +2863,7 @@ integration:
             expectedValue: true
             timeoutMs: 3000
             freshness: field
-      verification: untested
+      verification: partial
     lights.individual.runwayTurnoff.off:
       id: lights.individual.runwayTurnoff.off
       guard:
@@ -2621,7 +2893,7 @@ integration:
               expectedValue: false
               timeoutMs: 3000
               freshness: field
-      verification: untested
+      verification: partial
     lights.individual.runwayTurnoff.on:
       id: lights.individual.runwayTurnoff.on
       guard:
@@ -2651,7 +2923,7 @@ integration:
               expectedValue: true
               timeoutMs: 3000
               freshness: field
-      verification: untested
+      verification: partial
   catalogue:
     order: 4
     legacyExports:
@@ -2779,7 +3051,8 @@ profiles:
               documented as AUTOPILOT ALTITUDE LOCK VAR:3, so FlightFabric keeps altitude on the existing
               SimConnect target path.
             speed: A32NX_AUTOPILOT_SPEED_SELECTED
-            heading: A32NX_AUTOPILOT_HEADING_SELECTED
+            heading: A32NX_FCU_HEADING_SELECTED
+            altitude: A:AUTOPILOT ALTITUDE LOCK VAR:3
             vs: A32NX_AUTOPILOT_VS_SELECTED
             loc: A32NX_FCU_LOC_MODE_ACTIVE
             app: A32NX_FCU_APPR_MODE_ACTIVE
@@ -2819,15 +3092,10 @@ profiles:
       platforms:
         - msfs2020
         - msfs2024
-      updated: 2026-08-15
+      updated: 2026-12-23
       status: experimental
-      notes: Dedicated exact-profile FlyByWire A380X page with 46 logical fields and 38 guarded, untested actions.
-        The compact write surface prioritizes four-lever calibrated IDLE, CLB, FLX/MCT, and TOGA targets,
-        FCU/autopilot and exterior lights, then gear, flaps, parking brake, and spoilers. Each throttle target
-        uses every lever's saved calibration-window midpoint and requires four independent newer TLA
-        confirmations. Direct AP1 OFF/ON intents use the documented A32NX.FCU_AP_1_PUSH toggle behind fresh
-        AP1 readback; AP2 and V/S-FPA remain read-only. Selected altitude uses the documented AUTOPILOT
-        ALTITUDE LOCK VAR:3 confirmation path.
+      notes: FlyByWire A380X Stable v2024.1.0. The shared FCU, light and surface commands use separate
+        indications. See docs/FBW-A380X-PROFILE-README.md for live checks and limits.
     provenance:
       sources:
         - type: official-sdk
@@ -2845,8 +3113,16 @@ profiles:
           supportsActiveMappings: true
           name: FlyByWire A380X Flight Deck API
           url: https://docs.flybywiresim.com/aircraft/a380x/a380x-api/a380x-flight-deck-api/
-          retrievedAt: 2026-09-10
-          notes: "Documents the active A380X readback contract: A32NX_AUTOPILOT_1_ACTIVE, A32NX_AUTOPILOT_2_ACTIVE,
+          retrievedAt: 2026-12-23
+          notes: "Stable v2024.1.0 review 2026-12-23 supersedes the earlier AFS display notes below.
+            See docs/FBW-A380X-PROFILE-README.md for installed build, sources, units and live checks.
+            A32NX.FCU_AP_2_PUSH uses A32NX_AUTOPILOT_2_ACTIVE. TOGGLE_FLIGHT_DIRECTOR indices 1 and 2
+            use AUTOPILOT FLIGHT DIRECTOR ACTIVE:1 and :2. A32NX.FCU_TRK_FPA_TOGGLE_PUSH uses
+            A32NX_TRK_FPA_MODE_ACTIVE. A32NX_METRIC_ALT_TOGGLE is writable. FLAPS_UP, FLAPS_1, FLAPS_2,
+            FLAPS_3 and FLAPS_DOWN use A32NX_FLAPS_HANDLE_INDEX 0 through 4. FCU sources include
+            A32NX_FCU_HEADING_SELECTED in degrees, AUTOPILOT MANAGED SPEED IN MACH, A32NX_AUTOPILOT_FPA_SELECTED,
+            A32NX_FCU_SPD_MANAGED_DASHES, A32NX_FCU_HDG_MANAGED_DASHES, A32NX_FCU_VS_MANAGED,
+            A32NX_FCU_SPD_MANAGED_DOT and A32NX_FCU_ALT_MANAGED. Documents the active A380X readback contract: A32NX_AUTOPILOT_1_ACTIVE, A32NX_AUTOPILOT_2_ACTIVE,
             A32NX_AUTOTHRUST_STATUS, A32NX_FLAPS_HANDLE_INDEX, A32NX_PARK_BRAKE_LEVER_POS,
             A32NX_SPOILERS_ARMED, A32NX_SPOILERS_HANDLE_POSITION, A32NX_AUTOPILOT_SPEED_SELECTED,
             A32NX_AUTOPILOT_HEADING_SELECTED, A32NX_AUTOPILOT_VS_SELECTED, A32NX_FCU_LOC_MODE_ACTIVE,
@@ -2872,7 +3148,8 @@ profiles:
             aircraft validation remains pending. STD review 2026-09-10: the A380X Flight Deck API documents
             A32NX_FCU_EFIS_L_CP_ACTIVE, A32NX_FCU_EFIS_R_CP_ACTIVE, A32NX_FCU_EFIS_L_DISPLAY_BARO_IS_STD and
             A32NX_FCU_EFIS_R_DISPLAY_BARO_IS_STD. Vendor FlyByWireInterface.cpp updateEfisSync explicitly
-            sends A32NX.FCU_EFIS_L_BARO_PUSH and A32NX.FCU_EFIS_R_BARO_PUSH to select STD, with PULL for QNH.
+            sends A32NX.FCU_EFIS_L_BARO_PUSH and A32NX.FCU_EFIS_R_BARO_PUSH to select STD,
+            and A32NX.FCU_EFIS_L_BARO_PULL and A32NX.FCU_EFIS_R_BARO_PULL to return to QNH.
             Three exact-profile STD commands require independent fresh active-panel and mode observations,
             skip an already-STD side and never infer STD from numeric pressure. This is the current published
             API; the older installed stable package is not evidence of these new outputs. Live version
@@ -3018,24 +3295,21 @@ profiles:
             Existing takeoff preset actions are retained. See docs/EXTERIOR-LIGHTS-VALIDATION.md."
       verification:
         status: partial
-        lastVerified: 2026-08-15
-        testedTitles: []
+        lastVerified: 2026-12-23
+        testedTitles: [Pride A380X]
         knownIssues:
           - Gear limits are estimated pending a reviewable vendor or manufacturer source.
-          - Flap handle value mapping (0-4 lever indices) not confirmed in MSFS
-          - The profile relies on the FLAPS HANDLE INDEX path; its five detent positions still need in-sim
-            verification.
-          - All 46 write actions remain untested in the live aircraft. A documented standard simulator event
-            can still be ignored or incompletely mirrored by a complex aircraft.
+          - Five flap lever positions, spoilers, eight light outputs, FD, METER, heading reference and
+            selected IAS, heading, altitude and V/S passed parked checks. Mach and FPA require live checks.
           - The four forward-throttle actions use every lever's saved FlyPad calibration-window midpoint
             through one MobiFlight calculator expression, then require newer exact A32NX_AUTOTHRUST_TLA:1
             through :4 confirmation. Missing or malformed bounds prevent all four axis writes. Reverse thrust
             and arbitrary raw-axis targets remain excluded.
-          - A32NX.FCU_AP_1_PUSH is a direct AP1 toggle. OFF/ON intents require fresh A32NX_AUTOPILOT_1_ACTIVE
-            readback before dispatch and a newer matching result afterward; AP2 remains read-only.
+          - AP1 and AP2 readbacks followed cockpit presses. Their command events, LOC and APPR need flight
+            confirmation. The separate ALT button is inoperative in this version.
           - Exterior-light readback confirms lamp output, not Airbus AUTO or selector-detent position. Only
             explicit OFF and ON output targets are exposed.
-          - Managed/selected push-pull, runway-turnoff writes, engines, QNH entry, guarded/emergency controls
+          - Managed/selected push-pull, engines, QNH entry, guarded/emergency controls
             and deep systems remain excluded.
           - Start APU UI and voice preset is source-backed and covered by automated transport tests; live
             start, electrical prerequisites, selector release and aircraft variant/build coverage remain

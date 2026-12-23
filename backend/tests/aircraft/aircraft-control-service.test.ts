@@ -244,7 +244,10 @@ test('FlyByWire A32NX catalogue exposes guarded FCU custom-event commands with n
     'flightGuidance.altitudeMode.set',
     'propulsion.throttleDetent.set',
   ]);
-  assert.equal(commandIds.length, 89);
+  assert.equal(commandIds.length, 94);
+  assert.deepEqual(commandIds.filter(id => id.startsWith('systems.engineM')), [
+    'systems.engineMode.set', 'systems.engineMaster1.set', 'systems.engineMaster2.set',
+  ]);
   assert.deepEqual(commandIds.filter((id) => id.startsWith('configuration.lighting.')), [
     'configuration.lighting.cockpit', 'configuration.lighting.flood',
     'configuration.lighting.displays', 'configuration.lighting.all',
@@ -253,8 +256,7 @@ test('FlyByWire A32NX catalogue exposes guarded FCU custom-event commands with n
     'radios.com1.setStandby', 'radios.com1.swap', 'radios.com1.switchTo',
     'radios.com2.setStandby', 'radios.com2.swap', 'radios.com2.switchTo',
   ]);
-  assert.deepEqual(commandIds.filter((id) => id.startsWith('baro.')), ['captain', 'firstOfficer', 'both'].flatMap((target) =>
-    ['qnhHpa', 'qnhInHg', 'std'].map((operation) => `baro.${target}.${operation}`)));
+  assert.deepEqual(commandIds.filter((id) => id.startsWith('baro.')), baroCommands);
 
   const options = {
     profile: buildFbwA32nxProfile(),
@@ -370,6 +372,12 @@ test('FlyByWire A32NX takeoff-light voice preset remains an ordered guarded reci
   ]);
 });
 
+// These fixtures advertise integration transports only. The separate NAV
+// key-event capability is exercised by the complete command matrix.
+const baroCommands = ['captain', 'firstOfficer', 'both'].flatMap(target =>
+  ['qnhHpa', 'qnhInHg', 'std', ...(target === 'both' ? [] : ['exitStd'])].map(operation => `baro.${target}.${operation}`));
+const standardComCommands = ['radios.com1.setStandby', 'radios.com1.swap', 'radios.com2.setStandby', 'radios.com2.swap'];
+
 test('Fenix A32X catalogue exposes one reviewed UI and voice command slice across all three variants', () => {
   const supportedCommandIds = [
     'configuration.apu.start',
@@ -410,7 +418,7 @@ test('Fenix A32X catalogue exposes one reviewed UI and voice command slice acros
     'surfaces.autobrake.set',
     'surfaces.spoilers.set',
     'surfaces.spoilersArmed.set',
-    ...['captain', 'firstOfficer', 'both'].flatMap(target => ['qnhHpa', 'qnhInHg', 'std'].map(op => `baro.${target}.${op}`)),
+    ...baroCommands,
     'lights.landing.set',
     'lights.landingLeft.set',
     'lights.landingRight.set',
@@ -420,6 +428,9 @@ test('Fenix A32X catalogue exposes one reviewed UI and voice command slice acros
     'cabin.noSmoking.set',
     'cabin.emergencyExit.set',
     'lights.wing.set',
+    'systems.engineMode.set',
+    'systems.engineManualStart1.set',
+    'systems.engineManualStart2.set',
     'systems.apuMaster.set',
     'systems.apuBleed.set',
     'systems.wingAntiIce.set',
@@ -439,6 +450,7 @@ test('Fenix A32X catalogue exposes one reviewed UI and voice command slice acros
     'systems.apuGenerator.set',
     'visibility.captain.wiper',
     'visibility.firstOfficer.wiper',
+    ...standardComCommands,
     'configuration.lighting.cockpit',
     'configuration.lighting.flood',
     'configuration.lighting.displays',
@@ -459,10 +471,10 @@ test('Fenix A32X catalogue exposes one reviewed UI and voice command slice acros
       capabilities.aircraftCommands.commands.map((command) => command.id),
       supportedCommandIds,
     );
-    assert.equal(
-      capabilities.aircraftCommands.commands.every((command) => command.speech?.patterns?.length > 0),
-      true,
-      'every reviewed Fenix command must be reachable from the active voice catalogue',
+    assert.deepEqual(
+      capabilities.aircraftCommands.commands.filter(command => !command.speech?.patterns?.length).map(command => command.id),
+      ['baro.captain.exitStd', 'baro.firstOfficer.exitStd', 'systems.engineMode.set', 'systems.engineManualStart1.set', 'systems.engineManualStart2.set'],
+      'manual returns from STD and guarded engine selectors are excluded from voice',
     );
     const commands = new Map<string, any>(
       capabilities.aircraftCommands.commands.map((command) => [command.id, command]),
@@ -586,6 +598,7 @@ test('iniBuilds A350 catalogue exposes the shared page controls to voice across 
     'surfaces.spoilersArmed.set',
     'surfaces.spoilers.set',
     'lights.strobeMode.set',
+    'lights.navMode.set',
     'lights.nav.set',
     'lights.beacon.set',
     'lights.landing.set',
@@ -615,6 +628,7 @@ test('iniBuilds A350 catalogue exposes the shared page controls to voice across 
     'systems.probeHeat.set',
     'systems.crossBleed.set',
     'systems.packFlow.set',
+    ...standardComCommands,
     'configuration.lighting.cockpit',
     'configuration.lighting.flood',
     'configuration.lighting.displays',
@@ -666,6 +680,7 @@ test('iniBuilds A350 commands map canonical voice intent only to guarded adapter
     ['surfaces.spoilersArmed.set', false, 'controls.spoilersArmed.off'],
     ['surfaces.spoilers.set', 'full', 'controls.speedbrake.set'],
     ['lights.strobeMode.set', 'auto', 'lights.strobe.auto'],
+    ['lights.navMode.set', 'nav2', 'lights.nav.nav2'],
     ['lights.nav.set', true, 'lights.nav.nav1'],
     ['lights.beacon.set', false, 'lights.beacon.off'],
     ['lights.landing.set', true, 'lights.landing.on'],
@@ -719,7 +734,7 @@ test('iniBuilds A350 takeoff-light voice preset remains an ordered guarded recip
   ]);
 });
 
-test('PMDG 777 catalogue exposes one reviewed UI and voice command slice across all four variants', () => {
+test('PMDG 777 variants share cockpit commands, with simulator COM only on the 300ER', () => {
   const supportedCommandIds = [
     'configuration.apu.start',
     'flightGuidance.speed.set',
@@ -777,6 +792,11 @@ test('PMDG 777 catalogue exposes one reviewed UI and voice command slice across 
     'cabin.emergencyExit.set',
     'lights.wing.set',
     'lights.logo.set',
+    'systems.autoStart.set',
+    'systems.engineStart1.set',
+    'systems.engineStart2.set',
+    'systems.fuelControl1.set',
+    'systems.fuelControl2.set',
     'systems.apuMaster.set',
     'systems.apuGenerator.set',
     'systems.apuBleed.set',
@@ -806,14 +826,16 @@ test('PMDG 777 catalogue exposes one reviewed UI and voice command slice across 
     });
     assert.equal(capabilities.aircraftCommands.configurationId, 'pmdg-777');
     assert.equal(capabilities.aircraftCommands.profileKey, `bundled/msfs/${variant}`);
+    const expected = [...supportedCommandIds];
+    if (variant === 'pmdg-777') expected.splice(expected.indexOf('configuration.lighting.cockpit'), 0, ...standardComCommands);
     assert.deepEqual(
       capabilities.aircraftCommands.commands.map((command) => command.id),
-      supportedCommandIds,
+      expected,
     );
-    assert.equal(
-      capabilities.aircraftCommands.commands.every((command) => command.speech?.patterns?.length > 0),
-      true,
-      'every reviewed PMDG 777 command must be reachable from the active voice catalogue',
+    assert.deepEqual(
+      capabilities.aircraftCommands.commands.filter(command => !command.speech?.patterns?.length).map(command => command.id),
+      ['systems.autoStart.set', 'systems.engineStart1.set', 'systems.engineStart2.set', 'systems.fuelControl1.set', 'systems.fuelControl2.set'],
+      'only the guarded engine switches are excluded from voice',
     );
     if (variant === 'pmdg-777') {
       const commands = new Map<string, any>(
@@ -1042,6 +1064,8 @@ test('PMDG 737 catalogue exposes the complete reviewed UI and voice command slic
     'surfaces.flaps.set',
     'surfaces.parkingBrake.set',
     'surfaces.spoilersArmed.set',
+    'radios.nav1.mhzDown', 'radios.nav1.mhzUp', 'radios.nav1.khzDown', 'radios.nav1.khzUp', 'radios.nav1.swap',
+    'radios.nav2.mhzDown', 'radios.nav2.mhzUp', 'radios.nav2.khzDown', 'radios.nav2.khzUp', 'radios.nav2.swap',
     'radios.nav.setBothActive',
     'lights.taxi.set',
     'configuration.lights.takeoff',
@@ -1093,6 +1117,7 @@ test('PMDG 737 catalogue exposes the complete reviewed UI and voice command slic
     'systems.engineBleed2.set',
     'systems.engineAntiIce2.set',
     'visibility.firstOfficer.wiper',
+    ...standardComCommands,
     'configuration.lighting.cockpit',
     'configuration.lighting.displays',
     'configuration.lighting.all',

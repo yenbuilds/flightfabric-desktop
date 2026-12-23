@@ -69,7 +69,12 @@ export declare class XPlaneDatarefWatch {
     private status;
     private values;
     private bindings;
+    private additions;
     constructor(createSocket: (url: string) => WsInstance);
+    private bind;
+    private subscribe;
+    /** One optional second subscription on this socket. Never remap an existing array. */
+    add(datarefs: readonly XPlaneWatchedDataref[]): void;
     /** Subscribe to exactly these datarefs for one profile generation. An unchanged plan is a no-op. */
     update(profileKey: string, generation: string, wsUrl: string, datarefs: readonly XPlaneWatchedDataref[]): void;
     close(): void;

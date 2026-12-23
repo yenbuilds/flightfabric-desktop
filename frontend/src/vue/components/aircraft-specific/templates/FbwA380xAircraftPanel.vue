@@ -82,67 +82,33 @@ const selectorControls = Object.freeze([
     min: -6000, max: 6000, step: 100, unit: 'fpm', inputmode: 'text',
   },
   {
-    id: 'flightPathAngle', label: 'FPA', fieldId: 'flightGuidance.verticalValue',
+    id: 'flightPathAngle', label: 'FPA', fieldId: 'flightGuidance.fpaDeg',
     actionId: 'flightGuidance.flightPathAngle.set', groupId: 'flightGuidance.vertical',
     min: -9.9, max: 9.9, step: 0.1, unit: 'deg', inputmode: 'text',
   },
 ]);
 
-const modeControls = Object.freeze([
-  {
-    id: 'ap1',
-    label: 'AP1',
-    fieldId: 'flightGuidance.ap1',
-    prefix: 'flightGuidance.ap1',
-    offLabel: 'DISCONNECT',
-    onLabel: 'ENGAGE',
-  },
-  {
-    id: 'autothrust',
-    label: 'A/THR',
-    fieldId: 'flightGuidance.autothrust',
-    prefix: 'flightGuidance.autothrust',
-    offLabel: 'DISCONNECT',
-    onLabel: 'ARM',
-  },
-  {
-    id: 'localizer',
-    label: 'LOC',
-    fieldId: 'flightGuidance.localizer',
-    prefix: 'flightGuidance.localizer',
-    offLabel: 'OFF',
-    onLabel: 'ON',
-  },
-  {
-    id: 'approach',
-    label: 'APPR',
-    fieldId: 'flightGuidance.approach',
-    prefix: 'flightGuidance.approach',
-    offLabel: 'OFF',
-    onLabel: 'ON',
-  },
-].map((control) => Object.freeze({
-  ...control,
-  groupId: control.prefix,
-  offActionId: `${control.prefix}.off`,
-  onActionId: `${control.prefix}.on`,
-})));
+const modeControls = [
+  ['ap1', 'AP1', 'autopilot1', 'DISCONNECT', 'ENGAGE'],
+  ['ap2', 'AP2', 'autopilot2', 'DISCONNECT', 'ENGAGE'],
+  ['flightDirector', 'FD', 'flightDirector'],
+  ['autothrust', 'A/THR', 'autothrust', 'DISCONNECT', 'ARM'],
+  ['localizer', 'LOC', 'localizer'],
+  ['approach', 'APPR', 'approach'],
+  ['metricAltitude', 'METER', 'metricAltitude'],
+  ['trkFpaMode', 'HDG / TRK', 'headingReference', 'HDG V/S', 'TRK FPA'],
+].map(([id, label, command, offLabel = 'OFF', onLabel = 'ON']) => ({
+  id, label, fieldId: 'flightGuidance.' + id, groupId: 'flightGuidance.' + id,
+  command: 'flightGuidance.' + command + '.set', offLabel, onLabel,
+}));
 
-const lightControls = Object.freeze([
-  { id: 'strobe', label: 'STROBE' },
-  { id: 'beacon', label: 'BEACON' },
-  { id: 'nav', label: 'NAV' },
-  { id: 'logo', label: 'LOGO' },
-  { id: 'wing', label: 'WING' },
-  { id: 'landing', label: 'LANDING' },
-  { id: 'taxi', label: 'TAXI' },
-].map((control) => Object.freeze({
-  ...control,
-  fieldId: `lights.${control.id}`,
-  groupId: `lights.${control.id}`,
-  offActionId: `lights.${control.id}.off`,
-  onActionId: `lights.${control.id}.on`,
-})));
+const lightControls = [
+  ['strobe', 'STROBE'], ['beacon', 'BEACON'], ['nav', 'NAV'], ['logo', 'LOGO'],
+  ['wing', 'WING'], ['landing', 'LANDING', 'individual.landing2'],
+  ['taxi', 'TAXI', 'individual.taxi1'], ['runwayTurnoff', 'TURN OFF', 'individual.runwayTurnoff2'],
+].map(([id, label, field = id]) => ({
+  id, label, fieldId: 'lights.' + field, groupId: 'lights.' + id, command: 'lights.' + id + '.set',
+}));
 
 const surfaceControls = Object.freeze([
   {
@@ -274,11 +240,29 @@ function decimalText(id, precision = 1, fallback = '--') {
   return current === null ? fallback : current.toFixed(precision);
 }
 
-function verticalText() {
-  const current = numberValue('flightGuidance.verticalValue');
-  if (current === null) return '----';
-  const rounded = Math.round(current);
-  return `${rounded > 0 ? '+' : ''}${rounded.toLocaleString('en-US')}`;
+function switchReading(control) {
+  if (control.id === 'flightDirector') {
+    const left = booleanValue('flightGuidance.fd1');
+    return left === booleanValue('flightGuidance.fd2') ? left : null;
+  }
+  const current = booleanValue(control.fieldId);
+  if (control.id === 'runwayTurnoff' && current !== booleanValue('lights.individual.runwayTurnoff3')) return null;
+  return current;
+}
+
+function switchStatus(control) {
+  const reason = globalControlReason();
+  if (reason) return reason;
+  if (groupPending(control.groupId)) return 'Command in progress.';
+  if (!props.isCommandSupported(control.command)) return 'Control unavailable.';
+  if (switchReading(control) === null) return 'Waiting for matching indications.';
+  return '';
+}
+
+function setSwitch(control, target) {
+  if (switchStatus(control)) return false;
+  const value = control.id === 'trkFpaMode' ? (target ? 'trk' : 'hdg') : target;
+  return props.requestCommand(control.command, control.groupId, { value });
 }
 
 function booleanText(id, trueLabel = 'ON', falseLabel = 'OFF') {
@@ -417,6 +401,13 @@ function numericStatus(control) {
 }
 
 function numericLiveText(control) {
+  if (numericModeIssue(control)) return '—';
+  const dashField = ['speed', 'mach'].includes(control.id) ? 'speedDashes'
+    : control.id === 'heading' ? 'headingDashes' : control.id !== 'altitude' ? 'verticalDashes' : null;
+  if (dashField && booleanValue('flightGuidance.' + dashField) !== false) {
+    if (booleanValue('flightGuidance.' + dashField) === null) return '—';
+    return dashField === 'verticalDashes' ? '----' : '---';
+  }
   const current = numberValue(control.fieldId);
   if (current === null) return control.id === 'heading' ? '---' : '--';
   if (control.id === 'heading') return String(Math.round(current)).padStart(3, '0');
@@ -545,7 +536,7 @@ function requestThrottleAction(actionId) {
     </div>
 
     <p class="rounded-md border border-surface-200 bg-surface-50 px-3 py-2 text-[10px] leading-relaxed text-gray-400" aria-live="polite">
-      {{ pageStatus }} Set FCU targets in the matching SPD/MACH and HDG/V/S or TRK/FPA mode. AP2 and runway turnoff lights are read only.
+      {{ pageStatus }}
     </p>
 
     <section id="fbw-a380x-section-fcu-autopilot" class="aircraft-mobile-navigable-section" tabindex="-1" data-a380-section="fcu-autopilot">
@@ -602,42 +593,29 @@ function requestThrottleAction(actionId) {
         >
           <div class="flex items-center justify-between gap-3">
             <span class="text-[9px] font-semibold uppercase tracking-widest text-gray-500">{{ control.label }}</span>
-            <span class="font-mono text-xs font-semibold" :class="booleanValue(control.fieldId) === true ? 'text-emerald-300' : 'text-gray-400'">{{ booleanText(control.fieldId) }}</span>
+            <span class="font-mono text-xs font-semibold" :class="switchReading(control) === true ? 'text-emerald-300' : 'text-gray-400'">{{ switchReading(control) === null ? '--' : control.id === 'trkFpaMode' ? booleanText(control.fieldId, 'TRK', 'HDG') : switchReading(control) ? 'ON' : 'OFF' }}</span>
           </div>
           <div class="mt-2 grid grid-cols-2 gap-1.5" role="group" :aria-label="`${control.label} state`">
             <button
-              v-for="target in [{ label: control.offLabel, value: false, actionId: control.offActionId }, { label: control.onLabel, value: true, actionId: control.onActionId }]"
-              :key="target.actionId"
+              v-for="target in [{ label: control.offLabel, value: false }, { label: control.onLabel, value: true }]"
+              :key="target.value"
               type="button"
               class="min-h-11 rounded-md border px-2.5 text-[10px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-              :class="fixedActionClass(booleanValue(control.fieldId) === target.value)"
-              :data-aircraft-action="target.actionId"
-              :disabled="actionDisabled(control, target.actionId)"
-              :aria-pressed="booleanValue(control.fieldId) === target.value ? 'true' : 'false'"
+              :class="fixedActionClass(switchReading(control) === target.value)"
+              :data-aircraft-command="control.command"
+              :disabled="Boolean(switchStatus(control))"
+              :aria-pressed="switchReading(control) === target.value ? 'true' : 'false'"
               :aria-busy="groupPending(control.groupId) ? 'true' : 'false'"
               :aria-describedby="controlStatusId(control)"
-              :title="actionDisabledReason(control, target.actionId) || undefined"
-              @click="requestControlAction(control, target.actionId)"
+              :title="switchStatus(control) || undefined"
+              @click="setSwitch(control, target.value)"
             >{{ target.label }}</button>
           </div>
-          <p :id="controlStatusId(control)" class="mt-1.5 text-[9px] text-gray-500" aria-live="polite">{{ controlStatus(control) }}</p>
+          <p :id="controlStatusId(control)" class="mt-1.5 text-[9px] text-gray-500" aria-live="polite">{{ switchStatus(control) }}</p>
         </div>
       </div>
 
-      <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2 text-[10px] text-gray-300">
-          AP 2 <span class="float-right font-mono font-semibold">{{ booleanText('flightGuidance.ap2') }}</span>
-          <div class="mt-1 text-[9px] text-gray-500">Read only</div>
-        </div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2 text-[10px] text-gray-300">
-          VERTICAL TARGET <span class="float-right font-mono font-semibold">{{ verticalText() }}</span>
-          <div class="mt-1 text-[9px] text-gray-500">Read only; no unit is inferred while V/S-FPA mode is ambiguous.</div>
-        </div>
-        <div class="rounded border border-surface-200 bg-surface-50 px-2.5 py-2 text-[10px] text-gray-300">
-          A/THR STATUS <span class="float-right font-mono font-semibold">{{ statusText('flightGuidance.autothrustStatus') }}</span>
-          <div class="mt-1 text-[9px] text-gray-500">Mode reported by the aircraft</div>
-        </div>
-      </div>
+      <p class="mt-2 text-xs text-muted-fg">A/THR {{ statusText('flightGuidance.autothrustStatus') }}</p>
     </section>
 
     <slot name="avionics" />
@@ -655,30 +633,23 @@ function requestThrottleAction(actionId) {
         >
           <div class="flex items-center justify-between gap-3">
             <span class="text-[9px] font-semibold uppercase tracking-widest text-gray-500">{{ control.label }}</span>
-            <span class="font-mono text-xs font-semibold" :class="booleanValue(control.fieldId) === true ? 'text-emerald-300' : 'text-gray-400'">OUTPUT {{ booleanText(control.fieldId) }}</span>
+            <span class="font-mono text-xs font-semibold" :class="switchReading(control) === true ? 'text-emerald-300' : 'text-gray-400'">OUTPUT {{ switchReading(control) === null ? '--' : switchReading(control) ? 'ON' : 'OFF' }}</span>
           </div>
           <div class="mt-2 grid grid-cols-2 gap-1.5" role="group" :aria-label="`${control.label} light output`">
             <button
-              v-for="target in [{ label: 'OFF', value: false, actionId: control.offActionId }, { label: 'ON', value: true, actionId: control.onActionId }]"
-              :key="target.actionId"
+              v-for="target in [{ label: 'OFF', value: false }, { label: 'ON', value: true }]"
+              :key="target.value"
               type="button"
               class="min-h-11 rounded-md border border-surface-300 bg-surface-100 px-2.5 text-[10px] font-semibold text-gray-300 transition-colors hover:border-surface-400 hover:bg-surface-200 disabled:cursor-not-allowed disabled:opacity-45"
-              :data-aircraft-action="target.actionId"
-              :disabled="actionDisabled(control, target.actionId)"
+              :data-aircraft-command="control.command"
+              :disabled="Boolean(switchStatus(control))"
               :aria-busy="groupPending(control.groupId) ? 'true' : 'false'"
               :aria-describedby="controlStatusId(control)"
-              :title="actionDisabledReason(control, target.actionId) || undefined"
-              @click="requestControlAction(control, target.actionId)"
+              :title="switchStatus(control) || undefined"
+              @click="setSwitch(control, target.value)"
             >{{ target.label }}</button>
           </div>
-          <p :id="controlStatusId(control)" class="mt-1.5 text-[9px] text-gray-500" aria-live="polite">{{ controlStatus(control) }}</p>
-        </div>
-        <div class="rounded-lg border border-surface-200 bg-surface-50 p-3" data-a380-light="runway-turnoff-readonly">
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-[9px] font-semibold uppercase tracking-widest text-gray-500">RUNWAY TURN OFF</span>
-            <span class="font-mono text-xs font-semibold text-gray-400">{{ booleanText('lights.runwayTurnoff') }}</span>
-          </div>
-          <p class="mt-3 text-[9px] leading-relaxed text-gray-500">Read only. A distinct verified write route is not mapped.</p>
+          <p :id="controlStatusId(control)" class="mt-1.5 text-[9px] text-gray-500" aria-live="polite">{{ switchStatus(control) }}</p>
         </div>
       </div>
     </section>

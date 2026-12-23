@@ -6,18 +6,18 @@ import { useDocumentEvent } from '../composables/useDocumentEvent.js';
 import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
 import AircraftCommandBrowser from './AircraftCommandBrowser.vue';
 
-const props = defineProps({ open: { type: Boolean, default: false }, revealRequest: { type: Object, default: null } });
-const emit = defineEmits(['close']);
+const props = defineProps({ open: { type: Boolean, default: false } });
+const emit = defineEmits(['close', 'add-to-panel', 'show-control']);
 const controls = useAircraftControlsStore();
 const mounted = ref(false), panel = ref(null);
 const aircraftName = computed(() => {
   const { vendor, family } = controls.aircraftIntegration;
   return family ? [vendor, family].filter(Boolean).join(' ') : '';
 });
-watch([() => props.open, () => props.revealRequest], ([open]) => {
+watch(() => props.open, open => {
   if (open) nextTick(() => {
-    if (props.open && !props.revealRequest && !panel.value?.contains(document.activeElement)) {
-      panel.value?.querySelector('input[type="search"]')?.focus();
+    if (props.open && !panel.value?.contains(document.activeElement)) {
+      (panel.value?.querySelector('input[type="search"]') || panel.value?.querySelector('button'))?.focus();
     }
   });
 });
@@ -46,7 +46,7 @@ onMounted(() => { mounted.value = true; });
             aria-label="Close aircraft controls" @click="emit('close')">&times;</button>
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-          <AircraftCommandBrowser :reveal-request="revealRequest" />
+          <AircraftCommandBrowser @show-control="emit('show-control', $event)" @add-to-panel="emit('add-to-panel', $event)" />
         </div>
       </section>
     </div>

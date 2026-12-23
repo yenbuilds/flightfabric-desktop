@@ -75,22 +75,23 @@ function installElectronOutputFailureGuard(outputDir, options = {}) {
   const reportError = options.reportError || (() => {});
   let armed = true;
 
-  const onExit = () => {
+  function disarm() {
+    armed = false;
+    processRef.removeListener('exit', invalidate);
+  }
+
+  function invalidate() {
     if (!armed) return;
+    disarm();
     try {
       invalidateElectronOutputArtifacts(outputDir);
     } catch (error) {
       reportError(error);
     }
-  };
-  processRef.once('exit', onExit);
+  }
+  processRef.once('exit', invalidate);
 
-  return {
-    disarm() {
-      armed = false;
-      processRef.removeListener('exit', onExit);
-    },
-  };
+  return { disarm, invalidate };
 }
 
 module.exports = {

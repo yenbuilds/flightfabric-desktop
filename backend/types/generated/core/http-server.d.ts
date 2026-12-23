@@ -7,6 +7,7 @@ type RequestLike = import('http').IncomingMessage & {
     headers: import('http').IncomingHttpHeaders;
     method?: string | null;
 };
+type ResponseLike = import('http').ServerResponse;
 type SimbriefLimiterLease = {
     allowed: true;
     release: () => void;
@@ -32,6 +33,7 @@ export declare function createSimbriefRequestLimiter({ now, cooldownMs, retentio
 };
 export declare function resolvePackagedFrontendDir(moduleDir: string, packaged: boolean): string | null;
 export declare const TOOLBAR_FRAME_ANCESTORS = "'self' coui: coui://html_ui";
+export declare function isPrivateLanIpv4(address: string): boolean;
 export declare function getLocalIPsFromInterfaces(nets: ReturnType<typeof os.networkInterfaces>): string[];
 export declare function getLocalIPs(): string[];
 export declare function isTrustedHttpRequest(req: RequestLike, remoteAccessEnable: boolean): boolean;
@@ -52,17 +54,18 @@ export declare function buildBootstrapPayload(req: RequestLike, networkInfo?: {
         wsPort: number | null;
     };
 };
-export declare function startHttpServer({ wsPort, httpPort, remoteAccessEnable, wsAuthToken, devicePairing, Debug, onFatalError, isShuttingDown, desktopOrigin, terminalApproval, }: {
+export declare function startHttpServer({ wsPort, httpPort, remoteAccessEnable, wsAuthToken, devicePairing, Debug, onFatalError, isShuttingDown, handleAdditionalRequest, desktopOrigin, terminalApproval, }: {
     wsPort: number;
     httpPort: number | null | undefined;
     remoteAccessEnable: boolean;
     wsAuthToken?: string;
     devicePairing?: ReturnType<typeof import('./device-pairing').createDevicePairingManager> | null;
-    desktopOrigin?: string;
-    terminalApproval?: boolean;
     Debug: DebugLike;
     onFatalError?: (error: Error) => void;
     isShuttingDown?: () => boolean;
+    handleAdditionalRequest?: (req: RequestLike, res: ResponseLike) => boolean;
+    desktopOrigin?: string;
+    terminalApproval?: boolean;
 }): {
     httpServer: import('http').Server;
     httpPort: number;

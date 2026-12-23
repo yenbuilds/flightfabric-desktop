@@ -448,7 +448,7 @@ export function createAutopilotPanel({
     );
   }
 
-  function sendCanonicalCommand(command, button = null) {
+  function sendCanonicalCommand(command, { button = null, onResult = null, showResultToast = true }) {
     const commandId = typeof command?.commandId === 'string' ? command.commandId.trim() : '';
     if (!commandId || controlsStore?.isAircraftCommandSupported?.(commandId) !== true) return false;
     const input = command.input && typeof command.input === 'object' && !Array.isArray(command.input)
@@ -456,17 +456,20 @@ export function createAutopilotPanel({
       : {};
     return aircraftControl.sendCommand(commandId, input, {
       ...getSendOptions(command, button, 'Applying…'),
+      ...(onResult ? { onResult } : {}),
+      showResultToast,
       minimumPendingMs: 350,
     });
   }
 
-  function executeControlCommand(command = {}, { button = null } = {}) {
+  function executeControlCommand(command = {}, options = {}) {
     if (!command || typeof command !== 'object') return false;
 
     if (command.type === 'canonical') {
-      return sendCanonicalCommand(command, button);
+      return sendCanonicalCommand(command, options);
     }
 
+    const { button = null } = options;
     if (command.type === 'control') {
       return sendControlCommand(command.id, button);
     }

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { getWs, sendWs } from '../../../app-shared.js';
 import { createCduController, cduKeyboardKey, fenixMcduUrl } from '../../aircraft/cdu-controller.js';
 import { subscribeWsMessage, subscribeWsClose, subscribeTelemetryReset } from '../../app/runtime-signals.js';
@@ -10,7 +10,7 @@ import { useDocumentEvent } from '../composables/useDocumentEvent.js';
 import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
 import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
 
-const props = defineProps({ open: Boolean });
+const props = defineProps({ open: Boolean, embedded: Boolean, locked: Boolean });
 const emit = defineEmits(['close']);
 const specific = useAircraftSpecificStore(), controls = useAircraftControlsStore();
 const mounted = ref(false), panel = ref(null), keyboard = ref(false), help = ref(false);
@@ -24,7 +24,7 @@ const screenElement = ref(null), screenFontSize = ref(16);
 watch(screenElement, (element, _previous, onCleanup) => {
   if (!element) return;
   // Fit all 24 columns and 14 rows when the phone viewport changes height.
-  const resize = () => { screenFontSize.value = Math.min(22, (element.clientWidth - 8) / 14.4, (element.clientHeight - 8) / 14 * .9); };
+  const resize = () => { screenFontSize.value = Math.min(props.embedded ? 32 : 22, (element.clientWidth - 8) / 14.4, (element.clientHeight - 8) / 14 * .9); };
   const observer = new ResizeObserver(resize);
   observer.observe(element); resize();
   onCleanup(() => observer.disconnect());
@@ -36,10 +36,16 @@ const functionRows = computed(() => Math.max(1, Math.ceil((state.value.functionK
 const entryRows = computed(() => Math.max(1, Math.ceil((state.value.entryKeys?.length || 0) / 6)));
 const annunciators = computed(() => state.value.screen?.powered ? [...(state.value.screen.annunciators || []), ...(state.value.screen.arrows || [])].join(' · ') : '');
 // Keys stay enabled while one is in flight: the controller queues type-ahead, so a quick second tap is not lost.
-const enabled = computed(() => controls.availability.enabled && state.value.screen?.powered);
+const writable = computed(() => props.open && !props.locked && controls.availability.enabled);
+const enabled = computed(() => writable.value && state.value.screen?.powered);
+const profile = computed(() => {
+  if (!props.embedded) return { profileKey: specific.activeProfileKey, profileRevision: specific.activeProfileRevision };
+  const { profileKey, profileRevision } = controls.aircraftCommandCatalogue;
+  return { profileKey, profileRevision };
+});
 const controller = createCduController({ send: sendWs,
-  getProfile: () => ({ profileKey: specific.activeProfileKey, profileRevision: specific.activeProfileRevision }),
-  getCanWrite: () => controls.availability.enabled, onChange: value => { model.value = value; } });
+  getProfile: () => profile.value,
+  getCanWrite: () => writable.value && !document.hidden, onChange: value => { model.value = value; } });
 const availableKeys = computed(() => [...(state.value.entryKeys || []), ...(state.value.functionKeys || [])].map(key => key.id));
 const externalUrl = computed(() => state.value.mode === 'external' ? fenixMcduUrl(getWs()?.url, window.location.href) : '');
 const keyLabels = { DOT: '.', SLASH: '/', DIV: '/', SPACE: 'SP', PLUS_MINUS: '+/−', PLUSMINUS: '+/−',
@@ -48,27 +54,48 @@ const label = key => keyLabels[key.id] || key.label;
 const screenText = computed(() => state.value.screen?.powered ? state.value.screen.rows.map(row => row.map(cell => cell.text).join('')).join('\n') : 'Display unavailable or unpowered');
 const reason = computed(() => !controls.availability.enabled ? controls.availability.reason
   : !state.value.screen ? 'Waiting for aircraft display data.' : !state.value.screen.powered ? 'The aircraft display is unpowered.'
-  : keyboard.value && touchOnly.value ? 'Keyboard on: needs a physical keyboard. Tap the keys below on a phone.' : '');
-let timer, unsubscribe = [];
+  : props.locked ? 'Panel locked' : keyboard.value && touchOnly.value ? 'Keyboard on: needs a physical keyboard. Tap the keys below on a phone.' : '');
 function refresh() { if (props.open && !document.hidden) controller.read(); }
 function switchSide(event) { keyboard.value = false; controller.reset(event.target.value); refresh(); }
 function restart() { keyboard.value = false; controller.reset(); if (props.open) refresh(); }
-watch(() => [specific.activeProfileKey, specific.activeProfileRevision], restart);
-watch(() => props.open, open => {
-  clearInterval(timer); controller.reset(); keyboard.value = false; help.value = false;
-  if (open) { refresh(); timer = setInterval(refresh, 500); nextTick(() => panel.value?.querySelector('[data-cdu-close]')?.focus()); }
+watch([() => profile.value.profileKey, () => profile.value.profileRevision], restart);
+watch(writable, allowed => {
+  if (!allowed) { keyboard.value = false; controller.cancelQueuedKeys(); }
+}, { flush: 'sync' });
+watch([mounted, () => props.open], ([ready, open], _, cleanup) => {
+  if (!ready || !open) return;
+  const unsubscribe = [
+    subscribeWsMessage(controller.receive),
+    subscribeWsClose(() => { keyboard.value = false; controller.disconnect(); }),
+    subscribeTelemetryReset(restart),
+  ];
+  refresh();
+  const timer = setInterval(refresh, 500);
+  if (!props.embedded) nextTick(() => panel.value?.querySelector('[data-cdu-close]')?.focus());
+  cleanup(() => {
+    clearInterval(timer);
+    unsubscribe.forEach(stop => stop());
+    controller.dispose();
+    keyboard.value = false;
+    help.value = false;
+  });
 });
 watch(help, async open => {
   if (!open) return;
   await nextTick();
   panel.value?.querySelector('#cdu-help')?.scrollIntoView({ block: 'nearest' });
 });
-useBodyClass(() => props.open, 'ff-dialog-open');
-useBodyClass(() => props.open, 'cdu-open');
+if (!props.embedded) {
+  useBodyClass(() => props.open, 'ff-dialog-open');
+  useBodyClass(() => props.open, 'cdu-open');
+}
 useDocumentEvent('keydown', event => {
   if (!props.open || event.defaultPrevented) return;
-  if (event.key === 'Escape') { event.preventDefault(); emit('close'); return; }
-  containDialogFocus(event, panel.value);
+  // In Panels, the viewer owns Escape and Tab, including its switching drawer.
+  if (!props.embedded) {
+    if (event.key === 'Escape') { event.preventDefault(); emit('close'); return; }
+    containDialogFocus(event, panel.value);
+  }
   // The shared focus trap avoids scrolling the page. Here its last target may
   // be below the keypad viewport, so reveal it after wrapping keyboard focus.
   if (event.key === 'Tab' && event.defaultPrevented) {
@@ -82,18 +109,17 @@ useDocumentEvent('keydown', event => {
 onMounted(() => {
   mounted.value = true;
   touchOnly.value = matchesMedia(TOUCH_ONLY_QUERY);
-  unsubscribe = [subscribeWsMessage(message => { if (props.open) controller.receive(message); }),
-    subscribeWsClose(() => { keyboard.value = false; controller.disconnect(); }), subscribeTelemetryReset(restart)];
-  if (props.open) { refresh(); timer = setInterval(refresh, 500); }
 });
-onBeforeUnmount(() => { clearInterval(timer); controller.dispose(); unsubscribe.forEach(stop => stop()); });
 </script>
 
 <template>
-  <Teleport to="body" :disabled="!mounted">
-    <div v-if="open" class="cdu-backdrop" data-cdu-modal data-no-swipe @click.self="emit('close')">
-      <section ref="panel" class="cdu-dialog" :class="{ 'cdu-integrated': state.mode !== 'external' }" role="dialog" aria-modal="true" aria-labelledby="cdu-title">
-        <header class="cdu-header flex items-center justify-between gap-3 border-b border-border">
+  <Teleport to="body" :disabled="!mounted || embedded">
+    <div v-if="open" :class="embedded ? 'cdu-panel' : 'cdu-backdrop'" :data-cdu-modal="embedded ? undefined : ''"
+      :data-cdu-panel="embedded ? '' : undefined" data-no-swipe @click.self="!embedded && emit('close')">
+      <section ref="panel" class="cdu-dialog" :class="{ 'cdu-integrated': state.mode !== 'external' }"
+        :role="embedded ? 'region' : 'dialog'" :aria-modal="embedded ? undefined : true"
+        :aria-label="embedded ? state.label || 'MCDU / CDU' : undefined" :aria-labelledby="embedded ? undefined : 'cdu-title'">
+        <header v-if="!embedded" class="cdu-header flex items-center justify-between gap-3 border-b border-border">
           <h2 id="cdu-title" class="font-semibold text-fg">{{ state.label || 'MCDU / CDU' }}</h2>
           <button v-if="state.mode !== 'external'" type="button" class="ff-icon-button cdu-help-toggle" aria-label="Connection setup and keyboard help" :aria-expanded="help" aria-controls="cdu-help" @click="help = !help">?</button>
           <button type="button" class="ff-icon-button" data-cdu-close aria-label="Close CDU" @click="emit('close')">×</button>
@@ -113,6 +139,7 @@ onBeforeUnmount(() => { clearInterval(timer); controller.dispose(); unsubscribe.
                 </select>
               </label>
               <button type="button" class="ff-button-secondary" :aria-pressed="keyboard" :disabled="!enabled && !keyboard" :title="touchOnly ? 'Needs a physical keyboard' : undefined" @click="keyboard = !keyboard">Keyboard {{ keyboard ? 'on' : 'off' }}</button>
+              <button v-if="embedded" type="button" class="ff-icon-button cdu-help-toggle" aria-label="Connection setup and keyboard help" :aria-expanded="help" aria-controls="cdu-help" @click="help = !help">?</button>
             </div>
             <p v-if="model.error" class="cdu-status text-danger" role="alert">{{ model.error }}</p>
             <p v-else class="cdu-status text-muted-fg" role="status">{{ model.pending ? 'Sending key…' : reason || 'Connected' }}</p>
@@ -201,6 +228,11 @@ onBeforeUnmount(() => { clearInterval(timer); controller.dispose(); unsubscribe.
   background: var(--cdu-bezel); box-shadow: var(--cdu-bezel-shadow); color: var(--cdu-fg);
 }
 .cdu-integrated { height: min(60rem, 94dvh); container: cdu / size; }
+/* The panel viewer supplies the safe area, title and exit. Use its remaining
+   height for the instrument, with the keypad alongside on wide screens. */
+.cdu-panel { flex: 1; min-height: 0; display: flex; justify-content: center; }
+.cdu-panel .cdu-dialog { max-width: 80rem; height: 100%; max-height: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+.cdu-panel .cdu-help-toggle { width: 44px; flex: none; }
 .cdu-header { flex: none; padding: .25rem .75rem; min-height: 52px; border-color: var(--cdu-bezel-border); color: var(--cdu-fg); }
 .cdu-header h2 { font-size: 1rem; color: var(--cdu-fg); font-family: var(--cdu-key-font); text-transform: var(--cdu-key-transform); letter-spacing: var(--cdu-key-spacing); }
 .cdu-header .ff-icon-button { color: var(--cdu-key-fg); background: var(--cdu-key-bg); border: var(--cdu-key-border-width) solid var(--cdu-key-border); box-shadow: var(--cdu-key-shadow); }
@@ -266,6 +298,15 @@ onBeforeUnmount(() => { clearInterval(timer); controller.dispose(); unsubscribe.
    rows before giving the display extra height; shorter panels retain scrolling.
    Container height excludes the dialog's safe-area padding. */
 @media (max-width: 600px) {
+  /* The viewer has already reserved its 46px navigation row and 3px inset. */
+  @container cdu (min-height: 641px) {
+    .cdu-panel .cdu-content {
+      --cdu-phone-display-min: 224px;
+      --cdu-phone-key-min: 32px;
+      --cdu-phone-keypad-min: calc((var(--cdu-function-rows) + var(--cdu-entry-rows)) * 35px + 3px);
+      padding-block: 2px 3px;
+    }
+  }
   @container cdu (min-height: 690px) {
     .cdu-integrated .cdu-content {
       --cdu-phone-display-min: 224px;
@@ -286,12 +327,25 @@ onBeforeUnmount(() => { clearInterval(timer); controller.dispose(); unsubscribe.
 @container cdu (max-width: 400px) {
   .cdu-screen { --cdu-screen-font: Consolas, "Cascadia Mono", Menlo, monospace; --cdu-screen-scale: 1; }
 }
-@media (min-width: 700px) and (max-height: 500px) {
-  .cdu-integrated .cdu-content { --cdu-phone-key-min: 32px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: auto auto minmax(240px, 1fr) auto; column-gap: .75rem; }
+@container cdu (min-width: 700px) and (min-aspect-ratio: 1/1) {
+  .cdu-integrated .cdu-content { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: auto auto minmax(240px, 1fr) auto; column-gap: .75rem; }
   .cdu-toolbar { grid-column: 1 / -1; }
   .cdu-status { grid-column: 1; grid-row: 2; }
   .cdu-display-area { grid-column: 1; grid-row: 3; }
   .cdu-annunciators { grid-column: 1; grid-row: 4; }
   .cdu-keypad, .cdu-help { grid-column: 2; grid-row: 2 / 5; }
+  .cdu-panel .cdu-toolbar { grid-column: 1; }
+  .cdu-panel :is(.cdu-keypad, .cdu-help) { grid-row: 1 / 5; }
+}
+@container cdu (min-width: 700px) and (max-height: 500px) {
+  .cdu-integrated .cdu-content { --cdu-phone-key-min: 32px; }
+  /* Keep ten 32px rows reachable together in a 390px landscape viewport. */
+  .cdu-panel .cdu-keypad { gap: 2px; }
+  .cdu-panel :is(.cdu-function-keys, .cdu-entry-keys) { row-gap: 1px; }
+}
+@container cdu (min-width: 900px) and (min-height: 501px) and (min-aspect-ratio: 1/1) {
+  .cdu-panel .cdu-content { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cdu-panel .cdu-key { font-size: clamp(.75rem, 1.2cqw, 1rem); }
+  .cdu-panel .cdu-entry-keys .cdu-key { font-size: clamp(1rem, 1.6cqw, 1.25rem); }
 }
 </style>

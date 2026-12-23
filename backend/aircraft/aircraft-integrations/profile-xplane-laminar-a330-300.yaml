@@ -50,6 +50,23 @@ profiles:
     provenance:
       sources:
         - type: official-docs
+          name: X-Plane 12.4.4-r2 radio commands and frequency datarefs for Laminar A330-300
+          url: https://developer.x-plane.com/article/8-33-khz-radios-for-users-and-authors/
+          authority: simulator-vendor
+          access: vendor-install
+          supportsActiveMappings: true
+          retrievedAt: 2026-12-21
+          notes: Resources/plugins/DataRefs.txt and Commands.txt document the writable COM channels in kHz,
+            and the COM1 and COM2 transfer commands. No NAV standby pair established. The installed aircraft references
+            both banks of these receivers for display. Cockpit response and channel spacing need live checks.
+          coveredNames:
+            - sim/cockpit2/radios/actuators/com1_frequency_hz_833
+            - sim/cockpit2/radios/actuators/com1_standby_frequency_hz_833
+            - sim/radios/com1_standy_flip
+            - sim/cockpit2/radios/actuators/com2_frequency_hz_833
+            - sim/cockpit2/radios/actuators/com2_standby_frequency_hz_833
+            - sim/radios/com2_standy_flip
+        - type: official-docs
           name: Laminar Research A330-300 pilot operating manual
           url: https://www.x-plane.com/manuals/A330_Pilot_Operating_Manual.pdf
           authority: aircraft-vendor

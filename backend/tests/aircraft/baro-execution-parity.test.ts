@@ -14,7 +14,7 @@ const stdCounter = (panel: number, direction: '++' | '--') =>
   `(L:S_FCU_EFIS${panel}_BARO_STD, Number) ${direction} (>L:S_FCU_EFIS${panel}_BARO_STD, Number)`;
 
 /** A parked, powered pair of independent altimeters; no production executor helpers. */
-function providerHarness(family, initiallyStandard = false) {
+function providerHarness(family, initiallyStandard = false, localMode = 1) {
   loader.setActiveProfile(`bundled/msfs/${family.profile}`);
   const config = loader.getAircraftSpecificConfig();
   assert.equal(config.integrationId, family.adapter);
@@ -68,13 +68,13 @@ function providerHarness(family, initiallyStandard = false) {
       const side = name.includes('_L_') ? 'captain' : 'firstOfficer';
       const letter = side === 'captain' ? 'L' : 'R';
       if (family.adapter === 'fbw-a380x') {
-        assert.equal(name, `A32NX.FCU_EFIS_${letter}_BARO_PUSH`);
-        set(`baro.${side}.std`, 1);
+        assert.ok(['PUSH', 'PULL'].some(operation => name === `A32NX.FCU_EFIS_${letter}_BARO_${operation}`));
+        set(`baro.${side}.std`, Number(name.endsWith('_PUSH')));
       } else if (name === `A32NX.FCU_EFIS_${letter}_BARO_SET`) {
         set(`baro.${side}.value`, value / 16);
       } else {
         assert.ok(['PUSH', 'PULL'].some(operation => name === `A32NX.FCU_EFIS_${letter}_BARO_${operation}`));
-        set(`baro.${side}.mode`, name.endsWith('_PULL') ? 0 : 1);
+        set(`baro.${side}.mode`, name.endsWith('_PULL') ? 0 : localMode);
         set(`baro.${side}.valueMode`, name.endsWith('_PULL') ? 0 : 1);
       }
     }),
@@ -90,7 +90,7 @@ function providerHarness(family, initiallyStandard = false) {
     }),
   };
   return {
-    provider, snapshot, calls, config,
+    provider, snapshot, calls, config, set,
     beforeWrite: (callback) => { beforeWrite = callback; },
     retire: () => loader.setActiveProfile('bundled/msfs/pmdg-737'),
     run: (actionId = 'baro.both.std', value?, revision = config.profileRevision) =>
@@ -108,6 +108,27 @@ const metadata = (family, actionId) => ({ backendSource: 'parity-fixture', integ
   actionId, routeId: `${family.route}.${actionId}`, transportMode: family.transport });
 
 for (const family of families) {
+  test(`${family.adapter}: leaving STD operates only the selected knob once and confirms local mode`, async () => {
+    for (const [index, side] of sides.entries()) {
+      // An A32NX push can restore QFE. It must not trigger another push to QNH.
+      const h = providerHarness(family, true, index + 1);
+      const action = `baro.${side}.exitStd`;
+      const result = await h.run(action);
+      assert.equal(result.ok, true, JSON.stringify(result));
+      assert.deepEqual(h.calls, family.adapter === 'fenix-a32x'
+        ? [{ transport: 'calculator', code: stdCounter(index + 1, '--') }]
+        : [{ transport: 'event', name: `A32NX.FCU_EFIS_${index ? 'R' : 'L'}_BARO_${family.adapter === 'fbw-a380x' ? 'PULL' : 'PUSH'}`, value: 0 }]);
+      assert.equal(h.provider._aircraftIntegrationActionsInFlight.size, 0);
+      const local = providerHarness(family);
+      await local.run(action);
+      assert.deepEqual(local.calls, [], 'already out of STD');
+      const dark = providerHarness(family, true);
+      dark.set(family.adapter === 'fbw-a380x' ? `baro.${side}.active` : 'baro.healthy', 0);
+      assert.equal((await dark.run(action)).ok, false);
+      assert.deepEqual(dark.calls, []);
+    }
+  });
+
   test(`${family.adapter}: provider preserves exact STD writes and public success/no-op results`, async () => {
     for (const alreadyStandard of [false, true]) {
       const h = providerHarness(family, alreadyStandard);

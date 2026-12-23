@@ -13,6 +13,10 @@ export function computeMenuState({ systemSim, simRunningRaw, cameraState, crashF
   const fallbackInMenu = userInput === false;
   const baseInMenu = hasSystemSimState ? inMenuBySystemState : fallbackInMenu;
   const effectiveInMenu = baseInMenu || cameraUserControl === false || crashActive || simRunning === false;
+  // MSFS 2024 1.9.37.0, 2026-12-23: after End Flight the map held
+  // CAMERA STATE 12 with Sim=1 and no SimStop. Other cameras can also
+  // raise effectiveInMenu during a flight. Keep the two signals distinct.
+  const atWorldMap = camState === 12 && !paused && !crashActive;
   const inFlightContext = !paused && userInput !== false && cameraUserControl === true && crashActive === false && simRunning !== false && (hasSystemSimState ? inFlightBySystemState : true);
-  return { effectiveInMenu, inFlightContext, simRunning, systemSim, hasSystemSimState, cameraState: camState, cameraUserControl, crashFlagActive, crashSequenceValue, crashActive };
+  return { effectiveInMenu, atWorldMap, inFlightContext, simRunning, systemSim, hasSystemSimState, cameraState: camState, cameraUserControl, crashFlagActive, crashSequenceValue, crashActive };
 }
