@@ -11,7 +11,6 @@
         "tests/backend/**/*.test.ts",
         "tests/support/**/*.ts",
         "msfs-toolbar-panel/tools/build-package.js",
-        "scripts/build-toolbar-voice-reference.mjs",
         "scripts/dev/pmdg-737-preview-client.js",
         "scripts/migrate-flat-flight-logs.js",
         "scripts/report-approach-assessment.js"

@@ -483,36 +483,4 @@ test('position messages carry exactly the live map fields and never invent a fix
   ]);
 });
 
-test('controls messages carry exactly the six pilot inputs and keep unknown readings unknown', () => {
-  const { sendControls } = require('../../events/broadcasters');
-  const messages = [];
-  const send = (message) => messages.push(message);
-  // Crosswind takeoff roll: some aileron, light elevator, rudder and nose
-  // steering, toe brakes released. Yoke values are -1 to 1; the rest are percent.
-  const controls = { yokeX: 0.18, yokeY: -0.06, rudderPedalPct: 9, noseSteerPct: 4, brakeLeftPct: 0, brakeRightPct: 0 };
-  sendControls(send, controls);
-  // Deliberately invalid telemetry: missing or non-finite readings become null; zero and full brake stay as read.
-  sendControls(send, {
-    yokeX: 0,
-    yokeY: null,
-    rudderPedalPct: Number.NaN,
-    noseSteerPct: undefined,
-    brakeLeftPct: 100,
-    brakeRightPct: Number.POSITIVE_INFINITY,
-  });
-  assert.deepEqual(messages, [
-    { type: 'controls', ...controls },
-    {
-      type: 'controls',
-      yokeX: 0,
-      yokeY: null,
-      rudderPedalPct: null,
-      noseSteerPct: null,
-      brakeLeftPct: 100,
-      brakeRightPct: null,
-    },
-  ]);
-  assert.doesNotThrow(() => sendControls(() => { throw new Error('transport closed'); }, controls));
-});
-
 export {};

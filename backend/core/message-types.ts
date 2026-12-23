@@ -51,9 +51,6 @@ const MSG = Object.freeze({
   SURFACE: 'surface',
   POSITION: 'position',
 
-  // Pilot control inputs (yoke/sidestick and rudder pedals)
-  CONTROLS: 'controls', // { yokeX: +/-1, yokeY: +/-1, rudderPedalPct: +/-100, noseSteerPct: +/-100, brakeLeftPct: 0-100, brakeRightPct: 0-100 }
-
   // Time & lifecycle
   FLIGHT_TIME: 'flightTime',
   AIRCRAFT_CHANGED: 'aircraftChanged',

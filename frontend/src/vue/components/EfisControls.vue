@@ -2,7 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
 import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
-import { A32NX_QUERY_PROFILE, aircraftQueryFamily, efisFieldId, freshAircraftValue } from '../../voice/state-queries.js';
+import { freshAircraftValue } from '../../aircraft/fresh-aircraft-value.js';
+import { avionicsPresentation, efisFieldId } from '../aircraft-specific/template-registry.js';
 
 const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore();
 const sides = [{ id: 'captain', label: 'Captain' }, { id: 'firstOfficer', label: 'First officer' }];
@@ -12,7 +13,8 @@ onMounted(() => { timer = setInterval(() => { now.value = Date.now(); }, 500); }
 onUnmounted(() => clearInterval(timer));
 const profile = computed(() => controls.aircraftCommandCatalogue.profileKey);
 const context = computed(() => `${profile.value}:${controls.aircraftCommandCatalogue.profileRevision}`);
-const supported = computed(() => profile.value !== A32NX_QUERY_PROFILE && sides.some((side) => controls.isAircraftCommandSupported(`navigation.${side.id}.range`)));
+const presentation = computed(() => avionicsPresentation(profile.value));
+const supported = computed(() => !presentation.value.separateEfis && sides.some((side) => controls.isAircraftCommandSupported(`navigation.${side.id}.range`)));
 const current = computed(() => profile.value === specific.activeProfileKey
   && controls.aircraftCommandCatalogue.profileRevision === specific.activeProfileRevision);
 const id = (side, type) => type === 'minimumsMode' ? `approach.${side}.${type}` : `navigation.${side}.${type}`;
@@ -64,11 +66,11 @@ function minimums(side) {
           <span class="flex-1">Minimums: {{ read(side.id, 'minimumsMode')?.toUpperCase() ?? '—' }}</span>
           <button v-for="mode in ['baro', 'radio']" :key="mode" :disabled="disabled(side.id, 'minimumsMode')" :aria-label="`${side.label} minimums ${mode}`"
             class="rounded-md border border-surface-300 px-3 py-2 disabled:opacity-40" @click="send(side.id, 'minimumsMode', mode)">{{ mode.toUpperCase() }}</button>
-          <output v-if="aircraftQueryFamily(profile) === 'pmdg-777'" class="w-full font-mono" :aria-label="`${side.label} current minimums`">{{ minimums(side.id) }}</output>
+          <output v-if="presentation.showMinimums" class="w-full font-mono" :aria-label="`${side.label} current minimums`">{{ minimums(side.id) }}</output>
         </div>
       </fieldset>
     </div>
-    <p v-if="aircraftQueryFamily(profile)?.startsWith('pmdg-')" class="mt-3 text-xs text-muted-fg">Enter numeric minimums in the cockpit. BARO/RADIO selects the reference only.</p>
-    <p v-if="aircraftQueryFamily(profile) === 'inibuilds-a350'" class="mt-3 text-xs text-muted-fg">Normal range detents. The displayed map scale also depends on ND mode.</p>
+    <p v-if="presentation.efisNamespace === 'efis'" class="mt-3 text-xs text-muted-fg">Enter numeric minimums in the cockpit. BARO/RADIO selects the reference only.</p>
+    <p v-if="presentation.rangeDependsOnMode" class="mt-3 text-xs text-muted-fg">Normal range detents. The displayed map scale also depends on ND mode.</p>
   </section>
 </template>

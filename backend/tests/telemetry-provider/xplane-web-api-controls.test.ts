@@ -871,9 +871,9 @@ async function loadTestAircraft(fake: FakeServer, acfPath: string, icao: string)
 }
 
 function checkSpokenExamples(voice: ReturnType<typeof desktopVoiceConnection>) {
-  const { voiceCommandExamples } = require(path.resolve('frontend/src/voice/command-examples.js'));
+  const { firstVoiceCommandExample } = require(path.resolve('frontend/src/voice/command-examples.js'));
   for (const command of voice.catalogue.commands) {
-    const [phrase] = voiceCommandExamples([command]);
+    const phrase = firstVoiceCommandExample([command])?.phrase;
     if (/^baro\.(captain|firstOfficer)\.exitStd$/.test(command.id)) {
       assert.equal(phrase, undefined, 'the return from STD is a manual panel action');
       continue;

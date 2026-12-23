@@ -68,6 +68,34 @@ export function templateAvionicsPlacement(templateId) {
   return typeof templateId === 'string' && Object.hasOwn(avionicsPlacements, templateId) ? avionicsPlacements[templateId] : null;
 }
 
+// Presentation of the shared avionics controls is scoped to exact profiles.
+// Command availability and current values still come from the live stores.
+const avionicsByProfile = new Map();
+for (const [profiles, presentation] of [
+  [['fbw-a32nx'], { separateEfis: true, confirmsIdent: true }],
+  [['fbw-a380x'], { standardBaroOnly: true }],
+  [['fenix-a319', 'fenix-a320', 'fenix-a321'], { qnhSelector: true, efisNamespace: 'navigation' }],
+  [['inibuilds-a350-900', 'inibuilds-a350-1000'], { efisNamespace: 'navigation', lsOnFlightGuidance: true, rangeDependsOnMode: true }],
+  [['pmdg-737', 'pmdg-737-600', 'pmdg-737-700', 'pmdg-737-900'], { efisNamespace: 'efis' }],
+  [['pmdg-777', 'pmdg-777-200er', 'pmdg-777-200lr', 'pmdg-777f'], { efisNamespace: 'efis', showMinimums: true }],
+]) {
+  for (const id of profiles) avionicsByProfile.set(`bundled/msfs/${id}`, Object.freeze(presentation));
+}
+
+const defaultAvionics = Object.freeze({});
+export function avionicsPresentation(profileKey) {
+  return avionicsByProfile.get(profileKey) ?? defaultAvionics;
+}
+
+export function efisFieldId(profileKey, side, control) {
+  const { efisNamespace, lsOnFlightGuidance } = avionicsPresentation(profileKey);
+  if (!efisNamespace || !['captain', 'firstOfficer'].includes(side)) return null;
+  if (efisNamespace === 'efis') return control === 'ls' ? null : `efis.${side}.${control === 'range' ? 'rangeNm' : control}`;
+  if (control === 'minimumsMode') return null;
+  if (lsOnFlightGuidance && control === 'ls') return `flightGuidance.ls${side === 'captain' ? 'Captain' : 'FirstOfficer'}`;
+  return `navigation.${side}.${control}`;
+}
+
 // These templates have page section navigation that sticks while scrolling: the
 // shell keeps their overflow open and gives phones the section ribbon, not search.
 const templatesWithSectionRibbon = Object.freeze(new Set([

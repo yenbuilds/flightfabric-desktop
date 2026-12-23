@@ -444,7 +444,7 @@ async function main() {
   const assets = { '/toolbar/': ['toolbar/index.html', 'text/html'], '/toolbar/toolbar.js': ['toolbar/toolbar.js', 'text/javascript'],
     '/toolbar/taxi.js': ['toolbar/taxi.js', 'text/javascript'],
     '/toolbar/presets.js': ['toolbar/presets.js', 'text/javascript'], '/toolbar/toolbar.css': ['toolbar/toolbar.css', 'text/css'],
-    '/toolbar/voice-reference.json': ['toolbar/voice-reference.json', 'application/json'], '/assets/aircraft-presets.svg': ['assets/aircraft-presets.svg', 'image/svg+xml'] };
+    '/assets/aircraft-presets.svg': ['assets/aircraft-presets.svg', 'image/svg+xml'] };
   // Keep one built UI for the journey, including reconnect/reload. Another
   // desktop build can replace frontend-dist while this fixture is running.
   const assetRoot = process.env.FF_TOOLBAR_ASSET_ROOT || path.join(ROOT, 'frontend-dist');

@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
 import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
 import { brightnessLabel, brightnessPosition, switchPosition } from '../../aircraft/preset-presentation.js';
-import { freshAircraftValue } from '../../voice/state-queries.js';
+import { freshAircraftValue } from '../../aircraft/fresh-aircraft-value.js';
 
 const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore();
 const defaults = { cockpit: '50', flood: '0', displays: '75', all: '50' };

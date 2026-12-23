@@ -30,7 +30,6 @@ export const FRAME_COALESCED_MESSAGE_TYPES = new Set([
   'assists',
   'aircraftSpecificState',
   'attitude',
-  'controls',
   'flightRecording',
   'iast',
   'phase',

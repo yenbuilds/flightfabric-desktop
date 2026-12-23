@@ -54,24 +54,6 @@
       "aircraft-source-placement:cfe3623c81924aade05a1bf69a8c4a2f1b7909188209a3552e909376eb4d03bd"
     ]
   },
-  "frontend/src/voice/baro-state-queries.js": {
-    "reason": "Existing voice query family selection. Display observations are now shared with panels.",
-    "accepted": [
-      "aircraft-source-placement:26b14f99bd5c1bd5cc9d479156591bb1321f09c820278e37f4e946a24d4bd715"
-    ]
-  },
-  "frontend/src/voice/state-queries.js": {
-    "reason": "Existing voice profile/field registry and query selectors; retained while preserving voice behavior.",
-    "accepted": [
-      "aircraft-source-placement:f6677653a2d184f58a4e7ed1faf699d641f84d47ecc2d81adca596830ec7d307",
-      "aircraft-source-placement:8889aefb21bcb3b93a865598a4c895235ef8e05fea91a9d1188f8347e73ca3e8",
-      "aircraft-source-placement:cd4f8b70458f1853a4771b9df4cd5e510a761e892cdbe28e83cf269450a46d81",
-      "aircraft-source-placement:755f7ea6125eb8a185ea8a3c2c14d4f5571b19a633f3007826d3f880f6038d46",
-      "aircraft-source-placement:801309e8d52ecc9e01d48cdff5a00f0505a5d2c2c82346f7b2148def572584be",
-      "aircraft-source-placement:d6f159c5a1240f26a1ce2e5cac6cf26539776497c9e3ffce74728569563a1210",
-      "aircraft-source-placement:7073351127276344acb967a15298f25c990655a8be7da0c065db29a7ea13ca7e"
-    ]
-  },
   "frontend/src/vue/components/AircraftCduModal.vue": {
     "reason": "Existing external Fenix MCDU display connection wiring.",
     "accepted": [
@@ -93,35 +75,12 @@
       "aircraft-source-placement:959731cc5b61303bd8b66f445dbce59a7056997b563cdbfbe8135d360eaff494"
     ]
   },
-  "frontend/src/vue/components/BaroControls.vue": {
-    "reason": "Existing aircraft barometer availability and state presentation; preserve pending migration to shared capabilities.",
-    "accepted": [
-      "aircraft-source-placement:afbfe24f55fd7df4580125d9d769bb7c4516cdf6890ad9cb7a33a24b82e449ee",
-      "aircraft-source-placement:58eed7b80eed22a323d7b8350e42389da83786cfdd2878d3c7fc4ce23ca818c1",
-      "aircraft-source-placement:a97be0b241740b4437e274946c2bb853c55e41e55aa07e9250628ee5be3c9ea8",
-      "aircraft-source-placement:66c77230d842d70d71214f41941c640ec090c0bf3593edf038a2981d1b65a3b4"
-    ]
-  },
-  "frontend/src/vue/components/EfisControls.vue": {
-    "reason": "Existing qualified EFIS availability checks; preserve pending shared capability work.",
-    "accepted": [
-      "aircraft-source-placement:b036f82dfa19a54377c6cc584e21a13c6fede0ae725bcc3e53c2e8d730a189bd",
-      "aircraft-source-placement:f37af3e6baf7b9d7fb2be6fe7a256d63a6b528b3671504171c78e2da40617470"
-    ]
-  },
   "frontend/src/vue/components/PmdgSdkSetup.vue": {
     "reason": "Existing desktop SDK setup UI, not aircraft control execution.",
     "accepted": [
       "aircraft-file-placement:path",
       "aircraft-source-placement:1d27c0f0d1f6caf6b40ffd6d5e0923b8297fe7ed58881f1faa73243267a8b763",
       "aircraft-source-placement:a048ba75b9ea05da29ce52d6f89b040dac0eebba663875dc70c8255af848d0f7"
-    ]
-  },
-  "frontend/src/vue/components/TransponderControls.vue": {
-    "reason": "Existing qualified IDENT readback check; preserve pending shared capability work.",
-    "accepted": [
-      "aircraft-source-placement:6e864d985c0a672248fcaa26f8abe53c3b79467475bce018a6e5c7f2adcd23ec",
-      "aircraft-source-placement:a1e6faaad55ac8aeacbaca59e1e9803917d408e0d49d1cc74a7b51e66adf571d"
     ]
   },
   "frontend/toolbar/presets.js": {

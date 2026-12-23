@@ -4,8 +4,8 @@ import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
 import { useVoiceControlStore } from '../stores/voice-control.js';
 import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
 import { useVoicePushToTalk } from '../composables/useVoicePushToTalk.js';
-import { canQueryAircraftState } from '../../voice/state-queries.js';
-import { voiceCommandExamples } from '../../voice/command-examples.js';
+import { canAskFlightPlan } from '../../voice/flight-plan-queries.js';
+import { hasVoiceCommands } from '../../voice/command-interpreter.js';
 import KeyboardShortcutKeys from './KeyboardShortcutKeys.vue';
 import VoiceRestartHint from './VoiceRestartHint.vue';
 
@@ -20,20 +20,19 @@ const props = defineProps({
 const voice = useVoiceControlStore();
 const aircraftControls = useAircraftControlsStore();
 const specific = useAircraftSpecificStore();
-const queriesAvailable = computed(() => canQueryAircraftState(specific));
+const queriesAvailable = computed(() => canAskFlightPlan(specific));
 const isModalPresentation = computed(() => props.presentation === 'modal');
 
-const examples = computed(() => voiceCommandExamples(
-  Object.values(aircraftControls.aircraftCommandCatalogue.commands || {})));
+const commandsAvailable = computed(() => hasVoiceCommands(aircraftControls.aircraftCommandCatalogue));
 const developmentTranscription = computed(() => voice.runtime.development
   && !queriesAvailable.value
-  && (aircraftControls.availability.enabled !== true || examples.value.length === 0));
+  && (aircraftControls.availability.enabled !== true || !commandsAvailable.value));
 const recognitionOff = computed(() => voice.runtime.enabled !== true);
 const pushToTalkDisabled = computed(() => (
   recognitionOff.value
   || (!voice.ready && !voice.listening)
   || (!voice.listening
-    && (aircraftControls.availability.enabled !== true || examples.value.length === 0)
+    && (aircraftControls.availability.enabled !== true || !commandsAvailable.value)
     && !queriesAvailable.value
     && !developmentTranscription.value)
 ));
@@ -129,10 +128,10 @@ const emit = defineEmits(['open-settings']);
       </div>
     </div>
 
-    <p v-if="!examples.length && developmentTranscription" class="mt-3 border-t border-white/10 pt-3 text-xs text-muted-fg">
+    <p v-if="!commandsAvailable && developmentTranscription" class="mt-3 border-t border-white/10 pt-3 text-xs text-muted-fg">
       Development mode: speak any phrase to inspect its transcription. Commands will not be sent.
     </p>
-    <p v-else-if="!examples.length" class="mt-3 border-t border-white/10 pt-3 text-xs text-muted-fg">
+    <p v-else-if="!commandsAvailable" class="mt-3 border-t border-white/10 pt-3 text-xs text-muted-fg">
       No voice commands for this aircraft.
     </p>
 

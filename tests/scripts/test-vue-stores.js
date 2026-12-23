@@ -554,6 +554,8 @@ async function main() {
       assert.deepEqual(read(), ['10', 'half'], 'new readings still appear immediately');
       publish(pc + 1100, { unavailable: [lever] });
       assert.deepEqual(read(), [undefined, 'retracted'], 'explicitly unavailable data clears immediately');
+      publish(pc + 1100, { valueUpdatedAt: { [percent]: new Date(pc + 1100 - 180).toISOString() } });
+      assert.deepEqual(read(), [undefined, 'retracted'], 'a fresh publication cannot replace a missing flap sample timestamp');
       time += 1000;
       publish(pc);
       assert.deepEqual(read(), [undefined, undefined], 'new delivery cannot freshen cached replay');

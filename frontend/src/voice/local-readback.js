@@ -158,7 +158,7 @@ export function formatComRadioReadback(result) {
   return `Com ${index === 1 ? 'one' : 'two'} ${bank} ${spokenDigits(whole)} decimal ${spokenDigits(decimals, 3)} confirmed.`;
 }
 
-export function spokenBaroPressure(value, unit) {
+function spokenBaroPressure(value, unit) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '';
   const [whole, decimals] = (unit === 'inHg' ? value.toFixed(2) : String(value)).split('.');
   return `${spokenDigits(whole)}${decimals ? ` decimal ${spokenDigits(decimals, 2)}` : ''}`;

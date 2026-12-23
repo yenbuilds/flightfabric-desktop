@@ -3,7 +3,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
 import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
 import { formatSquawk, parseSquawk } from '../../aircraft/transponder.js';
-import { A32NX_QUERY_PROFILE, freshAircraftValue } from '../../voice/state-queries.js';
+import { freshAircraftValue } from '../../aircraft/fresh-aircraft-value.js';
+import { avionicsPresentation } from '../aircraft-specific/template-registry.js';
 
 const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore();
 const draft = ref(''), sending = ref(false), now = ref(Date.now());
@@ -14,7 +15,7 @@ const context = computed(() => `${controls.aircraftCommandCatalogue.profileKey}:
 const squawkSupported = computed(() => controls.isAircraftCommandSupported('surveillance.squawk.set'));
 const identSupported = computed(() => controls.isAircraftCommandSupported('surveillance.ident.activate'));
 const supported = computed(() => squawkSupported.value || identSupported.value);
-const confirmsIdent = computed(() => controls.aircraftCommandCatalogue.profileKey === A32NX_QUERY_PROFILE);
+const confirmsIdent = computed(() => avionicsPresentation(controls.aircraftCommandCatalogue.profileKey).confirmsIdent);
 const lastResult = ref('');
 const read = (id) => freshAircraftValue(specific, `surveillance.${id}`, Math.max(now.value, Date.now()));
 const ready = computed(() => specific.activeProfileKey === controls.aircraftCommandCatalogue.profileKey

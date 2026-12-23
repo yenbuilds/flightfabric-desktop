@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerFlightPlanQuery as answer, flightPlanQueryExamples } from '../../src/voice/flight-plan-queries.js';
+import { answerFlightPlanQuery as answer } from '../../src/voice/flight-plan-queries.js';
 
 const MAX_READBACK_CHARS = 240;
 const plan = Object.freeze({
@@ -65,5 +65,4 @@ test('the longest plausible combined read-back fits the local readback limit', (
     procedures: { sid: 'KADAL1A', sidTransition: 'RIVET1A', star: 'BNN1H', starTransition: 'KOPUL1A' } };
   const result = answer('what is the simbrief flight plan', longest);
   assert.ok(result.spoken.length <= MAX_READBACK_CHARS, `${result.spoken.length} chars`);
-  assert.equal(flightPlanQueryExamples().length, 4);
 });

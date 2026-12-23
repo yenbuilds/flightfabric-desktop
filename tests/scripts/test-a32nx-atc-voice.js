@@ -41,34 +41,3 @@ test('real A32NX catalogue parses squawk, IDENT, sided ND/LS and numeric minimum
     assert.equal(interpret(text, catalogue).ok, false, text);
   }
 });
-
-test('read-only queries require current profile and every individual sample, including COM power', async () => {
-  const { answerAircraftStateQuery: answer, freshAircraftValue } = await import('../../frontend/src/voice/state-queries.js');
-  const now = Date.now();
-  const values = { 'baro.healthy': true, 'flightGuidance.altitudeFt': 12000, 'controls.spoilersArmed': false,
-    'controls.flapsHandle': '3', 'systems.autobrakeMode': 'medium', 'surveillance.powered': true, 'surveillance.squawk': 42,
-    'radios.com1.installed': true, 'radios.com1.status': 0, 'radios.com1.activeMhz': 123.45 };
-  const serverTime = now;
-  const state = { activeProfileKey: 'bundled/msfs/fbw-a32nx', activeProfileRevision: 7, sourceStatus: 'connected', values,
-    unavailable: [], updatedAt: new Date(serverTime).toISOString(), receivedAt: now,
-    valueUpdatedAt: Object.fromEntries(Object.keys(values).map((key) => [key, new Date(serverTime - 100).toISOString()])) };
-  const context = { profileKey: state.activeProfileKey, profileRevision: 7 };
-  for (const [text, expected] of [['what is selected altitude', 'Selected altitude 12000 feet.'],
-    ['are spoilers armed', 'Ground spoilers disarmed.'], ['what are the flaps', 'Flaps 3 selected.'],
-    ['what is autobrake', 'Autobrake medium.'], ['what is the squawk', 'Squawk 0 0 4 2.'],
-    ['what is com one active', 'Com 1 active 1 2 3 decimal 4 5 0.']]) {
-    assert.equal(answer(text, state, context, now).text, expected);
-  }
-  const field = 'flightGuidance.altitudeFt';
-  assert.equal(answer('what is selected altitude', state, { ...context, profileRevision: 8 }, now).ok, false);
-  assert.equal(answer('what is selected altitude', state, context, now + 2100).ok, false);
-  assert.equal(answer('what is selected altitude', { ...state, receivedAt: now + 60000 }, context, now + 60000).ok, false,
-    'replaying an old message after reconnect must not make it fresh');
-  assert.equal(answer('set altitude 12000', state, context, now), null);
-  assert.equal(answer('do not ask what is selected altitude', state, context, now), null);
-  state.values['radios.com1.status'] = 1;
-  assert.equal(answer('com one active', state, context, now).ok, false);
-  delete state.valueUpdatedAt[field];
-  assert.equal(freshAircraftValue(state, field, now), null);
-  assert.equal(answer('what is selected altitude', state, context, now).ok, false);
-});

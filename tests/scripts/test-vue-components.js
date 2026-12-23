@@ -3988,7 +3988,11 @@ async function main() {
     });
     assert.doesNotMatch(queryOnly.html, /data-flight-plan-query-guide|Ask about the flight plan/);
 
-    const commandsOnly = await renderComponent(panel, ({ useAircraftControlsStore }) => {
+    const commandsOnly = await renderComponent(panel, ({ useAircraftControlsStore, useVoiceControlStore }) => {
+      const voice = useVoiceControlStore();
+      voice.setBridgeAvailable(true);
+      voice.applyRuntimeInfo({ enabled: true, available: true });
+      voice.setState('ready');
       useAircraftControlsStore().applyControlCapabilities({
         aircraftCommands: {
           profileKey: 'test/generic', profileRevision: 1, configurationId: 'generic',
@@ -3999,6 +4003,8 @@ async function main() {
       });
       useAircraftControlsStore().setAvailability({ enabled: true, reason: 'Ready.' });
     });
+    assert.match(commandsOnly.html, /<button[^>]*data-voice-push-to-talk[^>]*>/);
+    assert.doesNotMatch(commandsOnly.html, /<button[^>]*data-voice-push-to-talk[^>]*\sdisabled(?:\s|=|>)/);
     assert.doesNotMatch(commandsOnly.html, /data-flight-plan-query-guide|Try saying/);
 
     const blocked = await renderComponent(panel, ({ useAircraftControlsStore }) => {
@@ -4559,7 +4565,7 @@ async function main() {
 
     assert.match(
       html,
-      /<button[^>]*disabled[^>]*aria-describedby="voice-control-status"/,
+      /<button[^>]*\sdisabled(?:\s|=)[^>]*aria-describedby="voice-control-status"/,
       'held failure feedback must not make push to talk clickable while simulator writes are blocked',
     );
   });
@@ -4568,15 +4574,22 @@ async function main() {
     const { html } = await renderComponent(
       path.join('src', 'vue', 'components', 'VoiceControlPanel.vue'),
       ({ useAircraftControlsStore, useVoiceControlStore }) => {
+        useAircraftControlsStore().applyControlCapabilities({ aircraftCommands: {
+          profileKey: 'test/generic', profileRevision: 1, configurationId: 'generic',
+          commands: [{ id: 'baro.captain.exitStd', label: 'Exit STD', input: { kind: 'none' } }],
+        } });
         useAircraftControlsStore().setAvailability({ enabled: true, reason: 'Ready.' });
-        useVoiceControlStore().setBridgeAvailable(true); useVoiceControlStore().setState('failed', 'Verify aircraft state.');
+        const voice = useVoiceControlStore();
+        voice.setBridgeAvailable(true);
+        voice.applyRuntimeInfo({ enabled: true, available: true });
+        voice.setState('failed', 'Verify aircraft state.');
       },
       { props: { presentation: 'modal' } },
     );
 
     assert.match(
       html,
-      /<button[^>]*disabled[^>]*aria-describedby="voice-control-status"/,
+      /<button[^>]*\sdisabled(?:\s|=)[^>]*aria-describedby="voice-control-status"/,
       'held feedback must not expose an actionable PTT button without executable commands',
     );
     assert.match(html, /No voice commands for this aircraft/, 'the panel should explain why voice execution is blocked');

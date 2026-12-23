@@ -145,7 +145,7 @@ test('Fenix LS pulses the correct side and confirms its own fresh output without
   }
 });
 
-test('SDK query observations remain live for unchanged ClientData and retire with its generation', () => {
+test('SDK observations remain live for unchanged ClientData and retire with its generation', () => {
   assert.ok(loader.setActiveProfile('bundled/msfs/pmdg-777'), 'Missing PMDG 777 profile');
   const config = loader.getAircraftSpecificConfig();
   const now = Date.now(), field = 'flightGuidance.altitudeFt';
@@ -157,37 +157,5 @@ test('SDK query observations remain live for unchanged ClientData and retire wit
   for (const patch of [{ snapshotSequence: 0 }, { status: 'disconnected' }, { adapterId: 'wrong' }, { error: 'lost' }]) {
     const invalid = buildAircraftSpecificState({ config, frame: { ...frame, sdk: { ...sdk, ...patch } }, nowEpochMs: now });
     assert.equal(invalid.valueUpdatedAt[field], undefined); assert.ok(invalid.unavailable.includes(field));
-  }
-});
-
-test('family queries use their own fields, do not advertise unsupported data, and reject old deliveries', async () => {
-  const { answerAircraftStateQuery: answer, stateQueryExamples, canQueryAircraftState } = await import('../../frontend/src/voice/state-queries.js');
-  const now = Date.now();
-  for (const [family, profiles] of Object.entries(families)) for (const profileId of profiles) {
-    const altitude = family === 'pmdg-737' ? 'mcp.altitudeFt' : 'flightGuidance.altitudeFt';
-    const values = { [altitude]: 13000, 'efis.captain.minimumsMode': 'radio', 'efis.captain.radioMinimumsSet': true, 'efis.captain.radioMinimumsFt': 200 };
-    const state = { activeProfileKey: `bundled/msfs/${profileId}`, activeProfileRevision: 4, sourceStatus: 'connected', values, unavailable: [], receivedAt: now,
-      updatedAt: new Date(now).toISOString(), valueUpdatedAt: Object.fromEntries(Object.keys(values).map((id) => [id, new Date(now).toISOString()])) };
-    const context = { profileKey: state.activeProfileKey, profileRevision: 4 };
-    assert.equal(canQueryAircraftState(state), true);
-    assert.equal(answer('what is selected altitude', state, context, now).text, 'Selected altitude 13000 feet.');
-    assert.equal(answer('what is selected altitude', state, context, now + 2001).ok, false);
-    assert.equal(answer('what is selected altitude', state, { ...context, profileRevision: 5 }, now).ok, false);
-    assert.equal(answer('what are captain minimums', state, context, now).ok, family === 'pmdg-777');
-    if (family === 'pmdg-777') {
-      assert.equal(answer('what are captain minimums', state, context, now).text, 'captain radio minimums 200 feet.');
-      state.values['efis.captain.radioMinimumsSet'] = false;
-      assert.equal(answer('what are captain minimums', state, context, now).text, 'captain radio minimums not set.');
-      state.values['efis.captain.radioMinimumsSet'] = true;
-      for (const field of ['efis.captain.radioMinimumsSet', 'efis.captain.radioMinimumsFt']) {
-        const timestamp = state.valueUpdatedAt[field]; delete state.valueUpdatedAt[field];
-        assert.equal(answer('what are captain minimums', state, context, now).ok, false);
-        state.valueUpdatedAt[field] = timestamp;
-      }
-      assert.equal(answer('what are first officer minimums', state, context, now).ok, false, 'captain values cannot answer the other side');
-    }
-    assert.equal(stateQueryExamples(state).includes('what is com 1 active'), false);
-    assert.equal(canQueryAircraftState({ ...state, activeProfileKey: `local/msfs/${profileId}` }), false);
-    delete state.valueUpdatedAt[altitude]; assert.equal(answer('what is selected altitude', state, context, now).ok, false);
   }
 });

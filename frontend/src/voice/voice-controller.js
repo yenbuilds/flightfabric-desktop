@@ -5,6 +5,7 @@ import {
   enumerateAudioInputDevices,
 } from './pcm-capture.js';
 import {
+  hasVoiceCommands,
   incompleteVoiceCommandPrompt,
   interpretAircraftVoiceCommand,
 } from './command-interpreter.js';
@@ -19,8 +20,7 @@ import {
   commandObservationFailureText,
 } from '../aircraft/command-result-presentation.js';
 import { createPushToTalkTone } from './push-to-talk-tone.js';
-import { answerAircraftStateQuery, canQueryAircraftState } from './state-queries.js';
-import { answerFlightPlanQuery } from './flight-plan-queries.js';
+import { answerFlightPlanQuery, canAskFlightPlan } from './flight-plan-queries.js';
 import { formatSquawk } from '../aircraft/transponder.js';
 import { createVoiceSetupTest } from './voice-setup-test.js';
 
@@ -203,20 +203,17 @@ export function createVoiceControlController({
 
   function activeCatalogue() {
     const catalogue = aircraftControlsStore?.aircraftCommandCatalogue || {};
-    return canQueryAircraftState(aircraftSpecificStore) && !catalogue.profileKey
+    return canAskFlightPlan(aircraftSpecificStore) && !catalogue.profileKey
       ? { ...catalogue, profileKey: aircraftSpecificStore.activeProfileKey, profileRevision: aircraftSpecificStore.activeProfileRevision } : catalogue;
   }
 
-  function voiceCommandCount() {
-    return Object.values(activeCatalogue().commands || {})
-      .filter((command) => Array.isArray(command?.speech?.patterns) && command.speech.patterns.length > 0)
-      .length;
+  function canSendVoiceCommands() {
+    return aircraftControlsStore?.availability?.enabled === true && hasVoiceCommands(activeCatalogue());
   }
 
   function isDevelopmentTranscriptionOnly() {
     return voiceStore.runtime.development === true
-      && !canQueryAircraftState(aircraftSpecificStore)
-      && (aircraftControlsStore?.availability?.enabled !== true || voiceCommandCount() === 0);
+      && !canAskFlightPlan(aircraftSpecificStore) && !canSendVoiceCommands();
   }
 
   function readyStatusText({ transcriptionOnly = false } = {}) {
@@ -298,12 +295,12 @@ export function createVoiceControlController({
     // command. Keep ownership of an in-flight command or its correlated result
     // until the command completes or the user starts a real replacement.
     if (pendingCommand || resultHeld) return;
-    if (aircraftControlsStore?.availability?.enabled !== true && !canQueryAircraftState(aircraftSpecificStore)) {
+    if (aircraftControlsStore?.availability?.enabled !== true && !canAskFlightPlan(aircraftSpecificStore)) {
       resultHeld = false;
       voiceStore.setState('blocked', aircraftControlsStore?.availability?.reason || 'Aircraft control is unavailable.');
       return;
     }
-    if (voiceCommandCount() === 0 && !canQueryAircraftState(aircraftSpecificStore)) {
+    if (!hasVoiceCommands(activeCatalogue()) && !canAskFlightPlan(aircraftSpecificStore)) {
       resultHeld = false;
       voiceStore.setState('blocked', 'This aircraft profile has no voice commands.');
       return;
@@ -464,12 +461,9 @@ export function createVoiceControlController({
     // dismiss the held result when no new command can start.
     if (
       resultHeld
-      && !canQueryAircraftState(aircraftSpecificStore)
+      && !canAskFlightPlan(aircraftSpecificStore)
       && !isDevelopmentTranscriptionOnly()
-      && (
-        aircraftControlsStore?.availability?.enabled !== true
-        || voiceCommandCount() === 0
-      )
+      && !canSendVoiceCommands()
     ) {
       return refuse();
     }
@@ -488,6 +482,7 @@ export function createVoiceControlController({
       // Freeze this decision for the entire utterance. A simulator/profile
       // appearing midway through an off-aircraft test must not make it send.
       transcriptionOnly: isDevelopmentTranscriptionOnly(),
+      readOnly: !canSendVoiceCommands(),
       profileKey: activeCatalogue().profileKey || '',
       profileRevision: activeCatalogue().profileRevision,
       configurationId: activeCatalogue().configurationId || '',
@@ -699,7 +694,7 @@ export function createVoiceControlController({
       const catalogueUnchanged = catalogue.profileKey === session.profileKey
         && catalogue.profileRevision === session.profileRevision
         && catalogue.configurationId === session.configurationId;
-      const match = catalogueUnchanged && voiceCommandCount() > 0
+      const match = catalogueUnchanged && hasVoiceCommands(catalogue)
         ? interpretAircraftVoiceCommand(transcript, catalogue)
         : null;
       if (match?.ok) {
@@ -747,12 +742,9 @@ export function createVoiceControlController({
       speakReadback(planQuery.spoken);
       return;
     }
-    const query = answerAircraftStateQuery(transcript, aircraftSpecificStore, session);
-    if (query) {
-      resultHeld = true;
-      voiceStore.setLastCommand(`Read aircraft state: ${query.id}`);
-      voiceStore.setState(query.ok ? 'sent' : 'error', query.text);
-      speakReadback(query.text);
+    if (session.readOnly || !canSendVoiceCommands()) {
+      // This utterance cannot write. A fresh press can still ask about the flight plan.
+      voiceStore.setState('error', 'Aircraft control was unavailable. Nothing was sent.');
       return;
     }
     const match = interpretAircraftVoiceCommand(transcript, catalogue);

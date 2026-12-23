@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
 import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
-import { aircraftQueryFamily } from '../../voice/state-queries.js';
+import { avionicsPresentation } from '../aircraft-specific/template-registry.js';
 import { freshAircraftPublicationTime, freshAircraftValue } from '../../aircraft/fresh-aircraft-value.js';
 import { BARO_SIDE_LABELS, baroSides, parseBaroPressure } from '../../aircraft/baro.js';
 
@@ -13,9 +13,9 @@ let timer;
 onMounted(() => { timer = setInterval(() => { now.value = Date.now(); }, 500); });
 onUnmounted(() => clearInterval(timer));
 const context = computed(() => `${controls.aircraftCommandCatalogue.profileKey}:${controls.aircraftCommandCatalogue.profileRevision}`);
-const fenix = computed(() => aircraftQueryFamily(controls.aircraftCommandCatalogue.profileKey) === 'fenix-a32x');
+const presentation = computed(() => avionicsPresentation(controls.aircraftCommandCatalogue.profileKey));
 const supported = computed(() => controls.isAircraftCommandSupported('baro.both.std'));
-const standardOnly = computed(() => controls.aircraftCommandCatalogue.profileKey === 'bundled/msfs/fbw-a380x');
+const standardOnly = computed(() => presentation.value.standardBaroOnly);
 const fresh = computed(() => specific.available
   && specific.activeProfileKey === controls.aircraftCommandCatalogue.profileKey
   && specific.activeProfileRevision === controls.aircraftCommandCatalogue.profileRevision
@@ -26,7 +26,7 @@ function field(side, property) {
 function read(id) { return fresh.value ? freshAircraftValue(specific, id, Math.max(now.value, Date.now())) : null; }
 const sideReady = (side) => standardOnly.value
   ? read(`baro.${side}.active`) === true && typeof read(`baro.${side}.std`) === 'boolean'
-  : fenix.value
+  : presentation.value.qnhSelector
   ? typeof read(`baro.${side}.qnh`) === 'boolean' && ['hpa', 'inhg'].includes(read(field(side, 'unitInHg')))
   : [0, 1, 2].includes(read(field(side, 'mode'))) && [0, 1, 2].includes(read(field(side, 'valueMode')))
   && typeof read(field(side, 'value')) === 'number' && Number.isFinite(read(field(side, 'value')))
@@ -41,7 +41,7 @@ const disabled = (operation) => !ready.value || busy.value || !controls.isAircra
 function display(side) {
   if (!healthy.value || !sideReady(side)) return '—';
   if (standardOnly.value) return read(`baro.${side}.std`) ? 'STD' : 'STD off';
-  if (fenix.value) {
+  if (presentation.value.qnhSelector) {
     if (read(`baro.${side}.qnh`) === false) return 'STD';
     const units = read(field(side, 'unitInHg')), pressure = read(`baro.${side}.${units}`);
     return typeof pressure === 'number' && Number.isFinite(pressure) && parseBaroPressure(pressure, units === 'inhg' ? 'inHg' : 'hPa') != null

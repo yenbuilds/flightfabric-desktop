@@ -37,24 +37,23 @@ export const useVoiceFirstCommandStore = defineStore('voiceFirstCommand', () => 
 
   // Returns true when the card opened. Showing counts against the session
   // budget once per session, even if the aircraft changes and it reopens.
-  function open({ example = '', aircraftName = '', readOnly = false } = {}) {
+  function open({ example = '', aircraftName = '' } = {}) {
     if (prompt.value || !eligible.value || !example) return false;
     if (!shownThisSession.value) {
       shownThisSession.value = true;
       record.value = { ...record.value, sessionsShown: record.value.sessionsShown + 1 };
     }
-    prompt.value = { stage: 'try', example: String(example), aircraftName: String(aircraftName || ''), readOnly };
+    prompt.value = { stage: 'try', example: String(example), aircraftName: String(aircraftName || '') };
     prompts.request(VOICE_FIRST_COMMAND_PROMPT_ID);
     return true;
   }
 
-  function updateContext({ example = '', aircraftName = '', readOnly = false } = {}) {
+  function updateContext({ example = '', aircraftName = '' } = {}) {
     if (!prompt.value || prompt.value.stage !== 'try') return;
     prompt.value = {
       ...prompt.value,
       example: String(example || prompt.value.example),
       aircraftName: String(aircraftName || ''),
-      readOnly,
     };
   }
 

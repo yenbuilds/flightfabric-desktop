@@ -583,11 +583,7 @@ test('MSFS toolbar page is served under a frameable CSP with an allowlisted file
     assert.equal(toolbarVersion.statusCode, 200);
     assert.match(String(toolbarVersion.headers['content-type']), /javascript/);
     assert.match(toolbarVersion.body, /FlightFabricToolbarVersion/);
-    const reference = await requestText(port, '/toolbar/voice-reference.json');
-    assert.equal(reference.statusCode, 200);
-    assert.match(String(reference.headers['content-type']), /json/);
-
-    for (const pathname of ['/toolbar/index.html.bak', '/toolbar/nested/toolbar.js', '/toolbar/main.js', '/toolbar/..%2Findex.html']) {
+    for (const pathname of ['/toolbar/voice-reference.json', '/toolbar/index.html.bak', '/toolbar/nested/toolbar.js', '/toolbar/main.js', '/toolbar/..%2Findex.html']) {
       const blocked = await requestText(port, pathname);
       assert.equal(blocked.statusCode, 404, pathname);
     }

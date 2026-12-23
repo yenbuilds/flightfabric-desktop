@@ -41,8 +41,6 @@ const note = computed(() => {
 watch(visible, (show) => {
   if (!show) cancelLocalPress();
 });
-const doneDetail = computed(() => voice.lastCommand?.startsWith('Read aircraft state:')
-  ? voice.statusText : voice.lastCommand || voice.statusText || 'Command sent.');
 
 async function enableVoice() {
   if (enabling.value) return;
@@ -65,17 +63,17 @@ async function enableVoice() {
   >
     <template v-if="card.prompt.stage === 'try'">
       <div class="min-w-0">
-        <div class="app-prompt-title">{{ card.prompt.readOnly ? 'Ask your aircraft a question' : 'Try one voice command' }}</div>
+        <div class="app-prompt-title">Try one voice command</div>
         <div class="app-prompt-intent">
           <template v-if="voiceOff">
             Turn on voice, hold the button, say
             <strong id="voice-first-command-example" class="text-fg">“{{ card.prompt.example }}”</strong>,
-            then let go. {{ card.prompt.readOnly ? 'This reads aircraft state without changing a control.' : 'This sends a command to your aircraft.' }}
+            then let go. This sends a command to your aircraft.
           </template>
           <template v-else>
             Hold the button, say
             <strong id="voice-first-command-example" class="text-fg">“{{ card.prompt.example }}”</strong>,
-            then let go. {{ card.prompt.readOnly ? 'See the answer here, without changing a control.' : 'Watch the flight deck, then listen for the readback.' }}
+            then let go. Watch the flight deck, then listen for the readback.
           </template>
         </div>
         <div v-if="note" id="voice-first-command-note" class="app-prompt-footnote" aria-live="polite">{{ note }}</div>
@@ -136,7 +134,7 @@ async function enableVoice() {
       <div class="min-w-0">
         <div class="app-prompt-reason">Voice control</div>
         <div class="app-prompt-title">That was voice control.</div>
-        <div id="voice-first-command-result" class="app-prompt-intent text-fg">{{ doneDetail }}</div>
+        <div id="voice-first-command-result" class="app-prompt-intent text-fg">{{ voice.lastCommand || voice.statusText || 'Command sent.' }}</div>
         <div class="app-prompt-intent">
           <template v-if="voice.runtime.controllerEnabled && voice.runtime.controller.binding">
             <template v-if="voice.runtime.controller.state === 'ready'">

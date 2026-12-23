@@ -289,6 +289,11 @@ function commandList(catalogue) {
   return [];
 }
 
+export function hasVoiceCommands(catalogue) {
+  return commandList(catalogue).some(command => command?.id && Array.isArray(command.speech?.patterns)
+    && command.speech.patterns.some(pattern => typeof pattern === 'string' && pattern.trim()));
+}
+
 function formatChoices(values) {
   const quoted = values.map((value) => `“${value}”`);
   if (quoted.length === 1) return quoted[0];

@@ -276,7 +276,6 @@ const TOOLBAR_ASSET_TYPES: Readonly<Record<string, string>> = Object.freeze({
   'taxi.js': 'application/javascript',
   'toolbar.js': 'application/javascript',
   'toolbar.css': 'text/css',
-  'voice-reference.json': 'application/json',
   'ping.svg': 'image/svg+xml',
 });
 export const TOOLBAR_FRAME_ANCESTORS = "'self' coui: coui://html_ui";

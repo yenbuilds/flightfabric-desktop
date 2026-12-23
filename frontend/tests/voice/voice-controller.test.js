@@ -1208,43 +1208,50 @@ test('generic flap buttons and voice cannot send overlapping relative adjustment
   } finally { await h.controller.dispose(); aircraftControl.clearPendingRequests(); }
 });
 
-test('state queries speak fresh observations while writes are unavailable and never call sendCommand', async () => {
-  for (const stale of [false, true]) {
-    const now = Date.now();
-    const state = { activeProfileKey: 'bundled/msfs/fbw-a32nx', activeProfileRevision: 2, sourceStatus: 'connected',
-      values: { 'controls.spoilersArmed': true }, unavailable: [], updatedAt: new Date(now).toISOString(), receivedAt: now,
-      valueUpdatedAt: { 'controls.spoilersArmed': new Date(now - (stale ? 60000 : 0)).toISOString() } };
-    const h = createHarness({ aircraftSpecificStore: state, availability: { enabled: false, reason: 'Read only' },
-      catalogue: { profileKey: state.activeProfileKey, profileRevision: 2, configurationId: 'fbw-a32nx', commands: {} } });
+test('retired cockpit questions cannot read live values or dispatch commands', async () => {
+  const now = new Date().toISOString();
+  const state = { activeProfileKey: 'bundled/msfs/fbw-a32nx', activeProfileRevision: 2, sourceStatus: 'connected',
+    values: { 'controls.spoilersArmed': true }, unavailable: [], updatedAt: now, receivedAt: Date.now(),
+    valueUpdatedAt: { 'controls.spoilersArmed': now } };
+  for (const text of ['are spoilers armed', 'what is selected altitude', 'what is captain qnh']) {
+    const h = createHarness({ aircraftSpecificStore: state, catalogue: {
+      profileKey: state.activeProfileKey, profileRevision: 2, configurationId: 'fbw-a32nx',
+      commands: [{ id: 'surfaces.spoilersArmed.set', label: 'Arm spoilers',
+        input: { kind: 'boolean' }, speech: { patterns: ['spoilers {value}'] } }],
+    } });
     await h.controller.initialize(); assert.equal(await h.controller.begin(), true);
     await h.controller.finish();
-    h.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: 'are spoilers armed' });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await h.emitRecognition({ type: 'final', sessionId: 'session_12345678', text });
+    assert.equal(h.voiceStore.status, 'unmatched', text);
     assert.equal(h.sentCommands.length, 0);
-    assert.equal(h.voiceStore.status, stale ? 'error' : 'sent');
-    assert.match(h.spokenReadbacks[0], stale ? /unavailable/ : /Ground spoilers armed/);
+    assert.equal(h.spokenReadbacks.length, 0);
     await h.controller.dispose();
   }
 });
 
-test('read-only queries work before a control catalogue and reject profile or data loss during capture', async () => {
-  for (const change of ['none', 'profile', 'disconnected', 'missing-field']) {
-    const now = Date.now();
-    const state = { activeProfileKey: 'bundled/msfs/fbw-a32nx', activeProfileRevision: 2, sourceStatus: 'connected',
-      values: { 'controls.spoilersArmed': false }, unavailable: [], updatedAt: new Date(now).toISOString(), receivedAt: now,
-      valueUpdatedAt: { 'controls.spoilersArmed': new Date(now).toISOString() } };
-    const h = createHarness({ aircraftSpecificStore: state, availability: { enabled: false, reason: 'Read only' },
-      catalogue: { profileKey: '', profileRevision: null, configurationId: '', commands: {} } });
-    await h.controller.initialize(); assert.equal(await h.controller.begin(), true);
+test('read-only voice attempts cannot write and leave push to talk ready for a SimBrief question', async t => {
+  for (const [atStart, atResult] of [[false, false], [false, true], [true, false]]) {
+    setActivePinia(createPinia());
+    const voiceStore = useVoiceControlStore();
+    const availability = { enabled: atStart };
+    const h = createHarness({ voiceStore, availability,
+      aircraftSpecificStore: { activeProfileKey: 'test/generic', activeProfileRevision: 1, sourceStatus: 'connected' },
+      simbriefStore: { plan: { origin: 'YSSY', destination: 'WSSS', cruiseAltFl: 'FL360' } },
+    });
+    t.after(() => h.controller.dispose());
+    await h.controller.initialize();
+    assert.equal(await h.controller.begin(), true);
+    availability.enabled = atResult;
     await h.controller.finish();
-    if (change === 'profile') state.activeProfileRevision++;
-    if (change === 'disconnected') state.sourceStatus = 'disconnected';
-    if (change === 'missing-field') state.valueUpdatedAt = {};
-    await h.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: 'are spoilers armed' });
+    await h.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: 'set heading 270' });
     assert.equal(h.sentCommands.length, 0);
-    assert.equal(h.voiceStore.status, change === 'none' ? 'sent' : 'error');
-    assert.equal(h.spokenReadbacks.includes('Ground spoilers disarmed.'), change === 'none');
-    await h.controller.dispose();
+    assert.equal(voiceStore.ready, true, 'retry must not need another telemetry update');
+    assert.match(voiceStore.statusText, /nothing was sent/i);
+    assert.equal(await h.controller.begin(), true);
+    await h.controller.finish();
+    await h.emitRecognition({ type: 'final', sessionId: 'session_next_2', text: 'what is the planned altitude' });
+    assert.match(voiceStore.statusText, /FL360/);
+    assert.equal(h.sentCommands.length, 0);
   }
 });
 
@@ -1260,7 +1267,7 @@ test('SimBrief flight plan questions read the loaded OFP on any voice-ready airc
     [null, 'what is the arrival', 'error', 'No SimBrief flight plan loaded. Fetch an OFP on the SimBrief tab first.',
       'No SimBrief flight plan loaded. Fetch an OFP on the SimBrief tab first.'],
   ];
-  // A generic command catalogue with no state queries still answers, as does a query-only aircraft.
+  // Flight plan questions also work with a connected read-only profile.
   for (const [current, phrase, status, text, spoken] of cases) for (const queryOnly of [false, true]) {
     const now = Date.now();
     const state = queryOnly ? { activeProfileKey: 'bundled/msfs/fbw-a32nx', activeProfileRevision: 2, sourceStatus: 'connected',
@@ -1276,36 +1283,6 @@ test('SimBrief flight plan questions read the loaded OFP on any voice-ready airc
     assert.equal(h.voiceStore.statusText, text, phrase);
     assert.equal(h.spokenReadbacks[0], spoken, phrase);
     assert.match(h.voiceStore.lastCommand, /^Read flight plan: flightPlan/);
-    await h.controller.dispose();
-  }
-});
-
-test('new altimeter and Fenix state questions speak observations without dispatching controls', async () => {
-  const cases = [
-    ['fbw-a32nx', 'what is captain q n h', { 'baro.captain.mode': 1, 'baro.captain.valueMode': 1,
-      'baro.captain.value': 1016, 'flightGuidance.baroUnitCaptain': false }, true, 'Captain Q N H one zero one six hectopascals.'],
-    ['fenix-a320', 'what is first officer qnh', { 'baro.firstOfficer.qnh': true,
-      'flightGuidance.baroUnitFirstOfficer': 'inhg', 'baro.firstOfficer.inhg': 29.90 }, true, 'First officer Q N H two nine decimal nine zero inches of mercury.'],
-    ['fenix-a320', 'are both altimeters on std', { 'baro.captain.qnh': false, 'baro.firstOfficer.qnh': false }, true, 'Yes. Both altimeters standard pressure.'],
-    ['fenix-a320', 'are both altimeters on std', { 'baro.captain.qnh': false }, false, 'Captain standard pressure. First officer altimeter data unavailable.'],
-    ['fenix-a320', 'are spoilers armed', { 'controls.speedbrakePosition': 0 }, true, 'Ground spoilers armed.'],
-    ['fenix-a320', 'what is autobrake', { 'controls.autobrake.low': false, 'controls.autobrake.medium': true,
-      'controls.autobrake.max': false }, true, 'Autobrake medium.'],
-  ];
-  for (const [profile, phrase, readings, ok, expected] of cases) for (const enabled of [false, true]) {
-    const now = Date.now(), values = { 'baro.healthy': true, ...readings };
-    const state = { activeProfileKey: `bundled/msfs/${profile}`, activeProfileRevision: 2, sourceStatus: 'connected', values,
-      unavailable: [], updatedAt: new Date(now).toISOString(), receivedAt: now,
-      valueUpdatedAt: Object.fromEntries(Object.keys(values).map(id => [id, new Date(now).toISOString()])) };
-    const h = createHarness({ aircraftSpecificStore: state, availability: { enabled, reason: 'Test access' },
-      catalogue: { profileKey: state.activeProfileKey, profileRevision: 2, configurationId: profile, commands: {} } });
-    await h.controller.initialize(); assert.equal(await h.controller.begin(), true);
-    await h.controller.finish();
-    await h.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: phrase });
-    assert.equal(h.sentCommands.length, 0, phrase);
-    assert.equal(h.voiceStore.status, ok ? 'sent' : 'error', phrase);
-    assert.equal(h.spokenReadbacks[0], expected, phrase);
-    assert.equal(h.voiceStore.statusText, expected, phrase);
     await h.controller.dispose();
   }
 });

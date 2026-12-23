@@ -10,7 +10,7 @@ import {
   initVoiceFirstCommandRuntime,
   normalizeFirstCommandRecord,
 } from '../../src/voice/first-command.js';
-import { firstVoiceCommandExample, voiceCommandExamples } from '../../src/voice/command-examples.js';
+import { firstVoiceCommandExample } from '../../src/voice/command-examples.js';
 import { useAircraftControlsStore } from '../../src/vue/stores/aircraft-controls.js';
 import { usePromptsStore } from '../../src/vue/stores/prompts.js';
 import { useVoiceControlStore } from '../../src/vue/stores/voice-control.js';
@@ -32,37 +32,6 @@ const SPEED = {
   speech: { patterns: ['set speed {value}'] },
 };
 const SILENT = { id: 'lights.strobe.on', label: 'Strobes on', input: { kind: 'boolean' } };
-
-test('first interaction prefers a fresh read-only question and falls back when its data is unavailable', async () => {
-  setActivePinia(createPinia());
-  const voice = useVoiceControlStore(), firstCommand = useVoiceFirstCommandStore();
-  const controls = useAircraftControlsStore();
-  voice.setBridgeAvailable(true);
-  seedCatalogue(controls, [HEADING]);
-  const now = Date.now();
-  const specific = reactive({ activeProfileKey: 'bundled/msfs/pmdg-737', activeProfileRevision: 8,
-    sourceStatus: 'connected', values: { 'mcp.altitudeFt': 5000 }, unavailable: [],
-    receivedAt: now, updatedAt: new Date(now).toISOString(),
-    valueUpdatedAt: { 'mcp.altitudeFt': new Date(now).toISOString() } });
-  const stop = initVoiceFirstCommandRuntime({ firstCommandStore: firstCommand, voiceStore: voice,
-    aircraftControlsStore: controls, aircraftSpecificStore: specific,
-    storage: createStorage(), windowRef: createWindow(), settleMs: 0 });
-  assert.equal(firstCommand.prompt.example, 'what is selected altitude');
-  assert.equal(firstCommand.prompt.readOnly, true);
-  specific.unavailable = ['mcp.altitudeFt'];
-  await nextTick();
-  assert.equal(firstCommand.prompt.example, 'Set heading 270');
-  assert.equal(firstCommand.prompt.readOnly, false);
-  specific.unavailable = [];
-  specific.valueUpdatedAt['mcp.altitudeFt'] = new Date(now - 60000).toISOString();
-  await nextTick();
-  assert.equal(firstCommand.prompt.readOnly, false, 'stale data cannot supply the first question');
-  firstCommand.mute();
-  specific.valueUpdatedAt['mcp.altitudeFt'] = new Date(now).toISOString();
-  await nextTick();
-  assert.equal(firstCommand.prompt, null, 'a fresh question respects the existing dismissal');
-  stop();
-});
 
 function createStorage(seed = {}) {
   const values = new Map(Object.entries(seed));
@@ -90,7 +59,7 @@ function seedCatalogue(controls, commands, { enabled = true } = {}) {
   controls.setAvailability({ enabled, reason: enabled ? 'Ready.' : 'Simulator is in a menu.' });
 }
 
-test('command examples quote a heading target first for the first command, altitude first for the panel', () => {
+test('the first command prefers a heading target, then altitude, then another supported phrase', () => {
   assert.deepEqual(firstVoiceCommandExample([SPEED, ALTITUDE, HEADING]), { commandId: HEADING.id, phrase: 'Set heading 270' });
   assert.deepEqual(firstVoiceCommandExample([SPEED, ALTITUDE]), { commandId: ALTITUDE.id, phrase: 'Set altitude ten thousand' });
   const ALTITUDE_HUNDRED = {
@@ -102,7 +71,6 @@ test('command examples quote a heading target first for the first command, altit
   assert.deepEqual(firstVoiceCommandExample([ALTITUDE_HUNDRED]), { commandId: ALTITUDE_HUNDRED.id, phrase: 'Set altitude ten thousand in hundreds' }, 'a mode variant is still better than nothing');
   assert.deepEqual(firstVoiceCommandExample([SILENT, SPEED]), { commandId: SPEED.id, phrase: 'Set speed 250' });
   assert.equal(firstVoiceCommandExample([SILENT]), null, 'a catalogue without speech patterns offers nothing to say');
-  assert.deepEqual(voiceCommandExamples([SPEED, HEADING, ALTITUDE]), ['Set altitude ten thousand', 'Set speed 250', 'Set heading 270']);
 });
 
 test('first-command record normalises defensively and blocks for the right reasons', () => {

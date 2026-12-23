@@ -156,6 +156,10 @@ for (const entry of loader.listProfiles()) {
     };
     const catalogue = buildAircraftControlCapabilities(profile, options).aircraftCommands;
     assert.ok(catalogue.configurationId, `${profileKey}: the desktop needs a configuration ID to route catalogue commands`);
+    for (const question of ['are spoilers armed', 'what is selected altitude', 'what are the flaps', 'what is the squawk',
+      'com one active', 'what is captain qnh', 'is captain on standard pressure', 'captain minimums', 'what is autobrake']) {
+      assert.equal(interpret(question, catalogue).ok, false, `${profileKey}: retired question must not operate a control: ${question}`);
+    }
     for (const command of catalogue.commands) {
       for (const pattern of command.speech?.patterns || []) {
         if (pattern.startsWith('set ') && pattern.includes('{value}')) {

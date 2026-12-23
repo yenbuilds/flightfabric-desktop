@@ -116,7 +116,7 @@ function assertBundledVoiceWorklet() {
   }
 }
 
-const TOOLBAR_PAGE_FILES = ['index.html', 'toolbar.js', 'presets.js', 'taxi.js', 'toolbar.css', 'voice-reference.json', 'ping.svg'];
+const TOOLBAR_PAGE_FILES = ['index.html', 'toolbar.js', 'presets.js', 'taxi.js', 'toolbar.css', 'ping.svg'];
 
 function assertBundledToolbarPage() {
   const missing = TOOLBAR_PAGE_FILES.filter((name) => !fs.existsSync(path.join(OUT_DIR, 'toolbar', name)));

@@ -1,6 +1,13 @@
 import { normalizeVoiceText } from './aviation-number-parser.js';
 import { spokenIdentifier, spokenRunway } from './local-readback.js';
 
+// A connected profile can support read-only SimBrief questions even before
+// its control catalogue is available. No cockpit reading is required.
+export function canAskFlightPlan(state) {
+  return state?.sourceStatus === 'connected' && typeof state.activeProfileKey === 'string'
+    && state.activeProfileKey.length > 0 && Number.isInteger(state.activeProfileRevision);
+}
+
 const NO_PLAN_TEXT = 'No SimBrief flight plan loaded. Fetch an OFP on the SimBrief tab first.';
 const INCOMPLETE_PLAN_TEXT = 'The loaded SimBrief flight plan has no departure or arrival airport.';
 const NO_ALTITUDE_TEXT = 'The loaded SimBrief flight plan has no planned altitude.';
@@ -56,10 +63,6 @@ function altitudeReadback(plan) {
 
 function sectionReadback(plan, section) {
   return section === 'altitude' ? altitudeReadback(plan) : legReadback(plan, section);
-}
-
-export function flightPlanQueryExamples() {
-  return queries.map((query) => query.phrases[0]);
 }
 
 /** Exact read-only phrases answered from the loaded SimBrief OFP; never dispatched as commands. */

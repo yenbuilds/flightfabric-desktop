@@ -1,7 +1,4 @@
-// Turns a catalogue's speech patterns into quotable "Try saying" phrases. The
-// voice panel and the first-command card share this so they never disagree
-// about the wording of a command.
-
+// Choose a single example for the first-command card.
 function sampleSpeechValue(command = {}) {
   if (command.input?.kind === 'boolean') return 'on';
   if (command.input?.kind === 'enum') return String(command.input.values?.[0] || '');
@@ -27,19 +24,6 @@ function isNumberTarget(command, units, idFragment) {
   return command?.input?.kind === 'number'
     && command.input.units === units
     && String(command.id || '').toLowerCase().includes(idFragment);
-}
-
-function prioritizeAltitudeTarget(commands = []) {
-  const altitudeIndex = commands.findIndex((command) => isNumberTarget(command, 'feet', 'altitude'));
-  if (altitudeIndex <= 0) return commands;
-  return [commands[altitudeIndex], ...commands.filter((_, index) => index !== altitudeIndex)];
-}
-
-export function voiceCommandExamples(commands = [], { limit = 3 } = {}) {
-  return prioritizeAltitudeTarget(Array.isArray(commands) ? commands : [])
-    .map(speechExample)
-    .filter(Boolean)
-    .slice(0, limit);
 }
 
 // The one phrase to quote to somebody who has never used voice: a heading

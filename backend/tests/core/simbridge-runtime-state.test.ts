@@ -63,6 +63,8 @@ test('rememberReplayMessage stores latest state-like telemetry in deterministic 
   rememberReplayMessage(runtimeState, { type: 'aircraftSpecificState', profileKey: 'old', values: { 'afds.cmdA': true } });
   rememberReplayMessage(runtimeState, { type: 'altitude', msl: 17000, ra: 5000 });
   rememberReplayMessage(runtimeState, { type: 'ias', value: 280 });
+  // Retired pilot inputs must not return in the reconnect snapshot.
+  rememberReplayMessage(runtimeState, { type: 'controls', yokeX: 0.05, yokeY: 0 });
 
   assert.deepEqual(
     getReplayMessages(runtimeState).map((message) => message.type),

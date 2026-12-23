@@ -186,7 +186,7 @@ const TEST_STEPS = [
   ['node', ['--test', 'tests/scripts/test-baro-controls.js', 'tests/scripts/test-fenix-baro-controls.js', 'dist/backend/tests/aircraft/baro-execution-parity.test.js']],
   ['node', ['--test', 'dist/backend/tests/aircraft/a32nx-approach-controls.test.js']],
   ['node', ['--test', 'dist/backend/tests/aircraft/a32nx-atc-efis.test.js', 'dist/backend/tests/aircraft/guarded-display-entry.test.js', 'dist/backend/tests/aircraft/guarded-display-entry-contract.test.js', 'dist/backend/tests/aircraft/minimums-execution-parity.test.js']],
-  ['node', ['--test', 'frontend/tests/voice/state-queries.test.js', 'tests/scripts/test-a32nx-atc-voice.js', 'tests/scripts/test-atc-aircraft-families.js']],
+  ['node', ['--test', 'tests/scripts/test-a32nx-atc-voice.js', 'tests/scripts/test-atc-aircraft-families.js']],
   ['node', ['--test', 'tests/scripts/test-a32nx-approach-voice.js', 'tests/scripts/test-approach-aircraft-families.js']],
   ['node', ['--test', 'dist/backend/tests/aircraft/integration-engine/registry.test.js', 'dist/backend/tests/aircraft/integration-behavior.test.js']],
   ['node', ['--test', 'dist/backend/tests/aircraft/integration-engine/integration-yaml.test.js', 'dist/backend/tests/aircraft/integration-engine/action-definition-schema.test.js']],

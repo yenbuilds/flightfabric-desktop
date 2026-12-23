@@ -136,15 +136,6 @@ type AutopilotPayload = {
 
 const SELECTED_VS_TARGET_LIMIT_FPM = 9900;
 
-type ControlsPayload = {
-  yokeX: number | null;
-  yokeY: number | null;
-  rudderPedalPct: number | null;
-  noseSteerPct: number | null;
-  brakeLeftPct: number | null;
-  brakeRightPct: number | null;
-};
-
 type MessageTypesModule = {
   MSG: {
     LIGHTS: string;
@@ -164,7 +155,6 @@ type MessageTypesModule = {
     POSITION: string;
     ENVIRONMENT: string;
     AUTOPILOT: string;
-    CONTROLS: string;
     SIM_TIME: string;
   };
 };
@@ -340,19 +330,6 @@ function normalizeSelectedVerticalSpeedTarget(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   const rounded = Math.round(value);
   return Math.abs(rounded) <= SELECTED_VS_TARGET_LIMIT_FPM ? rounded : null;
-}
-
-function buildControlsBroadcastPayload(controls: ControlsPayload): AnyRecord {
-  const finite = (value: number | null) => value != null && Number.isFinite(value) ? value : null;
-  return {
-    type: MSG.CONTROLS,
-    yokeX: finite(controls.yokeX),
-    yokeY: finite(controls.yokeY),
-    rudderPedalPct: finite(controls.rudderPedalPct),
-    noseSteerPct: finite(controls.noseSteerPct),
-    brakeLeftPct: finite(controls.brakeLeftPct),
-    brakeRightPct: finite(controls.brakeRightPct),
-  };
 }
 
 function sendBasicStreams(broadcast: BroadcastFn, payload: BasicStreamsPayload): void {
@@ -535,14 +512,6 @@ function sendAutopilot(
   try { broadcast(message); } catch {}
 }
 
-function sendControls(
-  broadcast: BroadcastFn,
-  controls: ControlsPayload,
-): void {
-  if (typeof broadcast !== 'function') return;
-  try { broadcast(buildControlsBroadcastPayload(controls)); } catch {}
-}
-
 module.exports = {
   buildAltitudeBroadcastPayload,
   buildAutopilotBroadcastPayload,
@@ -560,7 +529,6 @@ module.exports = {
   sendEnvironment,
   assessAutopilotReliability,
   sendAutopilot,
-  sendControls,
 };
 
 export {};

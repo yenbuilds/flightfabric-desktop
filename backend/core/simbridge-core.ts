@@ -24,7 +24,7 @@ const {
   resolveStabilityPolicy,
   buildStabilityScoringContext,
 } = require('../stability/stability-policy');
-const { sendBasicStreams, sendAttitude, sendGear, sendFlapsSpoilers, sendSurface, sendFuel, sendPosition, sendEnvironment, assessAutopilotReliability, sendAutopilot, sendControls, sendSimTime } = require('../events/broadcasters');
+const { sendBasicStreams, sendAttitude, sendGear, sendFlapsSpoilers, sendSurface, sendFuel, sendPosition, sendEnvironment, assessAutopilotReliability, sendAutopilot, sendSimTime } = require('../events/broadcasters');
 const { normalizeSurface } = require('../telemetry-provider/simulator-state');
 const { updatePhase, getPhase } = require('../lifecycle/phase-runner');
 const { PHASES, APPROACH_PHASES } = require('../lifecycle/phases');
@@ -3944,15 +3944,6 @@ async function runSimbridgeCore({
     const normalizedSurface = normalizeSurface(surface, wow);
     sendSurface(broadcast, normalizedSurface);
     sendPosition(broadcast, { lat: frame.lat, lon: frame.lon, hdg: heading });
-
-    sendControls(broadcast, {
-      yokeX: fdmForFuel.yokeXPct != null ? fdmForFuel.yokeXPct / 100 : null,
-      yokeY: fdmForFuel.yokeYPct != null ? fdmForFuel.yokeYPct / 100 : null,
-      rudderPedalPct: fdmForFuel.rudderPedalPct,
-      noseSteerPct: fdmForFuel.noseSteerPct,
-      brakeLeftPct: fdmForFuel.brakeLeftPct,
-      brakeRightPct: fdmForFuel.brakeRightPct,
-    });
 
     const gearDecoded = overlayParkingBrakeSources({
       gear: decodeGearState(frame),

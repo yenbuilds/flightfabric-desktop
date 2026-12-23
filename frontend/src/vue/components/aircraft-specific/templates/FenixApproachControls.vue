@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useAircraftControlsStore } from '../../../stores/aircraft-controls.js';
 import { useAircraftSpecificStore } from '../../../stores/aircraft-specific.js';
-import { freshAircraftValue } from '../../../../voice/state-queries.js';
+import { freshAircraftValue } from '../../../../aircraft/fresh-aircraft-value.js';
 
 const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore();
 const now = ref(Date.now());
