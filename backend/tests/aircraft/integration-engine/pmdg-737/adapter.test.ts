@@ -1,15 +1,13 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const {
-  PMDG_737_ADAPTER_ID,
-  PMDG_737_INTEGRATION,
-  PMDG_737_600_PROFILE_KEY,
-  PMDG_737_700_PROFILE_KEY,
-  PMDG_737_800_PROFILE_KEY,
-  PMDG_737_900_PROFILE_KEY,
-} = require('../../../../aircraft/integration-engine/index');
 const { defaultAircraftIntegrationRegistry } = require('../../../../aircraft/integration-engine');
+const PMDG_737_ADAPTER_ID = 'pmdg-737';
+const PMDG_737_INTEGRATION = defaultAircraftIntegrationRegistry.getById(PMDG_737_ADAPTER_ID);
+const PMDG_737_600_PROFILE_KEY = 'bundled/msfs/pmdg-737-600';
+const PMDG_737_700_PROFILE_KEY = 'bundled/msfs/pmdg-737-700';
+const PMDG_737_800_PROFILE_KEY = 'bundled/msfs/pmdg-737';
+const PMDG_737_900_PROFILE_KEY = 'bundled/msfs/pmdg-737-900';
 const pmdg737Connector = require('../../../../telemetry-provider/sdk-connectors/pmdg-737-ng3-clientdata.json');
 const profileLoader = require('../../../../aircraft/profiles/aircraft-profile-loader');
 const { buildAircraftSpecificState } = require('../../../../aircraft/state/aircraft-specific-state');

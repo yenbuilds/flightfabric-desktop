@@ -53,4 +53,4 @@ export const fieldDefinitionSchema = strictObject({
       ] },
     }),
   },
-});
+}, ['sources']);

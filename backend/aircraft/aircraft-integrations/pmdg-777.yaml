@@ -430,7 +430,6 @@ integration:
 
     # efis
     efis.captain.baroMinimumsFt:
-      id: efis.captain.baroMinimumsFt
       sources:
         - route:
             type: sdk
@@ -440,7 +439,6 @@ integration:
             type: number
             precision: 0
     efis.captain.baroMinimumsSet:
-      id: efis.captain.baroMinimumsSet
       sources:
         - route:
             type: sdk
@@ -453,7 +451,6 @@ integration:
             falseValues:
               - false
     efis.captain.radioMinimumsFt:
-      id: efis.captain.radioMinimumsFt
       sources:
         - route:
             type: sdk
@@ -463,7 +460,6 @@ integration:
             type: number
             precision: 0
     efis.captain.radioMinimumsSet:
-      id: efis.captain.radioMinimumsSet
       sources:
         - route:
             type: sdk
@@ -476,7 +472,6 @@ integration:
             falseValues:
               - false
     efis.firstOfficer.baroMinimumsFt:
-      id: efis.firstOfficer.baroMinimumsFt
       sources:
         - route:
             type: sdk
@@ -486,7 +481,6 @@ integration:
             type: number
             precision: 0
     efis.firstOfficer.baroMinimumsSet:
-      id: efis.firstOfficer.baroMinimumsSet
       sources:
         - route:
             type: sdk
@@ -499,7 +493,6 @@ integration:
             falseValues:
               - false
     efis.firstOfficer.radioMinimumsFt:
-      id: efis.firstOfficer.radioMinimumsFt
       sources:
         - route:
             type: sdk
@@ -509,7 +502,6 @@ integration:
             type: number
             precision: 0
     efis.firstOfficer.radioMinimumsSet:
-      id: efis.firstOfficer.radioMinimumsSet
       sources:
         - route:
             type: sdk
@@ -524,7 +516,6 @@ integration:
 
     # aircraft
     aircraft.model:
-      id: aircraft.model
       sources:
         - route:
             type: sdk
@@ -542,7 +533,6 @@ integration:
 
     # flightGuidance
     flightGuidance.apEngaged:
-      id: flightGuidance.apEngaged
       sources:
         - route:
             type: sdk
@@ -555,7 +545,6 @@ integration:
             falseValues:
               - false
     flightGuidance.apLeft:
-      id: flightGuidance.apLeft
       sources:
         - route:
             type: sdk
@@ -568,7 +557,6 @@ integration:
             falseValues:
               - false
     flightGuidance.apRight:
-      id: flightGuidance.apRight
       sources:
         - route:
             type: sdk
@@ -581,7 +569,6 @@ integration:
             falseValues:
               - false
     flightGuidance.fdLeft:
-      id: flightGuidance.fdLeft
       sources:
         - route:
             type: sdk
@@ -594,7 +581,6 @@ integration:
             falseValues:
               - false
     flightGuidance.fdRight:
-      id: flightGuidance.fdRight
       sources:
         - route:
             type: sdk
@@ -607,7 +593,6 @@ integration:
             falseValues:
               - false
     flightGuidance.autothrottleActive:
-      id: flightGuidance.autothrottleActive
       sources:
         - route:
             type: sdk
@@ -620,7 +605,6 @@ integration:
             falseValues:
               - false
     flightGuidance.autothrottleArmed:
-      id: flightGuidance.autothrottleArmed
       sources:
         - route:
             type: sdk
@@ -633,7 +617,6 @@ integration:
             falseValues:
               - false
     flightGuidance.autothrottleArmedLeft:
-      id: flightGuidance.autothrottleArmedLeft
       sources:
         - route:
             type: sdk
@@ -646,7 +629,6 @@ integration:
             falseValues:
               - false
     flightGuidance.autothrottleArmedRight:
-      id: flightGuidance.autothrottleArmedRight
       sources:
         - route:
             type: sdk
@@ -659,7 +641,6 @@ integration:
             falseValues:
               - false
     flightGuidance.lnav:
-      id: flightGuidance.lnav
       sources:
         - route:
             type: sdk
@@ -672,7 +653,6 @@ integration:
             falseValues:
               - false
     flightGuidance.vnav:
-      id: flightGuidance.vnav
       sources:
         - route:
             type: sdk
@@ -685,7 +665,6 @@ integration:
             falseValues:
               - false
     flightGuidance.flch:
-      id: flightGuidance.flch
       sources:
         - route:
             type: sdk
@@ -698,7 +677,6 @@ integration:
             falseValues:
               - false
     flightGuidance.headingHold:
-      id: flightGuidance.headingHold
       sources:
         - route:
             type: sdk
@@ -711,7 +689,6 @@ integration:
             falseValues:
               - false
     flightGuidance.verticalSpeed:
-      id: flightGuidance.verticalSpeed
       sources:
         - route:
             type: sdk
@@ -724,7 +701,6 @@ integration:
             falseValues:
               - false
     flightGuidance.altitudeHold:
-      id: flightGuidance.altitudeHold
       sources:
         - route:
             type: sdk
@@ -737,7 +713,6 @@ integration:
             falseValues:
               - false
     flightGuidance.localizer:
-      id: flightGuidance.localizer
       sources:
         - route:
             type: sdk
@@ -750,7 +725,6 @@ integration:
             falseValues:
               - false
     flightGuidance.approach:
-      id: flightGuidance.approach
       sources:
         - route:
             type: sdk
@@ -763,7 +737,6 @@ integration:
             falseValues:
               - false
     flightGuidance.speedKts:
-      id: flightGuidance.speedKts
       sources:
         - route:
             type: sdk
@@ -773,7 +746,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.mach:
-      id: flightGuidance.mach
       sources:
         - route:
             type: sdk
@@ -783,7 +755,6 @@ integration:
             type: number
             precision: 3
     flightGuidance.headingDeg:
-      id: flightGuidance.headingDeg
       sources:
         - route:
             type: sdk
@@ -793,7 +764,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.altitudeFt:
-      id: flightGuidance.altitudeFt
       sources:
         - route:
             type: sdk
@@ -803,7 +773,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.vsFpm:
-      id: flightGuidance.vsFpm
       sources:
         - route:
             type: sdk
@@ -813,7 +782,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.fpaDeg:
-      id: flightGuidance.fpaDeg
       sources:
         - route:
             type: sdk
@@ -823,7 +791,6 @@ integration:
             type: number
             precision: 1
     flightGuidance.headingMode:
-      id: flightGuidance.headingMode
       sources:
         - route:
             type: sdk
@@ -835,7 +802,6 @@ integration:
               HDG: HDG
               TRK: TRK
     flightGuidance.verticalMode:
-      id: flightGuidance.verticalMode
       sources:
         - route:
             type: sdk
@@ -849,7 +815,6 @@ integration:
 
     # lights
     lights.landingLeft:
-      id: lights.landingLeft
       sources:
         - route:
             type: sdk
@@ -862,7 +827,6 @@ integration:
             falseValues:
               - false
     lights.landingRight:
-      id: lights.landingRight
       sources:
         - route:
             type: sdk
@@ -875,7 +839,6 @@ integration:
             falseValues:
               - false
     lights.landingNose:
-      id: lights.landingNose
       sources:
         - route:
             type: sdk
@@ -888,7 +851,6 @@ integration:
             falseValues:
               - false
     lights.beacon:
-      id: lights.beacon
       sources:
         - route:
             type: sdk
@@ -901,7 +863,6 @@ integration:
             falseValues:
               - false
     lights.nav:
-      id: lights.nav
       sources:
         - route:
             type: sdk
@@ -914,7 +875,6 @@ integration:
             falseValues:
               - false
     lights.logo:
-      id: lights.logo
       sources:
         - route:
             type: sdk
@@ -927,7 +887,6 @@ integration:
             falseValues:
               - false
     lights.wing:
-      id: lights.wing
       sources:
         - route:
             type: sdk
@@ -940,7 +899,6 @@ integration:
             falseValues:
               - false
     lights.turnoffLeft:
-      id: lights.turnoffLeft
       sources:
         - route:
             type: sdk
@@ -953,7 +911,6 @@ integration:
             falseValues:
               - false
     lights.turnoffRight:
-      id: lights.turnoffRight
       sources:
         - route:
             type: sdk
@@ -966,7 +923,6 @@ integration:
             falseValues:
               - false
     lights.taxi:
-      id: lights.taxi
       sources:
         - route:
             type: sdk
@@ -979,7 +935,6 @@ integration:
             falseValues:
               - false
     lights.strobe:
-      id: lights.strobe
       sources:
         - route:
             type: sdk
@@ -992,7 +947,6 @@ integration:
             falseValues:
               - false
     lights.emergencyMode:
-      id: lights.emergencyMode
       sources:
         - route:
             type: sdk
@@ -1007,7 +961,6 @@ integration:
 
     # cabin
     cabin.noSmokingMode:
-      id: cabin.noSmokingMode
       sources:
         - route:
             type: sdk
@@ -1020,7 +973,6 @@ integration:
               auto: auto
               on: on
     cabin.seatBeltsMode:
-      id: cabin.seatBeltsMode
       sources:
         - route:
             type: sdk
@@ -1035,7 +987,6 @@ integration:
 
     # visibility
     visibility.wiperLeftMode:
-      id: visibility.wiperLeftMode
       sources:
         - route:
             type: sdk
@@ -1049,7 +1000,6 @@ integration:
               low: low
               high: high
     visibility.wiperRightMode:
-      id: visibility.wiperRightMode
       sources:
         - route:
             type: sdk
@@ -1065,7 +1015,6 @@ integration:
 
     # systems
     systems.adiruOn:
-      id: systems.adiruOn
       sources:
         - route:
             type: sdk
@@ -1078,7 +1027,6 @@ integration:
             falseValues:
               - false
     systems.thrustAsymCompMode:
-      id: systems.thrustAsymCompMode
       sources:
         - route:
             type: sdk
@@ -1090,7 +1038,6 @@ integration:
               disconnect: disconnect
               auto: auto
     systems.serviceInterphoneOn:
-      id: systems.serviceInterphoneOn
       sources:
         - route:
             type: sdk
@@ -1103,7 +1050,6 @@ integration:
             falseValues:
               - false
     systems.electrical.standbyPowerMode:
-      id: systems.electrical.standbyPowerMode
       sources:
         - route:
             type: sdk
@@ -1116,7 +1062,6 @@ integration:
               auto: auto
               battery: battery
     systems.electrical.cabinUtility:
-      id: systems.electrical.cabinUtility
       sources:
         - route:
             type: sdk
@@ -1129,7 +1074,6 @@ integration:
             falseValues:
               - false
     systems.electrical.ifePassengerSeats:
-      id: systems.electrical.ifePassengerSeats
       sources:
         - route:
             type: sdk
@@ -1142,7 +1086,6 @@ integration:
             falseValues:
               - false
     systems.electrical.batteryOn:
-      id: systems.electrical.batteryOn
       sources:
         - route:
             type: sdk
@@ -1155,7 +1098,6 @@ integration:
             falseValues:
               - false
     systems.electrical.apuGeneratorOn:
-      id: systems.electrical.apuGeneratorOn
       sources:
         - route:
             type: sdk
@@ -1168,7 +1110,6 @@ integration:
             falseValues:
               - false
     systems.apuSelectorMode:
-      id: systems.apuSelectorMode
       sources:
         - route:
             type: sdk
@@ -1181,7 +1122,6 @@ integration:
               on: on
               start: start
     systems.electrical.busTieLeftMode:
-      id: systems.electrical.busTieLeftMode
       sources:
         - route:
             type: sdk
@@ -1193,7 +1133,6 @@ integration:
               off: off
               auto: auto
     systems.electrical.busTieRightMode:
-      id: systems.electrical.busTieRightMode
       sources:
         - route:
             type: sdk
@@ -1205,7 +1144,6 @@ integration:
               off: off
               auto: auto
     systems.electrical.externalPowerPrimaryOn:
-      id: systems.electrical.externalPowerPrimaryOn
       sources:
         - route:
             type: sdk
@@ -1218,7 +1156,6 @@ integration:
             falseValues:
               - false
     systems.electrical.externalPowerSecondaryOn:
-      id: systems.electrical.externalPowerSecondaryOn
       sources:
         - route:
             type: sdk
@@ -1231,7 +1168,6 @@ integration:
             falseValues:
               - false
     systems.electrical.externalPowerPrimaryAvailable:
-      id: systems.electrical.externalPowerPrimaryAvailable
       sources:
         - route:
             type: sdk
@@ -1244,7 +1180,6 @@ integration:
             falseValues:
               - false
     systems.electrical.externalPowerSecondaryAvailable:
-      id: systems.electrical.externalPowerSecondaryAvailable
       sources:
         - route:
             type: sdk
@@ -1257,7 +1192,6 @@ integration:
             falseValues:
               - false
     systems.electrical.generatorLeftOn:
-      id: systems.electrical.generatorLeftOn
       sources:
         - route:
             type: sdk
@@ -1270,7 +1204,6 @@ integration:
             falseValues:
               - false
     systems.electrical.generatorRightOn:
-      id: systems.electrical.generatorRightOn
       sources:
         - route:
             type: sdk
@@ -1283,7 +1216,6 @@ integration:
             falseValues:
               - false
     systems.electrical.backupGeneratorLeftOn:
-      id: systems.electrical.backupGeneratorLeftOn
       sources:
         - route:
             type: sdk
@@ -1296,7 +1228,6 @@ integration:
             falseValues:
               - false
     systems.electrical.backupGeneratorRightOn:
-      id: systems.electrical.backupGeneratorRightOn
       sources:
         - route:
             type: sdk
@@ -1309,7 +1240,6 @@ integration:
             falseValues:
               - false
     systems.ice.windowHeatLeftSide:
-      id: systems.ice.windowHeatLeftSide
       sources:
         - route:
             type: sdk
@@ -1322,7 +1252,6 @@ integration:
             falseValues:
               - false
     systems.ice.windowHeatLeftForward:
-      id: systems.ice.windowHeatLeftForward
       sources:
         - route:
             type: sdk
@@ -1335,7 +1264,6 @@ integration:
             falseValues:
               - false
     systems.ice.windowHeatRightForward:
-      id: systems.ice.windowHeatRightForward
       sources:
         - route:
             type: sdk
@@ -1348,7 +1276,6 @@ integration:
             falseValues:
               - false
     systems.ice.windowHeatRightSide:
-      id: systems.ice.windowHeatRightSide
       sources:
         - route:
             type: sdk
@@ -1361,7 +1288,6 @@ integration:
             falseValues:
               - false
     systems.hydraulics.enginePumpLeftOn:
-      id: systems.hydraulics.enginePumpLeftOn
       sources:
         - route:
             type: sdk
@@ -1374,7 +1300,6 @@ integration:
             falseValues:
               - false
     systems.hydraulics.enginePumpRightOn:
-      id: systems.hydraulics.enginePumpRightOn
       sources:
         - route:
             type: sdk
@@ -1387,7 +1312,6 @@ integration:
             falseValues:
               - false
     systems.hydraulics.electricPumpLeftOn:
-      id: systems.hydraulics.electricPumpLeftOn
       sources:
         - route:
             type: sdk
@@ -1400,7 +1324,6 @@ integration:
             falseValues:
               - false
     systems.hydraulics.electricPumpRightOn:
-      id: systems.hydraulics.electricPumpRightOn
       sources:
         - route:
             type: sdk
@@ -1413,7 +1336,6 @@ integration:
             falseValues:
               - false
     systems.hydraulics.demandElectricLeftMode:
-      id: systems.hydraulics.demandElectricLeftMode
       sources:
         - route:
             type: sdk
@@ -1426,7 +1348,6 @@ integration:
               auto: auto
               on: on
     systems.hydraulics.demandElectricRightMode:
-      id: systems.hydraulics.demandElectricRightMode
       sources:
         - route:
             type: sdk
@@ -1439,7 +1360,6 @@ integration:
               auto: auto
               on: on
     systems.hydraulics.demandAirLeftMode:
-      id: systems.hydraulics.demandAirLeftMode
       sources:
         - route:
             type: sdk
@@ -1452,7 +1372,6 @@ integration:
               auto: auto
               on: on
     systems.hydraulics.demandAirRightMode:
-      id: systems.hydraulics.demandAirRightMode
       sources:
         - route:
             type: sdk
@@ -1465,7 +1384,6 @@ integration:
               auto: auto
               on: on
     systems.fuel.crossfeedForwardOn:
-      id: systems.fuel.crossfeedForwardOn
       sources:
         - route:
             type: sdk
@@ -1478,7 +1396,6 @@ integration:
             falseValues:
               - false
     systems.fuel.crossfeedAftOn:
-      id: systems.fuel.crossfeedAftOn
       sources:
         - route:
             type: sdk
@@ -1491,7 +1408,6 @@ integration:
             falseValues:
               - false
     systems.fuel.pumpForwardLeftOn:
-      id: systems.fuel.pumpForwardLeftOn
       sources:
         - route:
             type: sdk
@@ -1504,7 +1420,6 @@ integration:
             falseValues:
               - false
     systems.fuel.pumpForwardRightOn:
-      id: systems.fuel.pumpForwardRightOn
       sources:
         - route:
             type: sdk
@@ -1517,7 +1432,6 @@ integration:
             falseValues:
               - false
     systems.fuel.pumpAftLeftOn:
-      id: systems.fuel.pumpAftLeftOn
       sources:
         - route:
             type: sdk
@@ -1530,7 +1444,6 @@ integration:
             falseValues:
               - false
     systems.fuel.pumpAftRightOn:
-      id: systems.fuel.pumpAftRightOn
       sources:
         - route:
             type: sdk
@@ -1543,7 +1456,6 @@ integration:
             falseValues:
               - false
     systems.fuel.pumpCenterLeftOn:
-      id: systems.fuel.pumpCenterLeftOn
       sources:
         - route:
             type: sdk
@@ -1556,7 +1468,6 @@ integration:
             falseValues:
               - false
     systems.fuel.pumpCenterRightOn:
-      id: systems.fuel.pumpCenterRightOn
       sources:
         - route:
             type: sdk
@@ -1569,7 +1480,6 @@ integration:
             falseValues:
               - false
     systems.wingAntiIce:
-      id: systems.wingAntiIce
       sources:
         - route:
             type: sdk
@@ -1582,7 +1492,6 @@ integration:
               auto: auto
               on: on
     systems.engineAntiIceLeft:
-      id: systems.engineAntiIceLeft
       sources:
         - route:
             type: sdk
@@ -1595,7 +1504,6 @@ integration:
               auto: auto
               on: on
     systems.engineAntiIceRight:
-      id: systems.engineAntiIceRight
       sources:
         - route:
             type: sdk
@@ -1608,7 +1516,6 @@ integration:
               auto: auto
               on: on
     systems.packLeft:
-      id: systems.packLeft
       sources:
         - route:
             type: sdk
@@ -1620,7 +1527,6 @@ integration:
               "false": off
               "true": auto
     systems.packRight:
-      id: systems.packRight
       sources:
         - route:
             type: sdk
@@ -1632,7 +1538,6 @@ integration:
               "false": off
               "true": auto
     systems.engineBleedLeft:
-      id: systems.engineBleedLeft
       sources:
         - route:
             type: sdk
@@ -1644,7 +1549,6 @@ integration:
               "false": off
               "true": auto
     systems.engineBleedRight:
-      id: systems.engineBleedRight
       sources:
         - route:
             type: sdk
@@ -1656,7 +1560,6 @@ integration:
               "false": off
               "true": auto
     systems.apuBleed:
-      id: systems.apuBleed
       sources:
         - route:
             type: sdk
@@ -1668,7 +1571,6 @@ integration:
               "false": off
               "true": auto
     systems.air.trimAirLeftOn:
-      id: systems.air.trimAirLeftOn
       sources:
         - route:
             type: sdk
@@ -1681,7 +1583,6 @@ integration:
             falseValues:
               - false
     systems.air.trimAirRightOn:
-      id: systems.air.trimAirRightOn
       sources:
         - route:
             type: sdk
@@ -1694,7 +1595,6 @@ integration:
             falseValues:
               - false
     systems.air.recircUpperOn:
-      id: systems.air.recircUpperOn
       sources:
         - route:
             type: sdk
@@ -1707,7 +1607,6 @@ integration:
             falseValues:
               - false
     systems.air.recircLowerOn:
-      id: systems.air.recircLowerOn
       sources:
         - route:
             type: sdk
@@ -1720,7 +1619,6 @@ integration:
             falseValues:
               - false
     systems.air.equipmentCoolingMode:
-      id: systems.air.equipmentCoolingMode
       sources:
         - route:
             type: sdk
@@ -1732,7 +1630,6 @@ integration:
               override: override
               auto: auto
     systems.air.gasperOn:
-      id: systems.air.gasperOn
       sources:
         - route:
             type: sdk
@@ -1745,7 +1642,6 @@ integration:
             falseValues:
               - false
     systems.air.outflowForwardMode:
-      id: systems.air.outflowForwardMode
       sources:
         - route:
             type: sdk
@@ -1757,7 +1653,6 @@ integration:
               manual: manual
               auto: auto
     systems.air.outflowAftMode:
-      id: systems.air.outflowAftMode
       sources:
         - route:
             type: sdk
@@ -1769,7 +1664,6 @@ integration:
               manual: manual
               auto: auto
     systems.air.mainDeckFlowMode:
-      id: systems.air.mainDeckFlowMode
       sources:
         - route:
             type: sdk
@@ -1783,7 +1677,6 @@ integration:
 
     # comfort
     comfort.flightDeckTemperaturePosition:
-      id: comfort.flightDeckTemperaturePosition
       sources:
         - route:
             type: sdk
@@ -1793,7 +1686,6 @@ integration:
             type: number
             precision: 0
     comfort.cabinTemperaturePosition:
-      id: comfort.cabinTemperaturePosition
       sources:
         - route:
             type: sdk
@@ -1803,7 +1695,6 @@ integration:
             type: number
             precision: 0
     comfort.leftShoulderHeatPercent:
-      id: comfort.leftShoulderHeatPercent
       sources:
         - route:
             type: sdk
@@ -1813,7 +1704,6 @@ integration:
             type: number
             precision: 0
     comfort.rightShoulderHeatPercent:
-      id: comfort.rightShoulderHeatPercent
       sources:
         - route:
             type: sdk
@@ -1823,7 +1713,6 @@ integration:
             type: number
             precision: 0
     comfort.leftFootHeatMode:
-      id: comfort.leftFootHeatMode
       sources:
         - route:
             type: sdk
@@ -1836,7 +1725,6 @@ integration:
               low: low
               high: high
     comfort.rightFootHeatMode:
-      id: comfort.rightFootHeatMode
       sources:
         - route:
             type: sdk
@@ -1851,7 +1739,6 @@ integration:
 
     # systems
     systems.engine.eecLeftMode:
-      id: systems.engine.eecLeftMode
       sources:
         - route:
             type: sdk
@@ -1863,7 +1750,6 @@ integration:
               alternate: alternate
               normal: normal
     systems.engine.eecRightMode:
-      id: systems.engine.eecRightMode
       sources:
         - route:
             type: sdk
@@ -1875,7 +1761,6 @@ integration:
               alternate: alternate
               normal: normal
     systems.engine.startLeftMode:
-      id: systems.engine.startLeftMode
       sources:
         - route:
             type: sdk
@@ -1887,7 +1772,6 @@ integration:
               start: start
               normal: normal
     systems.engine.startRightMode:
-      id: systems.engine.startRightMode
       sources:
         - route:
             type: sdk
@@ -1899,7 +1783,6 @@ integration:
               start: start
               normal: normal
     systems.engine.autostartOn:
-      id: systems.engine.autostartOn
       sources:
         - route:
             type: sdk
@@ -1912,7 +1795,6 @@ integration:
             falseValues:
               - false
     systems.engine.fuelControlLeftMode:
-      id: systems.engine.fuelControlLeftMode
       sources:
         - route:
             type: sdk
@@ -1924,7 +1806,6 @@ integration:
               cutoff: cutoff
               run: run
     systems.engine.fuelControlRightMode:
-      id: systems.engine.fuelControlRightMode
       sources:
         - route:
             type: sdk
@@ -1938,7 +1819,6 @@ integration:
 
     # flightGuidance
     flightGuidance.bankLimitMode:
-      id: flightGuidance.bankLimitMode
       sources:
         - route:
             type: sdk
@@ -1954,7 +1834,6 @@ integration:
               "25": "25"
               auto: auto
     flightGuidance.altitudeIncrementMode:
-      id: flightGuidance.altitudeIncrementMode
       sources:
         - route:
             type: sdk
@@ -1968,7 +1847,6 @@ integration:
 
     # displays
     displays.inboardLeftMode:
-      id: displays.inboardLeftMode
       sources:
         - route:
             type: sdk
@@ -1982,7 +1860,6 @@ integration:
               mfd: mfd
               eicas: eicas
     displays.inboardRightMode:
-      id: displays.inboardRightMode
       sources:
         - route:
             type: sdk
@@ -1996,7 +1873,6 @@ integration:
               nd: nd
               pfd: pfd
     displays.fmcSourceMode:
-      id: displays.fmcSourceMode
       sources:
         - route:
             type: sdk
@@ -2011,7 +1887,6 @@ integration:
 
     # efis
     efis.captain.minimumsMode:
-      id: efis.captain.minimumsMode
       sources:
         - route:
             type: sdk
@@ -2023,7 +1898,6 @@ integration:
               radio: radio
               baro: baro
     efis.captain.baroUnitsMode:
-      id: efis.captain.baroUnitsMode
       sources:
         - route:
             type: sdk
@@ -2035,7 +1909,6 @@ integration:
               inhg: inhg
               hpa: hpa
     efis.captain.bearingLeftMode:
-      id: efis.captain.bearingLeftMode
       sources:
         - route:
             type: sdk
@@ -2048,7 +1921,6 @@ integration:
               off: off
               adf: adf
     efis.captain.bearingRightMode:
-      id: efis.captain.bearingRightMode
       sources:
         - route:
             type: sdk
@@ -2061,7 +1933,6 @@ integration:
               off: off
               adf: adf
     efis.captain.mapMode:
-      id: efis.captain.mapMode
       sources:
         - route:
             type: sdk
@@ -2075,7 +1946,6 @@ integration:
               map: map
               plan: plan
     efis.captain.rangeNm:
-      id: efis.captain.rangeNm
       sources:
         - route:
             type: sdk
@@ -2092,7 +1962,6 @@ integration:
               "320": "320"
               "640": "640"
     efis.firstOfficer.minimumsMode:
-      id: efis.firstOfficer.minimumsMode
       sources:
         - route:
             type: sdk
@@ -2104,7 +1973,6 @@ integration:
               radio: radio
               baro: baro
     efis.firstOfficer.baroUnitsMode:
-      id: efis.firstOfficer.baroUnitsMode
       sources:
         - route:
             type: sdk
@@ -2116,7 +1984,6 @@ integration:
               inhg: inhg
               hpa: hpa
     efis.firstOfficer.bearingLeftMode:
-      id: efis.firstOfficer.bearingLeftMode
       sources:
         - route:
             type: sdk
@@ -2129,7 +1996,6 @@ integration:
               off: off
               adf: adf
     efis.firstOfficer.bearingRightMode:
-      id: efis.firstOfficer.bearingRightMode
       sources:
         - route:
             type: sdk
@@ -2142,7 +2008,6 @@ integration:
               off: off
               adf: adf
     efis.firstOfficer.mapMode:
-      id: efis.firstOfficer.mapMode
       sources:
         - route:
             type: sdk
@@ -2156,7 +2021,6 @@ integration:
               map: map
               plan: plan
     efis.firstOfficer.rangeNm:
-      id: efis.firstOfficer.rangeNm
       sources:
         - route:
             type: sdk
@@ -2175,7 +2039,6 @@ integration:
 
     # chronometer
     chronometer.captain.timeDateMode:
-      id: chronometer.captain.timeDateMode
       sources:
         - route:
             type: sdk
@@ -2187,7 +2050,6 @@ integration:
               utc: utc
               manual: manual
     chronometer.captain.setMode:
-      id: chronometer.captain.setMode
       sources:
         - route:
             type: sdk
@@ -2201,7 +2063,6 @@ integration:
               minutes: minutes
               hours-date: hours-date
     chronometer.captain.elapsedMode:
-      id: chronometer.captain.elapsedMode
       sources:
         - route:
             type: sdk
@@ -2214,7 +2075,6 @@ integration:
               hold: hold
               run: run
     chronometer.firstOfficer.timeDateMode:
-      id: chronometer.firstOfficer.timeDateMode
       sources:
         - route:
             type: sdk
@@ -2226,7 +2086,6 @@ integration:
               utc: utc
               manual: manual
     chronometer.firstOfficer.setMode:
-      id: chronometer.firstOfficer.setMode
       sources:
         - route:
             type: sdk
@@ -2240,7 +2099,6 @@ integration:
               minutes: minutes
               hours-date: hours-date
     chronometer.firstOfficer.elapsedMode:
-      id: chronometer.firstOfficer.elapsedMode
       sources:
         - route:
             type: sdk
@@ -2255,7 +2113,6 @@ integration:
 
     # transponder
     transponder.sourceMode:
-      id: transponder.sourceMode
       sources:
         - route:
             type: sdk
@@ -2267,7 +2124,6 @@ integration:
               left: left
               right: right
     transponder.altitudeSourceMode:
-      id: transponder.altitudeSourceMode
       sources:
         - route:
             type: sdk
@@ -2279,7 +2135,6 @@ integration:
               normal: normal
               alternate: alternate
     transponder.mode:
-      id: transponder.mode
       sources:
         - route:
             type: sdk
@@ -2296,7 +2151,6 @@ integration:
 
     # lights
     lights.storm:
-      id: lights.storm
       sources:
         - route:
             type: sdk
@@ -2311,7 +2165,6 @@ integration:
 
     # lighting
     lighting.masterBrightOn:
-      id: lighting.masterBrightOn
       sources:
         - route:
             type: sdk
@@ -2324,7 +2177,6 @@ integration:
             falseValues:
               - false
     lighting.indicatorLightsMode:
-      id: lighting.indicatorLightsMode
       sources:
         - route:
             type: sdk
@@ -2337,7 +2189,6 @@ integration:
               bright: bright
               dim: dim
     lighting.floorMode:
-      id: lighting.floorMode
       sources:
         - route:
             type: sdk
@@ -2350,7 +2201,6 @@ integration:
               off: off
               dim: dim
     lighting.domePercent:
-      id: lighting.domePercent
       sources:
         - route:
             type: sdk
@@ -2360,7 +2210,6 @@ integration:
             type: number
             precision: 0
     lighting.circuitBreakerPercent:
-      id: lighting.circuitBreakerPercent
       sources:
         - route:
             type: sdk
@@ -2370,7 +2219,6 @@ integration:
             type: number
             precision: 0
     lighting.overheadPanelPercent:
-      id: lighting.overheadPanelPercent
       sources:
         - route:
             type: sdk
@@ -2380,7 +2228,6 @@ integration:
             type: number
             precision: 0
     lighting.glareshieldPanelPercent:
-      id: lighting.glareshieldPanelPercent
       sources:
         - route:
             type: sdk
@@ -2390,7 +2237,6 @@ integration:
             type: number
             precision: 0
     lighting.glareshieldFloodPercent:
-      id: lighting.glareshieldFloodPercent
       sources:
         - route:
             type: sdk
@@ -2400,7 +2246,6 @@ integration:
             type: number
             precision: 0
     lighting.masterBrightnessPercent:
-      id: lighting.masterBrightnessPercent
       sources:
         - route:
             type: sdk
@@ -2410,7 +2255,6 @@ integration:
             type: number
             precision: 0
     lighting.leftPanelPercent:
-      id: lighting.leftPanelPercent
       sources:
         - route:
             type: sdk
@@ -2420,7 +2264,6 @@ integration:
             type: number
             precision: 0
     lighting.leftFloodPercent:
-      id: lighting.leftFloodPercent
       sources:
         - route:
             type: sdk
@@ -2430,7 +2273,6 @@ integration:
             type: number
             precision: 0
     lighting.leftOutboardDisplayPercent:
-      id: lighting.leftOutboardDisplayPercent
       sources:
         - route:
             type: sdk
@@ -2440,7 +2282,6 @@ integration:
             type: number
             precision: 0
     lighting.leftInboardDisplayPercent:
-      id: lighting.leftInboardDisplayPercent
       sources:
         - route:
             type: sdk
@@ -2450,7 +2291,6 @@ integration:
             type: number
             precision: 0
     lighting.rightPanelPercent:
-      id: lighting.rightPanelPercent
       sources:
         - route:
             type: sdk
@@ -2460,7 +2300,6 @@ integration:
             type: number
             precision: 0
     lighting.rightFloodPercent:
-      id: lighting.rightFloodPercent
       sources:
         - route:
             type: sdk
@@ -2470,7 +2309,6 @@ integration:
             type: number
             precision: 0
     lighting.rightInboardDisplayPercent:
-      id: lighting.rightInboardDisplayPercent
       sources:
         - route:
             type: sdk
@@ -2480,7 +2318,6 @@ integration:
             type: number
             precision: 0
     lighting.rightOutboardDisplayPercent:
-      id: lighting.rightOutboardDisplayPercent
       sources:
         - route:
             type: sdk
@@ -2490,7 +2327,6 @@ integration:
             type: number
             precision: 0
     lighting.upperDisplayPercent:
-      id: lighting.upperDisplayPercent
       sources:
         - route:
             type: sdk
@@ -2500,7 +2336,6 @@ integration:
             type: number
             precision: 0
     lighting.lowerDisplayPercent:
-      id: lighting.lowerDisplayPercent
       sources:
         - route:
             type: sdk
@@ -2510,7 +2345,6 @@ integration:
             type: number
             precision: 0
     lighting.aislePanelPercent:
-      id: lighting.aislePanelPercent
       sources:
         - route:
             type: sdk
@@ -2520,7 +2354,6 @@ integration:
             type: number
             precision: 0
     lighting.aisleFloodPercent:
-      id: lighting.aisleFloodPercent
       sources:
         - route:
             type: sdk
@@ -2532,7 +2365,6 @@ integration:
 
     # systems
     systems.irsAligned:
-      id: systems.irsAligned
       sources:
         - route:
             type: sdk
@@ -2545,7 +2377,6 @@ integration:
             falseValues:
               - false
     systems.apuRunning:
-      id: systems.apuRunning
       sources:
         - route:
             type: sdk
@@ -2560,7 +2391,6 @@ integration:
 
     # warnings
     warnings.masterWarning:
-      id: warnings.masterWarning
       sources:
         - route:
             type: sdk
@@ -2573,7 +2403,6 @@ integration:
             falseValues:
               - false
     warnings.masterCaution:
-      id: warnings.masterCaution
       sources:
         - route:
             type: sdk
@@ -2588,7 +2417,6 @@ integration:
 
     # controls
     controls.gearDown:
-      id: controls.gearDown
       sources:
         - route:
             type: sdk
@@ -2601,7 +2429,6 @@ integration:
             falseValues:
               - false
     controls.parkingBrake:
-      id: controls.parkingBrake
       sources:
         - route:
             type: sdk
@@ -2614,7 +2441,6 @@ integration:
             falseValues:
               - false
     controls.autobrakeMode:
-      id: controls.autobrakeMode
       sources:
         - route:
             type: sdk
@@ -2630,7 +2456,6 @@ integration:
               disarm: disarm
               max: max
     controls.speedbrakePercent:
-      id: controls.speedbrakePercent
       sources:
         - route:
             type: sdk
@@ -2640,7 +2465,6 @@ integration:
             type: number
             precision: 0
     controls.speedbrakeState:
-      id: controls.speedbrakeState
       sources:
         - route:
             type: sdk
@@ -2653,7 +2477,6 @@ integration:
               armed: armed
               extended: extended
     controls.flapsLabel:
-      id: controls.flapsLabel
       sources:
         - route:
             type: sdk
@@ -2672,7 +2495,6 @@ integration:
 
     # surveillance
     surveillance.squawk:
-      id: surveillance.squawk
       sources:
         - route:
             type: lvar
@@ -2681,7 +2503,6 @@ integration:
           decode:
             type: squawk-bco16
     surveillance.powered:
-      id: surveillance.powered
       sources:
         - route:
             type: lvar
@@ -2698,7 +2519,6 @@ integration:
             falseValues:
               - 0
     surveillance.transmitting:
-      id: surveillance.transmitting
       sources:
         - route:
             type: lvar
@@ -2719,7 +2539,6 @@ integration:
 
     # systems
     systems.apuSelector.start:
-      id: systems.apuSelector.start
       guard:
         groupId: pmdg777.systems.apuSelector
         cooldownMs: 3000
@@ -2752,7 +2571,6 @@ integration:
 
     # mcp
     mcp.ias.set:
-      id: mcp.ias.set
       input:
         type: number
         min: 100
@@ -2778,7 +2596,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     mcp.mach.set:
-      id: mcp.mach.set
       input:
         type: number
         min: 0.4
@@ -2804,7 +2621,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     mcp.heading.set:
-      id: mcp.heading.set
       input:
         type: number
         min: 0
@@ -2830,7 +2646,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     mcp.altitude.set:
-      id: mcp.altitude.set
       input:
         type: number
         min: 0
@@ -2856,7 +2671,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     mcp.verticalSpeed.set:
-      id: mcp.verticalSpeed.set
       input:
         type: number
         min: -7900
@@ -2882,7 +2696,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     mcp.fpa.set:
-      id: mcp.fpa.set
       input:
         type: number
         min: -9.9
@@ -2910,7 +2723,6 @@ integration:
 
     # afds
     afds.flightDirectorCaptain.off:
-      id: afds.flightDirectorCaptain.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.afds.flightDirectorCaptain
@@ -2929,7 +2741,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.flightDirectorCaptain.on:
-      id: afds.flightDirectorCaptain.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.afds.flightDirectorCaptain
@@ -2948,7 +2759,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.flightDirectorFirstOfficer.off:
-      id: afds.flightDirectorFirstOfficer.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.afds.flightDirectorFirstOfficer
@@ -2967,7 +2777,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.flightDirectorFirstOfficer.on:
-      id: afds.flightDirectorFirstOfficer.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.afds.flightDirectorFirstOfficer
@@ -2986,7 +2795,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.headingMode.hdg:
-      id: afds.headingMode.hdg
       guard:
         cooldownMs: 650
         groupId: pmdg777.mcp.heading
@@ -3005,7 +2813,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.headingMode.trk:
-      id: afds.headingMode.trk
       guard:
         cooldownMs: 650
         groupId: pmdg777.mcp.heading
@@ -3024,7 +2831,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.verticalMode.vs:
-      id: afds.verticalMode.vs
       guard:
         cooldownMs: 650
         groupId: pmdg777.mcp.vertical
@@ -3043,7 +2849,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.verticalMode.fpa:
-      id: afds.verticalMode.fpa
       guard:
         cooldownMs: 650
         groupId: pmdg777.mcp.vertical
@@ -3062,7 +2867,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.autothrottleArmLeft.off:
-      id: afds.autothrottleArmLeft.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.afds.autothrottleArmLeft
@@ -3081,7 +2885,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.autothrottleArmLeft.on:
-      id: afds.autothrottleArmLeft.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.afds.autothrottleArmLeft
@@ -3100,7 +2903,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.autothrottleArmRight.off:
-      id: afds.autothrottleArmRight.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.afds.autothrottleArmRight
@@ -3119,7 +2921,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.autothrottleArmRight.on:
-      id: afds.autothrottleArmRight.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.afds.autothrottleArmRight
@@ -3138,7 +2939,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.apLeft.engage:
-      id: afds.apLeft.engage
       guard:
         cooldownMs: 650
         groupId: pmdg777.flightGuidance.apLeft
@@ -3157,7 +2957,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.apRight.engage:
-      id: afds.apRight.engage
       guard:
         cooldownMs: 650
         groupId: pmdg777.flightGuidance.apRight
@@ -3176,7 +2975,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.lnav.engage:
-      id: afds.lnav.engage
       guard:
         cooldownMs: 650
         groupId: pmdg777.flightGuidance.lnav
@@ -3195,7 +2993,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.vnav.engage:
-      id: afds.vnav.engage
       guard:
         cooldownMs: 650
         groupId: pmdg777.flightGuidance.vnav
@@ -3214,7 +3011,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.levelChange.engage:
-      id: afds.levelChange.engage
       guard:
         cooldownMs: 650
         groupId: pmdg777.flightGuidance.flch
@@ -3233,7 +3029,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.headingSelect.engage:
-      id: afds.headingSelect.engage
       guard:
         cooldownMs: 650
         groupId: pmdg777.mcp.heading
@@ -3249,7 +3044,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     afds.headingHold.engage:
-      id: afds.headingHold.engage
       guard:
         cooldownMs: 650
         groupId: pmdg777.flightGuidance.headingHold
@@ -3268,7 +3062,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.verticalSpeed.engage:
-      id: afds.verticalSpeed.engage
       guard:
         cooldownMs: 650
         groupId: pmdg777.flightGuidance.verticalSpeed
@@ -3287,7 +3080,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.altitudeHold.engage:
-      id: afds.altitudeHold.engage
       guard:
         cooldownMs: 650
         groupId: pmdg777.flightGuidance.altitudeHold
@@ -3306,7 +3098,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.vorLoc.engage:
-      id: afds.vorLoc.engage
       guard:
         cooldownMs: 650
         groupId: pmdg777.flightGuidance.localizer
@@ -3325,7 +3116,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     afds.approach.engage:
-      id: afds.approach.engage
       guard:
         cooldownMs: 650
         groupId: pmdg777.flightGuidance.approach
@@ -3346,7 +3136,6 @@ integration:
 
     # lights
     lights.landingLeft.off:
-      id: lights.landingLeft.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.landingLeft
@@ -3365,7 +3154,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.landingLeft.on:
-      id: lights.landingLeft.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.landingLeft
@@ -3384,7 +3172,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.landingNose.off:
-      id: lights.landingNose.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.landingNose
@@ -3403,7 +3190,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.landingNose.on:
-      id: lights.landingNose.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.landingNose
@@ -3422,7 +3208,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.landingRight.off:
-      id: lights.landingRight.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.landingRight
@@ -3441,7 +3226,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.landingRight.on:
-      id: lights.landingRight.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.landingRight
@@ -3460,7 +3244,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.beacon.off:
-      id: lights.beacon.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.beacon
@@ -3479,7 +3262,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.beacon.on:
-      id: lights.beacon.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.beacon
@@ -3498,7 +3280,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.nav.off:
-      id: lights.nav.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.nav
@@ -3517,7 +3298,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.nav.on:
-      id: lights.nav.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.nav
@@ -3536,7 +3316,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.logo.off:
-      id: lights.logo.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.logo
@@ -3555,7 +3334,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.logo.on:
-      id: lights.logo.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.logo
@@ -3574,7 +3352,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.wing.off:
-      id: lights.wing.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.wing
@@ -3593,7 +3370,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.wing.on:
-      id: lights.wing.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.wing
@@ -3612,7 +3388,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.turnoffLeft.off:
-      id: lights.turnoffLeft.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.turnoffLeft
@@ -3631,7 +3406,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.turnoffLeft.on:
-      id: lights.turnoffLeft.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.turnoffLeft
@@ -3650,7 +3424,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.turnoffRight.off:
-      id: lights.turnoffRight.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.turnoffRight
@@ -3669,7 +3442,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.turnoffRight.on:
-      id: lights.turnoffRight.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.turnoffRight
@@ -3688,7 +3460,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.taxi.off:
-      id: lights.taxi.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.taxi
@@ -3707,7 +3478,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.taxi.on:
-      id: lights.taxi.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.taxi
@@ -3726,7 +3496,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.strobe.off:
-      id: lights.strobe.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.strobe
@@ -3745,7 +3514,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lights.strobe.on:
-      id: lights.strobe.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lights.strobe
@@ -3827,7 +3595,6 @@ integration:
 
     # systems
     systems.adiru.off:
-      id: systems.adiru.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.adiru
@@ -3846,7 +3613,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.adiru.on:
-      id: systems.adiru.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.adiru
@@ -3865,7 +3631,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.cabinUtility.off:
-      id: systems.electrical.cabinUtility.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.cabinUtility
@@ -3884,7 +3649,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.cabinUtility.on:
-      id: systems.electrical.cabinUtility.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.cabinUtility
@@ -3903,7 +3667,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.ifePassengerSeats.off:
-      id: systems.electrical.ifePassengerSeats.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.ifePassengerSeats
@@ -3922,7 +3685,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.ifePassengerSeats.on:
-      id: systems.electrical.ifePassengerSeats.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.ifePassengerSeats
@@ -3941,7 +3703,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.battery.off:
-      id: systems.electrical.battery.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.battery
@@ -3960,7 +3721,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.battery.on:
-      id: systems.electrical.battery.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.battery
@@ -3979,7 +3739,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.apuGenerator.off:
-      id: systems.electrical.apuGenerator.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.apuGenerator
@@ -3998,7 +3757,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.apuGenerator.on:
-      id: systems.electrical.apuGenerator.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.apuGenerator
@@ -4017,7 +3775,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.generatorLeft.off:
-      id: systems.electrical.generatorLeft.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.generatorLeft
@@ -4036,7 +3793,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.generatorLeft.on:
-      id: systems.electrical.generatorLeft.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.generatorLeft
@@ -4055,7 +3811,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.generatorRight.off:
-      id: systems.electrical.generatorRight.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.generatorRight
@@ -4074,7 +3829,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.generatorRight.on:
-      id: systems.electrical.generatorRight.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.generatorRight
@@ -4093,7 +3847,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.backupGeneratorLeft.off:
-      id: systems.electrical.backupGeneratorLeft.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.backupGeneratorLeft
@@ -4112,7 +3865,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.backupGeneratorLeft.on:
-      id: systems.electrical.backupGeneratorLeft.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.backupGeneratorLeft
@@ -4131,7 +3883,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.backupGeneratorRight.off:
-      id: systems.electrical.backupGeneratorRight.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.backupGeneratorRight
@@ -4150,7 +3901,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.backupGeneratorRight.on:
-      id: systems.electrical.backupGeneratorRight.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.backupGeneratorRight
@@ -4169,7 +3919,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.ice.windowHeatLeftSide.off:
-      id: systems.ice.windowHeatLeftSide.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.ice.windowHeatLeftSide
@@ -4188,7 +3937,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.ice.windowHeatLeftSide.on:
-      id: systems.ice.windowHeatLeftSide.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.ice.windowHeatLeftSide
@@ -4207,7 +3955,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.ice.windowHeatLeftForward.off:
-      id: systems.ice.windowHeatLeftForward.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.ice.windowHeatLeftForward
@@ -4226,7 +3973,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.ice.windowHeatLeftForward.on:
-      id: systems.ice.windowHeatLeftForward.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.ice.windowHeatLeftForward
@@ -4245,7 +3991,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.ice.windowHeatRightForward.off:
-      id: systems.ice.windowHeatRightForward.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.ice.windowHeatRightForward
@@ -4264,7 +4009,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.ice.windowHeatRightForward.on:
-      id: systems.ice.windowHeatRightForward.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.ice.windowHeatRightForward
@@ -4283,7 +4027,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.ice.windowHeatRightSide.off:
-      id: systems.ice.windowHeatRightSide.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.ice.windowHeatRightSide
@@ -4302,7 +4045,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.ice.windowHeatRightSide.on:
-      id: systems.ice.windowHeatRightSide.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.ice.windowHeatRightSide
@@ -4321,7 +4063,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.hydraulics.enginePumpLeft.off:
-      id: systems.hydraulics.enginePumpLeft.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.hydraulics.enginePumpLeft
@@ -4340,7 +4081,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.hydraulics.enginePumpLeft.on:
-      id: systems.hydraulics.enginePumpLeft.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.hydraulics.enginePumpLeft
@@ -4359,7 +4099,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.hydraulics.enginePumpRight.off:
-      id: systems.hydraulics.enginePumpRight.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.hydraulics.enginePumpRight
@@ -4378,7 +4117,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.hydraulics.enginePumpRight.on:
-      id: systems.hydraulics.enginePumpRight.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.hydraulics.enginePumpRight
@@ -4397,7 +4135,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.hydraulics.electricPumpLeft.off:
-      id: systems.hydraulics.electricPumpLeft.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.hydraulics.electricPumpLeft
@@ -4416,7 +4153,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.hydraulics.electricPumpLeft.on:
-      id: systems.hydraulics.electricPumpLeft.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.hydraulics.electricPumpLeft
@@ -4435,7 +4171,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.hydraulics.electricPumpRight.off:
-      id: systems.hydraulics.electricPumpRight.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.hydraulics.electricPumpRight
@@ -4454,7 +4189,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.hydraulics.electricPumpRight.on:
-      id: systems.hydraulics.electricPumpRight.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.hydraulics.electricPumpRight
@@ -4473,7 +4207,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.crossfeedForward.off:
-      id: systems.fuel.crossfeedForward.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.crossfeedForward
@@ -4492,7 +4225,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.crossfeedForward.on:
-      id: systems.fuel.crossfeedForward.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.crossfeedForward
@@ -4511,7 +4243,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.crossfeedAft.off:
-      id: systems.fuel.crossfeedAft.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.crossfeedAft
@@ -4530,7 +4261,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.crossfeedAft.on:
-      id: systems.fuel.crossfeedAft.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.crossfeedAft
@@ -4549,7 +4279,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.pumpForwardLeft.off:
-      id: systems.fuel.pumpForwardLeft.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.pumpForwardLeft
@@ -4568,7 +4297,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.pumpForwardLeft.on:
-      id: systems.fuel.pumpForwardLeft.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.pumpForwardLeft
@@ -4587,7 +4315,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.pumpForwardRight.off:
-      id: systems.fuel.pumpForwardRight.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.pumpForwardRight
@@ -4606,7 +4333,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.pumpForwardRight.on:
-      id: systems.fuel.pumpForwardRight.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.pumpForwardRight
@@ -4625,7 +4351,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.pumpAftLeft.off:
-      id: systems.fuel.pumpAftLeft.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.pumpAftLeft
@@ -4644,7 +4369,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.pumpAftLeft.on:
-      id: systems.fuel.pumpAftLeft.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.pumpAftLeft
@@ -4663,7 +4387,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.pumpAftRight.off:
-      id: systems.fuel.pumpAftRight.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.pumpAftRight
@@ -4682,7 +4405,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.pumpAftRight.on:
-      id: systems.fuel.pumpAftRight.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.pumpAftRight
@@ -4701,7 +4423,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.pumpCenterLeft.off:
-      id: systems.fuel.pumpCenterLeft.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.pumpCenterLeft
@@ -4720,7 +4441,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.pumpCenterLeft.on:
-      id: systems.fuel.pumpCenterLeft.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.pumpCenterLeft
@@ -4739,7 +4459,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.pumpCenterRight.off:
-      id: systems.fuel.pumpCenterRight.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.pumpCenterRight
@@ -4758,7 +4477,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.fuel.pumpCenterRight.on:
-      id: systems.fuel.pumpCenterRight.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.fuel.pumpCenterRight
@@ -4777,7 +4495,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.air.trimAirLeft.off:
-      id: systems.air.trimAirLeft.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.air.trimAirLeft
@@ -4796,7 +4513,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.air.trimAirLeft.on:
-      id: systems.air.trimAirLeft.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.air.trimAirLeft
@@ -4815,7 +4531,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.air.trimAirRight.off:
-      id: systems.air.trimAirRight.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.air.trimAirRight
@@ -4834,7 +4549,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.air.trimAirRight.on:
-      id: systems.air.trimAirRight.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.air.trimAirRight
@@ -4853,7 +4567,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.air.recircUpper.off:
-      id: systems.air.recircUpper.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.air.recircUpper
@@ -4872,7 +4585,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.air.recircUpper.on:
-      id: systems.air.recircUpper.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.air.recircUpper
@@ -4891,7 +4603,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.air.recircLower.off:
-      id: systems.air.recircLower.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.air.recircLower
@@ -4910,7 +4621,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.air.recircLower.on:
-      id: systems.air.recircLower.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.air.recircLower
@@ -4929,7 +4639,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.air.gasper.off:
-      id: systems.air.gasper.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.air.gasper
@@ -4948,7 +4657,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.air.gasper.on:
-      id: systems.air.gasper.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.air.gasper
@@ -4967,7 +4675,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.engine.autostart.off:
-      id: systems.engine.autostart.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.engine.autostart
@@ -4986,7 +4693,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.engine.autostart.on:
-      id: systems.engine.autostart.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.engine.autostart
@@ -5005,7 +4711,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.serviceInterphone.off:
-      id: systems.serviceInterphone.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.serviceInterphone
@@ -5024,7 +4729,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.serviceInterphone.on:
-      id: systems.serviceInterphone.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.serviceInterphone
@@ -5321,7 +5025,6 @@ integration:
         - { name: run, value: 1, expected: run }
       verification: untested
     systems.electrical.externalPowerPrimary.off:
-      id: systems.electrical.externalPowerPrimary.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.externalPowerPrimary
@@ -5340,7 +5043,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.externalPowerPrimary.on:
-      id: systems.electrical.externalPowerPrimary.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.externalPowerPrimary
@@ -5359,7 +5061,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.externalPowerSecondary.off:
-      id: systems.electrical.externalPowerSecondary.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.externalPowerSecondary
@@ -5378,7 +5079,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     systems.electrical.externalPowerSecondary.on:
-      id: systems.electrical.externalPowerSecondary.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.systems.electrical.externalPowerSecondary
@@ -5399,7 +5099,6 @@ integration:
 
     # controls
     controls.gear.up:
-      id: controls.gear.up
       verification: untested
       guard:
         groupId: pmdg777.controls.gear
@@ -5418,7 +5117,6 @@ integration:
             expectedValue: false
             timeoutMs: 2500
     controls.gear.down:
-      id: controls.gear.down
       verification: untested
       guard:
         groupId: pmdg777.controls.gear
@@ -5453,7 +5151,6 @@ integration:
     # Observe the selected SDK lever detent, not physical flap travel. The
     # 2026-10-17 -300ER trace took 2.8-3.5 s; return immediately on readback.
     controls.flaps.up:
-      id: controls.flaps.up
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.flaps
@@ -5472,7 +5169,6 @@ integration:
             timeoutMs: 5000
       verification: untested
     controls.flaps.one:
-      id: controls.flaps.one
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.flaps
@@ -5491,7 +5187,6 @@ integration:
             timeoutMs: 5000
       verification: untested
     controls.flaps.five:
-      id: controls.flaps.five
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.flaps
@@ -5510,7 +5205,6 @@ integration:
             timeoutMs: 5000
       verification: untested
     controls.flaps.fifteen:
-      id: controls.flaps.fifteen
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.flaps
@@ -5529,7 +5223,6 @@ integration:
             timeoutMs: 5000
       verification: untested
     controls.flaps.twenty:
-      id: controls.flaps.twenty
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.flaps
@@ -5548,7 +5241,6 @@ integration:
             timeoutMs: 5000
       verification: untested
     controls.flaps.twentyFive:
-      id: controls.flaps.twentyFive
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.flaps
@@ -5567,7 +5259,6 @@ integration:
             timeoutMs: 5000
       verification: untested
     controls.flaps.thirty:
-      id: controls.flaps.thirty
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.flaps
@@ -5586,7 +5277,6 @@ integration:
             timeoutMs: 5000
       verification: untested
     controls.speedbrake.stowed:
-      id: controls.speedbrake.stowed
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.speedbrake
@@ -5605,7 +5295,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     controls.speedbrake.armed:
-      id: controls.speedbrake.armed
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.speedbrake
@@ -5624,7 +5313,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     controls.speedbrake.full:
-      id: controls.speedbrake.full
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.speedbrake
@@ -5643,7 +5331,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     controls.speedbrake.half:
-      id: controls.speedbrake.half
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.speedbrake
@@ -5663,7 +5350,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     controls.parkingBrake.off:
-      id: controls.parkingBrake.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.parkingBrake
@@ -5682,7 +5368,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     controls.parkingBrake.on:
-      id: controls.parkingBrake.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.controls.parkingBrake
@@ -6007,7 +5692,6 @@ integration:
 
     # lighting
     lighting.storm.off:
-      id: lighting.storm.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lighting.storm
@@ -6026,7 +5710,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.storm.on:
-      id: lighting.storm.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lighting.storm
@@ -6045,7 +5728,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.masterBright.off:
-      id: lighting.masterBright.off
       guard:
         cooldownMs: 650
         groupId: pmdg777.lighting.masterBright
@@ -6064,7 +5746,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.masterBright.on:
-      id: lighting.masterBright.on
       guard:
         cooldownMs: 650
         groupId: pmdg777.lighting.masterBright
@@ -6105,7 +5786,6 @@ integration:
         - { name: dim, value: 2, expected: dim }
       verification: untested
     lighting.dome.set:
-      id: lighting.dome.set
       input:
         type: number
         min: 0
@@ -6131,7 +5811,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.circuitBreaker.set:
-      id: lighting.circuitBreaker.set
       input:
         type: number
         min: 0
@@ -6157,7 +5836,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.overheadPanel.set:
-      id: lighting.overheadPanel.set
       input:
         type: number
         min: 0
@@ -6183,7 +5861,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.glareshieldPanel.set:
-      id: lighting.glareshieldPanel.set
       input:
         type: number
         min: 0
@@ -6209,7 +5886,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.glareshieldFlood.set:
-      id: lighting.glareshieldFlood.set
       input:
         type: number
         min: 0
@@ -6235,7 +5911,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.masterBrightness.set:
-      id: lighting.masterBrightness.set
       input:
         type: number
         min: 0
@@ -6261,7 +5936,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.leftPanel.set:
-      id: lighting.leftPanel.set
       input:
         type: number
         min: 0
@@ -6287,7 +5961,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.leftFlood.set:
-      id: lighting.leftFlood.set
       input:
         type: number
         min: 0
@@ -6313,7 +5986,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.leftOutboardDisplay.set:
-      id: lighting.leftOutboardDisplay.set
       input:
         type: number
         min: 0
@@ -6339,7 +6011,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.leftInboardDisplay.set:
-      id: lighting.leftInboardDisplay.set
       input:
         type: number
         min: 0
@@ -6365,7 +6036,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.rightPanel.set:
-      id: lighting.rightPanel.set
       input:
         type: number
         min: 0
@@ -6391,7 +6061,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.rightFlood.set:
-      id: lighting.rightFlood.set
       input:
         type: number
         min: 0
@@ -6417,7 +6086,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.rightInboardDisplay.set:
-      id: lighting.rightInboardDisplay.set
       input:
         type: number
         min: 0
@@ -6443,7 +6111,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.rightOutboardDisplay.set:
-      id: lighting.rightOutboardDisplay.set
       input:
         type: number
         min: 0
@@ -6469,7 +6136,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.upperDisplay.set:
-      id: lighting.upperDisplay.set
       input:
         type: number
         min: 0
@@ -6495,7 +6161,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.lowerDisplay.set:
-      id: lighting.lowerDisplay.set
       input:
         type: number
         min: 0
@@ -6521,7 +6186,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.aislePanel.set:
-      id: lighting.aislePanel.set
       input:
         type: number
         min: 0
@@ -6547,7 +6211,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     lighting.aisleFlood.set:
-      id: lighting.aisleFlood.set
       input:
         type: number
         min: 0
@@ -6575,7 +6238,6 @@ integration:
 
     # comfort
     comfort.flightDeckTemperature.set:
-      id: comfort.flightDeckTemperature.set
       input:
         type: number
         min: 0
@@ -6599,7 +6261,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     comfort.cabinTemperature.set:
-      id: comfort.cabinTemperature.set
       input:
         type: number
         min: 0
@@ -6623,7 +6284,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     comfort.leftShoulderHeat.set:
-      id: comfort.leftShoulderHeat.set
       input:
         type: number
         min: 0
@@ -6647,7 +6307,6 @@ integration:
             timeoutMs: 2500
       verification: untested
     comfort.rightShoulderHeat.set:
-      id: comfort.rightShoulderHeat.set
       input:
         type: number
         min: 0
@@ -6695,7 +6354,6 @@ integration:
 
     # surveillance
     surveillance.squawk.set:
-      id: surveillance.squawk.set
       input:
         type: number
         min: 0
@@ -6725,7 +6383,6 @@ integration:
             timeoutMs: 2500
             freshness: field
     surveillance.ident.activate:
-      id: surveillance.ident.activate
       guard:
         groupId: pmdg777.surveillance.ident
         cooldownMs: 1000
@@ -6752,29 +6409,6 @@ integration:
         text: " PMDG Realistic parking-brake mode can require both toe brakes to be held before the lever accepts SET; releasing may be controlled by pedal input."
   catalogue:
     order: 16
-    legacyExports:
-      PMDG_777_ADAPTER_ID:
-        kind: id
-        order: 50
-      PMDG_777_INTEGRATION:
-        kind: integration
-        order: 51
-      PMDG_777_300ER_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/pmdg-777
-        order: 52
-      PMDG_777_200ER_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/pmdg-777-200er
-        order: 53
-      PMDG_777_200LR_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/pmdg-777-200lr
-        order: 54
-      PMDG_777F_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/pmdg-777f
-        order: 55
 profiles:
   # Bundled profile documents retain their exact identity, inheritance and provenance.
   bundled/msfs/pmdg-777:

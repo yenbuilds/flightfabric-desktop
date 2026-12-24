@@ -2971,6 +2971,29 @@ registerTrustedIpcHandler('pmdg-sdk-choose', (_, family, profileId) => pmdgSdkSe
 // paths are resolved here from the detector and the bundled package.
 const toolbarPanelInstaller = createToolbarPanelInstaller({
   detectInstalls: () => detectMsfsInstalls(),
+  confirmRedirect: async ({ install, remove }) => {
+    const owner = mainWindow;
+    const active = () => owner && owner === mainWindow && !owner.isDestroyed()
+      && !isQuitting && !isQuitSequenceRunning && !updatePreparing;
+    if (!active()) return false;
+    const frame = owner.webContents.mainFrame;
+    const signal = AbortSignal.timeout(120000);
+    const { response } = await dialog.showMessageBox(owner, {
+      type: 'question',
+      title: 'FlightFabric toolbar',
+      message: 'MSFS uses a linked Community folder. Do you recognise these locations?',
+      detail: [
+        install && 'Install or replace\n' + install,
+        remove.length && 'Remove\n' + remove.join('\n'),
+        'Cancel if you do not recognise a folder. Close MSFS before continuing.',
+      ].filter(Boolean).join('\n\n'),
+      buttons: ['Cancel', install ? 'Install toolbar' : 'Remove toolbar'],
+      defaultId: 0,
+      cancelId: 0,
+      signal,
+    });
+    return response === 1 && !signal.aborted && active() && owner.webContents.mainFrame === frame;
+  },
   resolveSourceDir: () => (app.isPackaged && process.resourcesPath
     ? path.join(process.resourcesPath, 'msfs-toolbar-panel')
     : path.join(__dirname, '..', 'msfs-toolbar-panel', 'package')),

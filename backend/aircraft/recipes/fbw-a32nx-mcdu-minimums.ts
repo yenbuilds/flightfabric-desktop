@@ -7,6 +7,26 @@ const WebSocket = require('ws');
 // Transport protocol, not an aircraft recipe. Definitions cannot supply a URL
 // or arbitrary protocol messages; only numeric keys and a validated line key.
 const SIMBRIDGE_MCDU_URL = 'ws://127.0.0.1:8380/interfaces/v1/mcdu';
+const SIMBRIDGE_NAME = 'FlyByWire SimBridge';
+
+const messages = {
+  invalidValue: 'Minimums require whole feet within the published range.',
+  stale: 'Aircraft changed or simulator disconnected. Minimums were not confirmed.',
+  timeout: 'MCDU timed out. Check the entry before trying again.',
+  unavailable: `${SIMBRIDGE_NAME} is unavailable. Start it on this PC using port 8380 and enable it in the EFB.`,
+  disconnected: 'MCDU disconnected. Check minimums in the aircraft.',
+  interference: 'Another MCDU input interrupted minimums entry. Check the scratchpad and minimums.',
+  invalidPage: 'The MCDU returned an invalid page. Minimums were not confirmed.',
+  connectTimeout: `${SIMBRIDGE_NAME} did not connect on port 8380.`,
+  pageRequired: 'Open the active PERF APPR page on the powered captain MCDU, with an empty scratchpad.',
+  scratchpadOccupied: 'Clear the MCDU scratchpad before setting minimums.',
+  fieldUnavailable: 'RADIO minimums are unavailable for this approach. Use BARO or select an ILS approach.',
+  entryChanged: 'MCDU page or scratchpad changed. Check the entry before trying again.',
+  digitUnconfirmed: 'MCDU digit entry was not confirmed. Check the scratchpad before trying again.',
+  commitChanged: 'MCDU changed before minimums could be entered.',
+  unconfirmed: 'Minimums were not confirmed. Check PERF APPR for an out-of-range or invalid entry.',
+  failed: 'Minimums were not confirmed.',
+} as const;
 
 function plain(value: unknown): string {
   return typeof value === 'string' ? value.replace(/\{[^}]*\}/g, '').replace(/\[color\].*$/, '').replace(/\s+/g, ' ').trim() : '';
@@ -36,7 +56,7 @@ export async function executeMcduMinimums({ recipe, value, isCurrent,
   recipe: McduMinimumsRecipe; value: unknown; isCurrent: () => boolean;
   createSocket?: () => any; timeoutMs?: number; stepTimeoutMs?: number;
 }) {
-  const { input, messages, timing } = recipe;
+  const { input, timing } = recipe;
   if (typeof value !== 'number' || !Number.isInteger(value) || value < input.min || value > input.max) {
     return { ok: false, code: 'invalid_value', error: messages.invalidValue, executionStarted: false };
   }

@@ -456,7 +456,7 @@ test('PMDG fixed SDK speedbrake targets use a complete click and confirm the mat
 
 test('state-selected pulse definitions reject malformed conditions and unsafe or incompatible routes', () => {
   const { defineAircraftIntegration } = require(runtime('aircraft/integration-engine/integration-registry.js'));
-  const { FENIX_A32X_INTEGRATION } = require(runtime('aircraft/integration-engine/index.js'));
+  const fenix = registry.getById('fenix-a32x');
   assert.equal(typeof defineAircraftIntegration, 'function');
   for (const mutate of [
     r => { r.pulses = []; }, r => { delete r.pulses[0].when[0].freshness; },
@@ -466,7 +466,7 @@ test('state-selected pulse definitions reject malformed conditions and unsafe or
     r => { r.pressCode = '1'; r.releaseCode = '1'; },
     r => { r.readbacks.find(readback => readback.fieldId === 'controls.autobrake.low').freshness = undefined; },
   ]) {
-    const definition = JSON.parse(JSON.stringify(FENIX_A32X_INTEGRATION));
+    const definition = structuredClone(fenix);
     mutate(definition.actions['controls.autobrake.off'].routes[0]);
     assert.throws(() => defineAircraftIntegration(definition), TypeError);
   }
@@ -474,8 +474,7 @@ test('state-selected pulse definitions reject malformed conditions and unsafe or
 
 test('ambiguous pulse candidates cannot dispatch, and one physical autobrake group blocks overlapping requests', async () => {
   const h = harness('fenix-a320', brakeFields('low'));
-  const { FENIX_A32X_INTEGRATION } = require(runtime('aircraft/integration-engine/index.js'));
-  const action = FENIX_A32X_INTEGRATION.actions['controls.autobrake.off'];
+  const action = registry.getById('fenix-a32x').actions['controls.autobrake.off'];
   const route = JSON.parse(JSON.stringify(action.routes[0]));
   route.pulses.push(route.pulses[0]);
   const result = await h.provider._executeAircraftIntegrationMobiFlightRoute(h.bridge, route, action, undefined, undefined,

@@ -16,13 +16,6 @@ export declare function executeMcduMinimums({ recipe, value, isCurrent, createSo
     stepTimeoutMs?: number;
 }): Promise<{
     ok: boolean;
-    code: string;
-    error: string;
-    executionStarted: boolean;
-    noOp?: undefined;
-    confirmedValue?: undefined;
-} | {
-    ok: boolean;
     noOp: boolean;
     confirmedValue: number;
     executionStarted: boolean;
@@ -32,14 +25,35 @@ export declare function executeMcduMinimums({ recipe, value, isCurrent, createSo
     ok: boolean;
     confirmedValue: number;
     executionStarted: boolean;
+    noOp?: undefined;
     code?: undefined;
     error?: undefined;
+} | {
+    ok: boolean;
+    code: string;
+    error: string;
+    executionStarted: boolean;
     noOp?: undefined;
+    confirmedValue?: undefined;
 }>;
 type MinimumsExecutionRequest = Omit<Parameters<typeof executeMcduMinimums>[0], 'recipe'>;
 /** Public minimums result adapter for the validated MCDU minimums recipe. */
 export declare function resolveMinimumsExecution(_adapterId: string, route: AircraftIntegrationActionRoute): {
     execute: (request: MinimumsExecutionRequest) => Promise<{
+        ok: boolean;
+        noOp: boolean;
+        confirmedValue: number;
+        executionStarted: boolean;
+        code?: undefined;
+        error?: undefined;
+    } | {
+        ok: boolean;
+        confirmedValue: number;
+        executionStarted: boolean;
+        noOp?: undefined;
+        code?: undefined;
+        error?: undefined;
+    } | {
         ok: boolean;
         code: string;
         error: string;
@@ -47,20 +61,6 @@ export declare function resolveMinimumsExecution(_adapterId: string, route: Airc
         noOp?: undefined;
         confirmedValue?: undefined;
     } | {
-        ok: boolean;
-        noOp: boolean;
-        confirmedValue: number;
-        executionStarted: boolean;
-        code?: undefined;
-        error?: undefined;
-    } | {
-        ok: boolean;
-        confirmedValue: number;
-        executionStarted: boolean;
-        code?: undefined;
-        error?: undefined;
-        noOp?: undefined;
-    } | {
         code: string;
         ok: boolean;
         noOp: boolean;
@@ -72,8 +72,8 @@ export declare function resolveMinimumsExecution(_adapterId: string, route: Airc
         ok: boolean;
         confirmedValue: number;
         executionStarted: boolean;
-        error?: undefined;
         noOp?: undefined;
+        error?: undefined;
     }>;
 };
 export {};

@@ -15,7 +15,7 @@ const {
   AIRCRAFT_INTEGRATION_DERIVED_LIGHT_SIMVARS,
   STANDARD_LIGHT_FALLBACK_SUBSCRIPTIONS,
 } = require('../../telemetry-provider/simconnect-telemetry-provider');
-const aircraftIntegrationCatalog = require('../../aircraft/integration-engine');
+const { defaultAircraftIntegrationRegistry } = require('../../aircraft/integration-engine');
 const { deepStrictEqual } = require('node:assert');
 const { 
   REQUIRED_DISPLAY_FIELDS,
@@ -1370,7 +1370,7 @@ test('PMDG 777 parking-brake readback failures retain their exact scoped operati
       const result = await provider._executeAircraftIntegrationAction(bridge, { name: adapterId }, 'policy-fixture', {
         profileKey: config.profileKey, profileRevision: config.profileRevision, request: { actionId },
       });
-      const action = aircraftIntegrationCatalog.defaultAircraftIntegrationRegistry.resolveAction({
+      const action = defaultAircraftIntegrationRegistry.resolveAction({
         adapterId, profileKey: config.profileKey, actionId,
       });
       const route = action.routes[0];
@@ -3287,9 +3287,7 @@ test('all writable integration SimVar readbacks have an exact or derived runtime
   const failures = [];
   const audited = [];
 
-  for (const [exportName, integrationValue] of Object.entries(aircraftIntegrationCatalog)) {
-    if (!exportName.endsWith('_INTEGRATION') || !integrationValue || typeof integrationValue !== 'object') continue;
-    const integration: any = integrationValue;
+  for (const integration of defaultAircraftIntegrationRegistry.list()) {
     for (const action of Object.values(integration.actions || {}) as any[]) {
       for (const route of action?.routes || []) {
         const fieldId = route?.readback?.fieldId;

@@ -1,8 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
-const { createAircraftIntegrationRegistry } = require('../../aircraft/integration-engine');
-const { INIBUILDS_A380_INTEGRATION: integration, INIBUILDS_A380_PROFILE_KEY: profileKey } = require('../../aircraft/integration-engine');
+const { createAircraftIntegrationRegistry, defaultAircraftIntegrationRegistry } = require('../../aircraft/integration-engine');
+const profileKey = 'bundled/msfs/inibuilds-a380-800-rr';
+const integration = defaultAircraftIntegrationRegistry.getById('inibuilds-a380');
 
 function fixture(options: any = {}) {
   const provider = new SimConnectTelemetryProvider();

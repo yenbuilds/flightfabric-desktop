@@ -150,15 +150,18 @@ test('exact exceptions reject growth, changed bodies, copies, duplicates and mis
   assert.ok(checkOwnership(root, baseline).some(hit => hit.file.endsWith('new-adapters.ts')));
 });
 
-test('A32NX MCDU minimums names allow only the reviewed paths and imports', t => {
+test('A32NX MCDU minimums allow the reviewed paths, imports and connection label only', t => {
   const { root, write } = fixture(t);
   const baseline = require('./aircraft-ownership-baseline.json');
   const provider = 'backend/telemetry-provider/simconnect-telemetry-provider.ts';
   const executor = 'backend/aircraft/recipes/fbw-a32nx-mcdu-minimums.ts';
   const resolver = "import { resolveMinimumsExecution } from '../aircraft/recipes/fbw-a32nx-mcdu-minimums.js';";
   write(provider, resolver);
-  write(executor, "import type { McduMinimumsRecipe } from './fbw-a32nx-mcdu-minimums-contract.js';");
+  const label = "const SIMBRIDGE_NAME = 'FlyByWire SimBridge';";
+  write(executor, "import type { McduMinimumsRecipe } from './fbw-a32nx-mcdu-minimums-contract.js';\n" + label);
   assert.deepEqual(checkOwnership(root, baseline), []);
+  write(executor, label.replace('FlyByWire SimBridge', 'FlyByWire A32NX'));
+  assert.deepEqual(checkOwnership(root, baseline).map(hit => hit.rule), ['aircraft-source-placement']);
 
   write(provider, resolver.replace('resolveMinimumsExecution', 'executeMcduMinimums'));
   write(executor, "if (adapterId === 'fbw-a32nx') send(1);");

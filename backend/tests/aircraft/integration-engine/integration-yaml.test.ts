@@ -61,6 +61,51 @@ test('all migrated integrations retain the independent pre-conversion catalogue 
   }
 });
 
+test('field and action keys supply runtime IDs without masking conflicting explicit IDs', () => {
+  const document = pmdg();
+  const { fields, actions } = document.integration;
+  delete fields['mcp.speed'].id;
+  delete actions['mcp.ias.set'].id;
+  withFile(JSON.stringify(document), path => {
+    const loaded = loadAircraftIntegrationDefinition(path);
+    assert.equal(loaded.fields['mcp.speed'].id, 'mcp.speed');
+    assert.equal(loaded.actions['mcp.ias.set'].id, 'mcp.ias.set');
+    assert.deepEqual(loaded, defaultAircraftIntegrationRegistry.getById('pmdg-737'));
+  });
+  actions['mcp.ias.set'].id = 'mcp.mach.set';
+  rejects(JSON.stringify(document), /invalid action/i);
+});
+
+test('MCDU minimums share one bounded display and use the range of each action', () => {
+  const authored = loadYamlDocument(join(ORIGINAL_SOURCE_DIR, '../aircraft-integrations/fbw-a32nx.yaml'),
+    (() => true) as any, AIRCRAFT_DEFINITION_MAX_BYTES) as any;
+  const source = structuredClone(authored);
+  source.integration.mcduMinimumsDisplay.timing.pollMs = 30;
+  source.integration.actions['approach.minimums.radio'].input.max = 4000;
+  withFile(JSON.stringify(source), path => {
+    const { actions } = loadAircraftIntegrationDefinition(path);
+    for (const target of ['baro', 'radio']) {
+      const route = actions[`approach.minimums.${target}`].routes[0];
+      assert.ok(route.transport === 'simbridge-mcdu');
+      assert.equal(route.mcduMinimums.timing.pollMs, 30);
+      assert.equal(route.mcduMinimums.input.max, target === 'radio' ? 4000 : 39000);
+    }
+  });
+  for (const key of ['channel', 'page', 'timing', 'input']) {
+    const document = structuredClone(authored);
+    document.integration.actions['approach.minimums.baro'].routes[0].mcduMinimums[key] = {};
+    rejects(JSON.stringify(document), /shared setting override/);
+  }
+  const display = source.integration.mcduMinimumsDisplay;
+  display.timing.pollMs = 0;
+  rejects(JSON.stringify(source), /pollMs/);
+  delete source.integration.mcduMinimumsDisplay;
+  rejects(JSON.stringify(source), /required property 'page'/);
+  const unused = pmdg();
+  unused.integration.mcduMinimumsDisplay = authored.integration.mcduMinimumsDisplay;
+  rejects(JSON.stringify(unused), /no matching route/);
+});
+
 test('fixed settings retain distinct writes, confirmation values and route preference', () => {
   const fenix = defaultAircraftIntegrationRegistry.getById('fenix-a32x');
   const off = fenix.actions['lights.beacon.off'];

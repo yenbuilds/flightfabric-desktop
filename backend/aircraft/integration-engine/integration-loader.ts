@@ -1,6 +1,9 @@
 // Load one integration, validate its document structure and check its field and action references.
-import type { AircraftIntegrationAction, AircraftIntegrationDefinition, AircraftIntegrationPrimitive, AircraftIntegrationReadback } from './integration-types.js';
-import { actionDefinitionSchema, fixedControlSchema } from './schemas/action-definition-schema.js';
+import type {
+  AircraftIntegrationAction, AircraftIntegrationActionRoute, AircraftIntegrationDefinition,
+  AircraftIntegrationField, AircraftIntegrationPrimitive, AircraftIntegrationReadback,
+} from './integration-types.js';
+import { actionDefinitionSchema, fixedControlSchema, mcduMinimumsDisplaySchema } from './schemas/action-definition-schema.js';
 import { fieldDefinitionSchema } from './schemas/field-definition-schema.js';
 import { integrationBehaviorSchema } from './schemas/behavior-schema.js';
 import { catalogueSchema } from './schemas/catalogue-schema.js';
@@ -13,8 +16,12 @@ const { defineAircraftIntegration } = require('./integration-registry') as {
   defineAircraftIntegration: (definition: AircraftIntegrationDefinition) => AircraftIntegrationDefinition;
 };
 
-type AuthoredIntegration = Omit<AircraftIntegrationDefinition, 'actions'> & {
+type MinimumsRecipe = Extract<AircraftIntegrationActionRoute, { transport: 'simbridge-mcdu' }>['mcduMinimums'];
+type MinimumsDisplay = Pick<MinimumsRecipe, 'channel' | 'page' | 'timing'>;
+type AuthoredIntegration = Omit<AircraftIntegrationDefinition, 'fields' | 'actions'> & {
+  fields: Record<string, Omit<AircraftIntegrationField, 'id'> & { id?: string }>;
   actions: Record<string, Record<string, unknown>>;
+  mcduMinimumsDisplay?: MinimumsDisplay;
 };
 type FixedControl = Pick<AircraftIntegrationAction, 'guard' | 'verification'> & {
   routePrefix?: string;
@@ -56,8 +63,21 @@ function fixedRoutes(control: FixedControl, actionId: string, setting: FixedCont
   return [{ id, transport: via, ...target, value, readback }];
 }
 
-function expandActions(authored: AuthoredIntegration['actions']): AircraftIntegrationDefinition['actions'] {
+// Both entries use the action's numeric range and the same display. The
+// complete recipe still goes through the action schema and registry checks.
+function minimumsRecipe(id: string, display: MinimumsDisplay, input: unknown, settings: unknown) {
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)
+    || ['channel', 'input', 'page', 'timing'].some(name => Object.hasOwn(settings, name))) {
+    throw new Error(`${id}: invalid MCDU minimums entry or shared setting override`);
+  }
+  const { min, max, step } = (input ?? {}) as Record<string, unknown>;
+  const { channel, page, timing } = display;
+  return { channel, input: { min, max, step }, page, ...settings, timing };
+}
+
+function expandActions(authored: AuthoredIntegration['actions'], display?: MinimumsDisplay): AircraftIntegrationDefinition['actions'] {
   const actions = new Map<string, AircraftIntegrationAction>();
+  let displayUsed = false;
   function add(id: string, action: unknown) {
     if (actions.has(id)) throw new Error(`duplicate action "${id}"`);
     if (actions.size >= MAX_ACTIONS) throw new Error(`more than ${MAX_ACTIONS} actions`);
@@ -65,7 +85,15 @@ function expandActions(authored: AuthoredIntegration['actions']): AircraftIntegr
   }
   for (const [key, entry] of Object.entries(authored)) {
     if (!Object.hasOwn(entry, 'settings')) {
-      add(key, entry);
+      const action: Record<string, unknown> = { id: key, ...entry };
+      if (display && Array.isArray(entry.routes)) {
+        action.routes = entry.routes.map(route => {
+          if (route?.transport !== 'simbridge-mcdu') return route;
+          displayUsed = true;
+          return { ...route, mcduMinimums: minimumsRecipe(key, display, entry.input, route.mcduMinimums) };
+        });
+      }
+      add(key, action);
       continue;
     }
     const control = validateDefinition(entry, validateControl, `definition/integration/actions/${key}`);
@@ -83,6 +111,7 @@ function expandActions(authored: AuthoredIntegration['actions']): AircraftIntegr
       add(id, action);
     }
   }
+  if (display && !displayUsed) throw new Error('MCDU minimums display has no matching route');
   return Object.fromEntries(actions);
 }
 
@@ -98,6 +127,7 @@ const definitionSchema = strictObject({
   presentation: strictObject({ templateId: adapterIdSchema, cockpitLightingGroups: cockpitLightingGroupsSchema,
     cockpitLightingSwitches: cockpitLightingSwitchesSchema }, ['templateId']),
   commands: integrationCommandsSchema,
+  mcduMinimumsDisplay: mcduMinimumsDisplaySchema,
   fields: { type: 'object', maxProperties: 4096, propertyNames: logicalIdSchema, additionalProperties: fieldDefinitionSchema },
   actions: { type: 'object', maxProperties: MAX_ACTIONS, propertyNames: logicalIdSchema, additionalProperties: { type: 'object' } },
   behavior: integrationBehaviorSchema,
@@ -117,14 +147,18 @@ export function loadAircraftIntegrationDefinition(filePath: string, expectedId?:
     if (expectedId !== undefined && integration.id !== expectedId) {
       throw new Error(`expected integration "${expectedId}", received "${integration.id}"`);
     }
-    for (const field of Object.values(integration.fields)) {
+    // Keep an explicit ID visible to registry validation so a mismatch still fails.
+    const fields: Record<string, AircraftIntegrationField> = {};
+    for (const [id, field] of Object.entries(integration.fields)) {
+      fields[id] = { id, ...field };
       for (const { decode } of field.sources) {
         if (decode.type === 'boolean' && decode.trueValues.some(value => decode.falseValues.includes(value))) {
-          throw new Error(`overlapping true/false decoder values for "${field.id}"`);
+          throw new Error(`overlapping true/false decoder values for "${id}"`);
         }
       }
     }
-    return defineAircraftIntegration({ ...integration, actions: expandActions(integration.actions) });
+    const { mcduMinimumsDisplay, ...definition } = integration;
+    return defineAircraftIntegration({ ...definition, fields, actions: expandActions(integration.actions, mcduMinimumsDisplay) });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(`Invalid aircraft integration "${filePath}": ${reason}`, { cause: error });

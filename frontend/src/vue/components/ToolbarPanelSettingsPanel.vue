@@ -1,10 +1,11 @@
 <script setup>
-import { watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import HelpTooltip from './HelpTooltip.vue';
 import SettingsSectionWatermark from './SettingsSectionWatermark.vue';
 import { useToolbarPanelStore } from '../stores/toolbar-panel.js';
 
 const toolbarPanel = useToolbarPanelStore();
+const refreshButton = ref(null);
 
 // The settings runtime binds the desktop API after this section mounts, so
 // load the status when the binding arrives rather than on mount.
@@ -32,12 +33,18 @@ function isBusy(row, action) {
 }
 
 function confirmRemove(row) {
-  return window.confirm(`Remove the FlightFabric toolbar package from ${row.label}?\n\nClose MSFS first. This deletes the flightfabric-toolbar package files from both Community folders. Other add-ons are left untouched.`);
+  return window.confirm(`Remove the FlightFabric toolbar package from ${row.label}?\n\nClose MSFS first. This deletes the flightfabric-toolbar package files from each available Community folder. Other add-ons are left untouched.`);
 }
 
-async function remove(row) {
+async function remove(row, event) {
+  const button = event.currentTarget;
+  const hadFocus = button === document.activeElement;
   if (!confirmRemove(row)) return;
   await toolbarPanel.uninstall(row.installId);
+  await nextTick();
+  if (hadFocus && !button.isConnected && document.activeElement === document.body) {
+    refreshButton.value?.focus({ preventScroll: true });
+  }
 }
 </script>
 
@@ -103,7 +110,7 @@ async function remove(row) {
               class="ff-button-secondary text-xs disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="toolbarPanel.busy"
               data-toolbar-action="uninstall"
-              @click="remove(row)"
+              @click="remove(row, $event)"
             >
               {{ isBusy(row, 'uninstall') ? 'Removing...' : 'Remove' }}
             </button>
@@ -111,8 +118,8 @@ async function remove(row) {
         </div>
       </div>
 
-      <div v-if="toolbarPanel.error" id="toolbar-panel-error" role="alert" class="mt-3 text-xs leading-relaxed text-danger">{{ toolbarPanel.error }}</div>
-      <div v-else-if="toolbarPanel.result" id="toolbar-panel-result" role="status" class="mt-3 text-xs leading-relaxed text-success">
+      <div v-if="toolbarPanel.error" id="toolbar-panel-error" role="alert" class="mt-3 break-words text-xs leading-relaxed text-danger">{{ toolbarPanel.error }}</div>
+      <div v-else-if="toolbarPanel.result" id="toolbar-panel-result" role="status" class="mt-3 break-words text-xs leading-relaxed text-success">
         {{ toolbarPanel.result.message }}
         <span v-if="toolbarPanel.restartNotice" class="text-warning">{{ toolbarPanel.restartNotice }}</span>
       </div>
@@ -125,6 +132,7 @@ async function remove(row) {
         <span v-if="toolbarPanel.packageVersion" class="text-[11px] text-gray-500" style="font-family: var(--ff-font-mono);">Package {{ toolbarPanel.packageVersion }}</span>
         <button
           id="toolbar-panel-refresh"
+          ref="refreshButton"
           type="button"
           class="ff-button-ghost text-xs disabled:cursor-not-allowed disabled:opacity-60"
           :disabled="toolbarPanel.busy"

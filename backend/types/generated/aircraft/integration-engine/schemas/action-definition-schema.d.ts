@@ -7,4 +7,10 @@ export declare const fixedControlSchema: {
     required: string[];
     properties: Record<string, AnySchema>;
 };
+export declare const mcduMinimumsDisplaySchema: {
+    type: string;
+    additionalProperties: boolean;
+    required: string[];
+    properties: Record<string, AnySchema>;
+};
 export declare const actionDefinitionSchema: AnySchema;

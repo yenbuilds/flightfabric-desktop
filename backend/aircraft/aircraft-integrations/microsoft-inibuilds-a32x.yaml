@@ -124,7 +124,6 @@ integration:
 
     # fcu
     fcu.speedManaged:
-      id: fcu.speedManaged
       sources:
         - route:
             type: lvar
@@ -137,7 +136,6 @@ integration:
             falseValues:
               - 0
     fcu.speedDashed:
-      id: fcu.speedDashed
       sources:
         - route:
             type: lvar
@@ -150,7 +148,6 @@ integration:
             falseValues:
               - 0
     fcu.headingManaged:
-      id: fcu.headingManaged
       sources:
         - route:
             type: lvar
@@ -163,7 +160,6 @@ integration:
             falseValues:
               - 0
     fcu.headingDashed:
-      id: fcu.headingDashed
       sources:
         - route:
             type: lvar
@@ -176,7 +172,6 @@ integration:
             falseValues:
               - 0
     fcu.trackFpa:
-      id: fcu.trackFpa
       sources:
         - route:
             type: lvar
@@ -189,7 +184,6 @@ integration:
             falseValues:
               - 0
     fcu.verticalSpeedDashed:
-      id: fcu.verticalSpeedDashed
       sources:
         - route:
             type: lvar
@@ -204,7 +198,6 @@ integration:
 
     # systems
     systems.mainBusVoltage:
-      id: systems.mainBusVoltage
       sources:
         - route:
             type: lvar
@@ -215,7 +208,6 @@ integration:
 
     # fcu
     fcu.speedKtsNative:
-      id: fcu.speedKtsNative
       sources:
         - route:
             type: lvar
@@ -225,7 +217,6 @@ integration:
             type: number
             precision: 0
     fcu.headingDegNative:
-      id: fcu.headingDegNative
       sources:
         - route:
             type: lvar
@@ -235,7 +226,6 @@ integration:
             type: number
             precision: 0
     fcu.altitudeFtNative:
-      id: fcu.altitudeFtNative
       sources:
         - route:
             type: lvar
@@ -245,7 +235,6 @@ integration:
             type: number
             precision: 0
     fcu.verticalSpeedFpmNative:
-      id: fcu.verticalSpeedFpmNative
       sources:
         - route:
             type: lvar
@@ -255,7 +244,6 @@ integration:
             type: number
             precision: 0
     fcu.speedKts:
-      id: fcu.speedKts
       sources:
         - route:
             type: simvar
@@ -265,7 +253,6 @@ integration:
             type: number
             precision: 0
     fcu.headingDeg:
-      id: fcu.headingDeg
       sources:
         - route:
             type: simvar
@@ -275,7 +262,6 @@ integration:
             type: number
             precision: 0
     fcu.altitudeFt:
-      id: fcu.altitudeFt
       sources:
         - route:
             type: simvar
@@ -285,7 +271,6 @@ integration:
             type: number
             precision: 0
     fcu.verticalSpeedFpm:
-      id: fcu.verticalSpeedFpm
       sources:
         - route:
             type: simvar
@@ -297,7 +282,6 @@ integration:
 
     # flightGuidance
     flightGuidance.apMaster:
-      id: flightGuidance.apMaster
       sources:
         - route:
             type: simvar
@@ -312,7 +296,6 @@ integration:
               - false
               - 0
     flightGuidance.flightDirector:
-      id: flightGuidance.flightDirector
       sources:
         - route:
             type: lvar
@@ -325,7 +308,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.autothrottleActive:
-      id: flightGuidance.autothrottleActive
       sources:
         - route:
             type: simvar
@@ -340,7 +322,6 @@ integration:
               - false
               - 0
     flightGuidance.autothrottleArmed:
-      id: flightGuidance.autothrottleArmed
       sources:
         - route:
             type: simvar
@@ -355,7 +336,6 @@ integration:
               - false
               - 0
     flightGuidance.speedHold:
-      id: flightGuidance.speedHold
       sources:
         - route:
             type: simvar
@@ -370,7 +350,6 @@ integration:
               - false
               - 0
     flightGuidance.headingHold:
-      id: flightGuidance.headingHold
       sources:
         - route:
             type: simvar
@@ -385,7 +364,6 @@ integration:
               - false
               - 0
     flightGuidance.navHold:
-      id: flightGuidance.navHold
       sources:
         - route:
             type: simvar
@@ -400,7 +378,6 @@ integration:
               - false
               - 0
     flightGuidance.altitudeHold:
-      id: flightGuidance.altitudeHold
       sources:
         - route:
             type: simvar
@@ -415,7 +392,6 @@ integration:
               - false
               - 0
     flightGuidance.verticalSpeedHold:
-      id: flightGuidance.verticalSpeedHold
       sources:
         - route:
             type: simvar
@@ -430,7 +406,6 @@ integration:
               - false
               - 0
     flightGuidance.flightLevelChange:
-      id: flightGuidance.flightLevelChange
       sources:
         - route:
             type: simvar
@@ -445,7 +420,6 @@ integration:
               - false
               - 0
     flightGuidance.approachHold:
-      id: flightGuidance.approachHold
       sources:
         - route:
             type: simvar
@@ -462,7 +436,6 @@ integration:
 
     # lights
     lights.strobe:
-      id: lights.strobe
       sources:
         - route:
             type: simvar
@@ -477,7 +450,6 @@ integration:
               - false
               - 0
     lights.beacon:
-      id: lights.beacon
       sources:
         - route:
             type: simvar
@@ -492,7 +464,6 @@ integration:
               - false
               - 0
     lights.nav:
-      id: lights.nav
       sources:
         - route:
             type: simvar
@@ -507,7 +478,6 @@ integration:
               - false
               - 0
     lights.logo:
-      id: lights.logo
       sources:
         - route:
             type: simvar
@@ -522,7 +492,6 @@ integration:
               - false
               - 0
     lights.wing:
-      id: lights.wing
       sources:
         - route:
             type: simvar
@@ -537,7 +506,6 @@ integration:
               - false
               - 0
     lights.landing:
-      id: lights.landing
       sources:
         - route:
             type: simvar
@@ -552,7 +520,6 @@ integration:
               - false
               - 0
     lights.taxi:
-      id: lights.taxi
       sources:
         - route:
             type: simvar
@@ -567,7 +534,6 @@ integration:
               - false
               - 0
     lights.runwayTurnoff:
-      id: lights.runwayTurnoff
       sources:
         - route:
             type: simvar
@@ -584,7 +550,6 @@ integration:
 
     # controls
     controls.flapsPercent:
-      id: controls.flapsPercent
       sources:
         - route:
             type: simvar
@@ -594,7 +559,6 @@ integration:
             type: number
             precision: 0
     controls.flapsIndex:
-      id: controls.flapsIndex
       sources:
         - route:
             type: simvar
@@ -604,7 +568,6 @@ integration:
             type: number
             precision: 0
     controls.flapAngleDeg:
-      id: controls.flapAngleDeg
       sources:
         - route:
             type: simvar
@@ -614,7 +577,6 @@ integration:
             type: number
             precision: 1
     controls.speedbrakePercent:
-      id: controls.speedbrakePercent
       sources:
         - route:
             type: simvar
@@ -624,7 +586,6 @@ integration:
             type: number
             precision: 0
     controls.gearHandleDown:
-      id: controls.gearHandleDown
       sources:
         - route:
             type: simvar
@@ -639,7 +600,6 @@ integration:
               - false
               - 0
     controls.gearNosePct:
-      id: controls.gearNosePct
       sources:
         - route:
             type: simvar
@@ -649,7 +609,6 @@ integration:
             type: number
             precision: 0
     controls.gearLeftPct:
-      id: controls.gearLeftPct
       sources:
         - route:
             type: simvar
@@ -659,7 +618,6 @@ integration:
             type: number
             precision: 0
     controls.gearRightPct:
-      id: controls.gearRightPct
       sources:
         - route:
             type: simvar
@@ -669,7 +627,6 @@ integration:
             type: number
             precision: 0
     controls.parkingBrake:
-      id: controls.parkingBrake
       sources:
         - route:
             type: simvar
@@ -686,7 +643,6 @@ integration:
 
     # systems
     systems.engine1N1:
-      id: systems.engine1N1
       sources:
         - route:
             type: simvar
@@ -696,7 +652,6 @@ integration:
             type: number
             precision: 1
     systems.engine2N1:
-      id: systems.engine2N1
       sources:
         - route:
             type: simvar
@@ -706,7 +661,6 @@ integration:
             type: number
             precision: 1
     systems.engine1Running:
-      id: systems.engine1Running
       sources:
         - route:
             type: simvar
@@ -721,7 +675,6 @@ integration:
               - false
               - 0
     systems.engine2Running:
-      id: systems.engine2Running
       sources:
         - route:
             type: simvar
@@ -736,7 +689,6 @@ integration:
               - false
               - 0
     systems.fuelTotalPct:
-      id: systems.fuelTotalPct
       sources:
         - route:
             type: simvar
@@ -746,7 +698,6 @@ integration:
             type: number
             precision: 1
     systems.fuelTotalWeightLbs:
-      id: systems.fuelTotalWeightLbs
       sources:
         - route:
             type: simvar
@@ -756,7 +707,6 @@ integration:
             type: number
             precision: 0
     systems.grossWeightLbs:
-      id: systems.grossWeightLbs
       sources:
         - route:
             type: simvar
@@ -766,7 +716,6 @@ integration:
             type: number
             precision: 0
     systems.outsideAirTemperatureC:
-      id: systems.outsideAirTemperatureC
       sources:
         - route:
             type: simvar
@@ -776,7 +725,6 @@ integration:
             type: number
             precision: 1
     systems.mach:
-      id: systems.mach
       sources:
         - route:
             type: simvar
@@ -790,7 +738,6 @@ integration:
 
     # flightGuidance
     flightGuidance.apMaster.off:
-      id: flightGuidance.apMaster.off
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.apMaster
@@ -808,7 +755,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.apMaster.on:
-      id: flightGuidance.apMaster.on
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.apMaster
@@ -826,7 +772,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.autothrottleArmed.off:
-      id: flightGuidance.autothrottleArmed.off
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.autothrottleArmed
@@ -844,7 +789,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.autothrottleArmed.on:
-      id: flightGuidance.autothrottleArmed.on
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.autothrottleArmed
@@ -862,7 +806,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.speedHold.off:
-      id: flightGuidance.speedHold.off
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.speedHold
@@ -880,7 +823,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.speedHold.on:
-      id: flightGuidance.speedHold.on
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.speedHold
@@ -898,7 +840,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.headingHold.off:
-      id: flightGuidance.headingHold.off
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.headingHold
@@ -916,7 +857,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.headingHold.on:
-      id: flightGuidance.headingHold.on
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.headingHold
@@ -934,7 +874,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.altitudeHold.off:
-      id: flightGuidance.altitudeHold.off
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.altitudeHold
@@ -952,7 +891,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.altitudeHold.on:
-      id: flightGuidance.altitudeHold.on
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.altitudeHold
@@ -970,7 +908,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.verticalSpeedHold.off:
-      id: flightGuidance.verticalSpeedHold.off
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.verticalSpeedHold
@@ -988,7 +925,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.verticalSpeedHold.on:
-      id: flightGuidance.verticalSpeedHold.on
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.verticalSpeedHold
@@ -1006,7 +942,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.navHold.off:
-      id: flightGuidance.navHold.off
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.navHold
@@ -1024,7 +959,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.navHold.on:
-      id: flightGuidance.navHold.on
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.navHold
@@ -1042,7 +976,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.approachHold.off:
-      id: flightGuidance.approachHold.off
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.approachHold
@@ -1060,7 +993,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.approachHold.on:
-      id: flightGuidance.approachHold.on
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.flightGuidance.approachHold
@@ -1078,7 +1010,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.speed.set:
-      id: flightGuidance.speed.set
       input:
         type: number
         min: 100
@@ -1123,7 +1054,6 @@ integration:
               freshness: field
       verification: partial
     flightGuidance.heading.set:
-      id: flightGuidance.heading.set
       input:
         type: number
         min: 0
@@ -1167,7 +1097,6 @@ integration:
               freshness: field
       verification: partial
     flightGuidance.altitude.set:
-      id: flightGuidance.altitude.set
       input:
         type: number
         min: 100
@@ -1202,7 +1131,6 @@ integration:
               freshness: field
       verification: partial
     flightGuidance.verticalSpeed.set:
-      id: flightGuidance.verticalSpeed.set
       input:
         type: number
         min: -6000
@@ -1327,7 +1255,6 @@ integration:
 
     # controls
     controls.gear.up:
-      id: controls.gear.up
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.controls.gear
@@ -1345,7 +1272,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     controls.gear.down:
-      id: controls.gear.down
       guard:
         cooldownMs: 750
         groupId: microsoftIniBuildsA32x.controls.gear
@@ -1363,7 +1289,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     controls.flaps.decrease:
-      id: controls.flaps.decrease
       guard:
         cooldownMs: 300
         groupId: microsoftIniBuildsA32x.controls.flaps
@@ -1382,7 +1307,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     controls.flaps.increase:
-      id: controls.flaps.increase
       guard:
         cooldownMs: 300
         groupId: microsoftIniBuildsA32x.controls.flaps
@@ -1412,21 +1336,6 @@ integration:
       verification: untested
   catalogue:
     order: 14
-    legacyExports:
-      INIBUILDS_A320NEO_V2_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/inibuilds-a320neo-v2
-        order: 39
-      INIBUILDS_A321LR_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/inibuilds-a321lr
-        order: 40
-      MICROSOFT_INIBUILDS_A32X_ADAPTER_ID:
-        kind: id
-        order: 41
-      MICROSOFT_INIBUILDS_A32X_INTEGRATION:
-        kind: integration
-        order: 42
 profiles:
   # Bundled profile documents retain their exact identity, inheritance and provenance.
   bundled/msfs/inibuilds-a320neo-v2:

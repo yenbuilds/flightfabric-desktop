@@ -2685,6 +2685,52 @@ async function browser() {
     assert.equal(await evaluate('return document.activeElement.id;'), 'settings-toolbar-panel', 'phone setup focuses the instructions');
     assert(await evaluate('return document.documentElement.scrollWidth <= innerWidth;'), 'setup does not overflow a narrow phone');
     await capture('toolbar-setup-phone-instructions');
+    await evaluate(`
+      const { toolbar } = workbenchTest;
+      const folder = 'C:/FlightSimulator/TestData/Local/Packages/Microsoft.Limitless_8wekyb3d8bbwe/LocalCache/Packages/Community';
+      const row = { ...toolbar.installs[0], communityFolder: folder, status: 'installed', secondaryUnavailable: true };
+      toolbar.bindDesktopActions({
+        getStatus: async () => ({ ok: true, installs: [row] }),
+        install: async () => ({ ok: true, secondaryUnavailable: true, metadataBackups: [folder + '/.flightfabric-toolbar-backup-example'] }),
+        uninstall: async () => ({ ok: false, code: 'cancelled' }),
+      });
+      await toolbar.install(row.installId);
+      await workbenchTest.nextTick();
+    `);
+    for (const width of [320, 1440]) {
+      win.setContentSize(width, width === 320 ? 700 : 900);
+      await win.webContents.capturePage();
+      assert(await evaluate(`const result=document.getElementById('toolbar-panel-result');
+        return result.innerText.includes('backup-example') && result.innerText.includes('Community2024')
+          && result.scrollWidth <= result.clientWidth && document.documentElement.scrollWidth <= innerWidth;`),
+      `toolbar backup and skipped cleanup fit at ${width}px`);
+    }
+    await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await evaluate(`
+      const { toolbar } = workbenchTest;
+      const row = { ...toolbar.installs[0], secondaryUnavailable: false, status: 'secondary_only',
+        strayCopies: [{ owned: true, folder: 'D:/MSFS/Packages/Community2024' }] };
+      window.toolbarRemovals = [];
+      window.originalToolbarConfirm = window.confirm;
+      window.confirm = () => true;
+      toolbar.bindDesktopActions({
+        getStatus: async () => ({ ok: true, installs: [row] }),
+        install: async () => { throw new Error('Unexpected reinstall'); },
+        uninstall: async id => {
+          toolbarRemovals.push(id);
+          row.status = 'not_installed';
+          row.strayCopies = [];
+          return { ok: true, removed: true };
+        },
+      });
+    `);
+    await pointerActivate('#toolbar-panel-refresh', false);
+    assert.match(await evaluate("return document.querySelector('[data-toolbar-status]').textContent;"), /Community2024/);
+    assert.equal(await evaluate("return Boolean(document.getElementById('toolbar-panel-result'));"), false, 'rechecking clears stale success feedback');
+    await pointerActivate('[data-toolbar-action="uninstall"]', false);
+    assert.deepEqual(await evaluate('window.confirm=originalToolbarConfirm; return toolbarRemovals;'), ['msfs2024-steam']);
+    assert.equal(await evaluate("return Boolean(document.querySelector('[data-toolbar-action=\"uninstall\"]'));"), false, 'no removal offered after cleanup');
+    assert.equal(await evaluate('return document.activeElement.id;'), 'toolbar-panel-refresh', 'removing the last copy preserves keyboard focus');
     await evaluate("workbenchTest.toolbar.bindDesktopActions(null); await workbenchTest.nextTick();");
     assert.equal(await evaluate("return document.querySelectorAll('.toolbar-setup-task').length;"), 0, 'desktop-only tasks disappear when installer access is unavailable');
     // Voice configuration has one permanent home. This fixture never accesses

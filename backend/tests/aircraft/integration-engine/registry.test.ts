@@ -7,102 +7,80 @@ const {
   isSafeMobiFlightCalculatorCode,
 } = require('../../../utils/mobiflight-protocol.js') as typeof import('../../../utils/mobiflight-protocol.js');
 
-const {
-  FBW_A32NX_ADAPTER_ID,
-  FBW_A32NX_INTEGRATION,
-  FBW_A32NX_PROFILE_KEY,
-  FBW_A380X_ADAPTER_ID,
-  FBW_A380X_INTEGRATION,
-  FBW_A380X_PROFILE_KEY,
-  FENIX_A32X_ADAPTER_ID,
-  FENIX_A32X_INTEGRATION,
-  FENIX_A319_PROFILE_KEY,
-  FENIX_A320_PROFILE_KEY,
-  FENIX_A321_PROFILE_KEY,
-  IFLY_737_MAX_8_ADAPTER_ID,
-  IFLY_737_MAX_8_INTEGRATION,
-  IFLY_737_MAX_8_PROFILE_KEY,
-  MICROSOFT_747_8_ADAPTER_ID,
-  MICROSOFT_747_8_INTEGRATION,
-  MICROSOFT_747_8_PROFILE_KEY,
-  MICROSOFT_787_10_ADAPTER_ID,
-  MICROSOFT_787_10_INTEGRATION,
-  MICROSOFT_787_10_PROFILE_KEY,
-  INIBUILDS_A310_ADAPTER_ID,
-  INIBUILDS_A310_INTEGRATION,
-  INIBUILDS_A310_PROFILE_KEY,
-  INIBUILDS_A330_ADAPTER_ID,
-  INIBUILDS_A330_INTEGRATION,
-  INIBUILDS_A330_PROFILE_KEY,
-  INIBUILDS_A350_ADAPTER_ID,
-  INIBUILDS_A350_INTEGRATION,
-  INIBUILDS_A350_900_PROFILE_KEY,
-  INIBUILDS_A350_1000_PROFILE_KEY,
-  INIBUILDS_TRISTAR_ADAPTER_ID,
-  INIBUILDS_TRISTAR_INTEGRATION,
-  INIBUILDS_TRISTAR_PROFILE_KEY,
-  MICROSOFT_737_MAX_8_ADAPTER_ID,
-  MICROSOFT_737_MAX_8_INTEGRATION,
-  MICROSOFT_737_MAX_8_PROFILE_KEY,
-  MICROSOFT_ATR_72_600_ADAPTER_ID,
-  MICROSOFT_ATR_72_600_INTEGRATION,
-  MICROSOFT_ATR_72_600_PROFILE_KEY,
-  INIBUILDS_A320NEO_V2_PROFILE_KEY,
-  INIBUILDS_A321LR_PROFILE_KEY,
-  MICROSOFT_INIBUILDS_A32X_ADAPTER_ID,
-  MICROSOFT_INIBUILDS_A32X_INTEGRATION,
-  TFDI_MD_11_ADAPTER_ID,
-  TFDI_MD_11_INTEGRATION,
-  TFDI_MD_11_PROFILE_KEY,
-  createAircraftIntegrationRegistry,
-  defaultAircraftIntegrationRegistry,
-} = require('../../../aircraft/integration-engine/index');
+const { createAircraftIntegrationRegistry, defaultAircraftIntegrationRegistry } = require('../../../aircraft/integration-engine');
+const FBW_A32NX_ADAPTER_ID = 'fbw-a32nx';
+const FBW_A32NX_INTEGRATION = defaultAircraftIntegrationRegistry.getById(FBW_A32NX_ADAPTER_ID);
+const FBW_A32NX_PROFILE_KEY = 'bundled/msfs/fbw-a32nx';
+const FBW_A380X_ADAPTER_ID = 'fbw-a380x';
+const FBW_A380X_INTEGRATION = defaultAircraftIntegrationRegistry.getById(FBW_A380X_ADAPTER_ID);
+const FBW_A380X_PROFILE_KEY = 'bundled/msfs/fbw-a380x';
+const FENIX_A32X_ADAPTER_ID = 'fenix-a32x';
+const FENIX_A32X_INTEGRATION = defaultAircraftIntegrationRegistry.getById(FENIX_A32X_ADAPTER_ID);
+const FENIX_A319_PROFILE_KEY = 'bundled/msfs/fenix-a319';
+const FENIX_A320_PROFILE_KEY = 'bundled/msfs/fenix-a320';
+const FENIX_A321_PROFILE_KEY = 'bundled/msfs/fenix-a321';
+const IFLY_737_MAX_8_ADAPTER_ID = 'ifly-737-max-8';
+const IFLY_737_MAX_8_INTEGRATION = defaultAircraftIntegrationRegistry.getById(IFLY_737_MAX_8_ADAPTER_ID);
+const IFLY_737_MAX_8_PROFILE_KEY = 'bundled/msfs/ifly-737-max-8';
+const MICROSOFT_747_8_ADAPTER_ID = 'workingtitle-747-8';
+const MICROSOFT_747_8_INTEGRATION = defaultAircraftIntegrationRegistry.getById(MICROSOFT_747_8_ADAPTER_ID);
+const MICROSOFT_747_8_PROFILE_KEY = 'bundled/msfs/workingtitle-747-8';
+const MICROSOFT_787_10_ADAPTER_ID = 'asobo-787';
+const MICROSOFT_787_10_INTEGRATION = defaultAircraftIntegrationRegistry.getById(MICROSOFT_787_10_ADAPTER_ID);
+const MICROSOFT_787_10_PROFILE_KEY = 'bundled/msfs/asobo-787';
+const INIBUILDS_A310_ADAPTER_ID = 'inibuilds-a310';
+const INIBUILDS_A310_INTEGRATION = defaultAircraftIntegrationRegistry.getById(INIBUILDS_A310_ADAPTER_ID);
+const INIBUILDS_A310_PROFILE_KEY = 'bundled/msfs/inibuilds-a310';
+const INIBUILDS_A330_ADAPTER_ID = 'inibuilds-a330';
+const INIBUILDS_A330_INTEGRATION = defaultAircraftIntegrationRegistry.getById(INIBUILDS_A330_ADAPTER_ID);
+const INIBUILDS_A330_PROFILE_KEY = 'bundled/msfs/inibuilds-a330';
+const INIBUILDS_A350_ADAPTER_ID = 'inibuilds-a350';
+const INIBUILDS_A350_INTEGRATION = defaultAircraftIntegrationRegistry.getById(INIBUILDS_A350_ADAPTER_ID);
+const INIBUILDS_A350_900_PROFILE_KEY = 'bundled/msfs/inibuilds-a350-900';
+const INIBUILDS_A350_1000_PROFILE_KEY = 'bundled/msfs/inibuilds-a350-1000';
+const INIBUILDS_TRISTAR_ADAPTER_ID = 'inibuilds-tristar';
+const INIBUILDS_TRISTAR_INTEGRATION = defaultAircraftIntegrationRegistry.getById(INIBUILDS_TRISTAR_ADAPTER_ID);
+const INIBUILDS_TRISTAR_PROFILE_KEY = 'bundled/msfs/inibuilds-tristar';
+const MICROSOFT_737_MAX_8_ADAPTER_ID = 'microsoft-737-max-8';
+const MICROSOFT_737_MAX_8_INTEGRATION = defaultAircraftIntegrationRegistry.getById(MICROSOFT_737_MAX_8_ADAPTER_ID);
+const MICROSOFT_737_MAX_8_PROFILE_KEY = 'bundled/msfs/microsoft-737-max-8';
+const MICROSOFT_ATR_72_600_ADAPTER_ID = 'microsoft-atr-72-600';
+const MICROSOFT_ATR_72_600_INTEGRATION = defaultAircraftIntegrationRegistry.getById(MICROSOFT_ATR_72_600_ADAPTER_ID);
+const MICROSOFT_ATR_72_600_PROFILE_KEY = 'bundled/msfs/microsoft-atr-72-600';
+const MICROSOFT_INIBUILDS_A32X_ADAPTER_ID = 'microsoft-inibuilds-a32x';
+const INIBUILDS_A320NEO_V2_PROFILE_KEY = 'bundled/msfs/inibuilds-a320neo-v2';
+const INIBUILDS_A321LR_PROFILE_KEY = 'bundled/msfs/inibuilds-a321lr';
+const MICROSOFT_INIBUILDS_A32X_INTEGRATION = defaultAircraftIntegrationRegistry.getById(MICROSOFT_INIBUILDS_A32X_ADAPTER_ID);
+const TFDI_MD_11_ADAPTER_ID = 'tfdi-md-11';
+const TFDI_MD_11_INTEGRATION = defaultAircraftIntegrationRegistry.getById(TFDI_MD_11_ADAPTER_ID);
+const TFDI_MD_11_PROFILE_KEY = 'bundled/msfs/tfdi-md-11';
 
-test('declared catalogue order and compatibility exports preserve the pre-cleanup contract', () => {
+test('the bundled registry preserves catalogue order and resolves every trusted profile', () => {
   const fixture = JSON.parse(require('node:fs').readFileSync(require('node:path').join(
     process.cwd(), 'tests/fixtures/aircraft-catalogue-exports-baseline.json'), 'utf8'));
-  const exported = require('../../../aircraft/integration-engine/index');
-  const integrationOrder = defaultAircraftIntegrationRegistry.list().map(definition => definition.id);
-  assert.deepEqual(integrationOrder.slice(0, fixture.integrationOrder.length), fixture.integrationOrder);
-  for (const id of integrationOrder.slice(fixture.integrationOrder.length)) {
-    assert.deepEqual(defaultAircraftIntegrationRegistry.getById(id).catalogue.legacyExports, {},
-      `${id}: integrations added after the cleanup append in order without compatibility exports`);
-  }
-  // Engine exports added after the capture: the command set built from
-  // shared-commands.yaml and each integration's bindings (12 December 2026).
-  const addedAfterCapture = ['defaultAircraftCommandSet'];
-  assert.deepEqual(Object.keys(exported).filter(name => !addedAfterCapture.includes(name)), fixture.exportOrder);
-  for (const name of addedAfterCapture) assert.ok(Object.hasOwn(exported, name), name);
-  for (const [id, catalogue] of Object.entries(fixture.catalogues) as [string, any][]) {
-    const definition = defaultAircraftIntegrationRegistry.getById(id);
-    assert.deepEqual(definition.catalogue, catalogue, id);
-    for (const [name, entry] of Object.entries(catalogue.legacyExports) as [string, any][]) {
-      const expected = entry.kind === 'integration' ? definition : entry.kind === 'id' ? id : entry.profileKey;
-      assert.deepEqual(exported[name], expected, name);
-      if (entry.kind === 'integration') assert.equal(Object.isFrozen(exported[name]), true, name);
+  const definitions = defaultAircraftIntegrationRegistry.list();
+  const expected = [...fixture.integrationOrder, 'toliss-a320-family', 'zibo-737-800', 'laminar-737-800', 'laminar-a330-300'];
+  assert.deepEqual(definitions.map(definition => definition.id), expected);
+  for (const definition of definitions) {
+    assert.equal(defaultAircraftIntegrationRegistry.getById(definition.id), definition);
+    assert.ok(Object.isFrozen(definition));
+    for (const key of definition.trustedProfileKeys) {
+      assert.equal(defaultAircraftIntegrationRegistry.resolveForProfile(key).id, definition.id, key);
     }
-  }
-  for (const name of ['createAircraftIntegrationRegistry', 'defineAircraftIntegration', 'normalizeAircraftIntegrationActionInput']) {
-    assert.equal(typeof exported[name], 'function', name);
   }
 });
 
-test('catalogue rejects cross-definition ambiguity and aliases outside trusted profiles', () => {
+test('catalogue order is unique and required only for bundled definitions', () => {
   const { buildIntegrationCatalogue } = require('../../../aircraft/integration-engine/schemas/catalogue-schema.js');
-  const source = defaultAircraftIntegrationRegistry.list();
-  const first = structuredClone(source[0]), second = structuredClone(source[1]);
+  const [first, second] = structuredClone(defaultAircraftIntegrationRegistry.list().slice(0, 2));
+  assert.deepEqual(buildIntegrationCatalogue([second, first]), [first, second]);
   second.catalogue.order = first.catalogue.order;
   assert.throws(() => buildIntegrationCatalogue([first, second]), /catalogue order/i);
-  const alias = Object.entries(first.catalogue.legacyExports)[0] as [string, any];
-  second.catalogue.order = 100;
-  second.catalogue.legacyExports = { [alias[0]]: { ...alias[1], order: 1000 } };
-  assert.throws(() => buildIntegrationCatalogue([first, second]), /catalogue export/i);
-  second.catalogue.legacyExports = { ANOTHER_EXPORT: { ...alias[1] } };
-  assert.throws(() => buildIntegrationCatalogue([first, second]), /catalogue export/i);
-  first.catalogue.legacyExports = { WRONG_PROFILE: { kind: 'profile', order: 0, profileKey: 'bundled/msfs/unrelated' } };
-  assert.throws(() => createAircraftIntegrationRegistry([first]), /catalogue/i);
+  for (const catalogue of [{}, { order: -1 }, { order: 0.5 }, { order: 0, legacyExports: {} }]) {
+    assert.throws(() => createAircraftIntegrationRegistry([{ ...first, catalogue }]), /catalogue/i);
+  }
   delete first.catalogue;
-  assert.doesNotThrow(() => createAircraftIntegrationRegistry([first]), 'custom definitions need not expose legacy aliases');
+  assert.doesNotThrow(() => createAircraftIntegrationRegistry([first]));
   assert.throws(() => buildIntegrationCatalogue([first]), /Missing integration catalogue/);
 });
 

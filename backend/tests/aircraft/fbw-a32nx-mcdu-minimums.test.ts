@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { executeMcduMinimums, readMcduMinimumsPage } = require('../../aircraft/recipes/fbw-a32nx-mcdu-minimums');
 const { defaultAircraftIntegrationRegistry } = require('../../aircraft/integration-engine');
+const expectedMessages = require(require('node:path').join(process.cwd(),
+  'tests/fixtures/fbw-a32nx-mcdu-minimums-recipes-baseline.json')).recipes['fbwA32nx.approach.minimums.baro'].messages;
 const recipeFor = (target) => defaultAircraftIntegrationRegistry.getById('fbw-a32nx')
   .actions[`approach.minimums.${target}`].routes[0].mcduMinimums;
 
@@ -52,11 +54,19 @@ test('minimums enters each digit once and confirms stored BARO/RADIO plus cleare
 
 test('wrong/secondary page, occupied scratchpad, unavailable RADIO and invalid numbers never write', async () => {
   for (const options of [{ title: 'PERF TAKE OFF' }, { title: 'SEC APPR ILS27' }, { scratchpad: 'PILOT ENTRY' }]) {
-    const h = harness(options); assert.equal((await h.run()).ok, false); assert.deepEqual(h.keys, []);
+    const h = harness(options);
+    const result = await h.run();
+    assert.equal(result.ok, false);
+    assert.equal(result.error, options.scratchpad ? expectedMessages.scratchpadOccupied : expectedMessages.pageRequired);
+    assert.deepEqual(h.keys, []);
   }
-  const noRadio = harness({ noRadio: true }); assert.equal((await noRadio.run('radio')).ok, false); assert.deepEqual(noRadio.keys, []);
+  const noRadio = harness({ noRadio: true });
+  assert.equal((await noRadio.run('radio')).error, expectedMessages.fieldUnavailable);
+  assert.deepEqual(noRadio.keys, []);
   for (const value of [-1, 5001, 42.1, NaN, '200']) {
-    const h = harness(); assert.equal((await h.run('radio', value)).ok, false); assert.deepEqual(h.keys, []);
+    const h = harness();
+    assert.equal((await h.run('radio', value)).error, expectedMessages.invalidValue);
+    assert.deepEqual(h.keys, []);
   }
   assert.equal(readMcduMinimumsPage({ title: 'APPR', lines: [] }, recipeFor('baro')), null);
 });
@@ -107,13 +117,18 @@ test('minimums confirms over an asynchronous WebSocket with repeated page update
 });
 
 test('interference, disconnect, profile change and missing digit updates stop without a line-select press or retry', async () => {
-  for (const options of [{ interference: true }, { profileLoss: true }, { disconnect: true }, { ignore: true }]) {
+  for (const [options, message] of [
+    [{ interference: true }, 'interference'], [{ profileLoss: true }, 'stale'],
+    [{ disconnect: true }, 'disconnected'], [{ ignore: true }, 'digitUnconfirmed'],
+  ] as const) {
     const h = harness(options); const result = await h.run();
     assert.equal(result.ok, false); assert.equal(result.executionStarted, true);
+    assert.equal(result.error, expectedMessages[message]);
     assert.deepEqual(h.keys, ['event:left:4']); assert.equal(h.socket.closed, true);
   }
   const rejected = harness({ rejected: true });
-  assert.equal((await rejected.run()).ok, false); assert.equal(rejected.keys.length, 4);
+  assert.equal((await rejected.run()).error, expectedMessages.unconfirmed);
+  assert.equal(rejected.keys.length, 4);
 });
 
 test('minimums closes never-opened, errored and malformed sockets without sending cockpit keys', async () => {
@@ -135,6 +150,8 @@ test('minimums closes never-opened, errored and malformed sockets without sendin
     });
     assert.equal(result.ok, false);
     assert.equal(result.code, 'entry_unconfirmed');
+    const reason = { 'never-opens': 'connectTimeout', error: 'unavailable', malformed: 'invalidPage' }[fault];
+    assert.equal(result.error, expectedMessages[reason]);
     assert.equal(result.executionStarted, false);
     assert.equal(terminated, 1);
     assert.ok(messages.every(message => message === 'requestUpdate'));

@@ -6,10 +6,11 @@
     ]
   },
   "backend/aircraft/recipes/fbw-a32nx-mcdu-minimums.ts": {
-    "reason": "Filename and matching recipe type import only. This SimBridge executor serves A32NX MCDU minimums. It still takes the validated route without aircraft selection.",
+    "reason": "A32NX MCDU minimums filename, recipe type import and the exact FlyByWire SimBridge product name in connection feedback. The executor owns its socket errors. Aircraft selection, page mapping and timing remain in YAML.",
     "accepted": [
       "aircraft-file-placement:path",
-      "aircraft-source-placement:91806ed2ea7e7f989bb4cfaecb85e908893088dd4f1fc5bfda94067793be90ed"
+      "aircraft-source-placement:91806ed2ea7e7f989bb4cfaecb85e908893088dd4f1fc5bfda94067793be90ed",
+      "aircraft-source-placement:8c690390ef84e31a4813d4bd15173c05865d74aa2ef0be07aad1f0dfeb9eefae"
     ]
   },
   "backend/aircraft/integration-engine/integration-registry.ts": {

@@ -1,15 +1,13 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const {
-  PMDG_777_ADAPTER_ID,
-  PMDG_777_INTEGRATION,
-  PMDG_777_300ER_PROFILE_KEY,
-  PMDG_777_200ER_PROFILE_KEY,
-  PMDG_777_200LR_PROFILE_KEY,
-  PMDG_777F_PROFILE_KEY,
-} = require('../../../../aircraft/integration-engine/index');
 const { defaultAircraftIntegrationRegistry } = require('../../../../aircraft/integration-engine');
+const PMDG_777_ADAPTER_ID = 'pmdg-777';
+const PMDG_777_INTEGRATION = defaultAircraftIntegrationRegistry.getById(PMDG_777_ADAPTER_ID);
+const PMDG_777_300ER_PROFILE_KEY = 'bundled/msfs/pmdg-777';
+const PMDG_777_200ER_PROFILE_KEY = 'bundled/msfs/pmdg-777-200er';
+const PMDG_777_200LR_PROFILE_KEY = 'bundled/msfs/pmdg-777-200lr';
+const PMDG_777F_PROFILE_KEY = 'bundled/msfs/pmdg-777f';
 
 test('PMDG 777 adapter shares one official-SDK contract across exact family profiles', () => {
   for (const profileKey of [

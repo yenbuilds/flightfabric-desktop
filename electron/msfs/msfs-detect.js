@@ -63,52 +63,51 @@ const INSTALL_CANDIDATES = [
 
 /**
  * Safely parse InstalledPackagesPath out of UserCfg.opt.
- * Returns an absolute normalized path string, or null if unavailable.
+ * Null means no packages path was configured. An unreadable or ambiguous
+ * setting cannot authorize a toolbar change at the default location.
  *
  * @param {string} localCachePath
  * @returns {string|null}
  */
 function parseUserCfgPackagesPath(localCachePath) {
   const cfgPath = path.join(localCachePath, 'UserCfg.opt');
+  if (!fs.lstatSync(cfgPath, { throwIfNoEntry: false })) return null;
+  const fd = fs.openSync(cfgPath, 'r');
   try {
-    if (!fs.existsSync(cfgPath)) return null;
-
-    // Read only the first 64 KB to avoid memory pressure on unexpected files.
-    const fd = fs.openSync(cfgPath, 'r');
-    const buf = Buffer.alloc(65536);
+    // Preserve the 64 KiB limit without mistaking a truncated read for an
+    // absent setting. InstalledPackagesPath is usually near the end.
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > 65536) throw new Error('Invalid UserCfg.opt');
+    const buf = Buffer.alloc(stat.size);
     const bytesRead = fs.readSync(fd, buf, 0, buf.length, 0);
-    fs.closeSync(fd);
-    const content = buf.toString('utf8', 0, bytesRead);
-
-    // Line format: InstalledPackagesPath "C:\Some\Path"
-    const match = content.match(/^InstalledPackagesPath\s+"([^"]+)"/m);
-    if (!match || !match[1]) return null;
-
-    const raw = match[1].trim();
-    if (!path.isAbsolute(raw)) return null;
-
+    if (bytesRead !== stat.size) throw new Error('Incomplete UserCfg.opt');
+    const settings = buf.toString('utf8').split(/\r?\n/).filter(line => /^\s*InstalledPackagesPath\b/i.test(line));
+    if (!settings.length) return null;
+    const raw = /^\s*InstalledPackagesPath\s+"([^"]+)"\s*$/i.exec(settings[0])?.[1].trim();
+    if (settings.length !== 1 || !raw || !path.isAbsolute(raw) || raw.split(/[\\/]/).includes('..')) {
+      throw new Error('Invalid InstalledPackagesPath');
+    }
     const normalized = path.normalize(raw);
-    // Reject anything that escaped to a drive root or contains suspicious sequences.
-    if (normalized.length < 4) return null;
-
+    if (normalized === path.parse(normalized).root) throw new Error('Invalid packages root');
     return normalized;
-  } catch {
-    return null;
+  } finally {
+    fs.closeSync(fd);
   }
 }
 
 /**
- * Safely test whether a path exists on disk.
- * Returns false on any error (permissions, etc.).
+ * Keep inaccessible Community entries visible to the installer. A denied
+ * probe cannot establish that a folder is absent and safe to fall back from.
  *
  * @param {string} p
+ * @param {{followLinks?: boolean}} [options]
  * @returns {boolean}
  */
-function safeExists(p) {
+function safeExists(p, { followLinks = true } = {}) {
   try {
-    return fs.existsSync(p);
-  } catch {
-    return false;
+    return followLinks ? fs.existsSync(p) : Boolean(fs.lstatSync(p, { throwIfNoEntry: false }));
+  } catch (error) {
+    return !followLinks && ['EACCES', 'EPERM'].includes(error.code);
   }
 }
 
@@ -122,6 +121,7 @@ function safeExists(p) {
  *   found: boolean,
  *   localCache: string|null,
  *   packagesFolder: string|null,
+ *   packagesError?: string,
  *   communityFolder: string|null,
  *   community2024Folder: string|null,
  *   preferredCommunityFolder: string|null,
@@ -153,18 +153,27 @@ function detectMsfsInstalls(env) {
     const found = safeExists(localCache);
 
     let packagesFolder = null;
+    let packagesError = '';
     let communityFolder = null;
     let community2024Folder = null;
     let preferredCommunityFolder = null;
     let officialFolder = null;
 
     if (found) {
-      // Prefer the path declared in UserCfg.opt (custom install locations).
-      const cfgPackages = parseUserCfgPackagesPath(localCache);
-      if (cfgPackages && safeExists(cfgPackages)) {
-        packagesFolder = cfgPackages;
-      } else {
-        // Fall back to the default inline Packages subfolder.
+      const is2024 = candidate.id.startsWith('msfs2024-');
+      try {
+        const configured = parseUserCfgPackagesPath(localCache);
+        if (configured && safeExists(configured)) {
+          packagesFolder = configured;
+        } else if (configured && is2024) {
+          packagesError = 'The configured MSFS packages folder is unavailable. Reconnect the drive and choose Check again.';
+        }
+      } catch {
+        if (is2024) packagesError = 'Cannot verify the packages location in UserCfg.opt. Check the MSFS folder settings and choose Check again.';
+      }
+      // Keep 2020 discovery compatible. For 2024 an old default folder can
+      // contain a different toolbar copy and must never stand in for an offline drive.
+      if (!packagesFolder && !packagesError) {
         const defaultPackages = path.join(localCache, 'Packages');
         if (safeExists(defaultPackages)) {
           packagesFolder = defaultPackages;
@@ -172,15 +181,19 @@ function detectMsfsInstalls(env) {
       }
 
       if (packagesFolder) {
+        // A disconnected Community junction still occupies this location.
+        // Let the toolbar installer inspect it instead of silently falling
+        // back to the other Community folder and changing the wrong copy.
+        const probe = { followLinks: !is2024 };
         const community = path.join(packagesFolder, 'Community');
-        if (safeExists(community)) communityFolder = community;
+        if (safeExists(community, probe)) communityFolder = community;
 
         const community2024 = path.join(packagesFolder, 'Community2024');
-        if (safeExists(community2024)) community2024Folder = community2024;
+        if (safeExists(community2024, probe)) community2024Folder = community2024;
 
         // Native MSFS 2024 packages belong in Community2024. Retain Community
         // as a compatibility fallback for older 2024 folder layouts.
-        preferredCommunityFolder = candidate.id.startsWith('msfs2024-')
+        preferredCommunityFolder = is2024
           ? (community2024Folder || communityFolder)
           : communityFolder;
 
@@ -195,6 +208,7 @@ function detectMsfsInstalls(env) {
       found,
       localCache,
       packagesFolder,
+      ...(packagesError ? { packagesError } : {}),
       communityFolder,
       community2024Folder,
       preferredCommunityFolder,

@@ -287,32 +287,26 @@ integration:
             - { label: Runway turnoff lights OFF, action: lights.runwayTurnoff.off }
   fields:
     radios.com1.activeMhz:
-      id: radios.com1.activeMhz
       sources:
         - route: { type: xplane-dataref, name: sim/cockpit2/radios/actuators/com1_frequency_hz_833 }
           decode: { type: number, scale: 0.001, precision: 3 }
     radios.com1.standbyMhz:
-      id: radios.com1.standbyMhz
       sources:
         - route: { type: xplane-dataref, name: sim/cockpit2/radios/actuators/com1_standby_frequency_hz_833 }
           decode: { type: number, scale: 0.001, precision: 3 }
     radios.com2.activeMhz:
-      id: radios.com2.activeMhz
       sources:
         - route: { type: xplane-dataref, name: sim/cockpit2/radios/actuators/com2_frequency_hz_833 }
           decode: { type: number, scale: 0.001, precision: 3 }
     radios.com2.standbyMhz:
-      id: radios.com2.standbyMhz
       sources:
         - route: { type: xplane-dataref, name: sim/cockpit2/radios/actuators/com2_standby_frequency_hz_833 }
           decode: { type: number, scale: 0.001, precision: 3 }
     baro.captain.unitHpa:
-      id: baro.captain.unitHpa
       sources:
         - route: { type: xplane-dataref, name: laminar/A333/barometer/capt_inHg_hPa_pos }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     baro.captain.hpa:
-      id: baro.captain.hpa
       sources:
         - route:
             type: xplane-dataref
@@ -322,7 +316,6 @@ integration:
             precision: 0
             scale: 33.8639
     baro.captain.inHg:
-      id: baro.captain.inHg
       sources:
         - route:
             type: xplane-dataref
@@ -331,7 +324,6 @@ integration:
             type: number
             precision: 2
     baro.captain.std:
-      id: baro.captain.std
       sources:
         - route:
             type: xplane-dataref
@@ -343,12 +335,10 @@ integration:
             falseValues:
               - 0
     baro.firstOfficer.unitHpa:
-      id: baro.firstOfficer.unitHpa
       sources:
         - route: { type: xplane-dataref, name: laminar/A333/barometer/fo_inHg_hPa_pos }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     baro.firstOfficer.hpa:
-      id: baro.firstOfficer.hpa
       sources:
         - route:
             type: xplane-dataref
@@ -358,7 +348,6 @@ integration:
             precision: 0
             scale: 33.8639
     baro.firstOfficer.inHg:
-      id: baro.firstOfficer.inHg
       sources:
         - route:
             type: xplane-dataref
@@ -367,7 +356,6 @@ integration:
             type: number
             precision: 2
     baro.firstOfficer.std:
-      id: baro.firstOfficer.std
       sources:
         - route:
             type: xplane-dataref
@@ -379,7 +367,6 @@ integration:
             falseValues:
               - 0
     cabin.noSmoking:
-      id: cabin.noSmoking
       sources:
         - route:
             type: xplane-dataref
@@ -391,7 +378,6 @@ integration:
               "1": auto
               "2": on
     cabin.noSmokingPosition:
-      id: cabin.noSmokingPosition
       sources:
         - route:
             type: xplane-dataref
@@ -400,7 +386,6 @@ integration:
             type: number
             precision: 0
     cabin.seatBelts:
-      id: cabin.seatBelts
       sources:
         - route:
             type: xplane-dataref
@@ -412,7 +397,6 @@ integration:
               "1": auto
               "2": on
     cabin.seatBeltsPosition:
-      id: cabin.seatBeltsPosition
       sources:
         - route:
             type: xplane-dataref
@@ -421,7 +405,6 @@ integration:
             type: number
             precision: 0
     controls.autobrake:
-      id: controls.autobrake
       sources:
         - route:
             type: xplane-dataref
@@ -435,7 +418,6 @@ integration:
               "4": medium
               "5": max
     controls.autobrake.low:
-      id: controls.autobrake.low
       sources:
         - route:
             type: xplane-dataref
@@ -451,7 +433,6 @@ integration:
               - 4
               - 5
     controls.autobrake.max:
-      id: controls.autobrake.max
       sources:
         - route:
             type: xplane-dataref
@@ -467,7 +448,6 @@ integration:
               - 3
               - 4
     controls.autobrake.medium:
-      id: controls.autobrake.medium
       sources:
         - route:
             type: xplane-dataref
@@ -483,7 +463,6 @@ integration:
               - 3
               - 5
     controls.parkingBrake:
-      id: controls.parkingBrake
       sources:
         - route:
             type: xplane-dataref
@@ -495,7 +474,6 @@ integration:
             falseValues:
               - 0
     fcu.altitudeFt:
-      id: fcu.altitudeFt
       sources:
         - route:
             type: xplane-dataref
@@ -504,7 +482,6 @@ integration:
             type: number
             precision: 0
     fcu.headingDashed:
-      id: fcu.headingDashed
       sources:
         - route:
             type: xplane-dataref
@@ -516,7 +493,6 @@ integration:
             falseValues:
               - 1
     fcu.headingDeg:
-      id: fcu.headingDeg
       sources:
         - route:
             type: xplane-dataref
@@ -525,7 +501,6 @@ integration:
             type: number
             precision: 0
     fcu.speedDashed:
-      id: fcu.speedDashed
       sources:
         - route:
             type: xplane-dataref
@@ -537,7 +512,6 @@ integration:
             falseValues:
               - 1
     fcu.speedIsMach:
-      id: fcu.speedIsMach
       sources:
         - route:
             type: xplane-dataref
@@ -549,7 +523,6 @@ integration:
             falseValues:
               - 0
     fcu.speedKts:
-      id: fcu.speedKts
       sources:
         - route:
             type: xplane-dataref
@@ -558,7 +531,6 @@ integration:
             type: number
             precision: 0
     fcu.trackMode:
-      id: fcu.trackMode
       sources:
         - route:
             type: xplane-dataref
@@ -570,7 +542,6 @@ integration:
             falseValues:
               - 0
     fcu.verticalSpeedDashed:
-      id: fcu.verticalSpeedDashed
       sources:
         - route:
             type: xplane-dataref
@@ -582,7 +553,6 @@ integration:
             falseValues:
               - 1
     fcu.verticalSpeedFpm:
-      id: fcu.verticalSpeedFpm
       sources:
         - route:
             type: xplane-dataref
@@ -591,7 +561,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.altitudeHold:
-      id: flightGuidance.altitudeHold
       sources:
         - route:
             type: xplane-dataref
@@ -604,7 +573,6 @@ integration:
               - 0
               - 1
     flightGuidance.ap1:
-      id: flightGuidance.ap1
       sources:
         - route:
             type: xplane-dataref
@@ -616,7 +584,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.ap2:
-      id: flightGuidance.ap2
       sources:
         - route:
             type: xplane-dataref
@@ -628,7 +595,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.approach:
-      id: flightGuidance.approach
       sources:
         - route:
             type: xplane-dataref
@@ -641,7 +607,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.fd1:
-      id: flightGuidance.fd1
       sources:
         - route:
             type: xplane-dataref
@@ -653,7 +618,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.fd2:
-      id: flightGuidance.fd2
       sources:
         - route:
             type: xplane-dataref
@@ -665,7 +629,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.headingSelectActive:
-      id: flightGuidance.headingSelectActive
       sources:
         - route:
             type: xplane-dataref
@@ -678,7 +641,6 @@ integration:
               - 0
               - 1
     flightGuidance.localizer:
-      id: flightGuidance.localizer
       sources:
         - route:
             type: xplane-dataref
@@ -691,7 +653,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.verticalSpeedActive:
-      id: flightGuidance.verticalSpeedActive
       sources:
         - route:
             type: xplane-dataref
@@ -704,7 +665,6 @@ integration:
               - 0
               - 1
     lights.beacon:
-      id: lights.beacon
       sources:
         - route:
             type: xplane-dataref
@@ -716,7 +676,6 @@ integration:
             falseValues:
               - 0
     lights.landing:
-      id: lights.landing
       sources:
         - route:
             type: xplane-dataref
@@ -729,7 +688,6 @@ integration:
             falseValues:
               - 0
     lights.navLogo:
-      id: lights.navLogo
       sources:
         - route:
             type: xplane-dataref
@@ -742,7 +700,6 @@ integration:
             falseValues:
               - 0
     lights.navLogoSwitch:
-      id: lights.navLogoSwitch
       sources:
         - route:
             type: xplane-dataref
@@ -751,7 +708,6 @@ integration:
             type: number
             precision: 0
     lights.nose:
-      id: lights.nose
       sources:
         - route:
             type: xplane-dataref
@@ -764,7 +720,6 @@ integration:
               "1": takeoff
               "0.5": taxi
     lights.noseSwitch:
-      id: lights.noseSwitch
       sources:
         - route:
             type: xplane-dataref
@@ -774,7 +729,6 @@ integration:
             type: number
             precision: 1
     lights.runwayTurnoff:
-      id: lights.runwayTurnoff
       sources:
         - route:
             type: xplane-dataref
@@ -787,7 +741,6 @@ integration:
             falseValues:
               - 0
     lights.strobe:
-      id: lights.strobe
       sources:
         - route:
             type: xplane-dataref
@@ -799,7 +752,6 @@ integration:
               "1": auto
               "2": on
     lights.wing:
-      id: lights.wing
       sources:
         - route:
             type: xplane-dataref
@@ -812,7 +764,6 @@ integration:
             falseValues:
               - 0
     navigation.captain.mode:
-      id: navigation.captain.mode
       sources:
         - route:
             type: xplane-dataref
@@ -827,7 +778,6 @@ integration:
               "4": plan
               "5": eng
     navigation.captain.modeKnob:
-      id: navigation.captain.modeKnob
       sources:
         - route:
             type: xplane-dataref
@@ -836,7 +786,6 @@ integration:
             type: number
             precision: 0
     navigation.captain.range:
-      id: navigation.captain.range
       sources:
         - route:
             type: xplane-dataref
@@ -852,7 +801,6 @@ integration:
               "5": "320"
               "6": "640"
     navigation.firstOfficer.mode:
-      id: navigation.firstOfficer.mode
       sources:
         - route:
             type: xplane-dataref
@@ -867,7 +815,6 @@ integration:
               "4": plan
               "5": eng
     navigation.firstOfficer.modeKnob:
-      id: navigation.firstOfficer.modeKnob
       sources:
         - route:
             type: xplane-dataref
@@ -876,7 +823,6 @@ integration:
             type: number
             precision: 0
     navigation.firstOfficer.range:
-      id: navigation.firstOfficer.range
       sources:
         - route:
             type: xplane-dataref
@@ -892,7 +838,6 @@ integration:
               "5": "320"
               "6": "640"
     systems.apuBleed:
-      id: systems.apuBleed
       sources:
         - route:
             type: xplane-dataref
@@ -904,7 +849,6 @@ integration:
             falseValues:
               - 0
     systems.engineAntiIce1:
-      id: systems.engineAntiIce1
       sources:
         - route:
             type: xplane-dataref
@@ -916,7 +860,6 @@ integration:
             falseValues:
               - 0
     systems.engineAntiIce2:
-      id: systems.engineAntiIce2
       sources:
         - route:
             type: xplane-dataref
@@ -928,7 +871,6 @@ integration:
             falseValues:
               - 0
     systems.engineBleed1:
-      id: systems.engineBleed1
       sources:
         - route:
             type: xplane-dataref
@@ -940,7 +882,6 @@ integration:
             falseValues:
               - 0
     systems.engineBleed2:
-      id: systems.engineBleed2
       sources:
         - route:
             type: xplane-dataref
@@ -952,7 +893,6 @@ integration:
             falseValues:
               - 0
     systems.pack1:
-      id: systems.pack1
       sources:
         - route:
             type: xplane-dataref
@@ -964,7 +904,6 @@ integration:
             falseValues:
               - 0
     systems.pack2:
-      id: systems.pack2
       sources:
         - route:
             type: xplane-dataref
@@ -976,7 +915,6 @@ integration:
             falseValues:
               - 0
     systems.wingAntiIce:
-      id: systems.wingAntiIce
       sources:
         - route:
             type: xplane-dataref
@@ -989,7 +927,6 @@ integration:
               - 0
   actions:
     radios.com1.setStandby:
-      id: radios.com1.setStandby
       guard: { groupId: radios.com1, cooldownMs: 750, retry: never }
       input: { type: number, min: 118, max: 136.99, step: 0.005 }
       routes:
@@ -1000,7 +937,6 @@ integration:
           readback: { fieldId: radios.com1.standbyMhz, expectedInput: true, timeoutMs: 1500, freshness: field }
       verification: untested
     radios.com1.swap:
-      id: radios.com1.swap
       guard: { groupId: radios.com1, cooldownMs: 750, retry: never }
       routes:
         - id: xplane-command
@@ -1011,7 +947,6 @@ integration:
             - { fieldId: radios.com1.standbyMhz, confirmation: changed, timeoutMs: 1500, freshness: field }
       verification: untested
     radios.com2.setStandby:
-      id: radios.com2.setStandby
       guard: { groupId: radios.com2, cooldownMs: 750, retry: never }
       input: { type: number, min: 118, max: 136.99, step: 0.005 }
       routes:
@@ -1022,7 +957,6 @@ integration:
           readback: { fieldId: radios.com2.standbyMhz, expectedInput: true, timeoutMs: 1500, freshness: field }
       verification: untested
     radios.com2.swap:
-      id: radios.com2.swap
       guard: { groupId: radios.com2, cooldownMs: 750, retry: never }
       routes:
         - id: xplane-command
@@ -1033,7 +967,6 @@ integration:
             - { fieldId: radios.com2.standbyMhz, confirmation: changed, timeoutMs: 1500, freshness: field }
       verification: untested
     baro.captain.qnh:
-      id: baro.captain.qnh
       guard:
         cooldownMs: 300
         groupId: captain.baro
@@ -1049,7 +982,6 @@ integration:
             freshness: field
       verification: verified
     baro.captain.qnhHpa:
-      id: baro.captain.qnhHpa
       guard:
         cooldownMs: 300
         groupId: captain.baro
@@ -1080,7 +1012,6 @@ integration:
             freshness: field
       verification: verified
     baro.captain.qnhInHg:
-      id: baro.captain.qnhInHg
       guard:
         cooldownMs: 300
         groupId: captain.baro
@@ -1110,7 +1041,6 @@ integration:
             freshness: field
       verification: verified
     baro.captain.std:
-      id: baro.captain.std
       guard:
         cooldownMs: 300
         groupId: captain.baro
@@ -1126,7 +1056,6 @@ integration:
             freshness: field
       verification: verified
     baro.firstOfficer.qnh:
-      id: baro.firstOfficer.qnh
       guard:
         cooldownMs: 300
         groupId: firstOfficer.baro
@@ -1142,7 +1071,6 @@ integration:
             freshness: field
       verification: verified
     baro.firstOfficer.qnhHpa:
-      id: baro.firstOfficer.qnhHpa
       guard:
         cooldownMs: 300
         groupId: firstOfficer.baro
@@ -1173,7 +1101,6 @@ integration:
             freshness: field
       verification: partial
     baro.firstOfficer.qnhInHg:
-      id: baro.firstOfficer.qnhInHg
       guard:
         cooldownMs: 300
         groupId: firstOfficer.baro
@@ -1203,7 +1130,6 @@ integration:
             freshness: field
       verification: partial
     baro.firstOfficer.std:
-      id: baro.firstOfficer.std
       guard:
         cooldownMs: 300
         groupId: firstOfficer.baro
@@ -1219,7 +1145,6 @@ integration:
             freshness: field
       verification: verified
     cabin.noSmoking.position:
-      id: cabin.noSmoking.position
       guard:
         cooldownMs: 300
         groupId: cabin.noSmoking
@@ -1244,7 +1169,6 @@ integration:
             freshness: field
       verification: partial
     cabin.seatBelts.position:
-      id: cabin.seatBelts.position
       guard:
         cooldownMs: 300
         groupId: cabin.seatBelts
@@ -1269,7 +1193,6 @@ integration:
             freshness: field
       verification: verified
     controls.autobrake.low:
-      id: controls.autobrake.low
       guard:
         cooldownMs: 300
         groupId: controls.autobrake
@@ -1285,7 +1208,6 @@ integration:
             freshness: field
       verification: verified
     controls.autobrake.lowDisarm:
-      id: controls.autobrake.lowDisarm
       guard:
         cooldownMs: 300
         groupId: controls.autobrake
@@ -1301,7 +1223,6 @@ integration:
             freshness: field
       verification: verified
     controls.autobrake.max:
-      id: controls.autobrake.max
       guard:
         cooldownMs: 300
         groupId: controls.autobrake
@@ -1317,7 +1238,6 @@ integration:
             freshness: field
       verification: verified
     controls.autobrake.maxDisarm:
-      id: controls.autobrake.maxDisarm
       guard:
         cooldownMs: 300
         groupId: controls.autobrake
@@ -1333,7 +1253,6 @@ integration:
             freshness: field
       verification: verified
     controls.autobrake.medium:
-      id: controls.autobrake.medium
       guard:
         cooldownMs: 300
         groupId: controls.autobrake
@@ -1349,7 +1268,6 @@ integration:
             freshness: field
       verification: verified
     controls.autobrake.mediumDisarm:
-      id: controls.autobrake.mediumDisarm
       guard:
         cooldownMs: 300
         groupId: controls.autobrake
@@ -1365,7 +1283,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.altitude.set:
-      id: flightGuidance.altitude.set
       guard:
         cooldownMs: 300
         groupId: flightGuidance.altitude
@@ -1388,7 +1305,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.altitudeHold.off:
-      id: flightGuidance.altitudeHold.off
       guard:
         cooldownMs: 300
         groupId: flightGuidance.altitudeHold
@@ -1404,7 +1320,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.altitudeHold.on:
-      id: flightGuidance.altitudeHold.on
       guard:
         cooldownMs: 300
         groupId: flightGuidance.altitudeHold
@@ -1420,7 +1335,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.altitudeManaged.off:
-      id: flightGuidance.altitudeManaged.off
       guard:
         cooldownMs: 300
         groupId: flightGuidance.altitudeMode
@@ -1432,7 +1346,6 @@ integration:
           confirmation: transport-acknowledged
       verification: partial
     flightGuidance.altitudeManaged.on:
-      id: flightGuidance.altitudeManaged.on
       guard:
         cooldownMs: 300
         groupId: flightGuidance.altitudeMode
@@ -1444,7 +1357,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     flightGuidance.ap1.off:
-      id: flightGuidance.ap1.off
       guard:
         cooldownMs: 300
         groupId: flightGuidance.ap1
@@ -1460,7 +1372,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.ap1.on:
-      id: flightGuidance.ap1.on
       guard:
         cooldownMs: 300
         groupId: flightGuidance.ap1
@@ -1476,7 +1387,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.ap2.off:
-      id: flightGuidance.ap2.off
       guard:
         cooldownMs: 300
         groupId: flightGuidance.ap2
@@ -1492,7 +1402,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.ap2.on:
-      id: flightGuidance.ap2.on
       guard:
         cooldownMs: 300
         groupId: flightGuidance.ap2
@@ -1508,7 +1417,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.approach.off:
-      id: flightGuidance.approach.off
       guard:
         cooldownMs: 300
         groupId: flightGuidance.approach
@@ -1524,7 +1432,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.approach.on:
-      id: flightGuidance.approach.on
       guard:
         cooldownMs: 300
         groupId: flightGuidance.approach
@@ -1540,7 +1447,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.fd1.off:
-      id: flightGuidance.fd1.off
       guard:
         cooldownMs: 300
         groupId: flightGuidance.fd1
@@ -1556,7 +1462,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.fd1.on:
-      id: flightGuidance.fd1.on
       guard:
         cooldownMs: 300
         groupId: flightGuidance.fd1
@@ -1572,7 +1477,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.fd2.off:
-      id: flightGuidance.fd2.off
       guard:
         cooldownMs: 300
         groupId: flightGuidance.fd2
@@ -1588,7 +1492,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.fd2.on:
-      id: flightGuidance.fd2.on
       guard:
         cooldownMs: 300
         groupId: flightGuidance.fd2
@@ -1604,7 +1507,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.heading.set:
-      id: flightGuidance.heading.set
       guard:
         cooldownMs: 300
         groupId: flightGuidance.heading
@@ -1636,7 +1538,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.headingManaged.off:
-      id: flightGuidance.headingManaged.off
       guard:
         cooldownMs: 300
         groupId: flightGuidance.headingMode
@@ -1652,7 +1553,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.headingManaged.on:
-      id: flightGuidance.headingManaged.on
       guard:
         cooldownMs: 300
         groupId: flightGuidance.headingMode
@@ -1664,7 +1564,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     flightGuidance.headingReference.hdg:
-      id: flightGuidance.headingReference.hdg
       guard:
         cooldownMs: 300
         groupId: flightGuidance.headingReference
@@ -1680,7 +1579,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.headingReference.trk:
-      id: flightGuidance.headingReference.trk
       guard:
         cooldownMs: 300
         groupId: flightGuidance.headingReference
@@ -1696,7 +1594,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.localizer.off:
-      id: flightGuidance.localizer.off
       guard:
         cooldownMs: 300
         groupId: flightGuidance.localizer
@@ -1712,7 +1609,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.localizer.on:
-      id: flightGuidance.localizer.on
       guard:
         cooldownMs: 300
         groupId: flightGuidance.localizer
@@ -1728,7 +1624,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.speed.set:
-      id: flightGuidance.speed.set
       guard:
         cooldownMs: 300
         groupId: flightGuidance.speed
@@ -1760,7 +1655,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.speedManaged.off:
-      id: flightGuidance.speedManaged.off
       guard:
         cooldownMs: 300
         groupId: flightGuidance.speedMode
@@ -1776,7 +1670,6 @@ integration:
             freshness: field
       verification: partial
     flightGuidance.speedManaged.on:
-      id: flightGuidance.speedManaged.on
       guard:
         cooldownMs: 300
         groupId: flightGuidance.speedMode
@@ -1792,7 +1685,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.verticalSelector.pull:
-      id: flightGuidance.verticalSelector.pull
       guard:
         cooldownMs: 300
         groupId: flightGuidance.verticalSelector
@@ -1808,7 +1700,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.verticalSelector.push:
-      id: flightGuidance.verticalSelector.push
       guard:
         cooldownMs: 300
         groupId: flightGuidance.verticalSelector
@@ -1820,7 +1711,6 @@ integration:
           confirmation: transport-acknowledged
       verification: partial
     flightGuidance.verticalSpeed.set:
-      id: flightGuidance.verticalSpeed.set
       guard:
         cooldownMs: 300
         groupId: flightGuidance.verticalSpeed
@@ -1850,7 +1740,6 @@ integration:
             freshness: field
       verification: verified
     lights.beacon.off:
-      id: lights.beacon.off
       guard:
         cooldownMs: 300
         groupId: lights.beacon
@@ -1866,7 +1755,6 @@ integration:
             freshness: field
       verification: verified
     lights.beacon.on:
-      id: lights.beacon.on
       guard:
         cooldownMs: 300
         groupId: lights.beacon
@@ -1882,7 +1770,6 @@ integration:
             freshness: field
       verification: verified
     lights.landing.off:
-      id: lights.landing.off
       guard:
         cooldownMs: 300
         groupId: lights.landing
@@ -1898,7 +1785,6 @@ integration:
             freshness: field
       verification: verified
     lights.landing.on:
-      id: lights.landing.on
       guard:
         cooldownMs: 300
         groupId: lights.landing
@@ -1914,7 +1800,6 @@ integration:
             freshness: field
       verification: verified
     lights.navLogo.off:
-      id: lights.navLogo.off
       guard:
         cooldownMs: 300
         groupId: lights.navLogo
@@ -1939,7 +1824,6 @@ integration:
             freshness: field
       verification: verified
     lights.navLogo.on:
-      id: lights.navLogo.on
       guard:
         cooldownMs: 300
         groupId: lights.navLogo
@@ -1967,7 +1851,6 @@ integration:
             freshness: field
       verification: verified
     lights.nose.off:
-      id: lights.nose.off
       guard:
         cooldownMs: 300
         groupId: lights.nose
@@ -1992,7 +1875,6 @@ integration:
             freshness: field
       verification: verified
     lights.nose.takeoff:
-      id: lights.nose.takeoff
       guard:
         cooldownMs: 300
         groupId: lights.nose
@@ -2017,7 +1899,6 @@ integration:
             freshness: field
       verification: verified
     lights.nose.taxi:
-      id: lights.nose.taxi
       guard:
         cooldownMs: 300
         groupId: lights.nose
@@ -2042,7 +1923,6 @@ integration:
             freshness: field
       verification: verified
     lights.runwayTurnoff.off:
-      id: lights.runwayTurnoff.off
       guard:
         cooldownMs: 300
         groupId: lights.runwayTurnoff
@@ -2058,7 +1938,6 @@ integration:
             freshness: field
       verification: verified
     lights.runwayTurnoff.on:
-      id: lights.runwayTurnoff.on
       guard:
         cooldownMs: 300
         groupId: lights.runwayTurnoff
@@ -2074,7 +1953,6 @@ integration:
             freshness: field
       verification: verified
     lights.strobe.auto:
-      id: lights.strobe.auto
       guard:
         cooldownMs: 300
         groupId: lights.strobe
@@ -2090,7 +1968,6 @@ integration:
             freshness: field
       verification: verified
     lights.strobe.off:
-      id: lights.strobe.off
       guard:
         cooldownMs: 300
         groupId: lights.strobe
@@ -2106,7 +1983,6 @@ integration:
             freshness: field
       verification: verified
     lights.strobe.on:
-      id: lights.strobe.on
       guard:
         cooldownMs: 300
         groupId: lights.strobe
@@ -2122,7 +1998,6 @@ integration:
             freshness: field
       verification: verified
     lights.wing.off:
-      id: lights.wing.off
       guard:
         cooldownMs: 300
         groupId: lights.wing
@@ -2138,7 +2013,6 @@ integration:
             freshness: field
       verification: verified
     lights.wing.on:
-      id: lights.wing.on
       guard:
         cooldownMs: 300
         groupId: lights.wing
@@ -2154,7 +2028,6 @@ integration:
             freshness: field
       verification: verified
     navigation.captain.mode.set:
-      id: navigation.captain.mode.set
       guard:
         cooldownMs: 300
         groupId: navigation.captain.mode
@@ -2192,7 +2065,6 @@ integration:
         - { name: nm80, value: 3, expected: "80" }
       verification: verified
     navigation.firstOfficer.mode.set:
-      id: navigation.firstOfficer.mode.set
       guard:
         cooldownMs: 300
         groupId: navigation.firstOfficer.mode
@@ -2230,7 +2102,6 @@ integration:
         - { name: nm80, value: 3, expected: "80" }
       verification: verified
     systems.apuBleed.off:
-      id: systems.apuBleed.off
       guard:
         cooldownMs: 300
         groupId: systems.apuBleed
@@ -2246,7 +2117,6 @@ integration:
             freshness: field
       verification: verified
     systems.apuBleed.on:
-      id: systems.apuBleed.on
       guard:
         cooldownMs: 300
         groupId: systems.apuBleed
@@ -2262,7 +2132,6 @@ integration:
             freshness: field
       verification: verified
     systems.engineAntiIce1.off:
-      id: systems.engineAntiIce1.off
       guard:
         cooldownMs: 300
         groupId: systems.engineAntiIce1
@@ -2278,7 +2147,6 @@ integration:
             freshness: field
       verification: partial
     systems.engineAntiIce1.on:
-      id: systems.engineAntiIce1.on
       guard:
         cooldownMs: 300
         groupId: systems.engineAntiIce1
@@ -2294,7 +2162,6 @@ integration:
             freshness: field
       verification: partial
     systems.engineAntiIce2.off:
-      id: systems.engineAntiIce2.off
       guard:
         cooldownMs: 300
         groupId: systems.engineAntiIce2
@@ -2310,7 +2177,6 @@ integration:
             freshness: field
       verification: partial
     systems.engineAntiIce2.on:
-      id: systems.engineAntiIce2.on
       guard:
         cooldownMs: 300
         groupId: systems.engineAntiIce2
@@ -2326,7 +2192,6 @@ integration:
             freshness: field
       verification: partial
     systems.engineBleed1.off:
-      id: systems.engineBleed1.off
       guard:
         cooldownMs: 300
         groupId: systems.engineBleed1
@@ -2342,7 +2207,6 @@ integration:
             freshness: field
       verification: verified
     systems.engineBleed1.on:
-      id: systems.engineBleed1.on
       guard:
         cooldownMs: 300
         groupId: systems.engineBleed1
@@ -2358,7 +2222,6 @@ integration:
             freshness: field
       verification: verified
     systems.engineBleed2.off:
-      id: systems.engineBleed2.off
       guard:
         cooldownMs: 300
         groupId: systems.engineBleed2
@@ -2374,7 +2237,6 @@ integration:
             freshness: field
       verification: verified
     systems.engineBleed2.on:
-      id: systems.engineBleed2.on
       guard:
         cooldownMs: 300
         groupId: systems.engineBleed2
@@ -2390,7 +2252,6 @@ integration:
             freshness: field
       verification: verified
     systems.pack1.off:
-      id: systems.pack1.off
       guard:
         cooldownMs: 300
         groupId: systems.pack1
@@ -2406,7 +2267,6 @@ integration:
             freshness: field
       verification: verified
     systems.pack1.on:
-      id: systems.pack1.on
       guard:
         cooldownMs: 300
         groupId: systems.pack1
@@ -2422,7 +2282,6 @@ integration:
             freshness: field
       verification: verified
     systems.pack2.off:
-      id: systems.pack2.off
       guard:
         cooldownMs: 300
         groupId: systems.pack2
@@ -2438,7 +2297,6 @@ integration:
             freshness: field
       verification: partial
     systems.pack2.on:
-      id: systems.pack2.on
       guard:
         cooldownMs: 300
         groupId: systems.pack2
@@ -2454,7 +2312,6 @@ integration:
             freshness: field
       verification: partial
     systems.parkingBrake.released:
-      id: systems.parkingBrake.released
       guard:
         cooldownMs: 300
         groupId: controls.parkingBrake
@@ -2470,7 +2327,6 @@ integration:
             freshness: field
       verification: untested
     systems.parkingBrake.set:
-      id: systems.parkingBrake.set
       guard:
         cooldownMs: 300
         groupId: controls.parkingBrake
@@ -2486,7 +2342,6 @@ integration:
             freshness: field
       verification: untested
     systems.wingAntiIce.off:
-      id: systems.wingAntiIce.off
       guard:
         cooldownMs: 300
         groupId: systems.wingAntiIce
@@ -2502,7 +2357,6 @@ integration:
             freshness: field
       verification: verified
     systems.wingAntiIce.on:
-      id: systems.wingAntiIce.on
       guard:
         cooldownMs: 300
         groupId: systems.wingAntiIce
@@ -2518,7 +2372,6 @@ integration:
             freshness: field
       verification: verified
     warnings.masterCaution.press:
-      id: warnings.masterCaution.press
       guard:
         cooldownMs: 300
         groupId: warnings.masterCaution
@@ -2531,7 +2384,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     warnings.masterWarning.press:
-      id: warnings.masterWarning.press
       guard:
         cooldownMs: 300
         groupId: warnings.masterWarning
@@ -2545,4 +2397,3 @@ integration:
       verification: verified
   catalogue:
     order: 21
-    legacyExports: {}

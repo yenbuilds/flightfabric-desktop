@@ -1,9 +1,8 @@
 import type { AircraftIntegrationDefinition } from '../../../../aircraft/integration-engine/integration-types.js';
 process.env.SIMCONNECT_PROTOCOL = 'KittyHawk';
-const { INIBUILDS_A380_INTEGRATION: integration, INIBUILDS_A380_PROFILE_KEY: profileKey } = require('../../../../aircraft/integration-engine/index.js') as {
-  INIBUILDS_A380_INTEGRATION: AircraftIntegrationDefinition;
-  INIBUILDS_A380_PROFILE_KEY: string;
-};
+const { defaultAircraftIntegrationRegistry } = require('../../../../aircraft/integration-engine');
+const profileKey = 'bundled/msfs/inibuilds-a380-800-rr';
+const integration: AircraftIntegrationDefinition = defaultAircraftIntegrationRegistry.getById('inibuilds-a380');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const loader = require('../../../../aircraft/profiles/aircraft-profile-loader');

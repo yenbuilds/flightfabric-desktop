@@ -1,11 +1,9 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const {
-  FBW_A32NX_ADAPTER_ID,
-  FBW_A32NX_INTEGRATION,
-  FBW_A32NX_PROFILE_KEY,
-} = require('../../../../aircraft/integration-engine/index');
 const { defaultAircraftIntegrationRegistry } = require('../../../../aircraft/integration-engine');
+const FBW_A32NX_ADAPTER_ID = 'fbw-a32nx';
+const FBW_A32NX_INTEGRATION = defaultAircraftIntegrationRegistry.getById(FBW_A32NX_ADAPTER_ID);
+const FBW_A32NX_PROFILE_KEY = 'bundled/msfs/fbw-a32nx';
 const profileLoader = require('../../../../aircraft/profiles/aircraft-profile-loader');
 const { buildAircraftSpecificState } = require('../../../../aircraft/state/aircraft-specific-state');
 const { SimConnectTelemetryProvider } = require('../../../../telemetry-provider/simconnect-telemetry-provider');

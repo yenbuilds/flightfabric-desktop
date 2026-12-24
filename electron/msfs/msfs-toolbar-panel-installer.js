@@ -9,7 +9,8 @@
  * detector, so the renderer can never name a destination. Rules:
  *
  *  - only `msfs2024-store` / `msfs2024-steam` ids; MSFS 2020 is unsupported;
- *  - the target is exactly `<Community>/flightfabric-toolbar`;
+ *  - only the detected Community roots may redirect, with native confirmation;
+ *  - the target is exactly the flightfabric-toolbar child of the resolved root;
  *  - nothing is replaced or removed unless its manifest carries the
  *    FlightFabric package identity; links and junctions are refused;
  *  - the new copy is staged in a mkdtemp directory inside the Community
@@ -22,6 +23,7 @@
 const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 const contract = require('./msfs-toolbar-panel-package');
 const { packageVersion, needsUpdate } = require('../../shared/msfs-toolbar-version');
 const { safeRemoveRootChildDirectorySync } = require('../safe-directory-removal');
@@ -36,6 +38,7 @@ const STATUS = Object.freeze({
   INSTALLED: 'installed',
   UPDATE_AVAILABLE: 'update_available',
   DUPLICATE: 'duplicate',
+  SECONDARY_ONLY: 'secondary_only',
   BLOCKED: 'blocked',
   CONFIGURATION_UPDATE_REQUIRED: 'configuration_update_required',
   REPAIR_REQUIRED: 'repair_required',
@@ -85,6 +88,62 @@ function assertRegularDirectory(dirPath, label) {
   }
 }
 
+// Only the detector's Community paths get this exception. Walk directory
+// links one hop at a time so a UNC or device target is not followed here.
+function requireLocalPath(value) {
+  if (!path.isAbsolute(value) || /^[\\/]{2}/.test(value) || /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(value)
+    || (process.platform === 'win32' && (!/^[a-z]:[\\/]/i.test(value) || value.slice(2).includes(':')))) {
+    throw new InstallerError('Choose a local Community folder in MSFS.', 'unsafe_directory');
+  }
+}
+
+function directoryId(dir) {
+  const stat = fs.lstatSync(dir, { bigint: true });
+  if (!stat.isDirectory() || stat.isSymbolicLink() || !stat.ino) {
+    throw new InstallerError('FlightFabric could not verify the toolbar location.', 'unsafe_directory');
+  }
+  return String(stat.dev) + ':' + String(stat.ino);
+}
+
+function resolveCommunityRoot(source) {
+  requireLocalPath(source);
+  let candidate = path.resolve(source);
+  for (let hops = 0; hops <= 8; hops++) {
+    let current = path.parse(candidate).root;
+    const parts = candidate.slice(current.length).split(path.sep);
+    let redirected = false;
+    for (const [index, part] of parts.entries()) {
+      current = path.join(current, part);
+      const stat = lstatOrNull(current);
+      if (!stat) {
+        throw new InstallerError('The Community folder is unavailable. Check the link and drive, then choose Check again.', 'missing_directory');
+      }
+      if (!stat.isSymbolicLink()) continue;
+      const link = fs.readlinkSync(current);
+      const destination = path.isAbsolute(link) ? link : path.resolve(path.dirname(current), link);
+      requireLocalPath(destination);
+      candidate = path.join(destination, ...parts.slice(index + 1));
+      redirected = true;
+      break;
+    }
+    if (redirected) continue;
+    const dir = fs.realpathSync.native(source);
+    requireLocalPath(dir);
+    if (dir === path.parse(dir).root || dir.toLowerCase().split(path.sep).includes(contract.PACKAGE_DIRECTORY_NAME)) {
+      throw new InstallerError('A Community folder cannot be a drive root or inside the toolbar package.', 'unsafe_directory');
+    }
+    assertRegularDirectory(dir, 'Community folder');
+    const id = directoryId(dir);
+    if (id !== directoryId(current)) throw locationChanged();
+    return { source, dir, id, redirected: hops > 0 || normalizedPathKey(source) !== normalizedPathKey(dir) };
+  }
+  throw new InstallerError('Too many links in the Community folder path.', 'unsafe_directory');
+}
+
+function locationChanged() {
+  return new InstallerError('The toolbar location changed. Check the folders and try again.', 'community_changed');
+}
+
 // Only traverse the fixed package tree. Missing files can be repaired, but
 // replacing a directory containing an extra file would discard someone's data.
 const PACKAGE_FILES = new Set([...contract.PACKAGE_PAYLOAD_FILES, contract.MANIFEST_FILE, contract.LAYOUT_FILE]);
@@ -93,18 +152,35 @@ for (const file of PACKAGE_FILES) {
   for (let dir = path.posix.dirname(file); dir !== '.'; dir = path.posix.dirname(dir)) PACKAGE_DIRS.add(dir);
 }
 
-function checkPackageTree(dir, prefix = '') {
+// A case-sensitive directory can hold two distinct files. Only accept another
+// spelling when the normal manifest lookup already identifies this exact file.
+function sameManifest(dir, actual) {
+  const expected = fs.lstatSync(path.join(dir, contract.MANIFEST_FILE), { bigint: true, throwIfNoEntry: false });
+  return expected?.isFile() && expected.nlink === 1n && expected.ino !== 0n
+    && expected.dev === actual.dev && expected.ino === actual.ino;
+}
+
+function checkPackageTree(dir, prefix = '', desktopFiles = null) {
   const handle = fs.opendirSync(dir);
   try {
     let entry;
     while ((entry = handle.readSync())) {
       const name = prefix + entry.name;
       const file = path.join(dir, entry.name);
-      const stat = fs.lstatSync(file);
-      if (stat.isFile() && stat.nlink === 1 && PACKAGE_FILES.has(name)) continue;
+      const stat = fs.lstatSync(file, { bigint: true });
+      if (stat.isFile() && stat.nlink === 1n) {
+        if (PACKAGE_FILES.has(name)) continue;
+        if (name.toLowerCase() === contract.MANIFEST_FILE && sameManifest(dir, stat)) continue;
+        // Only the owned-package inspection collects metadata. Bundled files
+        // and trees about to be deleted still have the strict allowlist.
+        if (desktopFiles && stat.ino && entry.name.toLowerCase() === 'desktop.ini') {
+          desktopFiles.push({ name, id: String(stat.dev) + ':' + String(stat.ino) });
+          continue;
+        }
+      }
       if (stat.isDirectory() && PACKAGE_DIRS.has(name)) {
         assertRegularDirectory(file, 'Toolbar subfolder');
-        checkPackageTree(file, name + '/');
+        checkPackageTree(file, name + '/', desktopFiles);
         continue;
       }
       throw new InstallerError(`Move the unexpected file, folder or link outside the toolbar folder first: ${name}`, 'unsafe_package');
@@ -153,9 +229,10 @@ function inspectPackageDirectory(dir) {
   if (!owned) {
     return { present: true, owned: false, safe: false, problems: ['manifest does not identify the FlightFabric toolbar package'], manifest, config: null };
   }
+  const desktopFiles = [];
   try {
     assertRegularDirectory(dir, 'Toolbar folder');
-    checkPackageTree(dir);
+    checkPackageTree(dir, '', desktopFiles);
   } catch (error) {
     return { present: true, owned, safe: false, problems: [error.message], manifest, config: null };
   }
@@ -179,6 +256,7 @@ function inspectPackageDirectory(dir) {
     present: true,
     owned: true,
     safe: true,
+    desktopFiles,
     problems,
     manifest,
     config,
@@ -251,6 +329,9 @@ function stagePackage(sourceDir, stageDir, { ports, configTemplate }) {
 
 function verifyConfiguredPackage(dir, ports) {
   const check = inspectPackageDirectory(dir);
+  if (check.desktopFiles?.length) {
+    throw new InstallerError('Unexpected folder settings appeared in the new toolbar package.', 'staging_invalid');
+  }
   if (classifyInstalled(check, ports) !== STATUS.INSTALLED || check.config.packageVersion !== packageVersion) {
     throw new InstallerError(`Toolbar package failed verification: ${check.problems.join(', ') || 'unexpected version or ports'}`, 'staging_invalid');
   }
@@ -259,6 +340,7 @@ function verifyConfiguredPackage(dir, ports) {
 /**
  * @param {object} options
  * @param {() => Array<object>} options.detectInstalls  read-only MSFS detector
+ * @param {(changes: {install: string|null, remove: string[]}) => Promise<boolean>} [options.confirmRedirect]
  * @param {() => string} options.resolveSourceDir        bundled package location
  * @param {() => { httpPort: number, wsPort: number }} options.getPorts
  * @param {(...args: unknown[]) => void} [options.logger]
@@ -267,6 +349,7 @@ function verifyConfiguredPackage(dir, ports) {
 function createToolbarPanelInstaller(options) {
   const {
     detectInstalls,
+    confirmRedirect,
     resolveSourceDir,
     getPorts,
     logger = () => {},
@@ -288,6 +371,7 @@ function createToolbarPanelInstaller(options) {
     if (!entry || entry.found !== true) {
       throw new InstallerError('That MSFS 2024 installation was not found on this PC.', 'install_not_found');
     }
+    if (entry.packagesError) throw new InstallerError(entry.packagesError, 'packages_unavailable');
     return entry;
   }
 
@@ -297,12 +381,31 @@ function createToolbarPanelInstaller(options) {
    * as a fallback and as a place stray copies are cleaned up from.
    */
   function communityCandidates(entry) {
-    const folders = [];
-    for (const key of ['communityFolder', 'community2024Folder']) {
-      const value = typeof entry[key] === 'string' && entry[key].trim() ? path.resolve(entry[key].trim()) : null;
-      if (value && !folders.some((known) => normalizedPathKey(known) === normalizedPathKey(value))) folders.push(value);
+    return [entry.communityFolder, entry.community2024Folder].filter(value => typeof value === 'string' && value);
+  }
+
+  function communityLocations(candidates) {
+    const roots = [];
+    let secondaryUnavailable = false;
+    for (const [index, source] of candidates.entries()) {
+      try {
+        const root = resolveCommunityRoot(source);
+        // Community2024 is a cleanup destination only if it holds a separate
+        // copy. Its link does not authorise (or require a prompt for) changes.
+        if (index && (root.id === roots[0].id || !lstatOrNull(targetIn(root.dir)))) continue;
+        roots.push(root);
+      } catch (error) {
+        // Only a secondary location that cannot be reached may be skipped.
+        // Unsafe roots and package ownership failures still stop the operation.
+        if (!index || !['missing_directory', 'ENOENT', 'ENODEV', 'EACCES', 'EPERM'].includes(error.code)) throw error;
+        secondaryUnavailable = true;
+      }
     }
-    return folders;
+    const redirected = roots.some(root => root.redirected);
+    if (redirected && typeof confirmRedirect !== 'function') {
+      throw new InstallerError('The linked Community folder needs confirmation in FlightFabric.', 'unsafe_directory');
+    }
+    return { roots, redirected, folders: roots.map(root => root.dir), secondaryUnavailable };
   }
 
   function targetIn(communityDir) {
@@ -315,28 +418,30 @@ function createToolbarPanelInstaller(options) {
   }
 
   function describeInstall(entry, ports) {
-    const folders = communityCandidates(entry);
-    const primary = folders[0] || null;
+    const candidates = communityCandidates(entry);
+    const primary = candidates[0] || null;
+    let locations;
     let status = STATUS.NOT_INSTALLED;
     let inspection = null;
     let problems = [];
     const strayCopies = [];
-    if (!primary) {
+    if (entry.packagesError || !primary) {
       return {
         installId: entry.id,
         label: entry.label,
         found: true,
         communityFolder: null,
-        status: STATUS.NOT_INSTALLED,
+        status: entry.packagesError ? STATUS.BLOCKED : STATUS.NOT_INSTALLED,
         installedVersion: null,
         installedPorts: null,
-        problems: ['No Community folder was found for this installation.'],
+        problems: [entry.packagesError || 'No Community folder was found for this installation.'],
         canInstall: false,
         strayCopies,
       };
     }
     try {
-      const target = targetIn(primary);
+      locations = communityLocations(candidates);
+      const target = targetIn(locations.folders[0]);
       inspection = inspectPackageDirectory(target);
       status = classifyInstalled(inspection, ports);
       problems = inspection.problems.slice();
@@ -344,7 +449,7 @@ function createToolbarPanelInstaller(options) {
       status = STATUS.BLOCKED;
       problems = [error.message];
     }
-    for (const folder of folders.slice(1)) {
+    for (const folder of locations?.folders.slice(1) || []) {
       try {
         const stray = inspectPackageDirectory(targetIn(folder));
         if (stray.present) {
@@ -359,12 +464,17 @@ function createToolbarPanelInstaller(options) {
         problems.push(error.message);
       }
     }
-    if (strayCopies.length > 0 && status === STATUS.INSTALLED) status = STATUS.DUPLICATE;
+    // Only expose a remaining copy after the ownership and tree checks above.
+    if (strayCopies.length) {
+      if (status === STATUS.INSTALLED) status = STATUS.DUPLICATE;
+      else if (status === STATUS.NOT_INSTALLED) status = STATUS.SECONDARY_ONLY;
+    }
     return {
       installId: entry.id,
       label: entry.label,
       found: true,
       communityFolder: primary,
+      secondaryUnavailable: locations?.secondaryUnavailable === true,
       status,
       installedVersion: contract.isValidPackageVersion(inspection?.manifest?.package_version) ? inspection.manifest.package_version : null,
       installedPorts: inspection && inspection.config ? { httpPort: inspection.config.httpPort, wsPort: inspection.config.wsPort } : null,
@@ -417,21 +527,45 @@ function createToolbarPanelInstaller(options) {
     };
   }
 
-  function checkReplaceable(communityDir) {
-    const target = targetIn(communityDir);
+  function replaceablePackage(target) {
     const inspection = inspectPackageDirectory(target);
-    if (!inspection.present) return false;
+    if (!inspection.present) return null;
     if (!inspection.owned) {
       throw new InstallerError(`A different package already uses ${target}. It was left untouched.`, 'foreign_package');
     }
     if (!inspection.safe) {
       throw new InstallerError(inspection.problems[0], 'unsafe_package');
     }
-    return true;
+    return { id: directoryId(target), desktopFiles: inspection.desktopFiles.sort((a, b) => a.name.localeCompare(b.name)) };
   }
 
-  function removeOwnedPackage(communityDir, operation) {
-    if (!checkReplaceable(communityDir)) return false;
+  // Never interpret desktop.ini, copy it into the new package, or let the
+  // recursive removal consume it. Move it to an inactive name on the same
+  // volume. If preservation fails the old files stay available for recovery.
+  function preserveFolderSettings(communityDir, dir, expected, backups) {
+    if (!isDeepStrictEqual(replaceablePackage(dir), expected)) throw locationChanged();
+    if (!expected.desktopFiles.length) return;
+    assertRegularDirectory(communityDir, 'Community folder');
+    const backup = fs.mkdtempSync(path.join(communityDir, '.flightfabric-toolbar-backup-'));
+    const backupId = directoryId(backup);
+    backups.push(backup);
+    for (const { name, id } of expected.desktopFiles) {
+      const file = payloadPath(dir, name);
+      const saved = path.join(backup, name.replaceAll('/', '-') + '.bak');
+      assertRegularDirectory(path.dirname(file), 'Toolbar folder');
+      assertRegularDirectory(backup, 'Backup folder');
+      const stat = fs.lstatSync(file, { bigint: true });
+      if (directoryId(backup) !== backupId || directoryId(dir) !== expected.id
+        || !stat.isFile() || stat.nlink !== 1n || String(stat.dev) + ':' + String(stat.ino) !== id
+        || !isExactChild(backup, saved) || lstatOrNull(saved)) throw locationChanged();
+      fs.renameSync(file, saved);
+    }
+    const remaining = replaceablePackage(dir);
+    if (remaining?.id !== expected.id || remaining.desktopFiles.length) throw locationChanged();
+  }
+
+  function removeOwnedPackage(communityDir, expected, operation, backups) {
+    preserveFolderSettings(communityDir, targetIn(communityDir), expected, backups);
     return safeRemoveRootChildDirectorySync({
       rootDir: communityDir,
       childName: contract.PACKAGE_DIRECTORY_NAME,
@@ -459,20 +593,69 @@ function createToolbarPanelInstaller(options) {
     });
   }
 
-  function install(installId) {
-    const entry = resolveInstall(installId);
+  function prepareChange(installId) {
+    const locations = communityLocations(communityCandidates(resolveInstall(installId)));
+    const { folders } = locations;
+    if (!folders.length) {
+      throw new InstallerError('No Community folder was found for this installation.', 'community_missing');
+    }
+    // Preflight both locations before asking, including any automatic removal.
+    return { ...locations, existing: folders.map(folder => replaceablePackage(targetIn(folder))) };
+  }
+
+  function applyChange(operation, plan) {
+    const backups = [];
+    let result;
+    try {
+      result = operation(plan, backups);
+    } catch (error) {
+      result = failure(error);
+    }
+    if (backups.length) {
+      result.metadataBackups = backups;
+      if (!result.ok) result.error += ' Check the folder settings backup at ' + backups.join(', ') + '.';
+    }
+    if (plan.secondaryUnavailable) result.secondaryUnavailable = true;
+    return result;
+  }
+
+  let confirming = false;
+  async function confirmChange(installId, operation, plan) {
+    confirming = true;
+    try {
+      const targets = plan.folders.map(folder => path.join(folder, contract.PACKAGE_DIRECTORY_NAME));
+      const install = operation === installPackage ? targets[0] : null;
+      const remove = targets.filter((target, i) => target !== install && plan.existing[i]);
+      if (await confirmRedirect({ install, remove }) !== true) {
+        return { ok: false, code: 'cancelled' };
+      }
+      // Approval only covers the displayed destinations and the same directory
+      // identities. Re-detect and validate the entire package trees after the wait.
+      const current = prepareChange(installId);
+      if (!isDeepStrictEqual(plan, current)) throw locationChanged();
+      return applyChange(operation, current);
+    } catch (error) {
+      return failure(error);
+    } finally {
+      confirming = false;
+    }
+  }
+
+  function change(installId, operation) {
+    if (confirming) throw new InstallerError('Finish the current toolbar confirmation first.', 'busy');
+    const plan = prepareChange(installId);
+    if (plan.redirected && (operation === installPackage || plan.existing.some(Boolean))) {
+      return confirmChange(installId, operation, plan);
+    }
+    return applyChange(operation, plan);
+  }
+
+  function installPackage({ folders, existing }, backups) {
     const ports = currentPorts();
     const sourceDir = resolveSourceDir();
     const { configTemplate } = verifySource(sourceDir);
-    const folders = communityCandidates(entry);
-    if (folders.length === 0) {
-      throw new InstallerError('No Community folder was found for this installation.', 'community_missing');
-    }
     const communityDir = folders[0];
     const target = targetIn(communityDir);
-
-    const existing = checkReplaceable(communityDir);
-    for (const folder of folders.slice(1)) checkReplaceable(folder);
 
     const stagingDir = fs.mkdtempSync(path.join(communityDir, STAGING_PREFIX));
     const stagedPackage = path.join(stagingDir, STAGED_PACKAGE_DIR);
@@ -481,7 +664,8 @@ function createToolbarPanelInstaller(options) {
     let committed = false;
     try {
       stagePackage(sourceDir, stagedPackage, { ports, configTemplate });
-      if (existing) {
+      if (!isDeepStrictEqual(replaceablePackage(targetIn(communityDir)), existing[0])) throw locationChanged();
+      if (existing[0]) {
         rename(target, rollbackCopy);
         movedAside = true;
         // Check what actually moved before committing or deleting the old copy.
@@ -529,15 +713,21 @@ function createToolbarPanelInstaller(options) {
     }
 
     const cleanupErrors = [];
+    let savingSettings = movedAside && existing[0].desktopFiles.length > 0;
     try {
+      if (movedAside) preserveFolderSettings(communityDir, rollbackCopy, existing[0], backups);
+      savingSettings = false;
       removeStagingDir(communityDir, stagingDir);
     } catch (cleanupError) {
       logger('Toolbar staging cleanup failed after commit:', cleanupError && cleanupError.message);
-      cleanupErrors.push(`Temporary toolbar files remain at ${stagingDir}. Close MSFS before removing that temporary folder. ${cleanupError.message || ''}`);
+      cleanupErrors.push(savingSettings
+        ? `Keep the previous folder at ${rollbackCopy} until you recover its desktop.ini files. ${cleanupError.message || ''}`
+        : `Temporary toolbar files remain at ${stagingDir}. Close MSFS before removing that temporary folder. ${cleanupError.message || ''}`);
     }
-    for (const folder of folders.slice(1)) {
+    for (const [index, folder] of folders.entries()) {
+      if (!index || !existing[index]) continue;
       try {
-        removeOwnedPackage(folder, 'removeToolbarStrayCopy');
+        removeOwnedPackage(folder, existing[index], 'removeToolbarStrayCopy', backups);
       } catch (strayError) {
         logger('Toolbar stray copy cleanup failed:', strayError && strayError.message);
         cleanupErrors.push(`An old toolbar copy could not be removed. Close MSFS and retry the installation. ${strayError.message || ''}`);
@@ -562,15 +752,22 @@ function createToolbarPanelInstaller(options) {
     };
   }
 
-  function uninstall(installId) {
-    const entry = resolveInstall(installId);
+  function uninstallPackage({ folders, existing }, backups) {
     let removed = false;
-    const folders = communityCandidates(entry);
-    for (const folder of folders) checkReplaceable(folder);
-    for (const folder of folders) {
-      if (removeOwnedPackage(folder, 'removeToolbarPackage')) removed = true;
+    for (const [index, folder] of folders.entries()) {
+      if (!existing[index]) continue;
+      if (removeOwnedPackage(folder, existing[index], 'removeToolbarPackage', backups)) removed = true;
     }
     return { ok: true, removed, restartRequired: removed };
+  }
+
+  function failure(error) {
+    logger('Toolbar installer error:', error && error.message);
+    return {
+      ok: false,
+      error: error && error.message ? error.message : 'Toolbar installer failed.',
+      code: error && error.code ? error.code : 'toolbar_installer_error',
+    };
   }
 
   function guarded(operation) {
@@ -578,20 +775,15 @@ function createToolbarPanelInstaller(options) {
       try {
         return operation(...args);
       } catch (error) {
-        logger('Toolbar installer error:', error && error.message);
-        return {
-          ok: false,
-          error: error && error.message ? error.message : 'Toolbar installer failed.',
-          code: error && error.code ? error.code : 'toolbar_installer_error',
-        };
+        return failure(error);
       }
     };
   }
 
   return {
     getStatus: guarded(getStatus),
-    install: guarded(install),
-    uninstall: guarded(uninstall),
+    install: guarded(installId => change(installId, installPackage)),
+    uninstall: guarded(installId => change(installId, uninstallPackage)),
   };
 }
 

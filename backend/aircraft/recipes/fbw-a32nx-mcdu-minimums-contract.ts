@@ -20,9 +20,6 @@ export type McduMinimumsRecipe = Readonly<{
     timeoutMs: number; stepTimeoutMs: number; freshnessMs: number;
     settleMs: number; pollMs: number; handshakeTimeoutMs: number; maxPayload: number;
   }>;
-  messages: Readonly<Record<'invalidValue' | 'stale' | 'timeout' | 'unavailable' | 'disconnected'
-    | 'interference' | 'invalidPage' | 'connectTimeout' | 'pageRequired' | 'scratchpadOccupied'
-    | 'fieldUnavailable' | 'entryChanged' | 'digitUnconfirmed' | 'commitChanged' | 'unconfirmed' | 'failed', string>>;
 }>;
 
 const identifier = { type: 'string', maxLength: 64, pattern: '^[a-z][A-Za-z0-9]*(?![\\s\\S])' };
@@ -47,12 +44,7 @@ export const mcduMinimumsSchema = strictObject({
   timing: strictObject({ timeoutMs: duration(30_000), stepTimeoutMs: duration(5_000),
     freshnessMs: duration(5_000), settleMs: duration(1_000), pollMs: duration(100),
     handshakeTimeoutMs: duration(5_000), maxPayload: { type: 'integer', minimum: 1, maximum: 65_536 } }),
-  messages: strictObject(Object.fromEntries([
-    'invalidValue', 'stale', 'timeout', 'unavailable', 'disconnected', 'interference', 'invalidPage',
-    'connectTimeout', 'pageRequired', 'scratchpadOccupied', 'fieldUnavailable', 'entryChanged',
-    'digitUnconfirmed', 'commitChanged', 'unconfirmed', 'failed',
-  ].map(key => [key, text]))),
-}, ['channel', 'input', 'page', 'valueField', 'clearFieldIds', 'confirmKey', 'timing', 'messages']);
+}, ['channel', 'input', 'page', 'valueField', 'clearFieldIds', 'confirmKey', 'timing']);
 
 const validate = createDocumentValidator<McduMinimumsRecipe>(mcduMinimumsSchema);
 

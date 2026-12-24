@@ -262,7 +262,6 @@ integration:
 
     # flightGuidance
     flightGuidance.speedValue:
-      id: flightGuidance.speedValue
       sources:
         - route:
             type: lvar
@@ -272,7 +271,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.headingDeg:
-      id: flightGuidance.headingDeg
       sources:
         - route:
             type: lvar
@@ -282,7 +280,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.altitudeFt:
-      id: flightGuidance.altitudeFt
       sources:
         - route:
             type: lvar
@@ -292,7 +289,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.verticalSpeedFpm:
-      id: flightGuidance.verticalSpeedFpm
       sources:
         - route:
             type: lvar
@@ -302,17 +298,14 @@ integration:
             type: number
             precision: 0
     flightGuidance.ap1:
-      id: flightGuidance.ap1
       sources:
         - route: { type: lvar, name: 'L:INI_AP1_ON', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.ap2:
-      id: flightGuidance.ap2
       sources:
         - route: { type: lvar, name: 'L:INI_AP2_ON', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.flightDirector:
-      id: flightGuidance.flightDirector
       sources:
         - route:
             type: lvar
@@ -325,7 +318,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.lsCaptain:
-      id: flightGuidance.lsCaptain
       sources:
         - route:
             type: lvar
@@ -338,7 +330,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.lsFirstOfficer:
-      id: flightGuidance.lsFirstOfficer
       sources:
         - route:
             type: lvar
@@ -351,7 +342,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.verticalViewCaptain:
-      id: flightGuidance.verticalViewCaptain
       sources:
         - route:
             type: lvar
@@ -364,7 +354,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.verticalViewFirstOfficer:
-      id: flightGuidance.verticalViewFirstOfficer
       sources:
         - route:
             type: lvar
@@ -377,7 +366,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.metricAltitude:
-      id: flightGuidance.metricAltitude
       sources:
         - route:
             type: lvar
@@ -393,7 +381,6 @@ integration:
     # Three-position selectors run from the top (0) to OFF (2).
     # See the 2.0.0 cockpit comparison in docs/A350-PROFILE-VALIDATION.md.
     lights.strobeMode:
-      id: lights.strobeMode
       sources:
         - route:
             type: lvar
@@ -406,7 +393,6 @@ integration:
               "1": auto
               "2": off
     lights.beacon:
-      id: lights.beacon
       sources:
         - route:
             type: lvar
@@ -419,7 +405,6 @@ integration:
             falseValues:
               - 0
     lights.navMode:
-      id: lights.navMode
       sources:
         - route:
             type: lvar
@@ -432,7 +417,6 @@ integration:
               "1": nav2
               "2": off
     lights.logoMode:
-      id: lights.logoMode
       sources:
         - route:
             type: lvar
@@ -445,7 +429,6 @@ integration:
               "1": auto
               "2": off
     lights.wing:
-      id: lights.wing
       sources:
         - route:
             type: lvar
@@ -458,7 +441,6 @@ integration:
             falseValues:
               - 0
     lights.landing:
-      id: lights.landing
       sources:
         - route:
             type: lvar
@@ -471,7 +453,6 @@ integration:
             falseValues:
               - 0
     lights.noseMode:
-      id: lights.noseMode
       sources:
         - route:
             type: lvar
@@ -486,7 +467,6 @@ integration:
 
     # cabin
     cabin.seatBeltsMode:
-      id: cabin.seatBeltsMode
       sources:
         - route:
             type: lvar
@@ -499,7 +479,6 @@ integration:
               "1": auto
               "2": off
     cabin.noSmokingMode:
-      id: cabin.noSmokingMode
       sources:
         - route:
             type: lvar
@@ -512,7 +491,6 @@ integration:
               "1": auto
               "2": off
     cabin.noMobileMode:
-      id: cabin.noMobileMode
       sources:
         - route:
             type: lvar
@@ -525,7 +503,6 @@ integration:
               "1": auto
               "2": off
     cabin.emergencyExitMode:
-      id: cabin.emergencyExitMode
       sources:
         - route:
             type: lvar
@@ -540,7 +517,6 @@ integration:
 
     # systems
     systems.ignitionMode:
-      id: systems.ignitionMode
       sources:
         - route:
             type: lvar
@@ -553,7 +529,6 @@ integration:
               "1": normal
               "2": ign-start
     systems.gravityGearCover:
-      id: systems.gravityGearCover
       sources:
         - route:
             type: lvar
@@ -566,7 +541,6 @@ integration:
             falseValues:
               - 0
     systems.gravityGearHandleMode:
-      id: systems.gravityGearHandleMode
       sources:
         - route:
             type: lvar
@@ -579,7 +553,6 @@ integration:
               "1": off
               "2": down
     systems.apuMaster:
-      id: systems.apuMaster
       sources:
         - route:
             type: lvar
@@ -592,7 +565,6 @@ integration:
             falseValues:
               - 0
     systems.apuStart:
-      id: systems.apuStart
       sources:
         - route:
             type: lvar
@@ -605,7 +577,6 @@ integration:
             falseValues:
               - 0
     systems.airFlowMode:
-      id: systems.airFlowMode
       sources:
         - route:
             type: lvar
@@ -619,7 +590,6 @@ integration:
               "2": normal
               "3": high
     systems.crossBleedMode:
-      id: systems.crossBleedMode
       sources:
         - route:
             type: lvar
@@ -632,7 +602,6 @@ integration:
               "1": auto
               "2": open
     systems.ramAir:
-      id: systems.ramAir
       sources:
         - route:
             type: lvar
@@ -645,7 +614,6 @@ integration:
             falseValues:
               - 0
     systems.wingAntiIce:
-      id: systems.wingAntiIce
       sources:
         - route:
             type: lvar
@@ -658,7 +626,6 @@ integration:
             falseValues:
               - 0
     systems.probeWindowHeatMode:
-      id: systems.probeWindowHeatMode
       sources:
         - route:
             type: lvar
@@ -670,7 +637,6 @@ integration:
               "0": auto
               "1": on
     systems.cabinPressureAltitudeMode:
-      id: systems.cabinPressureAltitudeMode
       sources:
         - route:
             type: lvar
@@ -682,7 +648,6 @@ integration:
               "0": auto
               "1": manual
     systems.cabinPressureVerticalSpeedMode:
-      id: systems.cabinPressureVerticalSpeedMode
       sources:
         - route:
             type: lvar
@@ -694,7 +659,6 @@ integration:
               "0": auto
               "1": manual
     systems.ditching:
-      id: systems.ditching
       sources:
         - route:
             type: lvar
@@ -707,7 +671,6 @@ integration:
             falseValues:
               - 0
     systems.crewSupply:
-      id: systems.crewSupply
       sources:
         - route:
             type: lvar
@@ -720,7 +683,6 @@ integration:
             falseValues:
               - 0
     systems.emergencyElectricalGenerator:
-      id: systems.emergencyElectricalGenerator
       sources:
         - route:
             type: lvar
@@ -733,7 +695,6 @@ integration:
             falseValues:
               - 0
     systems.groundControl:
-      id: systems.groundControl
       sources:
         - route:
             type: lvar
@@ -746,7 +707,6 @@ integration:
             falseValues:
               - 0
     systems.electricalSideIsolation:
-      id: systems.electricalSideIsolation
       sources:
         - route:
             type: lvar
@@ -759,7 +719,6 @@ integration:
             falseValues:
               - 0
     systems.electricalLoadManagement:
-      id: systems.electricalLoadManagement
       sources:
         - route:
             type: lvar
@@ -772,7 +731,6 @@ integration:
             falseValues:
               - 0
     systems.passengerSystems:
-      id: systems.passengerSystems
       sources:
         - route:
             type: lvar
@@ -785,7 +743,6 @@ integration:
             falseValues:
               - 0
     systems.galley:
-      id: systems.galley
       sources:
         - route:
             type: lvar
@@ -798,7 +755,6 @@ integration:
             falseValues:
               - 0
     systems.busTie:
-      id: systems.busTie
       sources:
         - route:
             type: lvar
@@ -811,7 +767,6 @@ integration:
             falseValues:
               - 0
     systems.evacuationCommand:
-      id: systems.evacuationCommand
       sources:
         - route:
             type: lvar
@@ -826,7 +781,6 @@ integration:
 
     # controls
     controls.flapsHandle:
-      id: controls.flapsHandle
       sources:
         - route:
             type: simvar
@@ -841,7 +795,6 @@ integration:
               "75": 75
               "100": 100
     controls.autobrakeArmed:
-      id: controls.autobrakeArmed
       sources:
         - route:
             type: lvar
@@ -854,7 +807,6 @@ integration:
             falseValues:
               - 0
     systems.busVoltage:
-      id: systems.busVoltage
       sources:
         - route:
             type: lvar
@@ -864,7 +816,6 @@ integration:
             type: number
             precision: 1
     controls.flapsIndex:
-      id: controls.flapsIndex
       sources:
         - route:
             type: simvar
@@ -874,7 +825,6 @@ integration:
             type: number
             precision: 0
     controls.flapAngleDeg:
-      id: controls.flapAngleDeg
       sources:
         - route:
             type: simvar
@@ -884,7 +834,6 @@ integration:
             type: number
             precision: 1
     controls.speedbrakePercent:
-      id: controls.speedbrakePercent
       sources:
         - route:
             type: lvar
@@ -895,7 +844,6 @@ integration:
             scale: 100
             precision: 0
     controls.spoilersArmed:
-      id: controls.spoilersArmed
       sources:
         - route:
             type: lvar
@@ -908,7 +856,6 @@ integration:
             falseValues:
               - 0
     controls.gearHandleDown:
-      id: controls.gearHandleDown
       sources:
         - route:
             type: simvar
@@ -923,7 +870,6 @@ integration:
               - false
               - 0
     controls.gearNosePct:
-      id: controls.gearNosePct
       sources:
         - route:
             type: simvar
@@ -933,7 +879,6 @@ integration:
             type: number
             precision: 0
     controls.gearLeftPct:
-      id: controls.gearLeftPct
       sources:
         - route:
             type: simvar
@@ -943,7 +888,6 @@ integration:
             type: number
             precision: 0
     controls.gearRightPct:
-      id: controls.gearRightPct
       sources:
         - route:
             type: simvar
@@ -953,7 +897,6 @@ integration:
             type: number
             precision: 0
     controls.parkingBrake:
-      id: controls.parkingBrake
       sources:
         - route:
             type: simvar
@@ -970,7 +913,6 @@ integration:
 
     # navigation
     navigation.captain.range:
-      id: navigation.captain.range
       sources:
         - route:
             type: lvar
@@ -992,7 +934,6 @@ integration:
               "10": "320"
               "11": "640"
     navigation.firstOfficer.range:
-      id: navigation.firstOfficer.range
       sources:
         - route:
             type: lvar
@@ -1016,7 +957,6 @@ integration:
 
     # lighting
     lighting.integralPercent:
-      id: lighting.integralPercent
       sources:
         - route:
             type: lvar
@@ -1026,7 +966,6 @@ integration:
             type: number
             precision: 0
     lighting.fcuPercent:
-      id: lighting.fcuPercent
       sources:
         - route:
             type: lvar
@@ -1036,7 +975,6 @@ integration:
             type: number
             precision: 0
     lighting.fcuTextPercent:
-      id: lighting.fcuTextPercent
       sources:
         - route:
             type: lvar
@@ -1046,7 +984,6 @@ integration:
             type: number
             precision: 0
     lighting.mainFloodPercent:
-      id: lighting.mainFloodPercent
       sources:
         - route:
             type: lvar
@@ -1056,7 +993,6 @@ integration:
             type: number
             precision: 0
     lighting.domePercent:
-      id: lighting.domePercent
       sources:
         - route:
             type: lvar
@@ -1066,7 +1002,6 @@ integration:
             type: number
             precision: 0
     lighting.captainMapPercent:
-      id: lighting.captainMapPercent
       sources:
         - route:
             type: lvar
@@ -1076,7 +1011,6 @@ integration:
             type: number
             precision: 0
     lighting.captainTablePercent:
-      id: lighting.captainTablePercent
       sources:
         - route:
             type: lvar
@@ -1086,7 +1020,6 @@ integration:
             type: number
             precision: 0
     lighting.captainConsolePercent:
-      id: lighting.captainConsolePercent
       sources:
         - route:
             type: lvar
@@ -1096,7 +1029,6 @@ integration:
             type: number
             precision: 0
     lighting.firstOfficerMapPercent:
-      id: lighting.firstOfficerMapPercent
       sources:
         - route:
             type: lvar
@@ -1106,7 +1038,6 @@ integration:
             type: number
             precision: 0
     lighting.firstOfficerTablePercent:
-      id: lighting.firstOfficerTablePercent
       sources:
         - route:
             type: lvar
@@ -1116,7 +1047,6 @@ integration:
             type: number
             precision: 0
     lighting.firstOfficerConsolePercent:
-      id: lighting.firstOfficerConsolePercent
       sources:
         - route:
             type: lvar
@@ -1126,7 +1056,6 @@ integration:
             type: number
             precision: 0
     lighting.captainDisplayPercent:
-      id: lighting.captainDisplayPercent
       sources:
         - route:
             type: lvar
@@ -1136,7 +1065,6 @@ integration:
             type: number
             precision: 0
     lighting.firstOfficerDisplayPercent:
-      id: lighting.firstOfficerDisplayPercent
       sources:
         - route:
             type: lvar
@@ -1146,7 +1074,6 @@ integration:
             type: number
             precision: 0
     lighting.mfdDisplayPercent:
-      id: lighting.mfdDisplayPercent
       sources:
         - route:
             type: lvar
@@ -1156,7 +1083,6 @@ integration:
             type: number
             precision: 0
     lighting.systemDisplayPercent:
-      id: lighting.systemDisplayPercent
       sources:
         - route:
             type: lvar
@@ -1170,7 +1096,6 @@ integration:
 
     # flightGuidance
     flightGuidance.speed.set:
-      id: flightGuidance.speed.set
       input:
         type: number
         min: 100
@@ -1195,7 +1120,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.heading.set:
-      id: flightGuidance.heading.set
       input:
         type: number
         min: 0
@@ -1220,7 +1144,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.altitude.set:
-      id: flightGuidance.altitude.set
       input:
         type: number
         min: 0
@@ -1245,7 +1168,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.verticalSpeed.set:
-      id: flightGuidance.verticalSpeed.set
       input:
         type: number
         min: -6000
@@ -1271,7 +1193,6 @@ integration:
       verification: untested
     # AP buttons always request one press. Only the channel annunciators confirm it.
     flightGuidance.ap1.off:
-      id: flightGuidance.ap1.off
       guard:
         groupId: iniA350.flightGuidance.autopilot
         cooldownMs: 750
@@ -1288,7 +1209,6 @@ integration:
             timeoutMs: 3000
             freshness: field
     flightGuidance.ap1.on:
-      id: flightGuidance.ap1.on
       guard:
         groupId: iniA350.flightGuidance.autopilot
         cooldownMs: 750
@@ -1305,7 +1225,6 @@ integration:
             timeoutMs: 3000
             freshness: field
     flightGuidance.ap2.off:
-      id: flightGuidance.ap2.off
       guard:
         groupId: iniA350.flightGuidance.autopilot
         cooldownMs: 750
@@ -1322,7 +1241,6 @@ integration:
             timeoutMs: 3000
             freshness: field
     flightGuidance.ap2.on:
-      id: flightGuidance.ap2.on
       guard:
         groupId: iniA350.flightGuidance.autopilot
         cooldownMs: 750
@@ -1515,7 +1433,6 @@ integration:
         - { name: "on", value: 1, expected: true }
       verification: untested
     systems.apuStart.start:
-      id: systems.apuStart.start
       guard:
         groupId: iniA350.systems.apuStart
         cooldownMs: 3000
@@ -1581,7 +1498,6 @@ integration:
 
     # controls
     controls.gear.up:
-      id: controls.gear.up
       guard:
         cooldownMs: 500
         groupId: iniA350.controls.gear
@@ -1599,7 +1515,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     controls.gear.down:
-      id: controls.gear.down
       guard:
         cooldownMs: 500
         groupId: iniA350.controls.gear
@@ -1632,7 +1547,6 @@ integration:
         - { name: arm, value: 1, expected: true }
         - { name: disarm, value: 0, expected: false }
     controls.flaps.decrease:
-      id: controls.flaps.decrease
       guard:
         cooldownMs: 300
         groupId: iniA350.controls.flaps
@@ -1651,7 +1565,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     controls.flaps.increase:
-      id: controls.flaps.increase
       guard:
         cooldownMs: 300
         groupId: iniA350.controls.flaps
@@ -1680,7 +1593,6 @@ integration:
         - { name: "on", value: 1, expected: true }
       verification: untested
     controls.spoilersArmed.off:
-      id: controls.spoilersArmed.off
       guard:
         cooldownMs: 500
         groupId: iniA350.controls.speedbrake
@@ -1699,7 +1611,6 @@ integration:
             freshness: field
       verification: untested
     controls.spoilersArmed.on:
-      id: controls.spoilersArmed.on
       guard:
         cooldownMs: 500
         groupId: iniA350.controls.speedbrake
@@ -1718,7 +1629,6 @@ integration:
             freshness: field
       verification: untested
     controls.speedbrake.set:
-      id: controls.speedbrake.set
       input:
         type: number
         min: 0
@@ -1777,7 +1687,6 @@ integration:
 
     # lighting
     lighting.preset.panels.set:
-      id: lighting.preset.panels.set
       input:
         type: number
         min: 0
@@ -1821,7 +1730,6 @@ integration:
               freshness: field
       verification: untested
     lighting.preset.flood.set:
-      id: lighting.preset.flood.set
       input:
         type: number
         min: 0
@@ -1856,7 +1764,6 @@ integration:
               freshness: field
       verification: untested
     lighting.preset.captainTask.set:
-      id: lighting.preset.captainTask.set
       input:
         type: number
         min: 0
@@ -1900,7 +1807,6 @@ integration:
               freshness: field
       verification: untested
     lighting.preset.firstOfficerTask.set:
-      id: lighting.preset.firstOfficerTask.set
       input:
         type: number
         min: 0
@@ -1944,7 +1850,6 @@ integration:
               freshness: field
       verification: untested
     lighting.preset.displays.set:
-      id: lighting.preset.displays.set
       input:
         type: number
         min: 0
@@ -1997,7 +1902,6 @@ integration:
               freshness: field
       verification: untested
     controls.flaps.set:
-      id: controls.flaps.set
       input:
         type: number
         min: 0
@@ -2027,21 +1931,6 @@ integration:
             freshness: field
   catalogue:
     order: 8
-    legacyExports:
-      INIBUILDS_A350_1000_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/inibuilds-a350-1000
-        order: 26
-      INIBUILDS_A350_900_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/inibuilds-a350-900
-        order: 27
-      INIBUILDS_A350_ADAPTER_ID:
-        kind: id
-        order: 28
-      INIBUILDS_A350_INTEGRATION:
-        kind: integration
-        order: 29
 profiles:
   # Bundled profile documents retain their exact identity, inheritance and provenance.
   bundled/msfs/inibuilds-a350-900:

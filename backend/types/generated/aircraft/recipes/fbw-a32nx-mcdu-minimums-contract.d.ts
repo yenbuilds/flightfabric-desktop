@@ -35,7 +35,6 @@ export type McduMinimumsRecipe = Readonly<{
         handshakeTimeoutMs: number;
         maxPayload: number;
     }>;
-    messages: Readonly<Record<'invalidValue' | 'stale' | 'timeout' | 'unavailable' | 'disconnected' | 'interference' | 'invalidPage' | 'connectTimeout' | 'pageRequired' | 'scratchpadOccupied' | 'fieldUnavailable' | 'entryChanged' | 'digitUnconfirmed' | 'commitChanged' | 'unconfirmed' | 'failed', string>>;
 }>;
 export declare const mcduMinimumsSchema: {
     type: string;

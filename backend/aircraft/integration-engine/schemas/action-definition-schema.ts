@@ -244,6 +244,11 @@ export const fixedControlSchema = strictObject({
   }), 2, 16),
 }, ['guard', 'write', 'readback', 'settings', 'verification']);
 
+// Both minimums entries use the same display. Check the shared settings with
+// the same bounds as the complete recipe passed to registration.
+const { channel, page, timing } = mcduMinimumsSchema.properties;
+export const mcduMinimumsDisplaySchema = strictObject({ channel, page, timing });
+
 export const actionDefinitionSchema: AnySchema = {
   $id: actionSchemaId,
   definitions: { readback, fixedReadback, operation,

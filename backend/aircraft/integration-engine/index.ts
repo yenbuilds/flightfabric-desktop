@@ -17,19 +17,18 @@ const definitionDirectory = join(__dirname, '..', 'aircraft-integrations');
 const catalogue = buildIntegrationCatalogue(readAircraftDefinitionFiles(definitionDirectory)
   .filter(isIntegrationDefinitionFile)
   .map(file => loadAircraftIntegrationDefinition(join(definitionDirectory, file), file.slice(0, -5))));
-const defaultAircraftIntegrationRegistry = createAircraftIntegrationRegistry(catalogue.definitions);
+const defaultAircraftIntegrationRegistry = createAircraftIntegrationRegistry(catalogue);
 const defaultAircraftCommandSet = createAircraftCommandSet(
   loadSharedCommands(join(definitionDirectory, SHARED_COMMANDS_FILE)),
   defaultAircraftIntegrationRegistry.list(),
 );
 
-module.exports = Object.fromEntries([
-  ...catalogue.legacyExports,
-  ['createAircraftIntegrationRegistry', createAircraftIntegrationRegistry],
-  ['defaultAircraftCommandSet', defaultAircraftCommandSet],
-  ['defaultAircraftIntegrationRegistry', defaultAircraftIntegrationRegistry],
-  ['defineAircraftIntegration', defineAircraftIntegration],
-  ['normalizeAircraftIntegrationActionInput', normalizeAircraftIntegrationActionInput],
-]);
+module.exports = {
+  createAircraftIntegrationRegistry,
+  defaultAircraftCommandSet,
+  defaultAircraftIntegrationRegistry,
+  defineAircraftIntegration,
+  normalizeAircraftIntegrationActionInput,
+};
 
 export {};

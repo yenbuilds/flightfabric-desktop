@@ -451,7 +451,6 @@ integration:
 
     # controls
     controls.flapsHandle:
-      id: controls.flapsHandle
       sources:
         - route:
             type: lvar
@@ -468,7 +467,6 @@ integration:
 
     # propulsion
     propulsion.throttleLever1Angle:
-      id: propulsion.throttleLever1Angle
       sources:
         - route:
             type: lvar
@@ -478,7 +476,6 @@ integration:
             type: number
             precision: 2
     propulsion.throttleLever2Angle:
-      id: propulsion.throttleLever2Angle
       sources:
         - route:
             type: lvar
@@ -490,7 +487,6 @@ integration:
 
     # flightGuidance
     flightGuidance.speedValue:
-      id: flightGuidance.speedValue
       sources:
         - route:
             type: lvar
@@ -500,7 +496,6 @@ integration:
             type: number
             precision: 2
     flightGuidance.speedDashes:
-      id: flightGuidance.speedDashes
       sources:
         - route:
             type: lvar
@@ -513,7 +508,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.speedManaged:
-      id: flightGuidance.speedManaged
       sources:
         - route:
             type: lvar
@@ -526,7 +520,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.machMode:
-      id: flightGuidance.machMode
       sources:
         - route:
             type: lvar
@@ -539,7 +532,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.headingDeg:
-      id: flightGuidance.headingDeg
       sources:
         - route:
             type: lvar
@@ -549,7 +541,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.headingDashes:
-      id: flightGuidance.headingDashes
       sources:
         - route:
             type: lvar
@@ -562,7 +553,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.headingManaged:
-      id: flightGuidance.headingManaged
       sources:
         - route:
             type: lvar
@@ -575,7 +565,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.altitudeFt:
-      id: flightGuidance.altitudeFt
       sources:
         - route:
             type: lvar
@@ -585,7 +574,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.altitudeManaged:
-      id: flightGuidance.altitudeManaged
       sources:
         - route:
             type: lvar
@@ -598,7 +586,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.verticalValue:
-      id: flightGuidance.verticalValue
       sources:
         - route:
             type: lvar
@@ -608,7 +595,6 @@ integration:
             type: number
             precision: 1
     flightGuidance.verticalDashes:
-      id: flightGuidance.verticalDashes
       sources:
         - route:
             type: lvar
@@ -621,7 +607,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.trkFpaMode:
-      id: flightGuidance.trkFpaMode
       sources:
         - route:
             type: lvar
@@ -634,7 +619,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.ap1:
-      id: flightGuidance.ap1
       sources:
         - route:
             type: lvar
@@ -647,7 +631,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.ap2:
-      id: flightGuidance.ap2
       sources:
         - route:
             type: lvar
@@ -660,7 +643,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.autothrust:
-      id: flightGuidance.autothrust
       sources:
         - route:
             type: lvar
@@ -673,7 +655,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.localizer:
-      id: flightGuidance.localizer
       sources:
         - route:
             type: lvar
@@ -686,7 +667,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.approach:
-      id: flightGuidance.approach
       sources:
         - route:
             type: lvar
@@ -699,7 +679,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.expedite:
-      id: flightGuidance.expedite
       sources:
         - route:
             type: lvar
@@ -712,7 +691,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.flightDirectorCaptain:
-      id: flightGuidance.flightDirectorCaptain
       sources:
         - route:
             type: lvar
@@ -725,7 +703,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.flightDirectorFirstOfficer:
-      id: flightGuidance.flightDirectorFirstOfficer
       sources:
         - route:
             type: lvar
@@ -738,7 +715,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.altitudeIncrementMode:
-      id: flightGuidance.altitudeIncrementMode
       sources:
         - route:
             type: lvar
@@ -750,7 +726,6 @@ integration:
               "0": hundred
               "1": thousand
     flightGuidance.baroUnitCaptain:
-      id: flightGuidance.baroUnitCaptain
       sources:
         - route:
             type: lvar
@@ -763,7 +738,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.baroUnitFirstOfficer:
-      id: flightGuidance.baroUnitFirstOfficer
       sources:
         - route:
             type: lvar
@@ -778,7 +752,6 @@ integration:
 
     # lights
     lights.strobeMode:
-      id: lights.strobeMode
       sources:
         - route:
             type: lvar
@@ -791,7 +764,6 @@ integration:
               "1": auto
               "2": off
     lights.strobeAuto:
-      id: lights.strobeAuto
       sources:
         - route:
             type: lvar
@@ -804,7 +776,6 @@ integration:
             falseValues:
               - 0
     lights.strobeActive:
-      id: lights.strobeActive
       sources:
         - route:
             type: lvar
@@ -819,7 +790,6 @@ integration:
               - 0
               - false
     lights.beacon:
-      id: lights.beacon
       sources:
         - route:
             type: simvar
@@ -834,7 +804,6 @@ integration:
               - false
               - 0
     lights.nav:
-      id: lights.nav
       sources:
         - route:
             type: simvar
@@ -849,7 +818,6 @@ integration:
               - false
               - 0
     lights.logo:
-      id: lights.logo
       sources:
         - route:
             type: simvar
@@ -864,7 +832,6 @@ integration:
               - false
               - 0
     lights.wing:
-      id: lights.wing
       sources:
         - route:
             type: simvar
@@ -879,7 +846,6 @@ integration:
               - false
               - 0
     lights.runwayTurnoff:
-      id: lights.runwayTurnoff
       sources:
         - route:
             type: lvar
@@ -894,7 +860,6 @@ integration:
               - 0
               - false
     lights.runwayTurnoffRight:
-      id: lights.runwayTurnoffRight
       sources:
         - route:
             type: lvar
@@ -909,7 +874,6 @@ integration:
               - 0
               - false
     lights.noseMode:
-      id: lights.noseMode
       sources:
         - route:
             type: lvar
@@ -922,7 +886,6 @@ integration:
               "1": taxi
               "2": off
     lights.landingLeftMode:
-      id: lights.landingLeftMode
       sources:
         - route:
             type: lvar
@@ -935,7 +898,6 @@ integration:
               "1": off
               "2": retract
     lights.landingRightMode:
-      id: lights.landingRightMode
       sources:
         - route:
             type: lvar
@@ -948,7 +910,6 @@ integration:
               "1": off
               "2": retract
     lights.landingLeftCircuitOn:
-      id: lights.landingLeftCircuitOn
       sources:
         - route:
             type: lvar
@@ -963,7 +924,6 @@ integration:
               - 0
               - false
     lights.landingRightCircuitOn:
-      id: lights.landingRightCircuitOn
       sources:
         - route:
             type: lvar
@@ -978,7 +938,6 @@ integration:
               - 0
               - false
     lights.landingLeftRetracted:
-      id: lights.landingLeftRetracted
       sources:
         - route:
             type: lvar
@@ -991,7 +950,6 @@ integration:
             falseValues:
               - 0
     lights.landingRightRetracted:
-      id: lights.landingRightRetracted
       sources:
         - route:
             type: lvar
@@ -1006,7 +964,6 @@ integration:
 
     # cabin
     cabin.noSmokingMode:
-      id: cabin.noSmokingMode
       sources:
         - route:
             type: lvar
@@ -1019,7 +976,6 @@ integration:
               "1": auto
               "2": off
     cabin.emergencyExitMode:
-      id: cabin.emergencyExitMode
       sources:
         - route:
             type: lvar
@@ -1032,7 +988,6 @@ integration:
               "1": auto
               "2": off
     cabin.seatBelts:
-      id: cabin.seatBelts
       sources:
         - route:
             type: lvar
@@ -1049,7 +1004,6 @@ integration:
 
     # systems
     systems.battery1:
-      id: systems.battery1
       sources:
         - route:
             type: lvar
@@ -1062,7 +1016,6 @@ integration:
             falseValues:
               - 0
     systems.battery2:
-      id: systems.battery2
       sources:
         - route:
             type: lvar
@@ -1075,7 +1028,6 @@ integration:
             falseValues:
               - 0
     systems.battery1Voltage:
-      id: systems.battery1Voltage
       sources:
         - route:
             type: lvar
@@ -1085,7 +1037,6 @@ integration:
             type: number
             precision: 1
     systems.battery2Voltage:
-      id: systems.battery2Voltage
       sources:
         - route:
             type: lvar
@@ -1095,7 +1046,6 @@ integration:
             type: number
             precision: 1
     systems.externalPower:
-      id: systems.externalPower
       sources:
         - route:
             type: lvar
@@ -1108,7 +1058,6 @@ integration:
             falseValues:
               - 0
     systems.externalPowerAvailable:
-      id: systems.externalPowerAvailable
       sources:
         - route:
             type: lvar
@@ -1121,7 +1070,6 @@ integration:
             falseValues:
               - 0
     systems.busTie:
-      id: systems.busTie
       sources:
         - route:
             type: lvar
@@ -1134,7 +1082,6 @@ integration:
             falseValues:
               - 0
     systems.acEssFeed:
-      id: systems.acEssFeed
       sources:
         - route:
             type: lvar
@@ -1147,7 +1094,6 @@ integration:
             falseValues:
               - 0
     systems.galleyAndCabin:
-      id: systems.galleyAndCabin
       sources:
         - route:
             type: lvar
@@ -1160,7 +1106,6 @@ integration:
             falseValues:
               - 0
     systems.commercial:
-      id: systems.commercial
       sources:
         - route:
             type: lvar
@@ -1173,7 +1118,6 @@ integration:
             falseValues:
               - 0
     systems.apuMaster:
-      id: systems.apuMaster
       sources:
         - route:
             type: lvar
@@ -1186,7 +1130,6 @@ integration:
             falseValues:
               - 0
     systems.apuMasterFault:
-      id: systems.apuMasterFault
       sources:
         - route:
             type: lvar
@@ -1199,7 +1142,6 @@ integration:
             falseValues:
               - 0
     systems.apuStart:
-      id: systems.apuStart
       sources:
         - route:
             type: lvar
@@ -1212,7 +1154,6 @@ integration:
             falseValues:
               - 0
     systems.apuAvailable:
-      id: systems.apuAvailable
       sources:
         - route:
             type: lvar
@@ -1225,7 +1166,6 @@ integration:
             falseValues:
               - 0
     systems.apuBleed:
-      id: systems.apuBleed
       sources:
         - route:
             type: lvar
@@ -1238,7 +1178,6 @@ integration:
             falseValues:
               - 0
     systems.apuBleedFault:
-      id: systems.apuBleedFault
       sources:
         - route:
             type: lvar
@@ -1251,7 +1190,6 @@ integration:
             falseValues:
               - 0
     systems.engineBleed1:
-      id: systems.engineBleed1
       sources:
         - route:
             type: lvar
@@ -1264,7 +1202,6 @@ integration:
             falseValues:
               - 0
     systems.engineBleed2:
-      id: systems.engineBleed2
       sources:
         - route:
             type: lvar
@@ -1277,7 +1214,6 @@ integration:
             falseValues:
               - 0
     systems.crossBleedMode:
-      id: systems.crossBleedMode
       sources:
         - route:
             type: lvar
@@ -1290,7 +1226,6 @@ integration:
               "1": auto
               "2": open
     systems.pack1:
-      id: systems.pack1
       sources:
         - route:
             type: lvar
@@ -1303,7 +1238,6 @@ integration:
             falseValues:
               - 0
     systems.pack1Fault:
-      id: systems.pack1Fault
       sources:
         - route:
             type: lvar
@@ -1316,7 +1250,6 @@ integration:
             falseValues:
               - 0
     systems.pack1ValveOpen:
-      id: systems.pack1ValveOpen
       sources:
         - route:
             type: lvar
@@ -1329,7 +1262,6 @@ integration:
             falseValues:
               - 0
     systems.pack2:
-      id: systems.pack2
       sources:
         - route:
             type: lvar
@@ -1342,7 +1274,6 @@ integration:
             falseValues:
               - 0
     systems.pack2Fault:
-      id: systems.pack2Fault
       sources:
         - route:
             type: lvar
@@ -1355,7 +1286,6 @@ integration:
             falseValues:
               - 0
     systems.pack2ValveOpen:
-      id: systems.pack2ValveOpen
       sources:
         - route:
             type: lvar
@@ -1368,7 +1298,6 @@ integration:
             falseValues:
               - 0
     systems.packFlowMode:
-      id: systems.packFlowMode
       sources:
         - route:
             type: lvar
@@ -1381,7 +1310,6 @@ integration:
               "1": normal
               "2": high
     systems.hotAir:
-      id: systems.hotAir
       sources:
         - route:
             type: lvar
@@ -1394,7 +1322,6 @@ integration:
             falseValues:
               - 0
     systems.ramAir:
-      id: systems.ramAir
       sources:
         - route:
             type: lvar
@@ -1407,7 +1334,6 @@ integration:
             falseValues:
               - 0
     systems.engineAntiIce1:
-      id: systems.engineAntiIce1
       sources:
         - route:
             type: lvar
@@ -1420,7 +1346,6 @@ integration:
             falseValues:
               - 0
     systems.engineAntiIce2:
-      id: systems.engineAntiIce2
       sources:
         - route:
             type: lvar
@@ -1433,7 +1358,6 @@ integration:
             falseValues:
               - 0
     systems.wingAntiIce:
-      id: systems.wingAntiIce
       sources:
         - route:
             type: lvar
@@ -1446,7 +1370,6 @@ integration:
             falseValues:
               - 0
     systems.probeWindowHeat:
-      id: systems.probeWindowHeat
       sources:
         - route:
             type: lvar
@@ -1459,7 +1382,6 @@ integration:
             falseValues:
               - 0
     systems.ir1Mode:
-      id: systems.ir1Mode
       sources:
         - route:
             type: lvar
@@ -1472,7 +1394,6 @@ integration:
               "1": nav
               "2": att
     systems.ir1Fault:
-      id: systems.ir1Fault
       sources:
         - route:
             type: lvar
@@ -1485,7 +1406,6 @@ integration:
             falseValues:
               - 0
     systems.ir2Mode:
-      id: systems.ir2Mode
       sources:
         - route:
             type: lvar
@@ -1498,7 +1418,6 @@ integration:
               "1": nav
               "2": att
     systems.ir2Fault:
-      id: systems.ir2Fault
       sources:
         - route:
             type: lvar
@@ -1511,7 +1430,6 @@ integration:
             falseValues:
               - 0
     systems.ir3Mode:
-      id: systems.ir3Mode
       sources:
         - route:
             type: lvar
@@ -1524,7 +1442,6 @@ integration:
               "1": nav
               "2": att
     systems.ir3Fault:
-      id: systems.ir3Fault
       sources:
         - route:
             type: lvar
@@ -1537,7 +1454,6 @@ integration:
             falseValues:
               - 0
     systems.adr1:
-      id: systems.adr1
       sources:
         - route:
             type: lvar
@@ -1550,7 +1466,6 @@ integration:
             falseValues:
               - 0
     systems.adr2:
-      id: systems.adr2
       sources:
         - route:
             type: lvar
@@ -1563,7 +1478,6 @@ integration:
             falseValues:
               - 0
     systems.adr3:
-      id: systems.adr3
       sources:
         - route:
             type: lvar
@@ -1576,7 +1490,6 @@ integration:
             falseValues:
               - 0
     systems.adirsAlignmentSeconds:
-      id: systems.adirsAlignmentSeconds
       sources:
         - route:
             type: lvar
@@ -1586,7 +1499,6 @@ integration:
             type: number
             precision: 0
     systems.adirsOnBattery:
-      id: systems.adirsOnBattery
       sources:
         - route:
             type: lvar
@@ -1599,7 +1511,6 @@ integration:
             falseValues:
               - 0
     systems.autobrakeMode:
-      id: systems.autobrakeMode
       sources:
         - route:
             type: lvar
@@ -1613,7 +1524,6 @@ integration:
               "2": medium
               "3": max
     systems.brakeFan:
-      id: systems.brakeFan
       sources:
         - route:
             type: lvar
@@ -1626,7 +1536,6 @@ integration:
             falseValues:
               - 0
     systems.parkingBrake:
-      id: systems.parkingBrake
       sources:
         - route:
             type: lvar
@@ -1641,7 +1550,6 @@ integration:
 
     # navigation
     navigation.ndCaptainMode:
-      id: navigation.ndCaptainMode
       sources:
         - route:
             type: lvar
@@ -1656,7 +1564,6 @@ integration:
               "3": arc
               "4": plan
     navigation.ndFirstOfficerMode:
-      id: navigation.ndFirstOfficerMode
       sources:
         - route:
             type: lvar
@@ -1671,7 +1578,6 @@ integration:
               "3": arc
               "4": plan
     navigation.ndCaptainRange:
-      id: navigation.ndCaptainRange
       sources:
         - route:
             type: lvar
@@ -1687,7 +1593,6 @@ integration:
               "4": "160"
               "5": "320"
     navigation.ndFirstOfficerRange:
-      id: navigation.ndFirstOfficerRange
       sources:
         - route:
             type: lvar
@@ -1703,7 +1608,6 @@ integration:
               "4": "160"
               "5": "320"
     navigation.navaidCaptain1:
-      id: navigation.navaidCaptain1
       sources:
         - route:
             type: lvar
@@ -1716,7 +1620,6 @@ integration:
               "1": adf
               "2": vor
     navigation.navaidCaptain2:
-      id: navigation.navaidCaptain2
       sources:
         - route:
             type: lvar
@@ -1729,7 +1632,6 @@ integration:
               "1": adf
               "2": vor
     navigation.navaidFirstOfficer1:
-      id: navigation.navaidFirstOfficer1
       sources:
         - route:
             type: lvar
@@ -1742,7 +1644,6 @@ integration:
               "1": adf
               "2": vor
     navigation.navaidFirstOfficer2:
-      id: navigation.navaidFirstOfficer2
       sources:
         - route:
             type: lvar
@@ -1755,7 +1656,6 @@ integration:
               "1": adf
               "2": vor
     navigation.terrainCaptain:
-      id: navigation.terrainCaptain
       sources:
         - route:
             type: lvar
@@ -1768,7 +1668,6 @@ integration:
             falseValues:
               - 0
     navigation.terrainFirstOfficer:
-      id: navigation.terrainFirstOfficer
       sources:
         - route:
             type: lvar
@@ -1783,7 +1682,6 @@ integration:
 
     # switching
     switching.attitudeHeading:
-      id: switching.attitudeHeading
       sources:
         - route:
             type: lvar
@@ -1796,7 +1694,6 @@ integration:
               "1": normal
               "2": firstOfficer
     switching.airData:
-      id: switching.airData
       sources:
         - route:
             type: lvar
@@ -1809,7 +1706,6 @@ integration:
               "1": normal
               "2": firstOfficer
     switching.eisDmc:
-      id: switching.eisDmc
       sources:
         - route:
             type: lvar
@@ -1822,7 +1718,6 @@ integration:
               "1": normal
               "2": firstOfficer
     switching.ecamNd:
-      id: switching.ecamNd
       sources:
         - route:
             type: lvar
@@ -1837,7 +1732,6 @@ integration:
 
     # surveillance
     surveillance.weatherRadarSystem:
-      id: surveillance.weatherRadarSystem
       sources:
         - route:
             type: lvar
@@ -1850,7 +1744,6 @@ integration:
               "1": off
               "2": system2
     surveillance.weatherRadarPws:
-      id: surveillance.weatherRadarPws
       sources:
         - route:
             type: lvar
@@ -1863,7 +1756,6 @@ integration:
             falseValues:
               - 0
     surveillance.weatherRadarMode:
-      id: surveillance.weatherRadarMode
       sources:
         - route:
             type: lvar
@@ -1877,7 +1769,6 @@ integration:
               "2": turbulence
               "3": map
     surveillance.transponderMode:
-      id: surveillance.transponderMode
       sources:
         - route:
             type: lvar
@@ -1890,7 +1781,6 @@ integration:
               "1": auto
               "2": on
     surveillance.transponderSystem:
-      id: surveillance.transponderSystem
       sources:
         - route:
             type: lvar
@@ -1902,7 +1792,6 @@ integration:
               "0": system1
               "1": system2
     surveillance.altitudeReporting:
-      id: surveillance.altitudeReporting
       sources:
         - route:
             type: lvar
@@ -1915,7 +1804,6 @@ integration:
             falseValues:
               - 0
     surveillance.tcasFilterMode:
-      id: surveillance.tcasFilterMode
       sources:
         - route:
             type: lvar
@@ -1929,7 +1817,6 @@ integration:
               "2": above
               "3": below
     surveillance.tcasMode:
-      id: surveillance.tcasMode
       sources:
         - route:
             type: lvar
@@ -1942,7 +1829,6 @@ integration:
               "1": ta
               "2": taRa
     surveillance.rmpCaptainMode:
-      id: surveillance.rmpCaptainMode
       sources:
         - route:
             type: lvar
@@ -1956,7 +1842,6 @@ integration:
               "2": vhf2
               "3": vhf3
     surveillance.rmpCaptainPower:
-      id: surveillance.rmpCaptainPower
       sources:
         - route:
             type: lvar
@@ -1969,7 +1854,6 @@ integration:
             falseValues:
               - 0
     surveillance.rmpFirstOfficerMode:
-      id: surveillance.rmpFirstOfficerMode
       sources:
         - route:
             type: lvar
@@ -1983,7 +1867,6 @@ integration:
               "2": vhf2
               "3": vhf3
     surveillance.rmpFirstOfficerPower:
-      id: surveillance.rmpFirstOfficerPower
       sources:
         - route:
             type: lvar
@@ -1998,7 +1881,6 @@ integration:
 
     # displays
     displays.annunciatorMode:
-      id: displays.annunciatorMode
       sources:
         - route:
             type: lvar
@@ -2011,7 +1893,6 @@ integration:
               "1": bright
               "2": dim
     displays.ecamPage:
-      id: displays.ecamPage
       sources:
         - route:
             type: lvar
@@ -2035,7 +1916,6 @@ integration:
               "12": cruise
               "-1": none
     displays.masterCaution:
-      id: displays.masterCaution
       sources:
         - route:
             type: lvar
@@ -2048,7 +1928,6 @@ integration:
             falseValues:
               - 0
     displays.masterWarning:
-      id: displays.masterWarning
       sources:
         - route:
             type: lvar
@@ -2063,7 +1942,6 @@ integration:
 
     # controls
     controls.spoilersHandle:
-      id: controls.spoilersHandle
       sources:
         - route:
             type: lvar
@@ -2073,7 +1951,6 @@ integration:
             type: number
             precision: 2
     controls.spoilersArmed:
-      id: controls.spoilersArmed
       sources:
         - route:
             type: lvar
@@ -2086,7 +1963,6 @@ integration:
             falseValues:
               - 0
     controls.engineMaster1:
-      id: controls.engineMaster1
       sources:
         - route:
             type: lvar
@@ -2101,7 +1977,6 @@ integration:
               - 0
               - false
     controls.engineMaster2:
-      id: controls.engineMaster2
       sources:
         - route:
             type: lvar
@@ -2116,7 +1991,6 @@ integration:
               - 0
               - false
     controls.engineMode:
-      id: controls.engineMode
       sources:
         - route:
             type: lvar
@@ -2129,7 +2003,6 @@ integration:
               "1": normal
               "2": ignition
     controls.cockpitDoorLocked:
-      id: controls.cockpitDoorLocked
       sources:
         - route:
             type: lvar
@@ -2144,7 +2017,6 @@ integration:
 
     # radios
     radios.com1.installed:
-      id: radios.com1.installed
       sources:
         - route:
             type: simvar
@@ -2159,7 +2031,6 @@ integration:
               - false
               - 0
     radios.com1.status:
-      id: radios.com1.status
       sources:
         - route:
             type: simvar
@@ -2169,7 +2040,6 @@ integration:
             type: number
             precision: 0
     radios.com1.spacingMode:
-      id: radios.com1.spacingMode
       sources:
         - route:
             type: simvar
@@ -2179,7 +2049,6 @@ integration:
             type: number
             precision: 0
     radios.com1.activeMhz:
-      id: radios.com1.activeMhz
       sources:
         - route:
             type: simvar
@@ -2189,7 +2058,6 @@ integration:
             type: number
             precision: 3
     radios.com1.standbyMhz:
-      id: radios.com1.standbyMhz
       sources:
         - route:
             type: simvar
@@ -2199,7 +2067,6 @@ integration:
             type: number
             precision: 3
     radios.com2.installed:
-      id: radios.com2.installed
       sources:
         - route:
             type: simvar
@@ -2214,7 +2081,6 @@ integration:
               - false
               - 0
     radios.com2.status:
-      id: radios.com2.status
       sources:
         - route:
             type: simvar
@@ -2224,7 +2090,6 @@ integration:
             type: number
             precision: 0
     radios.com2.spacingMode:
-      id: radios.com2.spacingMode
       sources:
         - route:
             type: simvar
@@ -2234,7 +2099,6 @@ integration:
             type: number
             precision: 0
     radios.com2.activeMhz:
-      id: radios.com2.activeMhz
       sources:
         - route:
             type: simvar
@@ -2244,7 +2108,6 @@ integration:
             type: number
             precision: 3
     radios.com2.standbyMhz:
-      id: radios.com2.standbyMhz
       sources:
         - route:
             type: simvar
@@ -2256,7 +2119,6 @@ integration:
 
     # baro
     baro.healthy:
-      id: baro.healthy
       sources:
         - route:
             type: lvar
@@ -2269,7 +2131,6 @@ integration:
             falseValues:
               - 0
     baro.captain.mode:
-      id: baro.captain.mode
       sources:
         - route:
             type: lvar
@@ -2279,7 +2140,6 @@ integration:
             type: number
             precision: 2
     baro.captain.valueMode:
-      id: baro.captain.valueMode
       sources:
         - route:
             type: lvar
@@ -2289,7 +2149,6 @@ integration:
             type: number
             precision: 2
     baro.captain.value:
-      id: baro.captain.value
       sources:
         - route:
             type: lvar
@@ -2299,7 +2158,6 @@ integration:
             type: number
             precision: 2
     baro.firstOfficer.mode:
-      id: baro.firstOfficer.mode
       sources:
         - route:
             type: lvar
@@ -2309,7 +2167,6 @@ integration:
             type: number
             precision: 2
     baro.firstOfficer.valueMode:
-      id: baro.firstOfficer.valueMode
       sources:
         - route:
             type: lvar
@@ -2319,7 +2176,6 @@ integration:
             type: number
             precision: 2
     baro.firstOfficer.value:
-      id: baro.firstOfficer.value
       sources:
         - route:
             type: lvar
@@ -2331,7 +2187,6 @@ integration:
 
     # surveillance
     surveillance.squawk:
-      id: surveillance.squawk
       sources:
         - route:
             type: lvar
@@ -2340,7 +2195,6 @@ integration:
           decode:
             type: squawk-bco16
     surveillance.powered:
-      id: surveillance.powered
       sources:
         - route:
             type: lvar
@@ -2357,7 +2211,6 @@ integration:
             falseValues:
               - 0
     surveillance.transmitting:
-      id: surveillance.transmitting
       sources:
         - route:
             type: lvar
@@ -2374,7 +2227,6 @@ integration:
               - 1
               - 2
     surveillance.ident:
-      id: surveillance.ident
       sources:
         - route:
             type: lvar
@@ -2389,7 +2241,6 @@ integration:
 
     # navigation
     navigation.lsCaptain:
-      id: navigation.lsCaptain
       sources:
         - route:
             type: lvar
@@ -2402,7 +2253,6 @@ integration:
             falseValues:
               - 0
     navigation.lsFirstOfficer:
-      id: navigation.lsFirstOfficer
       sources:
         - route:
             type: lvar
@@ -2417,7 +2267,6 @@ integration:
 
     # lighting
     lighting.glareshieldPercent:
-      id: lighting.glareshieldPercent
       sources:
         - route:
             type: lvar
@@ -2427,7 +2276,6 @@ integration:
             type: number
             precision: 0
     lighting.glareshieldLcdPercent:
-      id: lighting.glareshieldLcdPercent
       sources:
         - route:
             type: lvar
@@ -2437,7 +2285,6 @@ integration:
             type: number
             precision: 0
     lighting.mainAndPedestalPercent:
-      id: lighting.mainAndPedestalPercent
       sources:
         - route:
             type: lvar
@@ -2447,7 +2294,6 @@ integration:
             type: number
             precision: 0
     lighting.overheadPercent:
-      id: lighting.overheadPercent
       sources:
         - route:
             type: lvar
@@ -2457,7 +2303,6 @@ integration:
             type: number
             precision: 0
     lighting.mainFloodPercent:
-      id: lighting.mainFloodPercent
       sources:
         - route:
             type: lvar
@@ -2467,7 +2312,6 @@ integration:
             type: number
             precision: 0
     lighting.pedestalFloodPercent:
-      id: lighting.pedestalFloodPercent
       sources:
         - route:
             type: lvar
@@ -2477,7 +2321,6 @@ integration:
             type: number
             precision: 0
     lighting.captainTablePercent:
-      id: lighting.captainTablePercent
       sources:
         - route:
             type: lvar
@@ -2487,7 +2330,6 @@ integration:
             type: number
             precision: 0
     lighting.firstOfficerTablePercent:
-      id: lighting.firstOfficerTablePercent
       sources:
         - route:
             type: lvar
@@ -2497,7 +2339,6 @@ integration:
             type: number
             precision: 0
     lighting.captainPfdPercent:
-      id: lighting.captainPfdPercent
       sources:
         - route:
             type: lvar
@@ -2507,7 +2348,6 @@ integration:
             type: number
             precision: 0
     lighting.captainNdPercent:
-      id: lighting.captainNdPercent
       sources:
         - route:
             type: lvar
@@ -2517,7 +2357,6 @@ integration:
             type: number
             precision: 0
     lighting.captainWeatherPercent:
-      id: lighting.captainWeatherPercent
       sources:
         - route:
             type: lvar
@@ -2527,7 +2366,6 @@ integration:
             type: number
             precision: 0
     lighting.firstOfficerPfdPercent:
-      id: lighting.firstOfficerPfdPercent
       sources:
         - route:
             type: lvar
@@ -2537,7 +2375,6 @@ integration:
             type: number
             precision: 0
     lighting.firstOfficerNdPercent:
-      id: lighting.firstOfficerNdPercent
       sources:
         - route:
             type: lvar
@@ -2547,7 +2384,6 @@ integration:
             type: number
             precision: 0
     lighting.firstOfficerWeatherPercent:
-      id: lighting.firstOfficerWeatherPercent
       sources:
         - route:
             type: lvar
@@ -2557,7 +2393,6 @@ integration:
             type: number
             precision: 0
     lighting.upperDisplayPercent:
-      id: lighting.upperDisplayPercent
       sources:
         - route:
             type: lvar
@@ -2567,7 +2402,6 @@ integration:
             type: number
             precision: 0
     lighting.lowerDisplayPercent:
-      id: lighting.lowerDisplayPercent
       sources:
         - route:
             type: lvar
@@ -2576,12 +2410,31 @@ integration:
           decode:
             type: number
             precision: 0
+  # Remote MCDU PERF APPR entry. Never navigate, clear pilot input or retry a key.
+  mcduMinimumsDisplay:
+    channel: left
+    page:
+      titlePrefix: APPR
+      rowCount: 12
+      labels:
+        - { row: 2, column: 1, equals: BARO }
+      fields:
+        baro: { row: 3, column: 1 }
+        radio: { row: 5, column: 1 }
+        radioAvailable: { row: 4, column: 1, equals: RADIO }
+    timing:
+      timeoutMs: 9000
+      stepTimeoutMs: 1600
+      freshnessMs: 2000
+      settleMs: 50
+      pollMs: 25
+      handshakeTimeoutMs: 1500
+      maxPayload: 65536
   actions:
     # Commands: ordered routes, guards, readbacks and evidence labels are unchanged.
 
     # lights
     lights.strobe.off:
-      id: lights.strobe.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.strobe
@@ -2608,7 +2461,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.strobe.auto:
-      id: lights.strobe.auto
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.strobe
@@ -2635,7 +2487,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.strobe.on:
-      id: lights.strobe.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.strobe
@@ -2702,7 +2553,6 @@ integration:
         - { name: "on", value: 1, expected: true }
       verification: untested
     lights.nose.off:
-      id: lights.nose.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.nose
@@ -2730,7 +2580,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.nose.taxi:
-      id: lights.nose.taxi
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.nose
@@ -2758,7 +2607,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.nose.takeoff:
-      id: lights.nose.takeoff
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.nose
@@ -2786,7 +2634,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.runwayTurnoff.off:
-      id: lights.runwayTurnoff.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.runwayTurnoff
@@ -2810,7 +2657,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.runwayTurnoff.on:
-      id: lights.runwayTurnoff.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.runwayTurnoff
@@ -2834,7 +2680,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.landingLeft.retract:
-      id: lights.landingLeft.retract
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.landingLeft
@@ -2862,7 +2707,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.landingLeft.off:
-      id: lights.landingLeft.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.landingLeft
@@ -2890,7 +2734,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.landingLeft.on:
-      id: lights.landingLeft.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.landingLeft
@@ -2920,7 +2763,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.landingRight.retract:
-      id: lights.landingRight.retract
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.landingRight
@@ -2948,7 +2790,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.landingRight.off:
-      id: lights.landingRight.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.landingRight
@@ -2976,7 +2817,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.landingRight.on:
-      id: lights.landingRight.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.lights.landingRight
@@ -3030,7 +2870,6 @@ integration:
         - { name: "on", value: 0, expected: "on" }
       verification: untested
     cabin.seatBelts.off:
-      id: cabin.seatBelts.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.cabin.seatBelts
@@ -3048,7 +2887,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     cabin.seatBelts.on:
-      id: cabin.seatBelts.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.cabin.seatBelts
@@ -3138,7 +2976,6 @@ integration:
         - { name: auto, value: 1, expected: true }
       verification: untested
     systems.apuMaster.off:
-      id: systems.apuMaster.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.systems.apuMaster
@@ -3155,7 +2992,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     systems.apuMaster.on:
-      id: systems.apuMaster.on
       guard:
         groupId: fbwA32nx.systems.apuMaster
         cooldownMs: 750
@@ -3176,7 +3012,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     systems.apuStart.off:
-      id: systems.apuStart.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.systems.apuStart
@@ -3193,7 +3028,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     systems.apuStart.start:
-      id: systems.apuStart.start
       guard:
         groupId: fbwA32nx.systems.apuStart
         cooldownMs: 3000
@@ -3481,7 +3315,6 @@ integration:
         - { name: thousand, value: 1, expected: thousand }
       verification: untested
     flightGuidance.speed.set:
-      id: flightGuidance.speed.set
       input:
         type: number
         min: 100
@@ -3508,7 +3341,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.mach.set:
-      id: flightGuidance.mach.set
       input:
         type: number
         min: 0.4
@@ -3536,7 +3368,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.heading.set:
-      id: flightGuidance.heading.set
       input:
         type: number
         min: 0
@@ -3563,7 +3394,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.altitude.set:
-      id: flightGuidance.altitude.set
       input:
         type: number
         min: 100
@@ -3593,7 +3423,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.verticalSpeed.set:
-      id: flightGuidance.verticalSpeed.set
       input:
         type: number
         min: -6000
@@ -3620,7 +3449,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.flightPathAngle.set:
-      id: flightGuidance.flightPathAngle.set
       input:
         type: number
         min: -9.9
@@ -3648,7 +3476,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.speedManaged.on:
-      id: flightGuidance.speedManaged.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.speedManaged
@@ -3666,7 +3493,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.speedManaged.off:
-      id: flightGuidance.speedManaged.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.speedManaged
@@ -3684,7 +3510,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.headingManaged.on:
-      id: flightGuidance.headingManaged.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.headingManaged
@@ -3702,7 +3527,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.headingManaged.off:
-      id: flightGuidance.headingManaged.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.headingManaged
@@ -3720,7 +3544,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.altitudeManaged.on:
-      id: flightGuidance.altitudeManaged.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.altitudeManaged
@@ -3738,7 +3561,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.altitudeManaged.off:
-      id: flightGuidance.altitudeManaged.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.altitudeManaged
@@ -3756,7 +3578,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.ap2.off:
-      id: flightGuidance.ap2.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.ap2
@@ -3774,7 +3595,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.ap2.on:
-      id: flightGuidance.ap2.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.ap2
@@ -4086,7 +3906,6 @@ integration:
         - { name: cruise, value: 12, expected: cruise }
       verification: untested
     displays.masterCaution.clear:
-      id: displays.masterCaution.clear
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.displays.masterCaution
@@ -4103,7 +3922,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     displays.masterWarning.clear:
-      id: displays.masterWarning.clear
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.displays.masterWarning
@@ -4122,7 +3940,6 @@ integration:
 
     # systems
     systems.engineBleed1.off:
-      id: systems.engineBleed1.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.systems.engineBleed1
@@ -4140,7 +3957,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     systems.engineBleed1.on:
-      id: systems.engineBleed1.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.systems.engineBleed1
@@ -4158,7 +3974,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     systems.engineBleed2.off:
-      id: systems.engineBleed2.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.systems.engineBleed2
@@ -4176,7 +3991,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     systems.engineBleed2.on:
-      id: systems.engineBleed2.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.systems.engineBleed2
@@ -4194,7 +4008,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     systems.engineAntiIce1.off:
-      id: systems.engineAntiIce1.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.systems.engineAntiIce1
@@ -4212,7 +4025,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     systems.engineAntiIce1.on:
-      id: systems.engineAntiIce1.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.systems.engineAntiIce1
@@ -4230,7 +4042,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     systems.engineAntiIce2.off:
-      id: systems.engineAntiIce2.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.systems.engineAntiIce2
@@ -4248,7 +4059,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     systems.engineAntiIce2.on:
-      id: systems.engineAntiIce2.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.systems.engineAntiIce2
@@ -4266,7 +4076,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     systems.wingAntiIce.off:
-      id: systems.wingAntiIce.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.systems.wingAntiIce
@@ -4284,7 +4093,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     systems.wingAntiIce.on:
-      id: systems.wingAntiIce.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.systems.wingAntiIce
@@ -4304,7 +4112,6 @@ integration:
 
     # flightGuidance
     flightGuidance.flightDirectorCaptain.off:
-      id: flightGuidance.flightDirectorCaptain.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.flightDirectorCaptain
@@ -4322,7 +4129,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.flightDirectorCaptain.on:
-      id: flightGuidance.flightDirectorCaptain.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.flightDirectorCaptain
@@ -4340,7 +4146,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.localizer.off:
-      id: flightGuidance.localizer.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.localizer
@@ -4358,7 +4163,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.localizer.on:
-      id: flightGuidance.localizer.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.localizer
@@ -4376,7 +4180,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.approach.off:
-      id: flightGuidance.approach.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.approach
@@ -4394,7 +4197,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.approach.on:
-      id: flightGuidance.approach.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.approach
@@ -4412,7 +4214,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.expedite.off:
-      id: flightGuidance.expedite.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.expedite
@@ -4430,7 +4231,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.expedite.on:
-      id: flightGuidance.expedite.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.expedite
@@ -4448,7 +4248,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.machMode.off:
-      id: flightGuidance.machMode.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.machMode
@@ -4466,7 +4265,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.machMode.on:
-      id: flightGuidance.machMode.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.machMode
@@ -4484,7 +4282,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.trkFpaMode.off:
-      id: flightGuidance.trkFpaMode.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.trkFpaMode
@@ -4502,7 +4299,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.trkFpaMode.on:
-      id: flightGuidance.trkFpaMode.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.trkFpaMode
@@ -4522,7 +4318,6 @@ integration:
 
     # controls
     controls.spoilersArmed.off:
-      id: controls.spoilersArmed.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.spoilersArmed
@@ -4540,7 +4335,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     controls.spoilersArmed.on:
-      id: controls.spoilersArmed.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.spoilersArmed
@@ -4560,7 +4354,6 @@ integration:
 
     # flightGuidance
     flightGuidance.ap1.off:
-      id: flightGuidance.ap1.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.ap1
@@ -4578,7 +4371,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.ap1.on:
-      id: flightGuidance.ap1.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.ap1
@@ -4596,7 +4388,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.autothrust.off:
-      id: flightGuidance.autothrust.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.autothrust
@@ -4614,7 +4405,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     flightGuidance.autothrust.on:
-      id: flightGuidance.autothrust.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.flightGuidance.autothrust
@@ -4634,7 +4424,6 @@ integration:
 
     # propulsion
     propulsion.throttle.idle:
-      id: propulsion.throttle.idle
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.propulsion.throttle
@@ -4656,7 +4445,6 @@ integration:
               timeoutMs: 3000
       verification: untested
     propulsion.throttle.climb:
-      id: propulsion.throttle.climb
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.propulsion.throttle
@@ -4678,7 +4466,6 @@ integration:
               timeoutMs: 3000
       verification: untested
     propulsion.throttle.flexMct:
-      id: propulsion.throttle.flexMct
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.propulsion.throttle
@@ -4700,7 +4487,6 @@ integration:
               timeoutMs: 3000
       verification: untested
     propulsion.throttle.toga:
-      id: propulsion.throttle.toga
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.propulsion.throttle
@@ -4724,7 +4510,6 @@ integration:
 
     # controls
     controls.engineMaster1.off:
-      id: controls.engineMaster1.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.engineMaster1
@@ -4742,7 +4527,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     controls.engineMaster1.on:
-      id: controls.engineMaster1.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.engineMaster1
@@ -4760,7 +4544,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     controls.engineMaster2.off:
-      id: controls.engineMaster2.off
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.engineMaster2
@@ -4778,7 +4561,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     controls.engineMaster2.on:
-      id: controls.engineMaster2.on
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.engineMaster2
@@ -4796,7 +4578,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     controls.engineMode.crank:
-      id: controls.engineMode.crank
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.engineMode
@@ -4817,7 +4598,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     controls.engineMode.normal:
-      id: controls.engineMode.normal
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.engineMode
@@ -4838,7 +4618,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     controls.engineMode.ignition:
-      id: controls.engineMode.ignition
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.engineMode
@@ -4872,7 +4651,6 @@ integration:
         - { name: full, value: 16384, expected: 1 }
       verification: untested
     controls.flaps.up:
-      id: controls.flaps.up
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.flaps
@@ -4891,7 +4669,6 @@ integration:
             freshness: field
       verification: untested
     controls.flaps.one:
-      id: controls.flaps.one
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.flaps
@@ -4910,7 +4687,6 @@ integration:
             freshness: field
       verification: untested
     controls.flaps.two:
-      id: controls.flaps.two
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.flaps
@@ -4929,7 +4705,6 @@ integration:
             freshness: field
       verification: untested
     controls.flaps.three:
-      id: controls.flaps.three
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.flaps
@@ -4948,7 +4723,6 @@ integration:
             freshness: field
       verification: untested
     controls.flaps.full:
-      id: controls.flaps.full
       guard:
         cooldownMs: 750
         groupId: fbwA32nx.controls.flaps
@@ -4969,7 +4743,6 @@ integration:
 
     # radios
     radios.com1.setStandby:
-      id: radios.com1.setStandby
       guard:
         groupId: fbwA32nx.radios.com1
         cooldownMs: 750
@@ -4998,7 +4771,6 @@ integration:
             expectedInput: true
       verification: untested
     radios.com1.swap:
-      id: radios.com1.swap
       guard:
         groupId: fbwA32nx.radios.com1
         cooldownMs: 750
@@ -5019,7 +4791,6 @@ integration:
             confirmation: changed
       verification: untested
     radios.com1.switchTo:
-      id: radios.com1.switchTo
       guard:
         groupId: fbwA32nx.radios.com1
         cooldownMs: 750
@@ -5051,7 +4822,6 @@ integration:
             expectedInput: true
       verification: untested
     radios.com2.setStandby:
-      id: radios.com2.setStandby
       guard:
         groupId: fbwA32nx.radios.com2
         cooldownMs: 750
@@ -5080,7 +4850,6 @@ integration:
             expectedInput: true
       verification: untested
     radios.com2.swap:
-      id: radios.com2.swap
       guard:
         groupId: fbwA32nx.radios.com2
         cooldownMs: 750
@@ -5101,7 +4870,6 @@ integration:
             confirmation: changed
       verification: untested
     radios.com2.switchTo:
-      id: radios.com2.switchTo
       guard:
         groupId: fbwA32nx.radios.com2
         cooldownMs: 750
@@ -5135,7 +4903,6 @@ integration:
 
     # baro
     baro.captain.qnhHpa:
-      id: baro.captain.qnhHpa
       guard:
         groupId: fbwA32nx.baro
         cooldownMs: 750
@@ -5188,7 +4955,6 @@ integration:
               timeoutMs: 2500
       verification: untested
     baro.captain.qnhInHg:
-      id: baro.captain.qnhInHg
       guard:
         groupId: fbwA32nx.baro
         cooldownMs: 750
@@ -5241,7 +5007,6 @@ integration:
               timeoutMs: 2500
       verification: untested
     baro.captain.exitStd:
-      id: baro.captain.exitStd
       verification: untested
       guard:
         groupId: fbwA32nx.baro
@@ -5260,7 +5025,6 @@ integration:
             - { fieldId: baro.captain.mode, confirmation: changed, timeoutMs: 2500, freshness: field }
             - { fieldId: baro.captain.valueMode, confirmation: changed, timeoutMs: 2500, freshness: field }
     baro.captain.std:
-      id: baro.captain.std
       guard:
         groupId: fbwA32nx.baro
         cooldownMs: 750
@@ -5291,7 +5055,6 @@ integration:
               timeoutMs: 2500
       verification: untested
     baro.firstOfficer.qnhHpa:
-      id: baro.firstOfficer.qnhHpa
       guard:
         groupId: fbwA32nx.baro
         cooldownMs: 750
@@ -5344,7 +5107,6 @@ integration:
               timeoutMs: 2500
       verification: untested
     baro.firstOfficer.qnhInHg:
-      id: baro.firstOfficer.qnhInHg
       guard:
         groupId: fbwA32nx.baro
         cooldownMs: 750
@@ -5397,7 +5159,6 @@ integration:
               timeoutMs: 2500
       verification: untested
     baro.firstOfficer.exitStd:
-      id: baro.firstOfficer.exitStd
       verification: untested
       guard:
         groupId: fbwA32nx.baro
@@ -5416,7 +5177,6 @@ integration:
             - { fieldId: baro.firstOfficer.mode, confirmation: changed, timeoutMs: 2500, freshness: field }
             - { fieldId: baro.firstOfficer.valueMode, confirmation: changed, timeoutMs: 2500, freshness: field }
     baro.firstOfficer.std:
-      id: baro.firstOfficer.std
       guard:
         groupId: fbwA32nx.baro
         cooldownMs: 750
@@ -5447,7 +5207,6 @@ integration:
               timeoutMs: 2500
       verification: untested
     baro.both.qnhHpa:
-      id: baro.both.qnhHpa
       guard:
         groupId: fbwA32nx.baro
         cooldownMs: 750
@@ -5525,7 +5284,6 @@ integration:
               timeoutMs: 2500
       verification: untested
     baro.both.qnhInHg:
-      id: baro.both.qnhInHg
       guard:
         groupId: fbwA32nx.baro
         cooldownMs: 750
@@ -5603,7 +5361,6 @@ integration:
               timeoutMs: 2500
       verification: untested
     baro.both.std:
-      id: baro.both.std
       guard:
         groupId: fbwA32nx.baro
         cooldownMs: 750
@@ -5645,7 +5402,6 @@ integration:
 
     # surveillance
     surveillance.squawk.set:
-      id: surveillance.squawk.set
       input:
         type: number
         min: 0
@@ -5675,7 +5431,6 @@ integration:
             timeoutMs: 2500
             freshness: field
     surveillance.ident.activate:
-      id: surveillance.ident.activate
       guard:
         groupId: fbwA32nx.surveillance.ident
         cooldownMs: 750
@@ -5700,7 +5455,6 @@ integration:
 
     # navigation
     navigation.lsCaptain.off:
-      id: navigation.lsCaptain.off
       guard:
         groupId: fbwA32nx.navigation.lsCaptain
         cooldownMs: 750
@@ -5723,7 +5477,6 @@ integration:
             timeoutMs: 2500
             freshness: field
     navigation.lsCaptain.on:
-      id: navigation.lsCaptain.on
       guard:
         groupId: fbwA32nx.navigation.lsCaptain
         cooldownMs: 750
@@ -5746,7 +5499,6 @@ integration:
             timeoutMs: 2500
             freshness: field
     navigation.lsFirstOfficer.off:
-      id: navigation.lsFirstOfficer.off
       guard:
         groupId: fbwA32nx.navigation.lsFirstOfficer
         cooldownMs: 750
@@ -5769,7 +5521,6 @@ integration:
             timeoutMs: 2500
             freshness: field
     navigation.lsFirstOfficer.on:
-      id: navigation.lsFirstOfficer.on
       guard:
         groupId: fbwA32nx.navigation.lsFirstOfficer
         cooldownMs: 750
@@ -5794,7 +5545,6 @@ integration:
 
     # approach
     approach.minimums.baro:
-      id: approach.minimums.baro
       input:
         type: number
         min: 0
@@ -5809,62 +5559,12 @@ integration:
         - id: fbwA32nx.approach.minimums.baro
           transport: simbridge-mcdu
           target: baro
-          # Remote MCDU PERF APPR entry; never navigate, clear pilot input or retry a key.
           mcduMinimums:
-            channel: left
-            input:
-              min: 0
-              max: 39000
-              step: 1
-            page:
-              titlePrefix: APPR
-              rowCount: 12
-              labels:
-                - row: 2
-                  column: 1
-                  equals: BARO
-              fields:
-                baro:
-                  row: 3
-                  column: 1
-                radio:
-                  row: 5
-                  column: 1
-                radioAvailable:
-                  row: 4
-                  column: 1
-                  equals: RADIO
             valueField: baro
             clearFieldIds:
               - radio
             confirmKey: R2
-            timing:
-              timeoutMs: 9000
-              stepTimeoutMs: 1600
-              freshnessMs: 2000
-              settleMs: 50
-              pollMs: 25
-              handshakeTimeoutMs: 1500
-              maxPayload: 65536
-            messages:
-              invalidValue: Minimums require whole feet within the published range.
-              stale: Aircraft changed or simulator disconnected. Minimums were not confirmed.
-              timeout: MCDU timed out. Check the entry before trying again.
-              unavailable: FlyByWire SimBridge is unavailable. Start it on this PC using port 8380 and enable it in the EFB.
-              disconnected: MCDU disconnected. Check minimums in the aircraft.
-              interference: Another MCDU input interrupted minimums entry. Check the scratchpad and minimums.
-              invalidPage: The MCDU returned an invalid page. Minimums were not confirmed.
-              connectTimeout: FlyByWire SimBridge did not connect on port 8380.
-              pageRequired: Open the active PERF APPR page on the powered captain MCDU, with an empty scratchpad.
-              scratchpadOccupied: Clear the MCDU scratchpad before setting minimums.
-              fieldUnavailable: RADIO minimums are unavailable for this approach. Use BARO or select an ILS approach.
-              entryChanged: MCDU page or scratchpad changed. Check the entry before trying again.
-              digitUnconfirmed: MCDU digit entry was not confirmed. Check the scratchpad before trying again.
-              commitChanged: MCDU changed before minimums could be entered.
-              unconfirmed: Minimums were not confirmed. Check PERF APPR for an out-of-range or invalid entry.
-              failed: Minimums were not confirmed.
     approach.minimums.radio:
-      id: approach.minimums.radio
       input:
         type: number
         min: 0
@@ -5879,31 +5579,7 @@ integration:
         - id: fbwA32nx.approach.minimums.radio
           transport: simbridge-mcdu
           target: radio
-          # Remote MCDU PERF APPR entry; never navigate, clear pilot input or retry a key.
           mcduMinimums:
-            channel: left
-            input:
-              min: 0
-              max: 5000
-              step: 1
-            page:
-              titlePrefix: APPR
-              rowCount: 12
-              labels:
-                - row: 2
-                  column: 1
-                  equals: BARO
-              fields:
-                baro:
-                  row: 3
-                  column: 1
-                radio:
-                  row: 5
-                  column: 1
-                radioAvailable:
-                  row: 4
-                  column: 1
-                  equals: RADIO
             valueField: radio
             clearFieldIds:
               - baro
@@ -5911,35 +5587,9 @@ integration:
               fieldId: radioAvailable
               expectedValue: true
             confirmKey: R3
-            timing:
-              timeoutMs: 9000
-              stepTimeoutMs: 1600
-              freshnessMs: 2000
-              settleMs: 50
-              pollMs: 25
-              handshakeTimeoutMs: 1500
-              maxPayload: 65536
-            messages:
-              invalidValue: Minimums require whole feet within the published range.
-              stale: Aircraft changed or simulator disconnected. Minimums were not confirmed.
-              timeout: MCDU timed out. Check the entry before trying again.
-              unavailable: FlyByWire SimBridge is unavailable. Start it on this PC using port 8380 and enable it in the EFB.
-              disconnected: MCDU disconnected. Check minimums in the aircraft.
-              interference: Another MCDU input interrupted minimums entry. Check the scratchpad and minimums.
-              invalidPage: The MCDU returned an invalid page. Minimums were not confirmed.
-              connectTimeout: FlyByWire SimBridge did not connect on port 8380.
-              pageRequired: Open the active PERF APPR page on the powered captain MCDU, with an empty scratchpad.
-              scratchpadOccupied: Clear the MCDU scratchpad before setting minimums.
-              fieldUnavailable: RADIO minimums are unavailable for this approach. Use BARO or select an ILS approach.
-              entryChanged: MCDU page or scratchpad changed. Check the entry before trying again.
-              digitUnconfirmed: MCDU digit entry was not confirmed. Check the scratchpad before trying again.
-              commitChanged: MCDU changed before minimums could be entered.
-              unconfirmed: Minimums were not confirmed. Check PERF APPR for an out-of-range or invalid entry.
-              failed: Minimums were not confirmed.
 
     # lighting
     lighting.preset.panels.set:
-      id: lighting.preset.panels.set
       input:
         type: number
         min: 0
@@ -5996,7 +5646,6 @@ integration:
               freshness: field
       verification: untested
     lighting.preset.flood.set:
-      id: lighting.preset.flood.set
       input:
         type: number
         min: 0
@@ -6053,7 +5702,6 @@ integration:
               freshness: field
       verification: untested
     lighting.preset.captainDisplays.set:
-      id: lighting.preset.captainDisplays.set
       input:
         type: number
         min: 0
@@ -6100,7 +5748,6 @@ integration:
               freshness: field
       verification: untested
     lighting.preset.firstOfficerDisplays.set:
-      id: lighting.preset.firstOfficerDisplays.set
       input:
         type: number
         min: 0
@@ -6147,7 +5794,6 @@ integration:
               freshness: field
       verification: untested
     lighting.preset.engineDisplays.set:
-      id: lighting.preset.engineDisplays.set
       input:
         type: number
         min: 0
@@ -6185,17 +5831,6 @@ integration:
       verification: untested
   catalogue:
     order: 3
-    legacyExports:
-      FBW_A32NX_ADAPTER_ID:
-        kind: id
-        order: 5
-      FBW_A32NX_INTEGRATION:
-        kind: integration
-        order: 6
-      FBW_A32NX_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/fbw-a32nx
-        order: 7
 profiles:
   # Bundled profile documents retain their exact identity, inheritance and provenance.
   bundled/msfs/fbw-a32nx:

@@ -233,67 +233,54 @@ integration:
 
     # flightGuidance
     flightGuidance.ap1:
-      id: flightGuidance.ap1
       sources:
         - route: { type: lvar, name: 'L:FCU_AP1_TOP_LIGHT', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.ap2:
-      id: flightGuidance.ap2
       sources:
         - route: { type: lvar, name: 'L:FCU_AP2_TOP_LIGHT', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.localizer:
-      id: flightGuidance.localizer
       sources:
         - route: { type: lvar, name: 'L:FCU_LOC_TOP_LIGHT', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.approach:
-      id: flightGuidance.approach
       sources:
         - route: { type: lvar, name: 'L:FCU_APPR_TOP_LIGHT', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.altitudeHold:
-      id: flightGuidance.altitudeHold
       sources:
         - route: { type: lvar, name: 'L:FCU_ALT_TOP_LIGHT', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.autothrust:
-      id: flightGuidance.autothrust
       sources:
         - route: { type: lvar, name: 'L:INI_ATHR_LIGHT', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.metricAltitude:
-      id: flightGuidance.metricAltitude
       sources:
         - route: { type: lvar, name: 'L:INI_FCU_METRIC_STATE', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.lsCaptain:
-      id: flightGuidance.lsCaptain
       sources:
         - route: { type: lvar, name: 'L:INI_LS_CAPTAIN', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.lsFirstOfficer:
-      id: flightGuidance.lsFirstOfficer
       sources:
         - route: { type: lvar, name: 'L:INI_LS_FO', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.verticalViewCaptain:
-      id: flightGuidance.verticalViewCaptain
       sources:
         - route: { type: lvar, name: 'L:INI_VV_LEFT', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     flightGuidance.verticalViewFirstOfficer:
-      id: flightGuidance.verticalViewFirstOfficer
       sources:
         - route: { type: lvar, name: 'L:INI_VV_RIGHT', unit: Number }
           decode: { type: boolean, trueValues: [1], falseValues: [0] }
     controls.autobrake:
-      id: controls.autobrake
       sources:
         - route: { type: lvar, name: 'L:INI_AUTOBRAKE_LEVEL', unit: Number }
           decode: { type: enum, values: { "0": off, "4": rto } }
     flightGuidance.powered:
-      id: flightGuidance.powered
       sources:
         - route:
             type: lvar
@@ -306,7 +293,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.trackFpa:
-      id: flightGuidance.trackFpa
       sources:
         - route:
             type: lvar
@@ -319,7 +305,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.speedDashed:
-      id: flightGuidance.speedDashed
       sources:
         - route:
             type: lvar
@@ -332,7 +317,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.headingDashed:
-      id: flightGuidance.headingDashed
       sources:
         - route:
             type: lvar
@@ -345,7 +329,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.verticalSpeedDashed:
-      id: flightGuidance.verticalSpeedDashed
       sources:
         - route:
             type: lvar
@@ -358,7 +341,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.speedManaged:
-      id: flightGuidance.speedManaged
       sources:
         - route:
             type: lvar
@@ -371,7 +353,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.headingManaged:
-      id: flightGuidance.headingManaged
       sources:
         - route:
             type: lvar
@@ -384,7 +365,6 @@ integration:
             falseValues:
               - 0
     flightGuidance.speedValue:
-      id: flightGuidance.speedValue
       sources:
         - route:
             type: lvar
@@ -393,7 +373,6 @@ integration:
           decode:
             type: number
     flightGuidance.speedConfirmed:
-      id: flightGuidance.speedConfirmed
       sources:
         - route:
             type: simvar
@@ -402,7 +381,6 @@ integration:
           decode:
             type: number
     flightGuidance.headingValue:
-      id: flightGuidance.headingValue
       sources:
         - route:
             type: lvar
@@ -411,7 +389,6 @@ integration:
           decode:
             type: number
     flightGuidance.headingConfirmed:
-      id: flightGuidance.headingConfirmed
       sources:
         - route:
             type: simvar
@@ -420,7 +397,6 @@ integration:
           decode:
             type: number
     flightGuidance.altitudeValue:
-      id: flightGuidance.altitudeValue
       sources:
         - route:
             type: lvar
@@ -429,7 +405,6 @@ integration:
           decode:
             type: number
     flightGuidance.altitudeConfirmed:
-      id: flightGuidance.altitudeConfirmed
       sources:
         - route:
             type: simvar
@@ -438,7 +413,6 @@ integration:
           decode:
             type: number
     flightGuidance.verticalSpeedValue:
-      id: flightGuidance.verticalSpeedValue
       sources:
         - route:
             type: lvar
@@ -447,7 +421,6 @@ integration:
           decode:
             type: number
     flightGuidance.verticalSpeedConfirmed:
-      id: flightGuidance.verticalSpeedConfirmed
       sources:
         - route:
             type: simvar
@@ -458,7 +431,6 @@ integration:
 
     # radios
     radios.com1.installed:
-      id: radios.com1.installed
       sources:
         - route:
             type: simvar
@@ -473,7 +445,6 @@ integration:
               - false
               - 0
     radios.com1.status:
-      id: radios.com1.status
       sources:
         - route:
             type: simvar
@@ -483,7 +454,6 @@ integration:
             type: number
             precision: 0
     radios.com1.spacingMode:
-      id: radios.com1.spacingMode
       sources:
         - route:
             type: simvar
@@ -493,7 +463,6 @@ integration:
             type: number
             precision: 0
     radios.com1.activeMhz:
-      id: radios.com1.activeMhz
       sources:
         - route:
             type: simvar
@@ -503,7 +472,6 @@ integration:
             type: number
             precision: 3
     radios.com1.standbyMhz:
-      id: radios.com1.standbyMhz
       sources:
         - route:
             type: simvar
@@ -513,7 +481,6 @@ integration:
             type: number
             precision: 3
     radios.com2.installed:
-      id: radios.com2.installed
       sources:
         - route:
             type: simvar
@@ -528,7 +495,6 @@ integration:
               - false
               - 0
     radios.com2.status:
-      id: radios.com2.status
       sources:
         - route:
             type: simvar
@@ -538,7 +504,6 @@ integration:
             type: number
             precision: 0
     radios.com2.spacingMode:
-      id: radios.com2.spacingMode
       sources:
         - route:
             type: simvar
@@ -548,7 +513,6 @@ integration:
             type: number
             precision: 0
     radios.com2.activeMhz:
-      id: radios.com2.activeMhz
       sources:
         - route:
             type: simvar
@@ -558,7 +522,6 @@ integration:
             type: number
             precision: 3
     radios.com2.standbyMhz:
-      id: radios.com2.standbyMhz
       sources:
         - route:
             type: simvar
@@ -570,7 +533,6 @@ integration:
 
     # controls
     controls.flaps:
-      id: controls.flaps
       sources:
         - route:
             type: simvar
@@ -585,7 +547,6 @@ integration:
               "3": "3"
               "4": full
     controls.speedbrake:
-      id: controls.speedbrake
       sources:
         - route:
             type: lvar
@@ -598,7 +559,6 @@ integration:
               "1": full
               "0.5": half
     controls.spoilersArmed:
-      id: controls.spoilersArmed
       sources:
         - route:
             type: lvar
@@ -613,7 +573,6 @@ integration:
 
     # flightGuidance
     flightGuidance.flightDirector:
-      id: flightGuidance.flightDirector
       sources:
         - route:
             type: lvar
@@ -628,7 +587,6 @@ integration:
 
     # lights
     lights.beacon:
-      id: lights.beacon
       sources:
         - route:
             type: lvar
@@ -640,7 +598,6 @@ integration:
               "0": true
               "1": false
     lights.nav:
-      id: lights.nav
       sources:
         - route:
             type: lvar
@@ -652,7 +609,6 @@ integration:
               "0": true
               "1": false
     lights.landing:
-      id: lights.landing
       sources:
         - route:
             type: lvar
@@ -664,7 +620,6 @@ integration:
               "0": true
               "1": false
     lights.wing:
-      id: lights.wing
       sources:
         - route:
             type: lvar
@@ -676,7 +631,6 @@ integration:
               "0": true
               "1": false
     lights.runwayTurnoff:
-      id: lights.runwayTurnoff
       sources:
         - route:
             type: lvar
@@ -688,7 +642,6 @@ integration:
               "0": true
               "1": false
     lights.strobeMode:
-      id: lights.strobeMode
       sources:
         - route:
             type: lvar
@@ -701,7 +654,6 @@ integration:
               "1": auto
               "2": off
     lights.logoMode:
-      id: lights.logoMode
       sources:
         - route:
             type: lvar
@@ -714,7 +666,6 @@ integration:
               "1": auto
               "2": off
     lights.noseMode:
-      id: lights.noseMode
       sources:
         - route:
             type: lvar
@@ -729,7 +680,6 @@ integration:
 
     # cabin
     cabin.seatBeltsMode:
-      id: cabin.seatBeltsMode
       sources:
         - route:
             type: lvar
@@ -742,7 +692,6 @@ integration:
               "1": auto
               "2": off
     cabin.noMobileMode:
-      id: cabin.noMobileMode
       sources:
         - route:
             type: lvar
@@ -755,7 +704,6 @@ integration:
               "1": auto
               "2": off
     cabin.emergencyExitMode:
-      id: cabin.emergencyExitMode
       sources:
         - route:
             type: lvar
@@ -770,7 +718,6 @@ integration:
 
     # systems
     systems.apuBleedMode:
-      id: systems.apuBleedMode
       sources:
         - route:
             type: lvar
@@ -782,7 +729,6 @@ integration:
               "0": off
               "1": on
     systems.engineBleed1Mode:
-      id: systems.engineBleed1Mode
       sources:
         - route:
             type: lvar
@@ -794,7 +740,6 @@ integration:
               "0": off
               "1": on
     systems.engineBleed2Mode:
-      id: systems.engineBleed2Mode
       sources:
         - route:
             type: lvar
@@ -806,7 +751,6 @@ integration:
               "0": off
               "1": on
     systems.engineBleed3Mode:
-      id: systems.engineBleed3Mode
       sources:
         - route:
             type: lvar
@@ -818,7 +762,6 @@ integration:
               "0": off
               "1": on
     systems.engineBleed4Mode:
-      id: systems.engineBleed4Mode
       sources:
         - route:
             type: lvar
@@ -830,7 +773,6 @@ integration:
               "0": off
               "1": on
     systems.pack1Mode:
-      id: systems.pack1Mode
       sources:
         - route:
             type: lvar
@@ -842,7 +784,6 @@ integration:
               "0": off
               "1": on
     systems.pack2Mode:
-      id: systems.pack2Mode
       sources:
         - route:
             type: lvar
@@ -854,7 +795,6 @@ integration:
               "0": off
               "1": on
     systems.apuMaster:
-      id: systems.apuMaster
       sources:
         - route:
             type: lvar
@@ -867,7 +807,6 @@ integration:
             falseValues:
               - 0
     systems.apuStart:
-      id: systems.apuStart
       sources:
         - route:
             type: lvar
@@ -880,7 +819,6 @@ integration:
             falseValues:
               - 0
     systems.apuAvailable:
-      id: systems.apuAvailable
       sources:
         - route:
             type: lvar
@@ -893,7 +831,6 @@ integration:
             falseValues:
               - 0
     systems.apuMasterFault:
-      id: systems.apuMasterFault
       sources:
         - route:
             type: lvar
@@ -906,7 +843,6 @@ integration:
             falseValues:
               - 0
     controls.gearHandleDown:
-      id: controls.gearHandleDown
       sources:
         - route:
             type: lvar
@@ -919,7 +855,6 @@ integration:
             falseValues:
               - 0
     controls.onGround:
-      id: controls.onGround
       sources:
         - route:
             type: lvar
@@ -936,7 +871,6 @@ integration:
 
     # flightGuidance
     flightGuidance.speed.set:
-      id: flightGuidance.speed.set
       input:
         type: number
         min: 100
@@ -980,7 +914,6 @@ integration:
               freshness: field
       verification: partial
     flightGuidance.heading.set:
-      id: flightGuidance.heading.set
       input:
         type: number
         min: 0
@@ -1023,7 +956,6 @@ integration:
               freshness: field
       verification: partial
     flightGuidance.altitude.set:
-      id: flightGuidance.altitude.set
       input:
         type: number
         min: 100
@@ -1057,7 +989,6 @@ integration:
               freshness: field
       verification: partial
     flightGuidance.verticalSpeed.set:
-      id: flightGuidance.verticalSpeed.set
       input:
         type: number
         min: -6000
@@ -1097,7 +1028,6 @@ integration:
               freshness: field
       verification: partial
     flightGuidance.verticalSpeed.reveal:
-      id: flightGuidance.verticalSpeed.reveal
       guard:
         groupId: flightGuidance.fcu
         cooldownMs: 300
@@ -1123,7 +1053,6 @@ integration:
 
     # radios
     radios.com1.setStandby:
-      id: radios.com1.setStandby
       guard:
         groupId: iniA380.radios.com1
         cooldownMs: 750
@@ -1152,7 +1081,6 @@ integration:
             expectedInput: true
       verification: verified
     radios.com1.swap:
-      id: radios.com1.swap
       guard:
         groupId: iniA380.radios.com1
         cooldownMs: 750
@@ -1173,7 +1101,6 @@ integration:
             confirmation: changed
       verification: verified
     radios.com1.switchTo:
-      id: radios.com1.switchTo
       guard:
         groupId: iniA380.radios.com1
         cooldownMs: 750
@@ -1205,7 +1132,6 @@ integration:
             expectedInput: true
       verification: verified
     radios.com2.setStandby:
-      id: radios.com2.setStandby
       guard:
         groupId: iniA380.radios.com2
         cooldownMs: 750
@@ -1234,7 +1160,6 @@ integration:
             expectedInput: true
       verification: verified
     radios.com2.swap:
-      id: radios.com2.swap
       guard:
         groupId: iniA380.radios.com2
         cooldownMs: 750
@@ -1255,7 +1180,6 @@ integration:
             confirmation: changed
       verification: verified
     radios.com2.switchTo:
-      id: radios.com2.switchTo
       guard:
         groupId: iniA380.radios.com2
         cooldownMs: 750
@@ -1313,7 +1237,6 @@ integration:
         - { name: full, value: 16384, expected: full }
       verification: verified
     controls.spoilersArmed.on:
-      id: controls.spoilersArmed.on
       guard:
         groupId: controls.speedbrake
         cooldownMs: 300
@@ -1332,7 +1255,6 @@ integration:
             freshness: field
       verification: verified
     controls.spoilersArmed.off:
-      id: controls.spoilersArmed.off
       guard:
         groupId: controls.speedbrake
         cooldownMs: 300
@@ -1354,7 +1276,6 @@ integration:
     # flightGuidance
     # These events press a button. Confirm the indicated state independently.
     flightGuidance.ap1.off:
-      id: flightGuidance.ap1.off
       verification: partial
       guard:
         groupId: iniA380.autopilot
@@ -1369,7 +1290,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.ap1, expectedValue: false, timeoutMs: 3000, freshness: field }
     flightGuidance.ap1.on:
-      id: flightGuidance.ap1.on
       verification: partial
       guard:
         groupId: iniA380.autopilot
@@ -1384,7 +1304,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.ap1, expectedValue: true, timeoutMs: 3000, freshness: field }
     flightGuidance.ap2.off:
-      id: flightGuidance.ap2.off
       verification: partial
       guard:
         groupId: iniA380.autopilot
@@ -1399,7 +1318,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.ap2, expectedValue: false, timeoutMs: 3000, freshness: field }
     flightGuidance.ap2.on:
-      id: flightGuidance.ap2.on
       verification: partial
       guard:
         groupId: iniA380.autopilot
@@ -1414,7 +1332,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.ap2, expectedValue: true, timeoutMs: 3000, freshness: field }
     flightGuidance.localizer.off:
-      id: flightGuidance.localizer.off
       verification: untested
       guard:
         groupId: iniA380.approach
@@ -1429,7 +1346,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.localizer, expectedValue: false, timeoutMs: 3000, freshness: field }
     flightGuidance.localizer.on:
-      id: flightGuidance.localizer.on
       verification: partial
       guard:
         groupId: iniA380.approach
@@ -1444,7 +1360,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.localizer, expectedValue: true, timeoutMs: 3000, freshness: field }
     flightGuidance.approach.off:
-      id: flightGuidance.approach.off
       verification: partial
       guard:
         groupId: iniA380.approach
@@ -1459,7 +1374,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.approach, expectedValue: false, timeoutMs: 3000, freshness: field }
     flightGuidance.approach.on:
-      id: flightGuidance.approach.on
       verification: partial
       guard:
         groupId: iniA380.approach
@@ -1474,7 +1388,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.approach, expectedValue: true, timeoutMs: 3000, freshness: field }
     flightGuidance.altitudeHold.engage:
-      id: flightGuidance.altitudeHold.engage
       verification: partial
       guard:
         groupId: flightGuidance.fcu
@@ -1489,7 +1402,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.altitudeHold, expectedValue: true, timeoutMs: 3000, freshness: field }
     flightGuidance.autothrust.press:
-      id: flightGuidance.autothrust.press
       verification: partial
       guard:
         groupId: iniA380.autothrust
@@ -1504,7 +1416,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.autothrust, confirmation: changed, timeoutMs: 3000, freshness: field }
     flightGuidance.metricAltitude.off:
-      id: flightGuidance.metricAltitude.off
       verification: partial
       guard:
         groupId: iniA380.metricAltitude
@@ -1519,7 +1430,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.metricAltitude, expectedValue: false, timeoutMs: 3000, freshness: field }
     flightGuidance.metricAltitude.on:
-      id: flightGuidance.metricAltitude.on
       verification: partial
       guard:
         groupId: iniA380.metricAltitude
@@ -1534,7 +1444,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.metricAltitude, expectedValue: true, timeoutMs: 3000, freshness: field }
     flightGuidance.lsCaptain.off:
-      id: flightGuidance.lsCaptain.off
       verification: partial
       guard:
         groupId: iniA380.lsCaptain
@@ -1549,7 +1458,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.lsCaptain, expectedValue: false, timeoutMs: 3000, freshness: field }
     flightGuidance.lsCaptain.on:
-      id: flightGuidance.lsCaptain.on
       verification: partial
       guard:
         groupId: iniA380.lsCaptain
@@ -1564,7 +1472,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.lsCaptain, expectedValue: true, timeoutMs: 3000, freshness: field }
     flightGuidance.lsFirstOfficer.off:
-      id: flightGuidance.lsFirstOfficer.off
       verification: partial
       guard:
         groupId: iniA380.lsFirstOfficer
@@ -1579,7 +1486,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.lsFirstOfficer, expectedValue: false, timeoutMs: 3000, freshness: field }
     flightGuidance.lsFirstOfficer.on:
-      id: flightGuidance.lsFirstOfficer.on
       verification: partial
       guard:
         groupId: iniA380.lsFirstOfficer
@@ -1594,7 +1500,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.lsFirstOfficer, expectedValue: true, timeoutMs: 3000, freshness: field }
     flightGuidance.verticalViewCaptain.off:
-      id: flightGuidance.verticalViewCaptain.off
       verification: partial
       guard:
         groupId: iniA380.verticalViewCaptain
@@ -1609,7 +1514,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.verticalViewCaptain, expectedValue: false, timeoutMs: 3000, freshness: field }
     flightGuidance.verticalViewCaptain.on:
-      id: flightGuidance.verticalViewCaptain.on
       verification: partial
       guard:
         groupId: iniA380.verticalViewCaptain
@@ -1624,7 +1528,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.verticalViewCaptain, expectedValue: true, timeoutMs: 3000, freshness: field }
     flightGuidance.verticalViewFirstOfficer.off:
-      id: flightGuidance.verticalViewFirstOfficer.off
       verification: partial
       guard:
         groupId: iniA380.verticalViewFirstOfficer
@@ -1639,7 +1542,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.verticalViewFirstOfficer, expectedValue: false, timeoutMs: 3000, freshness: field }
     flightGuidance.verticalViewFirstOfficer.on:
-      id: flightGuidance.verticalViewFirstOfficer.on
       verification: partial
       guard:
         groupId: iniA380.verticalViewFirstOfficer
@@ -1654,7 +1556,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.verticalViewFirstOfficer, expectedValue: true, timeoutMs: 3000, freshness: field }
     flightGuidance.trackFpa.hdg:
-      id: flightGuidance.trackFpa.hdg
       verification: partial
       guard:
         groupId: flightGuidance.fcu
@@ -1669,7 +1570,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.trackFpa, expectedValue: false, timeoutMs: 3000, freshness: field }
     flightGuidance.trackFpa.trk:
-      id: flightGuidance.trackFpa.trk
       verification: partial
       guard:
         groupId: flightGuidance.fcu
@@ -1684,7 +1584,6 @@ integration:
           value: 1
           readback: { fieldId: flightGuidance.trackFpa, expectedValue: true, timeoutMs: 3000, freshness: field }
     controls.autobrake.off:
-      id: controls.autobrake.off
       verification: partial
       guard:
         groupId: iniA380.autobrake
@@ -1699,7 +1598,6 @@ integration:
           value: 1
           readback: { fieldId: controls.autobrake, expectedValue: off, timeoutMs: 3000, freshness: field }
     controls.autobrake.rto:
-      id: controls.autobrake.rto
       verification: partial
       guard:
         groupId: iniA380.autobrake
@@ -1714,7 +1612,6 @@ integration:
           value: 1
           readback: { fieldId: controls.autobrake, expectedValue: rto, timeoutMs: 3000, freshness: field }
     flightGuidance.flightDirector.on:
-      id: flightGuidance.flightDirector.on
       guard:
         groupId: flightGuidance.flightDirector
         cooldownMs: 300
@@ -1731,7 +1628,6 @@ integration:
             freshness: field
       verification: verified
     flightGuidance.flightDirector.off:
-      id: flightGuidance.flightDirector.off
       guard:
         groupId: flightGuidance.flightDirector
         cooldownMs: 300
@@ -1870,7 +1766,6 @@ integration:
 
     # systems
     systems.apuBleed.off:
-      id: systems.apuBleed.off
       guard:
         groupId: systems.apuBleed
         cooldownMs: 300
@@ -1887,7 +1782,6 @@ integration:
             freshness: field
       verification: verified
     systems.apuBleed.on:
-      id: systems.apuBleed.on
       guard:
         groupId: systems.apuBleed
         cooldownMs: 300
@@ -1904,7 +1798,6 @@ integration:
             freshness: field
       verification: verified
     systems.engineBleed1.off:
-      id: systems.engineBleed1.off
       guard:
         groupId: systems.engineBleed1
         cooldownMs: 300
@@ -1921,7 +1814,6 @@ integration:
             freshness: field
       verification: verified
     systems.engineBleed1.on:
-      id: systems.engineBleed1.on
       guard:
         groupId: systems.engineBleed1
         cooldownMs: 300
@@ -1938,7 +1830,6 @@ integration:
             freshness: field
       verification: verified
     systems.engineBleed2.off:
-      id: systems.engineBleed2.off
       guard:
         groupId: systems.engineBleed2
         cooldownMs: 300
@@ -1955,7 +1846,6 @@ integration:
             freshness: field
       verification: verified
     systems.engineBleed2.on:
-      id: systems.engineBleed2.on
       guard:
         groupId: systems.engineBleed2
         cooldownMs: 300
@@ -1972,7 +1862,6 @@ integration:
             freshness: field
       verification: verified
     systems.engineBleed3.off:
-      id: systems.engineBleed3.off
       guard:
         groupId: systems.engineBleed3
         cooldownMs: 300
@@ -1989,7 +1878,6 @@ integration:
             freshness: field
       verification: verified
     systems.engineBleed3.on:
-      id: systems.engineBleed3.on
       guard:
         groupId: systems.engineBleed3
         cooldownMs: 300
@@ -2006,7 +1894,6 @@ integration:
             freshness: field
       verification: verified
     systems.engineBleed4.off:
-      id: systems.engineBleed4.off
       guard:
         groupId: systems.engineBleed4
         cooldownMs: 300
@@ -2023,7 +1910,6 @@ integration:
             freshness: field
       verification: verified
     systems.engineBleed4.on:
-      id: systems.engineBleed4.on
       guard:
         groupId: systems.engineBleed4
         cooldownMs: 300
@@ -2040,7 +1926,6 @@ integration:
             freshness: field
       verification: verified
     systems.pack1.off:
-      id: systems.pack1.off
       guard:
         groupId: systems.pack1
         cooldownMs: 300
@@ -2057,7 +1942,6 @@ integration:
             freshness: field
       verification: verified
     systems.pack1.on:
-      id: systems.pack1.on
       guard:
         groupId: systems.pack1
         cooldownMs: 300
@@ -2074,7 +1958,6 @@ integration:
             freshness: field
       verification: verified
     systems.pack2.off:
-      id: systems.pack2.off
       guard:
         groupId: systems.pack2
         cooldownMs: 300
@@ -2091,7 +1974,6 @@ integration:
             freshness: field
       verification: verified
     systems.pack2.on:
-      id: systems.pack2.on
       guard:
         groupId: systems.pack2
         cooldownMs: 300
@@ -2108,7 +1990,6 @@ integration:
             freshness: field
       verification: verified
     systems.apuMaster.on:
-      id: systems.apuMaster.on
       guard:
         groupId: systems.apuMaster
         cooldownMs: 500
@@ -2125,7 +2006,6 @@ integration:
             freshness: field
       verification: partial
     systems.apuMaster.off:
-      id: systems.apuMaster.off
       guard:
         groupId: systems.apuMaster
         cooldownMs: 500
@@ -2142,7 +2022,6 @@ integration:
             freshness: field
       verification: partial
     systems.apuStart.start:
-      id: systems.apuStart.start
       guard:
         groupId: systems.apuStart
         cooldownMs: 500
@@ -2163,7 +2042,6 @@ integration:
             freshness: field
       verification: partial
     controls.gear.up:
-      id: controls.gear.up
       guard:
         groupId: iniA380.controls.gear
         cooldownMs: 750
@@ -2184,7 +2062,6 @@ integration:
             timeoutMs: 3000
             freshness: field
     controls.gear.down:
-      id: controls.gear.down
       guard:
         groupId: iniA380.controls.gear
         cooldownMs: 750
@@ -2202,17 +2079,6 @@ integration:
             freshness: field
   catalogue:
     order: 0
-    legacyExports:
-      INIBUILDS_A380_ADAPTER_ID:
-        kind: id
-        order: 59
-      INIBUILDS_A380_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/inibuilds-a380-800-rr
-        order: 60
-      INIBUILDS_A380_INTEGRATION:
-        kind: integration
-        order: 61
 profiles:
   # Bundled profile documents retain their exact identity, inheritance and provenance.
   # Keep the original key for saved panels, profile overrides and recordings.

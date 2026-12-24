@@ -25,7 +25,7 @@ function projectPreExecutionCatalogue(definition, expectedData = module.exports.
     assert.deepStrictEqual(object[key], expected, label);
     delete object[key];
   };
-  assertAndRemove(projected, 'catalogue', expectedData.catalogue[definition.id], 'reviewed catalogue metadata');
+  assertAndRemove(projected, 'catalogue', { order: expectedData.catalogue[definition.id].order }, 'reviewed catalogue order');
   // Standard simulator receivers added after the conversion. Only these
   // exact variants can gain the additional write contracts.
   const radioBanks = {
@@ -281,7 +281,12 @@ function projectPreExecutionCatalogue(definition, expectedData = module.exports.
         route.baro = { target, operation };
       }
       const mcduMinimums = expectedData.mcduMinimums[route.id];
-      if (mcduMinimums) assertAndRemove(route, 'mcduMinimums', mcduMinimums, `${route.id}: reviewed A32NX MCDU minimums`);
+      if (mcduMinimums) {
+        // The executor now owns feedback. Keep the original recipe fixture intact.
+        const expectedRecipe = { ...mcduMinimums };
+        delete expectedRecipe.messages;
+        assertAndRemove(route, 'mcduMinimums', expectedRecipe, `${route.id}: reviewed A32NX MCDU minimums`);
+      }
     }
   }
   for (const [actionId, descriptor] of Object.entries(definition.id === 'fbw-a380x' ? expected : {})) {

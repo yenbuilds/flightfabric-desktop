@@ -20,6 +20,7 @@ const buildPackage = require(path.join(ROOT, 'msfs-toolbar-panel', 'tools', 'bui
 const contract = require(path.join(ROOT, 'electron', 'msfs', 'msfs-toolbar-panel-package.js'));
 const installerModule = require(path.join(ROOT, 'electron', 'msfs', 'msfs-toolbar-panel-installer.js'));
 const { STATUS, createToolbarPanelInstaller } = installerModule;
+const { detectMsfsInstalls } = require('../../electron/msfs/msfs-detect');
 
 const PACKAGE_DIR = path.join(ROOT, 'msfs-toolbar-panel', 'package');
 const TOOLBAR_PAGE_DIR = path.join(ROOT, 'frontend', 'toolbar');
@@ -507,17 +508,496 @@ test('uninstall refuses a junction nested in an owned package without touching t
   assert.ok(fs.existsSync(path.join(target, 'manifest.json')), 'refuses the package before deleting its files');
 });
 
-test('uninstall refuses a redirected Community root even when its target has an owned manifest', (t) => {
+test('without a trusted confirmation handler a redirected Community root stays blocked', (t) => {
   const { installer, target, community, entry } = makeInstaller(t);
   assert.equal(installer.install('msfs2024-steam').ok, true);
   const redirected = path.join(path.dirname(community), 'LinkedCommunity');
   fs.symlinkSync(community, redirected, process.platform === 'win32' ? 'junction' : 'dir');
   entry.communityFolder = redirected;
 
+  assert.equal(statusFor(installer).status, STATUS.BLOCKED);
   const result = installer.uninstall('msfs2024-steam');
   assert.equal(result.ok, false);
   assert.equal(result.code, 'unsafe_directory');
   assert.ok(fs.existsSync(path.join(target, 'manifest.json')), 'the redirected package remains untouched');
+});
+
+const directoryLink = process.platform === 'win32' ? 'junction' : 'dir';
+
+function makeDetectedSteamInstaller(t, overrides = {}) {
+  const roaming = makeTempRoot(t);
+  const cache = path.join(roaming, 'Microsoft Flight Simulator 2024');
+  fs.mkdirSync(cache);
+  const fixture = makeInstaller(t, {
+    detectInstalls: () => detectMsfsInstalls({ APPDATA: roaming }),
+    ...overrides,
+  });
+  fs.writeFileSync(path.join(cache, 'UserCfg.opt'), 'InstalledPackagesPath "' + fixture.entry.packagesFolder + '"');
+  return fixture;
+}
+
+for (const edition of ['steam', 'store']) {
+  test('an offline configured drive never redirects toolbar changes to the default ' + edition + ' folder', async (t) => {
+    const local = makeTempRoot(t);
+    const cache = edition === 'store'
+      ? path.join(local, 'Packages', 'Microsoft.Limitless_8wekyb3d8bbwe', 'LocalCache')
+      : path.join(local, 'Microsoft Flight Simulator 2024');
+    const env = edition === 'store' ? { LOCALAPPDATA: local } : { APPDATA: local };
+    const { installer, entry, target, ports } = makeInstaller(t, { detectInstalls: () => detectMsfsInstalls(env) });
+    const id = 'msfs2024-' + edition;
+    const fallback = path.join(cache, 'Packages', 'Community');
+    fs.mkdirSync(fallback, { recursive: true });
+    // A previous installation left a perfectly valid copy in the old location.
+    const old = await installer.install(id);
+    assert.equal(old.installedPath, path.join(fallback, contract.PACKAGE_DIRECTORY_NAME));
+    const previous = fs.readFileSync(path.join(old.installedPath, contract.CONFIG_FILE));
+    const cfg = path.join(cache, 'UserCfg.opt');
+    const prefix = edition === 'store' ? '\uFEFF  ' : '';
+    fs.writeFileSync(cfg, prefix + 'InstalledPackagesPath "' + entry.packagesFolder + '"\r\n');
+    ports.httpPort++;
+    assert.equal((await installer.install(id)).installedPath, target);
+    assert.equal(statusFor(installer, id).status, STATUS.INSTALLED);
+    const offline = entry.packagesFolder + '-disconnected';
+    fs.renameSync(entry.packagesFolder, offline);
+    // Simulate disconnect between the last successful status and a button press.
+    for (const action of ['install', 'uninstall']) {
+      const result = await installer[action](id);
+      assert.equal(result.code, 'packages_unavailable');
+      assert.match(result.error, /reconnect/i);
+    }
+    const blocked = statusFor(installer, id);
+    assert.equal(blocked.status, STATUS.BLOCKED);
+    assert.equal(blocked.canInstall, false);
+    assert.equal(blocked.communityFolder, null);
+    assert.match(blocked.problems[0], /Check again/);
+    assert.deepEqual(fs.readFileSync(path.join(old.installedPath, contract.CONFIG_FILE)), previous);
+    fs.renameSync(offline, entry.packagesFolder);
+    assert.equal(statusFor(installer, id).communityFolder, entry.communityFolder);
+    assert.equal((await installer.uninstall(id)).removed, true);
+    assert.ok(!fs.existsSync(target));
+    assert.deepEqual(fs.readFileSync(path.join(old.installedPath, contract.CONFIG_FILE)), previous);
+  });
+}
+
+test('only an absent packages setting permits default discovery when UserCfg.opt exists', (t) => {
+  const roaming = makeTempRoot(t);
+  const cache = path.join(roaming, 'Microsoft Flight Simulator 2024');
+  const cfg = path.join(cache, 'UserCfg.opt');
+  const fallback = path.join(cache, 'Packages', 'Community');
+  fs.mkdirSync(fallback, { recursive: true });
+  const { installer, entry } = makeInstaller(t, { detectInstalls: () => detectMsfsInstalls({ APPDATA: roaming }) });
+  fs.writeFileSync(cfg, 'Version 1\r\n');
+  assert.equal(statusFor(installer).communityFolder, fallback);
+  for (const content of ['InstalledPackagesPath "relative"', 'InstalledPackagesPath "incomplete',
+    ' '.repeat(65536) + '\nInstalledPackagesPath "' + entry.packagesFolder + '"']) {
+    fs.writeFileSync(cfg, content);
+    assert.equal(statusFor(installer).status, STATUS.BLOCKED);
+    assert.equal(installer.install(entry.id).ok, false);
+  }
+  fs.unlinkSync(cfg);
+  fs.mkdirSync(cfg);
+  assert.equal(statusFor(installer).status, STATUS.BLOCKED);
+  assert.equal(installer.uninstall(entry.id).ok, false);
+  assert.deepEqual(fs.readdirSync(fallback), []);
+});
+
+test('Windows manifest capitalization still requires the same single owned file', (t) => {
+  const { installer, entry, target } = makeInstaller(t);
+  assert.ok(installer.install(entry.id).ok);
+  const manifest = path.join(target, 'manifest.json');
+  const capitalized = path.join(target, 'Manifest.json');
+  fs.renameSync(manifest, capitalized);
+  if (!fs.existsSync(manifest)) {
+    // On a case-sensitive volume the names can identify two different files.
+    fs.copyFileSync(capitalized, manifest);
+    assert.equal(installer.uninstall(entry.id).code, 'unsafe_package');
+    assert.ok(fs.existsSync(capitalized));
+    return;
+  }
+  assert.equal(statusFor(installer).status, STATUS.INSTALLED);
+  fs.unlinkSync(path.join(target, 'layout.json'));
+  assert.equal(installer.install(entry.id).ok, true);
+  fs.renameSync(manifest, capitalized);
+  const other = path.join(path.dirname(target), 'shared-manifest.json');
+  fs.linkSync(capitalized, other);
+  assert.equal(installer.uninstall(entry.id).code, 'unsafe_package');
+  fs.unlinkSync(other);
+  fs.writeFileSync(capitalized, '{}');
+  assert.equal(installer.install(entry.id).code, 'foreign_package');
+  assert.equal(installer.uninstall(entry.id).code, 'foreign_package');
+  fs.writeFileSync(capitalized, JSON.stringify(contract.PACKAGE_IDENTITY));
+  assert.equal(installer.uninstall(entry.id).removed, true);
+});
+
+test('desktop.ini is saved as inactive data on repair, duplicate cleanup and removal', (t) => {
+  const { installer, entry, target, community, community2024 } = makeInstaller(t);
+  assert.ok(installer.install(entry.id).ok);
+  const secondary = path.join(community2024, contract.PACKAGE_DIRECTORY_NAME);
+  fs.cpSync(target, secondary, { recursive: true });
+  const metadata = path.join(target, 'desktop.ini');
+  fs.writeFileSync(metadata, 'primary settings');
+  fs.writeFileSync(path.join(target, 'html_ui', 'Desktop.ini'), 'nested settings');
+  fs.writeFileSync(path.join(secondary, 'desktop.ini'), 'secondary settings');
+  assert.equal(statusFor(installer).status, STATUS.DUPLICATE);
+  fs.unlinkSync(path.join(target, 'layout.json'));
+  assert.equal(statusFor(installer).status, STATUS.REPAIR_REQUIRED);
+  const repair = installer.install(entry.id);
+  assert.ok(repair.ok, repair.error);
+  assert.equal(statusFor(installer).status, STATUS.INSTALLED);
+  assert.ok(!fs.existsSync(metadata) && !fs.existsSync(secondary));
+  assert.deepEqual(repair.metadataBackups.map(dir => path.dirname(dir)), [community, community2024]);
+  const saved = result => result.metadataBackups.flatMap(dir => fs.readdirSync(dir).map(name => {
+    assert.match(name, /\.bak$/);
+    return fs.readFileSync(path.join(dir, name), 'utf8');
+  })).sort();
+  assert.deepEqual(saved(repair), ['nested settings', 'primary settings', 'secondary settings']);
+  fs.writeFileSync(metadata, 'remove settings');
+  const removal = installer.uninstall(entry.id);
+  assert.equal(removal.removed, true);
+  assert.deepEqual(saved(removal), ['remove settings']);
+  assert.ok(!fs.existsSync(target));
+  assert.ok(installer.install(entry.id).ok);
+  assert.deepEqual(saved(removal), ['remove settings']);
+});
+
+test('desktop.ini cannot authorize links, unknown content, or a folder without an owned manifest', (t) => {
+  const { installer, entry, target, community } = makeInstaller(t);
+  fs.mkdirSync(target);
+  const file = path.join(target, 'desktop.ini');
+  fs.writeFileSync(file, 'preserve');
+  assert.equal(installer.install(entry.id).code, 'foreign_package');
+  fs.writeFileSync(path.join(target, 'manifest.json'), JSON.stringify(contract.PACKAGE_IDENTITY));
+  const neighbor = path.join(community, 'other-addon');
+  fs.mkdirSync(neighbor);
+  const original = path.join(neighbor, 'settings');
+  fs.linkSync(file, original);
+  const blocked = () => {
+    assert.equal(installer.install(entry.id).code, 'unsafe_package');
+    assert.equal(installer.uninstall(entry.id).code, 'unsafe_package');
+    assert.equal(fs.readFileSync(original, 'utf8'), 'preserve');
+    assert.equal(fs.readdirSync(community).length, 2);
+  };
+  blocked();
+  fs.unlinkSync(file);
+  fs.symlinkSync(neighbor, file, directoryLink);
+  blocked();
+  fs.unlinkSync(file);
+  fs.writeFileSync(file, 'keep');
+  fs.writeFileSync(file + '.txt', 'extra');
+  blocked();
+  assert.equal(fs.readFileSync(file, 'utf8'), 'keep');
+});
+
+test('a locked desktop.ini stops removal and leaves the previous settings recoverable after a repair', (t) => {
+  const { installer, entry, target, community } = makeInstaller(t);
+  assert.ok(installer.install(entry.id).ok);
+  const file = path.join(target, 'desktop.ini');
+  fs.writeFileSync(file, 'my settings');
+  const rename = fs.renameSync;
+  const lock = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (path.basename(from) === 'desktop.ini') throw Object.assign(new Error('file locked'), { code: 'EBUSY' });
+    return rename(from, to);
+  });
+  const removal = installer.uninstall(entry.id);
+  assert.equal(removal.ok, false);
+  assert.equal(statusFor(installer).status, STATUS.INSTALLED);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'my settings');
+  fs.unlinkSync(path.join(target, 'layout.json'));
+  const repair = installer.install(entry.id);
+  assert.equal(repair.code, 'cleanup_incomplete');
+  assert.equal(statusFor(installer).status, STATUS.INSTALLED);
+  const staging = fs.readdirSync(community).find(name => name.startsWith('.flightfabric-toolbar-staging-'));
+  const previous = path.join(community, staging, 'rollback');
+  assert.equal(fs.readFileSync(path.join(previous, 'desktop.ini'), 'utf8'), 'my settings');
+  assert.ok(repair.error.includes(previous));
+  assert.doesNotMatch(repair.error, /removing that temporary folder/);
+  lock.mock.restore();
+  assert.equal(installer.uninstall(entry.id).removed, true);
+  assert.equal(fs.readFileSync(path.join(previous, 'desktop.ini'), 'utf8'), 'my settings');
+});
+
+test('an unavailable secondary Community2024 never redirects or blocks primary changes', async (t) => {
+  const { installer, entry, community2024, target } = makeInstaller(t);
+  const offline = community2024 + '-offline';
+  fs.rmdirSync(community2024);
+  fs.symlinkSync(offline, community2024, directoryLink);
+  assert.equal(statusFor(installer).secondaryUnavailable, true);
+  const result = await installer.install(entry.id);
+  assert.equal(result.ok, true, result.error);
+  assert.equal(statusFor(installer).status, STATUS.INSTALLED);
+  assert.ok(fs.existsSync(target));
+  assert.ok(!fs.existsSync(offline));
+  assert.equal((await installer.uninstall(entry.id)).removed, true);
+  assert.ok(fs.lstatSync(community2024).isSymbolicLink());
+  fs.mkdirSync(offline);
+  assert.equal(statusFor(installer).secondaryUnavailable, false);
+});
+
+test('reconnecting an owned Community2024 copy after removal offers cleanup without reinstalling', async (t) => {
+  const confirmations = [];
+  const { installer, community2024, target, entry } = makeDetectedSteamInstaller(t, {
+    confirmRedirect: async change => { confirmations.push(change); return true; },
+  });
+  const drive = community2024 + '-storage';
+  const secondary = path.join(drive, contract.PACKAGE_DIRECTORY_NAME);
+  assert.ok((await installer.install(entry.id)).ok);
+  fs.renameSync(community2024, drive);
+  fs.cpSync(target, secondary, { recursive: true });
+  fs.symlinkSync(drive, community2024, directoryLink);
+  fs.renameSync(drive, drive + '-offline');
+  const removal = await installer.uninstall(entry.id);
+  assert.ok(removal.removed && removal.secondaryUnavailable);
+  assert.equal(statusFor(installer).status, STATUS.NOT_INSTALLED);
+  fs.renameSync(drive + '-offline', drive);
+  assert.equal(statusFor(installer).status, 'secondary_only');
+  assert.deepEqual(confirmations, []);
+  fs.writeFileSync(path.join(secondary, 'notes.txt'), 'keep');
+  assert.equal(statusFor(installer).status, STATUS.BLOCKED);
+  assert.equal((await installer.uninstall(entry.id)).code, 'unsafe_package');
+  assert.deepEqual(confirmations, []);
+  fs.renameSync(path.join(secondary, 'notes.txt'), path.join(drive, 'notes.txt'));
+  assert.equal((await installer.uninstall(entry.id)).removed, true);
+  assert.deepEqual(confirmations, [{ install: null, remove: [secondary] }]);
+  assert.ok(!fs.existsSync(target) && !fs.existsSync(secondary));
+  assert.equal(fs.readFileSync(path.join(drive, 'notes.txt'), 'utf8'), 'keep');
+  assert.equal(statusFor(installer).status, STATUS.NOT_INSTALLED);
+});
+
+test('access denial skips only the secondary root and never falls back from an inaccessible primary', (t) => {
+  const { installer, entry, community, community2024, target } = makeDetectedSteamInstaller(t);
+  const stray = path.join(community2024, contract.PACKAGE_DIRECTORY_NAME);
+  fs.mkdirSync(stray);
+  fs.writeFileSync(path.join(stray, 'manifest.json'), JSON.stringify(contract.PACKAGE_IDENTITY));
+  let denied = community2024;
+  const lstat = fs.lstatSync;
+  t.mock.method(fs, 'lstatSync', (file, options) => {
+    if (file === denied) throw Object.assign(new Error('access denied'), { code: 'EACCES' });
+    return lstat(file, options);
+  });
+  const result = installer.install(entry.id);
+  assert.ok(result.ok && result.secondaryUnavailable);
+  assert.ok(fs.existsSync(stray));
+  denied = community;
+  assert.equal(statusFor(installer).status, STATUS.BLOCKED);
+  assert.equal(installer.uninstall(entry.id).ok, false);
+  assert.ok(fs.existsSync(target) && fs.existsSync(stray));
+});
+
+test('an unused secondary link needs no prompt, even when it aliases the primary', async (t) => {
+  let prompts = 0;
+  const { installer, entry, community, community2024, target } = makeInstaller(t, {
+    confirmRedirect: async () => { prompts++; return false; },
+  });
+  const other = community2024 + '-real';
+  fs.renameSync(community2024, other);
+  for (const location of [other, community]) {
+    fs.symlinkSync(location, community2024, directoryLink);
+    assert.equal((await installer.install(entry.id)).ok, true);
+    assert.equal((await installer.uninstall(entry.id)).removed, true);
+    assert.equal(prompts, 0);
+    fs.unlinkSync(community2024);
+  }
+  assert.equal((await installer.install(entry.id)).ok, true);
+  fs.cpSync(target, path.join(other, contract.PACKAGE_DIRECTORY_NAME), { recursive: true });
+  fs.symlinkSync(other, community2024, directoryLink);
+  assert.equal((await installer.uninstall(entry.id)).code, 'cancelled');
+  assert.equal(prompts, 1);
+  assert.ok(fs.existsSync(target));
+});
+
+test('Store Packages junction supports discovery, installation, repair and removal at the confirmed destination', async (t) => {
+  const local = makeTempRoot(t);
+  const cache = path.join(local, 'Packages', 'Microsoft.Limitless_8wekyb3d8bbwe', 'LocalCache');
+  fs.mkdirSync(cache, { recursive: true });
+  const confirmations = [];
+  const { installer, community, target, ports } = makeInstaller(t, {
+    detectInstalls: () => detectMsfsInstalls({ LOCALAPPDATA: local }),
+    confirmRedirect: async request => { confirmations.push(request); return true; },
+  });
+  const packages = path.join(cache, 'Packages');
+  fs.symlinkSync(path.dirname(community), packages, directoryLink);
+  fs.writeFileSync(path.join(community, 'other-addon.txt'), 'keep');
+  const id = 'msfs2024-store';
+  assert.equal(statusFor(installer, id).status, STATUS.NOT_INSTALLED);
+  assert.deepEqual(confirmations, [], 'discovery never asks or writes');
+  assert.equal((await installer.install(id)).installedPath, target);
+  assert.equal(statusFor(installer, id).status, STATUS.INSTALLED);
+  fs.unlinkSync(path.join(target, 'layout.json'));
+  assert.equal(statusFor(installer, id).status, STATUS.REPAIR_REQUIRED);
+  ports.httpPort++;
+  assert.equal((await installer.install(id)).ok, true);
+  assert.deepEqual(statusFor(installer, id).installedPorts, ports);
+  assert.equal((await installer.uninstall(id)).removed, true);
+  assert.deepEqual(confirmations, [
+    { install: target, remove: [] }, { install: target, remove: [] }, { install: null, remove: [target] },
+  ]);
+  assert.deepEqual(fs.readdirSync(community), ['other-addon.txt']);
+  assert.ok(fs.lstatSync(packages).isSymbolicLink());
+});
+
+test('Community and Community2024 pointing at the same directory never remove the newly installed copy', async (t) => {
+  const { installer, entry, community, community2024 } = makeInstaller(t, { confirmRedirect: async () => true });
+  fs.rmdirSync(community);
+  fs.symlinkSync(community2024, community, directoryLink);
+  const actual = path.join(community2024, contract.PACKAGE_DIRECTORY_NAME);
+  assert.equal((await installer.install(entry.id)).installedPath, actual);
+  assert.equal(statusFor(installer).status, STATUS.INSTALLED);
+  assert.deepEqual(statusFor(installer).strayCopies, []);
+  assert.equal((await installer.install(entry.id)).ok, true);
+  assert.ok(fs.existsSync(path.join(actual, 'manifest.json')));
+  assert.equal((await installer.uninstall(entry.id)).removed, true);
+  assert.ok(fs.lstatSync(community).isSymbolicLink());
+  assert.deepEqual(fs.readdirSync(community2024), []);
+});
+
+test('a linked secondary copy requires explicit consent, serializes changes and rechecks both destinations', async (t) => {
+  const requests = [];
+  const { installer, entry, community, community2024, target } = makeInstaller(t, {
+    confirmRedirect: request => new Promise((resolve, reject) => requests.push({ request, resolve, reject })),
+  });
+  const other = path.join(path.dirname(community), 'Other add-ons');
+  fs.mkdirSync(other);
+  const stray = path.join(other, contract.PACKAGE_DIRECTORY_NAME);
+  fs.mkdirSync(stray);
+  fs.writeFileSync(path.join(stray, 'manifest.json'), JSON.stringify(contract.PACKAGE_IDENTITY));
+  fs.rmdirSync(community2024);
+  fs.symlinkSync(other, community2024, directoryLink);
+  const first = installer.install(entry.id);
+  assert.deepEqual(requests[0].request, { install: target, remove: [stray] });
+  assert.equal((await installer.uninstall(entry.id)).code, 'busy');
+  assert.equal((await installer.install(entry.id)).code, 'busy');
+  assert.equal(requests.length, 1);
+  requests[0].resolve(false);
+  assert.equal((await first).code, 'cancelled');
+  const retry = installer.install(entry.id);
+  requests[1].reject(new Error('Dialog unavailable'));
+  assert.equal((await retry).ok, false);
+  assert.deepEqual(fs.readdirSync(community), []);
+  assert.ok(fs.existsSync(stray));
+  const changed = installer.install(entry.id);
+  fs.unlinkSync(community2024);
+  fs.symlinkSync(community, community2024, directoryLink);
+  requests[2].resolve(true);
+  assert.equal((await changed).code, 'community_changed');
+  assert.deepEqual(fs.readdirSync(community), []);
+  assert.ok(fs.existsSync(stray));
+  fs.unlinkSync(community2024);
+  fs.symlinkSync(other, community2024, directoryLink);
+  const approved = installer.install(entry.id);
+  requests[3].resolve(true);
+  assert.equal((await approved).ok, true);
+  assert.ok(fs.existsSync(target));
+  assert.equal(fs.existsSync(stray), false);
+});
+
+test('replacing a linked destination at the same path during confirmation cannot remove either package', async (t) => {
+  let approve;
+  const { installer, entry, community, target } = makeInstaller(t, {
+    confirmRedirect: () => new Promise(resolve => { approve = resolve; }),
+  });
+  assert.equal((await installer.install(entry.id)).ok, true);
+  const real = path.join(path.dirname(community), 'Simulator add-ons');
+  fs.renameSync(community, real);
+  fs.symlinkSync(real, community, directoryLink);
+  const removal = installer.uninstall(entry.id);
+  const backup = real + '-backup';
+  fs.renameSync(real, backup);
+  fs.cpSync(backup, real, { recursive: true });
+  approve(true);
+  assert.equal((await removal).code, 'community_changed');
+  assert.ok(fs.existsSync(path.join(target, 'manifest.json')));
+  assert.ok(fs.existsSync(path.join(backup, contract.PACKAGE_DIRECTORY_NAME, 'manifest.json')));
+});
+
+test('a redirected root never authorizes package or descendant links, extra files or foreign packages', async (t) => {
+  let prompts = 0;
+  const { installer, entry, community, target } = makeInstaller(t, {
+    confirmRedirect: async () => { prompts++; return true; },
+  });
+  const real = path.join(path.dirname(community), 'Addons');
+  fs.renameSync(community, real);
+  fs.symlinkSync(real, community, directoryLink);
+  const neighbor = path.join(real, 'neighbor');
+  fs.mkdirSync(neighbor);
+  fs.writeFileSync(path.join(neighbor, 'manifest.json'), JSON.stringify(contract.PACKAGE_IDENTITY));
+  const checkBlocked = async () => {
+    assert.equal(statusFor(installer).canInstall, false);
+    assert.equal((await installer.install(entry.id)).ok, false);
+    assert.equal((await installer.uninstall(entry.id)).ok, false);
+    assert.ok(fs.existsSync(path.join(neighbor, 'manifest.json')));
+    assert.equal(prompts, 0);
+  };
+  fs.symlinkSync(neighbor, target, directoryLink);
+  await checkBlocked();
+  fs.unlinkSync(target);
+  fs.mkdirSync(target);
+  fs.writeFileSync(path.join(target, 'manifest.json'), '{}');
+  await checkBlocked();
+  fs.writeFileSync(path.join(target, 'manifest.json'), JSON.stringify(contract.PACKAGE_IDENTITY));
+  fs.symlinkSync(neighbor, path.join(target, 'html_ui'), directoryLink);
+  await checkBlocked();
+  fs.unlinkSync(path.join(target, 'html_ui'));
+  fs.writeFileSync(path.join(target, 'notes.txt'), 'keep');
+  await checkBlocked();
+  assert.equal(fs.readFileSync(path.join(target, 'notes.txt'), 'utf8'), 'keep');
+});
+
+test('broken, cyclic and network redirects never offer a change or fall through to the second folder', async (t) => {
+  let prompts = 0;
+  const { installer, entry, community, community2024 } = makeDetectedSteamInstaller(t, {
+    confirmRedirect: async () => { prompts++; return true; },
+  });
+  const checkBlocked = async () => {
+    assert.equal(statusFor(installer).status, STATUS.BLOCKED);
+    assert.equal((await installer.install(entry.id)).ok, false);
+    assert.equal((await installer.uninstall(entry.id)).ok, false);
+    assert.equal(prompts, 0);
+    assert.deepEqual(fs.readdirSync(community2024), []);
+  };
+  fs.rmdirSync(community);
+  assert.equal(statusFor(installer).communityFolder, community2024, 'a truly absent Community still allows fallback');
+  fs.symlinkSync(path.join(path.dirname(community), 'Missing'), community, directoryLink);
+  await checkBlocked();
+  fs.unlinkSync(community);
+  fs.symlinkSync(community, community, directoryLink);
+  await checkBlocked();
+  // Synthetic readlink response: never contact a share during the test.
+  t.mock.method(fs, 'readlinkSync', () => '//server/share/Community');
+  assert.equal((await installer.install(entry.id)).code, 'unsafe_directory');
+  await checkBlocked();
+});
+
+test('an alias cannot make a toolbar package itself a second Community root', async (t) => {
+  const { installer, entry, community2024, target } = makeInstaller(t, { confirmRedirect: async () => true });
+  assert.equal((await installer.install(entry.id)).ok, true);
+  fs.rmdirSync(community2024);
+  fs.symlinkSync(target, community2024, directoryLink);
+  assert.equal(statusFor(installer).status, STATUS.BLOCKED);
+  assert.equal((await installer.uninstall(entry.id)).code, 'unsafe_directory');
+  assert.ok(fs.existsSync(path.join(target, 'manifest.json')));
+});
+
+test('cleanup preserves a different owned copy that arrived after confirmation', async (t) => {
+  const { installer, entry, community, community2024, target } = makeInstaller(t, {
+    confirmRedirect: async () => true,
+    rename(from, to) {
+      fs.renameSync(from, to);
+      if (to === target) {
+        fs.renameSync(stray, stray + '-old');
+        fs.cpSync(stray + '-old', stray, { recursive: true });
+      }
+    },
+  });
+  const other = path.join(path.dirname(community), 'Other');
+  fs.renameSync(community2024, other);
+  fs.symlinkSync(other, community2024, directoryLink);
+  const stray = path.join(other, contract.PACKAGE_DIRECTORY_NAME);
+  fs.mkdirSync(stray);
+  fs.writeFileSync(path.join(stray, 'manifest.json'), JSON.stringify(contract.PACKAGE_IDENTITY));
+  const result = await installer.install(entry.id);
+  assert.equal(result.code, 'cleanup_incomplete');
+  assert.ok(fs.existsSync(path.join(target, 'manifest.json')));
+  assert.ok(fs.existsSync(path.join(stray, 'manifest.json')));
 });
 
 for (const persistent of [false, true]) {
@@ -598,7 +1078,7 @@ test('installer cleans up an owned stray copy in Community2024 and uninstall rem
   }
   fs.mkdirSync(stray, { recursive: true });
   fs.writeFileSync(path.join(stray, 'manifest.json'), JSON.stringify({ ...contract.PACKAGE_IDENTITY, package_version: '0.1.0' }));
-  assert.equal(statusFor(installer).status, STATUS.NOT_INSTALLED);
+  assert.equal(statusFor(installer).status, STATUS.SECONDARY_ONLY);
   assert.equal(statusFor(installer).strayCopies.length, 1);
 
   assert.equal(installer.install('msfs2024-steam').ok, true);

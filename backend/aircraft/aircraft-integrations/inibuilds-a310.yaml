@@ -27,7 +27,6 @@ integration:
 
     # fcp
     fcp.speedKts:
-      id: fcp.speedKts
       sources:
         - route:
             type: simvar
@@ -37,7 +36,6 @@ integration:
             type: number
             precision: 0
     fcp.headingDeg:
-      id: fcp.headingDeg
       sources:
         - route:
             type: simvar
@@ -47,7 +45,6 @@ integration:
             type: number
             precision: 0
     fcp.altitudeFt:
-      id: fcp.altitudeFt
       sources:
         - route:
             type: simvar
@@ -57,7 +54,6 @@ integration:
             type: number
             precision: 0
     fcp.verticalSpeedFpm:
-      id: fcp.verticalSpeedFpm
       sources:
         - route:
             type: simvar
@@ -67,7 +63,6 @@ integration:
             type: number
             precision: 0
     fcp.apMaster:
-      id: fcp.apMaster
       sources:
         - route:
             type: simvar
@@ -82,7 +77,6 @@ integration:
               - false
               - 0
     fcp.flightDirector:
-      id: fcp.flightDirector
       sources:
         - route:
             type: simvar
@@ -97,7 +91,6 @@ integration:
               - false
               - 0
     fcp.autothrottleActive:
-      id: fcp.autothrottleActive
       sources:
         - route:
             type: simvar
@@ -112,7 +105,6 @@ integration:
               - false
               - 0
     fcp.speedHold:
-      id: fcp.speedHold
       sources:
         - route:
             type: simvar
@@ -127,7 +119,6 @@ integration:
               - false
               - 0
     fcp.lnav:
-      id: fcp.lnav
       sources:
         - route:
             type: simvar
@@ -142,7 +133,6 @@ integration:
               - false
               - 0
     fcp.headingSelect:
-      id: fcp.headingSelect
       sources:
         - route:
             type: simvar
@@ -157,7 +147,6 @@ integration:
               - false
               - 0
     fcp.altitudeHold:
-      id: fcp.altitudeHold
       sources:
         - route:
             type: simvar
@@ -172,7 +161,6 @@ integration:
               - false
               - 0
     fcp.verticalSpeed:
-      id: fcp.verticalSpeed
       sources:
         - route:
             type: simvar
@@ -187,7 +175,6 @@ integration:
               - false
               - 0
     fcp.levelChange:
-      id: fcp.levelChange
       sources:
         - route:
             type: simvar
@@ -204,7 +191,6 @@ integration:
 
     # lights
     lights.strobe:
-      id: lights.strobe
       sources:
         - route:
             type: simvar
@@ -219,7 +205,6 @@ integration:
               - false
               - 0
     lights.beacon:
-      id: lights.beacon
       sources:
         - route:
             type: simvar
@@ -234,7 +219,6 @@ integration:
               - false
               - 0
     lights.nav:
-      id: lights.nav
       sources:
         - route:
             type: simvar
@@ -249,7 +233,6 @@ integration:
               - false
               - 0
     lights.logo:
-      id: lights.logo
       sources:
         - route:
             type: simvar
@@ -264,7 +247,6 @@ integration:
               - false
               - 0
     lights.wing:
-      id: lights.wing
       sources:
         - route:
             type: simvar
@@ -279,7 +261,6 @@ integration:
               - false
               - 0
     lights.landing:
-      id: lights.landing
       sources:
         - route:
             type: simvar
@@ -294,7 +275,6 @@ integration:
               - false
               - 0
     lights.taxi:
-      id: lights.taxi
       sources:
         - route:
             type: simvar
@@ -309,7 +289,6 @@ integration:
               - false
               - 0
     lights.runwayTurnoff:
-      id: lights.runwayTurnoff
       sources:
         - route:
             type: simvar
@@ -326,7 +305,6 @@ integration:
 
     # controls
     controls.flapsPercent:
-      id: controls.flapsPercent
       sources:
         - route:
             type: simvar
@@ -336,7 +314,6 @@ integration:
             type: number
             precision: 0
     controls.flapsIndex:
-      id: controls.flapsIndex
       sources:
         - route:
             type: simvar
@@ -346,7 +323,6 @@ integration:
             type: number
             precision: 0
     controls.flapAngleDeg:
-      id: controls.flapAngleDeg
       sources:
         - route:
             type: simvar
@@ -356,7 +332,6 @@ integration:
             type: number
             precision: 1
     controls.speedbrakePercent:
-      id: controls.speedbrakePercent
       sources:
         - route:
             type: simvar
@@ -366,7 +341,6 @@ integration:
             type: number
             precision: 0
     controls.gearHandleDown:
-      id: controls.gearHandleDown
       sources:
         - route:
             type: simvar
@@ -381,7 +355,6 @@ integration:
               - false
               - 0
     controls.gearNosePct:
-      id: controls.gearNosePct
       sources:
         - route:
             type: simvar
@@ -391,7 +364,6 @@ integration:
             type: number
             precision: 0
     controls.gearLeftPct:
-      id: controls.gearLeftPct
       sources:
         - route:
             type: simvar
@@ -401,7 +373,6 @@ integration:
             type: number
             precision: 0
     controls.gearRightPct:
-      id: controls.gearRightPct
       sources:
         - route:
             type: simvar
@@ -411,7 +382,6 @@ integration:
             type: number
             precision: 0
     controls.parkingBrake:
-      id: controls.parkingBrake
       sources:
         - route:
             type: simvar
@@ -428,7 +398,6 @@ integration:
 
     # systems
     systems.engine1N1:
-      id: systems.engine1N1
       sources:
         - route:
             type: simvar
@@ -438,7 +407,6 @@ integration:
             type: number
             precision: 1
     systems.engine2N1:
-      id: systems.engine2N1
       sources:
         - route:
             type: simvar
@@ -448,7 +416,6 @@ integration:
             type: number
             precision: 1
     systems.engine1Running:
-      id: systems.engine1Running
       sources:
         - route:
             type: simvar
@@ -463,7 +430,6 @@ integration:
               - false
               - 0
     systems.engine2Running:
-      id: systems.engine2Running
       sources:
         - route:
             type: simvar
@@ -478,7 +444,6 @@ integration:
               - false
               - 0
     systems.fuelTotalPct:
-      id: systems.fuelTotalPct
       sources:
         - route:
             type: simvar
@@ -488,7 +453,6 @@ integration:
             type: number
             precision: 1
     systems.fuelTotalWeightLbs:
-      id: systems.fuelTotalWeightLbs
       sources:
         - route:
             type: simvar
@@ -498,7 +462,6 @@ integration:
             type: number
             precision: 0
     systems.grossWeightLbs:
-      id: systems.grossWeightLbs
       sources:
         - route:
             type: simvar
@@ -508,7 +471,6 @@ integration:
             type: number
             precision: 0
     systems.outsideAirTemperatureC:
-      id: systems.outsideAirTemperatureC
       sources:
         - route:
             type: simvar
@@ -518,7 +480,6 @@ integration:
             type: number
             precision: 1
     systems.mach:
-      id: systems.mach
       sources:
         - route:
             type: simvar
@@ -532,17 +493,6 @@ integration:
     {}
   catalogue:
     order: 6
-    legacyExports:
-      INIBUILDS_A310_ADAPTER_ID:
-        kind: id
-        order: 20
-      INIBUILDS_A310_INTEGRATION:
-        kind: integration
-        order: 21
-      INIBUILDS_A310_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/inibuilds-a310
-        order: 22
 profiles:
   # Bundled profile documents retain their exact identity, inheritance and provenance.
   bundled/msfs/inibuilds-a310:

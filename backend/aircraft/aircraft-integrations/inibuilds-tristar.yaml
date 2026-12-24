@@ -107,7 +107,6 @@ integration:
 
     # lights
     lights.strobe:
-      id: lights.strobe
       sources:
         - route:
             type: simvar
@@ -122,7 +121,6 @@ integration:
               - false
               - 0
     lights.beacon:
-      id: lights.beacon
       sources:
         - route:
             type: simvar
@@ -137,7 +135,6 @@ integration:
               - false
               - 0
     lights.nav:
-      id: lights.nav
       sources:
         - route:
             type: simvar
@@ -152,7 +149,6 @@ integration:
               - false
               - 0
     lights.logo:
-      id: lights.logo
       sources:
         - route:
             type: simvar
@@ -167,7 +163,6 @@ integration:
               - false
               - 0
     lights.landing:
-      id: lights.landing
       sources:
         - route:
             type: simvar
@@ -182,7 +177,6 @@ integration:
               - false
               - 0
     lights.taxi:
-      id: lights.taxi
       sources:
         - route:
             type: simvar
@@ -197,7 +191,6 @@ integration:
               - false
               - 0
     lights.wing:
-      id: lights.wing
       sources:
         - route:
             type: simvar
@@ -214,7 +207,6 @@ integration:
 
     # controls
     controls.flapsPercent:
-      id: controls.flapsPercent
       sources:
         - route:
             type: simvar
@@ -224,7 +216,6 @@ integration:
             type: number
             precision: 0
     controls.flapsIndex:
-      id: controls.flapsIndex
       sources:
         - route:
             type: simvar
@@ -234,7 +225,6 @@ integration:
             type: number
             precision: 0
     controls.flapAngleDeg:
-      id: controls.flapAngleDeg
       sources:
         - route:
             type: simvar
@@ -244,7 +234,6 @@ integration:
             type: number
             precision: 1
     controls.gearHandleDown:
-      id: controls.gearHandleDown
       sources:
         - route:
             type: simvar
@@ -259,7 +248,6 @@ integration:
               - false
               - 0
     controls.gearNosePct:
-      id: controls.gearNosePct
       sources:
         - route:
             type: simvar
@@ -269,7 +257,6 @@ integration:
             type: number
             precision: 0
     controls.gearLeftPct:
-      id: controls.gearLeftPct
       sources:
         - route:
             type: simvar
@@ -279,7 +266,6 @@ integration:
             type: number
             precision: 0
     controls.gearRightPct:
-      id: controls.gearRightPct
       sources:
         - route:
             type: simvar
@@ -289,7 +275,6 @@ integration:
             type: number
             precision: 0
     controls.parkingBrake:
-      id: controls.parkingBrake
       sources:
         - route:
             type: simvar
@@ -306,7 +291,6 @@ integration:
 
     # systems
     systems.engine1N1:
-      id: systems.engine1N1
       sources:
         - route:
             type: simvar
@@ -316,7 +300,6 @@ integration:
             type: number
             precision: 1
     systems.engine2N1:
-      id: systems.engine2N1
       sources:
         - route:
             type: simvar
@@ -326,7 +309,6 @@ integration:
             type: number
             precision: 1
     systems.engine3N1:
-      id: systems.engine3N1
       sources:
         - route:
             type: simvar
@@ -336,7 +318,6 @@ integration:
             type: number
             precision: 1
     systems.engine1Epr:
-      id: systems.engine1Epr
       sources:
         - route:
             type: lvar
@@ -346,7 +327,6 @@ integration:
             type: number
             precision: 2
     systems.engine2Epr:
-      id: systems.engine2Epr
       sources:
         - route:
             type: lvar
@@ -356,7 +336,6 @@ integration:
             type: number
             precision: 2
     systems.engine3Epr:
-      id: systems.engine3Epr
       sources:
         - route:
             type: lvar
@@ -366,7 +345,6 @@ integration:
             type: number
             precision: 2
     systems.engine1N2:
-      id: systems.engine1N2
       sources:
         - route:
             type: lvar
@@ -376,7 +354,6 @@ integration:
             type: number
             precision: 1
     systems.engine2N2:
-      id: systems.engine2N2
       sources:
         - route:
             type: lvar
@@ -386,7 +363,6 @@ integration:
             type: number
             precision: 1
     systems.engine3N2:
-      id: systems.engine3N2
       sources:
         - route:
             type: lvar
@@ -396,7 +372,6 @@ integration:
             type: number
             precision: 1
     systems.engine1FuelFlowPph:
-      id: systems.engine1FuelFlowPph
       sources:
         - route:
             type: lvar
@@ -406,7 +381,6 @@ integration:
             type: number
             precision: 0
     systems.engine2FuelFlowPph:
-      id: systems.engine2FuelFlowPph
       sources:
         - route:
             type: lvar
@@ -416,7 +390,6 @@ integration:
             type: number
             precision: 0
     systems.engine3FuelFlowPph:
-      id: systems.engine3FuelFlowPph
       sources:
         - route:
             type: lvar
@@ -426,7 +399,6 @@ integration:
             type: number
             precision: 0
     systems.engine1ReversePct:
-      id: systems.engine1ReversePct
       sources:
         - route:
             type: lvar
@@ -436,7 +408,6 @@ integration:
             type: number
             precision: 1
     systems.engine2ReversePct:
-      id: systems.engine2ReversePct
       sources:
         - route:
             type: lvar
@@ -446,7 +417,6 @@ integration:
             type: number
             precision: 1
     systems.engine3ReversePct:
-      id: systems.engine3ReversePct
       sources:
         - route:
             type: lvar
@@ -456,7 +426,6 @@ integration:
             type: number
             precision: 1
     systems.engine1Running:
-      id: systems.engine1Running
       sources:
         - route:
             type: simvar
@@ -471,7 +440,6 @@ integration:
               - false
               - 0
     systems.engine2Running:
-      id: systems.engine2Running
       sources:
         - route:
             type: simvar
@@ -486,7 +454,6 @@ integration:
               - false
               - 0
     systems.engine3Running:
-      id: systems.engine3Running
       sources:
         - route:
             type: simvar
@@ -501,7 +468,6 @@ integration:
               - false
               - 0
     systems.fuelTotalPct:
-      id: systems.fuelTotalPct
       sources:
         - route:
             type: simvar
@@ -511,7 +477,6 @@ integration:
             type: number
             precision: 1
     systems.fuelTotalWeightLbs:
-      id: systems.fuelTotalWeightLbs
       sources:
         - route:
             type: simvar
@@ -521,7 +486,6 @@ integration:
             type: number
             precision: 0
     systems.grossWeightLbs:
-      id: systems.grossWeightLbs
       sources:
         - route:
             type: simvar
@@ -531,7 +495,6 @@ integration:
             type: number
             precision: 0
     systems.outsideAirTemperatureC:
-      id: systems.outsideAirTemperatureC
       sources:
         - route:
             type: simvar
@@ -541,7 +504,6 @@ integration:
             type: number
             precision: 1
     systems.mach:
-      id: systems.mach
       sources:
         - route:
             type: simvar
@@ -555,7 +517,6 @@ integration:
 
     # lights
     lights.landing.setOff:
-      id: lights.landing.setOff
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.landing
@@ -574,7 +535,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.landing.setOn:
-      id: lights.landing.setOn
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.landing
@@ -593,7 +553,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.taxi.setOff:
-      id: lights.taxi.setOff
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.taxi
@@ -612,7 +571,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.taxi.setOn:
-      id: lights.taxi.setOn
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.taxi
@@ -631,7 +589,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.strobe.setOff:
-      id: lights.strobe.setOff
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.strobe
@@ -650,7 +607,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.strobe.setOn:
-      id: lights.strobe.setOn
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.strobe
@@ -669,7 +625,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.beacon.setOff:
-      id: lights.beacon.setOff
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.beacon
@@ -688,7 +643,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.beacon.setOn:
-      id: lights.beacon.setOn
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.beacon
@@ -707,7 +661,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.nav.setOff:
-      id: lights.nav.setOff
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.nav
@@ -726,7 +679,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.nav.setOn:
-      id: lights.nav.setOn
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.nav
@@ -745,7 +697,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.wing.setOff:
-      id: lights.wing.setOff
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.wing
@@ -764,7 +715,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.wing.setOn:
-      id: lights.wing.setOn
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.wing
@@ -783,7 +733,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.logo.setOff:
-      id: lights.logo.setOff
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.logo
@@ -801,7 +750,6 @@ integration:
             timeoutMs: 3000
       verification: untested
     lights.logo.setOn:
-      id: lights.logo.setOn
       guard:
         cooldownMs: 750
         groupId: inibuildsTristar.lights.logo
@@ -821,7 +769,6 @@ integration:
 
     # afcs
     afcs.speed.decrease:
-      id: afcs.speed.decrease
       guard:
         cooldownMs: 300
         groupId: inibuildsTristar.afcs.speed
@@ -837,7 +784,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     afcs.speed.increase:
-      id: afcs.speed.increase
       guard:
         cooldownMs: 300
         groupId: inibuildsTristar.afcs.speed
@@ -853,7 +799,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     afcs.heading.decrease:
-      id: afcs.heading.decrease
       guard:
         cooldownMs: 300
         groupId: inibuildsTristar.afcs.heading
@@ -869,7 +814,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     afcs.heading.increase:
-      id: afcs.heading.increase
       guard:
         cooldownMs: 300
         groupId: inibuildsTristar.afcs.heading
@@ -885,7 +829,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     afcs.altitude.decrease:
-      id: afcs.altitude.decrease
       guard:
         cooldownMs: 300
         groupId: inibuildsTristar.afcs.altitude
@@ -901,7 +844,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     afcs.altitude.increase:
-      id: afcs.altitude.increase
       guard:
         cooldownMs: 300
         groupId: inibuildsTristar.afcs.altitude
@@ -917,7 +859,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     afcs.verticalSpeed.decrease:
-      id: afcs.verticalSpeed.decrease
       guard:
         cooldownMs: 300
         groupId: inibuildsTristar.afcs.verticalSpeed
@@ -933,7 +874,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     afcs.verticalSpeed.increase:
-      id: afcs.verticalSpeed.increase
       guard:
         cooldownMs: 300
         groupId: inibuildsTristar.afcs.verticalSpeed
@@ -951,7 +891,6 @@ integration:
 
     # navigation
     navigation.course1.decrease:
-      id: navigation.course1.decrease
       guard:
         cooldownMs: 300
         groupId: inibuildsTristar.navigation.course1
@@ -967,7 +906,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     navigation.course1.increase:
-      id: navigation.course1.increase
       guard:
         cooldownMs: 300
         groupId: inibuildsTristar.navigation.course1
@@ -983,7 +921,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     navigation.course2.decrease:
-      id: navigation.course2.decrease
       guard:
         cooldownMs: 300
         groupId: inibuildsTristar.navigation.course2
@@ -999,7 +936,6 @@ integration:
           confirmation: transport-acknowledged
       verification: untested
     navigation.course2.increase:
-      id: navigation.course2.increase
       guard:
         cooldownMs: 300
         groupId: inibuildsTristar.navigation.course2
@@ -1035,17 +971,6 @@ integration:
       cooldownError: Wait briefly before sending the TriStar AFCS control again.
   catalogue:
     order: 9
-    legacyExports:
-      INIBUILDS_TRISTAR_ADAPTER_ID:
-        kind: id
-        order: 30
-      INIBUILDS_TRISTAR_INTEGRATION:
-        kind: integration
-        order: 31
-      INIBUILDS_TRISTAR_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/inibuilds-tristar
-        order: 32
 profiles:
   # Bundled profile documents retain their exact identity, inheritance and provenance.
   bundled/msfs/inibuilds-tristar:

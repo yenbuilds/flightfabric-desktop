@@ -104,7 +104,6 @@ integration:
 
     # lighting
     lighting.glareshieldPercent:
-      id: lighting.glareshieldPercent
       sources:
         - route:
             type: lvar
@@ -114,7 +113,6 @@ integration:
             type: number
             precision: 0
     lighting.glareshieldLcdPercent:
-      id: lighting.glareshieldLcdPercent
       sources:
         - route:
             type: lvar
@@ -124,7 +122,6 @@ integration:
             type: number
             precision: 0
     lighting.mainAndPedestalPercent:
-      id: lighting.mainAndPedestalPercent
       sources:
         - route:
             type: lvar
@@ -134,7 +131,6 @@ integration:
             type: number
             precision: 0
     lighting.overheadPercent:
-      id: lighting.overheadPercent
       sources:
         - route:
             type: lvar
@@ -144,7 +140,6 @@ integration:
             type: number
             precision: 0
     lighting.mainFloodPercent:
-      id: lighting.mainFloodPercent
       sources:
         - route:
             type: lvar
@@ -154,7 +149,6 @@ integration:
             type: number
             precision: 0
     lighting.pedestalFloodPercent:
-      id: lighting.pedestalFloodPercent
       sources:
         - route:
             type: lvar
@@ -164,7 +158,6 @@ integration:
             type: number
             precision: 0
     lighting.captainPfdPercent:
-      id: lighting.captainPfdPercent
       sources:
         - route:
             type: lvar
@@ -174,7 +167,6 @@ integration:
             type: number
             precision: 0
     lighting.captainNdPercent:
-      id: lighting.captainNdPercent
       sources:
         - route:
             type: lvar
@@ -184,7 +176,6 @@ integration:
             type: number
             precision: 0
     lighting.captainWeatherPercent:
-      id: lighting.captainWeatherPercent
       sources:
         - route:
             type: lvar
@@ -194,7 +185,6 @@ integration:
             type: number
             precision: 0
     lighting.firstOfficerPfdPercent:
-      id: lighting.firstOfficerPfdPercent
       sources:
         - route:
             type: lvar
@@ -204,7 +194,6 @@ integration:
             type: number
             precision: 0
     lighting.firstOfficerNdPercent:
-      id: lighting.firstOfficerNdPercent
       sources:
         - route:
             type: lvar
@@ -214,7 +203,6 @@ integration:
             type: number
             precision: 0
     lighting.firstOfficerWeatherPercent:
-      id: lighting.firstOfficerWeatherPercent
       sources:
         - route:
             type: lvar
@@ -224,7 +212,6 @@ integration:
             type: number
             precision: 0
     lighting.upperDisplayPercent:
-      id: lighting.upperDisplayPercent
       sources:
         - route:
             type: lvar
@@ -234,7 +221,6 @@ integration:
             type: number
             precision: 0
     lighting.lowerDisplayPercent:
-      id: lighting.lowerDisplayPercent
       sources:
         - route:
             type: lvar
@@ -246,7 +232,6 @@ integration:
 
     # lights
     lights.individual.landing2:
-      id: lights.individual.landing2
       sources:
         - route:
             type: lvar
@@ -261,7 +246,6 @@ integration:
               - 0
               - false
     lights.individual.landing3:
-      id: lights.individual.landing3
       sources:
         - route:
             type: lvar
@@ -276,7 +260,6 @@ integration:
               - 0
               - false
     lights.individual.taxi1:
-      id: lights.individual.taxi1
       sources:
         - route:
             type: lvar
@@ -291,7 +274,6 @@ integration:
               - 0
               - false
     lights.individual.runwayTurnoff2:
-      id: lights.individual.runwayTurnoff2
       sources:
         - route:
             type: lvar
@@ -306,7 +288,6 @@ integration:
               - 0
               - false
     lights.individual.runwayTurnoff3:
-      id: lights.individual.runwayTurnoff3
       sources:
         - route:
             type: lvar
@@ -321,7 +302,6 @@ integration:
               - 0
               - false
     lights.strobeMode:
-      id: lights.strobeMode
       sources:
         - route:
             type: lvar
@@ -334,7 +314,6 @@ integration:
               "1": auto
               "2": off
     lights.strobeActive:
-      id: lights.strobeActive
       sources:
         - route:
             type: lvar
@@ -353,7 +332,6 @@ integration:
 
     # lighting
     lighting.preset.panels.set:
-      id: lighting.preset.panels.set
       input:
         type: number
         min: 0
@@ -410,7 +388,6 @@ integration:
               freshness: field
       verification: untested
     lighting.preset.flood.set:
-      id: lighting.preset.flood.set
       input:
         type: number
         min: 0
@@ -447,7 +424,6 @@ integration:
               freshness: field
       verification: untested
     lighting.preset.captainDisplays.set:
-      id: lighting.preset.captainDisplays.set
       input:
         type: number
         min: 0
@@ -494,7 +470,6 @@ integration:
               freshness: field
       verification: untested
     lighting.preset.firstOfficerDisplays.set:
-      id: lighting.preset.firstOfficerDisplays.set
       input:
         type: number
         min: 0
@@ -541,7 +516,6 @@ integration:
               freshness: field
       verification: untested
     lighting.preset.engineDisplays.set:
-      id: lighting.preset.engineDisplays.set
       input:
         type: number
         min: 0
@@ -580,7 +554,6 @@ integration:
 
     # lights
     lights.individual.landing.off:
-      id: lights.individual.landing.off
       guard:
         groupId: headwindA330.lights.landing
         cooldownMs: 300
@@ -610,7 +583,6 @@ integration:
               freshness: field
       verification: untested
     lights.individual.landing.on:
-      id: lights.individual.landing.on
       guard:
         groupId: headwindA330.lights.landing
         cooldownMs: 300
@@ -649,7 +621,6 @@ integration:
         - { name: "on", value: 1, expected: true }
       verification: untested
     lights.individual.runwayTurnoff.off:
-      id: lights.individual.runwayTurnoff.off
       guard:
         groupId: headwindA330.lights.runwayTurnoff
         cooldownMs: 300
@@ -679,7 +650,6 @@ integration:
               freshness: field
       verification: untested
     lights.individual.runwayTurnoff.on:
-      id: lights.individual.runwayTurnoff.on
       guard:
         groupId: headwindA330.lights.runwayTurnoff
         cooldownMs: 300
@@ -709,7 +679,6 @@ integration:
               freshness: field
       verification: untested
     lights.strobe.off:
-      id: lights.strobe.off
       guard:
         groupId: headwindA330.lights.strobe
         cooldownMs: 300
@@ -736,7 +705,6 @@ integration:
               freshness: field
       verification: untested
     lights.strobe.on:
-      id: lights.strobe.on
       guard:
         groupId: headwindA330.lights.strobe
         cooldownMs: 300
@@ -772,7 +740,6 @@ integration:
               freshness: field
       verification: untested
     lights.strobe.auto:
-      id: lights.strobe.auto
       guard:
         groupId: headwindA330.lights.strobe
         cooldownMs: 300
@@ -805,7 +772,6 @@ integration:
       verification: untested
   catalogue:
     order: 1
-    legacyExports: {}
 profiles:
   # Bundled profile documents retain their exact identity, inheritance and provenance.
   bundled/msfs/headwind-a330:

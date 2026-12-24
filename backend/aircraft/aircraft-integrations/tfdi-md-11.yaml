@@ -212,7 +212,6 @@ integration:
 
     # afs
     afs.speedValue:
-      id: afs.speedValue
       sources:
         - route:
             type: lvar
@@ -224,7 +223,6 @@ integration:
             unavailableValues:
               - -999
     afs.headingValue:
-      id: afs.headingValue
       sources:
         - route:
             type: lvar
@@ -236,7 +234,6 @@ integration:
             unavailableValues:
               - -999
     afs.altitudeValue:
-      id: afs.altitudeValue
       sources:
         - route:
             type: lvar
@@ -246,7 +243,6 @@ integration:
             type: number
             precision: 0
     afs.verticalValue:
-      id: afs.verticalValue
       sources:
         - route:
             type: lvar
@@ -258,7 +254,6 @@ integration:
             unavailableValues:
               - -9999
     afs.apState:
-      id: afs.apState
       sources:
         - route:
             type: lvar
@@ -272,7 +267,6 @@ integration:
               "2": ap2
               "3": dual
     afs.apMaster:
-      id: afs.apMaster
       sources:
         - route:
             type: lvar
@@ -289,7 +283,6 @@ integration:
               - false
               - 0
     afs.atsClamped:
-      id: afs.atsClamped
       sources:
         - route:
             type: lvar
@@ -304,7 +297,6 @@ integration:
               - false
               - 0
     afs.speedMode:
-      id: afs.speedMode
       sources:
         - route:
             type: lvar
@@ -316,7 +308,6 @@ integration:
               "0": ias
               "1": mach
     afs.headingMode:
-      id: afs.headingMode
       sources:
         - route:
             type: lvar
@@ -328,7 +319,6 @@ integration:
               "0": heading
               "1": track
     afs.verticalMode:
-      id: afs.verticalMode
       sources:
         - route:
             type: lvar
@@ -340,7 +330,6 @@ integration:
               "0": vertical-speed
               "1": flight-path-angle
     afs.altitudeUnit:
-      id: afs.altitudeUnit
       sources:
         - route:
             type: lvar
@@ -354,7 +343,6 @@ integration:
 
     # performance
     performance.v1:
-      id: performance.v1
       sources:
         - route:
             type: lvar
@@ -364,7 +352,6 @@ integration:
             type: number
             precision: 0
     performance.vr:
-      id: performance.vr
       sources:
         - route:
             type: lvar
@@ -374,7 +361,6 @@ integration:
             type: number
             precision: 0
     performance.v2:
-      id: performance.v2
       sources:
         - route:
             type: lvar
@@ -384,7 +370,6 @@ integration:
             type: number
             precision: 0
     performance.vsr:
-      id: performance.vsr
       sources:
         - route:
             type: lvar
@@ -394,7 +379,6 @@ integration:
             type: number
             precision: 0
     performance.vfr:
-      id: performance.vfr
       sources:
         - route:
             type: lvar
@@ -406,7 +390,6 @@ integration:
 
     # systems
     systems.apuState:
-      id: systems.apuState
       sources:
         - route:
             type: lvar
@@ -420,7 +403,6 @@ integration:
               "2": running
               "3": stopping
     systems.apuN1:
-      id: systems.apuN1
       sources:
         - route:
             type: lvar
@@ -430,7 +412,6 @@ integration:
             type: number
             precision: 1
     systems.apuN2:
-      id: systems.apuN2
       sources:
         - route:
             type: lvar
@@ -442,7 +423,6 @@ integration:
 
     # lights
     lights.strobe:
-      id: lights.strobe
       sources:
         - route:
             type: lvar
@@ -455,7 +435,6 @@ integration:
             falseValues:
               - 1
     lights.beacon:
-      id: lights.beacon
       sources:
         - route:
             type: lvar
@@ -468,7 +447,6 @@ integration:
             falseValues:
               - 1
     lights.nav:
-      id: lights.nav
       sources:
         - route:
             type: lvar
@@ -481,7 +459,6 @@ integration:
             falseValues:
               - 1
     lights.logo:
-      id: lights.logo
       sources:
         - route:
             type: lvar
@@ -496,7 +473,6 @@ integration:
               - false
               - 0
     lights.turnoffLeft:
-      id: lights.turnoffLeft
       sources:
         - route:
             type: lvar
@@ -511,7 +487,6 @@ integration:
               - false
               - 0
     lights.turnoffRight:
-      id: lights.turnoffRight
       sources:
         - route:
             type: lvar
@@ -526,7 +501,6 @@ integration:
               - false
               - 0
     lights.landingLeftPosition:
-      id: lights.landingLeftPosition
       sources:
         - route:
             type: lvar
@@ -536,7 +510,6 @@ integration:
             type: number
             precision: 0
     lights.landingRightPosition:
-      id: lights.landingRightPosition
       sources:
         - route:
             type: lvar
@@ -546,7 +519,6 @@ integration:
             type: number
             precision: 0
     lights.nosePosition:
-      id: lights.nosePosition
       sources:
         - route:
             type: lvar
@@ -558,7 +530,6 @@ integration:
 
     # systems
     systems.busVoltage:
-      id: systems.busVoltage
       sources:
         - route:
             type: lvar
@@ -570,7 +541,6 @@ integration:
 
     # baro
     baro.captain.value:
-      id: baro.captain.value
       sources:
         - route:
             type: lvar
@@ -580,7 +550,6 @@ integration:
             type: number
             precision: 2
     baro.firstOfficer.value:
-      id: baro.firstOfficer.value
       sources:
         - route:
             type: lvar
@@ -592,7 +561,6 @@ integration:
 
     # cabin
     cabin.seatBeltsPosition:
-      id: cabin.seatBeltsPosition
       sources:
         - route:
             type: lvar
@@ -602,7 +570,6 @@ integration:
             type: number
             precision: 0
     cabin.noSmokingPosition:
-      id: cabin.noSmokingPosition
       sources:
         - route:
             type: lvar
@@ -614,7 +581,6 @@ integration:
 
     # approach
     approach.captain.minimums:
-      id: approach.captain.minimums
       sources:
         - route:
             type: lvar
@@ -624,7 +590,6 @@ integration:
             type: number
             precision: 0
     approach.firstOfficer.minimums:
-      id: approach.firstOfficer.minimums
       sources:
         - route:
             type: lvar
@@ -634,7 +599,6 @@ integration:
             type: number
             precision: 0
     approach.captain.minimumsMode:
-      id: approach.captain.minimumsMode
       sources:
         - route:
             type: lvar
@@ -646,7 +610,6 @@ integration:
               "0": radio
               "1": baro
     approach.firstOfficer.minimumsMode:
-      id: approach.firstOfficer.minimumsMode
       sources:
         - route:
             type: lvar
@@ -660,7 +623,6 @@ integration:
 
     # controls
     controls.flapsPercent:
-      id: controls.flapsPercent
       sources:
         - route:
             type: simvar
@@ -670,7 +632,6 @@ integration:
             type: number
             precision: 0
     controls.flapAngleDeg:
-      id: controls.flapAngleDeg
       sources:
         - route:
             type: simvar
@@ -680,7 +641,6 @@ integration:
             type: number
             precision: 1
     controls.gearHandleDown:
-      id: controls.gearHandleDown
       sources:
         - route:
             type: simvar
@@ -695,7 +655,6 @@ integration:
               - false
               - 0
     controls.gearNosePct:
-      id: controls.gearNosePct
       sources:
         - route:
             type: simvar
@@ -705,7 +664,6 @@ integration:
             type: number
             precision: 0
     controls.gearLeftPct:
-      id: controls.gearLeftPct
       sources:
         - route:
             type: simvar
@@ -715,7 +673,6 @@ integration:
             type: number
             precision: 0
     controls.gearRightPct:
-      id: controls.gearRightPct
       sources:
         - route:
             type: simvar
@@ -725,7 +682,6 @@ integration:
             type: number
             precision: 0
     controls.parkingBrake:
-      id: controls.parkingBrake
       sources:
         - route:
             type: simvar
@@ -742,7 +698,6 @@ integration:
 
     # systems
     systems.engine1N1:
-      id: systems.engine1N1
       sources:
         - route:
             type: simvar
@@ -752,7 +707,6 @@ integration:
             type: number
             precision: 1
     systems.engine2N1:
-      id: systems.engine2N1
       sources:
         - route:
             type: simvar
@@ -762,7 +716,6 @@ integration:
             type: number
             precision: 1
     systems.engine3N1:
-      id: systems.engine3N1
       sources:
         - route:
             type: simvar
@@ -772,7 +725,6 @@ integration:
             type: number
             precision: 1
     systems.engine1Running:
-      id: systems.engine1Running
       sources:
         - route:
             type: simvar
@@ -787,7 +739,6 @@ integration:
               - false
               - 0
     systems.engine2Running:
-      id: systems.engine2Running
       sources:
         - route:
             type: simvar
@@ -802,7 +753,6 @@ integration:
               - false
               - 0
     systems.engine3Running:
-      id: systems.engine3Running
       sources:
         - route:
             type: simvar
@@ -817,7 +767,6 @@ integration:
               - false
               - 0
     systems.fuelTotalPct:
-      id: systems.fuelTotalPct
       sources:
         - route:
             type: simvar
@@ -827,7 +776,6 @@ integration:
             type: number
             precision: 1
     systems.fuelTotalWeightLbs:
-      id: systems.fuelTotalWeightLbs
       sources:
         - route:
             type: simvar
@@ -837,7 +785,6 @@ integration:
             type: number
             precision: 0
     systems.grossWeightLbs:
-      id: systems.grossWeightLbs
       sources:
         - route:
             type: simvar
@@ -847,7 +794,6 @@ integration:
             type: number
             precision: 0
     systems.outsideAirTemperatureC:
-      id: systems.outsideAirTemperatureC
       sources:
         - route:
             type: simvar
@@ -857,7 +803,6 @@ integration:
             type: number
             precision: 1
     systems.mach:
-      id: systems.mach
       sources:
         - route:
             type: simvar
@@ -867,7 +812,6 @@ integration:
             type: number
             precision: 3
     controls.autobrakePosition:
-      id: controls.autobrakePosition
       sources:
         - route:
             type: lvar
@@ -882,7 +826,6 @@ integration:
               "3": 3
               "4": 4
     controls.flapsHandle:
-      id: controls.flapsHandle
       sources:
         - route:
             type: lvar
@@ -901,7 +844,6 @@ integration:
                 max: 65
                 value: 2
     controls.spoilersPosition:
-      id: controls.spoilersPosition
       sources:
         - route:
             type: lvar
@@ -915,7 +857,6 @@ integration:
               "17.5": 1
               "32.5": 3
     controls.spoilersArmed:
-      id: controls.spoilersArmed
       sources:
         - route:
             type: lvar
@@ -928,7 +869,6 @@ integration:
             falseValues:
               - 0
     controls.flapsSettled:
-      id: controls.flapsSettled
       sources:
         - route:
             type: lvar
@@ -945,7 +885,6 @@ integration:
 
     # flightGuidance
     flightGuidance.speed.set:
-      id: flightGuidance.speed.set
       input:
         type: number
         min: 100
@@ -983,7 +922,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     flightGuidance.heading.set:
-      id: flightGuidance.heading.set
       input:
         type: number
         min: 0
@@ -1021,7 +959,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     flightGuidance.altitude.set:
-      id: flightGuidance.altitude.set
       input:
         type: number
         min: 0
@@ -1061,7 +998,6 @@ integration:
 
     # lights
     lights.nav.off:
-      id: lights.nav.off
       guard:
         cooldownMs: 400
         groupId: md11.cevent
@@ -1085,7 +1021,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.nav.on:
-      id: lights.nav.on
       guard:
         cooldownMs: 400
         groupId: md11.cevent
@@ -1109,7 +1044,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.beacon.off:
-      id: lights.beacon.off
       guard:
         cooldownMs: 400
         groupId: md11.cevent
@@ -1133,7 +1067,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.beacon.on:
-      id: lights.beacon.on
       guard:
         cooldownMs: 400
         groupId: md11.cevent
@@ -1157,7 +1090,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.strobe.off:
-      id: lights.strobe.off
       guard:
         cooldownMs: 400
         groupId: md11.cevent
@@ -1181,7 +1113,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.strobe.on:
-      id: lights.strobe.on
       guard:
         cooldownMs: 400
         groupId: md11.cevent
@@ -1205,7 +1136,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.logo.off:
-      id: lights.logo.off
       guard:
         cooldownMs: 400
         groupId: md11.cevent
@@ -1229,7 +1159,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.logo.on:
-      id: lights.logo.on
       guard:
         cooldownMs: 400
         groupId: md11.cevent
@@ -1253,7 +1182,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.turnoffLeft.off:
-      id: lights.turnoffLeft.off
       guard:
         cooldownMs: 400
         groupId: md11.cevent
@@ -1277,7 +1205,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.turnoffLeft.on:
-      id: lights.turnoffLeft.on
       guard:
         cooldownMs: 400
         groupId: md11.cevent
@@ -1301,7 +1228,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.turnoffRight.off:
-      id: lights.turnoffRight.off
       guard:
         cooldownMs: 400
         groupId: md11.cevent
@@ -1325,7 +1251,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.turnoffRight.on:
-      id: lights.turnoffRight.on
       guard:
         cooldownMs: 400
         groupId: md11.cevent
@@ -1349,7 +1274,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.landingLeft.set:
-      id: lights.landingLeft.set
       input:
         type: number
         min: 0
@@ -1378,7 +1302,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.landingRight.set:
-      id: lights.landingRight.set
       input:
         type: number
         min: 0
@@ -1407,7 +1330,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     lights.nose.set:
-      id: lights.nose.set
       input:
         type: number
         min: 0
@@ -1438,7 +1360,6 @@ integration:
 
     # cabin
     cabin.seatBelts.set:
-      id: cabin.seatBelts.set
       input:
         type: number
         min: 0
@@ -1467,7 +1388,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     cabin.noSmoking.set:
-      id: cabin.noSmoking.set
       input:
         type: number
         min: 0
@@ -1498,7 +1418,6 @@ integration:
 
     # approach
     approach.captain.minimums.set:
-      id: approach.captain.minimums.set
       input:
         type: number
         min: 0
@@ -1530,7 +1449,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     approach.firstOfficer.minimums.set:
-      id: approach.firstOfficer.minimums.set
       input:
         type: number
         min: 0
@@ -1564,7 +1482,6 @@ integration:
 
     # baro
     baro.captain.inHg.set:
-      id: baro.captain.inHg.set
       input:
         type: number
         min: 28
@@ -1599,7 +1516,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     baro.firstOfficer.inHg.set:
-      id: baro.firstOfficer.inHg.set
       input:
         type: number
         min: 28
@@ -1634,7 +1550,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     flightGuidance.autoflight.request:
-      id: flightGuidance.autoflight.request
       guard:
         groupId: md11.cevent
         cooldownMs: 400
@@ -1654,7 +1569,6 @@ integration:
           delayMs: 150
           confirmation: transport-acknowledged
     flightGuidance.fmsSpeed.request:
-      id: flightGuidance.fmsSpeed.request
       guard:
         groupId: md11.cevent
         cooldownMs: 400
@@ -1674,7 +1588,6 @@ integration:
           delayMs: 150
           confirmation: transport-acknowledged
     flightGuidance.navigation.request:
-      id: flightGuidance.navigation.request
       guard:
         groupId: md11.cevent
         cooldownMs: 400
@@ -1694,7 +1607,6 @@ integration:
           delayMs: 150
           confirmation: transport-acknowledged
     flightGuidance.profile.request:
-      id: flightGuidance.profile.request
       guard:
         groupId: md11.cevent
         cooldownMs: 400
@@ -1714,7 +1626,6 @@ integration:
           delayMs: 150
           confirmation: transport-acknowledged
     flightGuidance.approach.request:
-      id: flightGuidance.approach.request
       guard:
         groupId: md11.cevent
         cooldownMs: 400
@@ -1734,7 +1645,6 @@ integration:
           delayMs: 150
           confirmation: transport-acknowledged
     controls.autobrake.set:
-      id: controls.autobrake.set
       input:
         type: number
         min: 0
@@ -1763,7 +1673,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     controls.flaps.set:
-      id: controls.flaps.set
       input:
         type: number
         min: 0
@@ -1796,7 +1705,6 @@ integration:
               freshness: field
       verification: partial
     controls.spoilers.set:
-      id: controls.spoilers.set
       input:
         type: number
         min: 0
@@ -1828,7 +1736,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     controls.spoilers.arm:
-      id: controls.spoilers.arm
       guard:
         groupId: md11.cevent
         cooldownMs: 400
@@ -1852,7 +1759,6 @@ integration:
             timeoutMs: 3000
       verification: partial
     controls.spoilers.disarm:
-      id: controls.spoilers.disarm
       guard:
         groupId: md11.cevent
         cooldownMs: 400
@@ -1976,17 +1882,6 @@ integration:
               equals: 1
   catalogue:
     order: 17
-    legacyExports:
-      TFDI_MD_11_ADAPTER_ID:
-        kind: id
-        order: 56
-      TFDI_MD_11_INTEGRATION:
-        kind: integration
-        order: 57
-      TFDI_MD_11_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/tfdi-md-11
-        order: 58
 profiles:
   # Bundled profile documents retain their exact identity, inheritance and provenance.
   bundled/msfs/tfdi-md-11:

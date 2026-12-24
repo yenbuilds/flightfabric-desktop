@@ -1,7 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
-const { TFDI_MD_11_INTEGRATION: integration, TFDI_MD_11_PROFILE_KEY: profileKey } = require('../../aircraft/integration-engine');
+const { defaultAircraftIntegrationRegistry } = require('../../aircraft/integration-engine');
+const profileKey = 'bundled/msfs/tfdi-md-11';
+const integration = defaultAircraftIntegrationRegistry.getById('tfdi-md-11');
 const { decodeAircraftSpecificValue } = require('../../aircraft/state/aircraft-specific-state');
 
 function fixture(options: any = {}) {

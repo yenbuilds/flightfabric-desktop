@@ -1,8 +1,9 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { FENIX_A32X_ADAPTER_ID, FENIX_A32X_INTEGRATION } = require('../../../../aircraft/integration-engine/index');
 const { defaultAircraftIntegrationRegistry } = require('../../../../aircraft/integration-engine');
+const FENIX_A32X_ADAPTER_ID = 'fenix-a32x';
+const FENIX_A32X_INTEGRATION = defaultAircraftIntegrationRegistry.getById(FENIX_A32X_ADAPTER_ID);
 const profileLoader = require('../../../../aircraft/profiles/aircraft-profile-loader');
 const { buildAircraftControlCapabilities, resolveAircraftCommand } = require('../../../../aircraft/control/aircraft-control-service');
 const { buildAircraftSpecificState, createAircraftSpecificStateProjector } = require('../../../../aircraft/state/aircraft-specific-state');

@@ -28,7 +28,6 @@ integration:
 
     # flightGuidance
     flightGuidance.speedValue:
-      id: flightGuidance.speedValue
       sources:
         - route:
             type: simvar
@@ -38,7 +37,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.headingDeg:
-      id: flightGuidance.headingDeg
       sources:
         - route:
             type: simvar
@@ -48,7 +46,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.altitudeFt:
-      id: flightGuidance.altitudeFt
       sources:
         - route:
             type: simvar
@@ -58,7 +55,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.verticalSpeedFpm:
-      id: flightGuidance.verticalSpeedFpm
       sources:
         - route:
             type: simvar
@@ -68,7 +64,6 @@ integration:
             type: number
             precision: 0
     flightGuidance.apMaster:
-      id: flightGuidance.apMaster
       sources:
         - route:
             type: simvar
@@ -83,7 +78,6 @@ integration:
               - false
               - 0
     flightGuidance.flightDirector:
-      id: flightGuidance.flightDirector
       sources:
         - route:
             type: simvar
@@ -98,7 +92,6 @@ integration:
               - false
               - 0
     flightGuidance.autothrottleActive:
-      id: flightGuidance.autothrottleActive
       sources:
         - route:
             type: simvar
@@ -113,7 +106,6 @@ integration:
               - false
               - 0
     flightGuidance.autothrottleArmed:
-      id: flightGuidance.autothrottleArmed
       sources:
         - route:
             type: simvar
@@ -128,7 +120,6 @@ integration:
               - false
               - 0
     flightGuidance.altitudeHold:
-      id: flightGuidance.altitudeHold
       sources:
         - route:
             type: simvar
@@ -143,7 +134,6 @@ integration:
               - false
               - 0
     flightGuidance.headingHold:
-      id: flightGuidance.headingHold
       sources:
         - route:
             type: simvar
@@ -158,7 +148,6 @@ integration:
               - false
               - 0
     flightGuidance.navHold:
-      id: flightGuidance.navHold
       sources:
         - route:
             type: simvar
@@ -173,7 +162,6 @@ integration:
               - false
               - 0
     flightGuidance.approachHold:
-      id: flightGuidance.approachHold
       sources:
         - route:
             type: simvar
@@ -188,7 +176,6 @@ integration:
               - false
               - 0
     flightGuidance.verticalSpeedHold:
-      id: flightGuidance.verticalSpeedHold
       sources:
         - route:
             type: simvar
@@ -203,7 +190,6 @@ integration:
               - false
               - 0
     flightGuidance.flightLevelChange:
-      id: flightGuidance.flightLevelChange
       sources:
         - route:
             type: simvar
@@ -218,7 +204,6 @@ integration:
               - false
               - 0
     flightGuidance.speedHold:
-      id: flightGuidance.speedHold
       sources:
         - route:
             type: simvar
@@ -235,7 +220,6 @@ integration:
 
     # lights
     lights.strobe:
-      id: lights.strobe
       sources:
         - route:
             type: simvar
@@ -250,7 +234,6 @@ integration:
               - false
               - 0
     lights.beacon:
-      id: lights.beacon
       sources:
         - route:
             type: simvar
@@ -265,7 +248,6 @@ integration:
               - false
               - 0
     lights.nav:
-      id: lights.nav
       sources:
         - route:
             type: simvar
@@ -280,7 +262,6 @@ integration:
               - false
               - 0
     lights.logo:
-      id: lights.logo
       sources:
         - route:
             type: simvar
@@ -295,7 +276,6 @@ integration:
               - false
               - 0
     lights.wing:
-      id: lights.wing
       sources:
         - route:
             type: simvar
@@ -310,7 +290,6 @@ integration:
               - false
               - 0
     lights.landing:
-      id: lights.landing
       sources:
         - route:
             type: simvar
@@ -325,7 +304,6 @@ integration:
               - false
               - 0
     lights.taxi:
-      id: lights.taxi
       sources:
         - route:
             type: simvar
@@ -340,7 +318,6 @@ integration:
               - false
               - 0
     lights.runwayTurnoff:
-      id: lights.runwayTurnoff
       sources:
         - route:
             type: simvar
@@ -357,7 +334,6 @@ integration:
 
     # controls
     controls.flapsPercent:
-      id: controls.flapsPercent
       sources:
         - route:
             type: simvar
@@ -367,7 +343,6 @@ integration:
             type: number
             precision: 0
     controls.flapsIndex:
-      id: controls.flapsIndex
       sources:
         - route:
             type: simvar
@@ -377,7 +352,6 @@ integration:
             type: number
             precision: 0
     controls.flapAngleDeg:
-      id: controls.flapAngleDeg
       sources:
         - route:
             type: simvar
@@ -387,7 +361,6 @@ integration:
             type: number
             precision: 1
     controls.speedbrakePercent:
-      id: controls.speedbrakePercent
       sources:
         - route:
             type: simvar
@@ -397,7 +370,6 @@ integration:
             type: number
             precision: 0
     controls.spoilersArmed:
-      id: controls.spoilersArmed
       sources:
         - route:
             type: simvar
@@ -412,7 +384,6 @@ integration:
               - false
               - 0
     controls.gearHandleDown:
-      id: controls.gearHandleDown
       sources:
         - route:
             type: simvar
@@ -427,7 +398,6 @@ integration:
               - false
               - 0
     controls.gearNosePct:
-      id: controls.gearNosePct
       sources:
         - route:
             type: simvar
@@ -437,7 +407,6 @@ integration:
             type: number
             precision: 0
     controls.gearLeftPct:
-      id: controls.gearLeftPct
       sources:
         - route:
             type: simvar
@@ -447,7 +416,6 @@ integration:
             type: number
             precision: 0
     controls.gearRightPct:
-      id: controls.gearRightPct
       sources:
         - route:
             type: simvar
@@ -457,7 +425,6 @@ integration:
             type: number
             precision: 0
     controls.parkingBrake:
-      id: controls.parkingBrake
       sources:
         - route:
             type: simvar
@@ -474,7 +441,6 @@ integration:
 
     # systems
     systems.engine1N1:
-      id: systems.engine1N1
       sources:
         - route:
             type: simvar
@@ -484,7 +450,6 @@ integration:
             type: number
             precision: 1
     systems.engine2N1:
-      id: systems.engine2N1
       sources:
         - route:
             type: simvar
@@ -494,7 +459,6 @@ integration:
             type: number
             precision: 1
     systems.engine1Running:
-      id: systems.engine1Running
       sources:
         - route:
             type: simvar
@@ -509,7 +473,6 @@ integration:
               - false
               - 0
     systems.engine2Running:
-      id: systems.engine2Running
       sources:
         - route:
             type: simvar
@@ -524,7 +487,6 @@ integration:
               - false
               - 0
     systems.fuelTotalPct:
-      id: systems.fuelTotalPct
       sources:
         - route:
             type: simvar
@@ -534,7 +496,6 @@ integration:
             type: number
             precision: 1
     systems.fuelTotalWeightLbs:
-      id: systems.fuelTotalWeightLbs
       sources:
         - route:
             type: simvar
@@ -544,7 +505,6 @@ integration:
             type: number
             precision: 0
     systems.grossWeightLbs:
-      id: systems.grossWeightLbs
       sources:
         - route:
             type: simvar
@@ -554,7 +514,6 @@ integration:
             type: number
             precision: 0
     systems.outsideAirTemperatureC:
-      id: systems.outsideAirTemperatureC
       sources:
         - route:
             type: simvar
@@ -564,7 +523,6 @@ integration:
             type: number
             precision: 1
     systems.mach:
-      id: systems.mach
       sources:
         - route:
             type: simvar
@@ -578,17 +536,6 @@ integration:
     {}
   catalogue:
     order: 7
-    legacyExports:
-      INIBUILDS_A330_ADAPTER_ID:
-        kind: id
-        order: 23
-      INIBUILDS_A330_INTEGRATION:
-        kind: integration
-        order: 24
-      INIBUILDS_A330_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/inibuilds-a330
-        order: 25
 profiles:
   # Bundled profile documents retain their exact identity, inheritance and provenance.
   bundled/msfs/inibuilds-a330:

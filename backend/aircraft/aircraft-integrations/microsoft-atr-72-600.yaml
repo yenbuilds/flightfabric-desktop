@@ -25,7 +25,6 @@ integration:
 
     # fgcp
     fgcp.speedKts:
-      id: fgcp.speedKts
       sources:
         - route:
             type: simvar
@@ -35,7 +34,6 @@ integration:
             type: number
             precision: 0
     fgcp.headingDeg:
-      id: fgcp.headingDeg
       sources:
         - route:
             type: simvar
@@ -45,7 +43,6 @@ integration:
             type: number
             precision: 0
     fgcp.altitudeFt:
-      id: fgcp.altitudeFt
       sources:
         - route:
             type: simvar
@@ -55,7 +52,6 @@ integration:
             type: number
             precision: 0
     fgcp.verticalSpeedFpm:
-      id: fgcp.verticalSpeedFpm
       sources:
         - route:
             type: simvar
@@ -65,7 +61,6 @@ integration:
             type: number
             precision: 0
     fgcp.apMaster:
-      id: fgcp.apMaster
       sources:
         - route:
             type: simvar
@@ -80,7 +75,6 @@ integration:
               - false
               - 0
     fgcp.flightDirector:
-      id: fgcp.flightDirector
       sources:
         - route:
             type: simvar
@@ -95,7 +89,6 @@ integration:
               - false
               - 0
     fgcp.headingSelect:
-      id: fgcp.headingSelect
       sources:
         - route:
             type: simvar
@@ -110,7 +103,6 @@ integration:
               - false
               - 0
     fgcp.altitudeMode:
-      id: fgcp.altitudeMode
       sources:
         - route:
             type: simvar
@@ -125,7 +117,6 @@ integration:
               - false
               - 0
     fgcp.verticalSpeedMode:
-      id: fgcp.verticalSpeedMode
       sources:
         - route:
             type: simvar
@@ -140,7 +131,6 @@ integration:
               - false
               - 0
     fgcp.approach:
-      id: fgcp.approach
       sources:
         - route:
             type: simvar
@@ -157,7 +147,6 @@ integration:
 
     # lights
     lights.strobe:
-      id: lights.strobe
       sources:
         - route:
             type: simvar
@@ -172,7 +161,6 @@ integration:
               - false
               - 0
     lights.beacon:
-      id: lights.beacon
       sources:
         - route:
             type: simvar
@@ -187,7 +175,6 @@ integration:
               - false
               - 0
     lights.nav:
-      id: lights.nav
       sources:
         - route:
             type: simvar
@@ -202,7 +189,6 @@ integration:
               - false
               - 0
     lights.logo:
-      id: lights.logo
       sources:
         - route:
             type: simvar
@@ -217,7 +203,6 @@ integration:
               - false
               - 0
     lights.wing:
-      id: lights.wing
       sources:
         - route:
             type: simvar
@@ -232,7 +217,6 @@ integration:
               - false
               - 0
     lights.landing:
-      id: lights.landing
       sources:
         - route:
             type: simvar
@@ -247,7 +231,6 @@ integration:
               - false
               - 0
     lights.taxi:
-      id: lights.taxi
       sources:
         - route:
             type: simvar
@@ -264,7 +247,6 @@ integration:
 
     # controls
     controls.flapsPercent:
-      id: controls.flapsPercent
       sources:
         - route:
             type: simvar
@@ -274,7 +256,6 @@ integration:
             type: number
             precision: 0
     controls.flapsIndex:
-      id: controls.flapsIndex
       sources:
         - route:
             type: simvar
@@ -284,7 +265,6 @@ integration:
             type: number
             precision: 0
     controls.flapAngleDeg:
-      id: controls.flapAngleDeg
       sources:
         - route:
             type: simvar
@@ -294,7 +274,6 @@ integration:
             type: number
             precision: 1
     controls.gearHandleDown:
-      id: controls.gearHandleDown
       sources:
         - route:
             type: simvar
@@ -309,7 +288,6 @@ integration:
               - false
               - 0
     controls.gearNosePct:
-      id: controls.gearNosePct
       sources:
         - route:
             type: simvar
@@ -319,7 +297,6 @@ integration:
             type: number
             precision: 0
     controls.gearLeftPct:
-      id: controls.gearLeftPct
       sources:
         - route:
             type: simvar
@@ -329,7 +306,6 @@ integration:
             type: number
             precision: 0
     controls.gearRightPct:
-      id: controls.gearRightPct
       sources:
         - route:
             type: simvar
@@ -339,7 +315,6 @@ integration:
             type: number
             precision: 0
     controls.parkingBrake:
-      id: controls.parkingBrake
       sources:
         - route:
             type: simvar
@@ -356,7 +331,6 @@ integration:
 
     # systems
     systems.engine1Running:
-      id: systems.engine1Running
       sources:
         - route:
             type: simvar
@@ -371,7 +345,6 @@ integration:
               - false
               - 0
     systems.engine2Running:
-      id: systems.engine2Running
       sources:
         - route:
             type: simvar
@@ -386,7 +359,6 @@ integration:
               - false
               - 0
     systems.fuelTotalPct:
-      id: systems.fuelTotalPct
       sources:
         - route:
             type: simvar
@@ -396,7 +368,6 @@ integration:
             type: number
             precision: 1
     systems.fuelTotalWeightLbs:
-      id: systems.fuelTotalWeightLbs
       sources:
         - route:
             type: simvar
@@ -406,7 +377,6 @@ integration:
             type: number
             precision: 0
     systems.grossWeightLbs:
-      id: systems.grossWeightLbs
       sources:
         - route:
             type: simvar
@@ -416,7 +386,6 @@ integration:
             type: number
             precision: 0
     systems.outsideAirTemperatureC:
-      id: systems.outsideAirTemperatureC
       sources:
         - route:
             type: simvar
@@ -430,17 +399,6 @@ integration:
     {}
   catalogue:
     order: 13
-    legacyExports:
-      MICROSOFT_ATR_72_600_ADAPTER_ID:
-        kind: id
-        order: 36
-      MICROSOFT_ATR_72_600_INTEGRATION:
-        kind: integration
-        order: 37
-      MICROSOFT_ATR_72_600_PROFILE_KEY:
-        kind: profile
-        profileKey: bundled/msfs/microsoft-atr-72-600
-        order: 38
 profiles:
   # Bundled profile documents retain their exact identity, inheritance and provenance.
   bundled/msfs/microsoft-atr-72-600:

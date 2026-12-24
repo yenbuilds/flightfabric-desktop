@@ -23,7 +23,7 @@ test('A32NX MCDU minimums input, layout and timing are validated together', () =
     recipe => { recipe.url = 'ws://example.com'; },
     recipe => { recipe.timing.maxPayload = 65537; },
     recipe => { recipe.timing.stepTimeoutMs = 100; recipe.timing.settleMs = 200; },
-    recipe => { recipe.messages.interference = ''; },
+    recipe => { recipe.messages = { interference: 'Override' }; },
   ]) {
     const recipe = structuredClone(original.routes[0].mcduMinimums);
     mutate(recipe);

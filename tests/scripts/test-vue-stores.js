@@ -7668,6 +7668,83 @@ async function main() {
     assert.equal(store.busyInstallId, '', 'busy state clears after a thrown action');
   });
 
+  await test('toolbar status explains skipped cleanup and preserves the backup location after a refresh', async () => {
+    resetStoreTestContext();
+    const store = useToolbarPanelStore();
+    const installId = 'msfs2024-store';
+    const backup = 'D:/MSFS/Community/.flightfabric-toolbar-backup-example';
+    const result = { ok: true, metadataBackups: [backup], secondaryUnavailable: true };
+    store.bindDesktopActions({
+      getStatus: async () => ({ ok: true, installs: [{ installId, found: true, status: 'installed', secondaryUnavailable: true }] }),
+      install: async () => result,
+      uninstall: async () => ({ ...result, removed: true }),
+    });
+    assert.equal(await store.install(installId), true);
+    assert.equal(store.rows[0].canInstall, true);
+    assert.match(store.rows[0].detail, /Community2024 is unavailable/);
+    assert.ok(store.result.message.includes(backup));
+    assert.equal(await store.uninstall(installId), true);
+    assert.match(store.result.message, /Another copy may remain/);
+    assert.ok(store.result.message.includes(backup));
+  });
+
+  await test('Check again offers removal of a reconnected Community2024 copy without reinstalling', async () => {
+    resetStoreTestContext();
+    const store = useToolbarPanelStore();
+    useAppSettingsStore().apply({ settings: { simulator: { protocol: 'KittyHawk' } } });
+    const installId = 'msfs2024-store';
+    const folder = 'D:/Addons/Community2024';
+    const row = { installId, found: true, communityFolder: 'C:/Packages/Community' };
+    let state = { ...row, status: 'installed', secondaryUnavailable: true };
+    const calls = [];
+    store.bindDesktopActions({
+      getStatus: async () => ({ ok: true, installs: [state] }),
+      install: async () => assert.fail('cleanup must not require an install'),
+      uninstall: async id => {
+        calls.push(id);
+        state = { ...row, status: 'not_installed', secondaryUnavailable: calls.length === 1 };
+        return { ok: true, removed: true, secondaryUnavailable: state.secondaryUnavailable };
+      },
+    });
+    await store.refresh();
+    assert.equal(await store.uninstall(installId), true);
+    assert.match(store.result.message, /skipped/);
+    state = { ...row, status: 'secondary_only', strayCopies: [{ folder, owned: true }] };
+    await store.refresh();
+    assert.equal(store.result, null, 'the earlier removal result no longer describes this row');
+    assert.equal(store.setupTask.kind, 'secondary_only');
+    assert.match(store.rows[0].statusLabel, /Community2024/);
+    assert.equal(store.rows[0].communityFolder, folder);
+    assert.equal(store.rows[0].canRemove, true);
+    assert.equal(await store.uninstall(installId), true);
+    assert.deepEqual(calls, [installId, installId]);
+    assert.equal(store.rows[0].canRemove, false);
+    assert.equal(store.setupTask, null);
+    state = { ...row, status: 'blocked', canInstall: false, problems: ['Reconnect the drive.'] };
+    await store.refresh();
+    assert.equal(store.rows[0].canInstall, false);
+    assert.equal(store.rows[0].canRemove, false);
+    assert.match(store.rows[0].detail, /Reconnect/);
+  });
+
+  await test('cancelling a linked toolbar change refreshes status without a failure or removal notice', async () => {
+    resetStoreTestContext();
+    const store = useToolbarPanelStore();
+    const installId = 'msfs2024-store';
+    const cancel = async () => ({ ok: false, code: 'cancelled' });
+    store.bindDesktopActions({
+      getStatus: async () => ({ ok: true, installs: [{ installId, found: true, status: 'installed' }] }),
+      install: cancel,
+      uninstall: cancel,
+    });
+    assert.equal(await store.uninstall(installId), false);
+    assert.equal(store.rows[0].status, 'installed');
+    assert.equal(store.error, '');
+    assert.equal(store.result, null);
+    assert.equal(store.busy, false);
+    assert.equal(store.setupDismissed, false);
+  });
+
   await test('toolbar panel store keeps partial-cleanup errors visible after refreshing the installed copy', async () => {
     resetStoreTestContext();
     const store = useToolbarPanelStore();

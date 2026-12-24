@@ -8,6 +8,7 @@ const SETUP_TASKS = Object.freeze({
   configuration_update_required: { title: 'Reconnect your toolbar', action: 'Update toolbar ports', detail: 'Your toolbar needs the new FlightFabric connection settings.' },
   update_available: { title: 'Toolbar update required', action: 'Open settings', detail: 'Close MSFS, then choose Update in FlightFabric.' },
   duplicate: { title: 'Two toolbar copies found', action: 'Review copies', detail: 'Check the MSFS Community folders.' },
+  secondary_only: { title: 'Toolbar copy in Community2024', action: 'Review copy', detail: 'Remove the remaining copy or install in Community.' },
   not_installed: { title: 'Add FlightFabric to MSFS', action: 'Set up toolbar', detail: 'See your plan, voice reference and last landing inside MSFS 2024.' },
 });
 
@@ -19,6 +20,7 @@ const STATUS_PRESENTATION = Object.freeze({
   installed: { label: 'Installed', tone: 'good', action: 'Reinstall' },
   update_available: { label: 'Update required', tone: 'warn', action: 'Update' },
   duplicate: { label: 'Two copies found', tone: 'warn', action: 'Reinstall' },
+  secondary_only: { label: 'Copy in Community2024', tone: 'warn', action: 'Install' },
   blocked: { label: 'Check toolbar folder', tone: 'danger', action: '' },
   configuration_update_required: { label: 'Ports changed', tone: 'warn', action: 'Update ports' },
   repair_required: { label: 'Needs repair', tone: 'danger', action: 'Repair' },
@@ -43,9 +45,15 @@ function normalizeInstallRow(entry) {
   if (found && status === 'configuration_update_required') detail = 'The FlightFabric network ports changed since the package was installed.';
   if (found && status === 'repair_required') detail = problems[0] || 'The installed package is incomplete.';
   if (found && status === 'foreign_package') detail = 'A package with the same folder name belongs to something else. FlightFabric will not touch it.';
-  if (found && strayCopies && status !== 'blocked' && status !== 'foreign_package') {
+  if (found && status === 'secondary_only') {
+    detail = 'Remove this copy or choose Install to replace it with a new copy in Community.';
+  } else if (found && strayCopies && status !== 'blocked' && status !== 'foreign_package') {
     detail = (detail ? detail + ' ' : '') + 'Installing removes the other toolbar copy from Community2024.';
   }
+  if (found && root.secondaryUnavailable === true) {
+    detail = [detail, 'Community2024 is unavailable. Changes apply only to Community.'].filter(Boolean).join(' · ');
+  }
+  const folder = status === 'secondary_only' ? root.strayCopies?.[0]?.folder : root.communityFolder;
   return {
     key: installId || root.label || 'install',
     installId,
@@ -57,7 +65,7 @@ function normalizeInstallRow(entry) {
     actionLabel: presentation.action,
     canInstall: found && root.canInstall !== false && Boolean(presentation.action) && Boolean(installId),
     canRemove: found && !['not_installed', 'foreign_package', 'blocked'].includes(status) && Boolean(installId),
-    communityFolder: typeof root.communityFolder === 'string' ? root.communityFolder : '',
+    communityFolder: typeof folder === 'string' ? folder : '',
     installedVersion,
     detail,
     problems,
@@ -132,7 +140,10 @@ export const useToolbarPanelStore = defineStore('toolbarPanel', {
     async refresh({ preserveError = false } = {}) {
       if (!this._actions || this.loading) return false;
       this.loading = true;
-      if (!preserveError) this.error = '';
+      if (!preserveError) {
+        this.error = '';
+        this.result = null;
+      }
       try {
         this.applyStatus(await this._actions.getStatus());
         return true;
@@ -153,6 +164,7 @@ export const useToolbarPanelStore = defineStore('toolbarPanel', {
       this.result = null;
       try {
         const response = await this._actions[action](installId);
+        if (response?.code === 'cancelled') return false;
         if (!response || response.ok !== true) {
           this.error = response?.error || `The toolbar package ${action} failed.`;
           return false;
@@ -165,6 +177,12 @@ export const useToolbarPanelStore = defineStore('toolbarPanel', {
             ? (response.removed === true ? 'Toolbar package removed.' : 'No toolbar package was installed.')
             : 'Toolbar package installed. Open the FlightFabric button in the MSFS toolbar after the restart.',
         };
+        if (response.secondaryUnavailable === true) {
+          this.result.message += ' Community2024 was skipped. Another copy may remain there.';
+        }
+        if (Array.isArray(response.metadataBackups) && response.metadataBackups.length) {
+          this.result.message += ' Windows folder settings saved in ' + response.metadataBackups.join(' and ') + '.';
+        }
         if (action === 'uninstall') this.dismissSetup();
         return true;
       } catch (err) {
