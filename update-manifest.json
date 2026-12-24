@@ -1,6 +1,6 @@
 {
-  "version": "0.15.0",
-  "downloadUrl": "https://github.com/yenbuilds/flight-fabric/releases/download/v0.15.0/FlightFabric.Setup.0.15.0.exe",
-  "message": "Public alpha · Build your own cockpit panels in Panel Studio and use them full screen on phones and tablets. This update also adds aircraft controls and improves flight recording.",
+  "version": "0.15.1",
+  "downloadUrl": "https://github.com/yenbuilds/flight-fabric/releases/download/v0.15.1/FlightFabric.Setup.0.15.1.exe",
+  "message": "Public alpha · Install or remove the MSFS 2024 toolbar in linked Community folders. FlightFabric checks the destination and warns you if your packages drive is offline.",
   "urgent": false
 }
