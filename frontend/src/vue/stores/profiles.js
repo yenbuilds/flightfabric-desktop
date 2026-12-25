@@ -24,6 +24,7 @@ export const useProfilesStore = defineStore('profiles', () => {
   const authorizationAcknowledged = ref(false);
   const aircraftControlPairingStatus = ref('not-requested');
   const installedProfiles = ref([]);
+  const customProfiles = ref([]);
   const messageActionBound = ref(false);
   const toastActionBound = ref(false);
   let sendMessageAction = null;
@@ -74,6 +75,7 @@ export const useProfilesStore = defineStore('profiles', () => {
     }
     if (!profileSelectionAvailable.value) {
       installedProfiles.value = [];
+      customProfiles.value = [];
     }
     return authorizationScope.value;
   }
@@ -145,7 +147,12 @@ export const useProfilesStore = defineStore('profiles', () => {
       case 'profileList':
         if (!profileSelectionAvailable.value) {
           installedProfiles.value = [];
+          customProfiles.value = [];
           return true;
+        }
+        customProfiles.value = Array.isArray(msg.customProfiles) ? msg.customProfiles : [];
+        if (msg.customIssues?.length) {
+          notify('error', 'Custom files ignored', msg.customIssues[0] + ' Bundled controls remain available. Correct the file and restart.');
         }
         installedProfiles.value = Array.isArray(msg.profiles)
           ? msg.profiles.filter((profile) => profile?.namespace === 'bundled')
@@ -167,6 +174,7 @@ export const useProfilesStore = defineStore('profiles', () => {
     authorizationAcknowledged,
     bindRuntime,
     builtInProfiles,
+    customProfiles,
     clearAircraftProfileOverride,
     handleMessage,
     installedProfiles,

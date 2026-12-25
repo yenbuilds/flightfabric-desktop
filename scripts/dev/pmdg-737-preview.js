@@ -173,18 +173,18 @@ function log(message) {
 }
 
 function loadPmdgContracts(rootDir = ROOT) {
-  const integrationRoot = path.join(
+  const definitionRoot = path.join(
     rootDir,
     'backend',
     'aircraft',
-    'aircraft-integrations',
+    'aircraft-definitions',
   );
   // Cache only within this contract load: restarting a fixture must pick up
   // current YAML and source modules without polluting Node's require cache.
   const modules = new Map();
   const { loadAircraftIntegrationDefinition } = loadTypeScriptCommonJs(
-    path.join(integrationRoot, '..', 'integration-engine', 'integration-loader.ts'), modules);
-  const definition = loadAircraftIntegrationDefinition(path.join(integrationRoot, 'pmdg-737.yaml'), 'pmdg-737');
+    path.join(definitionRoot, '..', 'integration-engine', 'integration-loader.ts'), modules);
+  const definition = loadAircraftIntegrationDefinition(path.join(definitionRoot, 'integrations', 'pmdg-737.yaml'), 'pmdg-737');
   return { actions: definition.actions, fields: definition.fields };
 }
 

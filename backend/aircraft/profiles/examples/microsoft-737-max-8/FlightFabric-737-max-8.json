@@ -1,0 +1,41 @@
+{
+  "format": "flightfabric.panel",
+  "version": 1,
+  "profileKey": "bundled/msfs/microsoft-737-max-8",
+  "name": "737 MAX lighting",
+  "commandIds": [
+    "user.captOuter.set",
+    "user.captInner.set",
+    "user.foInner.set",
+    "user.foOuter.set",
+    "user.pedestalFlood.set",
+    "user.pedestalPanel.set",
+    "user.panel1.set",
+    "user.panel2.set",
+    "user.map1.set",
+    "user.map2.set",
+    "user.background.set",
+    "user.flood.set",
+    "user.overhead.set",
+    "user.breaker.set"
+  ],
+  "layout": {
+    "style": "cockpit",
+    "items": [
+      {"face":"auto","phone":[0,0,2,2],"tablet":[0,0,2,2]},
+      {"face":"auto","phone":[2,0,2,2],"tablet":[2,0,2,2]},
+      {"face":"auto","phone":[0,2,2,2],"tablet":[4,0,2,2]},
+      {"face":"auto","phone":[2,2,2,2],"tablet":[0,2,2,2]},
+      {"face":"auto","phone":[0,4,2,2],"tablet":[2,2,2,2]},
+      {"face":"auto","phone":[2,4,2,2],"tablet":[4,2,2,2]},
+      {"face":"auto","phone":[0,6,2,2],"tablet":[0,4,2,2]},
+      {"face":"auto","phone":[2,6,2,2],"tablet":[2,4,2,2]},
+      {"face":"auto","phone":[0,8,2,2],"tablet":[4,4,2,2]},
+      {"face":"auto","phone":[2,8,2,2],"tablet":[0,6,2,2]},
+      {"face":"auto","phone":[0,10,2,2],"tablet":[2,6,2,2]},
+      {"face":"auto","phone":[2,10,2,2],"tablet":[4,6,2,2]},
+      {"face":"auto","phone":[0,12,2,2],"tablet":[0,8,2,2]},
+      {"face":"auto","phone":[2,12,2,2],"tablet":[2,8,2,2]}
+    ]
+  }
+}

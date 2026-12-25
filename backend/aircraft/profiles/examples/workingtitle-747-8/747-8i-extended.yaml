@@ -1,0 +1,101 @@
+# Microsoft / Working Title Boeing 747-8i, MSFS 2024. Personal FlightFabric override.
+# Matches the bundled profile key, including the observed title "747-8i".
+# Standard MSFS lighting events. Lighting reference
+# https://docs.flightsimulator.com/msfs2024/retail/programming-apis/key-events/aircraft-electrical-events/
+# Named numeric Input Events from the 747-8i via SimConnect, MSFS 1.9.37.0.
+# Also applies to the 747-8F through the same bundled key. Only the passenger variant was tested.
+# Beacon switch positions 0 and 2 responded. The generic light flag stayed on.
+# Requires the expanded standard controls. Install only one version of this override.
+schemaVersion: 1
+override: bundled/msfs/workingtitle-747-8
+replace:
+  lights.nav.set: { standard: true }
+  lights.strobe.set: { standard: true }
+  lights.taxi.set: { standard: true }
+  lights.beacon.set: { inputEvent: LIGHTING_BEACON_1, values: { off: 0, on: 2 } }
+  lights.landing.set: { standard: true }
+  flightGuidance.speed.set: { standard: true }
+  flightGuidance.heading.set: { standard: true }
+  flightGuidance.altitude.set: { standard: true }
+  flightGuidance.verticalSpeed.set: { standard: true }
+  radios.nav1.setStandby: { standard: true }
+  radios.nav2.setStandby: { standard: true }
+add:
+  radios.com1.setStandby: { standard: true }
+  radios.com2.setStandby: { standard: true }
+  surfaces.autobrake.stepUp: { standard: true }
+  surfaces.autobrake.stepDown: { standard: true }
+  lights.wing.set: { inputEvent: LIGHTING_WING_0 }
+  lights.logo.set: { inputEvent: LIGHTING_LOGO_0 }
+  user.panel2.set: { label: Panel 2, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_2 }
+  user.panel4.set: { label: Panel 4, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_4 }
+  user.panel5.set: { label: Panel 5, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_5 }
+  user.panel3.set: { label: Panel 3, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_3 }
+  user.panel1.set: { label: Panel 1, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_1 }
+  user.dimmer26.set: { label: Dimmer 26, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_26 }
+  user.dimmer25.set: { label: Dimmer 25, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_25 }
+  user.dimmer28.set: { label: Dimmer 28, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_28 }
+  user.dimmer29.set: { label: Dimmer 29, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_29 }
+  user.dimmer30.set: { label: Dimmer 30, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_30 }
+  user.dimmer50.set: { label: Dimmer 50, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_50 }
+  user.dimmer27.set: { label: Dimmer 27, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_27 }
+  user.landing1.set: { label: Landing 1, input: boolean, inputEvent: LIGHTING_LANDING_1 }
+  user.landing2.set: { label: Landing 2, input: boolean, inputEvent: LIGHTING_LANDING_2 }
+  user.landing3.set: { label: Landing 3, input: boolean, inputEvent: LIGHTING_LANDING_3 }
+  user.taxi1.set: { label: Taxi 1, input: boolean, inputEvent: LIGHTING_TAXI_1 }
+  user.taxi2.set: { label: Taxi 2, input: boolean, inputEvent: LIGHTING_TAXI_2 }
+  user.taxi3.set: { label: Taxi 3, input: boolean, inputEvent: LIGHTING_TAXI_3 }
+  user.landing4.set: { label: Landing 4, input: boolean, inputEvent: LIGHTING_LANDING_4 }
+  user.glare1.set: { label: Glareshield 1, input: boolean, inputEvent: LIGHTING_GLARESHIELD_1 }
+  user.glare2.set: { label: Glareshield 2, input: boolean, inputEvent: LIGHTING_GLARESHIELD_2 }
+  user.glare3.set: { label: Glareshield 3, input: boolean, inputEvent: LIGHTING_GLARESHIELD_3 }
+  user.pedestal.set: { label: Pedestal, input: boolean, inputEvent: LIGHTING_PEDESTRAL_1 }
+  user.cabin1.set: { label: Cabin 1, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_CABIN_1 }
+  user.cabin2.set: { label: Cabin 2, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_CABIN_2 }
+  user.cabin3.set: { label: Cabin 3, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_CABIN_3 }
+aliases:
+  "dial heading {value}": { command: flightGuidance.heading.set }
+  "dial speed {value}": { command: flightGuidance.speed.set }
+  "dial altitude {value}": { command: flightGuidance.altitude.set }
+  "dial vertical speed {value}": { command: flightGuidance.verticalSpeed.set }
+  "red beacon on": { command: lights.beacon.set, value: true }
+  "red beacon off": { command: lights.beacon.set, value: false }
+  "landing lamps on": { command: lights.landing.set, value: true }
+  "landing lamps off": { command: lights.landing.set, value: false }
+  "panel two brightness {value}": { command: user.panel2.set }
+  "panel four brightness {value}": { command: user.panel4.set }
+  "panel five brightness {value}": { command: user.panel5.set }
+  "panel three brightness {value}": { command: user.panel3.set }
+  "panel one brightness {value}": { command: user.panel1.set }
+  "dimmer two six brightness {value}": { command: user.dimmer26.set }
+  "dimmer two five brightness {value}": { command: user.dimmer25.set }
+  "dimmer two eight brightness {value}": { command: user.dimmer28.set }
+  "dimmer two nine brightness {value}": { command: user.dimmer29.set }
+  "dimmer three zero brightness {value}": { command: user.dimmer30.set }
+  "dimmer five zero brightness {value}": { command: user.dimmer50.set }
+  "dimmer two seven brightness {value}": { command: user.dimmer27.set }
+  "landing one on": { command: user.landing1.set, value: true }
+  "landing one off": { command: user.landing1.set, value: false }
+  "landing two on": { command: user.landing2.set, value: true }
+  "landing two off": { command: user.landing2.set, value: false }
+  "landing three on": { command: user.landing3.set, value: true }
+  "landing three off": { command: user.landing3.set, value: false }
+  "taxi one on": { command: user.taxi1.set, value: true }
+  "taxi one off": { command: user.taxi1.set, value: false }
+  "taxi two on": { command: user.taxi2.set, value: true }
+  "taxi two off": { command: user.taxi2.set, value: false }
+  "taxi three on": { command: user.taxi3.set, value: true }
+  "taxi three off": { command: user.taxi3.set, value: false }
+  "landing four on": { command: user.landing4.set, value: true }
+  "landing four off": { command: user.landing4.set, value: false }
+  "cabin one brightness {value}": { command: user.cabin1.set }
+  "cabin two brightness {value}": { command: user.cabin2.set }
+  "cabin three brightness {value}": { command: user.cabin3.set }
+  "glareshield one on": { command: user.glare1.set, value: true }
+  "glareshield one off": { command: user.glare1.set, value: false }
+  "glareshield two on": { command: user.glare2.set, value: true }
+  "glareshield two off": { command: user.glare2.set, value: false }
+  "glareshield three on": { command: user.glare3.set, value: true }
+  "glareshield three off": { command: user.glare3.set, value: false }
+  "pedestal light on": { command: user.pedestal.set, value: true }
+  "pedestal light off": { command: user.pedestal.set, value: false }

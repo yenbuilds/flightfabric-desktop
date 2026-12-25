@@ -1,0 +1,29 @@
+{
+  "format": "flightfabric.panel",
+  "version": 1,
+  "profileKey": "local/msfs/belugaxl",
+  "name": "BelugaXL",
+  "commandIds": [
+    "flightGuidance.speed.set",
+    "flightGuidance.heading.set",
+    "flightGuidance.altitude.set",
+    "lights.beacon.set",
+    "lights.landing.set",
+    "surfaces.flaps.adjust",
+    "surfaces.gear.set",
+    "surfaces.spoilersArmed.set"
+  ],
+  "layout": {
+    "style": "cockpit",
+    "items": [
+      { "face": "auto", "phone": [0, 0, 2, 2], "tablet": [0, 0, 2, 2] },
+      { "face": "auto", "phone": [2, 0, 2, 2], "tablet": [2, 0, 2, 2] },
+      { "face": "auto", "phone": [0, 2, 2, 2], "tablet": [4, 0, 2, 2] },
+      { "face": "auto", "phone": [0, 4, 1, 2], "tablet": [0, 2, 1, 2] },
+      { "face": "auto", "phone": [1, 4, 1, 2], "tablet": [1, 2, 1, 2] },
+      { "face": "auto", "phone": [2, 4, 2, 2], "tablet": [2, 2, 2, 2] },
+      { "face": "auto", "phone": [2, 2, 1, 2], "tablet": [4, 2, 1, 2] },
+      { "face": "auto", "phone": [3, 2, 1, 2], "tablet": [5, 2, 1, 2] }
+    ]
+  }
+}

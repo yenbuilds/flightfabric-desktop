@@ -9,7 +9,7 @@ const ts = require('typescript');
 // new aircraft family or source convention is introduced.
 const AIRCRAFT = /pmdg|fenix|flybywire|fbw|inibuilds|ifly|tfdi|a32nx|a32x|a380|a350|tristar|headwind[-_]?a3\d|workingtitle|justflight|asobo[-_]?787|md[-_]?11|toliss|zibo/i;
 const RAW_VARIABLE = /(?:\b[LSH]:[A-Za-z_]|\b[ASEI]_(?:FCU|FC|OVHD|PED|MIP|ECAM)_)/;
-const CONCRETE_IMPORT = /(?:^|[/\\])aircraft-integrations[/\\][^/\\]+[/\\]/;
+const CONCRETE_IMPORT = /(?:^|[/\\])aircraft-definitions[/\\][^/\\]+[/\\]/;
 const ROOTS = ['backend', 'frontend', 'electron', 'shared', 'packages'];
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'target', 'generated', '.git', 'vendor']);
 const SOURCE = /\.(?:[cm]?js|[cm]?ts|tsx|jsx|vue)$/i;
@@ -28,7 +28,7 @@ function mappingOwner(file) {
   // profiles/ owns the profile schema and vendor fallback exclusions.
   // Its loading code moved there on 12 December 2026 and follows the ordinary
   // rules, so only the data files keep the mapping-owner exception.
-  return file.startsWith('backend/aircraft/aircraft-integrations/')
+  return file.startsWith('backend/aircraft/aircraft-definitions/')
     || (file.startsWith('backend/aircraft/profiles/') && !SOURCE.test(file));
 }
 

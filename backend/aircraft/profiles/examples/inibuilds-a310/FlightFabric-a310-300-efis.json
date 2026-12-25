@@ -1,0 +1,27 @@
+{
+  "format": "flightfabric.panel",
+  "version": 1,
+  "profileKey": "bundled/msfs/inibuilds-a310",
+  "name": "A310 directors, displays and spoilers",
+  "commandIds": [
+    "user.armSpoilers.set",
+    "user.cptFd.set",
+    "user.foFd.set",
+    "user.cptMode.set",
+    "user.cptRange.set",
+    "user.foMode.set",
+    "user.foRange.set"
+  ],
+  "layout": {
+    "style": "cockpit",
+    "items": [
+      {"face":"auto","phone":[0,0,2,2],"tablet":[0,0,2,2]},
+      {"face":"auto","phone":[2,0,2,2],"tablet":[2,0,2,2]},
+      {"face":"auto","phone":[0,2,2,2],"tablet":[4,0,2,2]},
+      {"face":"auto","phone":[2,2,2,2],"tablet":[0,2,2,2]},
+      {"face":"auto","phone":[0,4,2,2],"tablet":[2,2,2,2]},
+      {"face":"auto","phone":[2,4,2,2],"tablet":[4,2,2,2]},
+      {"face":"auto","phone":[0,6,2,2],"tablet":[0,4,2,2]}
+    ]
+  }
+}

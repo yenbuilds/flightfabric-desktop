@@ -2026,14 +2026,14 @@ try {
     },
   });
 
-  const yamlAssets = fs.readdirSync(path.join(projectRoot, 'backend/aircraft/aircraft-integrations'))
-    .filter(file => file.endsWith('.yaml')).sort();
+  const { readAircraftDefinitionFiles } = require(path.join(stagedRoot, 'aircraft/integration-engine/definition-discovery'));
+  const yamlAssets = readAircraftDefinitionFiles(path.join(projectRoot, 'backend/aircraft/aircraft-definitions'));
   const migrationBaseline = require('../../tests/fixtures/aircraft-yaml-catalogue-baseline.json');
   const { projectPreExecutionCatalogue, projectPreSurfaceCorrectionProfile, executionBaseline, reviewedProfileFingerprints } = require('../../tests/helpers/pre-execution-catalogue-projection');
   verifyPackagedAircraft(packagedRoot);
   test('packaging retains exactly the authored YAML definitions',
-    JSON.stringify(fs.readdirSync(path.join(packagedRoot, 'aircraft/aircraft-integrations')).sort()) === JSON.stringify(yamlAssets));
-  const yamlPath = (root, asset) => path.join(root, 'aircraft', 'aircraft-integrations', asset);
+    JSON.stringify(readAircraftDefinitionFiles(path.join(packagedRoot, 'aircraft/aircraft-definitions'))) === JSON.stringify(yamlAssets));
+  const yamlPath = (root, asset) => path.join(root, 'aircraft', 'aircraft-definitions', asset);
   const restoreYaml = (asset) => fs.copyFileSync(yamlPath(stagedRoot, asset), yamlPath(packagedRoot, asset));
   for (const asset of yamlAssets) {
     test(
@@ -2193,17 +2193,17 @@ try {
     ['missing independent readback', doc => { delete doc.integration.actions['mcp.ias.set'].routes[0].readback; }, /definition/],
     ['unknown confirmation field', doc => { doc.integration.actions['mcp.ias.set'].routes[0].readback.fieldId = 'unknown.field'; }, /readback|definition/],
   ]) {
-    const asset = 'pmdg-737.yaml';
+    const asset = 'integrations/pmdg-737.yaml';
     const document = require('yaml').parse(fs.readFileSync(yamlPath(packagedRoot, asset), 'utf8'));
     mutate(document);
     fs.writeFileSync(yamlPath(packagedRoot, asset), JSON.stringify(document));
     expectStartupFailure('packaged full definition rejects ' + label, stderr => expected.test(stderr));
     restoreYaml(asset);
   }
-  fs.writeFileSync(yamlPath(packagedRoot, 'pmdg-737.yaml'),
-    fs.readFileSync(yamlPath(path.join(projectRoot, 'backend'), 'pmdg-737.yaml'), 'utf8') + '\nschemaVersion: 1\n');
+  fs.writeFileSync(yamlPath(packagedRoot, 'integrations/pmdg-737.yaml'),
+    fs.readFileSync(yamlPath(path.join(projectRoot, 'backend'), 'integrations/pmdg-737.yaml'), 'utf8') + '\nschemaVersion: 1\n');
   expectStartupFailure('packaged full definition rejects duplicate YAML keys', stderr => /unique|duplicate/i.test(stderr));
-  restoreYaml('pmdg-737.yaml');
+  restoreYaml('integrations/pmdg-737.yaml');
   for (const asset of yamlAssets) {
     fs.unlinkSync(yamlPath(packagedRoot, asset));
     let error;
@@ -2215,7 +2215,7 @@ try {
     }
     restoreYaml(asset);
   }
-  fs.copyFileSync(yamlPath(path.join(projectRoot, 'backend'), 'pmdg-737.yaml'), yamlPath(packagedRoot, 'pmdg-737.yaml'));
+  fs.copyFileSync(yamlPath(path.join(projectRoot, 'backend'), 'integrations/pmdg-737.yaml'), yamlPath(packagedRoot, 'integrations/pmdg-737.yaml'));
   fs.renameSync(
     path.join(packagedRoot, 'node_modules', 'yaml'),
     path.join(aircraftPackagingFixture, 'withheld-yaml'),
@@ -2310,7 +2310,9 @@ try {
     ['aircraft/integration-engine/schemas/behavior-schema.js', ['assertIntegrationBehavior']],
     ['aircraft/profiles/aircraft-profile-model.js', ['normalizeProfileDocument']],
     ['aircraft/recipes/com-radio-contract.js', ['comRadioOperations']],
-    ['aircraft/control/aircraft-command-catalogue.js', ['buildAircraftCommandCatalogue', 'cockpitLightingGroups']],
+    ['aircraft/control/aircraft-command-catalogue.js', ['buildAircraftCommandCatalogue', 'cockpitLightingGroups', 'loadUserAircraft']],
+    ['aircraft/control/user-aircraft.js', []],
+    ['aircraft/profiles/user-aircraft-schema.json', []],
     ['aircraft/recipes/barometer-execution.js', ['resolveBarometerExecution']],
     ['aircraft/recipes/fbw-a32nx-mcdu-minimums-contract.js', ['hasValidMcduMinimumsRecipe']],
     ['aircraft/recipes/fbw-a32nx-mcdu-minimums.js', ['readMcduMinimumsPage', 'executeMcduMinimums', 'resolveMinimumsExecution']],
@@ -2336,8 +2338,8 @@ try {
     );
   }
   test('packaged aircraft definition directory contains YAML data only',
-    fs.readdirSync(path.join(packagedRoot, 'aircraft/aircraft-integrations'), { withFileTypes: true })
-      .every(entry => entry.isFile() && entry.name.endsWith('.yaml')));
+    fs.readdirSync(path.join(packagedRoot, 'aircraft/aircraft-definitions'), { withFileTypes: true, recursive: true })
+      .every(entry => entry.isDirectory() || (entry.isFile() && entry.name.endsWith('.yaml'))));
   const lockedWebSocketVersion = JSON.parse(
     fs.readFileSync(path.join(projectRoot, 'backend', 'package-lock.json'), 'utf8'),
   ).packages['node_modules/ws'].version;

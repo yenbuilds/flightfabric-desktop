@@ -7,6 +7,22 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('path');
 const { EventEmitter } = require('node:events');
+
+// Loading the bridge also loads settings. Isolate it before the first config import.
+const appData = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-lvar-settings-'));
+const previousPaths = new Map<string, string | undefined>();
+for (const key of ['APPDATA', 'XDG_CONFIG_HOME', 'HOME', 'USERPROFILE']) {
+  previousPaths.set(key, process.env[key]);
+  process.env[key] = appData;
+}
+test.after(() => {
+  for (const [key, value] of previousPaths) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  fs.rmSync(appData, { recursive: true, force: true });
+});
+
 const {
   MOBIFLIGHT_MAX_CALCULATOR_CODE_LENGTH,
 } = require('../../utils/mobiflight-protocol.js') as typeof import('../../utils/mobiflight-protocol.js');
@@ -185,7 +201,12 @@ function withPatchedBridge(
     }
   }
 
-  fs.existsSync = existsSync || fs.existsSync;
+  // Hiding settings.json here would make startup replace it with defaults.
+  if (existsSync) {
+    fs.existsSync = (candidate: string) => typeof candidate === 'string'
+      && (candidate === env.LVAR_SIDECAR_BINARY || /^ff-rust-simconnect-sidecar(?:\.exe)?$/i.test(path.basename(candidate)))
+      ? existsSync(candidate) : originalExistsSync(candidate);
+  }
   childProcess.spawnSync = spawnSync || childProcess.spawnSync;
 
   delete require.cache[require.resolve(configPath)];
@@ -208,6 +229,18 @@ function withPatchedBridge(
     }
   }
 }
+
+test('a missing sidecar does not reset existing onboarding and recording preferences', () => {
+  const settingsFile = require('../../utils/storage-paths.js').resolveSettingsFilePath();
+  assert.ok(settingsFile.startsWith(appData + path.sep));
+  const existing = JSON.stringify({ _version: 4, onboarding: { completed: true }, recording: { autoStart: false } });
+  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+  fs.writeFileSync(settingsFile, existing);
+  withPatchedBridge({ existsSync: () => false }, () => {
+    assert.equal(fs.existsSync(settingsFile), true);
+    assert.equal(fs.readFileSync(settingsFile, 'utf8'), existing);
+  });
+});
 
 test('LvarSidecarBridge auto mode prefers Rust sidecar when probe succeeds', () => {
   const rustBinary = 'C:\\ff\\ff-rust-simconnect-sidecar.exe';

@@ -1,9 +1,10 @@
 import type { LightingPresetGroup } from '../integration-engine/schemas/cockpit-lighting-schema.js';
-import type { AircraftCommandBinding, AircraftCommandInput } from '../integration-engine/schemas/command-schema.js';
+import type { AircraftCommandBinding, AircraftCommandDefinition, AircraftCommandInput } from '../integration-engine/schemas/command-schema.js';
 /** Return independent presentation values; callers cannot mutate the frozen catalogue. */
 export declare function cockpitLightingGroups(adapterId: string): readonly LightingPresetGroup[];
 type GenericRecord = Record<string, any>;
 export type AircraftCommandConfiguration = Readonly<{
+    definitions?: Readonly<Record<string, AircraftCommandDefinition>>;
     bindings: readonly AircraftCommandBinding[];
     id: string;
 }>;
@@ -15,18 +16,47 @@ export type NormalizedAircraftCommandRequest = Readonly<{
     requestId: string | null;
 }>;
 export declare function resolveAircraftCommandConfiguration(profile: unknown): AircraftCommandConfiguration;
+export declare function loadUserAircraft(root: string, loadBase: (override: string | undefined, titles: readonly string[]) => GenericRecord | null): void;
 export declare function resolveAircraftCommandRequest(rawRequest: unknown, profile: unknown): GenericRecord;
-export declare function buildPanelDesignCatalogue(profile: unknown): {
-    configurationId: string;
+export declare function buildAircraftCommandCatalogue(profile: unknown, options: {
+    profileRevision?: unknown;
+    resolveControl: (request: unknown) => GenericRecord;
+}): {
+    profileKey: string;
+    profileRevision: number;
     commands: {
-        msfsRadio?: true;
-        id: string;
-        label: string;
-        group: string;
-        kind: "action" | "preset";
-        input: AircraftCommandInput;
-        description: string;
-        speech: Readonly<{
+        switchFields?: readonly Readonly<{
+            fieldId: string;
+            label: string;
+        }>[];
+        brightnessFields?: readonly string[];
+        dial?: Readonly<{
+            field: string;
+            round?: "floor";
+            managed?: string;
+            dashed?: string;
+            when?: Readonly<Record<string, boolean>>;
+            mode?: Readonly<{
+                field: string;
+                value: boolean | string;
+                alternate: string;
+            }>;
+            scaleField?: string;
+            scaleCommands?: Readonly<Record<string, string>>;
+        }>;
+        indication?: Readonly<{
+            fields: readonly string[];
+            states?: Readonly<Record<string, boolean | string>>;
+            when?: Readonly<Record<string, boolean>>;
+            exclusive?: readonly string[];
+        }>;
+        observations?: readonly Readonly<{
+            fieldId: string;
+            expectedValue: boolean | string;
+            label: string;
+            inhibitsRequest?: boolean;
+        }>[];
+        speech?: Readonly<{
             example?: string;
             fixedInputs?: Readonly<Record<string, Readonly<{
                 value: boolean;
@@ -34,10 +64,22 @@ export declare function buildPanelDesignCatalogue(profile: unknown): {
             hints?: readonly string[];
             patterns: readonly string[];
         }>;
+        description?: string;
+        group: string;
+        kind: "action" | "preset";
+        input: AircraftCommandInput;
+        msfsRadio?: boolean;
+        id: string;
+        label: string;
     }[];
+    inventory: GenericRecord[];
+    personalAliases?: {
+        [x: string]: {
+            command: string;
+            value?: boolean | string | number;
+        };
+    };
+    panelProfileKey?: string;
+    configurationId: string;
 };
-export declare function buildAircraftCommandCatalogue(profile: unknown, options: {
-    profileRevision?: unknown;
-    resolveControl: (request: unknown) => GenericRecord;
-}): GenericRecord;
 export {};

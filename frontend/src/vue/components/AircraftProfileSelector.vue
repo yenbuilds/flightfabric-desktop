@@ -53,6 +53,7 @@ const unmatchedOverrideActive = computed(() => (
   && !profiles.selectableBuiltInProfiles.some((profile) => profiles.isProfileOverrideSelected(profile))
 ));
 const profileSelectionLabel = computed(() => {
+  if (status.aircraftProfile.custom) return 'Custom controls';
   if (status.aircraftProfile.manualOverride) return 'Manual override';
   return String(status.aircraftProfile.profileId || '').toLowerCase() === 'generic'
     ? 'Standard controls'
@@ -113,7 +114,7 @@ onUnmounted(() => {
     <span
       id="aircraft-profile-name"
       class="min-w-0 flex-1 truncate text-[10px] leading-4 text-muted-fg"
-      :title="profileSummaryLabel"
+      :title="[profileSummaryLabel, status.aircraftProfile.profileKey, status.aircraftProfile.aircraftName].filter(Boolean).join(' · ')"
     >
       {{ profileSummaryLabel }}
     </span>

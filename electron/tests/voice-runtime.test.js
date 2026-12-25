@@ -89,7 +89,7 @@ test('aircraft command hints stay represented in the Zipformer hotwords', () => 
   const aircraftDir = path.resolve(ORIGINAL_SOURCE_DIR, '..', 'backend', 'aircraft');
   const { loadTypeScriptCommonJs } = require('../../scripts/typescript-source-loader');
   const { loadSharedCommands } = loadTypeScriptCommonJs(path.join(aircraftDir, 'integration-engine', 'schemas', 'command-schema.ts'));
-  const { commands } = loadSharedCommands(path.join(aircraftDir, 'aircraft-integrations', 'shared-commands.yaml'));
+  const { commands } = loadSharedCommands(path.join(aircraftDir, 'aircraft-definitions', 'shared-commands.yaml'));
   const catalogueSource = fs.readFileSync(path.join(aircraftDir, 'control', 'aircraft-command-catalogue.ts'), 'utf8');
   const hotwordPhrases = new Set(
     fs.readFileSync(path.resolve(ORIGINAL_SOURCE_DIR, 'resources', 'voice', 'hotwords.txt'), 'utf8')

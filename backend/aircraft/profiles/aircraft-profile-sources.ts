@@ -1,5 +1,5 @@
 import { AIRCRAFT_DEFINITION_MAX_BYTES, bundledProfileKeySchema, createDocumentValidator, loadYamlDocument, strictObject } from '../integration-engine/yaml-reader.js';
-import { readAircraftDefinitionFiles, SHARED_COMMANDS_FILE } from '../integration-engine/definition-discovery.js';
+import { isIntegrationDefinitionFile, readAircraftDefinitionFiles, SHARED_COMMANDS_FILE } from '../integration-engine/definition-discovery.js';
 
 const path: typeof import('node:path') = require('node:path');
 
@@ -14,7 +14,7 @@ export type BundledProfileSource = Readonly<{
   rawProfile: ProfileDocument;
 }>;
 
-export const BUNDLED_PROFILE_SOURCE_DIR = path.join(__dirname, '..', 'aircraft-integrations');
+export const BUNDLED_PROFILE_SOURCE_DIR = path.join(__dirname, '..', 'aircraft-definitions');
 const validateDocument = createDocumentValidator<AircraftDocument>({
   ...strictObject({
     schemaVersion: { const: 1 },
@@ -45,6 +45,9 @@ function getSourceIndex(directory: string): ReadonlyMap<string, BundledProfileSo
     if (file === SHARED_COMMANDS_FILE) continue;
     const filePath = path.join(root, file);
     const document = loadYamlDocument(filePath, validateDocument, AIRCRAFT_DEFINITION_MAX_BYTES);
+    if (Boolean(document.integration) !== isIntegrationDefinitionFile(file)) {
+      throw new Error(`Aircraft integration documents belong in integrations/ and standalone profiles in profiles/: "${filePath}"`);
+    }
     for (const [profileKey, rawProfile] of Object.entries(document.profiles || {})) {
       const [, simulator, id] = profileKey.split('/') as ['bundled', 'msfs' | 'xplane', string];
       if (rawProfile.id !== id || (rawProfile.namespace !== undefined && rawProfile.namespace !== 'bundled')

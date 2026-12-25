@@ -40,7 +40,8 @@ const { isClientMessageAuthorized } = require('./client-message-authorization');
 import { createFlightPlanRelay, normalizeRouteAirportCode, sanitizeFlightPlanFields } from '../flight-plan/flight-plan-relay';
 import { isLocalDesktop, PUBLIC_STORAGE_LABELS } from './server-message-projection';
 import { aircraftPanelLibrary } from '../settings/aircraft-panels';
-import { buildPanelDesignCatalogue } from '../../aircraft/control/aircraft-command-catalogue';
+import { buildPanelDesignCatalogue } from '../../aircraft/control/aircraft-control-service';
+import { userAircraft } from '../../aircraft/control/user-aircraft';
 const { sanitizeVoiceStatusFields } = require('./voice-status-relay') as typeof import('./voice-status-relay');
 
 type AnyRecord = Record<string, any>;
@@ -713,19 +714,19 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
       const profileKey = msg.profileKey;
       try {
         if (studio) {
-          // Only the privileged desktop may open a different bundled profile.
+          // Only the privileged desktop may open a different validated profile.
           // Never resolve a client-supplied path or change the active profile.
           const entry = profileLoader.listProfiles().find((item: AnyRecord) =>
             !item.abstract && item.qualifiedId === profileKey);
-          const profile = entry && profileLoader.loadProfile(entry.qualifiedId);
-          if (!profile || profile._profileKey !== profileKey) {
+          const profile = userAircraft.studio(profileKey) || (entry && profileLoader.loadProfile(entry.qualifiedId));
+          if (!profile || (userAircraft.get(profile)?.key ?? profile._profileKey) !== profileKey) {
             ws.send(JSON.stringify({ ...reply, error: 'profile' }));
             return;
           }
           if (!save) catalogue = buildPanelDesignCatalogue(profile);
         } else {
           const profile = profileLoader.getActiveProfile();
-          if (!profileKey || profileKey !== (profile?._profileKey || profile?._qualifiedId)
+          if (!profileKey || profileKey !== (userAircraft.get(profile)?.key || profile?._profileKey || profile?._qualifiedId)
               || msg.profileRevision !== profileLoader.getActiveProfileRevision()) {
             ws.send(JSON.stringify({ ...reply, error: 'profile' }));
             return;
@@ -739,7 +740,7 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
       ws.send(JSON.stringify({ ...reply, ...result.library, catalogue, error: result.error,
         ...(!studio ? { profileRevision: msg.profileRevision } : {}) }));
       // Studio metadata and inactive aircraft layouts stay on the desktop.
-      if (save && !result.error && profileKey === profileLoader.getActiveProfileId()) {
+      if (save && !result.error && profileKey === (userAircraft.get(profileLoader.getActiveProfile())?.key ?? profileLoader.getActiveProfileId())) {
         broadcast?.({ type, ...result.library, profileRevision: profileLoader.getActiveProfileRevision() });
       }
       return;
@@ -1316,7 +1317,9 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     case 'listProfiles': {
       try {
         const profiles = profileLoader.listProfiles();
-        ws.send(JSON.stringify({ type: MSG.PROFILE_LIST, profiles }));
+        ws.send(JSON.stringify({ type: MSG.PROFILE_LIST, profiles, ...(isLocalDesktop(ws) ? {
+          customProfiles: userAircraft.profiles, customIssues: userAircraft.issues,
+        } : {}) }));
       } catch (err) {
         Debug.log('ws', 'listProfiles error', { error: err.message });
         ws.send(JSON.stringify({ type: MSG.PROFILE_ERROR, errors: ['Failed to list profiles'] }));

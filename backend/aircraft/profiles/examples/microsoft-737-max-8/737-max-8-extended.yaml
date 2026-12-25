@@ -1,0 +1,57 @@
+# Asobo 737 MAX 8 Passengers, MSFS 2024 1.9.37.0. Named inputs observed via SimConnect.
+# Brightness writes use fractions, e.g. 0.6 for 60%. The aircraft reports percent.
+# Requires extended standard operations. Keep only one YAML for this key.
+schemaVersion: 1
+override: bundled/msfs/microsoft-737-max-8
+replace:
+  radios.nav1.setStandby: { standard: true }
+  radios.nav2.setStandby: { standard: true }
+  surfaces.spoilersArmed.set: { standard: true }
+add:
+  radios.com1.setStandby: { standard: true }
+  radios.com2.setStandby: { standard: true }
+  surfaces.autobrake.stepUp: { standard: true }
+  surfaces.autobrake.stepDown: { standard: true }
+  user.captOuter.set: { label: Captain outer, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_OUTBD_DU_BRIGHT_1 }
+  user.captInner.set: { label: Captain inner, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_INBD_DU_BRIGHT_1 }
+  user.foInner.set: { label: First officer inner, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_INBD_DU_BRIGHT_2 }
+  user.foOuter.set: { label: First officer outer, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_OUTBD_DU_BRIGHT_2 }
+  user.pedestalFlood.set: { label: Pedestal flood, input: number, min: 0, max: 1, step: 0.01, inputEvent: PDSTL_LIGHT_FLOOD }
+  user.pedestalPanel.set: { label: Pedestal panel, input: number, min: 0, max: 1, step: 0.01, inputEvent: PDSTL_LIGHT_PANEL }
+  user.panel1.set: { label: Captain panel, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_MAIN_PANEL_BRIGHT_1 }
+  user.panel2.set: { label: First officer panel, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_MAIN_PANEL_BRIGHT_2 }
+  user.map1.set: { label: Captain map, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_MAP_LIGHT_1 }
+  user.map2.set: { label: First officer map, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_MAP_LIGHT_2 }
+  user.background.set: { label: Background, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_BACKGROUND_LIGHT }
+  user.flood.set: { label: Mode panel flood, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_AFDS_FLOOD }
+  user.overhead.set: { label: Overhead panel, input: number, min: 0, max: 1, step: 0.01, inputEvent: PANEL_BRIGHT_PANEL_LIGHT }
+  user.breaker.set: { label: Circuit breaker, input: number, min: 0, max: 1, step: 0.01, inputEvent: PANEL_BRIGHT_CIRCUIT_BREAKER_LIGHT }
+aliases:
+  "captain outer dim": { command: user.captOuter.set, value: 0.55 }
+  "captain outer normal": { command: user.captOuter.set, value: 0.6 }
+  "captain inner dim": { command: user.captInner.set, value: 0.55 }
+  "captain inner normal": { command: user.captInner.set, value: 0.6 }
+  "first officer inner dim": { command: user.foInner.set, value: 0.55 }
+  "first officer inner normal": { command: user.foInner.set, value: 0.6 }
+  "first officer outer dim": { command: user.foOuter.set, value: 0.55 }
+  "first officer outer normal": { command: user.foOuter.set, value: 0.6 }
+  "pedestal flood low": { command: user.pedestalFlood.set, value: 0.1 }
+  "pedestal flood off": { command: user.pedestalFlood.set, value: 0 }
+  "pedestal panel low": { command: user.pedestalPanel.set, value: 0.1 }
+  "pedestal panel off": { command: user.pedestalPanel.set, value: 0 }
+  "captain panel low": { command: user.panel1.set, value: 0.1 }
+  "captain panel off": { command: user.panel1.set, value: 0 }
+  "first officer panel low": { command: user.panel2.set, value: 0.1 }
+  "first officer panel off": { command: user.panel2.set, value: 0 }
+  "captain map low": { command: user.map1.set, value: 0.1 }
+  "captain map off": { command: user.map1.set, value: 0 }
+  "first officer map low": { command: user.map2.set, value: 0.1 }
+  "first officer map off": { command: user.map2.set, value: 0 }
+  "background low": { command: user.background.set, value: 0.1 }
+  "background off": { command: user.background.set, value: 0 }
+  "mode panel flood low": { command: user.flood.set, value: 0.1 }
+  "mode panel flood off": { command: user.flood.set, value: 0 }
+  "overhead panel low": { command: user.overhead.set, value: 0.1 }
+  "overhead panel off": { command: user.overhead.set, value: 0 }
+  "circuit breaker low": { command: user.breaker.set, value: 0.1 }
+  "circuit breaker off": { command: user.breaker.set, value: 0 }

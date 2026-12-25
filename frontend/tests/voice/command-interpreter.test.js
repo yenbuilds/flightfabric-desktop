@@ -3,8 +3,57 @@ import assert from 'node:assert/strict';
 import { normalizeVoiceText, parseAviationNumber } from '../../src/voice/aviation-number-parser.js';
 import {
   incompleteVoiceCommandPrompt,
+  hasVoiceCommands,
   interpretAircraftVoiceCommand,
 } from '../../src/voice/command-interpreter.js';
+
+test('personal phrases resolve a single active switch without shadowing reserved or incomplete commands', () => {
+  const fan = { id: 'user.cabinFan.set', label: 'Cabin fan', input: { kind: 'boolean' } };
+  const heading = { id: 'flightGuidance.heading.set', input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees' },
+    speech: { patterns: ['set heading {value}'] } };
+  const apu = { id: 'configuration.apu.start', input: { kind: 'none' }, speech: { patterns: ['start the apu'] } };
+  const alias = { command: fan.id, value: true };
+  const catalogue = {
+    commands: { [fan.id]: fan }, inventory: [fan, heading, apu],
+    personalAliases: {
+      'cabin fan on': alias, 'cabin fan off': { ...alias, value: false }, 'bad fan': { ...alias, value: 2 },
+      'start the apu': alias, 'start the': alias, 'set heading': alias, 'set heading ninety': alias,
+      'set heading five hundred': alias, 'what is the departure': alias, 'open approach panel': alias,
+    },
+  };
+  assert.equal(hasVoiceCommands(catalogue), true);
+  for (const value of [true, false]) {
+    const match = interpretAircraftVoiceCommand(value ? 'Cabin fan ON' : 'Cabin fan off', catalogue);
+    assert.equal(match.commandId, fan.id);
+    assert.deepEqual(match.input, { value });
+  }
+  for (const phrase of Object.keys(catalogue.personalAliases).slice(2)) {
+    assert.equal(interpretAircraftVoiceCommand(phrase, catalogue).ok, false, phrase);
+  }
+  assert.equal(interpretAircraftVoiceCommand('cabin fan on', { ...catalogue, commands: [] }).ok, false);
+  assert.equal(interpretAircraftVoiceCommand('start the apu', { ...catalogue, commands: [apu, fan] }).commandId, apu.id);
+});
+
+test('personal numeric phrases use the active range and spoken number parser alongside fixed and button aliases', () => {
+  const flood = { id: 'user.flood.set', input: { kind: 'number', min: 0, max: 100, step: 5, units: 'percent' } };
+  const call = { id: 'user.call.press', input: { kind: 'none' } };
+  const trim = { id: 'user.trim.turn', input: { kind: 'enum', values: ['decrease', 'increase'] } };
+  const catalogue = { commands: [flood, call, trim], personalAliases: {
+    'set cabin flood {value}': { command: flood.id },
+    'call cabin': { command: call.id }, 'trim down': { command: trim.id, value: 'decrease' },
+  } };
+  const match = phrase => interpretAircraftVoiceCommand(phrase, catalogue);
+  assert.deepEqual(match('set cabin flood twenty five').input, { value: 25 });
+  assert.deepEqual(match('set cabin flood zero').input, { value: 0 });
+  assert.deepEqual(match('call cabin').input, {});
+  assert.deepEqual(match('trim down').input, { value: 'decrease' });
+  for (const phrase of ['set cabin flood', 'set cabin flood twenty two', 'set cabin flood 110',
+    'set cabin flood 50 and call cabin', 'call cabin one']) assert.equal(match(phrase).ok, false, phrase);
+  catalogue.personalAliases['set cabin flood fifty'] = { command: call.id };
+  assert.equal(match('set cabin flood fifty').reason, 'ambiguous');
+  catalogue.commands = [call, trim];
+  assert.equal(match('set cabin flood twenty five').ok, false);
+});
 
 test('complete spoken letter names work in command names, modes and units without changing numbers', () => {
   const commands = [

@@ -2,6 +2,7 @@
 
 import { normalizeComFrequencyMhz } from '../../utils/radio-frequency.js';
 import { encodeSquawkBco16 } from '../../utils/transponder-code.js';
+import { userAircraft } from './user-aircraft';
 import type { AircraftIntegrationDefinition } from '../integration-engine/integration-types.js';
 import type { LightingPresetGroup, LightingPresetSwitch } from '../integration-engine/schemas/cockpit-lighting-schema.js';
 import type {
@@ -14,7 +15,7 @@ import type {
 } from '../integration-engine/schemas/command-schema.js';
 
 // Command vocabulary and per-aircraft bindings are data: see
-// aircraft-integrations/shared-commands.yaml and each integration's `commands`
+// aircraft-definitions/shared-commands.yaml and each integration's `commands`
 // section. This module holds only rules that are the same for every aircraft.
 const { defaultAircraftCommandSet, defaultAircraftIntegrationRegistry } = require('../integration-engine') as {
   defaultAircraftCommandSet: AircraftCommandSet;
@@ -25,6 +26,7 @@ const { defaultAircraftCommandSet, defaultAircraftIntegrationRegistry } = requir
 };
 
 const AIRCRAFT_COMMAND_DEFINITIONS: Readonly<Record<string, AircraftCommandDefinition>> = defaultAircraftCommandSet.definitions;
+const PANEL_LIGHTING_PATTERNS = ['set panel lighting {value}', 'set panel backlighting {value}', 'set panel lights {value}'];
 const GENERIC_AIRCRAFT_COMMAND_CONFIGURATION: AircraftCommandConfiguration = Object.freeze({
   id: 'generic',
   bindings: defaultAircraftCommandSet.genericBindings,
@@ -50,6 +52,7 @@ function withShortSettingPatterns(speech: AircraftCommandDefinition['speech']): 
 }
 
 export type AircraftCommandConfiguration = Readonly<{
+  definitions?: Readonly<Record<string, AircraftCommandDefinition>>;
   bindings: readonly AircraftCommandBinding[];
   id: string;
 }>;
@@ -227,6 +230,8 @@ function simulatorRadioBindings(adapterId: string, profile: unknown): AircraftCo
 }
 
 export function resolveAircraftCommandConfiguration(profile: unknown): AircraftCommandConfiguration {
+  const local = userAircraft.get(profile);
+  if (local) return local.configuration;
   const adapterId = getDeclaredAdapterId(profile);
   const controls = (profile as GenericRecord | null)?.integration?.controls;
   // `defaults: none` makes the authored list the aircraft's command set;
@@ -281,8 +286,7 @@ export function resolveAircraftCommandConfiguration(profile: unknown): AircraftC
       ...(target === 'cockpit' && hasAmbient ? {
         label: 'Panel backlighting',
         speech: {
-          patterns: ['set cockpit lighting {value}', 'set cockpit lights {value}',
-            'set panel lighting {value}', 'set panel backlighting {value}', 'set panel lights {value}'],
+          patterns: ['set cockpit lighting {value}', 'set cockpit lights {value}', ...PANEL_LIGHTING_PATTERNS],
           example: 'panel lights fifty percent',
           hints: ['SET PANEL BACKLIGHTING', 'SET COCKPIT LIGHTING'],
         },
@@ -303,11 +307,11 @@ function normalizeProfileRevision(value: unknown): number | null {
   return Number.isSafeInteger(numeric) && numeric >= 0 ? numeric : null;
 }
 
-function normalizeAircraftCommandRequest(rawRequest: unknown): NormalizedAircraftCommandRequest | null {
+function normalizeAircraftCommandRequest(rawRequest: unknown, definitions = AIRCRAFT_COMMAND_DEFINITIONS): NormalizedAircraftCommandRequest | null {
   if (!rawRequest || typeof rawRequest !== 'object' || Array.isArray(rawRequest)) return null;
   const request = rawRequest as GenericRecord;
   const commandId = typeof request.commandId === 'string' ? request.commandId.trim() : '';
-  if (!Object.prototype.hasOwnProperty.call(AIRCRAFT_COMMAND_DEFINITIONS, commandId)) return null;
+  if (!Object.prototype.hasOwnProperty.call(definitions, commandId)) return null;
   if (request.input != null && (typeof request.input !== 'object' || Array.isArray(request.input))) return null;
   return Object.freeze({
     commandId,
@@ -327,10 +331,10 @@ function isStepAligned(value: number, min: number, step: number): boolean {
 
 function normalizeCommandInput(
   definition: AircraftCommandDefinition,
-  binding: AircraftCommandBinding,
+  binding: AircraftCommandBinding | undefined,
   rawInput: Readonly<Record<string, unknown>>,
 ): Readonly<{ ok: true; input: Readonly<Record<string, boolean | number | string>> } | { ok: false; error: string }> {
-  const contract = binding.input || definition.input;
+  const contract = binding?.input || definition.input;
   const keys = Object.keys(rawInput);
   if (contract.kind === 'none') {
     if (keys.length > 0) return { ok: false, error: `${definition.label} does not accept input.` };
@@ -404,12 +408,44 @@ function requestsForBinding(
     : null;
 }
 
+export function loadUserAircraft(root: string, loadBase: (override: string | undefined, titles: readonly string[]) => GenericRecord | null) {
+  userAircraft.load(root, {
+    base(override, titles) {
+      const profile = loadBase(override, titles);
+      if (!profile || (override && profile._profileKey !== override) || profile.abstract) return null;
+      return { profile, name: profile.name, ...resolveAircraftCommandConfiguration(profile) };
+    },
+    definitions: AIRCRAFT_COMMAND_DEFINITIONS,
+    speechPatterns: [
+      ...Object.values(AIRCRAFT_COMMAND_DEFINITIONS).flatMap(command => command.speech?.patterns ?? []),
+      ...PANEL_LIGHTING_PATTERNS,
+    ],
+    eligible(profile, binding) {
+      const integration = defaultAircraftIntegrationRegistry.resolveIntegration(getDeclaredAdapterId(profile),
+        { profileKey: (profile as GenericRecord)._profileKey });
+      const requests = binding.kind === 'choice' ? Object.values(binding.choices)
+        : binding.kind === 'input' || binding.kind === 'fixed' ? [binding.request] : [];
+      return requests.length > 0 && requests.every(request => {
+        if (['lights', 'autopilot', 'radios', 'spoilers', 'autobrake'].includes(request.control)) return true;
+        const action = request.actionId && integration?.actions[request.actionId];
+        return !!action && action.routes.every(route => route.transport !== 'sdk');
+      });
+    },
+    normalizeAlias(definition, binding, alias) {
+      const inputValue = alias.value === undefined ? {} : { value: alias.value };
+      const normalized = normalizeCommandInput(definition, binding, inputValue);
+      return normalized.ok ? { command: alias.command, ...normalized.input } : null;
+    },
+  });
+}
+
 export function resolveAircraftCommandRequest(rawRequest: unknown, profile: unknown): GenericRecord {
-  const request = normalizeAircraftCommandRequest(rawRequest);
+  const configuration = resolveAircraftCommandConfiguration(profile);
+  const request = normalizeAircraftCommandRequest(rawRequest, configuration.definitions);
   if (!request) {
     return { ok: false, code: 'invalid_command_request', error: 'Invalid aircraft command request.' };
   }
-  return resolveConfiguredCommand(request, resolveAircraftCommandConfiguration(profile));
+  return resolveConfiguredCommand(request, configuration);
 }
 
 function resolveConfiguredCommand(
@@ -426,7 +462,7 @@ function resolveConfiguredCommand(
       configurationId: configuration.id,
     };
   }
-  const definition = { ...AIRCRAFT_COMMAND_DEFINITIONS[request.commandId],
+  const definition = { ...(configuration.definitions ?? AIRCRAFT_COMMAND_DEFINITIONS)[request.commandId],
     ...(binding.label ? { label: binding.label } : {}), ...(binding.speech ? { speech: binding.speech } : {}) };
   const normalizedInput = normalizeCommandInput(definition, binding, request.input);
   if (normalizedInput.ok === false) {
@@ -520,32 +556,13 @@ function describeCommand(binding: AircraftCommandBinding, definition: AircraftCo
   };
 }
 
-// Editing uses the exact profile's authored controls, even with no provider.
-// Only the live catalogue below resolves and advertises executable routes.
-export function buildPanelDesignCatalogue(profile: unknown) {
-  const configuration = resolveAircraftCommandConfiguration(profile);
-  const commands = configuration.bindings.flatMap(binding => {
-    const definition = AIRCRAFT_COMMAND_DEFINITIONS[binding.commandId];
-    // Studio receives only a description of this guarded tile. The live
-    // catalogue still owns the complete APU sequence and its observations.
-    if (!definition || (definition.kind === 'preset' && binding.commandId !== 'configuration.apu.start')) return [];
-    // A generic NAV entry may be inherited even when the aircraft opts out
-    // of standard NAV events. Do not offer a panel that will disappear live.
-    if ('request' in binding && binding.request.control === 'radios' && !binding.msfsRadio
-      && (profile as GenericRecord)?.integration?.controls?.genericFallback !== true) return [];
-    const { id, label, group, kind, input, description, speech, msfsRadio } = describeCommand(binding, definition);
-    return [{ id, label, group, kind, input, description, speech, ...(msfsRadio ? { msfsRadio } : {}) }];
-  });
-  return { configurationId: configuration.id, commands };
-}
-
 export function buildAircraftCommandCatalogue(
   profile: unknown,
   options: {
     profileRevision?: unknown;
     resolveControl: (request: unknown) => GenericRecord;
   },
-): GenericRecord {
+) {
   const configuration = resolveAircraftCommandConfiguration(profile);
   const profileKey = String(
     (profile as GenericRecord | null)?._profileKey
@@ -553,11 +570,11 @@ export function buildAircraftCommandCatalogue(
       || (profile as GenericRecord | null)?.id
       || 'generic',
   );
-  const commands: GenericRecord[] = [];
+  const commands: ReturnType<typeof describeCommand>[] = [];
   const inventory: GenericRecord[] = [];
   // Sample against this build's bindings. Provider availability is checked for every route.
   for (const binding of configuration.bindings) {
-    const definition = AIRCRAFT_COMMAND_DEFINITIONS[binding.commandId];
+    const definition = (configuration.definitions ?? AIRCRAFT_COMMAND_DEFINITIONS)[binding.commandId];
     if (!definition) continue;
     const inputContract = binding.input || definition.input;
     const actionIds = new Set<string>();
@@ -593,8 +610,12 @@ export function buildAircraftCommandCatalogue(
     });
     if (allRoutesAvailable) commands.push(descriptor);
   }
+  const local = userAircraft.get(profile);
+  const personalAliases = { ...userAircraft.aliases, ...local?.aliases };
   return {
     configurationId: configuration.id,
+    ...(local ? { panelProfileKey: local.key } : {}),
+    ...(Object.keys(personalAliases).length ? { personalAliases } : {}),
     profileKey,
     profileRevision: normalizeProfileRevision(options.profileRevision),
     commands,
@@ -604,9 +625,9 @@ export function buildAircraftCommandCatalogue(
 
 
 module.exports = {
+  loadUserAircraft,
   cockpitLightingGroups,
   buildAircraftCommandCatalogue,
-  buildPanelDesignCatalogue,
   resolveAircraftCommandConfiguration,
   resolveAircraftCommandRequest,
 };

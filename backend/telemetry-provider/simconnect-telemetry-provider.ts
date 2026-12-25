@@ -99,7 +99,7 @@ const sdkRegistry = require('./sdk-registry.js') as {
 const { makeSpoilersObj } = require('../aircraft/state/spoilers');
 const { decodeLights } = require('../telemetry-provider/simulator-state');
 import { inferSurfaceCondition } from '../utils/weather-telemetry';
-const { encodeFrequencyBcd16Mhz } = require('../utils/radio-frequency');
+const { encodeFrequencyBcd16Mhz, normalizeComFrequencyMhz } = require('../utils/radio-frequency');
 const { COM_RADIO_DEFINITIONS, COM_RADIO_FIELDS, captureComRadio, executeComRadioTransaction } = require('./com-radio-control');
 const { resolveBarometerExecution } = require('../aircraft/recipes/barometer-execution');
 const {
@@ -931,6 +931,23 @@ class SimConnectTelemetryProvider {
     }
 
     try {
+      if (options.releaseValue !== undefined && (action.type === 'lvar' || action.type === 'input-event')) {
+        // A pulse belongs to this aircraft and bridge once the press is accepted.
+        // Losing the requesting panel must not strand a pressed button.
+        const aircraft = this._lastDetectedAircraftTitle;
+        const send = (value: number) => action.type === 'lvar'
+          ? this._executeNamedVarAction(bridge, { ...action, value }, backendSource)
+          : this._executeInputEventAction(bridge, { ...action, value }, backendSource);
+        const pressed = await send(action.value);
+        if (!pressed.ok) return pressed;
+        await new Promise(resolve => setTimeout(resolve, 150));
+        if (this._stopping || !this._connected || this._lvarBridge !== bridge || this._simConnectionEpoch !== epoch
+          || aircraft !== this._lastDetectedAircraftTitle || this._validateAircraftControlProfileGeneration(options)) {
+          return { ok: false, code: 'stale_profile', error: 'Aircraft changed before button release.', executionStarted: true };
+        }
+        const released = await send(options.releaseValue);
+        return { ...released, executionStarted: true };
+      }
       switch (action.type) {
         case 'key-event':
           return this._executeKeyEventAction(bridge, action, backendSource, options);
@@ -3970,6 +3987,16 @@ class SimConnectTelemetryProvider {
       return { ok: false, code: 'invalid_value', error: 'Key-event action parameters are outside the safe control payload format.', backendSource };
     }
 
+    // The two standby setters take whole Hz. Convert only an explicitly typed
+    // channel here, leaving the normal numeric limits and sidecar checks intact.
+    if (action.unit === 'MHz' && (eventName === 'COM_STBY_RADIO_SET_HZ' || eventName === 'COM2_STBY_RADIO_SET_HZ')) {
+      const channel = normalizeComFrequencyMhz(action.value);
+      if (channel == null || rawParameters.length) {
+        return { ok: false, code: 'invalid_value', error: 'Invalid standby COM channel.', backendSource };
+      }
+      const ack = await bridge.sendEvent(eventName, Math.round(channel * 1_000_000), []);
+      return this._buildSidecarResult(ack, backendSource, `Failed to send key event ${eventName}.`);
+    }
     const profileKey = typeof options?.profileKey === 'string' ? options.profileKey.trim() : '';
     if (options.resolvedBy === 'generic') {
       return this._executeGenericKeyEvent(bridge, eventName, eventValue, eventParameters, backendSource, options);

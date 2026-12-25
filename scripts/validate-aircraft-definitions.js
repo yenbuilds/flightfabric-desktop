@@ -20,11 +20,11 @@ function validateAircraftDefinitions({ compiled = false, directory } = {}) {
   const { createAircraftCommandSet, loadSharedCommands } = load('aircraft/integration-engine/schemas/command-schema');
   const { createAircraftIntegrationRegistry } = load('aircraft/integration-engine/integration-registry');
   const { listBundledProfileSources, clearBundledProfileSourceCache } = load('aircraft/profiles/aircraft-profile-sources');
-  const definitionDirectory = directory || path.join(backend, 'aircraft/aircraft-integrations');
+  const definitionDirectory = directory || path.join(backend, 'aircraft/aircraft-definitions');
   const files = readAircraftDefinitionFiles(definitionDirectory);
   if (!directory) assertAircraftReleaseFiles(files);
   const catalogue = buildIntegrationCatalogue(files.filter(isIntegrationDefinitionFile)
-    .map(file => loadAircraftIntegrationDefinition(path.join(definitionDirectory, file), file.slice(0, -5))));
+    .map(file => loadAircraftIntegrationDefinition(path.join(definitionDirectory, file), path.basename(file, '.yaml'))));
   const definitions = createAircraftIntegrationRegistry(catalogue).list();
   const commandSet = createAircraftCommandSet(loadSharedCommands(path.join(definitionDirectory, SHARED_COMMANDS_FILE)), definitions);
   // Repeated checks must inspect edited files, including profile-only documents.

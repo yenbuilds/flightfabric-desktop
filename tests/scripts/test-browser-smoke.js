@@ -407,7 +407,7 @@ function createFixtureState() {
     storage: {
       appDataDir: 'C:/Fixture/AppData/Roaming/Flight Fabric',
       settingsFile: 'C:/Fixture/AppData/Roaming/Flight Fabric/Settings/settings.json',
-      bundledAircraftProfilesDir: 'C:/Fixture/App/resources/backend/aircraft/aircraft-integrations',
+      bundledAircraftProfilesDir: 'C:/Fixture/App/resources/backend/aircraft/aircraft-definitions',
       flightLogsDir: 'C:/Fixture/AppData/Roaming/Flight Fabric/FlightLogs',
       flightLogsExists: true,
       flightLogsFileCount: 3,
@@ -740,7 +740,7 @@ function createFixtureBackend() {
 
       case 'requestPanelStudio': {
         const { loadProfile } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js'));
-        const { buildPanelDesignCatalogue } = require(resolveBackendRuntimeFile('aircraft', 'control', 'aircraft-command-catalogue.js'));
+        const { buildPanelDesignCatalogue } = require(resolveBackendRuntimeFile('aircraft', 'control', 'aircraft-control-service.js'));
         const { profileKey, requestId } = message;
         assert(state.profiles.some(p => p.qualifiedId === profileKey));
         sendJson(ws, { type:'aircraftPanels', studio:true, requestId, profileKey, revision:0, panels:[],

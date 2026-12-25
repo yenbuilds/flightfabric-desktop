@@ -1688,6 +1688,37 @@ async function browser() {
       assert(!afterDelete.at(-1).panels.some(panel => panel.id === 'test-12'));
       await capture('studio-deleted');
       assert.deepEqual(await panelToast(), ['Panel deleted', 'Parking']);
+      // Personal controls can appear on new aircraft and bundled ones without a starter.
+      const customKeys = ['local/msfs/example-twin', 'bundled/msfs/workingtitle-citation-longitude'];
+      await evaluate(`const keys = ${JSON.stringify(customKeys)}, id = 'user.cabinFan.set';
+        const catalogue = { configurationId:'generic', commands:[
+          { id, label:'Cabin fan', group:'user', input:{ kind:'boolean' } },
+          { id:'user.vent.set', label:'Vent', group:'user', input:{ kind:'enum', values:['off','auto','high'] } },
+          { id:'user.flood.set', label:'Flood', group:'user', input:{ kind:'number', min:0, max:100, step:5, units:'percent' } },
+          { id:'user.call.press', label:'Call', group:'user', input:{ kind:'none' } },
+          { id:'user.trim.turn', label:'Trim', group:'user', input:{ kind:'enum', values:['decrease','increase'] } },
+        ] };
+        const boxes = [[0,0,1,2],[1,0,2,2],[0,2,2,2],[3,0,1,1],[2,2,2,2]];
+        const layout = { style:'cockpit', items:boxes.map(box=>({face:'auto', phone:box, tablet:box})) };
+        const library = { revision:1, panels:[{ id:'cabin', name:'Cabin', commandIds:catalogue.commands.map(c=>c.id), layout }] };
+        workbenchTest.prepareStudio(Object.fromEntries(keys.map(key => [key, catalogue])), keys.map(key => [key, library]));
+        const profiles = workbenchTest.profiles, installed = profiles.builtInProfiles;
+        profiles.handleMessage({ type:'profileList', profiles:installed, customProfiles:[
+          { qualifiedId:keys[0], name:'Example Twin', simulator:'msfs' },
+          ...installed.filter(p => p.qualifiedId === keys[1] || p.id === 'fbw-a32nx'),
+        ] });
+        await workbenchTest.nextTick();`);
+      const choices = await studioOptions();
+      assert.equal(choices.filter(key => key === 'bundled/msfs/fbw-a32nx').length, 1, 'an override keeps one entry');
+      for (const key of customKeys) {
+        assert(choices.includes(key), key + ' is available offline');
+        await selectAircraft(key);
+        assert.equal(await names(), key);
+        assert(await visible('[data-saved-panel="cabin"]'), key + ' opens its own library');
+        await pick('[data-saved-panel="cabin"]');
+        const preview = await studioState("return [...studio.querySelectorAll('[data-instrument]')].map(tile=>tile.ariaLabel);");
+        assert.deepEqual(preview, ['Cabin fan', 'Vent', 'Flood', 'Call', 'Trim'], key);
+      }
       assert.deepEqual(await evaluate(`return workbenchTest.sent.slice(${before}).filter(m=>m.type==='canonical'
         || m.type==='executeAircraftCommand' || m.type==='saveAppSettings');`), [], 'designs never send commands or change simulator settings');
       console.log('Panel Studio passed: offline desktop, both simulators, preview, save, retained drafts and narrow layouts.');
@@ -3122,7 +3153,7 @@ async function main() {
   const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
   const profile = require(runtime('aircraft/profiles/aircraft-profile-loader.js')).loadProfile('bundled/msfs/pmdg-737');
   const profiles = require(runtime('aircraft/profiles/aircraft-profile-loader.js')).listProfiles();
-  const { buildAircraftControlCapabilities } = require(runtime('aircraft/control/aircraft-control-service.js'));
+  const { buildAircraftControlCapabilities, buildPanelDesignCatalogue } = require(runtime('aircraft/control/aircraft-control-service.js'));
   const capabilities = buildAircraftControlCapabilities(profile, { profileRevision: 1, capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration', 'key-event', 'lvar'], integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator'] } });
   const integration = require(runtime('aircraft/integration-engine/index.js')).defaultAircraftIntegrationRegistry.getById('pmdg-737');
   const values = Object.fromEntries(Object.values(integration.fields).map(field => {
@@ -3142,7 +3173,6 @@ async function main() {
       vite.middlewares.use('/workbench-fixture', (_req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ capabilities, values, profiles })); });
       vite.middlewares.use('/studio-catalogues', (_req, res) => {
         const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
-        const { buildPanelDesignCatalogue } = require(runtime('aircraft/control/aircraft-command-catalogue.js'));
         const keys = Object.keys(STUDIO_STARTERS);
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(Object.fromEntries(keys.map(key => [key, buildPanelDesignCatalogue(loader.loadProfile(key))]))));

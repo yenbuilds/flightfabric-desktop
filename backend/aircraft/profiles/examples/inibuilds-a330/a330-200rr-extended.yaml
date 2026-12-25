@@ -1,0 +1,43 @@
+# Microsoft / iniBuilds A330-200 (RR), MSFS 2024 1.9.37.0. Named inputs observed via SimConnect.
+# Applies across the bundled A330 family. Only the passenger A330-200 (RR) was tested.
+# The landing selector changed LIGHT LANDING:2 only. No all-lights command is assumed.
+# Requires extended standard operations. Keep only one YAML for this key.
+schemaVersion: 1
+override: bundled/msfs/inibuilds-a330
+replace:
+  lights.beacon.set: { inputEvent: AIRLINER_BEACON_TOGGLE }
+  lights.strobe.set: { inputEvent: AIRLINER_STROBE_TOGGLE, values: { off: 1, on: 0 } }
+add:
+  radios.com1.setStandby: { standard: true }
+  radios.com2.setStandby: { standard: true }
+  user.captReading.set: { label: Captain reading, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_CPT_READING_LT_KNOB }
+  user.foReading.set: { label: First officer reading, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FO_READING_LT_KNOB }
+  user.mainFlood.set: { label: Main panel flood, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FLOOD_MAIN_PNL_KNOB }
+  user.pedestal.set: { label: Pedestal flood, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FLOOD_LT_PED_KNOB }
+  user.integral.set: { label: Integral lighting, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_INTEG_LT_KNOB }
+  user.mcu.set: { label: Mode control, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_MCU_BRT_KNOB }
+  user.captPfd.set: { label: Captain primary, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_CPT_PFD_BRT }
+  user.foPfd.set: { label: First officer primary, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FO_PFD_BRT }
+  user.captNd.set: { label: Captain navigation display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_CPT_ND_BRT }
+  user.foNd.set: { label: First officer navigation display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FO_ND_BRT }
+  user.captTerrain.set: { label: Captain map overlay, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_CPT_TER_BRT }
+  user.foTerrain.set: { label: First officer map overlay, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FO_TER_BRT }
+  lights.wing.set: { inputEvent: AIRLINER_WING_TOGGLE }
+  user.landing2.set: { label: Landing light 2, input: boolean, inputEvent: AIRLINER_LDGLIGHT_TOGGLE }
+aliases:
+  "captain reading brightness {value}": { command: user.captReading.set }
+  "first officer reading brightness {value}": { command: user.foReading.set }
+  "main panel flood brightness {value}": { command: user.mainFlood.set }
+  "pedestal flood brightness {value}": { command: user.pedestal.set }
+  "integral lighting brightness {value}": { command: user.integral.set }
+  "mode control brightness {value}": { command: user.mcu.set }
+  "captain primary brightness {value}": { command: user.captPfd.set }
+  "first officer primary brightness {value}": { command: user.foPfd.set }
+  "captain navigation display brightness {value}": { command: user.captNd.set }
+  "first officer navigation display brightness {value}": { command: user.foNd.set }
+  "captain map overlay brightness {value}": { command: user.captTerrain.set }
+  "first officer map overlay brightness {value}": { command: user.foTerrain.set }
+  "red beacon on": { command: lights.beacon.set, value: true }
+  "red beacon off": { command: lights.beacon.set, value: false }
+  "landing two on": { command: user.landing2.set, value: true }
+  "landing two off": { command: user.landing2.set, value: false }

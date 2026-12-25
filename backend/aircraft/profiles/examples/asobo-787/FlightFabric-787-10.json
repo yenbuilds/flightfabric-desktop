@@ -1,0 +1,35 @@
+{
+  "format": "flightfabric.panel",
+  "version": 1,
+  "profileKey": "bundled/msfs/asobo-787",
+  "name": "787-10 lights and surfaces",
+  "commandIds": [
+    "lights.nav.set",
+    "lights.strobe.set",
+    "lights.taxi.set",
+    "lights.beacon.set",
+    "lights.landing.set",
+    "lights.wing.set",
+    "lights.logo.set",
+    "user.glareshield.set",
+    "user.pedestal.set",
+    "surfaces.flaps.adjust",
+    "surfaces.gear.set"
+  ],
+  "layout": {
+    "style": "cockpit",
+    "items": [
+      {"face":"auto","phone":[0,0,2,2],"tablet":[0,0,2,2]},
+      {"face":"auto","phone":[2,0,2,2],"tablet":[2,0,2,2]},
+      {"face":"auto","phone":[0,2,2,2],"tablet":[4,0,2,2]},
+      {"face":"auto","phone":[2,2,2,2],"tablet":[0,2,2,2]},
+      {"face":"auto","phone":[0,4,2,2],"tablet":[2,2,2,2]},
+      {"face":"auto","phone":[2,4,2,2],"tablet":[4,2,2,2]},
+      {"face":"auto","phone":[0,6,2,2],"tablet":[0,4,2,2]},
+      {"face":"auto","phone":[2,6,2,2],"tablet":[2,4,2,2]},
+      {"face":"auto","phone":[0,8,2,2],"tablet":[4,4,2,2]},
+      {"face":"auto","phone":[2,8,2,2],"tablet":[0,6,2,2]},
+      {"face":"auto","phone":[0,10,2,2],"tablet":[2,6,2,2]}
+    ]
+  }
+}

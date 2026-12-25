@@ -82,7 +82,7 @@ function resolveProfile(name, visited = new Set()) {
 
 // The source, compiled and packaged catalogues all use the same release list.
 function assertAircraftReleaseFiles(files) {
-  const prefix = 'aircraft/aircraft-integrations/';
+  const prefix = 'aircraft/aircraft-definitions/';
   const expected = new Set();
   for (const entry of resolveProfile('user').include.backend) {
     if (!entry.startsWith(prefix)) continue;

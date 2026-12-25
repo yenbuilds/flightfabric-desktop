@@ -7,19 +7,228 @@ has a key in the form `namespace/simulator/id`, for example
 
 ## Where profiles live
 
-Profiles are written in YAML under `backend/aircraft/aircraft-integrations/`,
-next to each aircraft's fields, actions and command bindings. FlightFabric
-discovers YAML files directly. Validation checks for duplicate profile keys
-and compares filenames with the release profile in `release-profiles/user.json`.
+Bundled YAML lives in [aircraft-definitions](../aircraft-definitions/).
+
+- [integrations/](../aircraft-definitions/integrations/) holds each aircraft's
+  fields, actions and command bindings together with its matching profiles.
+- [profiles/](../aircraft-definitions/profiles/) holds standalone profiles
+  and shared bases. Filenames start with `msfs-` or `xplane-`.
+- [shared-commands.yaml](../aircraft-definitions/shared-commands.yaml) defines
+  the common commands and simulator defaults.
+
+The folder determines how FlightFabric reads a file. The profile key inside
+the YAML determines its identity. Validation checks for duplicate keys and
+compares relative paths with `release-profiles/user.json`.
 
 This folder holds the code that loads and matches profiles, the
 [profile schema](aircraft-profile.schema.json) and the
 [vendor list for disabling generic fallback](no-generic-fallback-vendors.json).
 
-FlightFabric loads only the `bundled/...` profiles that ship with a release.
-Profiles can't be imported, edited or overridden from a user folder, and files
-in the old `Profiles/Aircraft/Local/` and `Profiles/Aircraft/Community/` folders
-are ignored. Those folders are unrelated to the MSFS `Community` folder.
+The base profiles ship with FlightFabric. Old `Profiles/Aircraft/Local/` and
+`Profiles/Aircraft/Community/` folders stay untouched. These folders are
+unrelated to the MSFS `Community` folder.
+
+## Custom controls and voice
+
+This feature is for builds after 0.15.1. On Windows, open
+`%APPDATA%\Flight Fabric` and create the folders you need. Save plain UTF-8
+YAML, then quit and reopen FlightFabric. To undo a change, move the file
+out of the folder and restart. Updates leave your files alone.
+
+Try the [MSFS 2024 airliner examples and matching panels](examples/README.md).
+The table lists the compatible builds, tested variants and observed responses.
+
+### Personal phrases
+
+Save this in `Custom\voice.yaml` to add two phrases wherever the aircraft
+already offers the beacon command. This works independently of aircraft files.
+
+```yaml
+schemaVersion: 1
+aliases:
+  "start the beacon": { command: lights.beacon.set, value: true }
+  "stop the beacon":  { command: lights.beacon.set, value: false }
+```
+
+Use two or more words with letters, digits and single spaces. Give each phrase
+one [voice command](../aircraft-definitions/shared-commands.yaml) and a fixed
+value within its input range. Omit `value` for commands with no input.
+For a spoken number, end the phrase with `{value}` and omit the fixed value.
+For example, `"turn heading to {value}": { command: flightGuidance.heading.set }`
+accepts “turn heading to two seven zero” wherever that command is available. Built-in
+commands, panel navigation and SimBrief questions retain their meaning.
+Panel lighting phrases are reserved even on aircraft that lack those controls. The
+Settings microphone test shows the transcript without sending commands. Try
+clearer wording if recognition is unreliable. The vocabulary stays unchanged.
+
+### Change a switch on an existing MSFS aircraft
+
+Save one file per aircraft, for example `Custom\Aircraft\my-a32nx.yaml`.
+Hover over the profile name to find the matched key and aircraft title.
+All `L:EXAMPLE_...` names below are **fictional**. Substitute a variable
+you have verified with the aircraft developer or simulator before testing.
+
+```yaml
+schemaVersion: 1
+override: bundled/msfs/fbw-a32nx
+replace:
+  lights.beacon.set:
+    lvar: L:EXAMPLE_BEACON
+```
+
+This changes the command in the Control library, saved panels and voice.
+Other commands, dedicated aircraft actions and preset steps keep their shipped
+behaviour. The override covers every livery matching that key. A forced manual
+match alone cannot activate a custom control.
+
+This also works for standalone profiles such as `bundled/msfs/fss-e175`.
+Use `replace` and `add` together in the same override to change existing
+commands and add personal controls. If a future integration keeps the same
+key, the override still targets it. FlightFabric checks it against the new
+commands at startup. Personal YAML cannot register a trusted adapter.
+
+### Add an MSFS aircraft
+
+Save this example as `Custom\Aircraft\example-twin.yaml`. Use automatic
+matching. Supply the full title for each livery. Matching ignores case and
+extra spaces. Keep `id` stable because it identifies your saved panels.
+
+Exact titles work with standard controls and the general aviation, turboprop,
+regional jet and wide-body category profiles. For example, list your C172's
+title to change only that aircraft. An `override` of `bundled/msfs/ga-base`
+would affect other aircraft in that category too. Keep titles in one file
+on the same base profile. For a dedicated aircraft, use its `override` key.
+
+```yaml
+schemaVersion: 1
+id: example-twin
+name: Example Twin
+match:
+  msfsTitles: ["Example Twin Classic", "Example Twin Classic Blue"]
+add:
+  lights.wing.set:
+    lvar: L:EXAMPLE_WING_LIGHTS
+  user.cabinFan.set:
+    label: Cabin fan
+    input: boolean
+    lvar: L:EXAMPLE_CABIN_FAN
+    readLvar: L:EXAMPLE_FAN_POSITION
+    values: { off: 0, on: 2 }
+aliases:
+  "cabin fan on":  { command: user.cabinFan.set, value: true }
+  "cabin fan off": { command: user.cabinFan.set, value: false }
+```
+
+Open Panel Studio to place the controls. Aircraft-specific phrases belong in
+the aircraft file. Your aircraft keeps its detected controls and scoring
+profile. Your saved panels remain separate from other aircraft.
+
+### Selectors, dials, buttons and relative turns
+
+This separate example adds controls to an existing MSFS aircraft. Replace
+the fictional names with ones you have verified on that aircraft. If you
+already have an override for this aircraft, combine the entries in one file.
+
+```yaml
+schemaVersion: 1
+override: bundled/msfs/fbw-a32nx
+add:
+  user.vent.set:
+    label: Vent
+    input: enum
+    lvar: L:EXAMPLE_VENT
+    values: { off: 0, auto: 3, high: 5 }
+  user.flood.set:
+    label: Flood
+    input: number
+    min: 0
+    max: 100
+    step: 5
+    units: percent
+    lvar: L:EXAMPLE_FLOOD
+  user.call.press:
+    label: Call
+    input: button
+    lvar: L:EXAMPLE_CALL
+    value: 1
+    release: 0
+  user.trim.turn:
+    label: Trim
+    input: rotary
+    decrease: { inputEvent: EXAMPLE_TRIM, value: -1 }
+    increase: { inputEvent: EXAMPLE_TRIM, value: 1 }
+aliases:
+  "vent automatic": { command: user.vent.set, value: auto }
+  "set cabin flood {value}": { command: user.flood.set }
+  "call cabin": { command: user.call.press }
+  "trim down": { command: user.trim.turn, value: decrease }
+  "trim up": { command: user.trim.turn, value: increase }
+```
+
+- `enum` maps 2–16 named positions to distinct numbers. Use lower-case
+  names starting with a letter, followed by letters, digits or hyphens.
+- `number` sets an absolute value. Supply `min` and `max` with a whole
+  number of steps between them. The default step is 1. Optional `units` are
+  `percent`, `degrees`, `feet`, `feet-per-minute`, `knots` or `rpm`.
+  Say “set cabin flood twenty five” or enter 25. The dial can also step
+  from a fresh reading. Values outside the range or between steps fail.
+- `button` sends `value` once (default 1). For a momentary pushbutton,
+  specify `release`. FlightFabric sends it once about 150 ms after the
+  simulator accepts the press, provided the same aircraft and connection
+  remain active. Leave it out for an action that resets itself.
+- `rotary` sends one action per increase or decrease, each with the same
+  options as a button. The directions can have different targets. Choose
+  this for a knob that takes relative steps instead of an absolute target.
+
+For each action, choose `lvar` or `inputEvent`. The latter is the **exact
+name** of an MSFS Input Event on the loaded aircraft. FlightFabric checks
+that the event exists and accepts one floating-point number before sending.
+It cannot tell whether that number operates the intended switch. A successful
+send does not confirm that the cockpit moved. Arbitrary simulator key events,
+calculator expressions, SDK calls and scripts are unavailable.
+
+### Rules for authors
+
+- Use `add` for absent commands and `replace` for existing commands. New
+  `user.*` commands need a label and an input type. Shared commands keep
+  their original label, input type, limits and phrases. Omit `input` and
+  `label` for these. The [JSON schema](user-aircraft-schema.json) describes both file
+  formats. FlightFabric also checks command IDs, eligibility and conflicts.
+- Eligible shared switch IDs are `lights.beacon.set`, `lights.nav.set`,
+  `lights.strobe.set`, `lights.taxi.set`, `lights.landing.set`, `lights.wing.set`,
+  `lights.logo.set` and `lights.wheelWell.set`. SDK actions and sequences
+  are protected. The first five IDs also accept `standard: true` for the
+  built-in MSFS operation.
+- The extended examples use `standard: true` for selected targets
+  (`flightGuidance.speed.set`, `flightGuidance.heading.set`,
+  `flightGuidance.altitude.set` and `flightGuidance.verticalSpeed.set`), standby tuning
+  (`radios.com1.setStandby`, `radios.com2.setStandby`,
+  `radios.nav1.setStandby` and `radios.nav2.setStandby` in MHz),
+  `surfaces.spoilersArmed.set` and `surfaces.autobrake.stepUp` or
+  `surfaces.autobrake.stepDown`. For example,
+  `radios.com1.setStandby: { standard: true }` tunes the standby receiver.
+  The command fixes the event and its parameters. This option cannot
+  swap frequencies, engage the autopilot or deploy spoilers. Check the
+  aircraft's response before relying on a mapping.
+- Other eligible [shared commands](../aircraft-definitions/shared-commands.yaml)
+  include `flightGuidance.heading.set`, `flightGuidance.altitude.set`,
+  `flightGuidance.speed.set`, `flightGuidance.verticalSpeed.set`,
+  `warnings.masterCaution.press` and `warnings.masterWarning.press`,
+  plus cabin signs and light mode selectors. Map every position offered
+  by the aircraft for a shared selector. For example, a heading replacement
+  can use `flightGuidance.heading.set: { inputEvent: EXAMPLE_HEADING, readLvar: L:EXAMPLE_HEADING }`.
+- Switches, selectors and absolute dials read their LVar by default. Use
+  `readLvar` for a separate indication or to read back an Input Event.
+  Use the same encoding for writing and reading. Boolean switches default
+  to `values: { off: 0, on: 1 }`. Stale or unrecognised positions show as unknown.
+- Limit each file to 64 KiB, 64 controls and 128 phrases. Up to 64 aircraft
+  files are read. Use one document, no YAML anchors, imports or code. Files
+  with invalid entries or conflicting aircraft matches are ignored. Check
+  desktop diagnostics, correct the indicated file and restart.
+- If using AI, give it the schema, an example and the actual variable names
+  and values. Check every mapping before use. A valid LVar can affect the
+  wrong system. Test one control at a time while parked and verify the result
+  in the cockpit.
 
 ## File shape
 
@@ -27,7 +236,7 @@ A YAML file has `schemaVersion: 1`, an optional top-level `integration` block
 with the aircraft's adapter fields, actions and commands, and a `profiles` map
 keyed by full profile key. One file can hold a family base and its variants.
 Aircraft without an adapter get a profile-only file such as
-`profile-msfs-fss-e175.yaml`.
+`profiles/msfs-fss-e175.yaml`.
 
 ```yaml
 schemaVersion: 1
@@ -121,7 +330,7 @@ match a backend registration, so only `bundled/msfs/fbw-a32nx` can use
 `fbw-a32nx`. Writes also need the current profile revision. The adapter's
 fields, decoders, actions, guards, confirmation rules, transport routes and
 command bindings live in the file's top-level `integration` block. The shared
-command vocabulary is in `aircraft-integrations/shared-commands.yaml`. Profile
+command vocabulary is in `aircraft-definitions/shared-commands.yaml`. Profile
 entries must not contain calculator code, routes or guard definitions, and they
 can't replace the source that confirms a write. Sources are listed in order of
 preference and the first supported one is chosen when the profile loads. There
@@ -243,9 +452,9 @@ uses this for the A320neo.
 ## Adding a profile
 
 Add the profile to its family's YAML file, or create a profile-only file in
-`aircraft-integrations/` and add its path to `include.backend` in `release-profiles/user.json`.
-See the [MSFS](../aircraft-integrations/profile-msfs-generic.yaml) and
-[X-Plane](../aircraft-integrations/profile-xplane-generic.yaml) profiles for
+`aircraft-definitions/profiles/` and add its path to `include.backend` in `release-profiles/user.json`.
+See the [MSFS](../aircraft-definitions/profiles/msfs-generic.yaml) and
+[X-Plane](../aircraft-definitions/profiles/xplane-generic.yaml) profiles for
 working examples. Start with the smallest set of fields your aircraft needs.
 
 ```yaml

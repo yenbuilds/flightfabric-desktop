@@ -14,7 +14,7 @@ import { clearBundledProfileSourceCache, listBundledProfileSources, readBundledP
 import { loadYamlDocument, readBundledDefinitionBytes } from '../../../aircraft/integration-engine/yaml-reader.js';
 
 const { defaultAircraftIntegrationRegistry, createAircraftIntegrationRegistry } = require('../../../aircraft/integration-engine/index');
-const pmdgPath = join(ORIGINAL_SOURCE_DIR, '../aircraft-integrations', 'pmdg-737.yaml');
+const pmdgPath = join(ORIGINAL_SOURCE_DIR, '../aircraft-definitions/integrations', 'pmdg-737.yaml');
 const pmdg = () => ({ schemaVersion: 1, integration: structuredClone(defaultAircraftIntegrationRegistry.getById('pmdg-737')) });
 
 function withFile(contents: string, run: (filePath: string) => void) {
@@ -101,7 +101,7 @@ test('field and action keys supply runtime IDs without masking conflicting expli
 });
 
 test('MCDU minimums share one bounded display and use the range of each action', () => {
-  const authored = loadYamlDocument(join(ORIGINAL_SOURCE_DIR, '../aircraft-integrations/fbw-a32nx.yaml'),
+  const authored = loadYamlDocument(join(ORIGINAL_SOURCE_DIR, '../aircraft-definitions/integrations/fbw-a32nx.yaml'),
     (() => true) as any, AIRCRAFT_DEFINITION_MAX_BYTES) as any;
   const source = structuredClone(authored);
   source.integration.mcduMinimumsDisplay.timing.pollMs = 30;
@@ -279,7 +279,7 @@ test('777 heading-select projection rejects unreviewed writes, confirmation and 
 });
 
 test('full YAML definitions preserve immutable ordered routes and reject duplicate registrations', () => {
-  const definition = loadAircraftIntegrationDefinition(join(ORIGINAL_SOURCE_DIR, '../aircraft-integrations', 'fenix-a32x.yaml'), 'fenix-a32x');
+  const definition = loadAircraftIntegrationDefinition(join(ORIGINAL_SOURCE_DIR, '../aircraft-definitions/integrations', 'fenix-a32x.yaml'), 'fenix-a32x');
   const action = definition.actions['lights.wing.on'];
   assert.deepEqual(action.routes.map(route => route.transport), ['mobiflight-calculator', 'lvar']);
   assert.equal(Object.hasOwn(action, 'input'), false);
@@ -545,14 +545,14 @@ test('numeric decoder precision stays within the production decoder support', ()
 
 test('co-located underscore profile IDs load consistently without granting integration trust', () => {
   const root = mkdtempSync(join(tmpdir(), 'ff-integration-profile-'));
-  const directory = join(root, 'aircraft-integrations');
+  const directory = join(root, 'aircraft-definitions');
   const profileKey = 'bundled/msfs/pmdg_737_untrusted';
   const document = { ...pmdg(), profiles: {
     [profileKey]: { ...readBundledProfile('bundled/msfs/pmdg-737'), id: 'pmdg_737_untrusted' },
   } };
   try {
-    mkdirSync(directory);
-    const filePath = join(directory, 'pmdg-737.yaml');
+    mkdirSync(join(directory, 'integrations'), { recursive: true });
+    const filePath = join(directory, 'integrations', 'pmdg-737.yaml');
     writeFileSync(filePath, JSON.stringify(document));
     const definition = loadAircraftIntegrationDefinition(filePath, 'pmdg-737');
     assert.deepEqual(listBundledProfileSources(directory).map(source => source.profileKey), [profileKey]);
@@ -576,7 +576,7 @@ test('canonical barometer and COM contracts accept mapping-key reordering withou
     return Object.fromEntries(Object.entries(value).reverse().map(([key, child]) => [key, reorderMappingKeys(child)]));
   }
   for (const id of ['fbw-a32nx', 'fbw-a380x', 'fenix-a32x']) {
-    const original = loadAircraftIntegrationDefinition(join(ORIGINAL_SOURCE_DIR, '../aircraft-integrations', `${id}.yaml`), id);
+    const original = loadAircraftIntegrationDefinition(join(ORIGINAL_SOURCE_DIR, '../aircraft-definitions/integrations', `${id}.yaml`), id);
     const document = { schemaVersion: 1, integration: reorderMappingKeys(original) };
     const baroAction = Object.values(original.actions).find(action => action.routes.some(route => 'baro' in route));
     assert.ok(baroAction, 'the real integration has a canonical barometer action');
@@ -590,7 +590,7 @@ test('canonical barometer and COM contracts accept mapping-key reordering withou
 });
 
 test('recipe semantics reject invalid metadata while independent fingerprints detect mapping drift', () => {
-  const original = loadAircraftIntegrationDefinition(join(ORIGINAL_SOURCE_DIR, '../aircraft-integrations', 'fbw-a32nx.yaml'), 'fbw-a32nx');
+  const original = loadAircraftIntegrationDefinition(join(ORIGINAL_SOURCE_DIR, '../aircraft-definitions/integrations', 'fbw-a32nx.yaml'), 'fbw-a32nx');
   for (const mutate of [
     action => { action.guard.cooldownMs = -1; },
     action => { action.guard.skipIfSatisfied = true; },

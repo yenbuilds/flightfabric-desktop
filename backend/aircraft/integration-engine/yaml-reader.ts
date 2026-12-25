@@ -24,11 +24,11 @@ export function validateDefinition<T>(data: unknown, validate: ValidateFunction<
   return data;
 }
 
-/** Read immutable release assets without allocating or reading beyond their byte limit. */
-export function readBundledDefinitionBytes(filePath: string, maxBytes: number): Buffer {
+/** Bound both the initial allocation and the descriptor read. User files must be independent regular files. */
+export function readBundledDefinitionBytes(filePath: string, maxBytes: number, userFile = false): Buffer {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new Error('Invalid aircraft definition byte limit');
   const initial = fs.lstatSync(filePath);
-  if (!initial.isFile()) throw new Error(`Aircraft definition is not a regular file: "${filePath}"`);
+  if (!initial.isFile() || (userFile && initial.nlink !== 1)) throw new Error(`Aircraft definition is not a regular file: "${filePath}"`);
   if (initial.size > maxBytes) throw new Error(`Aircraft definition "${filePath}" exceeds ${maxBytes} bytes`);
   const descriptor = fs.openSync(filePath, 'r');
   try {
@@ -44,7 +44,9 @@ export function readBundledDefinitionBytes(filePath: string, maxBytes: number): 
       offset += bytesRead;
     }
     const final = fs.fstatSync(descriptor);
-    if (final.size !== opened.size) throw new Error(`Aircraft definition changed while reading: "${filePath}"`);
+    if (final.size !== opened.size || final.mtimeMs !== opened.mtimeMs || final.ctimeMs !== opened.ctimeMs) {
+      throw new Error(`Aircraft definition changed while reading: "${filePath}"`);
+    }
     return bytes;
   } finally {
     fs.closeSync(descriptor);
@@ -59,8 +61,8 @@ function freezeTree<T>(value: T): T {
   return value;
 }
 
-function parseDefinition(text: string): unknown {
-  if (text.startsWith('{')) {
+function parseDefinition(text: string, userFile = false): unknown {
+  if (!userFile && text.startsWith('{')) {
     try {
       const data: unknown = JSON.parse(text, (key, value) => {
         if (RESERVED_KEYS.has(key)) throw new Error(`unsupported key "${key}"`);
@@ -78,10 +80,13 @@ function parseDefinition(text: string): unknown {
     stringKeys: true, merge: false, resolveKnownTags: false,
   });
   const issue = document.errors[0] || document.warnings[0];
-  if (issue) throw new Error(issue.message);
+  if (issue) throw new Error(userFile ? `Invalid YAML at line ${issue.linePos?.[0]?.line ?? 1} (${issue.code})` : issue.message);
   if (document.directives.yaml.version !== '1.2') throw new Error('requires YAML 1.2');
   visit(document, {
-    Node(nodeKey, node) {
+    Node(nodeKey, node, path) {
+      if (userFile && (path.length > 20 || (isScalar(node) && String(node.value).length > 256))) {
+        throw new Error('YAML nesting or text limit exceeded');
+      }
       if (isAlias(node)) throw new Error('YAML aliases are not supported');
       if (node.anchor || node.tag) throw new Error('YAML anchors and explicit tags are not supported');
       if (isScalar(node) && typeof node.value === 'number' && !Number.isFinite(node.value)) {
@@ -93,6 +98,18 @@ function parseDefinition(text: string): unknown {
     },
   });
   return document.toJS({ maxAliasCount: 0 });
+}
+
+/** Local files always take the strict syntax tree path, even for JSON-shaped input. */
+export function readUserYaml(filePath: string): unknown {
+  let text: string;
+  try {
+    const bytes = readBundledDefinitionBytes(filePath, MAX_FILE_BYTES, true);
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error('Expected a stable UTF-8 regular file up to 64 KiB');
+  }
+  return parseDefinition(text, true);
 }
 
 /** Shared parsing boundary for bundled data. Tags, aliases and executable modules are never loaded. */

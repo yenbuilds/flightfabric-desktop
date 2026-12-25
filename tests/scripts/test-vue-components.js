@@ -1163,13 +1163,12 @@ async function main() {
   });
 
   await test('every system template is an independent, portable layout for its own catalogue', async () => {
-    const { buildPanelDesignCatalogue } = require(lightingRuntime('aircraft/control/aircraft-command-catalogue.js'));
     const { createDefaultApproachPanel, createDefaultSystemPanels, writePanelFile, readPanelFile, sizesFor, fitsSize, isGridCommand } =
       await import(pathToFileURL(path.join(frontendRoot, 'src/aircraft/panel-layout.js')));
     const { createDefaultGuidancePanel } = await import(pathToFileURL(path.join(frontendRoot, 'src/vue/aircraft-specific/panel-templates.js')));
     for (const entry of lightingLoader.listProfiles()) {
       const profileKey = `bundled/${entry.simulator}/${entry.id}`;
-      const catalogue = buildPanelDesignCatalogue(lightingLoader.loadProfile(profileKey));
+      const catalogue = lightingService.buildPanelDesignCatalogue(lightingLoader.loadProfile(profileKey));
       const commands = new Map(catalogue.commands.map(command => [command.id, command]));
       const find = id => commands.get(id);
       const guidance = createDefaultGuidancePanel({ configurationId: catalogue.configurationId, commands: Object.fromEntries(commands) });

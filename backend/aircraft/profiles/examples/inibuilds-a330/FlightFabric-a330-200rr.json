@@ -1,0 +1,37 @@
+{
+  "format": "flightfabric.panel",
+  "version": 1,
+  "profileKey": "bundled/msfs/inibuilds-a330",
+  "name": "a330-200rr lighting",
+  "commandIds": [
+    "user.captReading.set",
+    "user.foReading.set",
+    "user.mainFlood.set",
+    "user.pedestal.set",
+    "user.integral.set",
+    "user.mcu.set",
+    "user.captPfd.set",
+    "user.foPfd.set",
+    "user.captNd.set",
+    "user.foNd.set",
+    "user.captTerrain.set",
+    "user.foTerrain.set"
+  ],
+  "layout": {
+    "style": "cockpit",
+    "items": [
+      {"face":"auto","phone":[0,0,2,2],"tablet":[0,0,2,2]},
+      {"face":"auto","phone":[2,0,2,2],"tablet":[2,0,2,2]},
+      {"face":"auto","phone":[0,2,2,2],"tablet":[4,0,2,2]},
+      {"face":"auto","phone":[2,2,2,2],"tablet":[0,2,2,2]},
+      {"face":"auto","phone":[0,4,2,2],"tablet":[2,2,2,2]},
+      {"face":"auto","phone":[2,4,2,2],"tablet":[4,2,2,2]},
+      {"face":"auto","phone":[0,6,2,2],"tablet":[0,4,2,2]},
+      {"face":"auto","phone":[2,6,2,2],"tablet":[2,4,2,2]},
+      {"face":"auto","phone":[0,8,2,2],"tablet":[4,4,2,2]},
+      {"face":"auto","phone":[2,8,2,2],"tablet":[0,6,2,2]},
+      {"face":"auto","phone":[0,10,2,2],"tablet":[2,6,2,2]},
+      {"face":"auto","phone":[2,10,2,2],"tablet":[4,6,2,2]}
+    ]
+  }
+}

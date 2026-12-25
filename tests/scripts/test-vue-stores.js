@@ -667,6 +667,54 @@ async function main() {
     }
   });
 
+  await test('a custom aircraft has its own panel layout while readings and voice retain the live profile token', async () => {
+    resetStoreTestContext();
+    const { effectScope, ref } = await import(toFrontendUrl('node_modules', 'vue', 'index.mjs'));
+    const { usePanelReadings } = await import(toFrontendUrl('src', 'vue', 'composables', 'usePanelReadings.js'));
+    const { interpretAircraftVoiceCommand } = await import(toFrontendUrl('src', 'voice', 'command-interpreter.js'));
+    const controls = useAircraftControlsStore(), library = useAircraftPanelsStore(), aircraft = useAircraftSpecificStore();
+    const scope = effectScope(), sent = [];
+    const { instruments } = scope.run(() => usePanelReadings(ref(true)));
+    const id = 'user.cabinFan.set', field = 'userControl.value0', panelProfileKey = 'local/msfs/example-twin';
+    const profileKey = 'bundled/msfs/generic', token = { profileKey, profileRevision: 4 };
+    const dial = 'user.flood.set', mode = 'user.vent.set';
+    const commands = [
+      { id, label: 'Cabin fan', input: { kind: 'boolean' }, indication: { fields: [field] } },
+      { id: dial, label: 'Flood', input: { kind: 'number', min: 0, max: 100, step: 5, units: 'percent' }, dial: { field: 'userControl.value1' } },
+      { id: mode, label: 'Vent', input: { kind: 'enum', values: ['off', 'auto', 'high'] }, indication: { fields: ['userControl.value2'] } },
+    ];
+    try {
+      controls.applyControlCapabilities({ aircraftCommands: { ...token, commands, panelProfileKey,
+        personalAliases: { 'cabin fan on': { command: id, value: true }, 'set cabin flood {value}': { command: dial } } } });
+      aircraft.applyProfile({ ...token, _profileKey: profileKey, aircraftSpecificTemplateId: 'user-controls' });
+      const updatedAt = new Date().toISOString();
+      assert(aircraft.ingestState({ ...token, templateId: 'user-controls', updatedAt, available: true,
+        values: { [field]: false, 'userControl.value1': 55, 'userControl.value2': 'auto' },
+        valueUpdatedAt: { [field]: updatedAt, 'userControl.value1': updatedAt, 'userControl.value2': updatedAt },
+        sourceStatus: { overall: 'connected' } }));
+      assert.equal(instruments.value[id].value, false);
+      assert.equal(instruments.value[dial].value, 55);
+      assert.equal(instruments.value[mode].value, 'auto');
+      assert.deepEqual(interpretAircraftVoiceCommand('set cabin flood seventy five', controls.aircraftCommandCatalogue).input, { value: 75 });
+      assert.equal(interpretAircraftVoiceCommand('cabin fan on', controls.aircraftCommandCatalogue).commandId, id);
+      library.connect('aircraft-control', msg => { sent.push(msg); return true; });
+      const pending = library.open();
+      assert.equal(sent.at(-1).profileKey, panelProfileKey);
+      library.receive({ ...sent.at(-1), revision: 1, panels: [{ id: 'cabin', name: 'Cabin', commandIds: [id] }] });
+      assert.equal(await pending, true);
+      assert(library.available.some(p => p.id === 'cabin'));
+      controls.applyControlCapabilities({ aircraftCommands: { profileKey, profileRevision: 5, commands: [] } });
+      assert.equal(library.profileKey, profileKey);
+      assert.equal(interpretAircraftVoiceCommand('cabin fan on', controls.aircraftCommandCatalogue).ok, false);
+      assert.equal(instruments.value[id], undefined);
+      assert.equal(instruments.value[dial], undefined);
+      assert.equal(instruments.value[mode], undefined);
+    } finally {
+      library.$dispose();
+      scope.stop();
+    }
+  });
+
   await test('Panel Studio owns a separate profile, catalogue and requests across late replies and reconnection', async () => {
     resetStoreTestContext();
     const live = useAircraftControlsStore(), studio = usePanelStudioStore(), design = usePanelCatalogueStore();

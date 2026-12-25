@@ -1,0 +1,50 @@
+# Microsoft / iniBuilds A320neo V2, MSFS 2024 1.9.37.0. Named inputs observed via SimConnect.
+# Requires extended standard operations. Keep only one YAML for this key.
+schemaVersion: 1
+override: bundled/msfs/inibuilds-a320neo-v2
+add:
+  radios.com1.setStandby: { standard: true }
+  radios.com2.setStandby: { standard: true }
+  user.captPanel.set: { label: Captain flood, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_MIP_FLOOD_CPT }
+  user.foPanel.set: { label: First officer flood, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_MIP_FLOOD_FO }
+  user.pedestalCpt.set: { label: Captain pedestal, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_PED_FLOOD_CPT }
+  user.pedestalFo.set: { label: First officer pedestal, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_PED_FLOOD_FO }
+  user.readingCpt.set: { label: Captain reading, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_READING_CPT }
+  user.readingFo.set: { label: First officer reading, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_READING_FO }
+  user.pedestal.set: { label: Pedestal integral, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_PED_INTEG }
+  user.fcu.set: { label: Guidance display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_FCU_BRT }
+  user.fcuPanel.set: { label: Guidance integral, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_FCU_INTEG }
+  user.integral.set: { label: Integral lighting, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_INTEG }
+  user.captPfd.set: { label: Captain primary, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_PFD_BRT_CPT }
+  user.foPfd.set: { label: First officer primary, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_PFD_BRT_FO }
+  user.captNd.set: { label: Captain navigation display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_ND_BRT_CPT }
+  user.foNd.set: { label: First officer navigation display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_ND_BRT_FO }
+  user.captNdInner.set: { label: Captain navigation inner, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_ND_BRT_CPT_INNER }
+  user.foNdInner.set: { label: First officer navigation inner, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_ND_BRT_FO_INNER }
+  user.upper.set: { label: Upper display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_ECAM_BRT_UPPER }
+  user.lower.set: { label: Lower display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_ECAM_BRT_LOWER }
+  user.rmpCaptain.set: { label: Captain radio panel, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_RMP_CPT_OFFBRT }
+  user.rmpFo.set: { label: First officer radio panel, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_RMP_FO_OFFBRT }
+  user.rmpOverhead.set: { label: Overhead radio panel, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_RMP_OVHD_OFFBRT }
+aliases:
+  "captain flood brightness {value}": { command: user.captPanel.set }
+  "first officer flood brightness {value}": { command: user.foPanel.set }
+  "captain pedestal brightness {value}": { command: user.pedestalCpt.set }
+  "first officer pedestal brightness {value}": { command: user.pedestalFo.set }
+  "captain reading brightness {value}": { command: user.readingCpt.set }
+  "first officer reading brightness {value}": { command: user.readingFo.set }
+  "pedestal integral brightness {value}": { command: user.pedestal.set }
+  "guidance display brightness {value}": { command: user.fcu.set }
+  "guidance integral brightness {value}": { command: user.fcuPanel.set }
+  "integral lighting brightness {value}": { command: user.integral.set }
+  "captain primary brightness {value}": { command: user.captPfd.set }
+  "first officer primary brightness {value}": { command: user.foPfd.set }
+  "captain navigation display brightness {value}": { command: user.captNd.set }
+  "first officer navigation display brightness {value}": { command: user.foNd.set }
+  "captain navigation inner brightness {value}": { command: user.captNdInner.set }
+  "first officer navigation inner brightness {value}": { command: user.foNdInner.set }
+  "upper display brightness {value}": { command: user.upper.set }
+  "lower display brightness {value}": { command: user.lower.set }
+  "captain radio panel brightness {value}": { command: user.rmpCaptain.set }
+  "first officer radio panel brightness {value}": { command: user.rmpFo.set }
+  "overhead radio panel brightness {value}": { command: user.rmpOverhead.set }

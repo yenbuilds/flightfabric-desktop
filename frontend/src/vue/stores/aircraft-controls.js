@@ -176,6 +176,8 @@ function copyAircraftCommandCatalogue(rawCatalogue) {
     }));
   }
   return {
+    ...(typeof rawCatalogue.panelProfileKey === 'string' ? { panelProfileKey: rawCatalogue.panelProfileKey } : {}),
+    ...(rawCatalogue.personalAliases ? { personalAliases: rawCatalogue.personalAliases } : {}),
     configurationId: typeof rawCatalogue.configurationId === 'string'
       ? rawCatalogue.configurationId.slice(0, 64)
       : '',

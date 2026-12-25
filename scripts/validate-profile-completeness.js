@@ -7,7 +7,7 @@ const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
 const { normalizeProfileDocument } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-model.js'));
 
 const { listBundledProfileSources } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-sources.js'));
-const DEFINITIONS_DIR = path.resolve(__dirname, '../backend/aircraft/aircraft-integrations');
+const DEFINITIONS_DIR = path.resolve(__dirname, '../backend/aircraft/aircraft-definitions');
 
 const AIRLINER_PROFILE_PATTERNS = [
   /pmdg/i,

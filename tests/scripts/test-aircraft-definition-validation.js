@@ -10,12 +10,17 @@ const { validateAircraftDefinitions } = require('../../scripts/validate-aircraft
 
 const ROOT = path.resolve(__dirname, '../..');
 const validator = path.join(ROOT, 'scripts/validate-aircraft-definitions.js');
-const sourceDirectory = path.join(ROOT, 'backend/aircraft/aircraft-integrations');
-const sourceFiles = fs.readdirSync(sourceDirectory).filter(file => file.endsWith('.yaml')).sort();
+const sourceDirectory = path.join(ROOT, 'backend/aircraft/aircraft-definitions');
+function yamlFiles(root) {
+  return fs.readdirSync(root, { recursive: true }).filter(file => file.endsWith('.yaml'))
+    .map(file => file.split(path.sep).join('/')).sort();
+}
+const sourceFiles = yamlFiles(sourceDirectory);
 
 test('built aircraft assets are canonical JSON-compatible YAML with unchanged authored data', () => {
-  const runtimeDirectory = path.join(ROOT, 'dist/backend/aircraft/aircraft-integrations');
-  assert.deepEqual(fs.readdirSync(runtimeDirectory).filter(file => file.endsWith('.yaml')).sort(), sourceFiles);
+  const runtimeDirectory = path.join(ROOT, 'dist/backend/aircraft/aircraft-definitions');
+  assert.equal(fs.existsSync(path.join(ROOT, 'dist/backend/aircraft/profiles/examples')), false);
+  assert.deepEqual(yamlFiles(runtimeDirectory), sourceFiles);
   const { parse } = require('yaml');
   for (const file of sourceFiles) {
     const authored = parse(fs.readFileSync(path.join(sourceDirectory, file), 'utf8'));
@@ -31,11 +36,12 @@ function fixture(t) {
     assert.equal(path.dirname(fs.realpathSync(root)), parent);
     fs.rmSync(root, { recursive: true, force: true });
   });
-  const directory = path.join(root, 'aircraft-integrations');
-  fs.mkdirSync(directory);
+  const directory = path.join(root, 'aircraft-definitions');
+  fs.mkdirSync(path.join(directory, 'integrations'), { recursive: true });
+  fs.mkdirSync(path.join(directory, 'profiles'));
   // The PMDG 737 command bindings refer to the shared command vocabulary.
-  for (const file of ['pmdg-737.yaml', 'shared-commands.yaml']) fs.copyFileSync(path.join(sourceDirectory, file), path.join(directory, file));
-  const profileFile = path.join(directory, 'profile-test.yaml');
+  for (const file of ['integrations/pmdg-737.yaml', 'shared-commands.yaml']) fs.copyFileSync(path.join(sourceDirectory, file), path.join(directory, file));
+  const profileFile = path.join(directory, 'profiles/test.yaml');
   const profile = 'schemaVersion: 1\nprofiles:\n  bundled/msfs/test-aircraft:\n    id: test-aircraft\n';
   fs.writeFileSync(profileFile, profile);
   return { root, directory, profileFile, profile };
@@ -72,7 +78,7 @@ test('source and compiled preflight validate the complete catalogue without hist
   // behaviour their own integration tests check.
   const { parse } = require('yaml');
   for (const file of ['toliss-a320-family.yaml', 'zibo-737-800.yaml', 'laminar-737-800.yaml', 'laminar-a330-300.yaml']) {
-    const { integration } = parse(fs.readFileSync(path.join(sourceDirectory, file), 'utf8'));
+    const { integration } = parse(fs.readFileSync(path.join(sourceDirectory, 'integrations', file), 'utf8'));
     expected.integrations += 1;
     expected.fields += Object.keys(integration.fields).length;
     for (const entry of Object.values(integration.actions)) expected.actions += entry.settings?.length ?? 1;
@@ -86,25 +92,24 @@ test('source and compiled checks report both sides of a release filename mismatc
   const read = fs.readFileSync;
   const releaseFile = path.join(ROOT, 'release-profiles/user.json');
   const release = JSON.parse(read(releaseFile, 'utf8'));
-  const index = release.include.backend.indexOf('aircraft/aircraft-integrations/pmdg-737.yaml');
+  const index = release.include.backend.indexOf('aircraft/aircraft-definitions/integrations/pmdg-737.yaml');
   assert.notEqual(index, -1);
-  release.include.backend[index] = 'aircraft/aircraft-integrations/old-name.yaml';
+  release.include.backend[index] = 'aircraft/aircraft-definitions/integrations/old-name.yaml';
   t.mock.method(fs, 'readFileSync', (file, ...args) =>
     file === releaseFile ? JSON.stringify(release) : read(file, ...args));
   for (const compiled of [false, true]) {
     assert.throws(() => validateAircraftDefinitions({ compiled }),
-      /release-profiles\/user\.json.*missing files: old-name\.yaml.*missing release entries: pmdg-737\.yaml/);
+      /release-profiles\/user\.json.*missing files: integrations\/old-name\.yaml.*missing release entries: integrations\/pmdg-737\.yaml/);
   }
-  release.include.backend[index] = 'aircraft/aircraft-integrations/pmdg-737.yaml';
+  release.include.backend[index] = 'aircraft/aircraft-definitions/integrations/pmdg-737.yaml';
   release.include.backend.push(release.include.backend[index]);
   assert.throws(() => validateAircraftDefinitions({ compiled: true }), /Duplicate aircraft definition.*pmdg-737\.yaml/);
 });
 
 test('discovery uses a stable filename order even when directory entries are reversed', t => {
   const { readAircraftDefinitionFiles } = require('../../dist/backend/aircraft/integration-engine/definition-discovery');
-  const entries = fs.readdirSync(sourceDirectory, { withFileTypes: true })
-    .sort((a, b) => a.name < b.name ? 1 : -1);
-  t.mock.method(fs, 'readdirSync', () => entries);
+  const read = fs.readdirSync;
+  t.mock.method(fs, 'readdirSync', (...args) => read(...args).reverse());
   assert.deepEqual(readAircraftDefinitionFiles(sourceDirectory), sourceFiles);
 });
 
@@ -115,11 +120,11 @@ test('build normalization preserves YAML values that JSON cannot represent lossl
   const destination = path.join(root, 'copied-definitions');
   fs.cpSync(directory, destination, { recursive: true });
   require('../../scripts/build-backend-runtime').normalizeAircraftDefinitionAssets(directory, destination);
-  assert.equal(fs.readFileSync(path.join(destination, 'profile-test.yaml'), 'utf8'), source);
+  assert.equal(fs.readFileSync(path.join(destination, 'profiles/test.yaml'), 'utf8'), source);
   const { loadYamlDocument } = require('../../dist/backend/aircraft/integration-engine/yaml-reader');
-  const loaded = loadYamlDocument(path.join(destination, 'profile-test.yaml'), () => true);
+  const loaded = loadYamlDocument(path.join(destination, 'profiles/test.yaml'), () => true);
   assert(Object.is(loaded.profiles['bundled/msfs/test-aircraft'].threshold, -0));
-  const integration = fs.readFileSync(path.join(destination, 'pmdg-737.yaml'), 'utf8');
+  const integration = fs.readFileSync(path.join(destination, 'integrations/pmdg-737.yaml'), 'utf8');
   assert.equal(integration, JSON.stringify(JSON.parse(integration)));
 });
 
@@ -128,7 +133,7 @@ test('preflight re-reads profile-only YAML after a successful check and recovers
   for (const compiled of [false, true]) {
     const expected = validateAircraftDefinitions({ directory, compiled });
     fs.writeFileSync(profileFile, 'schemaVersion: 1\nprofiles: [');
-    assert.throws(() => validateAircraftDefinitions({ directory, compiled }), /Invalid aircraft definition.*profile-test\.yaml/);
+    assert.throws(() => validateAircraftDefinitions({ directory, compiled }), /Invalid aircraft definition.*profiles[\\/]test\.yaml/);
     fs.writeFileSync(profileFile, profile);
     assert.deepEqual(validateAircraftDefinitions({ directory, compiled }), expected);
   }
@@ -140,7 +145,7 @@ test('validation CLI rejects malformed profile-only assets with a nonzero exit a
   const result = spawnSync(process.execPath, [validator, '--directory', directory], { encoding: 'utf8', windowsHide: true });
   assert.ifError(result.error);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Aircraft definition validation failed:.*profile-test\.yaml/);
+  assert.match(result.stderr, /Aircraft definition validation failed:.*profiles[\\/]test\.yaml/);
   assert.doesNotMatch(result.stdout, /Aircraft definitions valid/);
 });
 
@@ -169,7 +174,7 @@ test('backend build rejects invalid YAML before deleting an existing runtime', t
     { cwd: root, encoding: 'utf8', windowsHide: true });
   assert.ifError(result.error);
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /profile-test\.yaml/);
+  assert.match(result.stderr, /profiles[\\/]test\.yaml/);
   assert.doesNotMatch(result.stderr, /Unexpected Cargo|Unexpected scratch/);
   assert.equal(fs.readFileSync(sentinel, 'utf8'), 'Existing usable runtime');
   assert.doesNotMatch(result.stdout, /Backend runtime build complete/);

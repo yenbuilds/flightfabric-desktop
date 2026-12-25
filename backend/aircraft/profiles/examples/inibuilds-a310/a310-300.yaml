@@ -1,0 +1,118 @@
+# Microsoft / iniBuilds Airbus A310-300 passenger, MSFS 2024 1.9.37.0.
+# SimConnect Input Events and LVars verified on the ground. See ../README.md for sources.
+schemaVersion: 1
+override: bundled/msfs/inibuilds-a310
+replace:
+  lights.beacon.set: { lvar: L:A310_BEACON_LIGHT_SWITCH }
+  lights.strobe.set: { lvar: L:A310_POTENTIOMETER_24, values: { off: 2, on: 0 } }
+add:
+  lights.noseMode.set: { lvar: L:A310_TAXI_LIGHTS_SWITCH, values: { off: 2, taxi: 1, takeoff: 0 } }
+  # The logo switch keeps navigation lights on in both tested positions.
+  lights.logo.set: { lvar: L:A310_NAV_LOGO_LIGHT_SWITCH, values: { off: 2, on: 1 } }
+  # The landing switch can lead the circuit by about 30 seconds.
+  user.leftLanding.set: { label: Left landing, input: boolean, lvar: L:A310_LANDING_LIGHT_L_SWITCH, values: { off: 2, on: 0 } }
+  user.rightLanding.set: { label: Right landing, input: boolean, lvar: L:A310_LANDING_LIGHT_R_SWITCH, values: { off: 2, on: 0 } }
+  user.leftTurnoff.set: { label: Left turnoff, input: boolean, lvar: L:A310_RWY_TURNOFF_L_SWITCH }
+  user.rightTurnoff.set: { label: Right turnoff, input: boolean, lvar: L:A310_RWY_TURNOFF_R_SWITCH }
+  # Each direction pulses the corresponding dial input, leaving mode buttons alone.
+  user.speed.turn:
+    label: Speed dial
+    input: rotary
+    decrease: { lvar: L:A310_AIRSPEED_DIAL_DN_COMMAND, value: 1, release: 0 }
+    increase: { lvar: L:A310_AIRSPEED_DIAL_UP_COMMAND, value: 1, release: 0 }
+  user.heading.turn:
+    label: Heading dial
+    input: rotary
+    decrease: { lvar: L:A310_HEADING_DIAL_DN_COMMAND, value: 1, release: 0 }
+    increase: { lvar: L:A310_HEADING_DIAL_UP_COMMAND, value: 1, release: 0 }
+  user.altitude.turn:
+    label: Altitude dial
+    input: rotary
+    decrease: { lvar: L:A310_ALTITUDE_DIAL_DN_COMMAND, value: 1, release: 0 }
+    increase: { lvar: L:A310_ALTITUDE_DIAL_UP_COMMAND, value: 1, release: 0 }
+  user.vertical.turn:
+    label: Vertical speed dial
+    input: rotary
+    decrease: { lvar: L:A310_VVI_DIAL_DN_COMMAND, value: 1, release: 0 }
+    increase: { lvar: L:A310_VVI_DIAL_UP_COMMAND, value: 1, release: 0 }
+  user.cptYoke.set: { label: Captain yoke, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_CPT_YOKE_LIGHT_KNOB }
+  user.foYoke.set: { label: First officer yoke, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FO_YOKE_LIGHT_KNOB }
+  user.pedestal.set: { label: Pedestal flood, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_PEDESTAL_LIGHT_KNOB }
+  user.reading.set: { label: Reading light, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_READLIGHT_KNOB }
+  user.overhead.set: { label: Overhead panel, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_OVERHEAD_LIGHT_KNOB }
+  user.captMain.set: { label: Captain main panel, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_CPT_MIP_LIGHT }
+  user.foMain.set: { label: First officer main panel, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FO_MIP_LIGHT }
+  user.mcu.set: { label: Mode control, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_MCU_LIGHT_KNOB }
+  user.captMap.set: { label: Captain map, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_CPT_MAP_LIGHT }
+  user.foMap.set: { label: First officer map, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FO_MAP_LIGHT }
+  # Circuit numbers are intentional. Specific lamp locations are unverified.
+  user.dimmer12.set: { label: Dimmer 12, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_12 }
+  user.dimmer13.set: { label: Dimmer 13, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_13 }
+  user.dimmer60.set: { label: Dimmer 60, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_60 }
+  user.dimmer61.set: { label: Dimmer 61, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_61 }
+  user.dimmer62.set: { label: Dimmer 62, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_62 }
+  user.dimmer63.set: { label: Dimmer 63, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_63 }
+  user.dimmer64.set: { label: Dimmer 64, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_64 }
+  user.dimmer65.set: { label: Dimmer 65, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_65 }
+  user.dimmer66.set: { label: Dimmer 66, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_66 }
+  user.dimmer67.set: { label: Dimmer 67, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_67 }
+  # The native armed indication follows this input even when the generic flag stays set.
+  user.armSpoilers.set: { label: Ground spoilers armed, input: boolean, inputEvent: HANDLING_SPOILERS_ARM, readLvar: L:A310_SPOILERS_ARMED }
+  user.cptFd.set: { label: Captain flight director, input: boolean, lvar: L:A310_FDIR_SWITCH_CAPT }
+  user.foFd.set: { label: First officer flight director, input: boolean, lvar: L:A310_FDIR_SWITCH_FO }
+  # Display selector indexes, not nautical miles. Mode excludes TEST.
+  user.cptMode.set: { label: Captain ND mode, input: number, inputEvent: AIRLINER_EFIS_MODE_CPT, min: 1, max: 4, step: 1 }
+  user.cptRange.set: { label: Captain ND range, input: number, inputEvent: AIRLINER_EFIS_RANGE_CPT, min: 0, max: 4, step: 1 }
+  user.foMode.set: { label: First officer ND mode, input: number, inputEvent: AIRLINER_EFIS_MODE_FO, min: 1, max: 4, step: 1 }
+  user.foRange.set: { label: First officer ND range, input: number, inputEvent: AIRLINER_EFIS_RANGE_FO, min: 0, max: 4, step: 1 }
+aliases:
+  "arm spoiler lever": { command: user.armSpoilers.set, value: true }
+  "disarm spoiler lever": { command: user.armSpoilers.set, value: false }
+  "director one on": { command: user.cptFd.set, value: true }
+  "director one off": { command: user.cptFd.set, value: false }
+  "director two on": { command: user.foFd.set, value: true }
+  "director two off": { command: user.foFd.set, value: false }
+  "captain display mode {value}": { command: user.cptMode.set }
+  "captain display range {value}": { command: user.cptRange.set }
+  "first officer display mode {value}": { command: user.foMode.set }
+  "first officer display range {value}": { command: user.foRange.set }
+  "captain yoke brightness {value}": { command: user.cptYoke.set }
+  "first officer yoke brightness {value}": { command: user.foYoke.set }
+  "pedestal flood brightness {value}": { command: user.pedestal.set }
+  "reading light brightness {value}": { command: user.reading.set }
+  "overhead panel brightness {value}": { command: user.overhead.set }
+  "captain main panel brightness {value}": { command: user.captMain.set }
+  "first officer main panel brightness {value}": { command: user.foMain.set }
+  "mode control brightness {value}": { command: user.mcu.set }
+  "captain map brightness {value}": { command: user.captMap.set }
+  "first officer map brightness {value}": { command: user.foMap.set }
+  "dimmer one two brightness {value}": { command: user.dimmer12.set }
+  "dimmer one three brightness {value}": { command: user.dimmer13.set }
+  "dimmer six zero brightness {value}": { command: user.dimmer60.set }
+  "dimmer six one brightness {value}": { command: user.dimmer61.set }
+  "dimmer six two brightness {value}": { command: user.dimmer62.set }
+  "dimmer six three brightness {value}": { command: user.dimmer63.set }
+  "dimmer six four brightness {value}": { command: user.dimmer64.set }
+  "dimmer six five brightness {value}": { command: user.dimmer65.set }
+  "dimmer six six brightness {value}": { command: user.dimmer66.set }
+  "dimmer six seven brightness {value}": { command: user.dimmer67.set }
+  "red beacon on": { command: lights.beacon.set, value: true }
+  "red beacon off": { command: lights.beacon.set, value: false }
+  "tail lamp on": { command: lights.logo.set, value: true }
+  "tail lamp off": { command: lights.logo.set, value: false }
+  "left landing on": { command: user.leftLanding.set, value: true }
+  "left landing off": { command: user.leftLanding.set, value: false }
+  "right landing on": { command: user.rightLanding.set, value: true }
+  "right landing off": { command: user.rightLanding.set, value: false }
+  "left turnoff on": { command: user.leftTurnoff.set, value: true }
+  "left turnoff off": { command: user.leftTurnoff.set, value: false }
+  "right turnoff on": { command: user.rightTurnoff.set, value: true }
+  "right turnoff off": { command: user.rightTurnoff.set, value: false }
+  "nudge speed up": { command: user.speed.turn, value: increase }
+  "nudge speed down": { command: user.speed.turn, value: decrease }
+  "nudge heading up": { command: user.heading.turn, value: increase }
+  "nudge heading down": { command: user.heading.turn, value: decrease }
+  "nudge altitude up": { command: user.altitude.turn, value: increase }
+  "nudge altitude down": { command: user.altitude.turn, value: decrease }
+  "nudge vertical speed up": { command: user.vertical.turn, value: increase }
+  "nudge vertical speed down": { command: user.vertical.turn, value: decrease }

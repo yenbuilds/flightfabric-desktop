@@ -115,7 +115,7 @@ async function main() {
   const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('aircraft/control/aircraft-control-service.js'));
   const { normalizeProfileDocument, finalizeLoadedProfile } = require(resolveBackendRuntimeFile('aircraft/profiles/aircraft-profile-model.js'));
   const { readBundledProfile } = require(resolveBackendRuntimeFile('aircraft/profiles/aircraft-profile-sources.js'));
-  const profile = finalizeLoadedProfile(normalizeProfileDocument(readBundledProfile('bundled/msfs/fbw-a32nx', path.join(ROOT, 'backend/aircraft/aircraft-integrations'))));
+  const profile = finalizeLoadedProfile(normalizeProfileDocument(readBundledProfile('bundled/msfs/fbw-a32nx', path.join(ROOT, 'backend/aircraft/aircraft-definitions'))));
   profile._profileKey = 'bundled/msfs/fbw-a32nx';
   const capabilities = buildAircraftControlCapabilities(profile, { profileRevision: 1,
     capabilities: { actionTypes: ['aircraft-integration'], integrationTransports: ['simconnect-sequence', 'lvar', 'simbridge-mcdu'] } });

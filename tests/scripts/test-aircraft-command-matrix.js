@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
 const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
-const { buildAircraftControlCapabilities, executeAircraftCommand, resolveAircraftCommand, resolveAircraftControl } = require(runtime('aircraft/control/aircraft-control-service.js'));
+const { buildAircraftControlCapabilities, buildPanelDesignCatalogue, executeAircraftCommand, resolveAircraftCommand, resolveAircraftControl } = require(runtime('aircraft/control/aircraft-control-service.js'));
 
 const msfsCapabilities = {
   simulator: 'msfs',
@@ -32,7 +32,6 @@ const takeoffLightsProfiles = new Set([
 ]);
 
 test('Panel Studio and connected devices agree on complete radio pairs for each supported aircraft', async () => {
-  const { buildPanelDesignCatalogue } = require(runtime('aircraft/control/aircraft-command-catalogue.js'));
   const { defaultAircraftIntegrationRegistry: registry } = require(runtime('aircraft/integration-engine/index.js'));
   const { createDefaultSystemPanels, isGridCommand } = await import('../../frontend/src/aircraft/panel-layout.js');
   const xp = { simulator: 'xplane', actionTypes: ['command', 'dataref', 'aircraft-integration'],

@@ -1,0 +1,105 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "FlightFabric custom aircraft and voice mappings v1",
+  "oneOf": [
+    { "$ref": "#/definitions/aircraft" },
+    { "$ref": "#/definitions/voice" }
+  ],
+  "definitions": {
+    "label": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\s\\p{C}<>][^\\p{C}<>]*$" },
+    "lvar": { "type": "string", "pattern": "^L:[A-Za-z0-9][A-Za-z0-9_.:]{0,125}$" },
+    "scalar": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+    "command": { "type": "string", "maxLength": 90, "pattern": "^[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*)+$" },
+    "inputEvent": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,125}$" },
+    "press": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "lvar": { "$ref": "#/definitions/lvar" },
+        "inputEvent": { "$ref": "#/definitions/inputEvent" },
+        "value": { "$ref": "#/definitions/scalar" },
+        "release": { "$ref": "#/definitions/scalar" }
+      },
+      "oneOf": [
+        { "properties": { "lvar": true }, "required": ["lvar"] },
+        { "properties": { "inputEvent": true }, "required": ["inputEvent"] }
+      ]
+    },
+    "controls": {
+      "type": "object", "minProperties": 1, "maxProperties": 64,
+      "propertyNames": { "$ref": "#/definitions/command" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "label": { "$ref": "#/definitions/label" },
+          "input": { "enum": ["boolean", "enum", "number", "button", "rotary"] },
+          "lvar": { "$ref": "#/definitions/lvar" },
+          "inputEvent": { "$ref": "#/definitions/inputEvent" },
+          "readLvar": { "$ref": "#/definitions/lvar" },
+          "standard": { "const": true },
+          "values": {
+            "type": "object", "minProperties": 2, "maxProperties": 16,
+            "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,23}$" },
+            "additionalProperties": { "$ref": "#/definitions/scalar" }
+          },
+          "min": { "$ref": "#/definitions/scalar" },
+          "max": { "$ref": "#/definitions/scalar" },
+          "step": { "type": "number", "minimum": 0.0001, "maximum": 1000000 },
+          "units": { "enum": ["percent", "degrees", "feet", "feet-per-minute", "knots", "rpm"] },
+          "value": { "$ref": "#/definitions/scalar" },
+          "release": { "$ref": "#/definitions/scalar" },
+          "increase": { "$ref": "#/definitions/press" },
+          "decrease": { "$ref": "#/definitions/press" }
+        },
+        "oneOf": [
+          { "properties": { "lvar": true }, "required": ["lvar"] },
+          { "properties": { "inputEvent": true }, "required": ["inputEvent"] },
+          { "properties": { "standard": true }, "required": ["standard"] },
+          { "properties": { "increase": true, "decrease": true }, "required": ["increase", "decrease"] }
+        ]
+      }
+    },
+    "aliases": {
+      "type": "object", "minProperties": 1, "maxProperties": 128,
+      "propertyNames": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9]+(?: [a-zA-Z0-9]+)+(?: \\{value\\})?$" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["command"],
+        "properties": {
+          "command": { "$ref": "#/definitions/command" },
+          "value": { "anyOf": [{ "$ref": "#/definitions/scalar" }, { "type": "boolean" }, { "type": "string", "maxLength": 80 }] }
+        }
+      }
+    },
+    "voice": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "aliases"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "aliases": { "$ref": "#/definitions/aliases" }
+      }
+    },
+    "aircraft": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "override": { "type": "string", "pattern": "^bundled/msfs/[a-z0-9_-]{1,64}$" },
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+        "name": { "$ref": "#/definitions/label" },
+        "match": {
+          "type": "object", "additionalProperties": false, "required": ["msfsTitles"],
+          "properties": {
+            "msfsTitles": {
+              "type": "array", "minItems": 1, "maxItems": 32,
+              "items": { "type": "string", "maxLength": 160, "pattern": "^[^\\\\/\\p{C}]+$" }
+            }
+          }
+        },
+        "add": { "$ref": "#/definitions/controls" },
+        "replace": { "$ref": "#/definitions/controls" },
+        "aliases": { "$ref": "#/definitions/aliases" }
+      },
+      "oneOf": [
+        { "properties": { "override": true }, "required": ["override"] },
+        { "properties": { "id": true, "name": true, "match": true }, "required": ["id", "name", "match"] }
+      ]
+    }
+  }
+}

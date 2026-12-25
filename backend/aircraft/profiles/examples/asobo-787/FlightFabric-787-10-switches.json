@@ -1,0 +1,25 @@
+{
+  "format": "flightfabric.panel",
+  "version": 1,
+  "profileKey": "bundled/msfs/asobo-787",
+  "name": "787-10 individual landing and taxi",
+  "commandIds": [
+    "user.landing1.set",
+    "user.landing2.set",
+    "user.landing3.set",
+    "user.taxi1.set",
+    "user.taxi2.set",
+    "user.taxi3.set"
+  ],
+  "layout": {
+    "style": "cockpit",
+    "items": [
+      {"face":"auto","phone":[0,0,2,2],"tablet":[0,0,2,2]},
+      {"face":"auto","phone":[2,0,2,2],"tablet":[2,0,2,2]},
+      {"face":"auto","phone":[0,2,2,2],"tablet":[4,0,2,2]},
+      {"face":"auto","phone":[2,2,2,2],"tablet":[0,2,2,2]},
+      {"face":"auto","phone":[0,4,2,2],"tablet":[2,2,2,2]},
+      {"face":"auto","phone":[2,4,2,2],"tablet":[4,2,2,2]}
+    ]
+  }
+}

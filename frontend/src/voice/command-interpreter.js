@@ -6,6 +6,7 @@ import {
 import { parseComRadioFrequency } from '../aircraft/com-radio.js';
 import { parseSpokenSquawk } from '../aircraft/transponder.js';
 import { normalizeAviationAcronyms } from './aviation-acronyms.js';
+import { answerFlightPlanQuery } from './flight-plan-queries.js';
 
 const TRUE_WORDS = new Set(['on', 'engage', 'engaged', 'arm', 'armed', 'set']);
 const FALSE_WORDS = new Set(['off', 'disengage', 'disengaged', 'disarm', 'disarmed', 'release', 'released']);
@@ -290,8 +291,10 @@ function commandList(catalogue) {
 }
 
 export function hasVoiceCommands(catalogue) {
-  return commandList(catalogue).some(command => command?.id && Array.isArray(command.speech?.patterns)
-    && command.speech.patterns.some(pattern => typeof pattern === 'string' && pattern.trim()));
+  const commands = commandList(catalogue);
+  return commands.some(command => command?.id && Array.isArray(command.speech?.patterns)
+    && command.speech.patterns.some(pattern => typeof pattern === 'string' && pattern.trim()))
+    || Object.values(catalogue?.personalAliases || {}).some(alias => commands.some(command => command.id === alias.command));
 }
 
 function formatChoices(values) {
@@ -321,7 +324,7 @@ export function incompleteVoiceCommandPrompt(rawTranscript, catalogue) {
   return `Finish with ${formatChoices([...completions])}.`;
 }
 
-export function interpretAircraftVoiceCommand(rawTranscript, catalogue) {
+function interpretBuiltInCommand(rawTranscript, catalogue) {
   const transcript = normalizeVoiceText(rawTranscript);
   if (!transcript) return Object.freeze({ ok: false, reason: 'empty', transcript });
   function collectMatches({ corrected = false } = {}) {
@@ -379,4 +382,46 @@ export function interpretAircraftVoiceCommand(rawTranscript, catalogue) {
   }
   if (matches.length > 1) return Object.freeze({ ok: false, reason: 'ambiguous', transcript, matches });
   return Object.freeze({ ok: true, transcript, ...matches[0] });
+}
+
+// Personal phrases can end in one numeric slot. Reserve existing commands
+// even while their aircraft route is offline or their target is invalid.
+export function interpretAircraftVoiceCommand(rawTranscript, catalogue) {
+  const result = interpretBuiltInCommand(rawTranscript, catalogue);
+  const { transcript } = result;
+  const aliases = catalogue?.personalAliases;
+  if (result.reason !== 'unmatched' || !aliases) return result;
+  const candidates = Object.keys(aliases).filter(key => key === transcript
+    || (key.endsWith(' {value}') && transcript.startsWith(key.slice(0, -7))));
+  if (!candidates.length || /^(show|open) .+ panel$/.test(transcript) || answerFlightPlanQuery(transcript, null)) return result;
+  const all = catalogue.inventory?.length ? { commands: catalogue.inventory } : catalogue;
+  if ((all !== catalogue && interpretBuiltInCommand(transcript, all).reason !== 'unmatched')
+      || incompleteVoiceCommandPrompt(transcript, all)) return result;
+  for (const item of commandList(all)) {
+    for (const pattern of item.speech?.patterns || []) {
+      const parts = normalizedPatternParts(pattern);
+      if (parts?.markerIndex >= 0 && parts.prefix && (transcript === parts.prefix
+          || (transcript.startsWith(parts.prefix + ' ') && (!parts.suffix || transcript.endsWith(' ' + parts.suffix))))) return result;
+    }
+  }
+  const matches = [];
+  for (const key of candidates) {
+    const alias = aliases[key];
+    const command = commandList(catalogue).find(item => item.id === alias.command);
+    if (!command) continue;
+    const input = key === transcript ? fixedAliasInput(command.input, alias.value)
+      : command.input?.kind === 'number' && matchPattern(transcript, key, command.input);
+    if (input) matches.push({ commandId: command.id, label: command.label, input });
+  }
+  if (matches.length > 1) return Object.freeze({ ok: false, reason: 'ambiguous', transcript, matches });
+  return matches.length ? Object.freeze({ ok: true, transcript, ...matches[0] }) : result;
+}
+
+function fixedAliasInput(input, value) {
+  const valid = input?.kind === 'boolean' ? typeof value === 'boolean'
+    : input?.kind === 'none' ? value === undefined
+      : input?.kind === 'enum' ? input.values.includes(value)
+        : input?.kind === 'number' && Number.isFinite(value) && value >= input.min && value <= input.max
+          && Math.abs((value - input.min) / input.step - Math.round((value - input.min) / input.step)) < 1e-7;
+  return valid ? (value === undefined ? {} : { value }) : null;
 }

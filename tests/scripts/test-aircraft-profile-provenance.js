@@ -7,7 +7,7 @@ const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const { listBundledProfileSources } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-sources.js'));
-const DEFINITIONS_DIR = path.join(ROOT, 'backend', 'aircraft', 'aircraft-integrations');
+const DEFINITIONS_DIR = path.join(ROOT, 'backend', 'aircraft', 'aircraft-definitions');
 const SDK_CONNECTOR_DIRS = [
   path.join(ROOT, 'backend', 'telemetry-provider', 'sdk-connectors'),
   path.join(ROOT, 'backend', 'telemetry-provider', 'rust-simconnect-sidecar', 'src', 'sdk', 'connectors'),

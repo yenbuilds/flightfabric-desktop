@@ -1,7 +1,7 @@
 // Load the bundled integrations and shared commands once, then expose the default registry and command set.
 'use strict';
 
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { isIntegrationDefinitionFile, readAircraftDefinitionFiles, SHARED_COMMANDS_FILE } from './definition-discovery.js';
 import { buildIntegrationCatalogue } from './schemas/catalogue-schema.js';
 import { createAircraftCommandSet, loadSharedCommands } from './schemas/command-schema.js';
@@ -13,10 +13,10 @@ const {
   normalizeAircraftIntegrationActionInput,
 } = require('./integration-registry');
 
-const definitionDirectory = join(__dirname, '..', 'aircraft-integrations');
+const definitionDirectory = join(__dirname, '..', 'aircraft-definitions');
 const catalogue = buildIntegrationCatalogue(readAircraftDefinitionFiles(definitionDirectory)
   .filter(isIntegrationDefinitionFile)
-  .map(file => loadAircraftIntegrationDefinition(join(definitionDirectory, file), file.slice(0, -5))));
+  .map(file => loadAircraftIntegrationDefinition(join(definitionDirectory, file), basename(file, '.yaml'))));
 const defaultAircraftIntegrationRegistry = createAircraftIntegrationRegistry(catalogue);
 const defaultAircraftCommandSet = createAircraftCommandSet(
   loadSharedCommands(join(definitionDirectory, SHARED_COMMANDS_FILE)),

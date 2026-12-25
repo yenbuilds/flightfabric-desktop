@@ -1,0 +1,33 @@
+{
+  "format": "flightfabric.panel",
+  "version": 1,
+  "profileKey": "bundled/msfs/inibuilds-a310",
+  "name": "A310 numbered dimmers",
+  "commandIds": [
+    "user.dimmer12.set",
+    "user.dimmer13.set",
+    "user.dimmer60.set",
+    "user.dimmer61.set",
+    "user.dimmer62.set",
+    "user.dimmer63.set",
+    "user.dimmer64.set",
+    "user.dimmer65.set",
+    "user.dimmer66.set",
+    "user.dimmer67.set"
+  ],
+  "layout": {
+    "style": "cockpit",
+    "items": [
+      {"face":"auto","phone":[0,0,2,2],"tablet":[0,0,2,2]},
+      {"face":"auto","phone":[2,0,2,2],"tablet":[2,0,2,2]},
+      {"face":"auto","phone":[0,2,2,2],"tablet":[4,0,2,2]},
+      {"face":"auto","phone":[2,2,2,2],"tablet":[0,2,2,2]},
+      {"face":"auto","phone":[0,4,2,2],"tablet":[2,2,2,2]},
+      {"face":"auto","phone":[2,4,2,2],"tablet":[4,2,2,2]},
+      {"face":"auto","phone":[0,6,2,2],"tablet":[0,4,2,2]},
+      {"face":"auto","phone":[2,6,2,2],"tablet":[2,4,2,2]},
+      {"face":"auto","phone":[0,8,2,2],"tablet":[4,4,2,2]},
+      {"face":"auto","phone":[2,8,2,2],"tablet":[0,6,2,2]}
+    ]
+  }
+}

@@ -15,12 +15,15 @@ const RUST_ROOT = path.join(BACKEND_ROOT, 'telemetry-provider', 'rust-simconnect
 // A new file, primitive, or call site fails until this manifest is consciously
 // reviewed and updated alongside its boundary tests.
 const EXPECTED_FS_BOUNDARIES = [
-  // Bundled YAML uses a regular-file/size check before
+  // Custom files are read once under the fixed app-data root. Reject linked
+  // directories, bound enumeration and use the same checked descriptor reader.
+  ['backend/aircraft/control/user-aircraft.ts', 'read-only-user-aircraft', 'lstatSync=2,opendirSync=1'],
+  // Bundled and local YAML use a regular-file/size check before
   // allocation, bounded descriptor reads, changed-size rejection and finally-close.
   // Limits remain 64 KiB default / 2 MiB definition.
   // No writes or fallback. Loader tests cover missing/invalid/oversized assets;
   // Electron startup tests check the actual packaged asset/dependency selection.
-  ['backend/aircraft/integration-engine/yaml-reader.ts', 'release-owned-content', 'closeSync=1,fstatSync=2,lstatSync=1,openSync=1,readSync=1'],
+  ['backend/aircraft/integration-engine/yaml-reader.ts', 'read-only-aircraft-definitions', 'closeSync=1,fstatSync=2,lstatSync=1,openSync=1,readSync=1'],
   // Both loaders scan the bundled directory for up to 256 regular YAML files.
   // Profiles cache only validated release-owned data. No profile writes.
   // Loader retains bounded aircraft.cfg identity reads; registry reads its schema.

@@ -30,7 +30,7 @@ function testContractSourceLoading() {
       'schemas/field-definition-schema.ts', 'schemas/action-definition-schema.ts', 'schemas/behavior-schema.ts',
       'schemas/catalogue-schema.ts', 'schemas/cockpit-lighting-schema.ts', 'schemas/command-schema.ts',
       '../recipes/com-radio-contract.ts', '../recipes/fbw-a32nx-mcdu-minimums-contract.ts',
-      '../../utils/mobiflight-protocol.ts', '../aircraft-integrations/pmdg-737.yaml',
+      '../../utils/mobiflight-protocol.ts', '../aircraft-definitions/integrations/pmdg-737.yaml',
     ]) {
       const destination = path.join(integrationRoot, file);
       fs.mkdirSync(path.dirname(destination), { recursive: true });
@@ -45,7 +45,7 @@ function testContractSourceLoading() {
     const first = loadPmdgContracts(fixtureRoot);
     assert.strictEqual(first.fields['mcp.speed'].sources[0].decode.precision, 2);
     assert.strictEqual(first.actions['mcp.ias.set'].input.max, 399);
-    const definitionPath = path.join(integrationRoot, '..', 'aircraft-integrations', 'pmdg-737.yaml');
+    const definitionPath = path.join(integrationRoot, '..', 'aircraft-definitions', 'integrations', 'pmdg-737.yaml');
     const definitionYaml = fs.readFileSync(definitionPath, 'utf8');
     // Deliberately altered fixture definitions prove the next preview reads
     // current source assets instead of cached modules or the real checkout.

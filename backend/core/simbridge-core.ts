@@ -125,6 +125,8 @@ const timeSource = require('./time-source');
 const eventBus = require('./event-bus');
 const { getAppVersion } = require('./updates/app-version');
 const profileLoader = require('../aircraft/profiles/aircraft-profile-loader');
+import { loadUserAircraft } from '../aircraft/control/aircraft-command-catalogue';
+import { userAircraft } from '../aircraft/control/user-aircraft';
 const { finalizeRecordingForShutdown, runSimbridgeShutdownSequence, runShutdownTask: runWithTimeout } = require('./runtime/simbridge-shutdown') as {
   runShutdownTask: (task: () => unknown, timeoutMs: number, label: string, strict?: boolean) => Promise<unknown>;
   finalizeRecordingForShutdown: (options: AnyRecord) => Promise<void>;
@@ -565,6 +567,8 @@ async function runSimbridgeCore({
   let activeUpdateBoundaryRequests = 0;
   let updateObservedAt = 0;
   const profileSource = profileLoader.resolveProfileOverride() ? 'manual-override' : 'auto-detect';
+  loadUserAircraft(require('../utils/storage-paths').getAppDataRoot(), profileLoader.loadUserAircraftBase);
+  for (const issue of userAircraft.issues) console.warn('[Custom aircraft] Ignored', issue);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // Sim state cache (for menu/flight status on reconnect)
@@ -730,7 +734,7 @@ async function runSimbridgeCore({
           type: MSG.AIRCRAFT_PROFILE,
           profile: {
             id: profile?.id || 'generic',
-            name: profile?.name || 'Generic',
+            name: userAircraft.get(profile)?.name || profile?.name || 'Generic',
             namespace: profile?.namespace,
             simulator: profile?.simulator,
             _qualifiedId: profile?._qualifiedId || profile?._profileKey || null,
@@ -905,13 +909,14 @@ async function runSimbridgeCore({
       if (aircraftSpecificConfig !== recorderFieldCatalogConfig) {
         recorderFieldCatalogConfig = aircraftSpecificConfig;
         recorderFieldCatalog = Array.isArray(aircraftSpecificConfig.fields)
-          ? aircraftSpecificConfig.fields.map((field) => ({
+          ? aircraftSpecificConfig.fields.filter(field => !field.id.startsWith('userControl.')).map((field) => ({
             id: field?.id,
             valueType: field?.decode?.type,
           }))
           : [];
       }
 
+      if (!recorderFieldCatalog.length) return;
       aircraftSpecificJsonlRecorder.recordAircraftSpecificState({
         profileKey: state.profileKey,
         profileRevision: state.profileRevision,
@@ -1154,7 +1159,7 @@ async function runSimbridgeCore({
         type: MSG.AIRCRAFT_PROFILE,
         profile: {
           id: profile?.id,
-          name: profile?.name,
+          name: userAircraft.get(profile)?.name || profile?.name,
           namespace: profile?.namespace,
           simulator: profile?.simulator,
           _qualifiedId: profile?._qualifiedId || profile?._profileKey || null,

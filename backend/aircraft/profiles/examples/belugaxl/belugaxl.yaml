@@ -1,0 +1,40 @@
+# FlightFabric personal profile for the MSFS 2024 Standard Edition BelugaXL.
+# Copy this file to %APPDATA%\Flight Fabric\Custom\Aircraft and restart.
+# Match the exact SimConnect TITLE observed in a FlightFabric recording.
+# Do not override widebody-base, which would affect unrelated aircraft.
+#
+# Live title confirmed. Standard MSFS commands were tested offline.
+# Confirm actual movement in the cockpit.
+# Cockpit reference (iniBuilds Beluga XL v1, FCU and simplified procedures)
+# https://www.flightsimulator.com/aircraft-manuals/
+# https://docs.flightsimulator.com/msfs2024/retail/programming-apis/key-events/aircraft-electrical-events/
+# https://docs.flightsimulator.com/msfs2024/retail/programming-apis/key-events/aircraft-autopilot-and-flight-assistance-events/
+schemaVersion: 1
+id: belugaxl
+name: Airbus BelugaXL (A330-743L)
+match:
+  msfsTitles: ["A330-BelugaXL"]
+
+# Use the existing on/off events. The three-position nose and strobe
+# switches have no documented mapping here for T.O. or AUTO.
+replace:
+  lights.beacon.set: { standard: true }
+  lights.landing.set: { standard: true }
+
+aliases:
+  "red beacon on":  { command: lights.beacon.set, value: true }
+  "red beacon off": { command: lights.beacon.set, value: false }
+  "landing lamps on":  { command: lights.landing.set, value: true }
+  "landing lamps off": { command: lights.landing.set, value: false }
+
+  # Set the reference only. No push, pull or mode change is requested.
+  "dial speed {value}":    { command: flightGuidance.speed.set }
+  "dial heading {value}":  { command: flightGuidance.heading.set }
+  "dial altitude {value}": { command: flightGuidance.altitude.set }
+
+  # Move one detent, without assuming a particular Airbus flap configuration.
+  "extend flaps one notch":  { command: surfaces.flaps.adjust, value: increase }
+  "retract flaps one notch": { command: surfaces.flaps.adjust, value: decrease }
+  "wheels up":   { command: surfaces.gear.set, value: up }
+  "wheels down": { command: surfaces.gear.set, value: down }
+  # "Arm ground spoilers" and "disarm ground spoilers" are already built in.

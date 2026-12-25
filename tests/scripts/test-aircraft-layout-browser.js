@@ -4147,8 +4147,7 @@ async function main() {
   assert(layoutCss.length > 10000, 'build the frontend stylesheet before layout checks');
   const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
   const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
-  const { buildAircraftControlCapabilities } = require(runtime('aircraft/control/aircraft-control-service.js'));
-  const { buildPanelDesignCatalogue } = require(runtime('aircraft/control/aircraft-command-catalogue.js'));
+  const { buildAircraftControlCapabilities, buildPanelDesignCatalogue } = require(runtime('aircraft/control/aircraft-control-service.js'));
   const registry = require(runtime('aircraft/integration-engine/index.js')).defaultAircraftIntegrationRegistry;
   const { createPmdgCdu, decodePmdgScreen } = require(runtime('telemetry-provider/cdu/pmdg-737.js'));
   const { createPmdg777Cdu } = require(runtime('telemetry-provider/cdu/pmdg-777.js'));

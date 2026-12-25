@@ -116,6 +116,9 @@ Depending on the aircraft, you can set autopilot targets and modes, operate
 common controls such as lights and flaps, and run presets. FlightFabric detects the loaded aircraft and shows the
 commands that work with it.
 
+You can also [add your own voice phrases and MSFS controls](backend/aircraft/profiles/README.md#custom-controls-and-voice)
+using local YAML files, including changing one control on a supported aircraft.
+
 ## Aircraft support
 
 Dedicated controls and voice commands cover high-fidelity third-party airliners

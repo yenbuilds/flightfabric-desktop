@@ -170,6 +170,7 @@ function isDocOrJunkFile(name) {
 function shouldSkipBackendDir(relativeDir) {
   const rel = normalizeRelative(relativeDir);
   return rel === 'node_modules'
+    || rel === 'aircraft/profiles/examples'
     || rel === 'test-support'
     || rel === 'tests'
     || rel === 'types'
@@ -388,8 +389,8 @@ function copyRustSidecarBinary() {
 }
 
 function normalizeAircraftDefinitionAssets(
-  source = path.join(BACKEND_SRC, 'aircraft/aircraft-integrations'),
-  destination = path.join(BACKEND_DIST, 'aircraft/aircraft-integrations'),
+  source = path.join(BACKEND_SRC, 'aircraft/aircraft-definitions'),
+  destination = path.join(BACKEND_DIST, 'aircraft/aircraft-definitions'),
 ) {
   const { readAircraftDefinitionFiles } = require(path.join(BACKEND_DIST, 'aircraft/integration-engine/definition-discovery.js'));
   const { loadYamlDocument, AIRCRAFT_DEFINITION_MAX_BYTES } = require(path.join(BACKEND_DIST, 'aircraft/integration-engine/yaml-reader.js'));

@@ -23,7 +23,8 @@ function createPanelLibrary(studio) {
   const tabs = useTabsStore();
   const pinnedId = ref(''), editing = ref(false), showRequested = ref(false);
   let startedFor = '', rememberedId = '';
-  const profileKey = studio ? ref('') : computed(() => controls.aircraftCommandCatalogue.profileKey);
+  const catalogueKey = computed(() => controls.aircraftCommandCatalogue.panelProfileKey || controls.aircraftCommandCatalogue.profileKey);
+  const profileKey = studio ? ref('') : catalogueKey;
   const profileRevision = computed(() => controls.aircraftCommandCatalogue.profileRevision);
   const scope = ref('read-only');
   const canEdit = computed(() => scope.value === 'full-control');
@@ -34,7 +35,7 @@ function createPanelLibrary(studio) {
   // Default Panels = shipped definitions for the current aircraft.
   // The merged list is for navigation only. Never seed the PC library from it.
   const loaded = computed(() => canRead.value && revision.value !== null
-    && controls.aircraftCommandCatalogue.profileKey === profileKey.value);
+    && catalogueKey.value === profileKey.value);
   // The aircraft inventory outlives individual connections. Use it for geometry
   // only. The grid still resolves every input against the live command store.
   const layoutCommands = computed(() => {
@@ -208,7 +209,7 @@ function createPanelLibrary(studio) {
   }
   function chooseAircraft(key) {
     // A different design supersedes a read, but an accepted save owns its
-    // acknowledgement. The server validates membership in the bundled list.
+    // acknowledgement. The server checks the bundled and validated local keys.
     if (!studio || !canEdit.value || !key || pending?.saving) return false;
     profileKey.value = key;
     return true;

@@ -68,16 +68,16 @@ test('raw aircraft variables are caught without a vendor name', () => {
 
 test('direct dependencies are caught for static, dynamic, require and re-export syntax', () => {
   for (const source of [
-    `import { execute } from '../aircraft/aircraft-integrations/new-family/control.js';`,
-    `const module = await import('../aircraft/aircraft-integrations/new-family/control.js');`,
-    `const module = require('../aircraft/aircraft-integrations/new-family/control.js');`,
-    `export * from '../aircraft/aircraft-integrations/new-family/control.js';`,
+    `import { execute } from '../aircraft/aircraft-definitions/integrations/new-family/control.js';`,
+    `const module = await import('../aircraft/aircraft-definitions/integrations/new-family/control.js');`,
+    `const module = require('../aircraft/aircraft-definitions/integrations/new-family/control.js');`,
+    `export * from '../aircraft/aircraft-definitions/integrations/new-family/control.js';`,
   ]) assert.ok(rules('backend/autotaxi/adapters.ts', source).includes('aircraft-concrete-dependency'));
-  assert.deepEqual(rules('backend/core/consumer.ts', `import { registry } from '../aircraft/aircraft-integrations/index.js';`), []);
+  assert.deepEqual(rules('backend/core/consumer.ts', `import { registry } from '../aircraft/aircraft-definitions/index.js';`), []);
 });
 
 test('existing mapping, protocol and presentation owners remain usable with distinct responsibilities', () => {
-  for (const file of ['backend/aircraft/aircraft-integrations/fenix-a32x/actions.ts',
+  for (const file of ['backend/aircraft/aircraft-definitions/integrations/fenix-a32x/actions.ts',
     'backend/telemetry-provider/cdu/fbw-a32nx.ts', 'backend/telemetry-provider/sdk-adapters/pmdg.ts']) {
     assert.deepEqual(rules(file, `const fenix = 'L:S_FCU_EFIS';`), [], file);
   }
@@ -90,7 +90,7 @@ test('existing mapping, protocol and presentation owners remain usable with dist
   const panel = 'frontend/src/vue/components/aircraft-specific/templates/FenixPanel.vue';
   assert.deepEqual(rules(panel, `<script setup>const title = 'Fenix A320';</script>`), []);
   assert.ok(rules(panel, `<script setup>send('L:S_FCU_EFIS', 1);</script>`).includes('aircraft-raw-variable-placement'));
-  const dependency = `import { execute } from './aircraft-integrations/fbw-a32nx/control.js';`;
+  const dependency = `import { execute } from './aircraft-definitions/integrations/fbw-a32nx/control.js';`;
   // The neutral dispatch modules lost their exception when their aircraft
   // tables became YAML data (12 December 2026).
   for (const file of ['backend/aircraft/recipes/barometer-execution.ts', 'backend/aircraft/control/aircraft-command-catalogue.ts']) {

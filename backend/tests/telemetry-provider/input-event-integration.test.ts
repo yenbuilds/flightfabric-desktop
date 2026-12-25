@@ -69,6 +69,42 @@ function fixture(options: any = {}) {
   return { provider, snapshot, bridge, calls, execute };
 }
 
+test('a personal button releases once on the original aircraft even if its panel disconnects', async () => {
+  for (const type of ['lvar', 'input-event']) {
+    const { provider, bridge, calls } = fixture();
+    provider._lvarBridge = bridge;
+    provider._ensureControlWriteBridge = async () => bridge;
+    provider._getActiveAircraftControlProfileGeneration = () => ({ profileKey, profileRevision: 7 });
+    bridge.setNamedVar = async action => { calls.push([action.name, action.value]); return { ok: true }; };
+    const name = type === 'lvar' ? 'L:FIXTURE_CALL' : 'FIXTURE_CALL';
+    const result = await provider.executeAircraftControlAction({ type, name, value: 2 }, {
+      profileKey, profileRevision: 7, releaseValue: 0,
+      validateContext: () => calls.length ? { code: 'auth_required' } : null,
+    });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(calls, [2, 0].map(value => type === 'lvar' ? [name, value] : [name, value, aircraft]));
+  }
+});
+
+test('a rejected press or aircraft change cannot send a release to another aircraft', async () => {
+  for (const reject of [true, false]) {
+    const { provider, bridge, calls } = fixture({ reject });
+    provider._lvarBridge = bridge;
+    provider._ensureControlWriteBridge = async () => bridge;
+    provider._getActiveAircraftControlProfileGeneration = () => ({ profileKey, profileRevision: 7 });
+    const write = bridge.sendInputEvent;
+    bridge.sendInputEvent = async (...args) => {
+      const ack = await write(...args);
+      if (!reject) provider._lastDetectedAircraftTitle = 'Other\\aircraft.cfg';
+      return ack;
+    };
+    const result = await provider.executeAircraftControlAction({ type: 'input-event', name: 'FIXTURE_CALL', value: 1 },
+      { profileKey, profileRevision: 7, releaseValue: 0 });
+    assert.equal(result.code, reject ? 'action_failed' : 'stale_profile');
+    assert.deepEqual(calls, [['FIXTURE_CALL', 1, aircraft]]);
+  }
+});
+
 test('native integration routes require a fixed finite payload and independent dated readback', () => {
   for (const value of [0, -1, 1]) {
     const candidate = structuredClone(definition);

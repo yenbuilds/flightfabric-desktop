@@ -179,7 +179,7 @@ async function main() {
   const { normalizeProfileDocument, finalizeLoadedProfile } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-model.js'));
   const { readBundledProfile } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-sources.js'));
   const profileCapabilities = new Map(['generic', 'widebody-base'].map((id) => {
-    const document = readBundledProfile(`bundled/msfs/${id}`, path.join(ROOT, 'backend/aircraft/aircraft-integrations'));
+    const document = readBundledProfile(`bundled/msfs/${id}`, path.join(ROOT, 'backend/aircraft/aircraft-definitions'));
     const profile = finalizeLoadedProfile(normalizeProfileDocument(document));
     profile._profileKey = `bundled/msfs/${id}`;
     return [id, buildAircraftControlCapabilities(profile, { profileRevision: 1 })];

@@ -366,7 +366,7 @@ export function usePanelReadings(visible, template, designCatalogue = null) {
   const instruments = computed(() => {
     if (!visible.value) return {};
     const at = Math.max(now.value, Date.now());
-    if (aircraft.activeProfileKey !== library.profileKey || aircraft.activeProfileRevision !== library.profileRevision) {
+    if (aircraft.activeProfileKey !== controls.aircraftCommandCatalogue.profileKey || aircraft.activeProfileRevision !== library.profileRevision) {
       const radios = {};
       readRadios(radios, controls, () => null, at);
       return radios;

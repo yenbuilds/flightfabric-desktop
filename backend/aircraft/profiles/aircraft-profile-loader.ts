@@ -21,6 +21,7 @@ const path = require('path') as typeof import('path');
 const Debug = require('../../core/debug.js') as {
   log: (scope: string, message: string, meta?: Record<string, unknown>) => void;
 };
+import { userAircraft } from '../control/user-aircraft';
 const config = require('../../core/config.js') as {
   aircraft?: { profile?: string | null };
   simconnect?: { protocol?: unknown };
@@ -148,6 +149,7 @@ type ProfileSummary = {
 
 const BUILTIN_BUNDLED_DIR = BUNDLED_PROFILE_SOURCE_DIR;
 const GENERIC_ID = 'generic';
+const MSFS_CATEGORY_IDS = new Set(['ga-base', 'regional-jet', 'turboprop-base', 'widebody-base']);
 const AIRCRAFT_CFG_MAX_BYTES = 256 * 1024;
 const MAX_AIRCRAFT_CFG_CACHE_ENTRIES = 32;
 const INTERNAL_PROFILE_KEYS = new Set([
@@ -1038,6 +1040,22 @@ function findBestProfileMatch(
   return { profile: bestProfile, score: bestScore };
 }
 
+// Studio needs the same base as a live aircraft even while MSFS is offline.
+// Match titles only. A config path supplied later by MSFS can still identify a dedicated profile.
+function loadUserAircraftBase(override: string | undefined, titles: readonly string[]): LoadedProfile | null {
+  if (override) return loadProfile(override);
+  const profiles = listProfiles().filter(item => item.simulator === 'msfs');
+  const keys = new Set(titles.map(title => {
+    const { profile } = findBestProfileMatch(profiles, title);
+    if (profile && profile.id !== GENERIC_ID && !MSFS_CATEGORY_IDS.has(profile.id)) {
+      throw new Error(`Use override: ${profile._profileKey} for this aircraft`);
+    }
+    return profile?._profileKey || 'bundled/msfs/generic';
+  }));
+  if (keys.size !== 1) throw new Error('Use separate aircraft files for titles matching different base profiles');
+  return loadProfile([...keys][0]);
+}
+
 function detectProfile(title: unknown, { hint, xplane }: DetectOptions = {}): LoadedProfile | null {
   let normalizedTitle = normalizeMatchText(title);
   let normalizedHint = normalizeMatchText(hint);
@@ -1221,7 +1239,7 @@ function setActiveProfileFromTitle(title: unknown, {
   hint, xplane, metadataOnly = false,
 }: DetectOptions & { metadataOnly?: boolean } = {}): LoadedProfile {
   const configuredProfile = resolveProfileOverride();
-  const profile = configuredProfile
+  let profile = configuredProfile
     ? (loadProfile(configuredProfile) || loadProfile(getDefaultGenericProfileKey()))
     : (detectProfile(title, { hint, xplane }) || loadProfile(getDefaultGenericProfileKey()));
   if (!profile) {
@@ -1233,6 +1251,11 @@ function setActiveProfileFromTitle(title: unknown, {
       resolvedProfile: profile._qualifiedId || profile.id,
       aircraftTitle: normalizeMatchText(title) || null,
     });
+  }
+  const key = profile._qualifiedId || '';
+  if (!xplane && profile.simulator === 'msfs' && (!configuredProfile ||
+      (key !== 'bundled/msfs/generic' && userAircraft.studio(key) && detectProfile(title, { hint })?._qualifiedId === key))) {
+    profile = userAircraft.select(profile, key, configuredProfile ? undefined : title);
   }
   // Descriptive updates can refresh the display during a command. Replacing
   // the resolved profile or loading an aircraft still starts a new revision.
@@ -1567,6 +1590,21 @@ function getLvarConfig(): {
 
   const aircraftIntegrationConfirmationFields = compileAircraftSpecificFields(confirmationCandidates);
   const aircraftSpecificFields = compileAircraftSpecificFields(effectiveFieldCandidates);
+  // Append indications after trusted confirmation and telemetry subscriptions.
+  // A local field never becomes a confirmation source for an adapter.
+  const local = userAircraft.get(profile);
+  if (local) {
+    for (const route of local.controls.values()) {
+      if (!route.read || !route.decode) continue;
+      // Rust accepts 256 subscriptions. Leave the final slot for LIGHT STATES.
+      if (subscriptions.length >= 255) break;
+      const key = pushSub('user_' + route.field.replace('.', '_'), route.read, 'userControl');
+      if (key) aircraftSpecificFields.push({
+        id: route.field, source: { type: 'lvar', key },
+        decode: route.decode,
+      });
+    }
+  }
 
   const configuredTemplate = profile?.integration?.presentation?.aircraftSpecific?.template;
   const integrationTemplate = aircraftIntegration?.presentation?.templateId;
@@ -1579,7 +1617,7 @@ function getLvarConfig(): {
       ? configuredTemplate.trim()
       : (typeof integrationTemplate === 'string' && integrationTemplate.trim()
         ? integrationTemplate.trim()
-        : null),
+        : (local && aircraftSpecificFields.length ? 'user-controls' : null)),
     fields: aircraftSpecificFields,
   };
 
@@ -1678,6 +1716,7 @@ function exportProfile(id: unknown): GenericRecord {
 
 const aircraftProfileLoaderApi = {
   loadProfile,
+  loadUserAircraftBase,
   loadRecordedProfile,
   resolveProfileOverride,
   detectProfile,

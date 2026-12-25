@@ -1,0 +1,21 @@
+{
+  "format": "flightfabric.panel",
+  "version": 1,
+  "profileKey": "bundled/msfs/inibuilds-a310",
+  "name": "A310 standby radios",
+  "commandIds": [
+    "radios.com1.setStandby",
+    "radios.com2.setStandby",
+    "radios.nav1.setStandby",
+    "radios.nav2.setStandby"
+  ],
+  "layout": {
+    "style": "cockpit",
+    "items": [
+      {"face":"auto","phone":[0,0,2,2],"tablet":[0,0,2,2]},
+      {"face":"auto","phone":[2,0,2,2],"tablet":[2,0,2,2]},
+      {"face":"auto","phone":[0,2,2,2],"tablet":[4,0,2,2]},
+      {"face":"auto","phone":[2,2,2,2],"tablet":[0,2,2,2]}
+    ]
+  }
+}

@@ -173,7 +173,7 @@
         "from": "../backend-build",
         "to": "backend",
         "filter": [
-          "aircraft/aircraft-integrations/*.yaml",
+          "aircraft/aircraft-definitions/**/*.yaml",
           "aircraft/integration-engine/**/*.js",
           "**/*",
           "aircraft/recipes/barometer-execution.js",

@@ -1,0 +1,21 @@
+{
+  "format": "flightfabric.panel",
+  "version": 1,
+  "profileKey": "bundled/msfs/inibuilds-a330",
+  "name": "a330-200rr switches",
+  "commandIds": [
+    "lights.beacon.set",
+    "lights.wing.set",
+    "user.landing2.set",
+    "lights.strobe.set"
+  ],
+  "layout": {
+    "style": "cockpit",
+    "items": [
+      {"face":"auto","phone":[0,0,2,2],"tablet":[0,0,2,2]},
+      {"face":"auto","phone":[2,0,2,2],"tablet":[2,0,2,2]},
+      {"face":"auto","phone":[0,2,2,2],"tablet":[4,0,2,2]},
+      {"face":"auto","phone":[2,2,2,2],"tablet":[0,2,2,2]}
+    ]
+  }
+}

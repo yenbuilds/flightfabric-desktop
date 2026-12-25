@@ -22,9 +22,14 @@ const simulators = { msfs: 'MSFS 2024', xplane: 'X-Plane 12' };
 // Follow Aircraft controls' order, keeping the exact model that owns each library.
 const aircraft = computed(() => {
   const installed = profiles.builtInProfiles.filter(p => !p.abstract && p.qualifiedId);
-  return Object.keys(simulators).flatMap(simulator => Object.keys(FEATURED_AIRCRAFT[simulator].labels)
-    .map(id => installed.find(p => p.simulator === simulator && p.id === id))
-    .filter(Boolean));
+  return Object.keys(simulators).flatMap(simulator => {
+    const featured = Object.keys(FEATURED_AIRCRAFT[simulator].labels)
+      .map(id => installed.find(p => p.simulator === simulator && p.id === id))
+      .filter(Boolean);
+    // Overrides share the bundled panel library, including aircraft without a starter.
+    return featured.concat(profiles.customProfiles.filter(p => p.simulator === simulator
+      && !featured.some(item => item.qualifiedId === p.qualifiedId)));
+  });
 });
 const selected = computed(() => aircraft.value.find(p => p.qualifiedId === library.profileKey));
 const choices = computed(() => aircraft.value.filter(p => p.simulator === selected.value?.simulator));
@@ -55,7 +60,7 @@ watch([() => props.active, () => library.canEdit, aircraft], ([active, ready, av
   if (!active || !ready || !available.length || selected.value) return;
   const saved = readStorageValue(preference);
   const previous = available.find(p => p.qualifiedId === saved);
-  const current = available.find(p => p.qualifiedId === live.aircraftCommandCatalogue.profileKey);
+  const current = available.find(p => p.qualifiedId === (live.aircraftCommandCatalogue.panelProfileKey || live.aircraftCommandCatalogue.profileKey));
   if (previous || current) choose((previous || current).qualifiedId);
   else chooseSimulator(profiles.selectedSimulator || available[0].simulator);
 }, { immediate: true });

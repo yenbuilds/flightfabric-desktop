@@ -1,6 +1,7 @@
 'use strict';
 
-import { encodeFrequencyBcd16Mhz, normalizeNavFrequencyMhz } from '../../utils/radio-frequency';
+import { encodeFrequencyBcd16Mhz, normalizeComFrequencyMhz, normalizeNavFrequencyMhz } from '../../utils/radio-frequency';
+import { userAircraft } from './user-aircraft';
 
 const profileLoader = require('../profiles/aircraft-profile-loader.js') as {
   getActiveProfile: () => Record<string, any> | null;
@@ -19,16 +20,7 @@ const {
 const {
   buildAircraftCommandCatalogue,
   resolveAircraftCommandRequest,
-} = require('./aircraft-command-catalogue') as {
-  buildAircraftCommandCatalogue: (
-    profile: unknown,
-    options: {
-      profileRevision?: unknown;
-      resolveControl: (request: unknown) => GenericRecord;
-    },
-  ) => GenericRecord;
-  resolveAircraftCommandRequest: (request: unknown, profile: unknown) => GenericRecord;
-};
+} = require('./aircraft-command-catalogue') as typeof import('./aircraft-command-catalogue');
 
 type GenericRecord = Record<string, any>;
 type NormalizedControlRequest = {
@@ -87,6 +79,7 @@ type AircraftIntegrationRegistry = {
   ) => Record<string, unknown> | null;
 };
 type ResolveOptions = {
+  fromCommand?: boolean;
   liveControlSignal?: AbortSignal;
   presetsOnly?: boolean;
   canExecute?: () => boolean;
@@ -850,6 +843,13 @@ function aircraftControlGroups(
 ): string[] {
   const profile = profileLoader.getActiveProfile();
   const profileKey = getProfileKey(profile);
+  if (command && !presetsOnly) {
+    const local = userAircraft.get(profile);
+    const id = (rawRequest as GenericRecord | null)?.commandId;
+    const route = typeof id === 'string' && local?.controls.get(id.trim());
+    if (route) return [...route.writes.values()].map(write =>
+      JSON.stringify([local!.key, resolveCurrentProfileRevision({}), write.type, write.name]));
+  }
   const integration = resolveDeclaredAircraftIntegration(profile, profileKey);
   if (!integration) return [];
 
@@ -1342,10 +1342,37 @@ function resolveAircraftControl(rawRequest: unknown, options: ResolveOptions = {
     };
   }
 
-  let actionCandidates = resolveProfileActions(profile, request, profileKey);
+  const personal = request.control === 'user-control';
+  let validationRequest = request;
+  let releaseValue: number | undefined;
+  let actionCandidates: GenericRecord[];
+  if (personal) {
+    const write = userAircraft.get(profile)?.controls.get(request.target)?.writes.get(request.operation);
+    const binary = write?.type === 'standard' && (write.control === 'lights' || write.control === 'spoilers');
+    if (!options.fromCommand || simulator !== 'msfs' || !write
+        || (binary ? typeof request.value !== 'boolean' : !Number.isFinite(request.value))) {
+      return { ok: false, code: 'invalid_request', error: 'Use a current aircraft command.' };
+    }
+    if (write.type !== 'standard') {
+      releaseValue = write.release;
+      actionCandidates = [{ type: write.type, name: write.name, value: request.value, ...(write.type === 'lvar' ? { unit: 'Number' } : {}) }];
+    } else if (write.control === 'radios' && (write.name === 'com1' || write.name === 'com2')) {
+      const value = normalizeComFrequencyMhz(request.value);
+      actionCandidates = value === null ? [] : [{ type: 'key-event', unit: 'MHz', value,
+        name: write.name === 'com1' ? 'COM_STBY_RADIO_SET_HZ' : 'COM2_STBY_RADIO_SET_HZ' }];
+    } else {
+      // Keep the personal request for dispatch ownership, and validate the
+      // underlying operation exactly as for its generic counterpart.
+      validationRequest = { ...request, control: write.control, target: write.name,
+        operation: write.control === 'spoilers' ? (request.value ? 'arm' : 'disarm') : write.operation };
+      actionCandidates = resolveGenericMsfsActions(validationRequest);
+    }
+  } else {
+    actionCandidates = resolveProfileActions(profile, request, profileKey);
+  }
   let resolvedBy = 'profile';
 
-  if (actionCandidates.length === 0) {
+  if (!personal && actionCandidates.length === 0) {
     if (
       request.control !== 'aircraft-specific'
       && simulator === 'msfs'
@@ -1357,8 +1384,8 @@ function resolveAircraftControl(rawRequest: unknown, options: ResolveOptions = {
   }
 
   const supportedActionTypes = normalizeSupportedActionTypes(options.capabilities);
-  const selected = selectSupportedActionCandidate(request, actionCandidates, supportedActionTypes);
-  let selectionError = selected.error || validateResolvedAction(request, selected.action);
+  const selected = selectSupportedActionCandidate(validationRequest, actionCandidates, supportedActionTypes);
+  let selectionError = selected.error || validateResolvedAction(validationRequest, selected.action);
   if (!selectionError && selected.action?.type === 'aircraft-integration') {
     const actionId = request.actionId || request.target;
     const adapterId = selected.action.name;
@@ -1411,6 +1438,7 @@ function resolveAircraftControl(rawRequest: unknown, options: ResolveOptions = {
     ok: true,
     request,
     action: selected.action,
+    ...(releaseValue !== undefined ? { releaseValue } : {}),
     simulator,
     profileKey,
     profileRevision,
@@ -1563,6 +1591,23 @@ function buildAircraftIntegrationInventory(
   };
 }
 
+// Studio uses the same mapping checks as live controls. A missing transport is
+// expected offline. No simulator state or current profile is needed to edit.
+export function buildPanelDesignCatalogue(profile: GenericRecord) {
+  const catalogue = buildAircraftCommandCatalogue(profile, {
+    resolveControl(request) {
+      const result = resolveAircraftControl(request, { profile, fromCommand: true, profileRevision: 0 });
+      return { ok: result.ok || result.code === 'unsupported_action' };
+    },
+  });
+  const commands = catalogue.commands.flatMap(command => {
+    const { id, label, group, kind, input, description, speech, msfsRadio } = command;
+    if (kind === 'preset' && id !== 'configuration.apu.start') return [];
+    return [{ id, label, group, kind, input, description, speech, ...(msfsRadio ? { msfsRadio } : {}) }];
+  });
+  return { configurationId: catalogue.configurationId, commands };
+}
+
 function buildAircraftControlCapabilities(profile: unknown, options: ResolveOptions = {}): GenericRecord {
   const aircraftSpecific: GenericRecord = {};
   const actions = getAircraftSpecificActionMap(profile);
@@ -1595,6 +1640,7 @@ function buildAircraftControlCapabilities(profile: unknown, options: ResolveOpti
       profileRevision: resolveCurrentProfileRevision(options),
       resolveControl: (request) => resolveAircraftControl(request, {
         ...options,
+        fromCommand: true,
         profile: (profile as GenericRecord | null | undefined) || options.profile || null,
       }),
     }),
@@ -1618,7 +1664,7 @@ function resolveAircraftCommand(rawRequest: unknown, options: ResolveOptions = {
   const resolvedSteps: GenericRecord[] = [];
   for (let index = 0; index < controlSteps.length; index += 1) {
     const step = controlSteps[index];
-    const resolved = resolveAircraftControl(step.request, options);
+    const resolved = resolveAircraftControl(step.request, { ...options, fromCommand: true });
     if (!resolved.ok) {
       return {
         ...resolved,
@@ -1743,13 +1789,22 @@ async function executeAircraftControl(
   let result: unknown;
   try {
     result = await provider.executeAircraftControlAction(resolved.action, {
+      ...(resolved.releaseValue !== undefined ? { releaseValue: resolved.releaseValue } : {}),
       request: resolved.request,
       profileKey: resolved.profileKey,
       profileRevision: resolved.profileRevision,
       resolvedBy: resolved.resolvedBy,
-      validateContext: () => options.canExecute && !options.canExecute()
-        ? { code: 'auth_required', error: 'The requesting panel is no longer authorized or connected.' }
-        : validateSimState(options),
+      validateContext: () => {
+        if (options.canExecute && !options.canExecute()) {
+          return { code: 'auth_required', error: 'The requesting panel is no longer authorized or connected.' };
+        }
+        if (resolved.request.control === 'user-control' && (options.liveControlSignal?.aborted
+            || options.profile !== profileLoader.getActiveProfile()
+            || resolved.profileRevision !== profileLoader.getActiveProfileRevision?.())) {
+          return { code: 'stale_profile', error: 'The aircraft changed before dispatch.' };
+        }
+        return validateSimState(options);
+      },
     });
   } catch (error) {
     const err = error as Error;
@@ -1786,6 +1841,7 @@ async function executeAircraftCommandSteps(
   const providerCapabilities = getProviderAircraftControlCapabilities(provider);
   const executionOptions = {
     ...options,
+    fromCommand: true,
     liveControlSignal: options.liveControlSignal ?? provider?.getLiveControlSignal?.(),
     profile,
     capabilities: options.capabilities || providerCapabilities,
@@ -1921,18 +1977,30 @@ async function executeAircraftCommand(
   options: ResolveOptions = {},
 ): Promise<GenericRecord> {
   const commandId = (rawRequest as GenericRecord | null)?.commandId;
+  const personal = typeof commandId === 'string' && userAircraft.get(options.profile || profileLoader.getActiveProfile())?.controls.has(commandId.trim());
   const exterior = typeof commandId === 'string' && (commandId.startsWith('lights.') || commandId.startsWith('configuration.lights.'));
-  if (!provider || (!exterior && !(typeof commandId === 'string' && commandId.startsWith('configuration.lighting.')))) {
+  const lighting = typeof commandId === 'string' && commandId.startsWith('configuration.lighting.');
+  if (!personal && (!provider || (!exterior && !lighting))) {
     return executeAircraftCommandSteps(provider, rawRequest, options);
   }
-  const inFlight = exterior ? exteriorLightProviders : lightingPresetProviders;
-  if (inFlight.has(provider)) return {
+  const inFlight = exterior ? exteriorLightProviders : lighting ? lightingPresetProviders : null;
+  if (provider && inFlight?.has(provider)) return {
     ok: false, code: 'action_in_flight', error: exterior ? 'An exterior light command is already being applied.' : 'A cockpit lighting preset is already being applied.',
     commandId, request: rawRequest, completedStepCount: 0,
   };
-  inFlight.add(provider);
-  try { return await executeAircraftCommandSteps(provider, rawRequest, options); }
-  finally { inFlight.delete(provider); }
+  if (provider) inFlight?.add(provider);
+  try {
+    const result = await executeAircraftCommandSteps(provider, rawRequest, options);
+    if (!personal) return result;
+    // Native diagnostics and step actions can contain local variable names.
+    const { ok, code, commandLabel, request, profileKey, profileRevision, transportAcknowledged } = result;
+    return {
+      ok, code, commandId, commandLabel, request, profileKey, profileRevision,
+      transportAcknowledged: transportAcknowledged ?? ok,
+      error: ok ? '' : 'The custom aircraft command could not be completed.',
+    };
+  }
+  finally { if (provider) inFlight?.delete(provider); }
 }
 
 const aircraftControlServiceApi = {
@@ -1942,6 +2010,7 @@ const aircraftControlServiceApi = {
   AUTOPILOT_SELECTOR_KEYS,
   GENERIC_MSFS_ACTIONS,
   buildAircraftControlCapabilities,
+  buildPanelDesignCatalogue,
   executeAircraftCommand,
   executeAircraftControl,
   resolveAircraftCommand,

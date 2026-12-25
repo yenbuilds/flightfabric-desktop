@@ -202,7 +202,7 @@ export const useStatusStore = defineStore('status', {
     simulatorOffline: (state) => isSimulatorOffline(state),
     hasIdentifiedAircraft: (state) => !isSimulatorOffline(state) && Boolean(state.lastAircraftName),
     aircraftNameLabel: (state) => (!isSimulatorOffline(state) && state.lastAircraftName) || 'Waiting for aircraft',
-    aircraftProfileNameLabel: (state) => state.aircraftProfile.profileId === 'generic'
+    aircraftProfileNameLabel: (state) => state.aircraftProfile.profileId === 'generic' && !state.aircraftProfile.custom
       ? 'Standard controls' : (state.aircraftProfile.profileName || ''),
     aircraftProfileNameVisible: (state) => {
       const profileName = String(state.aircraftProfile.profileName || '').trim();
@@ -538,7 +538,8 @@ export const useStatusStore = defineStore('status', {
       const provenance = message?.provenance && typeof message.provenance === 'object' ? message.provenance : null;
       const verificationStatus = provenance?.verificationStatus || '';
       const badgeMeta = PROFILE_BADGE_META[verificationStatus] || PROFILE_BADGE_META.unverified;
-      const showVerificationBadge = Boolean(provenance && verificationStatus !== 'partial');
+      const custom = Boolean(message?.controlCapabilities?.aircraftCommands?.panelProfileKey);
+      const showVerificationBadge = Boolean(!custom && provenance && verificationStatus !== 'partial');
 
       this.aircraftProfile = {
         aircraftName: resolveAircraftName(profile),
@@ -546,6 +547,7 @@ export const useStatusStore = defineStore('status', {
         profileId: typeof profile?.id === 'string' ? profile.id : '',
         profileKey: profile?._profileKey || profile?._qualifiedId || '',
         profileName: profile?.name || '',
+        ...(custom ? { custom: true } : {}),
         manualOverride: (message.matchSource ?? message.source) === 'manual-override',
         verificationStatus,
         badgeStatus: showVerificationBadge ? verificationStatus : '',

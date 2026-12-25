@@ -197,6 +197,7 @@ const SAFE_ACTION_VALUE_TYPES = new Set([
 const SAFE_ACTION_VERIFICATION = new Set(['untested', 'partial', 'verified']);
 const SAFE_TRANSPORT_MODES = new Set(['direct-lvar', 'mobiflight']);
 const SENSITIVE_FIELD_NAMES = new Set([
+  'personalaliases',
   'aircraftconfigpath',
   'previousaircraftconfigpath',
   'filepath',
@@ -1067,7 +1068,8 @@ function projectPrivilegeDeniedResult(message: ServerMessage): ServerMessage | n
 function canSkipProjectionForFullControl(client: ClientScopeFlags, type: unknown): boolean {
   if (client.__ffToolbarPresetClient || type === MSG.VOICE_STATUS) return false;
   return isLocalDesktop(client) ||
-    (type !== MSG.FLIGHT_PLAN && type !== MSG.APP_SETTINGS && type !== MSG.APP_SETTINGS_SAVED
+    (type !== MSG.AIRCRAFT_PROFILE && type !== MSG.DATA_SOURCES
+      && type !== MSG.FLIGHT_PLAN && type !== MSG.APP_SETTINGS && type !== MSG.APP_SETTINGS_SAVED
       && type !== MSG.DISK_WARNING && type !== MSG.FLIGHT_RECORDING);
 }
 

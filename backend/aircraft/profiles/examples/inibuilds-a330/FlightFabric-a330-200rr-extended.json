@@ -1,0 +1,17 @@
+{
+  "format": "flightfabric.panel",
+  "version": 1,
+  "profileKey": "bundled/msfs/inibuilds-a330",
+  "name": "a330-200rr standby and controls",
+  "commandIds": [
+    "radios.com1.setStandby",
+    "radios.com2.setStandby"
+  ],
+  "layout": {
+    "style": "cockpit",
+    "items": [
+      {"face":"auto","phone":[0,0,2,2],"tablet":[0,0,2,2]},
+      {"face":"auto","phone":[2,0,2,2],"tablet":[2,0,2,2]}
+    ]
+  }
+}

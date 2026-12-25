@@ -325,7 +325,7 @@ function main() {
   ];
   const failures = checkOwnership(ROOT, aircraftOwnershipBaseline);
   for (const file of backendFiles) {
-    if (normalizeRel(file).startsWith('backend/aircraft/aircraft-integrations/')) {
+    if (normalizeRel(file).startsWith('backend/aircraft/aircraft-definitions/')) {
       failures.push({ rule: 'aircraft-definitions-data-only', file: normalizeRel(file), line: 1,
         message: 'Aircraft definitions are YAML data; executable code and tests belong in the shared integration engine.',
       });
@@ -355,7 +355,7 @@ function main() {
     'backend/aircraft/integration-engine/schemas/behavior-schema.ts',
   ];
   for (const hit of findViolations(controlProvider,
-    /(?:INIBUILDS_TRISTAR|PMDG_777_INTEGRATION_ID|inibuilds-tristar|["']pmdg-777["']|TriStar AFCS|PMDG Realistic|aircraft-integrations[\\/])/)) {
+    /(?:INIBUILDS_TRISTAR|PMDG_777_INTEGRATION_ID|inibuilds-tristar|["']pmdg-777["']|TriStar AFCS|PMDG Realistic|aircraft-definitions[\\/])/)) {
     failures.push({ rule: 'aircraft-control-policy-ownership', file: normalizeRel(controlProvider), ...hit,
       message: 'Aircraft control policy and feedback belong behind aircraft/control/integration-behavior.ts.',
     });
@@ -372,7 +372,7 @@ function main() {
     const rel = normalizeRel(file);
     const directIntegrationImports = findViolations(
       file,
-      /aircraft[\\/](?:aircraft-integrations|integration-engine)[\\/]/,
+      /aircraft[\\/](?:aircraft-definitions|integration-engine)[\\/]/,
     );
     for (const hit of directIntegrationImports) {
       failures.push({

@@ -397,11 +397,14 @@ async function finalizeWindowsExecutables(context) {
 }
 
 function verifyPackagedAircraft(backendRoot) {
-  const directory = path.join(backendRoot, 'aircraft', 'aircraft-integrations');
-  const files = fs.readdirSync(directory, { withFileTypes: true }).map(entry => {
-    if (!entry.isFile()) throw new Error(`[afterPack] Expected a regular aircraft definition: ${entry.name}`);
-    return entry.name;
-  });
+  const directory = path.join(backendRoot, 'aircraft', 'aircraft-definitions');
+  const files = [];
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true, recursive: true })) {
+    const file = path.relative(directory, path.join(entry.parentPath, entry.name)).split(path.sep).join('/');
+    if (entry.isDirectory() && (file === 'integrations' || file === 'profiles')) continue;
+    if (!entry.isFile()) throw new Error(`[afterPack] Expected a regular aircraft definition: ${file}`);
+    files.push(file);
+  }
   assertAircraftReleaseFiles(files);
 }
 
