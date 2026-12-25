@@ -48,7 +48,7 @@ SimpleStabilityScorer.prototype.getScore = function (...args) {
   }
   return originalGetScore.apply(this, args);
 };
-const writer = require(runtime('flight-recording/flight-csv-writer.js'));
+const writer = require(runtime('flight-recording/csv/flight-csv-writer.js'));
 const originalWriteEvent = writer.writeEvent;
 writer.writeEvent = function (eventType, ...args) {
   if (eventType === 'LANDING') order.push('csv');
@@ -60,7 +60,7 @@ let stopRecording: () => Promise<void>;
 let stopRequest: Promise<void> | null = null;
 let recordingStopped = false;
 if (mode === 'failure') {
-  const bootstrap = require(runtime('core/ws-bootstrap.js'));
+  const bootstrap = require(runtime('core/connections/ws-bootstrap.js'));
   const createServer = bootstrap.createWsServer;
   bootstrap.createWsServer = options => {
     stopRecording = async () => {

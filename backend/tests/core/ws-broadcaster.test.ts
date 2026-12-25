@@ -6,7 +6,7 @@ const clock = require('../../core/time-source') as typeof import('../../core/tim
 const {
   createBroadcast,
   MAX_WS_BUFFERED_BYTES,
-} = require('../../core/ws-broadcaster') as typeof import('../../core/ws-broadcaster');
+} = require('../../core/connections/ws-broadcaster') as typeof import('../../core/connections/ws-broadcaster');
 
 function createHarness(clientOverrides: Record<string, unknown> = {}) {
   const sent: string[] = [];

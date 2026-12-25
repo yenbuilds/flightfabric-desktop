@@ -13,8 +13,8 @@ const runwayDatabasePath = resolveBackendRuntimeFile('landing', 'runway-database
 const phasePath = resolveBackendRuntimeFile('lifecycle', 'phase.js');
 const configPath = resolveBackendRuntimeFile('core', 'config.js');
 const eventBus = require(resolveBackendRuntimeFile('core', 'event-bus.js'));
-const { getCriticalLandingCsvMappings } = require(resolveBackendRuntimeFile('flight-recording', 'landing-csv-contract.js'));
-const { buildRow } = require(resolveBackendRuntimeFile('flight-recording', 'schema-field-map.js'));
+const { getCriticalLandingCsvMappings } = require(resolveBackendRuntimeFile('flight-recording', 'csv', 'landing-csv-contract.js'));
+const { buildRow } = require(resolveBackendRuntimeFile('flight-recording', 'csv', 'schema-field-map.js'));
 
 function createLandingRunner() {
   return require(landingRunnerPath).createLandingRunner();

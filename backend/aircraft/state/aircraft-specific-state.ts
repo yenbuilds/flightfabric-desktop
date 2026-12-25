@@ -3,7 +3,7 @@
 import { decodeSquawkBco16 } from '../../utils/transponder-code.js';
 import { hasValidEnumNumberRanges } from '../integration-engine/enum-number-ranges.js';
 
-const { MSG } = require('../../core/message-types') as {
+const { MSG } = require('../../core/messages/message-types') as {
   MSG: Readonly<Record<string, string>>;
 };
 const {
@@ -378,11 +378,9 @@ function createAircraftSpecificStateProjector(params: {
 
 module.exports = {
   AIRCRAFT_SPECIFIC_STATE_BROADCAST_INTERVAL_MS,
-  DEFAULT_STALE_AFTER_MS,
   buildAircraftSpecificState,
   createAircraftSpecificStateProjector,
   decodeAircraftSpecificValue,
-  selectOverallSourceStatus,
 };
 
 export {};

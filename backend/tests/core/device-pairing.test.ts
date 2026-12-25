@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {
   createDevicePairingManager,
   parseCookieHeader,
-} = require('../../core/device-pairing') as typeof import('../../core/device-pairing');
+} = require('../../core/connections/device-pairing') as typeof import('../../core/connections/device-pairing');
 
 test('device pairing requires a matching local approval before issuing an IP-bound session', () => {
   let currentTime = 1_000;

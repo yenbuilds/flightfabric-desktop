@@ -604,7 +604,6 @@ export function buildAircraftCommandCatalogue(
 
 
 module.exports = {
-  AIRCRAFT_COMMAND_DEFINITIONS,
   cockpitLightingGroups,
   buildAircraftCommandCatalogue,
   buildPanelDesignCatalogue,

@@ -383,7 +383,173 @@ function buildParentSafeWindowsCleanupScript(cleanupToken: string, role: Sidecar
   ].join('; ');
 }
 
-module.exports = {
+// Each bridge owns its PID record and role. All three share the backend identity
+// and the same checks before touching a stale process or another install's record.
+export class SidecarProcessOwnership {
+  identity = getBackendOwnerIdentity();
+  pidFilePath: string;
+  readProcessMetadata: (pid: number) => ProcessMetadata | null = readProcessMetadata;
+
+  constructor(private readonly role: SidecarRole, basePath: string) {
+    this.pidFilePath = buildOwnedPidFilePath(basePath, this.identity);
+  }
+
+  writePidFile(pid: number | undefined): void {
+    if (typeof pid !== 'number' || !Number.isFinite(pid) || pid <= 0) return;
+    try {
+      writeSidecarPidRecord(this.pidFilePath, pid, this.identity);
+    } catch {}
+  }
+
+  clearPidFile(expectedPid?: number): void {
+    clearSidecarPidFile(this.pidFilePath, expectedPid);
+  }
+
+  cleanupStaleProcesses(cleanupToken: string): void {
+    this.cleanupFromPidFile(cleanupToken);
+    this.cleanupByCommandLineScan(cleanupToken);
+  }
+
+  cleanupFromPidFile(cleanupToken: string): void {
+    for (const pidFilePath of listOwnedPidFilePaths(this.pidFilePath, this.identity)) {
+      const record = readSidecarPidRecord(pidFilePath);
+      if (!record) {
+        // This directory can contain PID files from another Windows user.
+        // Unknown records are not ours to mutate; only our exact owned path is
+        // safe to discard when malformed.
+        if (pidFilePath === this.pidFilePath) clearSidecarPidFile(pidFilePath);
+        continue;
+      }
+      if (record.pid === process.pid) {
+        clearSidecarPidFile(pidFilePath);
+        continue;
+      }
+
+      const childMetadata = this.readProcessMetadata(record.pid);
+      if (!childMetadata) {
+        try {
+          process.kill(record.pid, 0);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException)?.code === 'ESRCH') {
+            clearSidecarPidFile(pidFilePath);
+          }
+        }
+        continue;
+      }
+      if (!isProcessOwnedByCurrentWindowsUser(childMetadata, this.identity)) continue;
+
+      const locallyOwned = record.version >= 1
+        && record.ownerPid === this.identity.pid
+        && record.ownerToken === this.identity.token;
+      const commandLine = this.readProcessCommandLine(record.pid);
+      if (!this.commandLineMatchesCleanupToken(commandLine, cleanupToken)
+        || !this.commandLineMatchesRole(commandLine)) {
+        // A different installation can use the same temp-directory prefix.
+        // Preserve its modern ownership record; only this backend's record or
+        // an unowned legacy record is safe for us to discard.
+        if (locallyOwned || record.version < 1) clearSidecarPidFile(pidFilePath);
+        continue;
+      }
+
+      const ownerGone = record.version >= 1
+        ? commandLineMatchesOwnerRecord(commandLine, record)
+          && (locallyOwned
+            || isRecordedOwnerDemonstrablyGone(record, this.readProcessMetadata))
+        : isLegacySidecarDemonstrablyOrphaned(childMetadata, this.readProcessMetadata);
+      if (!ownerGone) continue;
+
+      try {
+        process.kill(record.pid, 0);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException)?.code === 'ESRCH') {
+          clearSidecarPidFile(pidFilePath);
+        }
+        continue;
+      }
+      const confirmedChild = this.readProcessMetadata(record.pid);
+      if (!isProcessOwnedByCurrentWindowsUser(confirmedChild, this.identity)) continue;
+      if (!isSameProcessInstance(childMetadata, confirmedChild)) continue;
+      const confirmedCommandLine = this.readProcessCommandLine(record.pid);
+      if (!this.commandLineMatchesCleanupToken(confirmedCommandLine, cleanupToken)
+        || !this.commandLineMatchesRole(confirmedCommandLine)) continue;
+      try {
+        process.kill(record.pid, 'SIGKILL');
+      } catch {}
+      clearSidecarPidFile(pidFilePath);
+    }
+  }
+
+  private commandLineMatchesRole(commandLine: string | null): boolean {
+    const simvars = /(?:^|\s)--simvars-bridge(?:\s|$)/i.test(commandLine || '');
+    const sdk = /(?:^|\s)--sdk-clientdata-bridge(?:\s|$)/i.test(commandLine || '');
+    switch (this.role) {
+      case 'simvars': return simvars && !sdk;
+      case 'sdk-clientdata': return sdk && !simvars;
+      case 'lvar': return !simvars && !sdk;
+    }
+  }
+
+  private commandLineMatchesCleanupToken(commandLine: string | null | undefined, cleanupToken: string): boolean {
+    const command = String(commandLine || '').trim().toLowerCase();
+    const token = String(cleanupToken || '').trim().toLowerCase();
+    if (!command || !token) return false;
+    return command.includes(token) || command.replace(/\//g, '\\').includes(token.replace(/\//g, '\\'));
+  }
+
+  readProcessCommandLine(pid: number): string | null {
+    const normalizedPid = normalizePid(pid);
+    if (!normalizedPid) return null;
+
+    if (process.platform === 'win32') {
+      const psScript = [
+        `$p=Get-CimInstance Win32_Process -Filter "ProcessId = ${normalizedPid}"`,
+        'if ($p -and $p.CommandLine) { [Console]::Out.Write($p.CommandLine) }',
+      ].join('; ');
+      try {
+        const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+          encoding: 'utf8',
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'ignore'],
+          timeout: 3000,
+        });
+        return result.status === 0 && typeof result.stdout === 'string' && result.stdout.trim()
+          ? result.stdout.trim()
+          : null;
+      } catch {
+        return null;
+      }
+    }
+
+    try {
+      const cmdline = fs.readFileSync(`/proc/${normalizedPid}/cmdline`, 'utf8')
+        .replace(/\0/g, ' ')
+        .trim();
+      return cmdline || null;
+    } catch {
+      return null;
+    }
+  }
+
+  buildCleanupScanScript(cleanupToken: string): string | null {
+    return buildParentSafeWindowsCleanupScript(cleanupToken, this.role);
+  }
+
+  private cleanupByCommandLineScan(cleanupToken: string): void {
+    if (process.platform !== 'win32') return;
+    const psScript = this.buildCleanupScanScript(cleanupToken);
+    if (!psScript) return;
+
+    try {
+      spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+        windowsHide: true,
+        stdio: 'ignore',
+        timeout: 5000,
+      });
+    } catch {}
+  }
+}
+
+export {
   buildOwnedPidFilePath,
   buildParentSafeWindowsCleanupScript,
   clearSidecarPidFile,
@@ -400,5 +566,3 @@ module.exports = {
   readSidecarPidRecord,
   writeSidecarPidRecord,
 };
-
-export {};

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { getBundlePaths } = require('../../flight-recording/recording-bundle-layout.js');
+const { getBundlePaths } = require('../../flight-recording/bundle/recording-bundle-layout.js');
 const {
   HISTORY_ANALYSIS_VERSION,
   getHistorySummaryPath,

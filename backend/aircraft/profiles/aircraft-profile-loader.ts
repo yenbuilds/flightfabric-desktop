@@ -13,6 +13,7 @@
 
 'use strict';
 
+import { finalizeLoadedProfile, LIGHT_LVAR_KEY_MAP, normalizeProfileDocument } from './aircraft-profile-model.js';
 import { BUNDLED_PROFILE_SOURCE_DIR, clearBundledProfileSourceCache, getBundledProfileSource, listBundledProfileSources, readBundledProfile } from './aircraft-profile-sources.js';
 
 const fs = require('fs') as typeof import('fs');
@@ -64,16 +65,6 @@ const {
     profileKey: string | null;
     simulator: string | null;
   } | null;
-};
-const {
-  finalizeLoadedProfile,
-  normalizeProfileDocument,
-} = require('./aircraft-profile-model.js') as {
-  finalizeLoadedProfile: (profile: Record<string, any>) => LoadedProfile;
-  normalizeProfileDocument: (
-    profile: Record<string, any>,
-    options?: { defaultNamespace?: unknown; defaultSimulator?: unknown }
-  ) => Record<string, any>;
 };
 const MAX_PROFILE_JSON_BYTES = 1024 * 1024;
 
@@ -1331,22 +1322,6 @@ function getLvarConfig(): {
   const subscriptions: LvarSubscription[] = [];
   const seenKeys = new Set<string>();
   const keysByExpression = new Map<string, string>();
-  const lightKeyMap: Record<string, string> = {
-    beacon: 'light_beacon',
-    nav: 'light_nav',
-    strobe: 'light_strobe',
-    landing: 'light_landing',
-    landing_left: 'light_landing_left',
-    landing_right: 'light_landing_right',
-    taxi: 'light_taxi',
-    turnoff: 'light_turnoff',
-    turnoff_left: 'light_turnoff_left',
-    turnoff_right: 'light_turnoff_right',
-    logo: 'light_logo',
-    wing: 'light_wing',
-    recognition: 'light_recognition',
-    cabin: 'light_cabin',
-  };
 
   const normalizeExpression = (value: unknown): string | null => {
     if (typeof value !== 'string') return null;
@@ -1401,7 +1376,7 @@ function getLvarConfig(): {
 
   const pushLightSubs = (lightsLvars: unknown, sourcePathPrefix: string): void => {
     if (!lightsLvars || typeof lightsLvars !== 'object') return;
-    for (const [lightName, key] of Object.entries(lightKeyMap)) {
+    for (const [lightName, key] of Object.entries(LIGHT_LVAR_KEY_MAP)) {
       pushSub(key, (lightsLvars as GenericRecord)[lightName], `${sourcePathPrefix}.${lightName}`);
     }
   };

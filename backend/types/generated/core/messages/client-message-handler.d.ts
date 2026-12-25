@@ -1,0 +1,58 @@
+import type { FlightCsvStore } from '../../flight-recording/flight-csv-store';
+import type { TargetLocation } from '../flight-plan/destination-target-store';
+type AnyRecord = Record<string, any>;
+type DebugLike = {
+    log: (_scope: string, _event: string, _payload?: AnyRecord) => void;
+};
+type ClientRecordingStats = {
+    filePath?: string | null;
+    flightId?: string | null;
+    rowCount?: number;
+};
+type ClientProviderRequest = (message: AnyRecord, owner: unknown, isCurrent: () => boolean) => AnyRecord | Promise<AnyRecord>;
+export type ClientMessageContext = {
+    lastSimState?: Record<string, unknown> | null;
+    getSimState?: () => Record<string, unknown> | null;
+    getPhase?: () => string | null;
+    getAirportGeometryLookupContext?: () => {
+        dataSource?: string | null;
+        simulator?: string | null;
+    };
+    flightCsvWriter?: {
+        isRecording: () => boolean;
+        getStats: () => ClientRecordingStats | null;
+        isFinalizing?: () => boolean;
+        getFinalizingStats?: () => ClientRecordingStats | null;
+        flush?: () => boolean | void | Promise<boolean | void>;
+    } | null;
+    getFlightRecordingStatus?: () => AnyRecord;
+    flightCsvStore?: FlightCsvStore;
+    recordingBundleGuard?: {
+        isOwnedCsvPath?: (csvPath: unknown) => boolean;
+        isFinalizing?: () => boolean;
+        isBusy?: () => boolean;
+        getActiveCsvPath?: () => string | null;
+        flushActiveBundle?: () => Promise<boolean>;
+    } | null;
+    flightActive?: boolean;
+    startFlightManual?: () => AnyRecord | Promise<AnyRecord> | null;
+    endFlight?: (nowEpochMs: number, reason: string) => ClientRecordingStats | Promise<ClientRecordingStats> | null;
+    getDestinationTarget?: () => TargetLocation | null;
+    setDestinationTarget?: (target: TargetLocation) => TargetLocation | null;
+    clearDestinationTarget?: () => void;
+    getOriginTarget?: () => TargetLocation | null;
+    setOriginTarget?: (target: TargetLocation) => TargetLocation | null;
+    clearOriginTarget?: () => void;
+    replayMessages?: ReadonlyArray<Record<string, unknown>>;
+    commandGrant?: () => boolean;
+    provider?: {
+        getLiveControlSignal?: () => AbortSignal;
+        requestCdu?: (message: AnyRecord, canWrite: () => boolean) => AnyRecord | Promise<AnyRecord>;
+        requestPushback?: ClientProviderRequest;
+        requestTaxiGuidance?: ClientProviderRequest;
+    };
+    broadcast?: (message: AnyRecord) => void;
+    timeNow?: () => number;
+    Debug?: DebugLike;
+};
+export {};

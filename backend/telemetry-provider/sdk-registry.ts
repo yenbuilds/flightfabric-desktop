@@ -1,5 +1,7 @@
 'use strict';
 
+import type { SdkLaunchResolution } from './sdk-adapters/rust-clientdata-launch.js';
+
 const {
   createClientdataManifestAdapter,
 } = require('./sdk-adapters/clientdata-manifest.js') as {
@@ -7,21 +9,6 @@ const {
 };
 
 type AnyRecord = Record<string, any>;
-type LaunchProvider = 'rust';
-
-type SdkLaunchSpec = {
-  provider: LaunchProvider;
-  source: string;
-  command: string;
-  args: string[];
-  cleanupToken: string;
-};
-
-type SdkLaunchResolution = {
-  launchSpec: SdkLaunchSpec | null;
-  error: string | null;
-};
-
 type SdkProfileConfig = {
   adapter: string;
   target: AnyRecord;

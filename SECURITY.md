@@ -18,7 +18,7 @@ Current protections:
   check the allowed root, filename or extension, regular file target, and
   symbolic links in parent directories.
 - Active recording streams and route recording renames use
-  `backend/flight-recording/recording-path-guard.ts`; flight CSV and automation
+  `backend/flight-recording/streams/recording-path-guard.ts`; flight CSV and automation
   JSONL files must be direct children of the selected flight log folder.
 - Flight deletion can remove only the selected FlightFabric recording bundle:
   its authoritative CSV, verified automation and aircraft-specific JSONL

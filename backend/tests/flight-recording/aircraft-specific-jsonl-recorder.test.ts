@@ -3,7 +3,7 @@
 const fs = require('fs') as typeof import('fs');
 const os = require('os') as typeof import('os');
 const path = require('path') as typeof import('path');
-const recorderModule = require('../../flight-recording/aircraft-specific-jsonl-recorder.js');
+const recorderModule = require('../../flight-recording/jsonl/aircraft-specific-jsonl-recorder.js');
 
 let passed = 0;
 let failed = 0;

@@ -5712,7 +5712,7 @@ async function main() {
   });
 
   await test('all PMDG MCP inputs recover after capability replay while blank SDK windows stay disabled', async () => {
-    const { createSimbridgeRuntimeState, rememberReplayMessage, getReplayMessages } = require(lightingRuntime('core/simbridge-runtime-state.js'));
+    const { createSimbridgeRuntimeState, rememberReplayMessage, getReplayMessages } = require(lightingRuntime('core/runtime/simbridge-runtime-state.js'));
     const profiles = lightingLoader.listProfiles().filter(profile => /^pmdg-(737|777)/.test(profile.id));
     for (const entry of profiles) {
       const family = entry.id.startsWith('pmdg-737') ? '737' : '777';

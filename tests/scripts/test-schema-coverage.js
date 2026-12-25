@@ -25,13 +25,13 @@
 'use strict';
 
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-const { buildVreEnrichedFrame } = require(resolveBackendRuntimeFile('core', 'simbridge-core-utils.js'));
+const { buildVreEnrichedFrame } = require(resolveBackendRuntimeFile('core', 'runtime', 'simbridge-core-utils.js'));
 const {
   FIELD_MAP,
   buildRow,
   getField,
   getV1Columns,
-} = require(resolveBackendRuntimeFile('flight-recording', 'schema-field-map.js'));
+} = require(resolveBackendRuntimeFile('flight-recording', 'csv', 'schema-field-map.js'));
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Keys intentionally NOT mapped to a CSV column.

@@ -43,7 +43,7 @@ test('the isolated phone prototype authorizes one command per finished recording
   }));
   const probes = [];
   const packets = [];
-  const bonjourPath = require.resolve('bonjour-service', { paths: [path.dirname(runtime('core', 'phone-app.js'))] });
+  const bonjourPath = require.resolve('bonjour-service', { paths: [path.dirname(runtime('core', 'phone', 'phone-app.js'))] });
   const mdns = require.resolve('multicast-dns', { paths: [path.dirname(bonjourPath)] });
   require.cache[mdns] = { id: mdns, filename: mdns, loaded: true, exports: () => Object.assign(new EventEmitter(), {
     query(name, type, callback) { probes.push(name); callback(); },

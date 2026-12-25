@@ -18,8 +18,8 @@ const eventBus = require(resolveBackendRuntimeFile('core', 'event-bus.js'));
 const {
   buildTakeoffCsvEventData,
   getCriticalTakeoffCsvMappings,
-} = require(resolveBackendRuntimeFile('flight-recording', 'takeoff-csv-contract.js'));
-const schemaFieldMapPath = resolveBackendRuntimeFile('flight-recording', 'schema-field-map.js');
+} = require(resolveBackendRuntimeFile('flight-recording', 'csv', 'takeoff-csv-contract.js'));
+const schemaFieldMapPath = resolveBackendRuntimeFile('flight-recording', 'csv', 'schema-field-map.js');
 const { _generateTimelineFromRows: generateTimelineFromRows } = require(resolveBackendRuntimeFile('events', 'timeline-generator.js'));
 
 const FT_PER_DEG_LAT = 364567;

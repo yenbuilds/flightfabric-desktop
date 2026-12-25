@@ -14,7 +14,7 @@ const { safeReplaceTextFileSync } = require('../utils/safe-fs.js') as {
 const { isPathInside } = require('../utils/path-guard.js') as {
   isPathInside: (_parent: string, _child: string, _options?: { allowEqual?: boolean }) => boolean;
 };
-const recordingBundleLayout = require('../flight-recording/recording-bundle-layout') as {
+const recordingBundleLayout = require('../flight-recording/bundle/recording-bundle-layout') as {
   getArtifactPathForCsv: (_csvPath: unknown, _role: 'summary') => string | null;
   getBundleFromCsvPath: (_csvPath: unknown) => { bundleName: string } | null;
 };

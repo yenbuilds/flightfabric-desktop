@@ -14,7 +14,7 @@ async function main() {
   if (!path.isAbsolute(requestedRoot)) {
     throw new Error('Flight Logs migration requires an absolute directory path');
   }
-  const migration = require('../dist/backend/flight-recording/flat-flight-log-migration.js');
+  const migration = require('../dist/backend/flight-recording/bundle/flat-flight-log-migration.js');
   const result = dryRun
     ? migration.inspectFlatFlightLogs(requestedRoot)
     : await migration.migrateFlatFlightLogs(requestedRoot);

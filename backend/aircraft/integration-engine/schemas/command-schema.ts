@@ -219,7 +219,13 @@ export const integrationCommandsSchema = strictObject({
   bindings: { ...bindingsSchema, minProperties: 1 },
 });
 const validateIntegrationCommands = createDocumentValidator<IntegrationCommands>(integrationCommandsSchema);
-const validateSharedCommands = createDocumentValidator<SharedCommandsDocument>(strictObject({
+type AuthoredCommand = Omit<CommandDefinitionData, 'input' | 'speech'> & {
+  input: AircraftCommandInput | 'none' | 'boolean';
+  speech?: AircraftCommandSpeech | { set: string };
+};
+type AuthoredCommands = Omit<SharedCommandsDocument, 'commands'> & { commands: Record<string, AuthoredCommand> };
+
+const validateSharedCommands = createDocumentValidator<AuthoredCommands>(strictObject({
   schemaVersion: { const: 1 },
   commands: { type: 'object', minProperties: 1, maxProperties: 1024, propertyNames: logicalIdSchema,
     additionalProperties: strictObject({
@@ -228,23 +234,41 @@ const validateSharedCommands = createDocumentValidator<SharedCommandsDocument>(s
       indication,
       kind: { enum: ['action', 'preset'] },
       description: text,
-      input: inputSchema,
-      speech: strictObject({
-        patterns: { type: 'array', minItems: 1, maxItems: 64, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 120 } },
-        fixedInputs: { type: 'object', minProperties: 1, maxProperties: 32,
-          propertyNames: { type: 'string', minLength: 1, maxLength: 120 },
-          additionalProperties: strictObject({ value: { type: 'boolean' } }) },
-        example: { type: 'string', minLength: 1, maxLength: 120 },
-        hints: { type: 'array', minItems: 1, maxItems: 16, uniqueItems: true,
-          items: { type: 'string', pattern: '^[A-Z0-9][A-Z0-9 /]*(?![\\s\\S])' } },
-      }, ['patterns']),
+      input: { oneOf: [inputSchema, { enum: ['none', 'boolean'] }] },
+      speech: { oneOf: [
+        // Leave room for "set " and " {value}" within the 120-character pattern limit.
+        strictObject({ set: { type: 'string', maxLength: 108, pattern: '^[a-z0-9]+(?: [a-z0-9]+)*(?![\\s\\S])' } }),
+        strictObject({
+          patterns: { type: 'array', minItems: 1, maxItems: 64, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 120 } },
+          fixedInputs: { type: 'object', minProperties: 1, maxProperties: 32,
+            propertyNames: { type: 'string', minLength: 1, maxLength: 120 },
+            additionalProperties: strictObject({ value: { type: 'boolean' } }) },
+          example: { type: 'string', minLength: 1, maxLength: 120 },
+          hints: { type: 'array', minItems: 1, maxItems: 16, uniqueItems: true,
+            items: { type: 'string', pattern: '^[A-Z0-9][A-Z0-9 /]*(?![\\s\\S])' } },
+        }, ['patterns']),
+      ] },
     }, ['label', 'input']) },
   genericBindings: bindingsSchema,
 }));
 
 /** Read the shared vocabulary and generic bindings; the command set checks their references. */
 export function loadSharedCommands(filePath: string): SharedCommandsDocument {
-  return loadYamlDocument(filePath, validateSharedCommands, AIRCRAFT_DEFINITION_MAX_BYTES);
+  const document = loadYamlDocument(filePath, validateSharedCommands, AIRCRAFT_DEFINITION_MAX_BYTES);
+  const commands: Record<string, CommandDefinitionData> = {};
+  for (const [id, command] of Object.entries(document.commands)) {
+    const { input, speech, ...metadata } = command;
+    // The first pattern is the example shown to the user. Never infer it from the label.
+    const expanded = !speech ? undefined : 'set' in speech
+      ? { patterns: [speech.set + ' {value}', 'set ' + speech.set + ' {value}'], hints: [speech.set.toUpperCase()] }
+      : speech;
+    commands[id] = {
+      ...metadata,
+      input: typeof input === 'string' ? { kind: input } : input,
+      ...(expanded && { speech: expanded }),
+    };
+  }
+  return freezeDeep({ ...document, commands });
 }
 
 function isStepList(value: RequestData | readonly StepData[]): value is readonly StepData[] {

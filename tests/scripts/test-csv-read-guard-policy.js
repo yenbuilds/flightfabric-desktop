@@ -38,21 +38,21 @@ function assertBefore(body, before, after, label) {
   );
 }
 
-const clientHandler = read('backend/core/client-message-handler.ts');
+const clientHandler = read('backend/core/messages/client-message-handler.ts');
 const flightCsvStore = read('backend/flight-recording/flight-csv-store.ts');
 
 assert(
-  clientHandler.includes("require('../flight-recording/flight-csv-store')"),
+  clientHandler.includes("require('../../flight-recording/flight-csv-store')"),
   'client-message-handler must use the guarded flight CSV store',
 );
 
 assert(
-  flightCsvStore.includes("require('./csv-read-guard')"),
+  flightCsvStore.includes("require('./csv/csv-read-guard')"),
   'flight-csv-store must use the shared CSV read guard',
 );
 
 assert(
-  !clientHandler.includes("require('../flight-recording/csv-read-guard')"),
+  !clientHandler.includes("require('../../flight-recording/csv/csv-read-guard')"),
   'client-message-handler should not bypass flight-csv-store by importing csv-read-guard directly',
 );
 
@@ -63,7 +63,7 @@ for (const forbidden of [
   'function isActiveCsvPath',
   'function flushActiveCsvBeforeRead',
   'function flushActiveCsvBeforeList',
-  "require('../events/timeline-generator')",
+  "require('../../events/timeline-generator')",
   'getLandingsFromCSVs',
   'getFlightRecordsFromCSVs',
   'computeStatsFromEntries',

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 const { SimConnectTelemetryProvider, RUST_AIRCRAFT_TITLE_KEY } = require('../../backend/telemetry-provider/simconnect-telemetry-provider.js');
 const { runSimbridgeCore } = require('../../backend/core/simbridge-core.js');
 const bus = require('../../backend/core/event-bus.js');
-const writer = require('../../backend/flight-recording/flight-csv-writer.js');
+const writer = require('../../backend/flight-recording/csv/flight-csv-writer.js');
 
 const scenario = process.argv[2];
 const pathFirst = scenario === 'msfs-path-first';

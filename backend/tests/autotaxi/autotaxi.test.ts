@@ -6,7 +6,7 @@ import { planTaxiRoute, planTaxiToStand, findParking, listParkingOptions, localP
   DEFAULT_TAXI_ROUTE_PLANNING, type TaxiGraph, type TaxiRoutePlanning } from '../../autotaxi/route.js';
 import { createTaxiGuidanceSession, type TaxiAirport, type TaxiObservation } from '../../autotaxi/session.js';
 import { buildTaxiScene } from '../../autotaxi/scene.js';
-import { isClientMessageAuthorized } from '../../core/client-message-authorization.js';
+import { isClientMessageAuthorized } from '../../core/messages/client-message-authorization.js';
 
 function graph(): TaxiGraph {
   return { complete: true,

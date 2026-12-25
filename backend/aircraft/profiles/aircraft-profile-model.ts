@@ -343,6 +343,55 @@ function normalizeProfileDocument(rawProfile: GenericRecord, options: NormalizeP
   return copyTopLevelMetadata(rawProfile, normalized);
 }
 
+type EngineCountProfile = {
+  aircraft?: {
+    engines?: {
+      count?: unknown;
+    } | null;
+  } | null;
+  engines?: {
+    count?: unknown;
+  } | null;
+} | null | undefined;
+
+function normalizeEngineCount(value: unknown): number | null {
+  if (value == null || value === '') return null;
+  const count = Number(value);
+  if (!Number.isFinite(count)) return null;
+  const rounded = Math.trunc(count);
+  if (rounded < 1 || rounded > 4) return null;
+  return rounded;
+}
+
+function getProfileEngineCount(profile: EngineCountProfile): number | null {
+  if (!profile || typeof profile !== 'object') return null;
+  const aircraftEngines = profile.aircraft && typeof profile.aircraft === 'object'
+    ? profile.aircraft.engines
+    : null;
+  const legacyEngines = profile.engines && typeof profile.engines === 'object'
+    ? profile.engines
+    : null;
+  return normalizeEngineCount(aircraftEngines && aircraftEngines.count)
+    ?? normalizeEngineCount(legacyEngines && legacyEngines.count);
+}
+
+const LIGHT_LVAR_KEY_MAP = Object.freeze({
+  beacon: 'light_beacon',
+  nav: 'light_nav',
+  strobe: 'light_strobe',
+  landing: 'light_landing',
+  landing_left: 'light_landing_left',
+  landing_right: 'light_landing_right',
+  taxi: 'light_taxi',
+  turnoff: 'light_turnoff',
+  turnoff_left: 'light_turnoff_left',
+  turnoff_right: 'light_turnoff_right',
+  logo: 'light_logo',
+  wing: 'light_wing',
+  recognition: 'light_recognition',
+  cabin: 'light_cabin',
+});
+
 function buildLegacyLights(profile: GenericRecord): GenericRecord {
   const presentationLights = cloneObject(profile?.integration?.presentation?.lights);
   const telemetryLights = cloneObject(profile?.integration?.telemetry?.lights);
@@ -431,7 +480,11 @@ function finalizeLoadedProfile(profile: GenericRecord): GenericRecord {
   return finalized;
 }
 
-const aircraftProfileModelApi = {
+export {
+  type EngineCountProfile,
+  getProfileEngineCount,
+  normalizeEngineCount,
+  LIGHT_LVAR_KEY_MAP,
   PROFILE_SCHEMA_VERSION,
   attachLegacyCompatibilityAliases,
   buildLegacyDataSource,
@@ -439,7 +492,3 @@ const aircraftProfileModelApi = {
   finalizeLoadedProfile,
   normalizeProfileDocument,
 };
-
-module.exports = aircraftProfileModelApi;
-
-export {};

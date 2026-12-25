@@ -152,7 +152,7 @@ type PhaseModule = {
 };
 
 const config = require('../core/config') as ConfigModule;
-const { MSG } = require('../core/message-types') as MessageTypesModule;
+const { MSG } = require('../core/messages/message-types') as MessageTypesModule;
 const { PHASES, GROUND_PHASES } = require('../lifecycle/phases') as PhasesModule;
 const { getEffectivePhaseThresholds } = require('../lifecycle/phase') as PhaseModule;
 const { VIOLATION_RULE } = require('../../shared/violation-rules.js') as { VIOLATION_RULE: ViolationRuleMap };

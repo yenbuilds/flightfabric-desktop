@@ -7,7 +7,7 @@ const path = require('path') as typeof import('path');
 const { after, test } = require('node:test') as typeof import('node:test');
 const {
   readAircraftSpecificRowsForCsv,
-} = require('../../flight-recording/aircraft-specific-jsonl-reader') as {
+} = require('../../flight-recording/jsonl/aircraft-specific-jsonl-reader') as {
   readAircraftSpecificRowsForCsv: (
     _csvPath: string,
     _options?: {

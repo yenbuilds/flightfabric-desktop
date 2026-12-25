@@ -6,7 +6,7 @@ import { createProviderCdu } from '../../../telemetry-provider/cdu/provider.js';
 import { createFbwCdu, decodeFbwScreen, parseFbwText } from '../../../telemetry-provider/cdu/fbw-a32nx.js';
 import { createPmdgCdu, decodePmdgScreen, pmdgCduEvent } from '../../../telemetry-provider/cdu/pmdg-737.js';
 import { createPmdg777Cdu, pmdg777CduEvent } from '../../../telemetry-provider/cdu/pmdg-777.js';
-import { isClientMessageAuthorized } from '../../../core/client-message-authorization.js';
+import { isClientMessageAuthorized } from '../../../core/messages/client-message-authorization.js';
 import type { CduAdapter, CduRequest } from '../../../telemetry-provider/cdu/types.js';
 const { WebSocket, WebSocketServer } = require('ws') as typeof import('ws');
 

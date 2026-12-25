@@ -51,7 +51,7 @@ function assertPreferences(settings) {
 }
 
 function reopenSettings() {
-  const settingsModule = runtime('core', 'user-settings.js');
+  const settingsModule = runtime('core', 'settings', 'user-settings.js');
   delete require.cache[settingsModule];
   return require(settingsModule);
 }
@@ -74,7 +74,7 @@ test('virgin profile keeps setup required until completion and restores each rec
 for (const historical of provenance.settings) {
   test(historical.tag + ' settings retain saved choices on direct load, save and reopen', () => {
     fs.copyFileSync(path.join(fixtures, historical.file), settingsFile);
-    const settingsModule = runtime('core', 'user-settings.js');
+    const settingsModule = runtime('core', 'settings', 'user-settings.js');
     delete require.cache[settingsModule];
     const current = require(settingsModule);
     assertPreferences(current.settings);
@@ -146,7 +146,7 @@ test('v0.10.0 recorder bundle is discovered and read without changing certified 
   fs.cpSync(path.join(fixtures, provenance.recording.directory), bundle, { recursive: true });
   const csv = path.join(bundle, 'telemetry.csv');
   const timeline = require(runtime('events', 'timeline-generator.js'));
-  const { readFlightSummary } = require(runtime('flight-recording', 'read-flight-summary.js'));
+  const { readFlightSummary } = require(runtime('flight-recording', 'analysis', 'read-flight-summary.js'));
   const { getLandingsFromCsvFile } = require(runtime('landing', 'flight-logbook.js'));
   const listed = await timeline.listCSVFlights();
   assert.ok(listed.some(flight => path.resolve(flight.filePath) === path.resolve(csv)), 'old complete recording appears in history discovery');

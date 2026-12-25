@@ -159,7 +159,7 @@ test('handles non-numeric parts gracefully (treats as 0)', () => {
 console.log('\n--- getLastUpdateMsg ---\n');
 
 test('getLastUpdateMsg returns null initially', () => {
-  const { getLastUpdateMsg } = require(resolveBackendRuntimeFile('core', 'update-checker.js'));
+  const { getLastUpdateMsg } = require(resolveBackendRuntimeFile('core', 'updates', 'update-checker.js'));
   const msg = getLastUpdateMsg();
   if (msg !== null) {
     throw new Error(`Expected null, got ${JSON.stringify(msg)}`);
@@ -168,7 +168,7 @@ test('getLastUpdateMsg returns null initially', () => {
 
 console.log('\n--- update download URL policy ---\n');
 
-const { sanitizeUpdateDownloadUrl } = require(resolveBackendRuntimeFile('core', 'update-checker.js'));
+const { sanitizeUpdateDownloadUrl } = require(resolveBackendRuntimeFile('core', 'updates', 'update-checker.js'));
 
 test('accepts the canonical latest release URL', () => {
   assertEqual(
@@ -255,7 +255,7 @@ test('official download URLs are broadcast and cached; unsafe URLs are suppresse
   const { readFileSync } = require('node:fs');
   const { createRequire } = require('node:module');
   const { runInNewContext } = require('node:vm');
-  const runtimeFile = resolveBackendRuntimeFile('core', 'update-checker.js');
+  const runtimeFile = resolveBackendRuntimeFile('core', 'updates', 'update-checker.js');
   const localRequire = createRequire(runtimeFile);
   const exports = {};
   let check;

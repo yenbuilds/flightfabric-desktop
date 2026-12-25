@@ -19,14 +19,6 @@ type EnvPatch = Record<string, string | null | undefined>;
 type ExistsSyncOverride = (candidate: string) => boolean;
 type SpawnSyncOverride = (command: string, args: string[]) => { status: number; stdout: string; stderr: string };
 type SpawnOverride = (...args: unknown[]) => unknown;
-type ProcessMetadata = {
-  pid: number;
-  parentPid: number | null;
-  startToken: string | null;
-  startedAtMs: number | null;
-  commandLine: string | null;
-  userSid: string | null;
-};
 type LvarSidecarBridgeTestInstance = {
   isEnabled: () => boolean;
   getSnapshot: () => {
@@ -56,14 +48,8 @@ type LvarSidecarBridgeTestInstance = {
   _resolveLaunchSpec: () => { provider: string; source: string } | null;
   _buildSidecarEnv: () => NodeJS.ProcessEnv;
   _buildLaunchArgs: (args?: string[]) => string[];
-  _cleanupFromPidFile: (cleanupToken: string) => void;
-  _pidFilePath: string;
   _lastBackendProbeError: string | null;
-  _ownerIdentity: { pid: number; token: string; startToken: string | null; startedAtMs: number; userSid: string | null };
-  _readProcessCommandLine: (pid: number) => string | null;
-  _readProcessMetadata: (pid: number) => ProcessMetadata | null;
-  _commandLineMatchesRole: (commandLine: string | null | undefined) => boolean;
-  _buildCleanupScanScript: (cleanupToken: string) => string | null;
+  _ownership: import('../../telemetry-provider/sidecar-process-ownership.js').SidecarProcessOwnership;
   _handleProcessExit: (child: any, code: number | null, signal: NodeJS.Signals | null) => void;
   _sendWithAck?: (...args: unknown[]) => Promise<{ ok?: boolean; error?: string | null }>;
   _onStdout: (chunk: Buffer | string) => void;
@@ -296,9 +282,9 @@ test('LvarSidecarBridge start rejects and rolls back an asynchronous spawn error
       provider: 'rust',
       source: 'rust-sidecar',
     };
-    (bridge as any)._cleanupStaleSidecarProcesses = () => {};
-    (bridge as any)._writePidFile = () => {};
-    (bridge as any)._clearPidFile = () => {};
+    bridge._ownership.cleanupStaleProcesses = () => {};
+    bridge._ownership.writePidFile = () => {};
+    bridge._ownership.clearPidFile = () => {};
 
     await assert.rejects(bridge.start(), /spawn ENOENT/);
 
@@ -323,9 +309,9 @@ test('LvarSidecarBridge absorbs post-spawn process and stdio errors while retain
       provider: 'rust',
       source: 'rust-sidecar',
     };
-    (bridge as any)._cleanupStaleSidecarProcesses = () => {};
-    (bridge as any)._writePidFile = () => {};
-    (bridge as any)._clearPidFile = () => {};
+    bridge._ownership.cleanupStaleProcesses = () => {};
+    bridge._ownership.writePidFile = () => {};
+    bridge._ownership.clearPidFile = () => {};
 
     await bridge.start();
     child.stdout.emit('error', new Error('stdout read failure'));
@@ -432,10 +418,10 @@ test('LvarSidecarBridge clears unverified stale PID files without killing unrela
       const bridge = new LvarSidecarBridge();
       const stalePid = 424242;
       const userSid = 'S-1-5-21-4242';
-      bridge._ownerIdentity = { ...bridge._ownerIdentity, userSid };
-      bridge._pidFilePath = pidFilePath;
-      bridge._readProcessCommandLine = () => 'C:\\Windows\\System32\\notepad.exe';
-      bridge._readProcessMetadata = (pid) => ({
+      bridge._ownership.identity = { ...bridge._ownership.identity, userSid };
+      bridge._ownership.pidFilePath = pidFilePath;
+      bridge._ownership.readProcessCommandLine = () => 'C:\\Windows\\System32\\notepad.exe';
+      bridge._ownership.readProcessMetadata = (pid) => ({
         pid,
         parentPid: 1,
         startToken: 'unrelated-start',
@@ -446,7 +432,7 @@ test('LvarSidecarBridge clears unverified stale PID files without killing unrela
       fs.writeFileSync(pidFilePath, String(stalePid), 'utf8');
 
       withPatchedProcessKill((calls) => {
-        bridge._cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
+        bridge._ownership.cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
         assert.deepEqual(calls, []);
       });
 
@@ -463,16 +449,16 @@ test('LvarSidecarBridge kills a role-matched PID only when its owner start ident
       const ownerPid = 424240;
       const ownerToken = 'stale-owner';
       const userSid = 'S-1-5-21-4242';
-      bridge._ownerIdentity = { ...bridge._ownerIdentity, userSid };
-      bridge._pidFilePath = pidFilePath;
-      bridge._readProcessCommandLine = () => `"C:\\ff\\ff-rust-simconnect-sidecar.exe" --ff-owner-pid=${ownerPid} --ff-owner-token=${ownerToken}`;
-      bridge._readProcessMetadata = (pid) => pid === ownerPid
+      bridge._ownership.identity = { ...bridge._ownership.identity, userSid };
+      bridge._ownership.pidFilePath = pidFilePath;
+      bridge._ownership.readProcessCommandLine = () => `"C:\\ff\\ff-rust-simconnect-sidecar.exe" --ff-owner-pid=${ownerPid} --ff-owner-token=${ownerToken}`;
+      bridge._ownership.readProcessMetadata = (pid) => pid === ownerPid
         ? { pid, parentPid: 1, startToken: 'reused-owner-start', startedAtMs: 9000, commandLine: 'node backend', userSid }
         : { pid, parentPid: ownerPid, startToken: 'sidecar-start', startedAtMs: 2000, commandLine: 'sidecar', userSid };
       writeOwnedPidRecord(pidFilePath, { pid: stalePid, ownerPid, ownerToken });
 
       withPatchedProcessKill((calls) => {
-        bridge._cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
+        bridge._ownership.cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
         assert.deepEqual(calls, [
           { pid: stalePid, signal: 0 },
           { pid: stalePid, signal: 'SIGKILL' },
@@ -488,8 +474,8 @@ test('LvarSidecarBridge passes backend ownership identity to its child', () => {
   withPatchedBridge({}, (LvarSidecarBridge) => {
     const bridge = new LvarSidecarBridge();
     assert.deepEqual(bridge._buildLaunchArgs(), [
-      `--ff-owner-pid=${bridge._ownerIdentity.pid}`,
-      `--ff-owner-token=${bridge._ownerIdentity.token}`,
+      `--ff-owner-pid=${bridge._ownership.identity.pid}`,
+      `--ff-owner-token=${bridge._ownership.identity.token}`,
     ]);
   });
 });
@@ -502,10 +488,10 @@ test('LvarSidecarBridge protects a matching sidecar owned by another live backen
       const foreignOwnerPid = 424248;
       const foreignOwnerToken = 'foreign-live-owner';
       const userSid = 'S-1-5-21-4242';
-      bridge._ownerIdentity = { ...bridge._ownerIdentity, userSid };
-      bridge._pidFilePath = pidFilePath;
-      bridge._readProcessCommandLine = () => `"C:\\ff\\ff-rust-simconnect-sidecar.exe" --ff-owner-pid=${foreignOwnerPid} --ff-owner-token=${foreignOwnerToken}`;
-      bridge._readProcessMetadata = (pid) => pid === foreignOwnerPid
+      bridge._ownership.identity = { ...bridge._ownership.identity, userSid };
+      bridge._ownership.pidFilePath = pidFilePath;
+      bridge._ownership.readProcessCommandLine = () => `"C:\\ff\\ff-rust-simconnect-sidecar.exe" --ff-owner-pid=${foreignOwnerPid} --ff-owner-token=${foreignOwnerToken}`;
+      bridge._ownership.readProcessMetadata = (pid) => pid === foreignOwnerPid
         ? { pid, parentPid: 1, startToken: 'foreign-start', startedAtMs: 1000, commandLine: 'node other-backend', userSid }
         : { pid, parentPid: foreignOwnerPid, startToken: 'foreign-sidecar-start', startedAtMs: 2000, commandLine: 'sidecar', userSid };
       writeOwnedPidRecord(pidFilePath, {
@@ -516,12 +502,12 @@ test('LvarSidecarBridge protects a matching sidecar owned by another live backen
       });
 
       withPatchedProcessKill((calls) => {
-        bridge._cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
+        bridge._ownership.cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
         assert.deepEqual(calls, []);
       });
 
       assert.equal(fs.existsSync(pidFilePath), true);
-      assert.notEqual(bridge._ownerIdentity.token, foreignOwnerToken);
+      assert.notEqual(bridge._ownership.identity.token, foreignOwnerToken);
     });
   });
 });
@@ -531,12 +517,12 @@ test('LvarSidecarBridge preserves a role-matched PID owned by another Windows us
     withTempPidFile((pidFilePath) => {
       const bridge = new LvarSidecarBridge();
       const childPid = 424249;
-      bridge._ownerIdentity = { ...bridge._ownerIdentity, userSid: 'S-1-5-21-4242' };
-      bridge._pidFilePath = pidFilePath;
-      bridge._readProcessCommandLine = () => `"C:\\ff\\ff-rust-simconnect-sidecar.exe" --ff-owner-pid=${bridge._ownerIdentity.pid} --ff-owner-token=${bridge._ownerIdentity.token}`;
-      bridge._readProcessMetadata = (pid) => ({
+      bridge._ownership.identity = { ...bridge._ownership.identity, userSid: 'S-1-5-21-4242' };
+      bridge._ownership.pidFilePath = pidFilePath;
+      bridge._ownership.readProcessCommandLine = () => `"C:\\ff\\ff-rust-simconnect-sidecar.exe" --ff-owner-pid=${bridge._ownership.identity.pid} --ff-owner-token=${bridge._ownership.identity.token}`;
+      bridge._ownership.readProcessMetadata = (pid) => ({
         pid,
-        parentPid: bridge._ownerIdentity.pid,
+        parentPid: bridge._ownership.identity.pid,
         startToken: 'cross-user-sidecar-start',
         startedAtMs: 2000,
         commandLine: 'sidecar',
@@ -544,12 +530,12 @@ test('LvarSidecarBridge preserves a role-matched PID owned by another Windows us
       });
       writeOwnedPidRecord(pidFilePath, {
         pid: childPid,
-        ownerPid: bridge._ownerIdentity.pid,
-        ownerToken: bridge._ownerIdentity.token,
+        ownerPid: bridge._ownership.identity.pid,
+        ownerToken: bridge._ownership.identity.token,
       });
 
       withPatchedProcessKill((calls) => {
-        bridge._cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
+        bridge._ownership.cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
         assert.deepEqual(calls, []);
       });
 
@@ -562,7 +548,7 @@ test('LvarSidecarBridge command-line scan excludes sibling roles and requires di
   withPatchedBridge({}, (LvarSidecarBridge) => {
     const bridge = new LvarSidecarBridge();
 
-    const script = bridge._buildCleanupScanScript('C:\\ff\\ff-rust-simconnect-sidecar.exe') || '';
+    const script = bridge._ownership.buildCleanupScanScript('C:\\ff\\ff-rust-simconnect-sidecar.exe') || '';
     assert.match(script, /--simvars-bridge/);
     assert.match(script, /--sdk-clientdata-bridge/);
     assert.match(script, /\$actualParentCouldOwn/);
@@ -581,10 +567,10 @@ test('LvarSidecarBridge stop waits for graceful exit without killing the child',
       bridge = new LvarSidecarBridge();
     });
     const child = new FakeLvarChild(424244);
-    bridge!._pidFilePath = path.join(tempDir, 'sidecar.pid');
+    bridge!._ownership.pidFilePath = path.join(tempDir, 'sidecar.pid');
     bridge!._proc = child;
     bridge!._started = true;
-    fs.writeFileSync(bridge!._pidFilePath, String(child.pid), 'utf8');
+    fs.writeFileSync(bridge!._ownership.pidFilePath, String(child.pid), 'utf8');
     child.on('exit', (code, signal) => bridge!._handleProcessExit(child, code, signal));
 
     await bridge!.stop();
@@ -592,7 +578,7 @@ test('LvarSidecarBridge stop waits for graceful exit without killing the child',
     assert.deepEqual(child.killCalls, []);
     assert.equal(bridge!._proc, null);
     assert.equal(bridge!.getSnapshot().error, null);
-    assert.equal(fs.existsSync(bridge!._pidFilePath), false);
+    assert.equal(fs.existsSync(bridge!._ownership.pidFilePath), false);
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
@@ -606,10 +592,10 @@ test('LvarSidecarBridge retains a child and PID record when forced shutdown cann
       bridge = new LvarSidecarBridge();
     });
     const child = new FakeLvarChild(424247, false);
-    bridge!._pidFilePath = path.join(tempDir, 'sidecar.pid');
+    bridge!._ownership.pidFilePath = path.join(tempDir, 'sidecar.pid');
     bridge!._proc = child;
     bridge!._started = true;
-    fs.writeFileSync(bridge!._pidFilePath, String(child.pid), 'utf8');
+    fs.writeFileSync(bridge!._ownership.pidFilePath, String(child.pid), 'utf8');
 
     await assert.rejects(
       bridge!.stop(),
@@ -619,7 +605,7 @@ test('LvarSidecarBridge retains a child and PID record when forced shutdown cann
     assert.equal(bridge!._proc, child);
     assert.equal(bridge!._started, true);
     assert.match(bridge!.getSnapshot().error || '', /did not exit after forced shutdown/);
-    assert.equal(fs.existsSync(bridge!._pidFilePath), true);
+    assert.equal(fs.existsSync(bridge!._ownership.pidFilePath), true);
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
@@ -631,7 +617,7 @@ test('LvarSidecarBridge ignores exit events from a replaced child', () => {
       const bridge = new LvarSidecarBridge();
       const staleChild = new FakeLvarChild(424245);
       const currentChild = new FakeLvarChild(424246);
-      bridge._pidFilePath = pidFilePath;
+      bridge._ownership.pidFilePath = pidFilePath;
       bridge._proc = currentChild;
       bridge._started = true;
       fs.writeFileSync(pidFilePath, String(currentChild.pid), 'utf8');
@@ -793,10 +779,10 @@ test('LvarSidecarBridge clears its own mismatched record but preserves another i
       const localChildPid = 424252;
       const childPid = 424250;
       const userSid = 'S-1-5-21-4242';
-      bridge._ownerIdentity = { ...bridge._ownerIdentity, userSid };
-      bridge._pidFilePath = pidFilePath;
-      bridge._readProcessCommandLine = () => '"C:\\other-install\\ff-rust-simconnect-sidecar.exe"';
-      bridge._readProcessMetadata = (pid) => ({
+      bridge._ownership.identity = { ...bridge._ownership.identity, userSid };
+      bridge._ownership.pidFilePath = pidFilePath;
+      bridge._ownership.readProcessCommandLine = () => '"C:\\other-install\\ff-rust-simconnect-sidecar.exe"';
+      bridge._ownership.readProcessMetadata = (pid) => ({
         pid,
         parentPid: 424251,
         startToken: 'foreign-install-sidecar-start',
@@ -806,8 +792,8 @@ test('LvarSidecarBridge clears its own mismatched record but preserves another i
       });
       writeOwnedPidRecord(pidFilePath, {
         pid: localChildPid,
-        ownerPid: bridge._ownerIdentity.pid,
-        ownerToken: bridge._ownerIdentity.token,
+        ownerPid: bridge._ownership.identity.pid,
+        ownerToken: bridge._ownership.identity.token,
       });
       writeOwnedPidRecord(foreignPidFilePath, {
         pid: childPid,
@@ -816,7 +802,7 @@ test('LvarSidecarBridge clears its own mismatched record but preserves another i
       });
 
       withPatchedProcessKill((calls) => {
-        bridge._cleanupFromPidFile('C:\\current-install\\ff-rust-simconnect-sidecar.exe');
+        bridge._ownership.cleanupFromPidFile('C:\\current-install\\ff-rust-simconnect-sidecar.exe');
         assert.deepEqual(calls, []);
       });
 

@@ -7,7 +7,7 @@ const {
   getReplayMessages,
   rememberReplayMessage,
   resetSimbridgeBroadcastState,
-} = require('../../core/simbridge-runtime-state.js') as {
+} = require('../../core/runtime/simbridge-runtime-state.js') as {
   createSimbridgeRuntimeState: (params?: Record<string, any>) => Record<string, any>;
   getReplayMessages: (runtimeState: Record<string, any>, subscriptions?: ReadonlySet<string>) => Record<string, any>[];
   rememberReplayMessage: (runtimeState: Record<string, any>, message: Record<string, any>) => void;

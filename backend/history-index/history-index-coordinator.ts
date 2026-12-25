@@ -3,7 +3,7 @@
 const fs = require('fs') as typeof import('fs');
 const path = require('path') as typeof import('path');
 const { Worker } = require('node:worker_threads') as typeof import('node:worker_threads');
-const { getBundleFromCsvPath } = require('../flight-recording/recording-bundle-layout') as {
+const { getBundleFromCsvPath } = require('../flight-recording/bundle/recording-bundle-layout') as {
   getBundleFromCsvPath: (_csvPath: unknown) => { bundleName: string } | null;
 };
 const timelineGenerator = require('../events/timeline-generator.js') as {
@@ -23,7 +23,7 @@ const { normalizeTimelineFlightForIndex } = require('./timeline-flight-index.js'
 const { sourceIdentityMatches } = require('./source-identity.js') as {
   sourceIdentityMatches: (_current: AnyRecord, _indexed: AnyRecord | null | undefined) => boolean;
 };
-const recordingBundleLease = require('../flight-recording/recording-bundle-lease.js') as {
+const recordingBundleLease = require('../flight-recording/bundle/recording-bundle-lease.js') as {
   acquireBundleReadLease: (_options: {
     outputDir: string;
     baseName: string;

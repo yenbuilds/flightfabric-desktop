@@ -6,8 +6,8 @@ const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths'
 const { listProfiles, loadProfile } = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
 const { buildAircraftControlCapabilities } = require(runtime('aircraft/control/aircraft-control-service.js'));
 const { createProviderBroadcastRelay } = require(runtime('core/simbridge-core.js'));
-const { createSimbridgeRuntimeState, rememberReplayMessage, getReplayMessages } = require(runtime('core/simbridge-runtime-state.js'));
-const { projectSerializedServerMessageForClient } = require(runtime('core/server-message-projection.js'));
+const { createSimbridgeRuntimeState, rememberReplayMessage, getReplayMessages } = require(runtime('core/runtime/simbridge-runtime-state.js'));
+const { projectSerializedServerMessageForClient } = require(runtime('core/messages/server-message-projection.js'));
 
 const transports = ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator', 'simbridge-mcdu'];
 const frontend = Promise.all([

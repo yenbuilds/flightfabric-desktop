@@ -1,6 +1,33 @@
+import { getProfileEngineCount } from '../aircraft/profiles/aircraft-profile-model.js';
+import {
+  resolveAircraftSpecificTemplateId,
+  computeSimStateMenuFlag,
+  computeHeadingAndMagvar,
+  computeElapsedMs,
+  formatElapsedHms,
+  mergeFdmData,
+  getEngineLevels,
+  extractActivityFields,
+  countActiveTelemetryFields,
+  buildVreEnrichedFrame,
+  isVreCsvSampleDue,
+  resolveVreSamplingRate,
+  shouldCollectCurrentApproachSample,
+  shouldStartCurrentApproachScorer,
+  shouldResetCurrentApproachScorerForParked,
+  resetGoAroundScoringState,
+  buildEnginesBroadcastData,
+  computeGearBroadcastState,
+  deriveApproachConfigurationState,
+  advanceDebouncedChangeState,
+  buildVreEvaluationFrame,
+  normalizePitchBankDegrees,
+  extractThrottlePercents,
+  resolveLandingGeometryScoringInputs,
+} from './runtime/simbridge-core-utils';
 import type { FlightCsvStore } from '../flight-recording/flight-csv-store';
-import { createLandingSummaryReader } from '../flight-recording/read-flight-summary';
-import type { ClientMessageContext } from './client-message-handler';
+import { createLandingSummaryReader } from '../flight-recording/analysis/read-flight-summary';
+import type { ClientMessageContext } from './messages/client-message-handler';
 
 // simbridge-core.js
 // - Broadcast payload compatibility is preserved while tick timing uses measured cadence.
@@ -10,7 +37,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const config = require('./config');
-const { MSG } = require('./message-types');
+const { MSG } = require('./messages/message-types');
 const { computeCrosswind } = require('../utils/aviation-frames');
 const { decodeGearState } = require('../telemetry-provider/simulator-state');
 const { rad2deg } = require('../utils/units');
@@ -54,8 +81,8 @@ const {
 
 const { computeIasTrend, computePitchBankRates } = require('../utils/flight-kinematics');
 
-const flightCsvWriter = require('../flight-recording/flight-csv-writer');
-const { getRecordingSizeBytes } = require('../flight-recording/recording-progress') as typeof import('../flight-recording/recording-progress');
+const flightCsvWriter = require('../flight-recording/csv/flight-csv-writer');
+const { getRecordingSizeBytes } = require('../flight-recording/streams/recording-progress') as typeof import('../flight-recording/streams/recording-progress');
 const { createFlightCsvStore } = require('../flight-recording/flight-csv-store') as {
   createFlightCsvStore: (_options?: AnyRecord) => FlightCsvStore;
 };
@@ -63,17 +90,17 @@ const {
   createLowDiskError,
   createRecordingDiskGuard,
   isDiskCapacityError,
-} = require('../flight-recording/recording-disk-guard') as {
+} = require('../flight-recording/streams/recording-disk-guard') as {
   createLowDiskError: (_decision: AnyRecord) => Error;
   createRecordingDiskGuard: (_options: AnyRecord) => AnyRecord;
   isDiskCapacityError: (_error: unknown) => boolean;
 };
-const automationJsonlRecorder = require('../flight-recording/automation-jsonl-recorder');
-const aircraftSpecificJsonlRecorder = require('../flight-recording/aircraft-specific-jsonl-recorder');
-const { publishRecordingBundleStatus } = require('../flight-recording/recording-bundle-status') as {
+const automationJsonlRecorder = require('../flight-recording/jsonl/automation-jsonl-recorder');
+const aircraftSpecificJsonlRecorder = require('../flight-recording/jsonl/aircraft-specific-jsonl-recorder');
+const { publishRecordingBundleStatus } = require('../flight-recording/bundle/recording-bundle-status') as {
   publishRecordingBundleStatus: (_options: AnyRecord) => Promise<AnyRecord>;
 };
-const recordingBundleLifecycle = require('../flight-recording/recording-bundle-lifecycle') as {
+const recordingBundleLifecycle = require('../flight-recording/bundle/recording-bundle-lifecycle') as {
   allocateBundleBaseName: (_outputDir: string, _preferredBaseName: string) => string;
   beginRecordingBundleStartup: (_input: AnyRecord) => AnyRecord;
   commitRecordingBundleStartup: (_recordingSessionId: string) => AnyRecord;
@@ -88,17 +115,17 @@ const recordingBundleLifecycle = require('../flight-recording/recording-bundle-l
   markRecordingBundleFinalizing: (_recordingSessionId: string) => AnyRecord | null;
   markRecordingBundleDegraded: (_recordingSessionId: string, _reason: unknown) => void;
 };
-const recordingBundleLayout = require('../flight-recording/recording-bundle-layout') as {
+const recordingBundleLayout = require('../flight-recording/bundle/recording-bundle-layout') as {
   buildBundleName: (_flightId: unknown, _recordingSessionId: unknown) => string;
   getBundlePaths: (_outputDir: string, _bundleName: string) => { csv: string };
 };
-const { buildLandingCsvEventData } = require('../flight-recording/landing-csv-contract');
-const { buildTakeoffCsvEventData } = require('../flight-recording/takeoff-csv-contract');
+const { buildLandingCsvEventData } = require('../flight-recording/csv/landing-csv-contract');
+const { buildTakeoffCsvEventData } = require('../flight-recording/csv/takeoff-csv-contract');
 const timeSource = require('./time-source');
 const eventBus = require('./event-bus');
-const { getAppVersion } = require('./app-version');
+const { getAppVersion } = require('./updates/app-version');
 const profileLoader = require('../aircraft/profiles/aircraft-profile-loader');
-const { finalizeRecordingForShutdown, runSimbridgeShutdownSequence, runShutdownTask: runWithTimeout } = require('./simbridge-shutdown') as {
+const { finalizeRecordingForShutdown, runSimbridgeShutdownSequence, runShutdownTask: runWithTimeout } = require('./runtime/simbridge-shutdown') as {
   runShutdownTask: (task: () => unknown, timeoutMs: number, label: string, strict?: boolean) => Promise<unknown>;
   finalizeRecordingForShutdown: (options: AnyRecord) => Promise<void>;
   runSimbridgeShutdownSequence: (options: AnyRecord) => Promise<void>;
@@ -110,7 +137,7 @@ const { createAircraftSpecificStateProjector } = require('../aircraft/state/airc
   };
 };
 const aircraftControlService = require('../aircraft/control/aircraft-control-service');
-const { isoFromMs, createEventId } = require('./time-id');
+const { isoFromMs, createEventId } = require('./runtime/time-id');
 
 const { createTickFrameFactory } = require('../lifecycle/tick-frame');
 const { getActiveSimulator, getDataSourceInfo } = require('../telemetry-provider');
@@ -132,58 +159,30 @@ const {
   resolveSpoilersForBroadcast: (params: { baseSpoilers: AnyRecord | null | undefined; profile: AnyRecord | null | undefined; frame: AnyRecord | null | undefined; sourceContext: AnyRecord }) => AnyRecord | null | undefined;
 };
 const { createVreEvaluator } = require('../events/vre-evaluator');
-const { handleClientMessage: handleClientMessageImpl } = require('./client-message-handler') as {
+const { handleClientMessage: handleClientMessageImpl } = require('./messages/client-message-handler') as {
   handleClientMessage: (ws: unknown, msg: unknown, context: ClientMessageContext) => Promise<void>;
 };
-const { isClientMessageAuthorized } = require('./client-message-authorization');
-const { createWsServer } = require('./ws-bootstrap');
-const { createDevicePairingManager } = require('./device-pairing');
-const { createBroadcast } = require('./ws-broadcaster');
-const { startHttpServer } = require('./http-server');
-const { startUpdateChecker } = require('./update-checker');
+const { isClientMessageAuthorized } = require('./messages/client-message-authorization');
+const { createWsServer } = require('./connections/ws-bootstrap');
+const { createDevicePairingManager } = require('./connections/device-pairing');
+const { createBroadcast } = require('./connections/ws-broadcaster');
+const { startHttpServer } = require('./connections/http-server');
+const { startUpdateChecker } = require('./updates/update-checker');
 const {
   sanitizeTarget,
   clearLegacyRouteTargetFiles,
-} = require('./destination-target-store');
+} = require('./flight-plan/destination-target-store');
 const {
   createSimbridgeRuntimeState,
   getReplayMessages,
   rememberReplayMessage,
   resetSimbridgeBroadcastState,
-} = require('./simbridge-runtime-state.js') as {
+} = require('./runtime/simbridge-runtime-state.js') as {
   createSimbridgeRuntimeState: () => AnyRecord;
   getReplayMessages: (runtimeState: AnyRecord, subscriptions?: ReadonlySet<string> | null) => AnyRecord[];
   rememberReplayMessage: (runtimeState: AnyRecord, message: AnyRecord | null | undefined) => void;
   resetSimbridgeBroadcastState: (runtimeState: AnyRecord) => void;
 };
-const {
-  resolveAircraftSpecificTemplateId,
-  computeSimStateMenuFlag,
-  computeHeadingAndMagvar,
-  computeElapsedMs,
-  formatElapsedHms,
-  mergeFdmData,
-  getEngineLevels,
-  getProfileEngineCount,
-  extractActivityFields,
-  countActiveTelemetryFields,
-  buildVreEnrichedFrame,
-  isVreCsvSampleDue,
-  resolveVreSamplingRate,
-  shouldCollectCurrentApproachSample,
-  shouldStartCurrentApproachScorer,
-  shouldResetCurrentApproachScorerForParked,
-  resetGoAroundScoringState,
-  buildEnginesBroadcastData,
-  computeGearBroadcastState,
-  deriveApproachConfigurationState,
-  advanceDebouncedChangeState,
-  buildVreEvaluationFrame,
-  normalizePitchBankDegrees,
-  extractThrottlePercents,
-  resolveLandingGeometryScoringInputs,
-} = require('./simbridge-core-utils');
-
 type AnyRecord = Record<string, any>;
 type FrameAcquisitionResult =
   | { status: 'frame'; frame: AnyRecord }
@@ -559,7 +558,7 @@ async function runSimbridgeCore({
   onUpdateReadiness = null,
 }: AnyRecord = {}) {
   let httpServerHandle = null;
-  let phoneApp: ReturnType<typeof import('./phone-app').createPhoneAppService> | null = null;
+  let phoneApp: ReturnType<typeof import('./phone/phone-app').createPhoneAppService> | null = null;
   let updateCheckerHandle = null;
   let flightCsvStore: FlightCsvStore | null = null;
   let coreShutdownStarted = false;
@@ -966,9 +965,9 @@ async function runSimbridgeCore({
     'HTTP',
   );
   if (phoneAppSupported && httpServerHandle?.httpServer) {
-    const { createPhoneAppService } = require('./phone-app') as typeof import('./phone-app');
-    const { loadPhoneAppIdentity } = require('./phone-app-trust') as typeof import('./phone-app-trust');
-    const { getLocalIPs, isPrivateLanIpv4 } = require('./http-server') as typeof import('./http-server');
+    const { createPhoneAppService } = require('./phone/phone-app') as typeof import('./phone/phone-app');
+    const { loadPhoneAppIdentity } = require('./phone/phone-app-trust') as typeof import('./phone/phone-app-trust');
+    const { getLocalIPs, isPrivateLanIpv4 } = require('./connections/http-server') as typeof import('./connections/http-server');
     phoneApp = createPhoneAppService({
       httpServer: httpServerHandle.httpServer,
       desktopOrigin,
@@ -981,7 +980,7 @@ async function runSimbridgeCore({
       token: wsAuthToken,
       initiallyEnabled: config.http.phoneAppEnable,
       saveEnabled: enabled => {
-        require('./user-settings').updateUserSettings({ phoneApp: { enabled } }, { strict: true });
+        require('./settings/user-settings').updateUserSettings({ phoneApp: { enabled } }, { strict: true });
       },
     });
   }
@@ -1636,7 +1635,7 @@ async function runSimbridgeCore({
 
   // Initialize warning event broadcasting
   try {
-    const { MSG } = require('./message-types');
+    const { MSG } = require('./messages/message-types');
     
     // ═════════════════════════════════════════════════════════════════════════
     // OVERSPEED / STALL WARNING EVENTS
@@ -4250,7 +4249,7 @@ async function runSimbridgeCore({
   try {
   let isFirstIteration = true;
   if (typeof onUpdateReadiness === 'function') {
-    const { getUpdateBlocker } = require('./update-readiness');
+    const { getUpdateBlocker } = require('./updates/update-readiness');
     onUpdateReadiness(() => getUpdateBlocker({
       connected: runtimeState.sim.latestTickFrame?.simconnect?.connected,
       observedAt: updateObservedAt,

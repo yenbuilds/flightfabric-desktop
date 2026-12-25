@@ -5,7 +5,7 @@ const fs = require('node:fs') as typeof import('node:fs');
 const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const test = require('node:test') as typeof import('node:test');
-const layout = require('../../flight-recording/recording-bundle-layout.js');
+const layout = require('../../flight-recording/bundle/recording-bundle-layout.js');
 
 test('bundle layout uses an immutable start clock plus recording UUID', () => {
   const name = layout.buildBundleName(

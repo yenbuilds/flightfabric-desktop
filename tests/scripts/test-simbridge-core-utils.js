@@ -19,6 +19,7 @@
 'use strict';
 
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
+const { getProfileEngineCount } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-model.js'));
 const {
   advanceDebouncedChangeState,
   buildEnginesBroadcastData,
@@ -26,14 +27,13 @@ const {
   buildVreEvaluationFrame,
   computeGearBroadcastState,
   extractThrottlePercents,
-  getProfileEngineCount,
   mergeFdmData,
   normalizePitchBankDegrees,
   resetGoAroundScoringState,
   shouldCollectCurrentApproachSample,
   shouldResetCurrentApproachScorerForParked,
   shouldStartCurrentApproachScorer,
-} = require(resolveBackendRuntimeFile('core', 'simbridge-core-utils.js'));
+} = require(resolveBackendRuntimeFile('core', 'runtime', 'simbridge-core-utils.js'));
 const {
   createProviderBroadcastRelay,
   snapshotStabilityScoringInputs,

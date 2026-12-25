@@ -10,7 +10,7 @@
 
 'use strict';
 
-const { FIELD_MAP, buildRow, fmt } = require('../../flight-recording/schema-field-map');
+const { FIELD_MAP, buildRow, fmt } = require('../../flight-recording/csv/schema-field-map');
 const { VIOLATION_RULE } = require('../../../shared/violation-rules.js');
 
 const EXPECTED_STABILITY_BREAKDOWN_METRICS = Object.freeze([

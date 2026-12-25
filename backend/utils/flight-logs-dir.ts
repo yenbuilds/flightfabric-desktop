@@ -2,7 +2,7 @@
 
 const fs = require('fs') as typeof import('fs');
 const path = require('path') as typeof import('path');
-const recordingBundleLayout = require('../flight-recording/recording-bundle-layout') as {
+const recordingBundleLayout = require('../flight-recording/bundle/recording-bundle-layout') as {
   getBundleFromCsvPath: (_csvPath: unknown) => { paths: Record<string, string> } | null;
   listBundleCsvPaths: (_outputDir: string) => string[];
 };

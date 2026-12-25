@@ -382,7 +382,6 @@ const aircraftProfileRegistryApi = {
   getValidation,
   initialize,
   validateExternal,
-  validateProfile,
   validateProfilesWithAjvStrict,
 };
 

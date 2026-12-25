@@ -340,9 +340,9 @@ test('SdkBridge start rejects and rolls back an asynchronous spawn error', async
       cleanupToken: 'missing-sdk-sidecar.exe',
       source: 'rust-sidecar',
     };
-    bridge._cleanupStaleSidecarProcesses = () => {};
-    bridge._writePidFile = () => {};
-    bridge._clearPidFile = () => {};
+    bridge._ownership.cleanupStaleProcesses = () => {};
+    bridge._ownership.writePidFile = () => {};
+    bridge._ownership.clearPidFile = () => {};
 
     await assert.rejects(bridge.start(), /spawn ENOENT/);
 
@@ -365,9 +365,9 @@ test('SdkBridge absorbs post-spawn process and stdio errors while retaining the 
       cleanupToken: 'fake-sdk-sidecar.exe',
       source: 'rust-sidecar',
     };
-    bridge._cleanupStaleSidecarProcesses = () => {};
-    bridge._writePidFile = () => {};
-    bridge._clearPidFile = () => {};
+    bridge._ownership.cleanupStaleProcesses = () => {};
+    bridge._ownership.writePidFile = () => {};
+    bridge._ownership.clearPidFile = () => {};
 
     await bridge.start();
     child.stdout.emit('error', new Error('stdout read failure'));
@@ -398,8 +398,8 @@ test('SdkBridge preserves its role flag and passes backend ownership identity to
   const bridge = new SdkBridge(adapter);
   assert.deepEqual(bridge._buildLaunchArgs(['--sdk-clientdata-bridge']), [
     '--sdk-clientdata-bridge',
-    `--ff-owner-pid=${bridge._ownerIdentity.pid}`,
-    `--ff-owner-token=${bridge._ownerIdentity.token}`,
+    `--ff-owner-pid=${bridge._ownership.identity.pid}`,
+    `--ff-owner-token=${bridge._ownership.identity.token}`,
   ]);
 });
 
@@ -419,10 +419,10 @@ test('SdkBridge clears unverified stale PID files without killing unrelated proc
   withTempPidFile((pidFilePath) => {
     const stalePid = 525252;
     const userSid = 'S-1-5-21-5252';
-    bridge._ownerIdentity = { ...bridge._ownerIdentity, userSid };
-    bridge._pidFilePath = pidFilePath;
-    bridge._readProcessCommandLine = () => 'C:\\Windows\\System32\\notepad.exe';
-    bridge._readProcessMetadata = (pid) => ({
+    bridge._ownership.identity = { ...bridge._ownership.identity, userSid };
+    bridge._ownership.pidFilePath = pidFilePath;
+    bridge._ownership.readProcessCommandLine = () => 'C:\\Windows\\System32\\notepad.exe';
+    bridge._ownership.readProcessMetadata = (pid) => ({
       pid,
       parentPid: 1,
       startToken: 'unrelated-start',
@@ -433,7 +433,7 @@ test('SdkBridge clears unverified stale PID files without killing unrelated proc
     fs.writeFileSync(pidFilePath, String(stalePid), 'utf8');
 
     withPatchedProcessKill((calls) => {
-      bridge._cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
+      bridge._ownership.cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
       assert.deepEqual(calls, []);
     });
 
@@ -450,10 +450,10 @@ test('SdkBridge clears its own mismatched record but preserves another installat
     const localChildPid = 525264;
     const childPid = 525262;
     const userSid = 'S-1-5-21-5252';
-    bridge._ownerIdentity = { ...bridge._ownerIdentity, userSid };
-    bridge._pidFilePath = pidFilePath;
-    bridge._readProcessCommandLine = () => '"C:\\other-install\\ff-rust-simconnect-sidecar.exe" --sdk-clientdata-bridge';
-    bridge._readProcessMetadata = (pid) => ({
+    bridge._ownership.identity = { ...bridge._ownership.identity, userSid };
+    bridge._ownership.pidFilePath = pidFilePath;
+    bridge._ownership.readProcessCommandLine = () => '"C:\\other-install\\ff-rust-simconnect-sidecar.exe" --sdk-clientdata-bridge';
+    bridge._ownership.readProcessMetadata = (pid) => ({
       pid,
       parentPid: 525263,
       startToken: 'foreign-install-sdk-start',
@@ -463,8 +463,8 @@ test('SdkBridge clears its own mismatched record but preserves another installat
     });
     writeOwnedPidRecord(pidFilePath, {
       pid: localChildPid,
-      ownerPid: bridge._ownerIdentity.pid,
-      ownerToken: bridge._ownerIdentity.token,
+      ownerPid: bridge._ownership.identity.pid,
+      ownerToken: bridge._ownership.identity.token,
     });
     writeOwnedPidRecord(foreignPidFilePath, {
       pid: childPid,
@@ -473,7 +473,7 @@ test('SdkBridge clears its own mismatched record but preserves another installat
     });
 
     withPatchedProcessKill((calls) => {
-      bridge._cleanupFromPidFile('C:\\current-install\\ff-rust-simconnect-sidecar.exe');
+      bridge._ownership.cleanupFromPidFile('C:\\current-install\\ff-rust-simconnect-sidecar.exe');
       assert.deepEqual(calls, []);
     });
 
@@ -489,10 +489,10 @@ test('SdkBridge does not kill SimVar bridge processes from PID-file cleanup', ()
   withTempPidFile((pidFilePath) => {
     const stalePid = 525253;
     const userSid = 'S-1-5-21-5252';
-    bridge._ownerIdentity = { ...bridge._ownerIdentity, userSid };
-    bridge._pidFilePath = pidFilePath;
-    bridge._readProcessCommandLine = () => '"C:\\ff\\ff-rust-simconnect-sidecar.exe" --simvars-bridge';
-    bridge._readProcessMetadata = (pid) => ({
+    bridge._ownership.identity = { ...bridge._ownership.identity, userSid };
+    bridge._ownership.pidFilePath = pidFilePath;
+    bridge._ownership.readProcessCommandLine = () => '"C:\\ff\\ff-rust-simconnect-sidecar.exe" --simvars-bridge';
+    bridge._ownership.readProcessMetadata = (pid) => ({
       pid,
       parentPid: 1,
       startToken: 'simvar-start',
@@ -503,25 +503,12 @@ test('SdkBridge does not kill SimVar bridge processes from PID-file cleanup', ()
     fs.writeFileSync(pidFilePath, String(stalePid), 'utf8');
 
     withPatchedProcessKill((calls) => {
-      bridge._cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
+      bridge._ownership.cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
       assert.deepEqual(calls, []);
     });
 
     assert.equal(fs.existsSync(pidFilePath), false);
   });
-});
-
-test('SdkBridge does not classify an unflagged LVAR sidecar as SDK-owned', () => {
-  const adapter = sdkRegistry.getSdkAdapterById('clientdata-manifest');
-  const bridge = new SdkBridge(adapter);
-  const binary = 'C:\\ff\\ff-rust-simconnect-sidecar.exe';
-
-  bridge._readProcessCommandLine = () => `"${binary}"`;
-  assert.equal(bridge._isProcessOwnedByCleanupToken(525257, binary), false);
-  bridge._readProcessCommandLine = () => `"${binary}" --simvars-bridge`;
-  assert.equal(bridge._isProcessOwnedByCleanupToken(525257, binary), false);
-  bridge._readProcessCommandLine = () => `"${binary}" --sdk-clientdata-bridge`;
-  assert.equal(bridge._isProcessOwnedByCleanupToken(525257, binary), true);
 });
 
 test('SdkBridge protects a matching SDK sidecar owned by another live backend', () => {
@@ -533,10 +520,10 @@ test('SdkBridge protects a matching SDK sidecar owned by another live backend', 
     const ownerPid = 525259;
     const ownerToken = 'foreign-sdk-owner';
     const userSid = 'S-1-5-21-5252';
-    bridge._ownerIdentity = { ...bridge._ownerIdentity, userSid };
-    bridge._pidFilePath = pidFilePath;
-    bridge._readProcessCommandLine = () => `"C:\\ff\\ff-rust-simconnect-sidecar.exe" --sdk-clientdata-bridge --ff-owner-pid=${ownerPid} --ff-owner-token=${ownerToken}`;
-    bridge._readProcessMetadata = (pid) => pid === ownerPid
+    bridge._ownership.identity = { ...bridge._ownership.identity, userSid };
+    bridge._ownership.pidFilePath = pidFilePath;
+    bridge._ownership.readProcessCommandLine = () => `"C:\\ff\\ff-rust-simconnect-sidecar.exe" --sdk-clientdata-bridge --ff-owner-pid=${ownerPid} --ff-owner-token=${ownerToken}`;
+    bridge._ownership.readProcessMetadata = (pid) => pid === ownerPid
       ? { pid, parentPid: 1, startToken: 'foreign-sdk-start', startedAtMs: 1000, commandLine: 'node other-backend', userSid }
       : { pid, parentPid: ownerPid, startToken: 'foreign-sdk-sidecar-start', startedAtMs: 2000, commandLine: 'sidecar', userSid };
     writeOwnedPidRecord(pidFilePath, {
@@ -547,7 +534,7 @@ test('SdkBridge protects a matching SDK sidecar owned by another live backend', 
     });
 
     withPatchedProcessKill((calls) => {
-      bridge._cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
+      bridge._ownership.cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
       assert.deepEqual(calls, []);
     });
 
@@ -555,40 +542,53 @@ test('SdkBridge protects a matching SDK sidecar owned by another live backend', 
   });
 });
 
-test('SdkBridge reaps a locally owned stale SDK child before restart', () => {
+test('SdkBridge reaps only a stale SDK child whose identity and role still match', () => {
   const adapter = sdkRegistry.getSdkAdapterById('clientdata-manifest');
   const bridge = new SdkBridge(adapter);
 
   withTempPidFile((pidFilePath) => {
     const childPid = 525260;
     const userSid = 'S-1-5-21-5252';
-    bridge._ownerIdentity = { ...bridge._ownerIdentity, userSid };
-    bridge._pidFilePath = pidFilePath;
-    bridge._readProcessCommandLine = () => `"C:\\ff\\ff-rust-simconnect-sidecar.exe" --sdk-clientdata-bridge --ff-owner-pid=${bridge._ownerIdentity.pid} --ff-owner-token=${bridge._ownerIdentity.token}`;
-    bridge._readProcessMetadata = (pid) => ({
-      pid,
-      parentPid: bridge._ownerIdentity.pid,
+    bridge._ownership.identity = { ...bridge._ownership.identity, userSid };
+    bridge._ownership.pidFilePath = pidFilePath;
+    const sdkCommand = `"C:\\ff\\ff-rust-simconnect-sidecar.exe" --sdk-clientdata-bridge --ff-owner-pid=${bridge._ownership.identity.pid} --ff-owner-token=${bridge._ownership.identity.token}`;
+    const metadata = {
+      pid: childPid,
+      parentPid: bridge._ownership.identity.pid,
       startToken: 'local-sdk-sidecar-start',
       startedAtMs: 2000,
       commandLine: 'sidecar',
       userSid,
-    });
-    writeOwnedPidRecord(pidFilePath, {
+    };
+    const record = {
       pid: childPid,
-      ownerPid: bridge._ownerIdentity.pid,
-      ownerToken: bridge._ownerIdentity.token,
-      ownerStartToken: bridge._ownerIdentity.startToken || 'local-start',
-    });
-
-    withPatchedProcessKill((calls) => {
-      bridge._cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
-      assert.deepEqual(calls, [
-        { pid: childPid, signal: 0 },
-        { pid: childPid, signal: 'SIGKILL' },
-      ]);
-    });
-
-    assert.equal(fs.existsSync(pidFilePath), false);
+      ownerPid: bridge._ownership.identity.pid,
+      ownerToken: bridge._ownership.identity.token,
+      ownerStartToken: bridge._ownership.identity.startToken || 'local-start',
+    };
+    const lvarCommand = sdkCommand.replace(' --sdk-clientdata-bridge', '');
+    const simvarCommand = sdkCommand.replace('--sdk-clientdata-bridge', '--simvars-bridge');
+    const probe = { pid: childPid, signal: 0 };
+    for (const [first, second, confirmed, expected] of [
+      [lvarCommand, lvarCommand, metadata, []],
+      [simvarCommand, simvarCommand, metadata, []],
+      [sdkCommand, lvarCommand, metadata, [probe]],
+      [sdkCommand, sdkCommand, { ...metadata, startToken: 'reused-pid' }, [probe]],
+      [sdkCommand, sdkCommand, { ...metadata, userSid: 'S-1-5-21-9999' }, [probe]],
+      [sdkCommand, sdkCommand, null, [probe]],
+      [sdkCommand, sdkCommand, metadata, [probe, { pid: childPid, signal: 'SIGKILL' }]],
+    ] as const) {
+      const commands = [first, second];
+      const snapshots = [metadata, confirmed];
+      bridge._ownership.readProcessCommandLine = () => commands.shift() ?? null;
+      bridge._ownership.readProcessMetadata = () => snapshots.shift() ?? null;
+      writeOwnedPidRecord(pidFilePath, record);
+      withPatchedProcessKill((calls) => {
+        bridge._ownership.cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
+        assert.deepEqual(calls, expected);
+      });
+      assert.equal(fs.existsSync(pidFilePath), expected.length === 1);
+    }
   });
 });
 
@@ -598,12 +598,12 @@ test('SdkBridge preserves a role-matched PID owned by another Windows user', () 
 
   withTempPidFile((pidFilePath) => {
     const childPid = 525261;
-    bridge._ownerIdentity = { ...bridge._ownerIdentity, userSid: 'S-1-5-21-5252' };
-    bridge._pidFilePath = pidFilePath;
-    bridge._readProcessCommandLine = () => `"C:\\ff\\ff-rust-simconnect-sidecar.exe" --sdk-clientdata-bridge --ff-owner-pid=${bridge._ownerIdentity.pid} --ff-owner-token=${bridge._ownerIdentity.token}`;
-    bridge._readProcessMetadata = (pid) => ({
+    bridge._ownership.identity = { ...bridge._ownership.identity, userSid: 'S-1-5-21-5252' };
+    bridge._ownership.pidFilePath = pidFilePath;
+    bridge._ownership.readProcessCommandLine = () => `"C:\\ff\\ff-rust-simconnect-sidecar.exe" --sdk-clientdata-bridge --ff-owner-pid=${bridge._ownership.identity.pid} --ff-owner-token=${bridge._ownership.identity.token}`;
+    bridge._ownership.readProcessMetadata = (pid) => ({
       pid,
-      parentPid: bridge._ownerIdentity.pid,
+      parentPid: bridge._ownership.identity.pid,
       startToken: 'cross-user-sdk-sidecar-start',
       startedAtMs: 2000,
       commandLine: 'sidecar',
@@ -611,12 +611,12 @@ test('SdkBridge preserves a role-matched PID owned by another Windows user', () 
     });
     writeOwnedPidRecord(pidFilePath, {
       pid: childPid,
-      ownerPid: bridge._ownerIdentity.pid,
-      ownerToken: bridge._ownerIdentity.token,
+      ownerPid: bridge._ownership.identity.pid,
+      ownerToken: bridge._ownership.identity.token,
     });
 
     withPatchedProcessKill((calls) => {
-      bridge._cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
+      bridge._ownership.cleanupFromPidFile('C:\\ff\\ff-rust-simconnect-sidecar.exe');
       assert.deepEqual(calls, []);
     });
 
@@ -628,7 +628,7 @@ test('SdkBridge command-line scan requires SDK role and disproved parent ownersh
   const adapter = sdkRegistry.getSdkAdapterById('clientdata-manifest');
   const bridge = new SdkBridge(adapter);
 
-  const script = bridge._buildCleanupScanScript('C:\\ff\\ff-rust-simconnect-sidecar.exe') || '';
+  const script = bridge._ownership.buildCleanupScanScript('C:\\ff\\ff-rust-simconnect-sidecar.exe') || '';
   assert.match(script, /-match '\(\?i\)\(\^\|\\s\)--sdk-clientdata-bridge/);
   assert.match(script, /--simvars-bridge/);
   assert.match(script, /\$actualParentCouldOwn/);
@@ -643,10 +643,10 @@ test('SdkBridge stop waits for graceful exit without killing the child', async (
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flight-fabric-sdk-stop-test-'));
   try {
     const child = new FakeSdkChild(525254);
-    bridge._pidFilePath = path.join(tempDir, 'sidecar.pid');
+    bridge._ownership.pidFilePath = path.join(tempDir, 'sidecar.pid');
     bridge._proc = child;
     bridge._started = true;
-    fs.writeFileSync(bridge._pidFilePath, String(child.pid), 'utf8');
+    fs.writeFileSync(bridge._ownership.pidFilePath, String(child.pid), 'utf8');
     child.on('exit', (code, signal) => bridge._handleProcessExit(child, code, signal));
 
     await bridge.stop();
@@ -654,7 +654,7 @@ test('SdkBridge stop waits for graceful exit without killing the child', async (
     assert.deepEqual(child.killCalls, []);
     assert.equal(bridge._proc, null);
     assert.equal(bridge.getSnapshot().error, null);
-    assert.equal(fs.existsSync(bridge._pidFilePath), false);
+    assert.equal(fs.existsSync(bridge._ownership.pidFilePath), false);
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
@@ -666,10 +666,10 @@ test('SdkBridge retains a child and PID record when forced shutdown cannot confi
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flight-fabric-sdk-stop-failure-test-'));
   try {
     const child = new FakeSdkChild(525257, false);
-    bridge._pidFilePath = path.join(tempDir, 'sidecar.pid');
+    bridge._ownership.pidFilePath = path.join(tempDir, 'sidecar.pid');
     bridge._proc = child;
     bridge._started = true;
-    fs.writeFileSync(bridge._pidFilePath, String(child.pid), 'utf8');
+    fs.writeFileSync(bridge._ownership.pidFilePath, String(child.pid), 'utf8');
 
     await assert.rejects(
       bridge.stop(),
@@ -679,7 +679,7 @@ test('SdkBridge retains a child and PID record when forced shutdown cannot confi
     assert.equal(bridge._proc, child);
     assert.equal(bridge._started, true);
     assert.match(bridge.getSnapshot().error || '', /did not exit after forced shutdown/);
-    assert.equal(fs.existsSync(bridge._pidFilePath), true);
+    assert.equal(fs.existsSync(bridge._ownership.pidFilePath), true);
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
@@ -695,9 +695,9 @@ test('SdkBridge discards buffered aircraft data during shutdown and after exit',
     bridge._resolvedLaunchSpec = {
       command: 'fake-sdk-sidecar.exe', args: [], cleanupToken: 'fake-sdk-sidecar.exe', source: 'rust-sidecar',
     };
-    bridge._cleanupStaleSidecarProcesses = () => {};
-    bridge._writePidFile = () => {};
-    bridge._clearPidFile = () => {};
+    bridge._ownership.cleanupStaleProcesses = () => {};
+    bridge._ownership.writePidFile = () => {};
+    bridge._ownership.clearPidFile = () => {};
     const publish = () => child.stdout.emit('data', JSON.stringify({
       type: 'snapshot', normalized: { lights: { beacon: true } }, timestampIso: new Date().toISOString(),
     }) + '\n');
@@ -724,7 +724,7 @@ test('SdkBridge ignores exit events from a replaced child', () => {
   withTempPidFile((pidFilePath) => {
     const staleChild = new FakeSdkChild(525255);
     const currentChild = new FakeSdkChild(525256);
-    bridge._pidFilePath = pidFilePath;
+    bridge._ownership.pidFilePath = pidFilePath;
     bridge._proc = currentChild;
     bridge._started = true;
     fs.writeFileSync(pidFilePath, String(currentChild.pid), 'utf8');

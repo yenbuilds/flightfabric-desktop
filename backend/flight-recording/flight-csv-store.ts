@@ -19,15 +19,8 @@
 
 const crypto = require('node:crypto') as typeof import('node:crypto');
 const path = require('path') as typeof import('path');
-const recordingBundleLayout = require('./recording-bundle-layout') as {
-  getBundleFromCsvPath: (_csvPath: unknown) => {
-    bundleName: string;
-    outputDir: string;
-    paths: { csv: string };
-  } | null;
-  listBundleCsvPaths: (_outputDir: string) => string[];
-};
-const flightAnalysisRescoreSidecar = require('./flight-analysis-rescore-sidecar.js') as {
+import * as recordingBundleLayout from './bundle/recording-bundle-layout.js';
+const flightAnalysisRescoreSidecar = require('./analysis/flight-analysis-rescore-sidecar.js') as {
   buildFlightAnalysisPreviewFingerprint: (_options: AnyRecord) => AnyRecord;
   getFlightAnalysisRescoreSource: (_csvPath: string, _options?: AnyRecord) => AnyRecord;
   readFlightAnalysisRescoreSidecar: (_csvPath: string, _options?: AnyRecord) => AnyRecord;
@@ -101,7 +94,7 @@ const {
   getActiveCsvPath,
   isActiveCsvPath,
   isFinalizingCsvPath,
-} = require('./csv-read-guard') as {
+} = require('./csv/csv-read-guard') as {
   compareCsvPath: (_csvPath: unknown) => string | null;
   flushActiveCsvBeforeDirectoryRead: (
     _flightCsvWriter?: AnyRecord | null,
@@ -127,7 +120,7 @@ const takeoffLogbook = require('../takeoff/takeoff-logbook') as {
 const { isPathInside } = require('../utils/path-guard') as {
   isPathInside: (parentDir: string | null | undefined, childPath: string | null | undefined, options?: { allowEqual?: boolean }) => boolean;
 };
-const recordingBundleLease = require('./recording-bundle-lease') as {
+const recordingBundleLease = require('./bundle/recording-bundle-lease') as {
   acquireBundleCatalogSnapshotLease: (_options: {
     outputDir: string;
     purpose: string;

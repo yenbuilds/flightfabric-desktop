@@ -153,7 +153,6 @@ async function stopSidecarProcess(
 }
 
 module.exports = {
-  forceKillSidecarProcess,
   resolveWindowsTaskkillPath,
   stopSidecarProcess,
   waitForChildExit,

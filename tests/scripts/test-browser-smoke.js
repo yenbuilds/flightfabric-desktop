@@ -468,7 +468,7 @@ function createFixtureState() {
 
 function createFixtureBackend() {
   const state = createFixtureState();
-  const { createFlightPlanRelay } = require(resolveBackendRuntimeFile('core', 'flight-plan-relay.js'));
+  const { createFlightPlanRelay } = require(resolveBackendRuntimeFile('core', 'flight-plan', 'flight-plan-relay.js'));
   const flightPlanRelay = createFlightPlanRelay({ type: 'flightPlan', cleared: true });
   let backendRun = 1;
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });

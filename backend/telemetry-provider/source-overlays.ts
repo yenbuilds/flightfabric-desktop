@@ -1,5 +1,6 @@
 'use strict';
 
+import { LIGHT_LVAR_KEY_MAP } from '../aircraft/profiles/aircraft-profile-model.js';
 import { getLightingOverlayRecipe, resolveEngagementLvars, resolveLightingOverlay } from '../aircraft/control/integration-behavior.js';
 
 const { isSdkSourceType } = require('./sdk-registry') as {
@@ -239,23 +240,6 @@ function sdkNumFrom(context: SourceOverlayContext, normalizedPath: string[], raw
   const normalizedValue = coerceSdkNumber(readNestedValue(context.sdkNormalized, normalizedPath));
   return normalizedValue != null ? normalizedValue : coerceSdkNumber(context.sdkValues[rawKey]);
 }
-
-const LIGHT_LVAR_KEY_MAP = Object.freeze({
-  beacon: 'light_beacon',
-  nav: 'light_nav',
-  strobe: 'light_strobe',
-  landing: 'light_landing',
-  landing_left: 'light_landing_left',
-  landing_right: 'light_landing_right',
-  taxi: 'light_taxi',
-  turnoff: 'light_turnoff',
-  turnoff_left: 'light_turnoff_left',
-  turnoff_right: 'light_turnoff_right',
-  logo: 'light_logo',
-  wing: 'light_wing',
-  recognition: 'light_recognition',
-  cabin: 'light_cabin',
-});
 
 function normalizeLightSwitchValue(raw: unknown): boolean | null {
   return coerceSdkBoolean(raw);

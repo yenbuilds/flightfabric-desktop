@@ -5,13 +5,13 @@ const path = require('path') as typeof import('path');
 import { deserialize, serialize } from 'node:v8';
 import type { TakeoffLogEntry } from '../takeoff/takeoff-record';
 const { extractRecordedTakeoff } = require('../takeoff/takeoff-record') as typeof import('../takeoff/takeoff-record');
-const { getBundleFromCsvPath, listBundleCsvPaths } = require('../flight-recording/recording-bundle-layout') as {
+const { getBundleFromCsvPath, listBundleCsvPaths } = require('../flight-recording/bundle/recording-bundle-layout') as {
   getBundleFromCsvPath: (_csvPath: unknown) => { bundleName: string } | null;
   listBundleCsvPaths: (_outputDir: string) => string[];
 };
 const {
   readFlightAnalysisRescoreSidecar,
-} = require('../flight-recording/flight-analysis-rescore-sidecar.js') as {
+} = require('../flight-recording/analysis/flight-analysis-rescore-sidecar.js') as {
   readFlightAnalysisRescoreSidecar: (_csvPath: unknown) => {
     valid: boolean;
     document: GenericRecord | null;
@@ -50,7 +50,7 @@ const {
 const {
   inspectCsvBundleForCatalogSync,
   verifyRecordingBundleStatusWithCsvBuffer,
-} = require('../flight-recording/recording-bundle-status') as {
+} = require('../flight-recording/bundle/recording-bundle-status') as {
   inspectCsvBundleForCatalogSync: (_csvPath: string) => {
     allowed: boolean;
     required: boolean;

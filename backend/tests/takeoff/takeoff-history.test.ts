@@ -26,22 +26,22 @@ test.after(() => {
   fs.rmSync(scratchRoot, { recursive: true, force: true });
 });
 
-const { FlightCSVWriter } = require('../../flight-recording/flight-csv-writer.js');
+const { FlightCSVWriter } = require('../../flight-recording/csv/flight-csv-writer.js');
 const { DOCUMENTS_APP_DIR_NAME } = require('../../utils/storage-paths.js');
 const timeSource = require('../../core/time-source.js');
-const { AutomationJsonlRecorder } = require('../../flight-recording/automation-jsonl-recorder.js');
-const { AircraftSpecificJsonlRecorder } = require('../../flight-recording/aircraft-specific-jsonl-recorder.js');
-const { buildTakeoffCsvEventData } = require('../../flight-recording/takeoff-csv-contract.js');
-const { getBundlePaths } = require('../../flight-recording/recording-bundle-layout.js');
+const { AutomationJsonlRecorder } = require('../../flight-recording/jsonl/automation-jsonl-recorder.js');
+const { AircraftSpecificJsonlRecorder } = require('../../flight-recording/jsonl/aircraft-specific-jsonl-recorder.js');
+const { buildTakeoffCsvEventData } = require('../../flight-recording/csv/takeoff-csv-contract.js');
+const { getBundlePaths } = require('../../flight-recording/bundle/recording-bundle-layout.js');
 const {
   inspectCsvBundleForCatalogSync,
   publishRecordingBundleStatus,
-} = require('../../flight-recording/recording-bundle-status.js');
+} = require('../../flight-recording/bundle/recording-bundle-status.js');
 const {
   getFlightAnalysisRescoreSource,
   saveFlightAnalysisRescore,
   revertFlightAnalysisRescore,
-} = require('../../flight-recording/flight-analysis-rescore-sidecar.js');
+} = require('../../flight-recording/analysis/flight-analysis-rescore-sidecar.js');
 const {
   getFlightRecordsFromCsvFile,
   getLandingsFromCsvFile,

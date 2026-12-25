@@ -124,7 +124,7 @@ const { twarn } = Debug;
 const config = require('../core/config') as ConfigModule;
 const timeSource = require('../core/time-source') as TimeSourceModule;
 const eventBus = require('../core/event-bus') as EventBusModule;
-const { MSG } = require('../core/message-types') as MessageTypesModule;
+const { MSG } = require('../core/messages/message-types') as MessageTypesModule;
 
 const CONSOLE_DEBUG = config.debug.enable;
 const HOLD_SAMPLES = config.phase.holdSamples;

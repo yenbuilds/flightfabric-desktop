@@ -54,7 +54,7 @@ function withTempHome(fn) {
 }
 
 function loadFreshUserSettingsModule() {
-  const modulePath = resolveBackendRuntimeFile('core', 'user-settings.js');
+  const modulePath = resolveBackendRuntimeFile('core', 'settings', 'user-settings.js');
   const storagePathsModulePath = resolveBackendRuntimeFile('utils', 'storage-paths.js');
   delete require.cache[modulePath];
   delete require.cache[storagePathsModulePath];

@@ -22,11 +22,11 @@ function clearModule(modulePath) {
 function clearStoreModules() {
   [
     resolveBackendPath('flight-recording', 'flight-csv-store.js'),
-    resolveBackendPath('flight-recording', 'flight-analysis-rescore-sidecar.js'),
-    resolveBackendPath('flight-recording', 'csv-read-guard.js'),
-    resolveBackendPath('flight-recording', 'recording-bundle-lifecycle.js'),
+    resolveBackendPath('flight-recording', 'analysis', 'flight-analysis-rescore-sidecar.js'),
+    resolveBackendPath('flight-recording', 'csv', 'csv-read-guard.js'),
+    resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-lifecycle.js'),
     resolveBackendPath('events', 'timeline-generator.js'),
-    resolveBackendPath('flight-recording', 'recording-bundle-deletion.js'),
+    resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-deletion.js'),
     resolveBackendPath('history-index', 'history-index-store.js'),
     resolveBackendPath('history-index', 'source-identity.js'),
     resolveBackendPath('history-index', 'sqlite-runtime.js'),
@@ -318,13 +318,13 @@ function fileIdentity(filePath) {
 test('a saved 777 rescore opens without retired events and restores with its original fingerprint', async () => {
   await withTempAppData(async () => {
     const { getFlightLogsDir } = require(resolveBackendPath('events', 'timeline-generator.js'));
-    const { saveFlightAnalysisRescore } = require(resolveBackendPath('flight-recording', 'flight-analysis-rescore-sidecar.js'));
+    const { saveFlightAnalysisRescore } = require(resolveBackendPath('flight-recording', 'analysis', 'flight-analysis-rescore-sidecar.js'));
     const { createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
     const logsDir = getFlightLogsDir();
     const name = '2026-05-25_00-00-00Z--legacy-777';
     const profile = 'bundled/msfs/pmdg-777';
     const { csvPath, identity } = writeManifestBundle(logsDir, name, true, profile);
-    const { publishRecordingBundleStatus } = require(resolveBackendPath('flight-recording', 'recording-bundle-status.js'));
+    const { publishRecordingBundleStatus } = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-status.js'));
     await publishRecordingBundleStatus({
       ...identity, outputDir: logsDir, bundleBaseName: name, status: 'complete',
       finalizedAtEpochMs: identity.recordingStartEpochMs + 2_000,
@@ -459,7 +459,7 @@ test('indexed completed bundle reports total bytes but deletes with the CSV iden
     const {
       getBundleStatusPath,
       publishRecordingBundleStatus,
-    } = require(resolveBackendPath('flight-recording', 'recording-bundle-status.js'));
+    } = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-status.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
     const baseName = '2026-05-25T00-00-00_indexed-complete-delete';
@@ -615,7 +615,7 @@ test('deleteFlightCsv keeps every visible member when the atomic directory stage
 test('delete recovery completes an atomically staged bundle delete', async () => {
   await withTempAppData(async () => {
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
-    const leaseProtocol = require(resolveBackendPath('flight-recording', 'recording-bundle-lease.js'));
+    const leaseProtocol = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-lease.js'));
     const { createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -736,7 +736,7 @@ test('flight logs storage totals include recording sidecars and completed status
 
 test('readAutomationRowsForCsv refuses oversized sidecars before reading', async () => {
   await withTempAppData(async () => {
-    const { readAutomationRowsForCsv } = require(resolveBackendPath('flight-recording', 'automation-jsonl-reader.js'));
+    const { readAutomationRowsForCsv } = require(resolveBackendPath('flight-recording', 'jsonl', 'automation-jsonl-reader.js'));
     const { resolveFlightLogsDir } = require(resolveBackendPath('utils', 'flight-logs-dir.js'));
     const logsDir = resolveFlightLogsDir({ createIfMissing: true });
     const paths = makeBundlePaths(logsDir, '2026-05-25T00-00-00_large-sidecar');
@@ -789,7 +789,7 @@ test('timeline current-preview reconstructs the complete analysis without creati
   await withTempAppData(async () => {
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const flightLogbook = require(resolveBackendPath('landing', 'flight-logbook.js'));
-    const sidecar = require(resolveBackendPath('flight-recording', 'flight-analysis-rescore-sidecar.js'));
+    const sidecar = require(resolveBackendPath('flight-recording', 'analysis', 'flight-analysis-rescore-sidecar.js'));
     const originalGenerateFromCSV = timelineGenerator.generateFromCSV;
     const originalGetLandings = flightLogbook.getLandingsFromCsvFile;
     const originalMaterialize = flightLogbook.materializeFlightAnalysisLandings;
@@ -931,7 +931,7 @@ test('generateTimelineFromFile refuses an active three-artifact bundle without a
 test('startup rollback ownership blocks list, Timeline reads, and deletion until all three files are released', async () => {
   await withTempAppData(async () => {
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
-    const bundleLifecycle = require(resolveBackendPath('flight-recording', 'recording-bundle-lifecycle.js'));
+    const bundleLifecycle = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-lifecycle.js'));
     const { ACTIVE_CSV_NOT_READY, createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -1004,7 +1004,7 @@ test('startup rollback ownership blocks list, Timeline reads, and deletion until
 test('cross-process lease marker blocks Timeline, directory, logbook, and delete store paths', async () => {
   await withTempAppData(async () => {
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
-    const leaseProtocol = require(resolveBackendPath('flight-recording', 'recording-bundle-lease.js'));
+    const leaseProtocol = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-lease.js'));
     const { ACTIVE_CSV_NOT_READY, createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -1050,7 +1050,7 @@ test('cross-process lease marker blocks Timeline, directory, logbook, and delete
 test('directory read uses its leased allowlist and excludes a recording created after the snapshot', async () => {
   await withTempAppData(async () => {
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
-    const leaseProtocol = require(resolveBackendPath('flight-recording', 'recording-bundle-lease.js'));
+    const leaseProtocol = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-lease.js'));
     const { createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -1182,7 +1182,7 @@ test('normal historic timeline path survives preview, durable rescore, and rever
     const originalGenerateFromCSV = timelineGenerator.generateFromCSV;
     const originalGetLandings = flightLogbook.getLandingsFromCsvFile;
     const { publishRecordingBundleStatus } = require(
-      resolveBackendPath('flight-recording', 'recording-bundle-status.js')
+      resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-status.js')
     );
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -1315,7 +1315,7 @@ test('v4 scoring survives real CSV preview, save, reload, Logbook projection and
   await withTempAppData(async () => {
     const generator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const { getLandingsFromCsvFile } = require(resolveBackendPath('landing', 'flight-logbook.js'));
-    const { publishRecordingBundleStatus } = require(resolveBackendPath('flight-recording', 'recording-bundle-status.js'));
+    const { publishRecordingBundleStatus } = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-status.js'));
     const logsDir = generator.getFlightLogsDir();
     const name = '2026-05-25_00-00-00Z--v4-rescore';
     const bundle = writeManifestBundle(logsDir, name, true);
@@ -1563,7 +1563,7 @@ test('listFlights ignores malformed FlightFabric-looking CSV files', async () =>
 test('flight-analysis rescore store facade resolves only owned historic recordings', async () => {
   await withTempAppData(async () => {
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
-    const sidecar = require(resolveBackendPath('flight-recording', 'flight-analysis-rescore-sidecar.js'));
+    const sidecar = require(resolveBackendPath('flight-recording', 'analysis', 'flight-analysis-rescore-sidecar.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
     const csvPath = makeBundlePaths(logsDir, '2026-05-25T00-00-00_rescore').csv;
@@ -1671,7 +1671,7 @@ test('listFlightsIndexed refreshes SQLite index and returns a bounded page', asy
 test('busy history progress reads SQLite without taking repeated directory-wide leases', async () => {
   await withTempAppData(async () => {
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
-    const leaseProtocol = require(resolveBackendPath('flight-recording', 'recording-bundle-lease.js'));
+    const leaseProtocol = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-lease.js'));
     const { createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -1724,7 +1724,7 @@ test('busy history progress reads SQLite without taking repeated directory-wide 
 test('index-only search, sort and paging read a completed index without checking the folder', async () => {
   await withTempAppData(async () => {
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
-    const leaseProtocol = require(resolveBackendPath('flight-recording', 'recording-bundle-lease.js'));
+    const leaseProtocol = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-lease.js'));
     const { createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -1839,7 +1839,7 @@ test('listFlightsIndexed keeps fallback responses bounded when SQLite cannot ope
 
 test('listFlightsIndexed serves completed bundles on flush failure without a completed index', async () => {
   await withTempAppData(async () => {
-    const leaseProtocol = require(resolveBackendPath('flight-recording', 'recording-bundle-lease.js'));
+    const leaseProtocol = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-lease.js'));
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const { ACTIVE_CSV_NOT_READY, createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
@@ -1883,7 +1883,7 @@ test('listFlightsIndexed serves completed bundles on flush failure without a com
 
 test('listFlightsIndexed does not flush the committed live bundle before serving saved flights', async () => {
   await withTempAppData(async () => {
-    const bundleLifecycle = require(resolveBackendPath('flight-recording', 'recording-bundle-lifecycle.js'));
+    const bundleLifecycle = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-lifecycle.js'));
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const { createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
@@ -2018,7 +2018,7 @@ test('listFlightsIndexed fails closed when a busy bundle path is unavailable', a
 
 test('listFlightsIndexed falls back to completed bundles when the completed SQLite snapshot cannot be queried', async () => {
   await withTempAppData(async () => {
-    const leaseProtocol = require(resolveBackendPath('flight-recording', 'recording-bundle-lease.js'));
+    const leaseProtocol = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-lease.js'));
     const { openHistoryIndexStore } = require(resolveBackendPath('history-index', 'history-index-store.js'));
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const { ACTIVE_CSV_NOT_READY, createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
@@ -2123,7 +2123,7 @@ test('listFlightsIndexed serves the completed index when an active CSV cannot fl
 
 test('indexed history reports catalog I/O failures instead of treating them as an empty history', async () => {
   await withTempAppData(async () => {
-    const leaseProtocol = require(resolveBackendPath('flight-recording', 'recording-bundle-lease.js'));
+    const leaseProtocol = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-lease.js'));
     const { createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));
     const acquireCatalogOriginal = leaseProtocol.acquireBundleCatalogSnapshotLease;
     leaseProtocol.acquireBundleCatalogSnapshotLease = () => ({
@@ -2241,7 +2241,7 @@ test('getLogbook serves the completed index when an active CSV cannot flush', as
 
 test('getLogbook falls back to completed bundles when the completed SQLite snapshot cannot be queried', async () => {
   await withTempAppData(async () => {
-    const leaseProtocol = require(resolveBackendPath('flight-recording', 'recording-bundle-lease.js'));
+    const leaseProtocol = require(resolveBackendPath('flight-recording', 'bundle', 'recording-bundle-lease.js'));
     const { openHistoryIndexStore } = require(resolveBackendPath('history-index', 'history-index-store.js'));
     const { resolveFlightLogsDir } = require(resolveBackendPath('utils', 'flight-logs-dir.js'));
     const { createFlightCsvStore } = require(resolveBackendPath('flight-recording', 'flight-csv-store.js'));

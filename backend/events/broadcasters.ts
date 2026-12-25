@@ -163,7 +163,7 @@ type TimeSourceModule = {
   now: () => number;
 };
 
-const { MSG } = require('../core/message-types') as MessageTypesModule;
+const { MSG } = require('../core/messages/message-types') as MessageTypesModule;
 const timeSource = require('../core/time-source') as TimeSourceModule;
 
 function roundedOrNull(value: unknown, decimals = 0): number | null {

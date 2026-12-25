@@ -24,9 +24,9 @@ const tempAppData = getRepoScratchAppData('csv-roundtrip-appdata');
 fs.mkdirSync(tempAppData, { recursive: true });
 process.env.APPDATA = tempAppData;
 
-const { FlightCSVWriter } = require(resolveBackendRuntimeFile('flight-recording', 'flight-csv-writer.js'));
+const { FlightCSVWriter } = require(resolveBackendRuntimeFile('flight-recording', 'csv', 'flight-csv-writer.js'));
 const { readAutomationRowsForCsv } = require(
-  resolveBackendRuntimeFile('flight-recording', 'automation-jsonl-reader.js')
+  resolveBackendRuntimeFile('flight-recording', 'jsonl', 'automation-jsonl-reader.js')
 );
 const {
   parseCSV,

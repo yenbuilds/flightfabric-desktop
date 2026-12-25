@@ -2,7 +2,7 @@
 
 const crypto = require('crypto') as typeof import('crypto');
 const path = require('path') as typeof import('path');
-const { getBundleFromCsvPath } = require('../flight-recording/recording-bundle-layout') as {
+const { getBundleFromCsvPath } = require('../flight-recording/bundle/recording-bundle-layout') as {
   getBundleFromCsvPath: (_csvPath: unknown) => { bundleName: string } | null;
 };
 

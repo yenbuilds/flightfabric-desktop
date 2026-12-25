@@ -71,7 +71,7 @@ async function withTempHome(fn) {
 
 function loadFreshModules() {
   const storagePathsModulePath = resolveBackendRuntimeFile('utils', 'storage-paths.js');
-  const httpServerModulePath = resolveBackendRuntimeFile('core', 'http-server.js');
+  const httpServerModulePath = resolveBackendRuntimeFile('core', 'connections', 'http-server.js');
   delete require.cache[storagePathsModulePath];
   delete require.cache[httpServerModulePath];
 
@@ -110,7 +110,7 @@ function requestText(port, pathname, headers = {}) {
 async function run() {
   await withTempHome(async (tmpRoot) => {
     const { storagePaths, httpServer } = loadFreshModules();
-    const simulatedPackagedModuleDir = path.join(tmpRoot, 'resources', 'backend', 'core');
+    const simulatedPackagedModuleDir = path.join(tmpRoot, 'resources', 'backend', 'core', 'connections');
     assertEqual(
       httpServer.resolvePackagedFrontendDir(simulatedPackagedModuleDir, true),
       path.join(tmpRoot, 'resources', 'frontend'),

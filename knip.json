@@ -36,11 +36,11 @@
     "backend": {
       "entry": [
         "core/simbridge.ts",
-        "core/types.ts",
+        "core/legacy-contracts.ts",
         "tests/**/*.test.ts",
         "aircraft/profiles/aircraft-profile-registry.ts",
         "events/timeline-generation-worker.ts",
-        "flight-recording/csv-line-writer-worker.ts",
+        "flight-recording/csv/csv-line-writer-worker.ts",
         "history-index/history-index-scan-worker.ts"
       ],
       "project": [

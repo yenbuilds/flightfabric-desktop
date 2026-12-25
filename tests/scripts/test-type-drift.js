@@ -5,7 +5,7 @@
 //
 // Each test reads one or more source files that PRODUCE an object, extracts the
 // actual field names / enum values with a regex, then verifies they all appear
-// in the corresponding @typedef in backend/core/types.ts.
+// in the corresponding @typedef in backend/core/legacy-contracts.ts.
 // Message shapes not documented here belong to their backend producers (for
 // example backend/events/broadcasters.ts). Some have tests beside the producer;
 // others have none.
@@ -107,7 +107,7 @@ function stripComments(source) {
 
 // ─── Legacy registry helpers ───────────────────────────────────────────────
 
-const TYPES_SOURCE = read('backend/core/types.ts');
+const TYPES_SOURCE = read('backend/core/legacy-contracts.ts');
 
 /**
  * Return the Set of @property names documented in a specific @typedef block.
@@ -287,7 +287,7 @@ test('GearState documents all fields returned by decodeGearState in helpers.js',
 });
 
 test('GearState documents broadcast-time fields added by computeGearBroadcastState', () => {
-  const src = stripComments(read('backend/core/simbridge-core-utils.ts'));
+  const src = stripComments(read('backend/core/runtime/simbridge-core-utils.ts'));
   const afterFn = src.slice(findFunctionStart(src, 'computeGearBroadcastState'));
   const runtimeFields = extractObjectFields(afterFn, 'payload: {');
 
@@ -595,7 +595,7 @@ test('LogbookStats fields exactly match computeStatsFromEntries() return object 
 });
 
 test('LogbookMessage fields exactly match requestLogbook response object (bidirectional)', () => {
-  const src = stripComments(read('backend/core/client-message-handler.js'));
+  const src = stripComments(read('backend/core/messages/client-message-handler.js'));
   const fnIdx = src.indexOf("case 'requestLogbook': {");
   assert(fnIdx !== -1, 'requestLogbook handler not found in client-message-handler.js');
   const afterCase = src.slice(fnIdx);
@@ -608,7 +608,7 @@ test('LogbookMessage fields exactly match requestLogbook response object (bidire
 });
 
 test('UpdateAvailableMessage fields exactly match update-checker payload (bidirectional)', () => {
-  const src = stripComments(read('backend/core/update-checker.js'));
+  const src = stripComments(read('backend/core/updates/update-checker.js'));
   const runtimeFields = extractObjectFields(src, 'lastUpdateMsg = {', ['type']);
   const documented = getTypedefProperties('UpdateAvailableMessage');
   const missing = [...runtimeFields].filter(f => !documented.has(f));
@@ -646,7 +646,7 @@ test('AirportSearchStats fields exactly match airport-search getStats() return o
 // ---------------------------------------------------------------------------
 
 test('AppStorageSummary fields exactly match buildStorageSummary() return object (bidirectional)', () => {
-  const src = stripComments(read('backend/core/client-message-handler.js'));
+  const src = stripComments(read('backend/core/messages/client-message-handler.js'));
   const fnIdx = findFunctionStart(src, 'buildStorageSummary');
   const afterFn = src.slice(fnIdx);
   const runtimeFields = extractObjectFields(afterFn, 'return {');
@@ -658,7 +658,7 @@ test('AppStorageSummary fields exactly match buildStorageSummary() return object
 });
 
 test('AppSettings section fields exactly match buildAppSettingsMessage() nested settings objects', () => {
-  const handlerSrc = stripComments(read('backend/core/client-message-handler.js'));
+  const handlerSrc = stripComments(read('backend/core/messages/client-message-handler.js'));
   const handlerFnIdx = findFunctionStart(handlerSrc, 'buildAppSettingsMessage');
   const handlerAfterFn = handlerSrc.slice(handlerFnIdx);
   assert(handlerAfterFn.includes('settings: normalizedSettings'), 'buildAppSettingsMessage should use normalizedSettings');
@@ -687,7 +687,7 @@ test('AppSettings section fields exactly match buildAppSettingsMessage() nested 
 
 test('Backend DEFAULT_SETTINGS covers every normalized app-settings field', () => {
   const normalized = getNormalizedAppSettingsFixture();
-  const source = stripComments(read('backend/core/user-settings.ts'));
+  const source = stripComments(read('backend/core/settings/user-settings.ts'));
   const defaultTopFields = extractTopLevelObjectFields(source, 'const DEFAULT_SETTINGS: SettingsObject = {', [
     '_version',
     '_description',
@@ -790,7 +790,7 @@ test('Onboarding completion requires an explicit completed patch and cannot be r
 });
 
 test('AppSettingsMessage fields exactly match buildAppSettingsMessage() return object (bidirectional)', () => {
-  const src = stripComments(read('backend/core/client-message-handler.js'));
+  const src = stripComments(read('backend/core/messages/client-message-handler.js'));
   const fnIdx = findFunctionStart(src, 'buildAppSettingsMessage');
   const afterFn = src.slice(fnIdx);
   const runtimeFields = extractTopLevelObjectFields(afterFn, 'return {', ['type']);
@@ -802,7 +802,7 @@ test('AppSettingsMessage fields exactly match buildAppSettingsMessage() return o
 });
 
 test('AppSettingsSavedMessage documents all MSG.APP_SETTINGS_SAVED payload fields', () => {
-  const src = stripComments(read('backend/core/client-message-handler.js'));
+  const src = stripComments(read('backend/core/messages/client-message-handler.js'));
   const runtimeFields = getUnionObjectFieldsForContainingText(src, 'ws.send(JSON.stringify({', 'MSG.APP_SETTINGS_SAVED');
   assert(runtimeFields, 'could not find APP_SETTINGS_SAVED payloads in client-message-handler.js');
   const documented = getTypedefProperties('AppSettingsSavedMessage');
@@ -865,7 +865,7 @@ test('DataSourcesMessage fields exactly match reconnect DATA_SOURCES payload (bi
 
 test('FlightRecordingMessage documents all runtime fields from FLIGHT_RECORDING payloads', () => {
   const simbridgeSrc = stripComments(read('backend/core/simbridge-core.js'));
-  const clientSrc = stripComments(read('backend/core/client-message-handler.js'));
+  const clientSrc = stripComments(read('backend/core/messages/client-message-handler.js'));
   const simbridgeFields = getUnionObjectFieldsForContainingText(simbridgeSrc, 'broadcast({', 'MSG.FLIGHT_RECORDING') || new Set();
   const reconnectFields = getUnionObjectFieldsForContainingText(simbridgeSrc, 'ws.send(JSON.stringify({', 'MSG.FLIGHT_RECORDING') || new Set();
   const requestStateFields = getUnionObjectFieldsForContainingText(clientSrc, 'ws.send(JSON.stringify({', 'MSG.FLIGHT_RECORDING') || new Set();
@@ -878,7 +878,7 @@ test('FlightRecordingMessage documents all runtime fields from FLIGHT_RECORDING 
 });
 
 test('TargetLocation fields exactly match sanitizeTarget() return object (bidirectional)', () => {
-  const src = stripComments(read('backend/core/destination-target-store.js'));
+  const src = stripComments(read('backend/core/flight-plan/destination-target-store.js'));
   const fnIdx = findFunctionStart(src, 'sanitizeTarget');
   const afterFn = src.slice(fnIdx);
   const runtimeFields = extractObjectFields(afterFn, 'return {');
@@ -894,7 +894,7 @@ for (const [messageType, typedef] of [
   ['MSG.ORIGIN_TARGET', 'OriginTargetMessage'],
 ]) {
   test(`${typedef} documents the connection snapshot, requested snapshot and target broadcasts`, () => {
-    const clientSrc = stripComments(read('backend/core/client-message-handler.js'));
+    const clientSrc = stripComments(read('backend/core/messages/client-message-handler.js'));
     const send = 'ws.send(JSON.stringify({';
     const initial = getUnionObjectFieldsForContainingText(SIMBRIDGE_CORE_SRC, send, `type: ${messageType},`);
     const replies = getUnionObjectFieldsForContainingText(clientSrc, send, 'type: targetType,');
@@ -919,7 +919,7 @@ test('AirportLookupResultMessage documents all requestAirportLookup payload fiel
 });
 
 test('FuelUnitMessage fields exactly match fuel-unit relay payload (bidirectional)', () => {
-  const src = stripComments(read('backend/core/client-message-handler.js'));
+  const src = stripComments(read('backend/core/messages/client-message-handler.js'));
   const runtimeFields = extractObjectFields(src, 'const fuelUnitMsg = {', ['type']);
   const documented = getTypedefProperties('FuelUnitMessage');
   const missing = [...runtimeFields].filter(f => !documented.has(f));
@@ -972,7 +972,7 @@ test('SurfaceMessage fields exactly match sendSurface broadcast object (bidirect
 
 test('EnginesData documents all runtime fields from engine payload builders', () => {
   const providerSrc = stripComments(read('backend/telemetry-provider/simconnect-telemetry-provider.js'));
-  const coreUtilsSrc = stripComments(read('backend/core/simbridge-core-utils.ts'));
+  const coreUtilsSrc = stripComments(read('backend/core/runtime/simbridge-core-utils.ts'));
   const engineHelperSrc = coreUtilsSrc.slice(findFunctionStart(coreUtilsSrc, 'buildEnginesBroadcastData'));
   const providerFields = extractObjectFields(providerSrc, 'return {');
   const fallbackFields = extractObjectFields(engineHelperSrc, 'return {');

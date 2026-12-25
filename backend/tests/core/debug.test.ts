@@ -32,7 +32,7 @@ function clearCoreModuleCache(): void {
   for (const modulePath of [
     '../../core/debug',
     '../../core/config',
-    '../../core/user-settings',
+    '../../core/settings/user-settings',
     '../../core/time-source',
     '../../utils/storage-paths',
   ]) {

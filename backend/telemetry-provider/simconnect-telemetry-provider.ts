@@ -1,4 +1,5 @@
 import { encodeSquawkBco16 } from '../utils/transponder-code.js';
+import { getProfileEngineCount } from '../aircraft/profiles/aircraft-profile-model.js';
 import { StallWarningFilter } from './stall-warning-filter';
 import {
   NAV_RADIO_FIELDS, captureNavRadios, integrationNavIntent, planIntegrationNavReadback, planNavRadioChange,
@@ -66,9 +67,6 @@ const { decodeAircraftSpecificValue } = require('../aircraft/state/aircraft-spec
   ) => string | number | boolean | undefined;
 };
 const config = require('../core/config');
-const { getProfileEngineCount } = require('../core/simbridge-core-utils') as {
-  getProfileEngineCount: (profile: any) => number | null;
-};
 const { LvarSidecarBridge } = require('./lvar-sidecar-bridge');
 const { RustSimvarBridge } = require('./rust-simvar-bridge.js') as {
   RustSimvarBridge: new (options?: any) => any;

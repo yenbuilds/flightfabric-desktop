@@ -26,14 +26,14 @@ function clearModule(modulePath) {
 
 function clearHandlerModules() {
   [
-    resolveBackendPath('core', 'client-message-handler.js'),
-    resolveBackendPath('core', 'user-settings.js'),
-    resolveBackendPath('core', 'destination-target-store.js'),
+    resolveBackendPath('core', 'messages', 'client-message-handler.js'),
+    resolveBackendPath('core', 'settings', 'user-settings.js'),
+    resolveBackendPath('core', 'flight-plan', 'destination-target-store.js'),
     resolveBackendPath('core', 'config.js'),
     resolveBackendPath('utils', 'storage-paths.js'),
     resolveBackendPath('utils', 'flight-logs-dir.js'),
     resolveBackendPath('flight-recording', 'flight-csv-store.js'),
-    resolveBackendPath('flight-recording', 'csv-read-guard.js'),
+    resolveBackendPath('flight-recording', 'csv', 'csv-read-guard.js'),
     resolveBackendPath('events', 'timeline-generator.js'),
     resolveBackendPath('history-index', 'history-index-store.js'),
     resolveBackendPath('history-index', 'source-identity.js'),
@@ -216,7 +216,7 @@ function setActiveAircraftSpecificControlProfile(profileLoader) {
 
 test('toolbar taxi guidance only reaches its read provider and returns a narrow correlated response', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const calls = [];
     const provider = { requestTaxiGuidance: async (message, _client, connected) => {
         assert.equal(connected(), true); calls.push(message.operation);
@@ -260,7 +260,7 @@ test('taxi reads use per-viewer sessions and never enter pushback controls', asy
 
 test('taxi guidance replies keep provider errors correlated with their request', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const calls = [];
     const provider = { async requestTaxiGuidance(message, client) {
       calls.push({ message, client });
@@ -280,7 +280,7 @@ test('taxi guidance replies keep provider errors correlated with their request',
 
 test('pushback accepts paired or toolbar controls, returns correlated errors and rejects unknown operations', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const calls = [];
     const provider = { async requestPushback(message, client, connected) {
       assert.equal(connected(), true); calls.push(message.operation);
@@ -306,7 +306,7 @@ test('pushback accepts paired or toolbar controls, returns correlated errors and
 
 test('a stop bypasses the control queue and cancels an earlier queued pushback start', async () => {
   for (const interruption of ['stop', 'closed', 'revoked', 'expired']) await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     let finish!: () => void, now = 1000;
     const calls = [];
     // Another client's pushback start holds the control queue while the simulator answers.
@@ -332,7 +332,7 @@ test('a stop bypasses the control queue and cancels an earlier queued pushback s
 
 test('taxi guidance carries socket liveness through a fixture provider and asynchronous airport loading', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const { createTaxiGuidanceSession } = require(resolveBackendPath('autotaxi', 'session.js'));
     let finish!: (value: any) => void;
     const session = createTaxiGuidanceSession({ now: () => 1000,
@@ -363,7 +363,7 @@ test('taxi guidance carries socket liveness through a fixture provider and async
 
 test('taxi guidance preserves correlated real-provider readiness denials without loading taxiways', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const { SimConnectTelemetryProvider } = require(resolveBackendPath('telemetry-provider', 'simconnect-telemetry-provider.js'));
     const provider = Object.create(SimConnectTelemetryProvider.prototype);
     Object.assign(provider, {
@@ -389,7 +389,7 @@ test('taxi guidance preserves correlated real-provider readiness denials without
 
 test('executeAircraftControl WebSocket message returns normalized success envelope', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
 
@@ -428,7 +428,7 @@ test('executeAircraftControl WebSocket message returns normalized success envelo
 
 test('executeAircraftControl WebSocket message blocks broad generic cockpit writes for a matched profile without opt-in', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     const profile = profileLoader.setActiveProfile('bundled/msfs/asobo-787');
     assert.equal(profile?.integration?.controls?.genericFallback, false);
@@ -467,7 +467,7 @@ test('executeAircraftControl WebSocket message blocks broad generic cockpit writ
 
 test('executeAircraftControl WebSocket message reports invalid payload without provider call', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
 
@@ -505,7 +505,7 @@ test('executeAircraftControl WebSocket message reports invalid payload without p
 
 test('executeAircraftControl WebSocket message resolves an aircraft-specific action ID through the guarded profile path', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveAircraftSpecificControlProfile(profileLoader);
 
@@ -552,7 +552,7 @@ test('executeAircraftControl WebSocket message resolves an aircraft-specific act
 
 test('executeAircraftControl WebSocket message rejects stale profile tokens before provider call', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
 
@@ -590,7 +590,7 @@ test('executeAircraftControl WebSocket message rejects stale profile tokens befo
 
 test('executeAircraftControl WebSocket message rejects disconnected simulator state before provider call', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
 
@@ -632,7 +632,7 @@ test('executeAircraftControl WebSocket message rejects disconnected simulator st
 
 test('saved route target replies echo the snapshot request ID, including on read failure', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const ws = buildWs();
     const target = { icao: 'YMMB', name: 'Moorabbin', lat: -37.9757, lon: 145.0983 };
     const context = buildContext(null, { getDestinationTarget: () => target,
@@ -650,7 +650,7 @@ test('saved route target replies echo the snapshot request ID, including on read
 
 test('requestState replays reconnect snapshot messages', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const { PHASES } = require(resolveBackendPath('lifecycle', 'phases.js'));
     const ws = buildWs();
     const flightCsvWriter = buildFlightCsvWriter('active-flight.csv');
@@ -679,7 +679,7 @@ test('requestState replays reconnect snapshot messages', async () => {
 
 test('requestState replays latest live telemetry snapshot without duplicate lifecycle messages', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const { PHASES } = require(resolveBackendPath('lifecycle', 'phases.js'));
     const ws = buildWs();
     const flightCsvWriter = buildFlightCsvWriter('active-flight.csv');
@@ -718,7 +718,7 @@ test('requestState replays latest live telemetry snapshot without duplicate life
 
 test('a panel reconnecting after dispatch was cleared receives the current plan state', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const desktop = buildWs({ privileged: true });
     const panel = buildWs();
     let origin = null;
@@ -771,8 +771,8 @@ test('a panel reconnecting after dispatch was cleared receives the current plan 
 
 test('dispatch replay preserves explicit map target changes for a newly opened panel', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const { sanitizeTarget } = require(resolveBackendPath('core', 'destination-target-store.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
+    const { sanitizeTarget } = require(resolveBackendPath('core', 'flight-plan', 'destination-target-store.js'));
     const desktop = buildWs({ privileged: true });
     const broadcasts = [];
     const context = buildContext(null, {
@@ -801,8 +801,8 @@ test('dispatch replay preserves explicit map target changes for a newly opened p
 
 test('requestState sends toolbar history after its aircraft only to explicit history subscribers', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const { createSimbridgeRuntimeState, rememberReplayMessage, getReplayMessages } = require(resolveBackendPath('core', 'simbridge-runtime-state.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
+    const { createSimbridgeRuntimeState, rememberReplayMessage, getReplayMessages } = require(resolveBackendPath('core', 'runtime', 'simbridge-runtime-state.js'));
     const state = createSimbridgeRuntimeState();
     rememberReplayMessage(state, { type: 'aircraftProfile', profile: { _profileKey: 'bundled/msfs/pmdg-737', aircraftTitle: '737' } });
     rememberReplayMessage(state, { type: 'landing', final: true, grade: 'HARD' });
@@ -829,7 +829,7 @@ test('requestState sends toolbar history after its aircraft only to explicit his
 
 test('requestState clears stale recording indicators when no flight is recording', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const { PHASES } = require(resolveBackendPath('lifecycle', 'phases.js'));
     const ws = buildWs();
     const flightCsvWriter = buildFlightCsvWriter('', {
@@ -857,7 +857,7 @@ test('requestState clears stale recording indicators when no flight is recording
 
 test('requestState restores current recording size and terminal state through the runtime snapshot', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     for (const current of [
       { type: 'flightRecording', status: 'recording', recordingSessionId: 'current-flight', sizeBytes: 862208 },
       { type: 'flightRecording', status: 'finalizing' },
@@ -877,7 +877,7 @@ test('requestState restores current recording size and terminal state through th
 
 test('endFlightManual waits for CSV finalization before reporting success', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const ws = buildWs({ privileged: true });
     const csvPath = path.join(os.tmpdir(), 'manual-finalized-flight.csv');
     let endCall = null;
@@ -928,7 +928,7 @@ test('endFlightManual waits for CSV finalization before reporting success', asyn
 
 test('startRecording delegates to manual flight start lifecycle action', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const ws = buildWs({ privileged: true });
     const starts = [];
 
@@ -960,7 +960,7 @@ test('startRecording delegates to manual flight start lifecycle action', async (
 
 test('startRecording rejects disconnected simulator state before lifecycle action', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const ws = buildWs({ privileged: true });
     let called = false;
 
@@ -987,7 +987,7 @@ test('startRecording rejects disconnected simulator state before lifecycle actio
 
 test('startRecording requires a privileged client session', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const ws = buildWs();
     let called = false;
 
@@ -1012,7 +1012,7 @@ test('startRecording requires a privileged client session', async () => {
 
 test('endFlightManual skips finalizing indicator when no CSV recording is active', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const ws = buildWs({ privileged: true });
     const broadcasts = [];
     let endCall = null;
@@ -1052,7 +1052,7 @@ test('endFlightManual skips finalizing indicator when no CSV recording is active
 
 test('endFlightManual broadcasts recording error when CSV finalization fails', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const ws = buildWs({ privileged: true });
     const broadcasts = [];
 
@@ -1084,7 +1084,7 @@ test('endFlightManual broadcasts recording error when CSV finalization fails', a
 
 test('requestAppSettings omits local paths and log statistics outside the desktop', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const remoteFull = { ...buildWs({ privileged: true }), __ffLoopbackClient: false };
     for (const ws of [buildWs(), buildWs({ aircraftControl: true }), remoteFull]) {
       await handleClientMessage(ws, { type: 'requestAppSettings' }, buildContext(null));
@@ -1111,7 +1111,7 @@ test('requestAppSettings omits local paths and log statistics outside the deskto
 
 test('requestAppSettings exposes resolved storage paths to privileged websocket snapshots', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const storagePaths = require(resolveBackendPath('utils', 'storage-paths.js'));
     const flightLogsDir = require(resolveBackendPath('utils', 'flight-logs-dir.js'));
     const ws = buildWs({ privileged: true });
@@ -1145,7 +1145,7 @@ test('a paired control browser receives the complete live dial definitions inclu
   await withTempAppData(async () => {
     const { loadProfile } = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     const { buildAircraftCommandCatalogue } = require(resolveBackendPath('aircraft', 'control', 'aircraft-command-catalogue.js'));
-    const { projectServerMessageForClient } = require(resolveBackendPath('core', 'server-message-projection.js'));
+    const { projectServerMessageForClient } = require(resolveBackendPath('core', 'messages', 'server-message-projection.js'));
     const profile = loadProfile('bundled/msfs/fenix-a320');
     const aircraftCommands = buildAircraftCommandCatalogue(profile, { profileRevision: 1, resolveControl: () => ({ ok: true }) });
     const paired = projectServerMessageForClient(buildWs({ aircraftControl: true }), {
@@ -1164,7 +1164,7 @@ test('a paired control browser receives the complete live dial definitions inclu
 
 test('Panel Studio edits the chosen bundled profile offline and only publishes active layouts', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const loader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     const active = 'bundled/msfs/pmdg-737', other = 'bundled/xplane/toliss-a320-family';
     loader.setActiveProfile(active);
@@ -1209,7 +1209,7 @@ test('Panel Studio edits the chosen bundled profile offline and only publishes a
 
 test('the v2 panel library preserves lists and both screen layouts across saves', async () => {
   await withTempAppData(async () => {
-    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'aircraft-panels.js'));
+    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'settings', 'aircraft-panels.js'));
     const { getSettingsDir } = require(resolveBackendPath('utils', 'storage-paths.js'));
     const source = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'aircraft-panels', 'library-v2.json'), 'utf8');
     const expected = JSON.parse(source);
@@ -1232,7 +1232,7 @@ test('the v2 panel library preserves lists and both screen layouts across saves'
 
 test('panel library rejects invalid UTF-8 without replacing the original bytes', async () => {
   await withTempAppData(async () => {
-    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'aircraft-panels.js'));
+    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'settings', 'aircraft-panels.js'));
     const { getSettingsDir } = require(resolveBackendPath('utils', 'storage-paths.js'));
     const profileKey = 'bundled/msfs/pmdg-737';
     const panels = [{ id: 'cafe', name: 'Caf\u00e9', commandIds: ['lights.taxi.set'] }];
@@ -1252,7 +1252,7 @@ test('panel library rejects invalid UTF-8 without replacing the original bytes',
 
 test('panel library blocks equivalent names on creation and rename while preserving existing pairs', async () => {
   await withTempAppData(async () => {
-    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'aircraft-panels.js'));
+    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'settings', 'aircraft-panels.js'));
     const { getSettingsDir } = require(resolveBackendPath('utils', 'storage-paths.js'));
     const profileKey = 'bundled/msfs/pmdg-737';
     const first = { id: 'one', name: 'Caf\u00e9', commandIds: ['lights.taxi.set'] };
@@ -1281,7 +1281,7 @@ test('panel library blocks equivalent names on creation and rename while preserv
 
 test('panel library paths ignore panel names and file metadata', async () => {
   await withTempAppData(async () => {
-    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'aircraft-panels.js'));
+    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'settings', 'aircraft-panels.js'));
     const { getSettingsDir } = require(resolveBackendPath('utils', 'storage-paths.js'));
     const profileKey = 'bundled/msfs/pmdg-737';
     const panel = { id: 'navigation', name: 'NAV/COM: 1', commandIds: ['flightGuidance.heading.set'] };
@@ -1297,7 +1297,7 @@ test('panel library paths ignore panel names and file metadata', async () => {
 test('panel library reads and writes refuse redirected directories', async () => {
   for (const parent of ['Settings', 'Panels']) {
     await withTempAppData(async () => {
-      const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'aircraft-panels.js'));
+      const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'settings', 'aircraft-panels.js'));
       const { getSettingsDir, getAppDataRoot } = require(resolveBackendPath('utils', 'storage-paths.js'));
       const link = parent === 'Settings' ? getSettingsDir() : path.join(getSettingsDir(), 'Panels');
       const other = path.join(getAppDataRoot(), 'Other');
@@ -1314,8 +1314,8 @@ test('panel library reads and writes refuse redirected directories', async () =>
 
 test('personal panels persist per profile, project only to paired screens and reject stale edits', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const { projectServerMessageForClient } = require(resolveBackendPath('core', 'server-message-projection.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
+    const { projectServerMessageForClient } = require(resolveBackendPath('core', 'messages', 'server-message-projection.js'));
     const profiles = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profiles);
     const token = buildProfileToken(profiles);
@@ -1391,7 +1391,7 @@ test('personal panels persist per profile, project only to paired screens and re
 
 test('executeAircraftCommand WebSocket message uses the same guarded provider path', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
 
@@ -1434,7 +1434,7 @@ test('executeAircraftCommand WebSocket message uses the same guarded provider pa
 
 test('executeAircraftCommand WebSocket message rechecks live simulator state between preset writes', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     profileLoader.setActiveProfile('bundled/msfs/generic');
 
@@ -1481,7 +1481,7 @@ test('executeAircraftCommand WebSocket message rechecks live simulator state bet
 
 test('paired clients cannot queue a second write to the same switch through either WebSocket API', async () => {
   for (const directFirst of [false, true]) await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const profiles = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     profiles.setActiveProfile('bundled/msfs/pmdg-777');
     const token = buildProfileToken(profiles);
@@ -1556,7 +1556,7 @@ test('paired clients cannot queue a second write to the same switch through eith
 
 test('aircraft control WebSocket messages serialize a preset against concurrent direct writes', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     profileLoader.setActiveProfile('bundled/msfs/generic');
 
@@ -1631,8 +1631,8 @@ test('aircraft control WebSocket messages serialize a preset against concurrent 
 
 test('simulator settings save and clear independent manual profiles without changing stable rollback', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const settings = require(resolveBackendPath('core', 'user-settings.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
+    const settings = require(resolveBackendPath('core', 'settings', 'user-settings.js'));
     const override = 'bundled/xplane/zibo-737-800';
     const msfs = 'bundled/msfs/fbw-a32nx';
     settings.updateUserSettings({ simulator: { protocol: 'KittyHawk' }, aircraft: { profile: msfs } });
@@ -1659,7 +1659,7 @@ test('simulator settings save and clear independent manual profiles without chan
 
 test('saveAppSettings ignores retired user debug settings', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const ws = buildWs({ privileged: true });
 
     await handleClientMessage(
@@ -1688,8 +1688,8 @@ test('saveAppSettings ignores retired user debug settings', async () => {
 
 test('saveAppSettings correlates failed and denied acknowledgements with bounded request IDs', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const { projectServerMessageForClient } = require(resolveBackendPath('core', 'server-message-projection.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
+    const { projectServerMessageForClient } = require(resolveBackendPath('core', 'messages', 'server-message-projection.js'));
     const privileged = buildWs({ privileged: true });
     await handleClientMessage(privileged, {
       type: 'saveAppSettings', requestId: 's'.repeat(150),
@@ -1712,7 +1712,7 @@ test('saveAppSettings correlates failed and denied acknowledgements with bounded
 
 test('saveAppSettings reports recording auto-start changes as restart-required', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const ws = buildWs({ privileged: true });
 
     await handleClientMessage(
@@ -1739,8 +1739,8 @@ test('saveAppSettings reports recording auto-start changes as restart-required',
 
 test('onboarding completion persists with the recording choice and survives stale settings forms', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const { updateUserSettings, loadUserSettings, SETTINGS_FILE } = require(resolveBackendPath('core', 'user-settings.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
+    const { updateUserSettings, loadUserSettings, SETTINGS_FILE } = require(resolveBackendPath('core', 'settings', 'user-settings.js'));
     // An existing installation without the new field must still require setup.
     updateUserSettings({ recording: { autoStart: true }, network: { onlineMapTiles: false } });
     const legacy = loadUserSettings();
@@ -1767,7 +1767,7 @@ test('onboarding completion persists with the recording choice and survives stal
 
 test('both onboarding recording choices reach runtime configuration after a restart', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const ws = buildWs({ privileged: true });
     const startupEnv = { ...process.env };
     delete startupEnv.RECORDING_AUTO_START;
@@ -1782,7 +1782,7 @@ test('both onboarding recording choices reach runtime configuration after a rest
       // handler's in-memory settings or its acknowledgement payload.
       const restored = JSON.parse(execFileSync(process.execPath, ['-e', `
         const config = require(${JSON.stringify(resolveBackendPath('core', 'config.js'))});
-        const { settings } = require(${JSON.stringify(resolveBackendPath('core', 'user-settings.js'))});
+        const { settings } = require(${JSON.stringify(resolveBackendPath('core', 'settings', 'user-settings.js'))});
         process.stdout.write(JSON.stringify({ autoStart: config.recording.autoStart, completed: settings.onboarding.completed }));
       `], { env: startupEnv, encoding: 'utf8', timeout: 10000, windowsHide: true }));
       assert.deepEqual(restored, { autoStart, completed: true });
@@ -1792,8 +1792,8 @@ test('both onboarding recording choices reach runtime configuration after a rest
 
 test('a failed settings file replacement cannot complete onboarding or change the recording choice', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const { loadUserSettings, SETTINGS_FILE } = require(resolveBackendPath('core', 'user-settings.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
+    const { loadUserSettings, SETTINGS_FILE } = require(resolveBackendPath('core', 'settings', 'user-settings.js'));
     const ws = buildWs({ privileged: true });
     const request = { type: 'saveAppSettings', requestId: 'setup-disk-failure',
       settings: { onboarding: { completed: true }, recording: { autoStart: false } } };
@@ -1822,7 +1822,7 @@ test('a failed settings file replacement cannot complete onboarding or change th
 
 test('saveAppSettings ignores retired poll-rate changes', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const ws = buildWs({ privileged: true });
 
     await handleClientMessage(
@@ -1849,8 +1849,8 @@ test('saveAppSettings ignores retired poll-rate changes', async () => {
 
 test('saveAppSettings ignores retired cabin announcement changes', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
-    const { loadUserSettings } = require(resolveBackendPath('core', 'user-settings.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
+    const { loadUserSettings } = require(resolveBackendPath('core', 'settings', 'user-settings.js'));
     const ws = buildWs({ privileged: true });
 
     await handleClientMessage(
@@ -1880,7 +1880,7 @@ test('saveAppSettings ignores retired cabin announcement changes', async () => {
 
 test('requestTimelineList flushes the active CSV before listing flights', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -1910,7 +1910,7 @@ test('requestTimelineList flushes the active CSV before listing flights', async 
 
 test('requestTimelineList can opt into SQLite indexed paging', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -1957,7 +1957,7 @@ test('requestTimelineList can opt into SQLite indexed paging', async () => {
 
 test('requestTimelineList indexed opt-in keeps completed flights visible without flushing the active CSV', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -1998,7 +1998,7 @@ test('requestTimelineList indexed opt-in keeps completed flights visible without
 
 test('requestTimelineList uses the runtime-owned flight store when one is provided', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const ws = buildWs({ privileged: true });
     let indexedCalls = 0;
     const flightCsvStore = {
@@ -2027,7 +2027,7 @@ test('requestTimelineList uses the runtime-owned flight store when one is provid
 
 test('requestTimelineList fails closed when active CSV flush fails', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -2057,7 +2057,7 @@ test('requestTimelineList fails closed when active CSV flush fails', async () =>
 
 test('requestTimeline flushes the active CSV before generating a timeline', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -2094,7 +2094,7 @@ test('requestTimeline flushes the active CSV before generating a timeline', asyn
 
 test('requestTimeline propagates and echoes the read-only full-analysis preview contract', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const calls: Array<Record<string, any>> = [];
     const flightCsvStore = {
       async generateTimelineFromFile(filePath, options) {
@@ -2137,7 +2137,7 @@ test('requestTimeline propagates and echoes the read-only full-analysis preview 
 
 test('requestTimeline preview errors echo correlation fields and reject non-exact modes', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     let receivedOptions: Record<string, any> | null = null;
     const flightCsvStore = {
       async generateTimelineForFlightId(_flightId, options) {
@@ -2169,7 +2169,7 @@ test('requestTimeline preview errors echo correlation fields and reject non-exac
 
 test('full flight-analysis rescore apply and revert use the guarded flight store contract', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const calls: Array<Record<string, any>> = [];
     const previewFingerprint = 'a'.repeat(64);
     const sourceFingerprint = 'b'.repeat(64);
@@ -2253,7 +2253,7 @@ test('full flight-analysis rescore apply and revert use the guarded flight store
 
 test('full flight-analysis rescore requires a privileged session and always replies', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     let called = false;
     const ws = buildWs();
     await handleClientMessage(ws, {
@@ -2282,7 +2282,7 @@ test('full flight-analysis rescore requires a privileged session and always repl
 
 test('requestTimeline refuses to read active CSV if the writer flush fails', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -2316,7 +2316,7 @@ test('requestTimeline refuses to read active CSV if the writer flush fails', asy
 
 test('deleteFlightCsv refuses to delete the active recording path', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -2369,7 +2369,7 @@ test('deleteFlightCsv confirms deletion without rebuilding the full timeline lis
       },
     };
 
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     fs.mkdirSync(logsDir, { recursive: true });
     const csvPath = createCanonicalCsvPath(logsDir, '2026-05-25T00-01-00_delete-me');
@@ -2423,7 +2423,7 @@ test('deleteFlightCsv confirms deletion without rebuilding the full timeline lis
 
 test('deleteFlightCsv refuses when listed file metadata is stale', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const timelineGenerator = require(resolveBackendPath('events', 'timeline-generator.js'));
     const logsDir = timelineGenerator.getFlightLogsDir();
     fs.mkdirSync(logsDir, { recursive: true });
@@ -2465,7 +2465,7 @@ test('invalid and denied requests need no runtime services beyond the denial log
       throw new Error('Denied requests must not create runtime services');
     };
     try {
-      const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+      const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
       const ws = buildWs();
       for (const message of [null, undefined, {}, { type: '' }]) {
         await handleClientMessage(ws, message, {});
@@ -2492,7 +2492,7 @@ test('invalid and denied requests need no runtime services beyond the denial log
 
 test('privileged websocket actions are denied without the session token', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     let called = false;
     const provider = {
       async executeAircraftControlAction() {
@@ -2527,7 +2527,7 @@ test('privileged websocket actions are denied without the session token', async 
 
 test('trusted-LAN aircraft-control scope permits controls but not other privileged actions', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
 
@@ -2574,7 +2574,7 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
     PRIVILEGED_CLIENT_MESSAGE_TYPES,
     TRUSTED_LAN_SAFE_READ_MESSAGE_TYPES,
     isClientMessageAuthorized,
-  } = require(resolveBackendPath('core', 'client-message-authorization.js'));
+  } = require(resolveBackendPath('core', 'messages', 'client-message-authorization.js'));
 
   assert.deepEqual([...TRUSTED_LAN_SAFE_READ_MESSAGE_TYPES], [
     'requestState',
@@ -2666,7 +2666,7 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
 test('privileged profile inspection lists real profiles without changing the active aircraft', async () => {
   await withTempAppData(async () => {
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const active = profileLoader.setActiveProfile('bundled/msfs/fbw-a32nx');
     assert.ok(active);
     const revision = profileLoader.getActiveProfileRevision();
@@ -2702,7 +2702,7 @@ test('unpaired and aircraft-control clients cannot read private data or mutate r
     };
 
     try {
-      const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+      const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
 
       for (const ws of [buildWs(), buildWs({ aircraftControl: true })]) {
         let historyReadCalls = 0;
@@ -2789,7 +2789,7 @@ test('requestLogbook flushes active CSV and bypasses cached active file data', a
       },
     };
 
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const { getLandingsFromCSVs } = require(resolveBackendPath('landing', 'flight-logbook.js'));
     fs.mkdirSync(logsDir, { recursive: true });
     const activeCsvPath = createCanonicalCsvPath(logsDir, '2026-05-25T00-00-00_active');
@@ -2853,7 +2853,7 @@ test('requestLogbook flushes active CSV and bypasses cached active file data', a
 
 test('CDU handler keeps screen reads separate from paired, live, serialized key writes', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     let calls = 0;
     const provider = { async requestCdu(message, canWrite) {
       if (message.type === 'sendCduKey') assert.equal(canWrite(), true);
@@ -2880,7 +2880,7 @@ export {};
 
 test('toolbar preset capability rejects ordinary controls and preserves guarded preset execution', async () => {
   await withTempAppData(async () => {
-    const { handleClientMessage } = require(resolveBackendPath('core', 'client-message-handler.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const profileLoader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
     setActiveBroadGenericControlProfile(profileLoader);
     const calls = [];

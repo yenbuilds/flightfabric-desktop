@@ -7,17 +7,17 @@ const {
   createWsServer,
   isSubscribedMessage,
   isPrivateOrLoopbackRemoteAddress,
-} = require('../../core/ws-bootstrap') as typeof import('../../core/ws-bootstrap');
-const { createDevicePairingManager } = require('../../core/device-pairing') as typeof import('../../core/device-pairing');
-const { createBroadcast, MAX_WS_BUFFERED_BYTES } = require('../../core/ws-broadcaster') as typeof import('../../core/ws-broadcaster');
+} = require('../../core/connections/ws-bootstrap') as typeof import('../../core/connections/ws-bootstrap');
+const { createDevicePairingManager } = require('../../core/connections/device-pairing') as typeof import('../../core/connections/device-pairing');
+const { createBroadcast, MAX_WS_BUFFERED_BYTES } = require('../../core/connections/ws-broadcaster') as typeof import('../../core/connections/ws-broadcaster');
 const {
   UNPAIRED_PASSTHROUGH_SERVER_MESSAGE_TYPES,
   UNPAIRED_PROJECTED_SERVER_MESSAGE_TYPES,
   UNPAIRED_SUPPRESSED_SERVER_MESSAGE_TYPES,
   projectSerializedServerMessageForClient,
   projectServerMessageForClient,
-} = require('../../core/server-message-projection') as typeof import('../../core/server-message-projection');
-const { MSG } = require('../../core/message-types');
+} = require('../../core/messages/server-message-projection') as typeof import('../../core/messages/server-message-projection');
+const { MSG } = require('../../core/messages/message-types');
 
 async function closeServer(wss: {
   close: (cb?: (error?: Error) => void) => void;
@@ -244,7 +244,7 @@ test('manual toolbar taxi replies retain bounded geometry without granting autom
   assert.deepEqual(projected?.pushbackPreview, message.pushbackPreview);
   assert.equal(projected?.canGuide, true); assert.equal(projected?.currentProfileRevision, 4);
   for (const key of ['canStart', 'active', 'commanded', 'filePath']) assert.equal(key in projected!, false);
-  const { isClientMessageAuthorized } = require('../../core/client-message-authorization');
+  const { isClientMessageAuthorized } = require('../../core/messages/client-message-authorization');
   assert.equal(isClientMessageAuthorized({ __ffToolbarPresetClient: true }, 'requestTaxiGuidance'), true);
   assert.equal(isClientMessageAuthorized({ __ffToolbarPresetClient: true }, 'autotaxi'), false);
 });
@@ -261,7 +261,7 @@ test('pushback allows scoped toolbar controls and projects only public state', (
     assert.equal(projected?.remainingM, 42); assert.equal(projected?.currentProfileRevision, 4);
     assert.equal(projected?.filePath, undefined); assert.equal(projected?.internal, undefined);
   }
-  const { isClientMessageAuthorized } = require('../../core/client-message-authorization');
+  const { isClientMessageAuthorized } = require('../../core/messages/client-message-authorization');
   const toolbar = { __ffToolbarPresetClient: true };
   assert.equal(isClientMessageAuthorized(toolbar, 'pushback'), true);
   for (const type of ['autotaxi', 'executeAircraftControl', 'sendCduKey', 'saveAppSettings']) assert.equal(isClientMessageAuthorized(toolbar, type), false);
@@ -1182,7 +1182,7 @@ test('createWsServer rejects a DNS-rebound public hostname even when Origin and 
 });
 
 test('an approved device cookie grants control until expiry on the same open socket', { timeout: 5000 }, async (t) => {
-  const { isClientMessageAuthorized } = require('../../core/client-message-authorization');
+  const { isClientMessageAuthorized } = require('../../core/messages/client-message-authorization');
   let now = 0;
   const ttl = 10000;
   const pairing = createDevicePairingManager({ now: () => now, sessionTtlMs: ttl });
@@ -1538,7 +1538,7 @@ test('createWsServer rejects malformed JSON without logging payload content', as
 });
 
 test('subscribed read-only client receives only the requested low-rate types', { timeout: 5000 }, async (t) => {
-  const { SUBSCRIBABLE_MESSAGE_TYPES, parseSubscriptionParameter, isSubscribedMessage } = require('../../core/ws-bootstrap') as typeof import('../../core/ws-bootstrap');
+  const { SUBSCRIBABLE_MESSAGE_TYPES, parseSubscriptionParameter, isSubscribedMessage } = require('../../core/connections/ws-bootstrap') as typeof import('../../core/connections/ws-bootstrap');
   assert.equal(parseSubscriptionParameter('/?subscribe=flightPlan,landing') instanceof Set, true);
   assert.equal(parseSubscriptionParameter('/?token=abc'), null);
   assert.equal(parseSubscriptionParameter('/?subscribe='), 'invalid');
@@ -1644,7 +1644,7 @@ test('toolbar briefing uses a closed field list even when the incoming structure
 });
 
 test('live messages and replay restrict voice, SimBrief and storage details by client', { timeout: 5000 }, async (t) => {
-  const { toolbarPresetToken } = require('../../core/toolbar-presets');
+  const { toolbarPresetToken } = require('../../core/toolbar/toolbar-presets');
   const configuration = { shortcut: 'Ctrl+Space', enabled: true, available: true, profileKey: '' };
   const partial = {
     type: MSG.VOICE_STATUS, updatedAt: 100, status: 'listening', statusText: 'Listening',
@@ -1771,7 +1771,7 @@ test('live messages and replay restrict voice, SimBrief and storage details by c
 });
 
 test('toolbar handshake grants preset-only access and projects command results without desktop secrets', async (t) => {
-  const { toolbarPresetToken } = require('../../core/toolbar-presets');
+  const { toolbarPresetToken } = require('../../core/toolbar/toolbar-presets');
   const flags = [];
   const wss = createWsServer({ wsPort: 0, wsAuthToken: 'desktop-secret', remoteAccessEnable: true,
     remoteAircraftControlEnable: true,

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * test-destination-target-store.js
- * Unit tests for sanitizeTarget() in backend/core/destination-target-store.js
+ * Unit tests for sanitizeTarget() in backend/core/flight-plan/destination-target-store.js
  *
  * Run: node tests/scripts/test-destination-target-store.js
  */
@@ -13,7 +13,7 @@ const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
 // We only test the pure sanitizeTarget function — file I/O functions are
 // excluded because they depend on the filesystem and app-data paths.
 // We extract sanitizeTarget by requiring the module (it's exported).
-const { sanitizeTarget } = require(resolveBackendRuntimeFile('core', 'destination-target-store.js'));
+const { sanitizeTarget } = require(resolveBackendRuntimeFile('core', 'flight-plan', 'destination-target-store.js'));
 
 let passed = 0;
 let failed = 0;

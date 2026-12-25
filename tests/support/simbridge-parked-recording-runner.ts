@@ -10,7 +10,7 @@ const path = require('node:path');
 const runtime = (...parts: string[]) => path.join(__dirname, '../../backend', ...parts);
 const clock = require(runtime('core/time-source.js')).createFixedSource(1_800_000_000_000);
 const eventBus = require(runtime('core/event-bus.js'));
-const writer = require(runtime('flight-recording/flight-csv-writer.js'));
+const writer = require(runtime('flight-recording/csv/flight-csv-writer.js'));
 const { XPlaneTelemetryProvider } = require(runtime('telemetry-provider/xplane-telemetry-provider.js'));
 const { runSimbridgeCore } = require(runtime('core/simbridge-core.js'));
 const telemetry = new XPlaneTelemetryProvider();

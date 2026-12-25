@@ -1,8 +1,8 @@
-const { deleteFlightCsv, recoverInterruptedBundleDeletes } = require('../flight-recording/recording-bundle-deletion');
+const { deleteFlightCsv, recoverInterruptedBundleDeletes } = require('../flight-recording/bundle/recording-bundle-deletion');
 import { isRunwayGeometryScorable, RunwayExcursionFilter } from '../landing/runway-geometry-confidence';
 import { transientStallRows } from '../telemetry-provider/stall-warning-filter';
 import { buildTakeoffTimelineContext, extractRecordedTakeoff } from '../takeoff/takeoff-record';
-import type { SummaryRow } from '../flight-recording/read-flight-summary';
+import type { SummaryRow } from '../flight-recording/analysis/read-flight-summary';
 /**
  * Timeline Generator - Reconstruct timelines from CSV flight logs
  *
@@ -91,7 +91,7 @@ const MARKER_TYPE = Object.freeze({
   TAKEOFF: 'takeoff',
 });
 
-const recordingBundleLayout = require('../flight-recording/recording-bundle-layout') as {
+const recordingBundleLayout = require('../flight-recording/bundle/recording-bundle-layout') as {
   BUNDLE_FILES: {
     csv: string;
     automation: string;
@@ -239,8 +239,8 @@ const {
   ) => { vsFpm: number | null; grade: string | null };
 };
 const config = require('../core/config');
-const { computeFlightSummaryFromRows } = require('../flight-recording/read-flight-summary');
-const { readAutomationRowsForCsv } = require('../flight-recording/automation-jsonl-reader') as {
+const { computeFlightSummaryFromRows } = require('../flight-recording/analysis/read-flight-summary');
+const { readAutomationRowsForCsv } = require('../flight-recording/jsonl/automation-jsonl-reader') as {
   readAutomationRowsForCsv: (csvPath: string, options?: {
     csvIdentity?: {
       flightId: string;
@@ -262,7 +262,7 @@ const { readAutomationRowsForCsv } = require('../flight-recording/automation-jso
     error?: string;
   }>;
 };
-const { readAircraftSpecificRowsForCsv } = require('../flight-recording/aircraft-specific-jsonl-reader') as {
+const { readAircraftSpecificRowsForCsv } = require('../flight-recording/jsonl/aircraft-specific-jsonl-reader') as {
   readAircraftSpecificRowsForCsv: (csvPath: string, options?: {
     csvIdentity?: {
       flightId: string;
@@ -288,7 +288,7 @@ const {
   inspectCsvBundleForCatalogSync,
   inspectRecordingBundleStatusSync,
   readRecordingBundleStatusSync,
-} = require('../flight-recording/recording-bundle-status') as {
+} = require('../flight-recording/bundle/recording-bundle-status') as {
   inspectCsvBundleForCatalogSync: (_csvPath: string) => AnyRecord;
   inspectRecordingBundleStatusSync: (_csvPath: string, _identity: AnyRecord) => AnyRecord;
   readRecordingBundleStatusSync: (_csvPath: string, _options?: AnyRecord) => AnyRecord;

@@ -130,7 +130,7 @@ test('msToFpm ∘ fpmToMs = identity', () => {
 
 console.log('\n=== message-types.js Tests ===');
 
-const { MSG, PHASE } = require(resolveBackendRuntimeFile('core', 'message-types.js'));
+const { MSG, PHASE } = require(resolveBackendRuntimeFile('core', 'messages', 'message-types.js'));
 
 test('MSG is frozen (immutable)', () => {
   assertTrue(Object.isFrozen(MSG));

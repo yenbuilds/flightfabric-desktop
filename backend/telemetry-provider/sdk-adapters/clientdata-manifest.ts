@@ -1,5 +1,7 @@
 'use strict';
 
+import type { SdkLaunchResolution } from './rust-clientdata-launch.js';
+
 const {
   buildSidecarEnv,
   resolveLaunchSpec,
@@ -9,21 +11,6 @@ const {
 };
 
 type AnyRecord = Record<string, any>;
-type LaunchProvider = 'rust';
-
-type SdkLaunchSpec = {
-  provider: LaunchProvider;
-  source: string;
-  command: string;
-  args: string[];
-  cleanupToken: string;
-};
-
-type SdkLaunchResolution = {
-  launchSpec: SdkLaunchSpec | null;
-  error: string | null;
-};
-
 type SdkProfileConfig = {
   adapter: string;
   target: AnyRecord;
@@ -42,7 +29,6 @@ type SdkAdapter = {
   buildConnectMessage: (target: AnyRecord | null | undefined) => AnyRecord | null;
   buildSidecarEnv: () => NodeJS.ProcessEnv;
   resolveLaunchSpec: () => SdkLaunchResolution;
-  normalizeSnapshot: (rawSnapshot: AnyRecord | null | undefined) => AnyRecord;
 };
 
 function trimString(value: unknown): string {
@@ -54,10 +40,6 @@ function normalizeManifestTarget(target: AnyRecord | null | undefined): AnyRecor
   const channel = trimString(target?.channel) || connector;
   if (!channel && !connector) return {};
   return connector ? { channel, connector } : { channel };
-}
-
-function normalizeSnapshot(): AnyRecord {
-  return {};
 }
 
 function createClientdataManifestAdapter(): SdkAdapter {
@@ -87,7 +69,6 @@ function createClientdataManifestAdapter(): SdkAdapter {
     },
     buildSidecarEnv,
     resolveLaunchSpec,
-    normalizeSnapshot,
   };
 }
 

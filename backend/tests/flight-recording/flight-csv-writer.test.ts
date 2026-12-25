@@ -36,7 +36,7 @@ delete process.env.OneDriveCommercial;
 
 // Load the recorder only after its Documents-path inputs are isolated. This
 // keeps even default-path tests away from the user's real Flight Logs folder.
-const writer = require('../../flight-recording/flight-csv-writer.js');
+const writer = require('../../flight-recording/csv/flight-csv-writer.js');
 const { DOCUMENTS_APP_DIR_NAME } = require('../../utils/storage-paths.js');
 const { parseCsvLine, splitCsvLines } = require('../../utils/csv');
 const timeSource = require('../../core/time-source');

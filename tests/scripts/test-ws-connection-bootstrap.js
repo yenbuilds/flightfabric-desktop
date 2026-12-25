@@ -981,7 +981,7 @@ async function testBrowserKeepsAcknowledgedLimitedAccess() {
 async function testDesktopRecoversAgainstBackendWithRotatedToken() {
   const { createConnection } = await loadConnectionModule();
   const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-  const { createWsServer } = require(resolveBackendRuntimeFile('core/ws-bootstrap.js'));
+  const { createWsServer } = require(resolveBackendRuntimeFile('core/connections/ws-bootstrap.js'));
   const WebSocket = require('ws');
   class DesktopWebSocket extends WebSocket {
     constructor(url) { super(url, { origin: 'http://127.0.0.1:8000' }); }
@@ -1042,8 +1042,8 @@ async function testDesktopRecoversAgainstBackendWithRotatedToken() {
 async function testBrowserReconnectsAcrossBackendRestart() {
   const { createConnection } = await loadConnectionModule();
   const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-  const { createWsServer } = require(resolveBackendRuntimeFile('core/ws-bootstrap.js'));
-  const { createDevicePairingManager } = require(resolveBackendRuntimeFile('core/device-pairing.js'));
+  const { createWsServer } = require(resolveBackendRuntimeFile('core/connections/ws-bootstrap.js'));
+  const { createDevicePairingManager } = require(resolveBackendRuntimeFile('core/connections/device-pairing.js'));
   const WebSocket = require('ws');
   const clients = [];
   let server;

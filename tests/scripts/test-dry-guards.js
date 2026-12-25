@@ -131,14 +131,14 @@ test('runtime destructive filesystem operations use explicit safe-fs guards', ()
   const safeFsSource = readRepoFile('backend/utils/safe-fs.js');
   const timelineGeneratorSource = readRepoFile('backend/events/timeline-generator.js');
   const profileLoaderSource = readRepoFile('backend/aircraft/profiles/aircraft-profile-loader.js');
-  const destinationTargetSource = readRepoFile('backend/core/destination-target-store.js');
-  const userSettingsSource = readRepoFile('backend/core/user-settings.js');
+  const destinationTargetSource = readRepoFile('backend/core/flight-plan/destination-target-store.js');
+  const userSettingsSource = readRepoFile('backend/core/settings/user-settings.js');
   const logbookSource = readRepoFile('backend/landing/flight-logbook.js');
-  const recordingPathGuardSource = readRepoFile('backend/flight-recording/recording-path-guard.js');
-  const flightCsvWriterSource = readRepoFile('backend/flight-recording/flight-csv-writer.js');
-  const csvWorkerSource = readRepoFile('backend/flight-recording/csv-line-writer-worker.js');
-  const automationJsonlSource = readRepoFile('backend/flight-recording/automation-jsonl-recorder.js');
-  const aircraftSpecificJsonlSource = readRepoFile('backend/flight-recording/aircraft-specific-jsonl-recorder.js');
+  const recordingPathGuardSource = readRepoFile('backend/flight-recording/streams/recording-path-guard.js');
+  const flightCsvWriterSource = readRepoFile('backend/flight-recording/csv/flight-csv-writer.js');
+  const csvWorkerSource = readRepoFile('backend/flight-recording/csv/csv-line-writer-worker.js');
+  const automationJsonlSource = readRepoFile('backend/flight-recording/jsonl/automation-jsonl-recorder.js');
+  const aircraftSpecificJsonlSource = readRepoFile('backend/flight-recording/jsonl/aircraft-specific-jsonl-recorder.js');
 
   assert(safeFsSource.includes('function assertSafeFileTarget'), 'safe-fs should centralize root/path/extension checks');
   assert(safeFsSource.includes('target is outside the allowed root'), 'safe-fs should reject paths outside an allowed root');
@@ -146,7 +146,7 @@ test('runtime destructive filesystem operations use explicit safe-fs guards', ()
   assert(safeFsSource.includes('target is a symbolic link'), 'safe-fs should reject symlink targets by default');
   assert(safeFsSource.includes('target parent contains a symbolic link'), 'safe-fs should reject symlinked parent directories by default');
 
-  const recordingDeletionSource = readRepoFile('backend/flight-recording/recording-bundle-deletion.ts');
+  const recordingDeletionSource = readRepoFile('backend/flight-recording/bundle/recording-bundle-deletion.ts');
   assert(recordingDeletionSource.includes('safeUnlinkSync({'), 'flight CSV deletion should route through safeUnlinkSync');
   assert(recordingDeletionSource.includes("operation: 'deleteFlightCsv'"), 'flight CSV deletion should name the guarded operation');
   assert(timelineGeneratorSource.includes("operation: 'writeTimelineSidecar'"), 'timeline sidecar writes should use guarded app-format writes');
@@ -289,7 +289,7 @@ test('frontend app shell does not contain mojibake UI text', () => {
 });
 
 test('release-facing setup HTML and build logs stay ASCII-safe', () => {
-  const httpServerSource = readRepoFile('backend/core/http-server.ts');
+  const httpServerSource = readRepoFile('backend/core/connections/http-server.ts');
   const electronBuildSource = readRepoFile('electron/scripts/build-electron.js');
   const electronMainSource = readRepoFile('electron/main.js');
 
@@ -960,7 +960,7 @@ test('desktop update checks stay low-cadence and opt-out', () => {
   const simbridgeCoreSource = readRepoFile('backend/core/simbridge-core.ts');
   const configSource = readRepoFile('backend/core/config.ts');
   const sharedSettingsSource = readRepoFile('shared/app-settings-shared.js');
-  const updateCheckerSource = readRepoFile('backend/core/update-checker.ts');
+  const updateCheckerSource = readRepoFile('backend/core/updates/update-checker.ts');
 
   assert(configSource.includes("enabled: bool('UPDATE_CHECKS_ENABLED'"), 'config should expose an explicit update-check gate');
   assert(sharedSettingsSource.includes('updateChecks: true'), 'shared settings should default update checks on');
@@ -1175,7 +1175,7 @@ test('SimBrief frontend surfaces use runtime-bound connection helpers instead of
 });
 
 test('SimBrief proxy rate limiter keeps its username cache bounded', () => {
-  const httpServerSource = readRepoFile('backend/core/http-server.ts');
+  const httpServerSource = readRepoFile('backend/core/connections/http-server.ts');
 
   assert(httpServerSource.includes('SIMBRIEF_RATE_LIMIT_MAX_KEYS'), 'SimBrief limiter should define a hard key cap');
   assert(httpServerSource.includes('SIMBRIEF_RATE_LIMIT_RETENTION_MS'), 'SimBrief limiter should age out old usernames');
@@ -1197,8 +1197,8 @@ test('retired stopwatch surfaces stay removed from runtime and overlays', () => 
 
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
   const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
-  const messageTypesSource = readRepoFile('backend/core/message-types.ts');
-  const clientMessageHandlerSource = readRepoFile('backend/core/client-message-handler.ts');
+  const messageTypesSource = readRepoFile('backend/core/messages/message-types.ts');
+  const clientMessageHandlerSource = readRepoFile('backend/core/messages/client-message-handler.ts');
 
   assert(!appRuntimeSource.includes('stopwatchStore'), 'app runtime should not bind retired stopwatch lifecycle hooks');
   assert(!appHeaderSource.includes('comp-sw-toggle'), 'header should not render the retired stopwatch toggle');
@@ -1385,8 +1385,8 @@ test('manual end-flight confirmation uses browser newlines', () => {
 });
 
 test('backend settings handler consumes the shared settings module', () => {
-  const source = readRepoFile('backend/core/client-message-handler.js');
-  assert(source.includes("require('../../shared/app-settings-shared.js')"));
+  const source = readRepoFile('backend/core/messages/client-message-handler.js');
+  assert(source.includes("require('../../../shared/app-settings-shared.js')"));
   assert(source.includes('normalizeAppSettings(settings'));
   assert(source.includes('sanitizeSharedAppSettingsPatch('));
   assert(!source.includes('function sanitizeLiveSharingRelayUrl('));
@@ -1414,7 +1414,7 @@ test('retired live-sharing and OBS automation paths stay removed', () => {
 test('frontend HTML and HTTP server expose the shared settings script', () => {
   const html = readRepoFile('frontend/index.html');
   const dashboardBootstrapSource = readRepoFile('frontend/src/app/bootstrap.js');
-  const httpServer = readRepoFile('backend/core/http-server.js');
+  const httpServer = readRepoFile('backend/core/connections/http-server.js');
   assert(html.includes('type="module" src="src/app/bootstrap.js"'));
   assert(dashboardBootstrapSource.includes("import '../../../shared/app-settings-shared.js';"));
   assert(httpServer.includes("urlPath.match(/^\\/shared\\/.*\\.js$/)"));
@@ -1422,10 +1422,10 @@ test('frontend HTML and HTTP server expose the shared settings script', () => {
 });
 
 test('remote access defaults to local-only and LAN aircraft control is narrowly scoped', () => {
-  const backendSettings = readRepoFile('backend/core/user-settings.js');
+  const backendSettings = readRepoFile('backend/core/settings/user-settings.js');
   const configSource = readRepoFile('backend/core/config.js');
-  const wsBootstrap = readRepoFile('backend/core/ws-bootstrap.js');
-  const httpServerSource = readRepoFile('backend/core/http-server.js');
+  const wsBootstrap = readRepoFile('backend/core/connections/ws-bootstrap.js');
+  const httpServerSource = readRepoFile('backend/core/connections/http-server.js');
   const simbridgeCore = readRepoFile('backend/core/simbridge-core.js');
   const launcherSource = readRepoFile('electron/launcher/index.html');
   const systemHostSource = readRepoFile('frontend/src/vue/stores/system-host.js');
@@ -1459,10 +1459,10 @@ test('remote access defaults to local-only and LAN aircraft control is narrowly 
   assert(wsBootstrap.includes('remoteAccessEnable') && wsBootstrap.includes('remoteAircraftControlEnable'), 'aircraft-control scope should require both LAN settings');
   assert(wsBootstrap.includes('devicePairing.sessionScope(') && wsBootstrap.includes("scope === 'aircraft-control'"), 'remote controls require a desktop-approved session');
   assert(!wsBootstrap.includes('isAircraftControlClient: hasValidToken'), 'privileged WS authentication and aircraft-control pairing must stay distinct');
-  const messageHandler = readRepoFile('backend/core/client-message-handler.js');
-  const messageAuthorization = readRepoFile('backend/core/client-message-authorization.js');
+  const messageHandler = readRepoFile('backend/core/messages/client-message-handler.js');
+  const messageAuthorization = readRepoFile('backend/core/messages/client-message-authorization.js');
   assert(messageHandler.includes("require('./client-message-authorization')"), 'standard client messages should use the shared authorization policy');
-  assert(simbridgeCore.includes("require('./client-message-authorization')"), 'simbridge special messages should use the shared authorization policy');
+  assert(simbridgeCore.includes("require('./messages/client-message-authorization')"), 'simbridge special messages should use the shared authorization policy');
   assert(messageAuthorization.includes('AIRCRAFT_CONTROL_MESSAGE_TYPE_SET.has(messageType)'), 'only classified aircraft controls should use the LAN scope');
   assert(messageAuthorization.includes('client?.__ffAircraftControlClient === true'), 'authorization policy should require the scoped WS capability');
   assert(messageAuthorization.includes('TRUSTED_LAN_SAFE_READ_MESSAGE_TYPE_SET.has(messageType)'), 'LAN clients should be limited to an explicit safe-read allowlist');
@@ -1487,7 +1487,7 @@ test('remote access defaults to local-only and LAN aircraft control is narrowly 
 
 test('remote access UI warns users to stay on trusted private networks', () => {
   const phoneSetupSource = readRepoFile('frontend/src/vue/components/PhoneTabletSetup.vue');
-  const httpServerSource = readRepoFile('backend/core/http-server.js');
+  const httpServerSource = readRepoFile('backend/core/connections/http-server.js');
 
   assert(phoneSetupSource.includes('Use FlightFabric on phones and tablets'), 'settings should make the phone and tablet access path explicit');
   assert(phoneSetupSource.includes('Use only on a trusted private network.'), 'setup should clearly restrict use to a trusted private network');
@@ -1497,7 +1497,7 @@ test('remote access UI warns users to stay on trusted private networks', () => {
 });
 
 test('websocket no longer exposes online catalog request handlers', () => {
-  const source = readRepoFile('backend/core/client-message-handler.js');
+  const source = readRepoFile('backend/core/messages/client-message-handler.js');
   assert(!source.includes("case 'listRemoteAircraftProfiles'"));
   assert(!source.includes("case 'installRemoteAircraftProfile'"));
 });

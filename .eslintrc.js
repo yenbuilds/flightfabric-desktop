@@ -77,9 +77,9 @@ module.exports = {
     {
       files: [
         'backend/core/config.js',
-        'backend/core/user-settings.js',
+        'backend/core/settings/user-settings.js',
         'backend/core/config.ts',
-        'backend/core/user-settings.ts',
+        'backend/core/settings/user-settings.ts',
       ],
       rules: {
         'no-restricted-syntax': 'off',

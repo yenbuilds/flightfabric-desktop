@@ -153,8 +153,8 @@ test('XPlaneTelemetryProvider uses physical vertical velocity instead of lagging
 });
 
 test('XPlaneTelemetryProvider reports the simulator clock and takes the year X-Plane lacks from the computer date', async (t) => {
-  const { buildVreEnrichedFrame } = require('../../core/simbridge-core-utils');
-  const { buildRow } = require('../../flight-recording/schema-field-map');
+  const { buildVreEnrichedFrame } = require('../../core/runtime/simbridge-core-utils');
+  const { buildRow } = require('../../flight-recording/csv/schema-field-map');
   const { sendSimTime } = require('../../events/broadcasters');
   const provider = new XPlaneTelemetryProvider();
   let computerDate = '2026-12-13T08:00:00Z';

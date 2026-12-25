@@ -3,7 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const recorderModule = require('../../flight-recording/automation-jsonl-recorder.js');
+const recorderModule = require('../../flight-recording/jsonl/automation-jsonl-recorder.js');
 
 let passed = 0;
 let failed = 0;

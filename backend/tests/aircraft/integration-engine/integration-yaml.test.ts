@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { AIRCRAFT_DEFINITION_MAX_BYTES, loadAircraftIntegrationDefinition } from '../../../aircraft/integration-engine/integration-loader.js';
+import { loadSharedCommands } from '../../../aircraft/integration-engine/schemas/command-schema.js';
 import { clearBundledProfileSourceCache, listBundledProfileSources, readBundledProfile } from '../../../aircraft/profiles/aircraft-profile-sources.js';
 import { loadYamlDocument, readBundledDefinitionBytes } from '../../../aircraft/integration-engine/yaml-reader.js';
 
@@ -26,6 +27,29 @@ function withFile(contents: string, run: (filePath: string) => void) {
     rmSync(directory, { recursive: true, force: true });
   }
 }
+test('shared command shorthand preserves phrase order and hints independently of the label', () => {
+  const command = (input: unknown, speech?: unknown) => JSON.stringify({
+    schemaVersion: 1,
+    commands: { 'lights.navMode.set': { label: 'Navigation light selector', input, speech } },
+    genericBindings: {},
+  });
+  const speech = { patterns: ['nav light selector {value}', 'set nav light selector {value}'], hints: ['NAV LIGHT SELECTOR'] };
+  withFile(command('boolean', { set: 'nav light selector' }), shortPath => {
+    const expanded = loadSharedCommands(shortPath);
+    withFile(command({ kind: 'boolean' }, speech), fullPath => assert.deepEqual(expanded, loadSharedCommands(fullPath)));
+    assert.ok(Object.isFrozen(expanded.commands['lights.navMode.set'].speech?.patterns));
+  });
+  withFile(command('none'), filePath => {
+    const entry = loadSharedCommands(filePath).commands['lights.navMode.set'];
+    assert.deepEqual(entry.input, { kind: 'none' });
+    assert.equal(entry.speech, undefined);
+  });
+  for (const invalid of [command('number'), command('boolean', { set: 'x', ...speech }),
+    command('boolean', { set: 'lights {value}' }), command('boolean', { set: 'x'.repeat(109) })]) {
+    withFile(invalid, filePath => assert.throws(() => loadSharedCommands(filePath), /Invalid aircraft definition/));
+  }
+});
+
 function rejects(contents: string, reason: RegExp) {
   withFile(contents, filePath => assert.throws(() => loadAircraftIntegrationDefinition(filePath), error => {
     assert.ok(error instanceof Error);

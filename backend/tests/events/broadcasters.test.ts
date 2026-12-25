@@ -5,7 +5,7 @@ const test = require('node:test');
 
 test('NAV radio readback is broadcast with aircraft generation for remote clients', () => {
   const { sendBasicStreams } = require('../../events/broadcasters');
-  const { projectServerMessageForClient } = require('../../core/server-message-projection');
+  const { projectServerMessageForClient } = require('../../core/messages/server-message-projection');
   const navRadios = { profileKey: 'bundled/msfs/generic', profileRevision: 3, radios: {
     nav1: { installed: true, activeMhz: 108, standbyMhz: 110.30 },
     nav2: { installed: false, activeMhz: null, standbyMhz: null },
@@ -34,7 +34,7 @@ const {
 
 test('altitude wire messages retain map and widget references without retired diagnostics', () => {
   const { sendBasicStreams } = require('../../events/broadcasters');
-  const { createBroadcast } = require('../../core/ws-broadcaster');
+  const { createBroadcast } = require('../../core/connections/ws-broadcaster');
   const desktopMessages: string[] = [];
   const phoneMessages: string[] = [];
   const broadcast = createBroadcast({

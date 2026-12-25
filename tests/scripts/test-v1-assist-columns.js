@@ -9,7 +9,7 @@
 'use strict';
 
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
-const schemaFieldMap = require(resolveBackendRuntimeFile('flight-recording', 'schema-field-map.js'));
+const schemaFieldMap = require(resolveBackendRuntimeFile('flight-recording', 'csv', 'schema-field-map.js'));
 const { buildSimConnectAssists } = require(resolveBackendRuntimeFile('telemetry-provider', 'simconnect-frame-builder.js'));
 const { readRepoSource } = require('./backend-source-paths');
 

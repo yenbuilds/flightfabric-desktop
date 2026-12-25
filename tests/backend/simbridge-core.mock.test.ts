@@ -27,7 +27,7 @@ const landingAircraftChangeRunnerPath = path.join(
   'simbridge-landing-aircraft-change-runner.js',
 );
 const landingRecordingRunnerPath = path.join(__dirname, '..', 'support', 'simbridge-landing-recording-runner.js');
-const { finalizeRecordingForShutdown, runSimbridgeShutdownSequence } = require('../../backend/core/simbridge-shutdown.js') as {
+const { finalizeRecordingForShutdown, runSimbridgeShutdownSequence } = require('../../backend/core/runtime/simbridge-shutdown.js') as {
   finalizeRecordingForShutdown: (options: Record<string, unknown>) => Promise<void>;
   runSimbridgeShutdownSequence: (options: Record<string, unknown>) => Promise<void>;
 };

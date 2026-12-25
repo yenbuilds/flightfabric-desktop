@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createToolbarPresetStream, toolbarPresetToken } from '../../core/toolbar-presets';
-import { isClientMessageAuthorized, PRIVILEGED_CLIENT_MESSAGE_TYPES } from '../../core/client-message-authorization';
+import { createToolbarPresetStream, toolbarPresetToken } from '../../core/toolbar/toolbar-presets';
+import { isClientMessageAuthorized, PRIVILEGED_CLIENT_MESSAGE_TYPES } from '../../core/messages/client-message-authorization';
 
 test('toolbar capability is separate from both desktop and aircraft-control access', () => {
   assert.equal(toolbarPresetToken(''), '');

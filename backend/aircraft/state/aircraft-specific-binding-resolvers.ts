@@ -456,7 +456,6 @@ const defaultAircraftSpecificBindingResolverRegistry = createAircraftSpecificBin
 module.exports = {
   createAircraftSpecificBindingResolverRegistry,
   defaultAircraftSpecificBindingResolverRegistry,
-  readOwnPath,
 };
 
 export {};

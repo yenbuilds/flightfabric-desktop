@@ -105,7 +105,7 @@ function getFrontendHtmlEntrypoints() {
 console.log('\n--- Version source guards ---');
 
 test('app-version helper resolves to the root package version', () => {
-  const { getAppVersion, getDisplayAppVersion } = require(resolveBackendRuntimeFile('core', 'app-version.js'));
+  const { getAppVersion, getDisplayAppVersion } = require(resolveBackendRuntimeFile('core', 'updates', 'app-version.js'));
   const expectedDisplay = `${ROOT_VERSION} Alpha`;
   assert(getDisplayAppVersion() === expectedDisplay, `Expected display version ${expectedDisplay}`);
   assert(ROOT_VERSION, 'root package.json version missing');

@@ -63,7 +63,7 @@ const config = require('./config.js') as ConfigLike;
 const { createProvider } = require('../telemetry-provider') as {
   createProvider: ProviderFactory;
 };
-const { resolveXPlaneStartupSelection } = require('./xplane-startup-gate.js') as {
+const { resolveXPlaneStartupSelection } = require('./runtime/xplane-startup-gate.js') as {
   resolveXPlaneStartupSelection: (options: {
     explicitEnable: boolean;
     cliRequested: boolean;

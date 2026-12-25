@@ -1,4 +1,4 @@
-export const STALL_WARNING_ENTRY_MS = 1000;
+const STALL_WARNING_ENTRY_MS = 1000;
 
 /** Confirm a continuous simulator warning, not a stall inferred from IAS.
  * Pauses, ground contact, missing data and sample gaps break confirmation. */

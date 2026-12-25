@@ -6,17 +6,17 @@ const fs = require('node:fs') as typeof import('node:fs');
 const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const test = require('node:test') as typeof import('node:test');
-const { FlightCSVWriter } = require('../../flight-recording/flight-csv-writer.js');
-const { AutomationJsonlRecorder } = require('../../flight-recording/automation-jsonl-recorder.js');
-const { AircraftSpecificJsonlRecorder } = require('../../flight-recording/aircraft-specific-jsonl-recorder.js');
-const { inspectFlatFlightLogs, migrateFlatFlightLogs } = require('../../flight-recording/flat-flight-log-migration.js');
-const layout = require('../../flight-recording/recording-bundle-layout.js');
-const { acquireRecordingBundleLease } = require('../../flight-recording/recording-bundle-lease.js');
+const { FlightCSVWriter } = require('../../flight-recording/csv/flight-csv-writer.js');
+const { AutomationJsonlRecorder } = require('../../flight-recording/jsonl/automation-jsonl-recorder.js');
+const { AircraftSpecificJsonlRecorder } = require('../../flight-recording/jsonl/aircraft-specific-jsonl-recorder.js');
+const { inspectFlatFlightLogs, migrateFlatFlightLogs } = require('../../flight-recording/bundle/flat-flight-log-migration.js');
+const layout = require('../../flight-recording/bundle/recording-bundle-layout.js');
+const { acquireRecordingBundleLease } = require('../../flight-recording/bundle/recording-bundle-lease.js');
 const { HISTORY_ANALYSIS_VERSION } = require('../../history-index/history-summary-sidecar.js');
 const {
   inspectCsvBundleForCatalogSync,
   publishRecordingBundleStatus,
-} = require('../../flight-recording/recording-bundle-status.js');
+} = require('../../flight-recording/bundle/recording-bundle-status.js');
 
 function sha256(filePath: string): string {
   return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');

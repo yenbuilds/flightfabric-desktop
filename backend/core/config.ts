@@ -32,7 +32,7 @@ const env = process.env as Record<string, string | undefined>;
 // -----------------------------------------------------------------------------
 // User Settings (loaded from the FlightFabric app-data settings file)
 // -----------------------------------------------------------------------------
-const { settings: userSettings, getSetting } = require('./user-settings.js') as {
+const { settings: userSettings, getSetting } = require('./settings/user-settings.js') as {
   settings: UserSettings;
   getSetting: GetSettingFn;
 };
@@ -44,7 +44,7 @@ const { APP_SETTINGS_DEFAULTS, FIXED_TELEMETRY_POLL_RATE_MS, sanitizeSimulatorPr
   FIXED_TELEMETRY_POLL_RATE_MS: number;
   sanitizeSimulatorProtocol: (value: unknown) => SimulatorProtocol;
 };
-const { resolveXPlaneStartupSelection } = require('./xplane-startup-gate.js') as {
+const { resolveXPlaneStartupSelection } = require('./runtime/xplane-startup-gate.js') as {
   resolveXPlaneStartupSelection: (options: {
     explicitEnable?: boolean;
     cliRequested?: boolean;

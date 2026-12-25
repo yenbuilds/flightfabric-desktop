@@ -7,7 +7,7 @@ const path = require('path') as typeof import('path');
 const {
   assertSafeRecordingFilePath,
   createSafeRecordingWriteStream,
-} = require('../../flight-recording/recording-path-guard.js') as {
+} = require('../../flight-recording/streams/recording-path-guard.js') as {
   assertSafeRecordingFilePath: (_options: {
     extension: string;
     operation: string;

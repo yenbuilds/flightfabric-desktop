@@ -7,22 +7,22 @@ const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const test = require('node:test') as typeof import('node:test');
 
-const { FlightCSVWriter } = require('../../flight-recording/flight-csv-writer.js') as {
+const { FlightCSVWriter } = require('../../flight-recording/csv/flight-csv-writer.js') as {
   FlightCSVWriter: new (_options: any) => any;
 };
-const { AutomationJsonlRecorder } = require('../../flight-recording/automation-jsonl-recorder.js') as {
+const { AutomationJsonlRecorder } = require('../../flight-recording/jsonl/automation-jsonl-recorder.js') as {
   AutomationJsonlRecorder: new (_options: any) => any;
 };
-const { AircraftSpecificJsonlRecorder } = require('../../flight-recording/aircraft-specific-jsonl-recorder.js') as {
+const { AircraftSpecificJsonlRecorder } = require('../../flight-recording/jsonl/aircraft-specific-jsonl-recorder.js') as {
   AircraftSpecificJsonlRecorder: new (_options: any) => any;
 };
-const { getBundlePaths } = require('../../flight-recording/recording-bundle-layout.js') as {
+const { getBundlePaths } = require('../../flight-recording/bundle/recording-bundle-layout.js') as {
   getBundlePaths: (_outputDir: string, _bundleName: string) => any;
 };
 const {
   inspectCsvBundleForCatalogSync,
   publishRecordingBundleStatus,
-} = require('../../flight-recording/recording-bundle-status.js') as {
+} = require('../../flight-recording/bundle/recording-bundle-status.js') as {
   inspectCsvBundleForCatalogSync: (_csvPath: string) => any;
   publishRecordingBundleStatus: (_options: any) => Promise<any>;
 };
@@ -32,7 +32,7 @@ const {
   readFlightAnalysisRescoreSidecar,
   revertFlightAnalysisRescore,
   saveFlightAnalysisRescore,
-} = require('../../flight-recording/flight-analysis-rescore-sidecar.js') as {
+} = require('../../flight-recording/analysis/flight-analysis-rescore-sidecar.js') as {
   buildFlightAnalysisPreviewFingerprint: (_input: any) => any;
   getFlightAnalysisRescoreSource: (_csvPath: string, _options?: any) => any;
   readFlightAnalysisRescoreSidecar: (_csvPath: string, _options?: any) => any;

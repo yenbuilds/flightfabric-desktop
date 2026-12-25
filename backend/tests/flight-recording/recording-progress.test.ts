@@ -3,10 +3,10 @@ const fs = require('node:fs') as typeof import('node:fs');
 const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const test = require('node:test') as typeof import('node:test');
-const { getRecordingSizeBytes } = require('../../flight-recording/recording-progress') as typeof import('../../flight-recording/recording-progress');
-const { FlightCSVWriter, WorkerFlightCSVWriter } = require('../../flight-recording/flight-csv-writer');
-const { AutomationJsonlRecorder } = require('../../flight-recording/automation-jsonl-recorder');
-const { AircraftSpecificJsonlRecorder } = require('../../flight-recording/aircraft-specific-jsonl-recorder');
+const { getRecordingSizeBytes } = require('../../flight-recording/streams/recording-progress') as typeof import('../../flight-recording/streams/recording-progress');
+const { FlightCSVWriter, WorkerFlightCSVWriter } = require('../../flight-recording/csv/flight-csv-writer');
+const { AutomationJsonlRecorder } = require('../../flight-recording/jsonl/automation-jsonl-recorder');
+const { AircraftSpecificJsonlRecorder } = require('../../flight-recording/jsonl/aircraft-specific-jsonl-recorder');
 const timeSource = require('../../core/time-source') as typeof import('../../core/time-source');
 
 for (const Writer of [FlightCSVWriter, WorkerFlightCSVWriter]) {

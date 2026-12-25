@@ -15,7 +15,7 @@ type Row = Record<string, unknown>;
 type TimelineEvent = Row & { type?: string };
 type TimelineResult = { success: boolean; error?: string; timeline?: { events: TimelineEvent[] } };
 
-const { getV1Columns } = require('../../flight-recording/schema-field-map') as {
+const { getV1Columns } = require('../../flight-recording/csv/schema-field-map') as {
   getV1Columns: () => string[];
 };
 const { buildCanonicalStabilityFrameFromCsvRow } = require('../../analysis/flight-analysis') as {
@@ -267,7 +267,7 @@ function notWrittenByRecorder(reads: Iterable<string>): string[] {
     .sort();
 }
 
-const REMEDY = 'Keep them in backend/flight-recording/schema-field-map.ts, or change the replay and list each '
+const REMEDY = 'Keep them in backend/flight-recording/csv/schema-field-map.ts, or change the replay and list each '
   + 'name in NOT_RECORDING_COLUMNS with the reason.';
 
 test('every column the stability input builder reads is still recorded', () => {

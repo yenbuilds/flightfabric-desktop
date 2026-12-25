@@ -22,7 +22,7 @@ type ApproachSummary = {
   established_distance_nm: number | null;
 };
 
-const { computePostFlightInsights } = require('../../flight-recording/post-flight-insights-summary.js') as {
+const { computePostFlightInsights } = require('../../flight-recording/analysis/post-flight-insights-summary.js') as {
   computePostFlightInsights: (
     rows: InsightRow[],
     options?: { goAroundCount?: number; lastHoldingEndTs?: number | null },

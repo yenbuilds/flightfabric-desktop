@@ -10,7 +10,7 @@ const os = require('os') as typeof import('os');
 const path = require('path') as typeof import('path');
 const {
   resolveXPlaneStartupSelection,
-} = require('../../core/xplane-startup-gate.js') as {
+} = require('../../core/runtime/xplane-startup-gate.js') as {
   resolveXPlaneStartupSelection: (options: {
     explicitEnable?: boolean;
     cliRequested?: boolean;
@@ -354,7 +354,7 @@ test('intentional CLI activation should keep generic profile resolution on X-Pla
 });
 
 test('switching simulators only applies a saved override to its own simulator after restart', () => {
-  const settingsPath = require.resolve('../../core/user-settings');
+  const settingsPath = require.resolve('../../core/settings/user-settings');
   const configPath = require.resolve('../../core/config');
   const loaderPath = require.resolve('../../aircraft/profiles/aircraft-profile-loader.js');
   const override = 'bundled/msfs/fbw-a32nx';

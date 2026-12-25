@@ -296,8 +296,8 @@ test('stock 737 altimeter adjustments change the indicated altitude while geomet
   const fake = await startFakeWebApi({ partialFirstUpdate: true });
   t.after(fake.close);
   const { buildAltitudeBroadcastPayload, buildEnvironmentBroadcastPayload } = require('../../events/broadcasters');
-  const { buildVreEnrichedFrame, mergeFdmData } = require('../../core/simbridge-core-utils');
-  const { buildRow } = require('../../flight-recording/schema-field-map');
+  const { buildVreEnrichedFrame, mergeFdmData } = require('../../core/runtime/simbridge-core-utils');
+  const { buildRow } = require('../../flight-recording/csv/schema-field-map');
 
   // Withhold one instrument to check how incomplete telemetry is displayed.
   await fake.updateTelemetry({ 'sim/flightmodel/position/elevation': 3048, 'sim/cockpit2/temperature/outside_air_temp_degc': -5 });
@@ -332,7 +332,7 @@ test('gear transitions follow all fitted legs and named indicators follow each a
   const fake = await startFakeWebApi({ partialFirstUpdate: true });
   t.after(fake.close);
   const { decodeGearState } = require('../../telemetry-provider/simulator-state');
-  const { computeGearBroadcastState } = require('../../core/simbridge-core-utils');
+  const { computeGearBroadcastState } = require('../../core/runtime/simbridge-core-utils');
   let previousGearState;
   const transitions = [];
   async function observe() {
@@ -414,8 +414,8 @@ test('gear transitions follow all fitted legs and named indicators follow each a
 test('the simulator clock reaches the frame and the recording through its published datarefs', async (t) => {
   const fake = await startFakeWebApi();
   t.after(fake.close);
-  const { buildVreEnrichedFrame } = require('../../core/simbridge-core-utils');
-  const { buildRow } = require('../../flight-recording/schema-field-map');
+  const { buildVreEnrichedFrame } = require('../../core/runtime/simbridge-core-utils');
+  const { buildRow } = require('../../flight-recording/csv/schema-field-map');
   // X-Plane has no year; the provider's own test pins how one is chosen.
   const parked = (await fake.provider.nextFrame()).simTime;
   assert.match(parked.zuluIso, /^\d{4}-03-14T18:30:15Z$/);
@@ -433,9 +433,9 @@ test('the simulator clock reaches the frame and the recording through its publis
 });
 
 test('the heading stream and flight recording preserve north and separately arriving compass references', async (t) => {
-  const { computeHeadingAndMagvar, buildVreEnrichedFrame } = require('../../core/simbridge-core-utils');
+  const { computeHeadingAndMagvar, buildVreEnrichedFrame } = require('../../core/runtime/simbridge-core-utils');
   const { sendBasicStreams } = require('../../events/broadcasters');
-  const { buildRow } = require('../../flight-recording/schema-field-map');
+  const { buildRow } = require('../../flight-recording/csv/schema-field-map');
   const trueRef = 'sim/flightmodel/position/true_psi';
   const magneticRef = 'sim/flightmodel/position/mag_psi';
   for (const first of [trueRef, magneticRef]) {
@@ -501,8 +501,8 @@ test('the exterior light stream preserves each switch as its first reading arriv
 test('the live engine panel and CSV follow the engine count when the X-Plane aircraft changes', async (t) => {
   const fake = await startFakeWebApi();
   t.after(fake.close);
-  const { buildEnginesBroadcastData, buildVreEnrichedFrame, mergeFdmData } = require('../../core/simbridge-core-utils');
-  const { buildRow } = require('../../flight-recording/schema-field-map');
+  const { buildEnginesBroadcastData, buildVreEnrichedFrame, mergeFdmData } = require('../../core/runtime/simbridge-core-utils');
+  const { buildRow } = require('../../flight-recording/csv/schema-field-map');
   const cases = [
     { file: stockIdentity.acfPath, name: stockIdentity.displayName, count: 2, fan: [21.3, 0, 0, 0], csv: ['21.3', '0.0', '', ''] },
     { file: 'Aircraft/Laminar Research/Cirrus Vision SF50/CirrusSF50.acf', name: 'Cirrus personal jet', count: 1, fan: [67, 0, 0, 0], csv: ['67.0', '', '', ''] },
@@ -526,8 +526,8 @@ test('the live engine panel and CSV follow the engine count when the X-Plane air
 test('a changed aircraft file retires the previous readings and obtains unchanged values again', { timeout: 5000 }, async (t) => {
   const fake = await startFakeWebApi();
   t.after(fake.close);
-  const { buildEnginesBroadcastData, buildVreEnrichedFrame } = require('../../core/simbridge-core-utils');
-  const { buildRow } = require('../../flight-recording/schema-field-map');
+  const { buildEnginesBroadcastData, buildVreEnrichedFrame } = require('../../core/runtime/simbridge-core-utils');
+  const { buildRow } = require('../../flight-recording/csv/schema-field-map');
   const initial = await fake.provider.nextFrame();
   assert.deepEqual([initial.engines.eng1, initial.engines.eng2], [21.3, 22]);
 
@@ -565,7 +565,7 @@ test('a changed aircraft file retires the previous readings and obtains unchange
   assert.equal(fresh.simconnect.inFlightContext, true);
 
   const bank = 'sim/flightmodel/position/true_phi';
-  const { normalizePitchBankDegrees } = require('../../core/simbridge-core-utils');
+  const { normalizePitchBankDegrees } = require('../../core/runtime/simbridge-core-utils');
   await fake.updateTelemetry({
     'sim/flightmodel/failures/onground_any': 0, 'sim/flightmodel/position/elevation': 1100,
     'sim/cockpit2/gauges/indicators/altitude_ft_pilot': 3610,
@@ -833,7 +833,7 @@ test('command activation is refused on a v1-only Web API while dataref writes st
 function desktopVoiceConnection(fake: FakeServer) {
   const { interpretAircraftVoiceCommand } = require(path.resolve('frontend/src/voice/command-interpreter.js'));
   const { buildAircraftControlCapabilities } = require('../../aircraft/control/aircraft-control-service');
-  const { handleClientMessage } = require('../../core/client-message-handler');
+  const { handleClientMessage } = require('../../core/messages/client-message-handler');
   const capabilities = buildAircraftControlCapabilities(profiles.getActiveProfile(), {
     capabilities: fake.provider.getAircraftControlCapabilities(),
   });

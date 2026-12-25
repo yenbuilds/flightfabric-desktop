@@ -30,8 +30,8 @@ const ALLOW_DATE_NOW = new Set([
 const ALLOW_PROCESS_ENV = new Set([
   relPath('backend', 'core', 'config.ts'),
   relPath('backend', 'core', 'config.js'),
-  relPath('backend', 'core', 'user-settings.ts'),
-  relPath('backend', 'core', 'user-settings.js'),
+  relPath('backend', 'core', 'settings', 'user-settings.ts'),
+  relPath('backend', 'core', 'settings', 'user-settings.js'),
   relPath('backend', 'tests', 'core', 'config.test.ts'),
   relPath('backend', 'tests', 'core', 'config.test.js'),
   relPath('backend', 'tests', 'core', 'debug.test.ts'),

@@ -29,7 +29,7 @@ function loadServerFunction(relativePath, name, fileSystem) {
 }
 
 const servers = [
-  { label: 'backend', file: 'backend/core/http-server.ts', name: 'streamFirstExistingFile',
+  { label: 'backend', file: 'backend/core/connections/http-server.ts', name: 'streamFirstExistingFile',
     serve: (fn, req, res, file) => fn(res, [file], 'application/octet-stream') },
   { label: 'Electron', file: 'electron/main.js', name: 'streamStaticFile',
     serve: (fn, req, res, file) => fn(req, res, file, 'application/octet-stream') },
@@ -207,7 +207,7 @@ const pathResolvers = [
   { label: 'backend', load() {
     const guards = loadDeclaredFunctions('backend/utils/path-guard.ts',
       ['comparePathForContainment', 'isPathInside', 'resolveWithinRoot'], { path, process });
-    return loadDeclaredFunctions('backend/core/http-server.ts', ['resolveSafeAssetPath'], { fs, ...guards }).resolveSafeAssetPath;
+    return loadDeclaredFunctions('backend/core/connections/http-server.ts', ['resolveSafeAssetPath'], { fs, ...guards }).resolveSafeAssetPath;
   } },
   { label: 'Electron', load() {
     return loadDeclaredFunctions('electron/main.js', ['isPathInsideOrEqual', 'resolveSafeStaticPath'], { fs, path, process }).resolveSafeStaticPath;

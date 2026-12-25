@@ -11,16 +11,16 @@ const timeSource = require('../../core/time-source.js') as typeof import('../../
 const { parseCsvLine, splitCsvLines } = require('../../utils/csv.js');
 const {
   FlightCSVWriter,
-} = require('../../flight-recording/flight-csv-writer.js');
-const { AutomationJsonlRecorder } = require('../../flight-recording/automation-jsonl-recorder.js');
+} = require('../../flight-recording/csv/flight-csv-writer.js');
+const { AutomationJsonlRecorder } = require('../../flight-recording/jsonl/automation-jsonl-recorder.js');
 const {
   AircraftSpecificJsonlRecorder,
-} = require('../../flight-recording/aircraft-specific-jsonl-recorder.js');
+} = require('../../flight-recording/jsonl/aircraft-specific-jsonl-recorder.js');
 const {
   allocateBundleBaseName,
   bundlePaths,
-} = require('../../flight-recording/recording-bundle-lifecycle.js');
-const { publishRecordingBundleStatus } = require('../../flight-recording/recording-bundle-status.js') as {
+} = require('../../flight-recording/bundle/recording-bundle-lifecycle.js');
+const { publishRecordingBundleStatus } = require('../../flight-recording/bundle/recording-bundle-status.js') as {
   publishRecordingBundleStatus: (_options: Record<string, any>) => Promise<Record<string, any>>;
 };
 const { generateFromCSV } = require('../../events/timeline-generator.js') as {

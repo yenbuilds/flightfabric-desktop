@@ -8,8 +8,8 @@ const timeSource = require('../../core/time-source') as typeof import('../../cor
 const {
   createSimbriefRequestLimiter,
   startHttpServer,
-} = require('../../core/http-server') as typeof import('../../core/http-server');
-const { createDevicePairingManager } = require('../../core/device-pairing') as typeof import('../../core/device-pairing');
+} = require('../../core/connections/http-server') as typeof import('../../core/connections/http-server');
+const { createDevicePairingManager } = require('../../core/connections/device-pairing') as typeof import('../../core/connections/device-pairing');
 
 class FakeOutgoingRequest extends EventEmitter {
   destroyed = false;

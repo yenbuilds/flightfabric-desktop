@@ -183,7 +183,7 @@ test('date-line airport proximity, touchdown distance and route longitude use th
   const geometry = require('../../landing/airport-geometry-service');
   geometry.registerAirportGeometryProvider(provider);
   t.after(() => geometry.resetAirportGeometryProviders());
-  const { handleClientMessage } = require('../../core/client-message-handler');
+  const { handleClientMessage } = require('../../core/messages/client-message-handler');
   let target;
   await handleClientMessage({ send: raw => { target = JSON.parse(raw); } }, { type: 'requestAirportLookup', icao: 'XDAT' },
     { getAirportGeometryLookupContext: () => ({ dataSource: 'xplane' }), Debug: { log() {} } });
@@ -470,10 +470,10 @@ test('local airport codes survive scenery lookup, saved map targets and panel pr
   const root = makeRoot();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const geometry = require('../../landing/airport-geometry-service');
-  const { handleClientMessage } = require('../../core/client-message-handler');
-  const { sanitizeTarget } = require('../../core/destination-target-store');
-  const { projectServerMessageForClient } = require('../../core/server-message-projection');
-  const { sanitizeFlightPlanFields } = require('../../core/flight-plan-relay');
+  const { handleClientMessage } = require('../../core/messages/client-message-handler');
+  const { sanitizeTarget } = require('../../core/flight-plan/destination-target-store');
+  const { projectServerMessageForClient } = require('../../core/messages/server-message-projection');
+  const { sanitizeFlightPlanFields } = require('../../core/flight-plan/flight-plan-relay');
   assert.deepEqual(sanitizeFlightPlanFields({ origin: 'xbi0003', destination: 'BI0003', alternate: 'XBI00030' }),
     { origin: 'XBI0003', destination: 'BI0003', alternate: null });
   t.after(() => geometry.resetAirportGeometryProviders());
@@ -757,10 +757,10 @@ test('737 touchdown uses the displaced threshold through recording, Timeline and
   });
 
   const { XPlaneTelemetryProvider } = require('../../telemetry-provider/xplane-telemetry-provider');
-  const { handleClientMessage } = require('../../core/client-message-handler');
+  const { handleClientMessage } = require('../../core/messages/client-message-handler');
   const { createLandingRunner } = require('../../landing/landing-runner');
-  const { buildLandingCsvEventData } = require('../../flight-recording/landing-csv-contract');
-  const { getV1Columns, buildRow } = require('../../flight-recording/schema-field-map');
+  const { buildLandingCsvEventData } = require('../../flight-recording/csv/landing-csv-contract');
+  const { getV1Columns, buildRow } = require('../../flight-recording/csv/schema-field-map');
   const { generateFromCSV, _generateFromCSVIsolated } = require('../../events/timeline-generator');
   const { getLandingsFromCsvFile } = require('../../landing/flight-logbook');
   const bus = require('../../core/event-bus');

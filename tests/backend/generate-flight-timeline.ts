@@ -439,7 +439,7 @@ function replayFlightWithTimeline(flightData: AnyRecord, options: AnyRecord = {}
     resetGoAroundScoringState,
     shouldCollectCurrentApproachSample,
     shouldStartCurrentApproachScorer,
-  } = require('../../backend/core/simbridge-core-utils');
+  } = require('../../backend/core/runtime/simbridge-core-utils');
   const timeSource = require('../../backend/core/time-source');
   
   const flightId = options.flightId || flightData.metadata?.callsign || 'UNKNOWN';

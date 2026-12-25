@@ -6,14 +6,14 @@ const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const test = require('node:test') as typeof import('node:test');
 
-const { FlightCSVWriter } = require('../../flight-recording/flight-csv-writer') as { FlightCSVWriter: new (_options: any) => any };
-const { AutomationJsonlRecorder } = require('../../flight-recording/automation-jsonl-recorder') as {
+const { FlightCSVWriter } = require('../../flight-recording/csv/flight-csv-writer') as { FlightCSVWriter: new (_options: any) => any };
+const { AutomationJsonlRecorder } = require('../../flight-recording/jsonl/automation-jsonl-recorder') as {
   AutomationJsonlRecorder: new (_options: any) => any;
 };
-const { AircraftSpecificJsonlRecorder } = require('../../flight-recording/aircraft-specific-jsonl-recorder') as {
+const { AircraftSpecificJsonlRecorder } = require('../../flight-recording/jsonl/aircraft-specific-jsonl-recorder') as {
   AircraftSpecificJsonlRecorder: new (_options: any) => any;
 };
-const { getBundlePaths } = require('../../flight-recording/recording-bundle-layout') as {
+const { getBundlePaths } = require('../../flight-recording/bundle/recording-bundle-layout') as {
   getBundlePaths: (_outputDir: string, _bundleName: string) => any;
 };
 const {
@@ -23,7 +23,7 @@ const {
   inspectRecordingBundleStatusSync,
   inspectCsvBundleForCatalogSync,
   _hashArtifact,
-} = require('../../flight-recording/recording-bundle-status') as {
+} = require('../../flight-recording/bundle/recording-bundle-status') as {
   getBundleStatusPath: (_outputDir: string, _baseName: string) => string;
   publishRecordingBundleStatus: (_options: any) => Promise<any>;
   readRecordingBundleStatusSync: (_csvPath: string, _options?: any) => any;

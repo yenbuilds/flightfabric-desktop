@@ -28,7 +28,7 @@ const { packageVersion: PACKAGE_VERSION, minimumVersion, needsUpdate } = require
 
 for (const mode of ['hidden-through-touchdown', 'hidden-before-final-result', 'opened-after-touchdown']) {
   test(`toolbar recovers latest landing and cautions: ${mode}`, () => {
-    const { createSimbridgeRuntimeState, rememberReplayMessage, getReplayMessages } = require(resolveBackendRuntimeFile('core/simbridge-runtime-state.js'));
+    const { createSimbridgeRuntimeState, rememberReplayMessage, getReplayMessages } = require(resolveBackendRuntimeFile('core/runtime/simbridge-runtime-state.js'));
     const backend = createSimbridgeRuntimeState();
     const runtime = page(); runtime.api.boot();
     runtime.requests.find(request => request.url.startsWith('/api/toolbar/bootstrap')).succeed(); runtime.sockets[0].onopen();
@@ -1184,8 +1184,8 @@ test('Electron packaging and bridge declare the toolbar installer', () => {
 // ---------------------------------------------------------------- served page
 
 test('toolbar page subscribes only to subscribable low-rate message types', () => {
-  const { SUBSCRIBABLE_MESSAGE_TYPES } = require(resolveBackendRuntimeFile('core', 'ws-bootstrap.js'));
-  const { TOOLBAR_SUBSCRIBABLE_MESSAGE_TYPES } = require(resolveBackendRuntimeFile('core', 'server-message-projection.js'));
+  const { SUBSCRIBABLE_MESSAGE_TYPES } = require(resolveBackendRuntimeFile('core', 'connections', 'ws-bootstrap.js'));
+  const { TOOLBAR_SUBSCRIBABLE_MESSAGE_TYPES } = require(resolveBackendRuntimeFile('core', 'messages', 'server-message-projection.js'));
   const pageSource = fs.readFileSync(path.join(TOOLBAR_PAGE_DIR, 'toolbar.js'), 'utf8');
   const match = /var SUBSCRIPTION = \[([\s\S]*?)\];/.exec(pageSource);
   assert.ok(match, 'toolbar.js declares its subscription list');
@@ -1223,7 +1223,7 @@ test('toolbar page files are Coherent-safe and complete', () => {
 });
 
 test('flight plan relay bounds every field and keeps nested groups', () => {
-  const { sanitizeFlightPlanFields } = require(resolveBackendRuntimeFile('core', 'flight-plan-relay.js'));
+  const { sanitizeFlightPlanFields } = require(resolveBackendRuntimeFile('core', 'flight-plan', 'flight-plan-relay.js'));
   const sanitized = sanitizeFlightPlanFields({
     origin: 'yssy', destination: 'ymml!', alternate: 'YS', departureRunway: '34l', arrivalRunway: 'rwy 16',
     route: 'X'.repeat(5000), weightUnit: 'stone', costIndex: '42', eteSeconds: 'soon',
@@ -1253,9 +1253,9 @@ test('flight plan relay bounds every field and keeps nested groups', () => {
 });
 
 test('voice status strips speech before caching and on every outgoing connection', async () => {
-  const { sanitizeVoiceStatusFields, VOICE_STATUS_VALUES } = require(resolveBackendRuntimeFile('core', 'voice-status-relay.js'));
+  const { sanitizeVoiceStatusFields, VOICE_STATUS_VALUES } = require(resolveBackendRuntimeFile('core', 'messages', 'voice-status-relay.js'));
   const { projectServerMessageForClient, projectSerializedServerMessageForClient } =
-    require(resolveBackendRuntimeFile('core', 'server-message-projection.js'));
+    require(resolveBackendRuntimeFile('core', 'messages', 'server-message-projection.js'));
   const { voiceStatusSnapshot } = await import(pathToFileURL(path.join(ROOT, 'frontend/src/voice/voice-status-relay.js')).href);
   assert.equal(sanitizeVoiceStatusFields({}), null);
   for (const status of VOICE_STATUS_VALUES) {

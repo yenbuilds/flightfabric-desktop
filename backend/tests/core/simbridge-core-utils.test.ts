@@ -13,8 +13,8 @@ const {
   resolveLandingGeometryScoringInputs,
   resolveVreSamplingRate,
   resolveAircraftSpecificTemplateId,
-} = require('../../core/simbridge-core-utils');
-const { buildRow } = require('../../flight-recording/schema-field-map');
+} = require('../../core/runtime/simbridge-core-utils');
+const { buildRow } = require('../../flight-recording/csv/schema-field-map');
 
 type AnyRecord = Record<string, any>;
 
@@ -388,7 +388,7 @@ test('preserves explicit altitude and barometer diagnostics for CSV recording', 
 });
 
 test('records the full roll range and leaves an invalid attitude blank', () => {
-  const { buildRow } = require('../../flight-recording/schema-field-map');
+  const { buildRow } = require('../../flight-recording/csv/schema-field-map');
   for (const [pitchDeg, bankDeg, valid, expected] of [
     [2, 91, true, ['2.0', '91.0']],
     [0, -180, true, ['0.0', '-180.0']],

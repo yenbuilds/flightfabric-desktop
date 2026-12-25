@@ -8,8 +8,8 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
-const leaseProtocol = require('../../flight-recording/recording-bundle-lease.js');
-const { getBundlePaths } = require('../../flight-recording/recording-bundle-layout.js');
+const leaseProtocol = require('../../flight-recording/bundle/recording-bundle-lease.js');
+const { getBundlePaths } = require('../../flight-recording/bundle/recording-bundle-layout.js');
 
 function writeBundleCsv(outputDir: string, baseName: string): string {
   const paths = getBundlePaths(outputDir, baseName);
@@ -241,7 +241,7 @@ test('catalog snapshot captures membership with one catalog lease and no per-bun
 test('a live child-process recording blocks read, list, and mutation; its crashed lease is reclaimed', async () => {
   const outputDir = makeTempDir();
   const baseName = '2026-07-20T12-00-03_cross-process';
-  const modulePath = path.join(ORIGINAL_SOURCE_DIR, 'recording-bundle-lease.js');
+  const modulePath = path.join(ORIGINAL_SOURCE_DIR, 'bundle', 'recording-bundle-lease.js');
   const child = spawn(process.execPath, ['-e', CHILD_HOLDER_SOURCE, modulePath, outputDir, baseName], {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
@@ -312,7 +312,7 @@ test('malformed or unprovable lease files fail closed and are never removed', ()
 test('completed-status files and their delete tombstones reserve the whole basename', () => {
   const outputDir = makeTempDir();
   const preferred = '2026-07-20T12-00-05_status-reservation';
-  const lifecycle = require('../../flight-recording/recording-bundle-lifecycle.js');
+  const lifecycle = require('../../flight-recording/bundle/recording-bundle-lifecycle.js');
   try {
     const paths = getBundlePaths(outputDir, preferred);
     fs.mkdirSync(paths.dir);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getUpdateBlocker } from '../../core/update-readiness';
+import { getUpdateBlocker } from '../../core/updates/update-readiness';
 
 const idle = { connected: false, observedAt: 10000, now: 10100, recording: false, finalizing: false, requests: 0, shuttingDown: false };
 

@@ -10,7 +10,7 @@ const {
   createRecordingDiskGuard,
   isDiskCapacityError,
   probeDiskSpaceSync,
-} = require('../../flight-recording/recording-disk-guard') as {
+} = require('../../flight-recording/streams/recording-disk-guard') as {
   createLowDiskError: (_decision: Record<string, any>) => NodeJS.ErrnoException;
   createRecordingDiskGuard: (_options: Record<string, any>) => Record<string, any>;
   isDiskCapacityError: (_error: unknown) => boolean;

@@ -13,7 +13,7 @@ const worldMap = mode === 'msfs-world-map';
 const diskTest = mode.startsWith('disk-');
 const runtime = (...parts: string[]) => path.join(__dirname, '../../backend', ...parts);
 const clock = require(runtime('core/time-source.js')).createFixedSource(1_800_000_000_000);
-const writer = require(runtime('flight-recording/flight-csv-writer.js'));
+const writer = require(runtime('flight-recording/csv/flight-csv-writer.js'));
 const fs = require('node:fs');
 const eventBus = require(runtime('core/event-bus.js'));
 const terminal = [];
@@ -23,7 +23,7 @@ eventBus.on('telemetry:flightRecording', message => {
   if (message.endReason || message.status === 'error') terminal.push(message.status);
 });
 if (diskTest) {
-  const disk = require(runtime('flight-recording/recording-disk-guard.js'));
+  const disk = require(runtime('flight-recording/streams/recording-disk-guard.js'));
   const factory = disk.createRecordingDiskGuard;
   disk.createRecordingDiskGuard = options => factory({
     ...options, now: clock.get,
@@ -147,7 +147,7 @@ runSimbridgeCore({
         if (worldMap) {
           assert.deepEqual(ended, [{ tick: FREEZE_START + 50, reason: 'world_map:5s' }]);
           assert.deepEqual(terminal, ['finalizing', 'stopped']);
-          const { verifyRecordingBundleStatusWithCsvBuffer } = require(runtime('flight-recording/recording-bundle-status.js'));
+          const { verifyRecordingBundleStatusWithCsvBuffer } = require(runtime('flight-recording/bundle/recording-bundle-status.js'));
           const verified = await verifyRecordingBundleStatusWithCsvBuffer(recording.filePath, fs.readFileSync(recording.filePath));
           assert.equal(verified.healthy, true, verified.error);
           assert.equal(verified.certificate.recordingSessionId, recording.recordingSessionId);

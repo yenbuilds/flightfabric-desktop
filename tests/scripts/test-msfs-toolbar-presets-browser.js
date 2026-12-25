@@ -312,9 +312,9 @@ async function browser() {
 
 async function main() {
   fs.mkdirSync(OUTPUT, { recursive: true });
-  const { createWsServer } = require('../../dist/backend/core/ws-bootstrap');
-  const { toolbarPresetToken } = require('../../dist/backend/core/toolbar-presets');
-  const { isClientMessageAuthorized } = require('../../dist/backend/core/client-message-authorization');
+  const { createWsServer } = require('../../dist/backend/core/connections/ws-bootstrap');
+  const { toolbarPresetToken } = require('../../dist/backend/core/toolbar/toolbar-presets');
+  const { isClientMessageAuthorized } = require('../../dist/backend/core/messages/client-message-authorization');
   const loader = require('../../dist/backend/aircraft/profiles/aircraft-profile-loader');
   const { buildAircraftControlCapabilities } = require('../../dist/backend/aircraft/control/aircraft-control-service');
   const presentation = require('../../shared/aircraft-presets');

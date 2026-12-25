@@ -7,8 +7,8 @@ assert(['automatic', 'manual'].includes(mode));
 const runtime = (...parts: string[]) => path.join(__dirname, '../../backend', ...parts);
 const clock = require(runtime('core/time-source.js')).createFixedSource(1_800_000_000_000);
 const eventBus = require(runtime('core/event-bus.js'));
-const writer = require(runtime('flight-recording/flight-csv-writer.js'));
-const utils = require(runtime('core/simbridge-core-utils.js'));
+const writer = require(runtime('flight-recording/csv/flight-csv-writer.js'));
+const utils = require(runtime('core/runtime/simbridge-core-utils.js'));
 const tickFrames = require(runtime('lifecycle/tick-frame.js'));
 const originalFactory = tickFrames.createTickFrameFactory;
 tickFrames.createTickFrameFactory = options => originalFactory({ ...options, monotonicTimeSource: { now: clock.get } });
@@ -56,7 +56,7 @@ eventBus.on('telemetry:flightTime', message => { latestFlightTime = message; });
 eventBus.on('telemetry:flightRecording', message => { latestRecordingStatus = message; });
 // Use the same authorized message callback and handlers as the UI. The fake
 // client avoids network timing; server and recording lifecycle remain real.
-const bootstrap = require(runtime('core/ws-bootstrap.js'));
+const bootstrap = require(runtime('core/connections/ws-bootstrap.js'));
 const createWsServer = bootstrap.createWsServer;
 let dispatch;
 bootstrap.createWsServer = options => { dispatch = options.onClientMessage; return createWsServer(options); };

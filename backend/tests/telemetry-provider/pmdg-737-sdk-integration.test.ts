@@ -3,7 +3,7 @@ const test = require('node:test');
 
 const profileLoader = require('../../aircraft/profiles/aircraft-profile-loader');
 const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
-const userSettings = require('../../core/user-settings');
+const userSettings = require('../../core/settings/user-settings');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
 
 const PMDG_737_PROFILE_KEY = 'bundled/msfs/pmdg-737';

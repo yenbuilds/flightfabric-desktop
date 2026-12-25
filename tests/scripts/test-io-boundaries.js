@@ -32,38 +32,39 @@ const EXPECTED_FS_BOUNDARIES = [
   // are covered by aircraft-config.test.ts. No simulator package writes.
   ['backend/autotaxi/aircraft-config.ts', 'bounded-installed-aircraft-config', 'closeSync=1,existsSync=10,fstatSync=1,opendirSync=1,openSync=1,readSync=1,realpathSync=9'],
   // HTML pages use the same checked descriptor stream as every other asset here and in electron/main.js.
-  ['backend/core/http-server.ts', 'validated-static-assets', 'close=1,createReadStream=1,existsSync=2,fstat=1,lstatSync=2,open=1,realpathSync=2'],
+  ['backend/core/connections/http-server.ts', 'validated-static-assets', 'close=1,createReadStream=1,existsSync=2,fstat=1,lstatSync=2,open=1,realpathSync=2'],
   // Phone app identity and paired-phone hashes: two fixed basenames under the
   // settings folder. New files are written exclusively under a random temporary
   // name, then renamed (devices) or linked only when absent (identity, so the
   // first concurrent start wins). Reset removes only those two files.
-  ['backend/core/phone-app-trust.ts', 'guarded-settings', 'linkSync=1,mkdirSync=1,readFileSync=3,renameSync=1,rmSync=3,writeFileSync=1'],
-  ['backend/core/user-settings.ts', 'guarded-settings', 'existsSync=2,readFileSync=1'],
+  ['backend/core/phone/phone-app-trust.ts', 'guarded-settings', 'linkSync=1,mkdirSync=1,readFileSync=3,renameSync=1,rmSync=3,writeFileSync=1'],
+  ['backend/core/settings/user-settings.ts', 'guarded-settings', 'existsSync=2,readFileSync=1'],
   // One bounded, versioned layout per qualified profile. Safe-fs guards
   // the read target and owns the atomic replacement on desktop edits.
-  ['backend/core/aircraft-panels.ts', 'guarded-settings', 'readFileSync=1,statSync=1'],
+  ['backend/core/settings/aircraft-panels.ts', 'guarded-settings', 'readFileSync=1,statSync=1'],
   ['backend/events/timeline-csv-helpers.ts', 'recording-storage', 'promises.lstat=1'],
   ['backend/events/timeline-generator.ts', 'recording-storage', 'closeSync=5,existsSync=4,fstatSync=1,lstatSync=3,openSync=1,readFileSync=2,readSync=2'],
   // The unchanged preflight, identity checks, atomic rename and crash recovery
   // now belong to the recording deletion transaction, separate from analysis.
-  ['backend/flight-recording/recording-bundle-deletion.ts', 'recording-storage', 'closeSync=2,existsSync=4,lstatSync=6,openSync=2,readFileSync=1,readSync=2,readdirSync=3,renameSync=1,rmdirSync=1,statSync=1'],
-  ['backend/flight-recording/aircraft-specific-jsonl-reader.ts', 'recording-storage', 'promises.lstat=1,promises.open=1'],
-  ['backend/flight-recording/aircraft-specific-jsonl-recorder.ts', 'recording-storage', 'closeSync=1,createWriteStream=1,existsSync=2,fdatasync=1,fdatasyncSync=1,fstatSync=2,lstatSync=1,openSync=1,rmdirSync=1,statSync=2,unlinkSync=1,writeFileSync=1'],
-  ['backend/flight-recording/automation-jsonl-reader.ts', 'recording-storage', 'promises.lstat=1,promises.open=1'],
-  ['backend/flight-recording/automation-jsonl-recorder.ts', 'recording-storage', 'closeSync=1,createWriteStream=1,existsSync=1,fdatasync=1,fdatasyncSync=1,fstatSync=1,lstatSync=1,openSync=1,rmdirSync=1,statSync=1,unlinkSync=1,writeFileSync=1'],
-  ['backend/flight-recording/csv-line-writer-worker.ts', 'recording-storage', 'closeSync=1,createWriteStream=1,existsSync=1,fdatasync=2,fdatasyncSync=2,fstatSync=1,openSync=1,statSync=1,writeSync=1'],
-  ['backend/flight-recording/flat-flight-log-migration.ts', 'recording-storage', 'closeSync=2,copyFileSync=1,existsSync=11,fstatSync=1,lstatSync=5,mkdirSync=1,openSync=2,readFileSync=2,readSync=2,readdirSync=2,renameSync=1,rmdirSync=1,statSync=1,unlinkSync=2'],
-  ['backend/flight-recording/flight-csv-writer.ts', 'recording-storage', 'closeSync=2,createWriteStream=1,existsSync=3,fdatasync=1,fdatasyncSync=1,fstatSync=2,lstatSync=3,openSync=2,rmdirSync=1,statSync=3,unlinkSync=2,writeSync=1'],
-  ['backend/flight-recording/flight-analysis-rescore-sidecar.ts', 'recording-storage', 'closeSync=1,fstatSync=2,lstatSync=5,openSync=1,readSync=1'],
+  ['backend/flight-recording/bundle/recording-bundle-deletion.ts', 'recording-storage', 'closeSync=2,existsSync=4,lstatSync=6,openSync=2,readFileSync=1,readSync=2,readdirSync=3,renameSync=1,rmdirSync=1,statSync=1'],
+  ['backend/flight-recording/jsonl/aircraft-specific-jsonl-reader.ts', 'recording-storage', 'promises.lstat=1'],
+  ['backend/flight-recording/jsonl/aircraft-specific-jsonl-recorder.ts', 'recording-storage', 'closeSync=1,createWriteStream=1,existsSync=2,fdatasync=1,fdatasyncSync=1,fstatSync=2,lstatSync=1,openSync=1,rmdirSync=1,statSync=2,unlinkSync=1,writeFileSync=1'],
+  ['backend/flight-recording/jsonl/automation-jsonl-reader.ts', 'recording-storage', 'promises.lstat=1'],
+  ['backend/flight-recording/jsonl/automation-jsonl-recorder.ts', 'recording-storage', 'closeSync=1,createWriteStream=1,existsSync=1,fdatasync=1,fdatasyncSync=1,fstatSync=1,lstatSync=1,openSync=1,rmdirSync=1,statSync=1,unlinkSync=1,writeFileSync=1'],
+  ['backend/flight-recording/csv/csv-read-guard.ts', 'recording-storage', 'promises.open=1'],
+  ['backend/flight-recording/csv/csv-line-writer-worker.ts', 'recording-storage', 'closeSync=1,createWriteStream=1,existsSync=1,fdatasync=2,fdatasyncSync=2,fstatSync=1,openSync=1,statSync=1,writeSync=1'],
+  ['backend/flight-recording/bundle/flat-flight-log-migration.ts', 'recording-storage', 'closeSync=2,copyFileSync=1,existsSync=11,fstatSync=1,lstatSync=5,mkdirSync=1,openSync=2,readFileSync=2,readSync=2,readdirSync=2,renameSync=1,rmdirSync=1,statSync=1,unlinkSync=2'],
+  ['backend/flight-recording/csv/flight-csv-writer.ts', 'recording-storage', 'closeSync=2,createWriteStream=1,existsSync=3,fdatasync=1,fdatasyncSync=1,fstatSync=2,lstatSync=3,openSync=2,rmdirSync=1,statSync=3,unlinkSync=2,writeSync=1'],
+  ['backend/flight-recording/analysis/flight-analysis-rescore-sidecar.ts', 'recording-storage', 'closeSync=1,fstatSync=2,lstatSync=5,openSync=1,readSync=1'],
   // The landing worker pins the active writer's flushed prefix with the bounded record reader.
-  ['backend/flight-recording/read-flight-summary.ts', 'recording-storage', 'promises.lstat=1,readFileSync=1,statSync=1'],
-  ['backend/flight-recording/recording-bundle-layout.ts', 'recording-storage', 'existsSync=2,lstatSync=2,readdirSync=1'],
-  ['backend/flight-recording/recording-bundle-lease.ts', 'recording-storage', 'closeSync=3,fdatasyncSync=1,fstatSync=2,futimesSync=1,linkSync=1,lstatSync=2,mkdirSync=1,openSync=2,readSync=1,readdirSync=1,unlinkSync=2,writeSync=1'],
-  ['backend/flight-recording/recording-bundle-lifecycle.ts', 'recording-storage', 'existsSync=5,linkSync=2,lstatSync=3,readdirSync=2,rmdirSync=1,unlinkSync=5'],
-  ['backend/flight-recording/recording-bundle-status.ts', 'recording-storage', 'closeSync=6,existsSync=2,fstatSync=6,fsyncSync=2,linkSync=1,lstatSync=10,openSync=5,promises.lstat=2,promises.open=2,readSync=3,unlinkSync=1,writeSync=1'],
-  ['backend/flight-recording/recording-disk-guard.ts', 'recording-storage', 'statfs=1,statfsSync=1'],
-  ['backend/flight-recording/recording-path-guard.ts', 'recording-storage', 'closeSync=1,createWriteStream=2,lstatSync=1,openSync=1'],
-  ['backend/flight-recording/recording-stream-durability.ts', 'recording-storage', 'fdatasync=1'],
+  ['backend/flight-recording/analysis/read-flight-summary.ts', 'recording-storage', 'promises.lstat=1,readFileSync=1,statSync=1'],
+  ['backend/flight-recording/bundle/recording-bundle-layout.ts', 'recording-storage', 'existsSync=2,lstatSync=2,readdirSync=1'],
+  ['backend/flight-recording/bundle/recording-bundle-lease.ts', 'recording-storage', 'closeSync=3,fdatasyncSync=1,fstatSync=2,futimesSync=1,linkSync=1,lstatSync=2,mkdirSync=1,openSync=2,readSync=1,readdirSync=1,unlinkSync=2,writeSync=1'],
+  ['backend/flight-recording/bundle/recording-bundle-lifecycle.ts', 'recording-storage', 'existsSync=5,linkSync=2,lstatSync=3,readdirSync=2,rmdirSync=1,unlinkSync=5'],
+  ['backend/flight-recording/bundle/recording-bundle-status.ts', 'recording-storage', 'closeSync=6,existsSync=2,fstatSync=6,fsyncSync=2,linkSync=1,lstatSync=10,openSync=5,promises.lstat=2,promises.open=2,readSync=3,unlinkSync=1,writeSync=1'],
+  ['backend/flight-recording/streams/recording-disk-guard.ts', 'recording-storage', 'statfs=1,statfsSync=1'],
+  ['backend/flight-recording/streams/recording-path-guard.ts', 'recording-storage', 'closeSync=1,createWriteStream=2,lstatSync=1,openSync=1'],
+  ['backend/flight-recording/streams/recording-stream-durability.ts', 'recording-storage', 'fdatasync=1'],
   ['backend/history-index/history-index-coordinator.ts', 'recording-storage', 'lstatSync=1'],
   ['backend/history-index/history-summary-sidecar.ts', 'recording-storage', 'closeSync=1,fstatSync=1,lstatSync=3,openSync=1,readFileSync=1,readSync=1'],
   ['backend/history-index/sqlite-runtime.ts', 'recording-storage', 'existsSync=6,renameSync=2'],
@@ -75,11 +76,10 @@ const EXPECTED_FS_BOUNDARIES = [
   // Takeoff log: reads its own app-data JSON (fixed basename under the app data
   // root); writes go through safeReplaceTextFileSync like the landing logbook.
   ['backend/takeoff/takeoff-logbook.ts', 'recording-storage', 'readFileSync=1,statSync=2'],
-  ['backend/telemetry-provider/lvar-sidecar-bridge.ts', 'release-owned-runtime', 'existsSync=1,readFileSync=1'],
-  ['backend/telemetry-provider/rust-simvar-bridge.ts', 'release-owned-runtime', 'existsSync=1,readFileSync=1'],
+  ['backend/telemetry-provider/lvar-sidecar-bridge.ts', 'release-owned-runtime', 'existsSync=1'],
+  ['backend/telemetry-provider/rust-simvar-bridge.ts', 'release-owned-runtime', 'existsSync=1'],
   ['backend/telemetry-provider/sdk-adapters/rust-clientdata-launch.ts', 'release-owned-runtime', 'existsSync=1'],
-  ['backend/telemetry-provider/sdk-bridge.ts', 'validated-connectors', 'readFileSync=1'],
-  ['backend/telemetry-provider/sidecar-process-ownership.ts', 'release-owned-runtime', 'existsSync=1,readFileSync=3,readdirSync=1,unlinkSync=1,writeFileSync=1'],
+  ['backend/telemetry-provider/sidecar-process-ownership.ts', 'release-owned-runtime', 'existsSync=1,readFileSync=4,readdirSync=1,unlinkSync=1,writeFileSync=1'],
   ['backend/utils/bounded-utf8-record-reader.ts', 'recording-storage', 'promises.open=1'],
   ['backend/utils/flight-logs-dir.ts', 'recording-storage', 'existsSync=1,lstatSync=1'],
   ['backend/utils/safe-fs.ts', 'safety-primitive', 'closeSync=2,existsSync=6,fsyncSync=1,lstatSync=4,openSync=1,realpathSync=1,renameSync=1,unlinkSync=1,writeFileSync=2'],

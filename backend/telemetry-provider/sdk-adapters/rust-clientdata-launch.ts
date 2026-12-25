@@ -27,17 +27,15 @@ type ConfigModule = {
   };
 };
 
-type LaunchProvider = 'rust';
-
-type SdkLaunchSpec = {
-  provider: LaunchProvider;
+export type SdkLaunchSpec = {
+  provider: 'rust';
   source: string;
   command: string;
   args: string[];
   cleanupToken: string;
 };
 
-type SdkLaunchResolution = {
+export type SdkLaunchResolution = {
   launchSpec: SdkLaunchSpec | null;
   error: string | null;
 };
@@ -186,5 +184,3 @@ function resolveLaunchSpec(): SdkLaunchResolution {
 }
 
 module.exports = { buildSidecarEnv, resolveLaunchSpec, supportsRequiredOwnerLifeline };
-
-export {};

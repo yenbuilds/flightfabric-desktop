@@ -67,7 +67,7 @@ const outputDir = fs.mkdtempSync(path.join(scratch, 'recording-'));
 // Isolate configuration/logbook paths before loading the writer. Recording output
 // is also explicit so this check never opens the user's Flight Logs directory.
 process.env.APPDATA = path.join(outputDir, 'app-data');
-const writer = require(runtime('flight-recording', 'flight-csv-writer.js'));
+const writer = require(runtime('flight-recording', 'csv', 'flight-csv-writer.js'));
 const { parseCsvLine, splitCsvLines } = require(runtime('utils', 'csv.js'));
 
 for (const [label, Writer] of [['inline', writer.FlightCSVWriter], ['worker', writer.WorkerFlightCSVWriter]]) {

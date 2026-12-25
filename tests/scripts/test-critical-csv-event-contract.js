@@ -14,17 +14,17 @@ const os = require('os');
 const path = require('path');
 const { resolveBackendRuntimeFile } = require('./backend-runtime-paths');
 
-const schemaFieldMap = require(resolveBackendRuntimeFile('flight-recording', 'schema-field-map.js'));
+const schemaFieldMap = require(resolveBackendRuntimeFile('flight-recording', 'csv', 'schema-field-map.js'));
 const {
   buildLandingCsvEventData,
   getCriticalLandingCsvMappings,
-} = require(resolveBackendRuntimeFile('flight-recording', 'landing-csv-contract.js'));
+} = require(resolveBackendRuntimeFile('flight-recording', 'csv', 'landing-csv-contract.js'));
 const timelineGenerator = require(resolveBackendRuntimeFile('events', 'timeline-generator.js'));
 const flightLogbook = require(resolveBackendRuntimeFile('landing', 'flight-logbook.js'));
 const {
   computeFlightSummaryFromRows,
   readFlightSummary,
-} = require(resolveBackendRuntimeFile('flight-recording', 'read-flight-summary.js'));
+} = require(resolveBackendRuntimeFile('flight-recording', 'analysis', 'read-flight-summary.js'));
 const { parseCsvLine, splitCsvLines } = require(resolveBackendRuntimeFile('utils', 'csv.js'));
 const {
   gradeLandingForProfile,

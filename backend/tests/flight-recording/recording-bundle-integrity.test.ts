@@ -17,15 +17,15 @@ const {
   endFlight: endCsvFlight,
   isRecording: isCsvRecording,
   DEFAULT_MAX_CSV_FILE_BYTES,
-} = require('../../flight-recording/flight-csv-writer.js');
+} = require('../../flight-recording/csv/flight-csv-writer.js');
 const {
   AutomationJsonlRecorder,
   DEFAULT_MAX_AUTOMATION_FILE_BYTES,
-} = require('../../flight-recording/automation-jsonl-recorder.js');
-const { readAutomationRowsForCsv } = require('../../flight-recording/automation-jsonl-reader.js');
-const aircraftRecorderModule = require('../../flight-recording/aircraft-specific-jsonl-recorder.js');
-const bundleLifecycle = require('../../flight-recording/recording-bundle-lifecycle.js');
-const { closeWriteStreamDurably } = require('../../flight-recording/recording-stream-durability.js');
+} = require('../../flight-recording/jsonl/automation-jsonl-recorder.js');
+const { readAutomationRowsForCsv } = require('../../flight-recording/jsonl/automation-jsonl-reader.js');
+const aircraftRecorderModule = require('../../flight-recording/jsonl/aircraft-specific-jsonl-recorder.js');
+const bundleLifecycle = require('../../flight-recording/bundle/recording-bundle-lifecycle.js');
+const { closeWriteStreamDurably } = require('../../flight-recording/streams/recording-stream-durability.js');
 
 type AnyRecord = Record<string, any>;
 

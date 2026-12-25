@@ -116,7 +116,7 @@ function withTempAppData(fn) {
 }
 
 function getMsgConstants() {
-  const source = read('backend/core/message-types.js');
+  const source = read('backend/core/messages/message-types.js');
   const constants = new Map();
   const regex = /^\s*([A-Z0-9_]+):\s*['"]([^'"]+)['"]/gm;
   let match;
@@ -156,7 +156,7 @@ test('backend outgoing WebSocket literals are registered in MSG', () => {
     .filter((filePath) => !rel(filePath).includes('/test/'))
     .filter((filePath) => !rel(filePath).endsWith('.test.js'))
     .filter((filePath) => !rel(filePath).endsWith('.test.ts'))
-    .filter((filePath) => rel(filePath) !== 'backend/core/message-types.js');
+    .filter((filePath) => rel(filePath) !== 'backend/core/messages/message-types.js');
 
   const patterns = [
     /\bbroadcast\s*\(\s*\{\s*type:\s*['"]([^'"]+)['"]/g,
@@ -242,7 +242,7 @@ test('core client-message context matches handler dependencies', () => {
     return predicate(node) ? node : ts.forEachChild(node, child => find(child, predicate));
   }
   const core = parse('backend/core/simbridge-core.ts');
-  const handler = parse('backend/core/client-message-handler.ts');
+  const handler = parse('backend/core/messages/client-message-handler.ts');
   const dispatch = find(core, node => ts.isPropertyAssignment(node) && node.name.getText(core) === 'onClientMessage');
   assert(dispatch, 'could not find core client-message dispatch');
   const context = find(dispatch, node => ts.isVariableDeclaration(node) && node.name.getText(core) === 'context');
@@ -385,7 +385,7 @@ test('frontend backend HTTP resolver is callable during startup', () => {
 });
 
 test('frontend servers prefer bundled frontend-dist with source asset fallback', () => {
-  const backendHttpServer = read('backend/core/http-server.ts');
+  const backendHttpServer = read('backend/core/connections/http-server.ts');
   const electronMain = read('electron/main.js');
 
   assert(backendHttpServer.includes("resolveRepoAssetPath('frontend-dist')"), 'backend HTTP server should look for frontend-dist');
@@ -422,7 +422,7 @@ test('ws-broadcaster mirrors typed messages to event-bus as telemetry:{type}', (
   // literal-string event-bus scan above.  This test preserves the contract that
   // (a) the emit exists and (b) uses the 'telemetry:' prefix that backend
   // event-bus consumers depend on.
-  const source = stripCommentsPreserveLines(read('backend/core/ws-broadcaster.js'));
+  const source = stripCommentsPreserveLines(read('backend/core/connections/ws-broadcaster.js'));
   assert(
     /eventBus\.emit\s*\(\s*`telemetry:\$\{/.test(source),
     'ws-broadcaster must emit telemetry:${obj.type} on the event-bus for each typed broadcast'
@@ -485,7 +485,7 @@ function getFrozenArrayStringValues(source, arrayName) {
 
 function getBackendAcceptedClientMessageTypes() {
   const accepted = new Set();
-  const handlerSource = stripCommentsPreserveLines(read('backend/core/client-message-handler.ts'));
+  const handlerSource = stripCommentsPreserveLines(read('backend/core/messages/client-message-handler.ts'));
   const handlerStart = handlerSource.indexOf('async function handleClientMessage');
   assert(handlerStart >= 0, 'could not find handleClientMessage command dispatcher');
   const handlerBody = handlerSource.slice(handlerStart);
@@ -536,7 +536,7 @@ test('aircraft-specific JSONL follows the canonical projector and CSV recording 
   const startupCommitIndex = coreSource.indexOf('recordingBundleLifecycle.commitRecordingBundleStartup(recordingSessionId);');
 
   assert(
-    coreSource.includes("require('../flight-recording/aircraft-specific-jsonl-recorder')"),
+    coreSource.includes("require('../flight-recording/jsonl/aircraft-specific-jsonl-recorder')"),
     'simbridge-core must load the aircraft-specific JSONL companion recorder',
   );
   assert(
@@ -636,7 +636,7 @@ test('simbridge-core VRE evaluation helper keeps the live VRE input contract in 
     'simbridge-core must build live VRE input through buildVreEvaluationFrame'
   );
 
-  const source = stripCommentsPreserveLines(read('backend/core/simbridge-core-utils.ts'));
+  const source = stripCommentsPreserveLines(read('backend/core/runtime/simbridge-core-utils.ts'));
   const keys = getObjectLiteralKeysFromSource(
     source,
     /export function buildVreEvaluationFrame[\s\S]*?return\s+\{([\s\S]*?)\n\s*\};/,
@@ -670,7 +670,7 @@ test('simbridge-core VRE evaluation helper keeps the live VRE input contract in 
 
 test('VRE CSV sample writes retain the independent 10 Hz admission gate', () => {
   const coreSource = stripCommentsPreserveLines(read('backend/core/simbridge-core.ts'));
-  const utilsSource = stripCommentsPreserveLines(read('backend/core/simbridge-core-utils.ts'));
+  const utilsSource = stripCommentsPreserveLines(read('backend/core/runtime/simbridge-core-utils.ts'));
 
   assert(
     /MAX_VRE_CSV_SAMPLE_RATE_HZ\s*=\s*10\b/.test(utilsSource),
@@ -851,7 +851,7 @@ test('frontend outbound WebSocket command literals are handled by the backend', 
 test('every inbound WebSocket command belongs to exactly one authorization tier', () => {
   const accepted = getBackendAcceptedClientMessageTypes();
   const authorizationSource = stripCommentsPreserveLines(
-    read('backend/core/client-message-authorization.ts'),
+    read('backend/core/messages/client-message-authorization.ts'),
   );
   const tiers = new Map([
     [

@@ -1,105 +1,18 @@
 'use strict';
 
+import { SidecarProcessOwnership, getSidecarOwnerArgs } from './sidecar-process-ownership.js';
+import type { SdkLaunchResolution, SdkLaunchSpec } from './sdk-adapters/rust-clientdata-launch.js';
+
 const path = require('path') as typeof import('path');
-const fs = require('fs') as typeof import('fs');
 const os = require('os') as typeof import('os');
-const { spawn, spawnSync } = require('child_process') as typeof import('child_process');
+const { spawn } = require('child_process') as typeof import('child_process');
 const { stopSidecarProcess } = require('./sidecar-process-shutdown.js') as {
   stopSidecarProcess: (
     child: import('child_process').ChildProcess | null | undefined,
   ) => Promise<{ exited: boolean; forceKillAttempted: boolean }>;
 };
-const {
-  buildOwnedPidFilePath,
-  buildParentSafeWindowsCleanupScript,
-  clearSidecarPidFile,
-  commandLineMatchesOwnerRecord,
-  getBackendOwnerIdentity,
-  getSidecarOwnerArgs,
-  isLegacySidecarDemonstrablyOrphaned,
-  isProcessOwnedByCurrentWindowsUser,
-  isRecordedOwnerDemonstrablyGone,
-  isSameProcessInstance,
-  listOwnedPidFilePaths,
-  readProcessMetadata,
-  readSidecarPidRecord,
-  writeSidecarPidRecord,
-} = require('./sidecar-process-ownership.js') as SidecarOwnershipModule;
-
-type ProcessMetadata = {
-  pid: number;
-  parentPid: number | null;
-  startToken: string | null;
-  startedAtMs: number | null;
-  commandLine: string | null;
-  userSid: string | null;
-};
-
-type BackendOwnerIdentity = {
-  pid: number;
-  token: string;
-  startToken: string | null;
-  startedAtMs: number;
-  userSid: string | null;
-};
-
-type SidecarPidRecord = {
-  version: number;
-  pid: number;
-  ownerPid: number | null;
-  ownerToken: string | null;
-  ownerStartToken: string | null;
-  ownerStartedAtMs: number | null;
-};
-
-type SidecarOwnershipModule = {
-  buildOwnedPidFilePath: (basePath: string, identity?: BackendOwnerIdentity) => string;
-  buildParentSafeWindowsCleanupScript: (cleanupToken: string, role: 'sdk-clientdata') => string | null;
-  clearSidecarPidFile: (pidFilePath: string, expectedPid?: number) => void;
-  commandLineMatchesOwnerRecord: (commandLine: string | null | undefined, record: SidecarPidRecord) => boolean;
-  getBackendOwnerIdentity: () => BackendOwnerIdentity;
-  getSidecarOwnerArgs: (identity?: BackendOwnerIdentity) => string[];
-  isLegacySidecarDemonstrablyOrphaned: (
-    child: ProcessMetadata | null,
-    metadataReader?: (pid: number) => ProcessMetadata | null,
-  ) => boolean;
-  isProcessOwnedByCurrentWindowsUser: (
-    candidate: ProcessMetadata | null,
-    identity?: BackendOwnerIdentity,
-    platform?: NodeJS.Platform,
-  ) => boolean;
-  isSameProcessInstance: (
-    initial: ProcessMetadata | null,
-    confirmed: ProcessMetadata | null,
-    platform?: NodeJS.Platform,
-  ) => boolean;
-  isRecordedOwnerDemonstrablyGone: (
-    record: SidecarPidRecord,
-    metadataReader?: (pid: number) => ProcessMetadata | null,
-  ) => boolean;
-  listOwnedPidFilePaths: (ownedPath: string, identity?: BackendOwnerIdentity) => string[];
-  readProcessMetadata: (pid: number) => ProcessMetadata | null;
-  readSidecarPidRecord: (pidFilePath: string) => SidecarPidRecord | null;
-  writeSidecarPidRecord: (pidFilePath: string, childPid: number, identity?: BackendOwnerIdentity) => void;
-};
-
 type AnyRecord = Record<string, any>;
 type BridgeStatus = 'disabled' | 'error' | 'starting' | 'stopped' | 'ready' | 'connecting' | 'disconnected' | 'running' | string;
-type LaunchProvider = 'rust';
-
-type SdkLaunchSpec = {
-  provider: LaunchProvider;
-  source: string;
-  command: string;
-  args: string[];
-  cleanupToken: string;
-};
-
-type SdkLaunchResolution = {
-  launchSpec: SdkLaunchSpec | null;
-  error: string | null;
-};
-
 type SdkAdapter = {
   id: string;
   displayName: string;
@@ -218,8 +131,7 @@ class SdkBridge {
   _lineBuffer: string;
   _resolvedLaunchSpec: SdkLaunchSpec | null;
   _lastBackendProbeError: string | null;
-  _pidFilePath: string;
-  _ownerIdentity: BackendOwnerIdentity;
+  readonly _ownership: SidecarProcessOwnership;
   _snapshot: SnapshotState;
   _lastConnectCommandProcess: import('child_process').ChildProcessWithoutNullStreams | null;
   _lastConnectCommandKey: string | null;
@@ -239,13 +151,12 @@ class SdkBridge {
     this._lastBackendProbeError = null;
     this._lastConnectCommandProcess = null;
     this._lastConnectCommandKey = null;
-    this._ownerIdentity = getBackendOwnerIdentity();
-    this._pidFilePath = buildOwnedPidFilePath(
+    this._ownership = new SidecarProcessOwnership(
+      'sdk-clientdata',
       path.join(
         os.tmpdir(),
         adapter.pidFileName || `flight-fabric-sdk-${adapter.id}.pid`,
       ),
-      this._ownerIdentity,
     );
     this._snapshot = {
       enabled: false,
@@ -285,7 +196,7 @@ class SdkBridge {
   }
 
   _buildLaunchArgs(args: string[] = []): string[] {
-    return [...args, ...getSidecarOwnerArgs(this._ownerIdentity)];
+    return [...args, ...getSidecarOwnerArgs(this._ownership.identity)];
   }
 
   _resolveLaunchSpec(): SdkLaunchSpec | null {
@@ -329,7 +240,7 @@ class SdkBridge {
 
     this._snapshot.enabled = true;
     this._snapshot.transportSource = launchSpec.source;
-    this._cleanupStaleSidecarProcesses(launchSpec.cleanupToken);
+    this._ownership.cleanupStaleProcesses(launchSpec.cleanupToken);
 
     let child: import('child_process').ChildProcessWithoutNullStreams;
     try {
@@ -368,14 +279,14 @@ class SdkBridge {
         }
         this._started = true;
         this._setStatus('starting');
-        this._writePidFile(child.pid);
+        this._ownership.writePidFile(child.pid);
         resolve();
       });
       child.once('error', (error) => {
         if (spawnConfirmed) return;
         const failure = error instanceof Error ? error : new Error(String(error));
         if (this._proc === child) {
-          this._clearPidFile(child.pid);
+          this._ownership.clearPidFile(child.pid);
           this._started = false;
           this._proc = null;
           this._setStatus('error', `SDK sidecar spawn failed: ${failure.message}`.slice(0, 500));
@@ -430,7 +341,7 @@ class SdkBridge {
     if (this._proc !== child) return;
 
     const wasStopping = this._stopPromise != null;
-    this._clearPidFile(child.pid);
+    this._ownership.clearPidFile(child.pid);
     const exitDetail = `exit:${code ?? 'null'} signal:${signal ?? 'null'}`;
     const priorError = this._snapshot.error;
     this._setStatus(
@@ -472,7 +383,7 @@ class SdkBridge {
         if (this._proc === child) {
           this._proc = null;
         }
-        this._clearPidFile(child?.pid);
+        this._ownership.clearPidFile(child?.pid);
         this._setStatus('stopped');
       } catch (error) {
         if (this._proc === child && child) {
@@ -722,162 +633,6 @@ class SdkBridge {
       const trimmed = line.trim();
       if (trimmed) console.log(`[SDK-sidecar:${this._adapter.id}] ${trimmed}`);
     }
-  }
-
-  _writePidFile(pid: number | undefined): void {
-    if (typeof pid !== 'number' || !Number.isFinite(pid) || pid <= 0) return;
-    try { writeSidecarPidRecord(this._pidFilePath, pid, this._ownerIdentity); } catch {}
-  }
-
-  _clearPidFile(expectedPid?: number): void {
-    clearSidecarPidFile(this._pidFilePath, expectedPid);
-  }
-
-  _cleanupStaleSidecarProcesses(cleanupToken: string): void {
-    this._cleanupFromPidFile(cleanupToken);
-    this._cleanupByCommandLineScan(cleanupToken);
-  }
-
-  _cleanupFromPidFile(cleanupToken: string): void {
-    for (const pidFilePath of listOwnedPidFilePaths(this._pidFilePath, this._ownerIdentity)) {
-      const record = readSidecarPidRecord(pidFilePath);
-      if (!record) {
-        if (pidFilePath === this._pidFilePath) clearSidecarPidFile(pidFilePath);
-        continue;
-      }
-      if (record.pid === process.pid) {
-        clearSidecarPidFile(pidFilePath);
-        continue;
-      }
-
-      const childMetadata = this._readProcessMetadata(record.pid);
-      if (!childMetadata) {
-        try {
-          process.kill(record.pid, 0);
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException)?.code === 'ESRCH') {
-            clearSidecarPidFile(pidFilePath);
-          }
-        }
-        continue;
-      }
-      if (!isProcessOwnedByCurrentWindowsUser(childMetadata, this._ownerIdentity)) continue;
-
-      const locallyOwned = record.version >= 1
-        && record.ownerPid === this._ownerIdentity.pid
-        && record.ownerToken === this._ownerIdentity.token;
-      const commandLine = this._readProcessCommandLine(record.pid);
-      if (!this._commandLineMatchesCleanupToken(commandLine, cleanupToken)
-        || !this._commandLineMatchesRole(commandLine)) {
-        // A different installation can use the same temp-directory prefix.
-        // Preserve its modern ownership record; only this backend's record or
-        // an unowned legacy record is safe for us to discard.
-        if (locallyOwned || record.version < 1) clearSidecarPidFile(pidFilePath);
-        continue;
-      }
-
-      const ownerGone = record.version >= 1
-        ? commandLineMatchesOwnerRecord(commandLine, record)
-          && (locallyOwned
-            || isRecordedOwnerDemonstrablyGone(record, (pid) => this._readProcessMetadata(pid)))
-        : isLegacySidecarDemonstrablyOrphaned(
-            childMetadata,
-            (pid) => this._readProcessMetadata(pid),
-          );
-      if (!ownerGone) continue;
-
-      try {
-        process.kill(record.pid, 0);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException)?.code === 'ESRCH') {
-          clearSidecarPidFile(pidFilePath);
-        }
-        continue;
-      }
-      const confirmedChild = this._readProcessMetadata(record.pid);
-      if (!isProcessOwnedByCurrentWindowsUser(confirmedChild, this._ownerIdentity)) continue;
-      if (!isSameProcessInstance(childMetadata, confirmedChild)) continue;
-      const confirmedCommandLine = this._readProcessCommandLine(record.pid);
-      if (!this._commandLineMatchesCleanupToken(confirmedCommandLine, cleanupToken)
-        || !this._commandLineMatchesRole(confirmedCommandLine)) continue;
-      try {
-        process.kill(record.pid, 'SIGKILL');
-      } catch {}
-      clearSidecarPidFile(pidFilePath);
-    }
-  }
-
-  _isProcessOwnedByCleanupToken(pid: number, cleanupToken: string): boolean {
-    const commandLine = this._readProcessCommandLine(pid);
-    return this._commandLineMatchesCleanupToken(commandLine, cleanupToken)
-      && this._commandLineMatchesRole(commandLine);
-  }
-
-  _commandLineMatchesRole(commandLine: string | null | undefined): boolean {
-    return /(?:^|\s)--sdk-clientdata-bridge(?:\s|$)/i.test(commandLine || '')
-      && !/(?:^|\s)--simvars-bridge(?:\s|$)/i.test(commandLine || '');
-  }
-
-  _commandLineMatchesCleanupToken(commandLine: string | null | undefined, cleanupToken: string): boolean {
-    const command = String(commandLine || '').trim().toLowerCase();
-    const token = String(cleanupToken || '').trim().toLowerCase();
-    if (!command || !token) return false;
-    return command.includes(token) || command.replace(/\//g, '\\').includes(token.replace(/\//g, '\\'));
-  }
-
-  _readProcessCommandLine(pid: number): string | null {
-    const normalizedPid = Math.trunc(Number(pid));
-    if (!Number.isFinite(normalizedPid) || normalizedPid <= 0) return null;
-
-    if (process.platform === 'win32') {
-      const psScript = [
-        `$p=Get-CimInstance Win32_Process -Filter "ProcessId = ${normalizedPid}"`,
-        'if ($p -and $p.CommandLine) { [Console]::Out.Write($p.CommandLine) }',
-      ].join('; ');
-      try {
-        const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
-          encoding: 'utf8',
-          windowsHide: true,
-          stdio: ['ignore', 'pipe', 'ignore'],
-          timeout: 3000,
-        });
-        return result.status === 0 && typeof result.stdout === 'string' && result.stdout.trim()
-          ? result.stdout.trim()
-          : null;
-      } catch {
-        return null;
-      }
-    }
-
-    try {
-      const cmdline = fs.readFileSync(`/proc/${normalizedPid}/cmdline`, 'utf8')
-        .replace(/\0/g, ' ')
-        .trim();
-      return cmdline || null;
-    } catch {
-      return null;
-    }
-  }
-
-  _readProcessMetadata(pid: number): ProcessMetadata | null {
-    return readProcessMetadata(pid);
-  }
-
-  _buildCleanupScanScript(cleanupToken: string): string | null {
-    return buildParentSafeWindowsCleanupScript(cleanupToken, 'sdk-clientdata');
-  }
-
-  _cleanupByCommandLineScan(cleanupToken: string): void {
-    if (process.platform !== 'win32') return;
-    const psScript = this._buildCleanupScanScript(cleanupToken);
-    if (!psScript) return;
-    try {
-      spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
-        windowsHide: true,
-        stdio: 'ignore',
-        timeout: 5000,
-      });
-    } catch {}
   }
 }
 

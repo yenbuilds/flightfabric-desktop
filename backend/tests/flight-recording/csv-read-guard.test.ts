@@ -4,7 +4,7 @@ const fs = require('node:fs') as typeof import('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-import { createLandingSummaryReader, readFlightSummary } from '../../flight-recording/read-flight-summary';
+import { createLandingSummaryReader, readFlightSummary } from '../../flight-recording/analysis/read-flight-summary';
 
 const {
   flushActiveCsvBeforeDirectoryRead,
@@ -13,7 +13,7 @@ const {
   getFinalizingCsvPath,
   isActiveCsvPath,
   isFinalizingCsvPath,
-} = require('../../flight-recording/csv-read-guard.js');
+} = require('../../flight-recording/csv/csv-read-guard.js');
 
 function buildWriter(filePath, overrides = {}) {
   return {
