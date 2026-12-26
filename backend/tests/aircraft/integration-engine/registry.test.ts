@@ -2120,6 +2120,15 @@ test('registry rejects malformed future adapter sources, guards, and readbacks',
     'fixed secondary SimConnect parameters are part of the trusted route',
   );
 
+  const press = { type: 'event', name: 'TEST_BUTTON', value: 1 };
+  const release = { ...press, value: 0, release: true };
+  for (const operations of [[release], [press, { ...release, name: 'OTHER_BUTTON' }],
+    [press, { ...release, value: 1 }], [press, release, release], [press, { ...release, parameters: [1] }]]) {
+    const invalid = structuredClone(parameterizedSequence);
+    invalid.actions['test.set'].routes[0].operations = operations;
+    assert.throws(() => createAircraftIntegrationRegistry([invalid]), /invalid SimConnect sequence route/);
+  }
+
   for (const requiredSdkAdapter of ['', 'bad;adapter', 42, null]) {
     const invalid = structuredClone(parameterizedSequence);
     invalid.actions['test.set'].routes[0].requiredSdkAdapter = requiredSdkAdapter;

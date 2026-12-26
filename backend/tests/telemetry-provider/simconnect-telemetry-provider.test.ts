@@ -968,6 +968,12 @@ test('aircraftChanged TITLE-only fallback marks config paths unavailable', () =>
   assertEqual(payload.previousAircraftConfigPath, null, 'TITLE-only fallback has no previous cfg path');
 });
 
+function useConnectedControlBridge(provider, bridge) {
+  provider._connected = true;
+  provider._lvarBridge = bridge;
+  provider._ensureControlWriteBridge = async () => bridge;
+}
+
 test('native Input Events preserve signed values, aircraft identity and profile guards', async () => {
   const provider = new SimConnectTelemetryProvider();
   const options = { profileKey: 'bundled/msfs/test', profileRevision: 17 };
@@ -980,8 +986,7 @@ test('native Input Events preserve signed values, aircraft identity and profile 
     getSnapshot: () => ({ source: 'mock-sidecar', inputEventsAvailable: true }),
     async sendInputEvent(...args) { calls.push(args); return acknowledgement; },
   };
-  provider._lvarBridge = bridge;
-  provider._ensureControlWriteBridge = async () => bridge;
+  useConnectedControlBridge(provider, bridge);
   assertEqual(provider.getAircraftControlCapabilities().actionTypes.includes('input-event'), true, 'reported native API enables Input Events');
   const action = { type: 'input-event', name: 'TEST_KNOB', value: -1 };
   const noIdentity = await provider.executeAircraftControlAction(action, options);
@@ -1013,7 +1018,7 @@ test('executeAircraftControlAction rejects unsafe named-var payloads before the 
   };
   provider._getActiveAircraftControlProfileGeneration = () => ({ ...profileOptions });
   let setNamedVarCalls = 0;
-  provider._ensureControlWriteBridge = async () => ({
+  useConnectedControlBridge(provider, {
     getSnapshot() {
       return { source: 'mock-sidecar' };
     },
@@ -1063,18 +1068,18 @@ test('executeAircraftControlAction rejects a profile change while awaiting the c
   });
   let sendEventCalls = 0;
   provider._getActiveAircraftControlProfileGeneration = () => ({ ...activeGeneration });
+  provider._connected = true;
+  provider._lvarBridge = {
+    getSnapshot: () => ({ source: 'mock-sidecar' }),
+    async sendEvent() {
+      sendEventCalls += 1;
+      return { ok: true };
+    },
+  };
   provider._ensureControlWriteBridge = async () => {
     signalBridgeWait();
     await bridgeGate;
-    return {
-      getSnapshot() {
-        return { source: 'mock-sidecar' };
-      },
-      async sendEvent() {
-        sendEventCalls += 1;
-        return { ok: true };
-      },
-    };
+    return provider._lvarBridge;
   };
 
   const pendingResult = provider.executeAircraftControlAction({
@@ -1103,7 +1108,7 @@ test('executeAircraftControlAction dispatches when the post-bridge profile gener
   };
   const sendEventCalls = [];
   provider._getActiveAircraftControlProfileGeneration = () => ({ ...profileOptions });
-  provider._ensureControlWriteBridge = async () => ({
+  useConnectedControlBridge(provider, {
     getSnapshot() {
       return { source: 'mock-sidecar' };
     },
@@ -1136,7 +1141,7 @@ test('executeAircraftControlAction rejects key events that exceed the native fiv
   };
   let sendEventCalls = 0;
   provider._getActiveAircraftControlProfileGeneration = () => ({ ...profileOptions });
-  provider._ensureControlWriteBridge = async () => ({
+  useConnectedControlBridge(provider, {
     getSnapshot() {
       return { source: 'mock-sidecar' };
     },
@@ -1175,7 +1180,7 @@ test('TriStar AFCS pulses serialize physical controls and enforce a profile-scop
   });
   const events: string[] = [];
   provider._getActiveAircraftControlProfileGeneration = () => ({ ...activeGeneration });
-  provider._ensureControlWriteBridge = async () => ({
+  useConnectedControlBridge(provider, {
     getSnapshot() {
       return { source: 'mock-sidecar' };
     },
@@ -1396,6 +1401,7 @@ const FBW_A32NX_PROFILE_REVISION = 19;
 const FBW_A32NX_ADAPTER_ID = 'fbw-a32nx';
 
 function stubFbwA32nxStrobeFields(provider) {
+  provider._connected = true;
   const fields = {
     'lights.strobeActive': {
       id: 'lights.strobeActive',
@@ -1532,6 +1538,7 @@ function fenixA320IntegrationOptions(actionId, value = undefined) {
 }
 
 function stubFenixA320IntegrationFields(provider) {
+  provider._connected = true;
   const fields = {
     'flightGuidance.machMode': {
       id: 'flightGuidance.machMode', source: { type: 'lvar', key: 'fenix_mach_mode' },
@@ -1620,6 +1627,7 @@ function tristarIntegrationOptions(actionId, value = undefined) {
 }
 
 function stubTriStarIntegrationFields(provider) {
+  provider._connected = true;
   const fields = {
     'lights.beacon': {
       id: 'lights.beacon',
@@ -1696,6 +1704,7 @@ function fbwA380xIntegrationOptions(actionId, value = undefined) {
 }
 
 function stubFbwA380xIntegrationFields(provider, fields) {
+  provider._connected = true;
   provider._getActiveAircraftIntegrationConfig = (profileKey, adapterId, profileRevision) => (
     profileKey === FBW_A380X_PROFILE_KEY
     && adapterId === FBW_A380X_ADAPTER_ID
@@ -1721,6 +1730,7 @@ function microsoftIniBuildsA32xIntegrationOptions(profileKey, actionId, value = 
 }
 
 function stubMicrosoftIniBuildsA32xIntegrationFields(provider, profileKey, fields) {
+  provider._connected = true;
   provider._getActiveAircraftIntegrationConfig = (requestedProfileKey, adapterId, profileRevision) => (
     requestedProfileKey === profileKey
     && adapterId === MICROSOFT_INIBUILDS_A32X_ADAPTER_ID
@@ -1751,6 +1761,10 @@ function microsoft737Max8IntegrationOptions(actionId, value = undefined) {
 }
 
 function stubMicrosoft737Max8IntegrationFields(provider, fields) {
+  provider._connected = true;
+  provider._getActiveAircraftControlProfileGeneration = () => ({
+    profileKey: MICROSOFT_737_MAX_8_PROFILE_KEY, profileRevision: MICROSOFT_737_MAX_8_PROFILE_REVISION,
+  });
   provider._getActiveAircraftIntegrationConfig = (profileKey, adapterId, profileRevision) => (
     profileKey === MICROSOFT_737_MAX_8_PROFILE_KEY
     && adapterId === MICROSOFT_737_MAX_8_ADAPTER_ID
@@ -3877,6 +3891,28 @@ test('Fenix FCU momentary targets emit one press/release pair and same-state req
   assertEqual(releaseFailure.codes.length, 2, 'failed release is never retried or followed by fallback');
 });
 
+test('Fenix AP1 releases once after panel loss and never releases into a replacement flight', async () => {
+  for (const change of ['panel', 'flight']) {
+    const target = buildFenixFcuProvider({ fenix_ap1: 0 }, ({ provider, codes }) => {
+      if (change === 'flight' && codes.length === 1) {
+        provider._handleRustSystemState({ name: 'Sim', integer: 0 });
+        provider._handleRustSystemState({ name: 'Sim', integer: 1 });
+      }
+      return { ok: true };
+    });
+    const result = await target.provider.executeAircraftControlAction(
+      { type: 'aircraft-integration', name: FENIX_A32X_ADAPTER_ID },
+      { ...fenixA320IntegrationOptions('flightGuidance.ap1.on'),
+        validateContext: () => change === 'panel' && target.codes.length ? { code: 'auth_required' } : null },
+    );
+    assertEqual(result.ok, false, change);
+    assertEqual(result.code, change === 'flight' ? 'stale_connection' : 'auth_required', change);
+    assertEqual(result.executionStarted, true, change);
+    assertEqual(target.codes.length, change === 'flight' ? 1 : 2, change);
+    assertEqual(target.provider._aircraftIntegrationActionsInFlight.size, 0, change);
+  }
+});
+
 test('Fenix FCU pulse best-effort releases after an aircraft generation change', async () => {
   const provider = new SimConnectTelemetryProvider();
   let active = true;
@@ -4130,8 +4166,8 @@ test('Fenix heading waits for a delayed initializing detent before sending anoth
     { type: 'aircraft-integration', name: FENIX_A32X_ADAPTER_ID, verification: 'untested' },
     fenixA320IntegrationOptions('flightGuidance.heading.set', 1),
   );
-  await primeApplied;
   assertEqual(result.ok, true, 'the initializing detent alone reaches the target');
+  await primeApplied;
   assertEqual(heading.codes.length, 1, 'no second increment while initialization is still in flight');
   assertEqual(heading.snapshot.values.fenix_heading, 1, 'confirmed heading cannot later overshoot to two');
 });
@@ -4407,9 +4443,8 @@ test('Fenix FCU managed and numeric actions share one physical-knob in-flight gu
     action,
     fenixA320IntegrationOptions('flightGuidance.speed.set', 251),
   );
-  while (typeof releaseStep !== 'function') {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
+  await new Promise((resolve) => setImmediate(resolve));
+  assertEqual(typeof releaseStep, 'function', 'the first rotary step must dispatch before testing contention');
   const managed = await target.provider.executeAircraftControlAction(
     action,
     fenixA320IntegrationOptions('flightGuidance.speedManaged.on'),

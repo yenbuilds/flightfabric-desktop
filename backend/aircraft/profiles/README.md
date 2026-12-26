@@ -35,8 +35,11 @@ This feature is for builds after 0.15.1. On Windows, open
 YAML, then quit and reopen FlightFabric. To undo a change, move the file
 out of the folder and restart. Updates leave your files alone.
 
-Try the [MSFS 2024 airliner examples and matching panels](examples/README.md).
-The table lists the compatible builds, tested variants and observed responses.
+The current development build includes [lighting and display controls](examples/README.md)
+for the 787-10, 747-8, 737 MAX 8, A320neo V2 and A330. You can use the
+Control library, voice and the base panel files without installing YAML.
+The extended panels and the A310-300 and BelugaXL examples still require
+a personal file.
 
 ### Personal phrases
 
@@ -87,6 +90,12 @@ commands and add personal controls. If a future integration keeps the same
 key, the override still targets it. FlightFabric checks it against the new
 commands at startup. Personal YAML cannot register a trusted adapter.
 
+If you already use one of the five airliner examples, your base or
+extended file still takes precedence for the commands it defines.
+You can keep just your own changes in a single override. Unrelated
+built-in controls stay available. Moving the file out and restarting
+restores the defaults with the same panel keys and command IDs.
+
 ### Add an MSFS aircraft
 
 Save this example as `Custom\Aircraft\example-twin.yaml`. Use automatic
@@ -98,6 +107,88 @@ regional jet and wide-body category profiles. For example, list your C172's
 title to change only that aircraft. An `override` of `bundled/msfs/ga-base`
 would affect other aircraft in that category too. Keep titles in one file
 on the same base profile. For a dedicated aircraft, use its `override` key.
+
+### Define a plane with its own characteristics
+
+Save the following as `Custom\Aircraft\example-twin.yaml`. The aircraft,
+titles and controls in this example are fictional. The two titles share
+one profile, panel layout and set of controls. Replace them with the
+complete MSFS titles you see in FlightFabric.
+
+```yaml
+schemaVersion: 1
+profiles:
+  local/msfs/example-twin:
+    version: 2
+    namespace: local
+    simulator: msfs
+    id: example-twin
+    name: Example Twin
+    aircraft:
+      category: B
+      engines: { count: 2, type: piston }
+      flaps:
+        notches:
+          - { value: 0, label: UP }
+          - { value: 15, label: TAKEOFF }
+          - { value: 30, label: FULL }
+        landingNotches: [30]
+    integration:
+      matching:
+        titleEquals: ["Example Twin Classic", "Example Twin Blue"]
+integration:
+  id: example-twin
+  fields:
+    cabin.fanRunning:
+      sources:
+        - route: { type: lvar, name: "L:EXAMPLE_FAN_POSITION", unit: Number }
+          decode: { type: boolean, falseValues: [0], trueValues: [2] }
+  controlDefaults:
+    schemaVersion: 1
+    override: local/msfs/example-twin
+    add:
+      user.cabinFan.set:
+        label: Cabin fan
+        input: boolean
+        inputEvent: EXAMPLE_CABIN_FAN
+        readback: { fieldId: cabin.fanRunning, expectedInput: true, freshness: field, timeoutMs: 2000 }
+    aliases:
+      "twin fan on":  { command: user.cabinFan.set, value: true }
+      "twin fan off": { command: user.cabinFan.set, value: false }
+```
+
+Use one `local/msfs/<id>` profile per file. The profile uses the same
+version 2 structure as bundled aircraft. List flaps in handle-index order,
+starting at index zero. Category, engines and flaps are optional. You can
+start with `aircraft: {}` and omit the top-level `integration` until you have
+controls to add. Keep the matching section inside the profile.
+
+The fan sends 0 or 1. Its position comes from a separate LVar that reports
+0 or 2. With `readback`, FlightFabric requires a fresh reading before sending,
+then waits for a newer reading of that field matching the requested state.
+An unconfirmed write can still have moved the control. It is never retried.
+Choose 100–5000 ms for the timeout. For indication alone, replace the
+`readback` line with `readField: cabin.fanRunning`.
+
+Each field uses one numeric LVar. Use a boolean decoder as above, a number
+decoder such as `{ type: number, precision: 1 }`, or an enum decoder such as
+`{ type: enum, values: { "0": off, "2": auto, "5": high } }`. Map all
+positions of the control. Use each field in the same file. A confirmed
+control needs a named Input Event or a separate write LVar.
+
+For an existing aircraft, omit `profiles` and `integration.id`. Set
+`integration.controlDefaults.override` to its bundled profile key.
+You can also put a complete short-form file inside
+`integration.controlDefaults`. Personal files cannot register trusted adapters,
+select SDK routes, define action sequences or replace scoring rules.
+The live profile uses the characteristics you supply. Category can affect
+live scoring. History keeps the bundled base key, so later rescoring may
+differ if you supplied a different category.
+
+### Short form for controls and voice
+
+This alternative works without aircraft characteristics. Install just one
+of the Example Twin files.
 
 ```yaml
 schemaVersion: 1
@@ -189,6 +280,10 @@ calculator expressions, SDK calls and scripts are unavailable.
 
 ### Rules for authors
 
+- The [five built-in lighting sets](examples/README.md)
+  accept existing files that use `add` for the original personal commands.
+  A replacement keeps the same command ID. Include any extra voice phrases
+  you want for the new target. Other lighting controls keep their defaults.
 - Use `add` for absent commands and `replace` for existing commands. New
   `user.*` commands need a label and an input type. Shared commands keep
   their original label, input type, limits and phrases. Omit `input` and
@@ -432,7 +527,9 @@ only when that exact file can be read. MSFS 2024 modular liveries have no
 unique title, so an unknown custom title falls back to generic or to the manual
 selector. Don't add broad ICAO or folder-name guesses to avoid that.
 
-MSFS keys under `integration.matching`:
+Both personal and bundled MSFS profiles accept `integration.matching.titleEquals`
+for a list of complete titles. Only bundled profiles can use the following
+additional rules.
 
 - `titleContains`, `titleRegex`, `titleExcludes`
 - `configPathContains`, `configPathRegex`, `configPathExcludes`

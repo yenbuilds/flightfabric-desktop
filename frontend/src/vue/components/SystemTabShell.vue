@@ -322,7 +322,7 @@ onUnmounted(() => {
         <section id="system-mobile-access" class="settings-panel">
           <template v-if="canManageHost">
             <h3 class="settings-panel-title">Phone &amp; tablet</h3>
-            <p class="mt-2 text-sm text-muted-fg">Can’t connect? Allow FlightFabric through your firewall on private networks.</p>
+            <p class="mt-2 text-sm text-muted-fg">Can’t connect? Check that your firewall allows FlightFabric on your trusted home network. Never use work, school or public networks.</p>
             <p class="mt-2 text-sm text-muted-fg">After restarting FlightFabric, request a new code on your phone.</p>
             <p v-if="systemHost.alternateIpsLabel" class="mt-2 break-all text-sm text-muted-fg">Other network addresses: {{ systemHost.alternateIpsLabel }}</p>
             <button id="system-mobile-settings-btn" type="button" class="ff-button-secondary mt-3" @click="openPhoneTabletSettings">Connect a phone or tablet</button>
@@ -332,7 +332,7 @@ onUnmounted(() => {
             <p id="system-mobile-pairing-note" class="mt-2 text-sm text-muted-fg">{{ profiles.authorizationScope === 'aircraft-control' ? 'This device is paired for aircraft controls.' : 'This device has view-only access.' }} Each new device needs approval on the PC.</p>
             <p class="mt-2 text-sm text-muted-fg">Open Settings → Devices in FlightFabric on your PC to connect a phone or tablet.</p>
             <template v-if="phoneSetupUrl">
-              <p class="mt-2 text-sm text-warning">Browser connections are unencrypted. Use only on a trusted private network.</p>
+              <p class="mt-2 text-sm text-warning">Browser connections are unencrypted. Use only on a trusted private network. Never use work, school or public networks.</p>
               <p id="system-phone-entry-url" class="my-3 break-all text-sm">{{ systemHost.remotePhoneEntryUrl }}</p>
               <RemoteBrowserQr id="system-mobile-qr" :value="phoneSetupUrl" label="QR code to request FlightFabric access" />
               <button id="system-mobile-copy-btn" type="button" class="ff-button-secondary mt-3" @click="copyMobileLink(systemHost.remotePhoneEntryUrl)">{{ copiedMobileLink ? 'Address copied' : 'Copy address' }}</button>

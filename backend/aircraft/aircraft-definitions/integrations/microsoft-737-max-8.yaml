@@ -45,6 +45,54 @@ integration:
     - bundled/msfs/microsoft-737-max-8
   presentation:
     templateId: microsoft-737-max-8
+  # Experimental lighting for this profile key only. See docs/MSFS-AIRLINER-LIGHTING.md.
+  controlDefaults:
+    schemaVersion: 1
+    override: bundled/msfs/microsoft-737-max-8
+    add:
+      user.captOuter.set: { label: Captain outer, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_OUTBD_DU_BRIGHT_1 }
+      user.captInner.set: { label: Captain inner, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_INBD_DU_BRIGHT_1 }
+      user.foInner.set: { label: First officer inner, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_INBD_DU_BRIGHT_2 }
+      user.foOuter.set: { label: First officer outer, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_OUTBD_DU_BRIGHT_2 }
+      user.pedestalFlood.set: { label: Pedestal flood, input: number, min: 0, max: 1, step: 0.01, inputEvent: PDSTL_LIGHT_FLOOD }
+      user.pedestalPanel.set: { label: Pedestal panel, input: number, min: 0, max: 1, step: 0.01, inputEvent: PDSTL_LIGHT_PANEL }
+      user.panel1.set: { label: Captain panel, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_MAIN_PANEL_BRIGHT_1 }
+      user.panel2.set: { label: First officer panel, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_MAIN_PANEL_BRIGHT_2 }
+      user.map1.set: { label: Captain map, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_MAP_LIGHT_1 }
+      user.map2.set: { label: First officer map, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_MAP_LIGHT_2 }
+      user.background.set: { label: Background, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_BACKGROUND_LIGHT }
+      user.flood.set: { label: Mode panel flood, input: number, min: 0, max: 1, step: 0.01, inputEvent: BEHIND_YOKE_AFDS_FLOOD }
+      user.overhead.set: { label: Overhead panel, input: number, min: 0, max: 1, step: 0.01, inputEvent: PANEL_BRIGHT_PANEL_LIGHT }
+      user.breaker.set: { label: Circuit breaker, input: number, min: 0, max: 1, step: 0.01, inputEvent: PANEL_BRIGHT_CIRCUIT_BREAKER_LIGHT }
+    aliases:
+      "captain outer dim": { command: user.captOuter.set, value: 0.55 }
+      "captain outer normal": { command: user.captOuter.set, value: 0.6 }
+      "captain inner dim": { command: user.captInner.set, value: 0.55 }
+      "captain inner normal": { command: user.captInner.set, value: 0.6 }
+      "first officer inner dim": { command: user.foInner.set, value: 0.55 }
+      "first officer inner normal": { command: user.foInner.set, value: 0.6 }
+      "first officer outer dim": { command: user.foOuter.set, value: 0.55 }
+      "first officer outer normal": { command: user.foOuter.set, value: 0.6 }
+      "pedestal flood low": { command: user.pedestalFlood.set, value: 0.1 }
+      "pedestal flood off": { command: user.pedestalFlood.set, value: 0 }
+      "pedestal panel low": { command: user.pedestalPanel.set, value: 0.1 }
+      "pedestal panel off": { command: user.pedestalPanel.set, value: 0 }
+      "captain panel low": { command: user.panel1.set, value: 0.1 }
+      "captain panel off": { command: user.panel1.set, value: 0 }
+      "first officer panel low": { command: user.panel2.set, value: 0.1 }
+      "first officer panel off": { command: user.panel2.set, value: 0 }
+      "captain map low": { command: user.map1.set, value: 0.1 }
+      "captain map off": { command: user.map1.set, value: 0 }
+      "first officer map low": { command: user.map2.set, value: 0.1 }
+      "first officer map off": { command: user.map2.set, value: 0 }
+      "background low": { command: user.background.set, value: 0.1 }
+      "background off": { command: user.background.set, value: 0 }
+      "mode panel flood low": { command: user.flood.set, value: 0.1 }
+      "mode panel flood off": { command: user.flood.set, value: 0 }
+      "overhead panel low": { command: user.overhead.set, value: 0.1 }
+      "overhead panel off": { command: user.overhead.set, value: 0 }
+      "circuit breaker low": { command: user.breaker.set, value: 0.1 }
+      "circuit breaker off": { command: user.breaker.set, value: 0 }
   commands:
     defaults: none
     bindings:
@@ -1390,7 +1438,7 @@ profiles:
           - PMDG
           - Bredok3D
           - FSLTL
-          - AIG Traffic
+          - Traffic
           - IVAO MTL
           - PassiveAircraft
           - Generic
@@ -1406,7 +1454,7 @@ profiles:
           - passiveaircraft
           - community
           - generic
-        configPathRegex: (?:^|[/\\])(?:fs24-)?asobo-aircraft-b737max8(?:[/\\]|$)|(?:^|[/\\])SimObjects[/\\]Airplanes[/\\]Asobo_B737_MAX8[/\\]aircraft\.cfg$|(?:^|[/\\])SimObjects[/\\]Airplanes[/\\]asobo_b737max[/\\]presets[/\\]asobo[/\\]b737max8_passengers[/\\]config[/\\]aircraft\.cfg$
+        configPathRegex: (?:^|[/\\])(?:fs24-)?asobo-aircraft-b737max8(?:[/\\]|$)|(?:^|[/\\])SimObjects[/\\]Airplanes[/\\]Asobo_B737_MAX8[/\\]aircraft\.cfg$|(?:^|[/\\])SimObjects[/\\]Airplanes[/\\]asobo_b737max[/\\]presets[/\\]asobo[/\\]b737max8_(?:passengers|bbj)[/\\]config[/\\]aircraft\.cfg$
         aircraftCfg:
           _comment: Use aircraft.cfg only when B38M is paired with an exact canonical or Microsoft/Asobo-qualified MAX 8
             title and an exact first-party creator. B38M alone is intentionally insufficient. Optional
@@ -1468,14 +1516,15 @@ profiles:
       developer: Microsoft / Asobo Studio
       platforms:
         - msfs2024
-      updated: 2026-10-02
+      updated: 2026-12-26
       status: experimental
       notes: "Experimental exact passenger-preset integration: 46 fields, 46 guarded actions, seven bounded gauge
         subscriptions. Parked follow-up on 2026-10-02 corrected altitude slot, landing selector confirmation,
         taxi collateral switching and combined POSITION presets. MCP heading, IAS and corrected altitude
         changes/restoration were visually observed; three phase presets passed the production command service.
         Action labels remain untested pending broader acceptance. No flight or variant parity is asserted. See
-        docs/MICROSOFT-737-MAX-PROFILE-VALIDATION.md."
+        docs/MICROSOFT-737-MAX-PROFILE-VALIDATION.md. The 14 experimental brightness controls have separate
+        parked evidence in docs/MSFS-AIRLINER-LIGHTING.md."
     provenance:
       sources:
         - type: official-sdk
@@ -1588,14 +1637,45 @@ profiles:
             this preset. Landing lamp outputs are not fixed switch confirmation because TAXI AUTO illuminates
             them too. Scoped landing selector mirrors come from the separately inspected installed Behavior
             ValueCode.
+        - type: manual-testing
+          authority: operator
+          access: vendor-install
+          supportsActiveMappings: true
+          name: FlightFabric 737 Max 8 Passengers parked lighting observations
+          retrievedAt: 2026-12-25
+          recordedEvidence:
+            document: docs/MSFS-AIRLINER-LIGHTING.md
+            aircraftTitle: 737 Max 8 Passengers
+            configurationPath: SimObjects\Airplanes\asobo_b737max\presets\asobo\b737max8_passengers\config\aircraft.CFG
+            simulatorVersion: 1.9.37.0
+            results:
+              - BEHIND_YOKE_OUTBD_DU_BRIGHT_1
+              - BEHIND_YOKE_INBD_DU_BRIGHT_1
+              - BEHIND_YOKE_INBD_DU_BRIGHT_2
+              - BEHIND_YOKE_OUTBD_DU_BRIGHT_2
+              - PDSTL_LIGHT_FLOOD
+              - PDSTL_LIGHT_PANEL
+              - BEHIND_YOKE_MAIN_PANEL_BRIGHT_1
+              - BEHIND_YOKE_MAIN_PANEL_BRIGHT_2
+              - BEHIND_YOKE_MAP_LIGHT_1
+              - BEHIND_YOKE_MAP_LIGHT_2
+              - BEHIND_YOKE_BACKGROUND_LIGHT
+              - BEHIND_YOKE_AFDS_FLOOD
+              - PANEL_BRIGHT_PANEL_LIGHT
+              - PANEL_BRIGHT_CIRCUIT_BREAKER_LIGHT
+          notes: Parked passenger configuration. Fractional writes returned percentages. Four displays also
+            changed separate potentiometers. Background and circuit breaker have input-only evidence.
       verification:
         status: partial
-        lastVerified: 2026-10-02
+        lastVerified: 2026-12-25
         knownIssues:
+          - The 14 fractional brightness controls have separate parked evidence on the passenger preset.
+            Background and circuit breaker had only Input Event readback.
           - The MSFS 2024 title 737 Max 8 Passengers and exact
             asobo_b737max/presets/asobo/b737max8_passengers/config/aircraft.CFG path were captured live on
-            2026-10-02. The corrected matcher accepts that vendor-qualified path; the unqualified passenger
-            title alone remains insufficient. Older path hints remain provisional. See
+            2026-10-02. The 737 Max 8 BBJ preset was observed under b737max8_bbj in the same Asobo path
+            on 2026-12-26. Neither title alone qualifies. BBJ evidence covers identity and Input Event
+            names only. Passenger cockpit observations do not verify BBJ controls. Older path hints remain provisional. See
             docs/MICROSOFT-737-MAX-PROFILE-VALIDATION.md.
           - The Microsoft Flight Simulator aircraft manuals page does not list a 737 MAX 8 manual.
           - AUTOPILOT_ON and AUTOPILOT_OFF expose only generic simulator master behavior. They cannot select

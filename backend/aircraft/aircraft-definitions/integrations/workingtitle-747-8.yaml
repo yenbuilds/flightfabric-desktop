@@ -7,8 +7,8 @@
 
 # Mapping source notes: workingtitle-747-8/actions.ts
 # Microsoft/Asobo/Working Title do not publish an external 747-8 control
-# contract. Keep this page monitoring-only until exact interactions and
-# independent system-effect readbacks are verified in-sim.
+# contract. The trusted adapter keeps its monitoring fields and no guarded
+# actions. Separate lighting defaults use the recorded parked observations.
 
 # Mapping source notes: workingtitle-747-8/fields.ts
 # No first-party external LVAR/B-var/InputEvent catalogue is published for
@@ -25,6 +25,87 @@ integration:
     - bundled/msfs/workingtitle-747-8
   presentation:
     templateId: workingtitle-747-8
+  # Experimental lighting for this profile key only. See docs/MSFS-AIRLINER-LIGHTING.md.
+  controlDefaults:
+    schemaVersion: 1
+    override: bundled/msfs/workingtitle-747-8
+    replace:
+      lights.nav.set: { standard: true }
+      lights.strobe.set: { standard: true }
+      lights.taxi.set: { standard: true }
+      lights.beacon.set: { inputEvent: LIGHTING_BEACON_1, values: { off: 0, on: 2 } }
+      lights.landing.set: { standard: true }
+    add:
+      lights.wing.set: { inputEvent: LIGHTING_WING_0 }
+      lights.logo.set: { inputEvent: LIGHTING_LOGO_0 }
+      user.panel2.set: { label: Panel 2, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_2 }
+      user.panel4.set: { label: Panel 4, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_4 }
+      user.panel5.set: { label: Panel 5, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_5 }
+      user.panel3.set: { label: Panel 3, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_3 }
+      user.panel1.set: { label: Panel 1, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_1 }
+      user.dimmer26.set: { label: Dimmer 26, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_26 }
+      user.dimmer25.set: { label: Dimmer 25, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_25 }
+      user.dimmer28.set: { label: Dimmer 28, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_28 }
+      user.dimmer29.set: { label: Dimmer 29, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_29 }
+      user.dimmer30.set: { label: Dimmer 30, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_30 }
+      user.dimmer50.set: { label: Dimmer 50, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_50 }
+      user.dimmer27.set: { label: Dimmer 27, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_27 }
+      user.landing1.set: { label: Landing 1, input: boolean, inputEvent: LIGHTING_LANDING_1 }
+      user.landing2.set: { label: Landing 2, input: boolean, inputEvent: LIGHTING_LANDING_2 }
+      user.landing3.set: { label: Landing 3, input: boolean, inputEvent: LIGHTING_LANDING_3 }
+      user.taxi1.set: { label: Taxi 1, input: boolean, inputEvent: LIGHTING_TAXI_1 }
+      user.taxi2.set: { label: Taxi 2, input: boolean, inputEvent: LIGHTING_TAXI_2 }
+      user.taxi3.set: { label: Taxi 3, input: boolean, inputEvent: LIGHTING_TAXI_3 }
+      user.landing4.set: { label: Landing 4, input: boolean, inputEvent: LIGHTING_LANDING_4 }
+      user.glare1.set: { label: Glareshield 1, input: boolean, inputEvent: LIGHTING_GLARESHIELD_1 }
+      user.glare2.set: { label: Glareshield 2, input: boolean, inputEvent: LIGHTING_GLARESHIELD_2 }
+      user.glare3.set: { label: Glareshield 3, input: boolean, inputEvent: LIGHTING_GLARESHIELD_3 }
+      user.pedestal.set: { label: Pedestal, input: boolean, inputEvent: LIGHTING_PEDESTRAL_1 }
+      user.cabin1.set: { label: Cabin 1, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_CABIN_1 }
+      user.cabin2.set: { label: Cabin 2, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_CABIN_2 }
+      user.cabin3.set: { label: Cabin 3, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_CABIN_3 }
+    aliases:
+      "red beacon on": { command: lights.beacon.set, value: true }
+      "red beacon off": { command: lights.beacon.set, value: false }
+      "landing lamps on": { command: lights.landing.set, value: true }
+      "landing lamps off": { command: lights.landing.set, value: false }
+      "panel two brightness {value}": { command: user.panel2.set }
+      "panel four brightness {value}": { command: user.panel4.set }
+      "panel five brightness {value}": { command: user.panel5.set }
+      "panel three brightness {value}": { command: user.panel3.set }
+      "panel one brightness {value}": { command: user.panel1.set }
+      "dimmer two six brightness {value}": { command: user.dimmer26.set }
+      "dimmer two five brightness {value}": { command: user.dimmer25.set }
+      "dimmer two eight brightness {value}": { command: user.dimmer28.set }
+      "dimmer two nine brightness {value}": { command: user.dimmer29.set }
+      "dimmer three zero brightness {value}": { command: user.dimmer30.set }
+      "dimmer five zero brightness {value}": { command: user.dimmer50.set }
+      "dimmer two seven brightness {value}": { command: user.dimmer27.set }
+      "landing one on": { command: user.landing1.set, value: true }
+      "landing one off": { command: user.landing1.set, value: false }
+      "landing two on": { command: user.landing2.set, value: true }
+      "landing two off": { command: user.landing2.set, value: false }
+      "landing three on": { command: user.landing3.set, value: true }
+      "landing three off": { command: user.landing3.set, value: false }
+      "taxi one on": { command: user.taxi1.set, value: true }
+      "taxi one off": { command: user.taxi1.set, value: false }
+      "taxi two on": { command: user.taxi2.set, value: true }
+      "taxi two off": { command: user.taxi2.set, value: false }
+      "taxi three on": { command: user.taxi3.set, value: true }
+      "taxi three off": { command: user.taxi3.set, value: false }
+      "landing four on": { command: user.landing4.set, value: true }
+      "landing four off": { command: user.landing4.set, value: false }
+      "cabin one brightness {value}": { command: user.cabin1.set }
+      "cabin two brightness {value}": { command: user.cabin2.set }
+      "cabin three brightness {value}": { command: user.cabin3.set }
+      "glareshield one on": { command: user.glare1.set, value: true }
+      "glareshield one off": { command: user.glare1.set, value: false }
+      "glareshield two on": { command: user.glare2.set, value: true }
+      "glareshield two off": { command: user.glare2.set, value: false }
+      "glareshield three on": { command: user.glare3.set, value: true }
+      "glareshield three off": { command: user.glare3.set, value: false }
+      "pedestal light on": { command: user.pedestal.set, value: true }
+      "pedestal light off": { command: user.pedestal.set, value: false }
   fields:
     # Observed state: sources and decoders retain their original order.
 
@@ -718,12 +799,13 @@ profiles:
       platforms:
         - msfs2020
         - msfs2024
-      updated: 2026-08-02
-      status: partial
+      updated: 2026-12-26
+      status: experimental
       notes: First-party Boeing 747-8 profile published by Microsoft and developed by Asobo Studio. It covers the
         MSFS 2024 passenger 747-8i and freighter 747-8F; MSFS 2020 included the 747-8i. Working Title supplies
         the documented avionics and is credited for the manuals. The exact trusted adapter exposes four-engine
-        standard-SimVar monitoring only; custom telemetry and aircraft-specific writes remain inactive.
+        standard-SimVar monitoring. The 33 experimental lighting controls have separate parked evidence in
+        docs/MSFS-AIRLINER-LIGHTING.md.
     provenance:
       sources:
         - type: official-docs
@@ -750,18 +832,70 @@ profiles:
           name: MSFS 2024 Avionics Framework - Key Events
           url: https://microsoft.github.io/msfs-avionics-mirror/2024/docs/interacting-with-msfs/key-events/
           retrievedAt: 2026-07-19
-          notes: Documents key events as simulator control bindings. This profile does not add custom key-event
-            mappings; it only permits FlightFabric's narrow standard gear/flaps fallback.
+          notes: Documents the key-event transport for standard gear and flap fallback. See the electrical
+            event reference below for the separate lighting controls.
+        - type: official-sdk
+          authority: simulator-vendor
+          access: public
+          supportsActiveMappings: true
+          name: MSFS 2024 SDK - Aircraft Electrical Events
+          url: https://docs.flightsimulator.com/msfs2024/retail/programming-apis/key-events/aircraft-electrical-events/
+          retrievedAt: 2026-12-26
+          notes: Fixed 0/1 targets for NAV_LIGHTS_SET, STROBES_SET, TAXI_LIGHTS_SET and LANDING_LIGHTS_SET.
+            The 747 beacon uses a separate observed Input Event.
+        - type: manual-testing
+          authority: operator
+          access: vendor-install
+          supportsActiveMappings: true
+          name: FlightFabric 747-8i parked lighting observations
+          retrievedAt: 2026-12-25
+          recordedEvidence:
+            document: docs/MSFS-AIRLINER-LIGHTING.md
+            aircraftTitle: 747-8i
+            configurationPath: SimObjects\Airplanes\asobo_b747_8i\presets\microsoft\a_b747_8_passenger\config\aircraft.CFG
+            simulatorVersion: 1.9.37.0
+            results:
+              - LIGHTING_BEACON_1
+              - LIGHTING_WING_0
+              - LIGHTING_LOGO_0
+              - LIGHTING_PANEL_2
+              - LIGHTING_PANEL_4
+              - LIGHTING_PANEL_5
+              - LIGHTING_PANEL_3
+              - LIGHTING_PANEL_1
+              - LIGHTING_POTENTIOMETER_26
+              - LIGHTING_POTENTIOMETER_25
+              - LIGHTING_POTENTIOMETER_28
+              - LIGHTING_POTENTIOMETER_29
+              - LIGHTING_POTENTIOMETER_30
+              - LIGHTING_POTENTIOMETER_50
+              - LIGHTING_POTENTIOMETER_27
+              - LIGHTING_LANDING_1
+              - LIGHTING_LANDING_2
+              - LIGHTING_LANDING_3
+              - LIGHTING_TAXI_1
+              - LIGHTING_TAXI_2
+              - LIGHTING_TAXI_3
+              - LIGHTING_LANDING_4
+              - LIGHTING_GLARESHIELD_1
+              - LIGHTING_GLARESHIELD_2
+              - LIGHTING_GLARESHIELD_3
+              - LIGHTING_PEDESTRAL_1
+              - LIGHTING_CABIN_1
+              - LIGHTING_CABIN_2
+              - LIGHTING_CABIN_3
+          notes: Parked 747-8i. Beacon read 2 and 0 with the generic flag still on. Some controls supplied only
+            their own Input Event reading. Freighter behavior remains unverified.
       verification:
         status: partial
-        lastVerified: 2026-07-19
+        lastVerified: 2026-12-25
         knownIssues:
-          - Package and SimObject matching uses documented product identifiers; stock 747-8i and 747-8F
-            runtime titles still need in-sim verification.
+          - Only the passenger 747-8i had parked lighting checks. The 747-8F has menu evidence only.
+            On the passenger preset the generic beacon flag stayed on at both tested selector positions.
+          - SimConnect reported 747-8i parked and 747-8F in the MSFS 2024 menu. MSFS 2020 remains untested.
           - Flap detent labels are source-backed, but their runtime handle-index order needs in-sim
             verification.
           - The cited Microsoft, Asobo, and Working Title sources do not define a 747-8 LVAR, B-var, or
             input-event integration map.
-          - The cited sources do not define an external control contract, so aircraft-specific writes remain
-            blocked; the official manual's separate autopilot ON/OFF requirement also rules out generic
-            autopilot-master fallback.
+          - The manual requires separate autopilot ON/OFF commands. Generic autopilot-master fallback
+            remains blocked. The parked lighting observations do not establish any guidance commands.

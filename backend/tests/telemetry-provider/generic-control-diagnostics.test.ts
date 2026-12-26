@@ -16,7 +16,10 @@ const bits = { nav: 1, beacon: 2, landing: 4, taxi: 8, strobe: 16 };
 
 function harness({ initialLightMask = 0, initialSampleAgeMs = 0 } = {}) {
   const provider = new SimConnectTelemetryProvider();
+  provider._connected = true;
   const bridge = new LvarSidecarBridge();
+  bridge._started = true;
+  provider._lvarBridge = bridge;
   const messages = [];
   const native = { status: 'running', updatedAt: new Date().toISOString() };
   const gauge = { status: 'running', source: 'test-sidecar', profileId: profileKey, values: {} as Record<string, unknown>, snapshotSequence: 1, updatedAt: native.updatedAt };
@@ -157,6 +160,23 @@ test('post-dispatch profile change or disconnect interrupts observation without 
     assert.equal(result.code, reason === 'profile' ? 'stale_profile' : 'observation_interrupted');
     assert.equal(h.messages.length, 1);
   }
+});
+
+test('a generic light command cannot report delivery across a rapid reconnect', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const h = harness();
+  const pending = h.execute();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.messages.length, 1);
+  h.provider._handleRustSimvarStatus({ status: 'disconnected' });
+  h.provider._handleRustSimvarStatus({ status: 'running' });
+  h.updateNative({ lightStates: bits.beacon });
+  t.mock.timers.tick(1500);
+  const result = await pending;
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'stale_connection');
+  assert.equal(result.executionStarted, true);
+  assert.equal(h.messages.length, 1);
 });
 
 test('negative acknowledgement and transport exception retain one dispatch and diagnostic context', async () => {

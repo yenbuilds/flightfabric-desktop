@@ -65,19 +65,16 @@ Backend changes apply after you restart the app.
 ## Phones and tablets
 
 Remote access is off by default. Turn on `network.remoteAccess` only on a
-private network you trust. Other devices can then open the app on port `8100`
-and see a read-only view.
+trusted private network. Browser traffic isn't encrypted, so don't use work,
+school, guest or public networks.
 
-Aircraft controls also need `network.remoteAircraftControl`, which is on by
-default. A device gets control in one of two ways:
+Every browser needs approval on the simulator PC, even for viewing only.
+Match the six-digit code before approving access. Aircraft controls also
+require `network.remoteAircraftControl`, which is on by default. Approval
+lasts up to 12 hours or until FlightFabric restarts. See the
+[phone and tablet setup steps](../README.md#phone-tablet-or-second-computer).
 
-- It asks for controls and you approve the matching code on the simulator PC.
-  The approval lasts up to 12 hours.
-- It opens the link shown on `http://localhost:8100/setup` on the simulator PC.
-  The link works until the backend restarts, so keep it and its QR code private.
-
-Neither way lets the device change settings or reach recordings, history or
-profiles.
+Paired devices cannot change settings or reach recordings, history or profiles.
 
 If a phone can't connect:
 

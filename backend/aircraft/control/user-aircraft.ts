@@ -3,19 +3,39 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createDocumentValidator, readUserYaml } from '../integration-engine/yaml-reader';
+import { attachLegacyCompatibilityAliases } from '../profiles/aircraft-profile-model.js';
 import type { AircraftCommandBinding, AircraftCommandDefinition, AircraftCommandInput } from '../integration-engine/schemas/command-schema';
+import type { AircraftIntegrationFieldSource } from '../integration-engine/integration-types';
 
 type Press = { lvar?: string; inputEvent?: string; value?: number; release?: number };
 type Control = Press & {
   label?: string; input?: 'boolean' | 'enum' | 'number' | 'button' | 'rotary';
-  readLvar?: string; values?: Record<string, number>; standard?: true;
+  readLvar?: string; readField?: string; values?: Record<string, number>; standard?: true;
+  readback?: { fieldId: string; expectedInput: true; freshness: 'field'; timeoutMs: number };
   min?: number; max?: number; step?: number; units?: string;
   increase?: Press; decrease?: Press;
 };
 type Alias = { command: string; value?: boolean | string | number };
+type LocalAircraft = {
+  category?: string;
+  engines?: { count: number; type: string };
+  flaps?: { notches: { value: number; label: string }[]; landingNotches?: number[] };
+};
+type Fields = Record<string, { sources: [AircraftIntegrationFieldSource] }>;
 type Document = {
   override?: string; id?: string; name?: string; match?: { msfsTitles: string[] };
   add?: Record<string, Control>; replace?: Record<string, Control>; aliases?: Record<string, Alias>;
+  aircraft?: LocalAircraft; fields?: Fields;
+};
+type AircraftDocument = {
+  profiles?: Record<string, {
+    id: string; name: string; aircraft: LocalAircraft;
+    integration: { matching: { titleEquals: string[] } };
+  }>;
+  integration?: { id?: string; controlDefaults: Document; fields?: Fields };
+};
+export type AircraftControlDefaults = Pick<Document, 'add' | 'replace' | 'aliases'> & {
+  schemaVersion: 1; override: string;
 };
 type StandardWrite = {
   type: 'standard'; name: string; control: 'lights' | 'autopilot' | 'radios' | 'spoilers' | 'autobrake';
@@ -24,17 +44,21 @@ type StandardWrite = {
 type Write = { type: 'lvar' | 'input-event'; name: string; release?: number } | StandardWrite;
 type LocalControl = {
   field: string; read?: string; decode?: Record<string, unknown>; writes: Map<string, Write>;
+  confirmationTimeoutMs?: number;
 };
 type Configuration = {
   id: string; bindings: readonly AircraftCommandBinding[];
   definitions: Readonly<Record<string, AircraftCommandDefinition>>;
 };
-type Aircraft = {
+export type CompiledAircraft = {
   key: string; name: string; titles: string[]; profile: object; configuration: Configuration;
   controls: Map<string, LocalControl>; aliases: Record<string, Alias>;
 };
-type Compiler = {
-  base: (override: string | undefined, titles: readonly string[]) => { profile: object; name: string; bindings: readonly AircraftCommandBinding[]; id: string } | null;
+export type AircraftControlCompiler = {
+  base: (override: string | undefined, titles: readonly string[]) => {
+    profile: object; name: string; bindings: readonly AircraftCommandBinding[]; id: string;
+    defaults?: CompiledAircraft;
+  } | null;
   definitions: Configuration['definitions'];
   speechPatterns: readonly string[];
   eligible: (profile: object, binding: AircraftCommandBinding) => boolean;
@@ -46,6 +70,7 @@ const lightId = /^lights\.(nav|beacon|strobe|landing|taxi|wing|logo|wheelWell)\.
 const { definitions } = require('../profiles/user-aircraft-schema.json');
 const validateVoice = createDocumentValidator<Document>({ definitions, $ref: '#/definitions/voice' });
 const validateAircraft = createDocumentValidator<Document>({ definitions, $ref: '#/definitions/aircraft' });
+const validateDocument = createDocumentValidator<AircraftDocument>({ definitions, $ref: '#/definitions/aircraftDocument' });
 
 // Only these shared command IDs can opt into a standard MSFS operation.
 // Event names, encoding and parameters stay in the control service and provider.
@@ -66,13 +91,11 @@ function standardWrite(id: string): StandardWrite | undefined {
   }
 }
 
-function normalizeTitle(title: unknown) {
+export function normalizeAircraftTitle(title: unknown) {
   return typeof title === 'string' ? title.trim().replace(/\s+/g, ' ').toLowerCase() : '';
 }
 
-function read(file: string, voice = false) {
-  const data = readUserYaml(file);
-  const validate = voice ? validateVoice : validateAircraft;
+function checked<T>(data: unknown, validate: import('ajv').ValidateFunction<T>): T {
   if (!validate(data)) {
     const issue = validate.errors?.[0];
     const key = issue?.params.additionalProperty ?? issue?.params.missingProperty ?? '';
@@ -81,14 +104,69 @@ function read(file: string, voice = false) {
   return data;
 }
 
-function compileAliases(data: Document, compiler: Compiler, configuration?: Configuration) {
-  const result: Record<string, Alias> = Object.create(null);
-  if (!data.aliases) return result;
-  // Reserve built-in literals and value slots even on an aircraft which lacks
-  // the command. The live interpreter also checks its aircraft-specific forms.
+// Read only data supported by both formats. A local profile cannot supply
+// registry identity, inheritance, adapter routes, templates or scoring rules.
+export function readAircraft(file: string): Document {
+  const data = readUserYaml(file);
+  if (!data || typeof data !== 'object' || (!Object.hasOwn(data, 'profiles') && !Object.hasOwn(data, 'integration'))) {
+    return checked(data, validateAircraft);
+  }
+  const { profiles, integration } = checked(data, validateDocument);
+  const defaults = integration?.controlDefaults;
+  const fields = integration?.fields;
+  if (!profiles) {
+    if (!defaults || defaults.override?.startsWith('local/')) throw new Error('Missing local profile in this document');
+    if (integration?.id && integration.id !== (defaults.id ?? defaults.override?.split('/')[2])) {
+      throw new Error('Integration id must match the aircraft id');
+    }
+    return { ...defaults, fields };
+  }
+  const [[key, profile]] = Object.entries(profiles);
+  const { id, name, aircraft } = profile;
+  if (key !== 'local/msfs/' + id || (integration?.id && integration.id !== id)
+      || (defaults && (defaults.override !== key || defaults.id || defaults.name || defaults.match))) {
+    throw new Error('Profile key, id and control defaults must identify the same local aircraft');
+  }
+  const flaps = aircraft.flaps;
+  if (flaps) {
+    const positions = new Set(flaps.notches.map(notch => notch.value));
+    if (positions.size !== flaps.notches.length || flaps.landingNotches?.some(value => !positions.has(value))) {
+      throw new Error('Use distinct flap values and list only declared detents in landingNotches');
+    }
+  }
+  return { id, name, aircraft, fields, match: { msfsTitles: profile.integration.matching.titleEquals },
+    add: defaults?.add, replace: defaults?.replace, aliases: defaults?.aliases };
+}
+
+function indicationSource(item: Control, input: AircraftCommandInput, fields: Fields | undefined, description: string) {
+  const id = item.readback?.fieldId ?? item.readField;
+  if (!id) return;
+  const source = fields?.[id]?.sources[0];
+  if (item.readLvar || (item.readField && item.readback) || !source || source.route.type !== 'lvar' || source.decode.type !== input.kind) {
+    throw new Error(`${description} needs one compatible field from this document`);
+  }
+  if (item.readback && (item.standard || item.lvar?.toLowerCase() === source.route.name.toLowerCase())) {
+    throw new Error(`${description} needs an independent readback for a named Input Event or LVar`);
+  }
+  const { decode } = source;
+  if (decode.type === 'boolean' && decode.trueValues.some(value => decode.falseValues.includes(value))) {
+    throw new Error(`${description} has overlapping true and false values`);
+  }
+  if (decode.type === 'enum' && input.kind === 'enum') {
+    const values = new Set(Object.values(decode.values));
+    if (values.size !== input.values.length || input.values.some(value => !values.has(value))
+        || Object.keys(decode.values).some(key => String(Number(key)) !== key)) {
+      throw new Error(`${description} needs a numeric field mapping for every position`);
+    }
+  }
+  return { id, name: source.route.name, decode };
+}
+
+// Reserve the whole spoken input slot, including incomplete and invalid values.
+export function reservedPhraseMatcher(patterns: readonly string[]) {
   const literals = new Set<string>();
   const slots: string[][] = [];
-  for (const raw of compiler.speechPatterns) {
+  for (const raw of patterns) {
     const pattern = raw.toLowerCase();
     if (!pattern.includes('{value}')) literals.add(pattern);
     else {
@@ -97,14 +175,21 @@ function compileAliases(data: Document, compiler: Compiler, configuration?: Conf
       if (prefix.startsWith('set ')) slots.push([prefix.slice(4), suffix]);
     }
   }
+  return (key: string) => literals.has(key) || slots.some(([prefix, suffix]) => (prefix || suffix)
+    && (!prefix || key === prefix || key.startsWith(prefix + ' '))
+    && (!suffix || key === suffix || key.endsWith(' ' + suffix)));
+}
+
+function compileAliases(data: Document, compiler: AircraftControlCompiler, configuration?: Configuration) {
+  const result: Record<string, Alias> = Object.create(null);
+  if (!data.aliases) return result;
+  // Shared phrases stay reserved even on an aircraft which lacks the command.
+  const reserved = reservedPhraseMatcher(compiler.speechPatterns);
   for (const [phrase, alias] of Object.entries(data.aliases || {})) {
     const key = phrase.toLowerCase();
     const definition = (configuration?.definitions ?? compiler.definitions)[alias.command];
     const binding = configuration?.bindings.find(item => item.commandId === alias.command);
-    const occupied = literals.has(key) || slots.some(([prefix, suffix]) => (prefix || suffix)
-      && (!prefix || key === prefix || key.startsWith(prefix + ' '))
-      && (!suffix || key === suffix || key.endsWith(' ' + suffix)));
-    if (result[key] || occupied || /^(show|open) .+ panel$/.test(key)) {
+    if (result[key] || reserved(key) || /^(show|open) .+ panel$/.test(key)) {
       throw new Error(`Duplicate or reserved phrase "${phrase}"`);
     }
     const numeric = key.endsWith(' {value}');
@@ -199,26 +284,30 @@ function compileControl(item: Control, commandId: string, input: AircraftCommand
     ...(route.read ? { indication: { fields: [field] } } : {}) } };
 }
 
-function compileAircraft(data: Document, compiler: Compiler): Aircraft {
+export function compileAircraft(data: Document, compiler: AircraftControlCompiler, bundled = false): CompiledAircraft {
   const { override, id, name, match } = data;
   if (override ? (id || name || match || override === GENERIC) : (!id || !name || !match)) {
     throw new Error('Use either a concrete override or id, name and match.msfsTitles');
   }
   const key = override || `local/msfs/${id}`;
-  const titles = match?.msfsTitles.map(normalizeTitle) || [];
+  const titles = match?.msfsTitles.map(normalizeAircraftTitle) || [];
   if (titles.some(title => !title) || new Set(titles).size !== titles.length) throw new Error('Empty or repeated aircraft title');
   const base = compiler.base(override, titles);
   if (!base) throw new Error('Unknown or abstract aircraft');
   const bindings = new Map(base.bindings.map(item => [item.commandId, item]));
   const definitions = { ...compiler.definitions };
   const routes = new Map<string, LocalControl>();
+  const referencedFields = new Set<string>();
   for (const mode of ['add', 'replace'] as const) {
     for (const [commandId, item] of Object.entries(data[mode] || {})) {
+      // Old files use add for commands now included with the aircraft. Keep
+      // accepting those files and allow an explicit replacement as well.
       const existing = bindings.get(commandId);
+      const replacesDefault = mode === 'replace' && base.defaults?.controls.has(commandId);
       const custom = commandId.startsWith('user.');
       const standard = item.standard ? standardWrite(commandId) : undefined;
       const description = `${mode}.${commandId}`;
-      if (routes.has(commandId) || Boolean(existing) !== (mode === 'replace')) {
+      if (routes.has(commandId) || (!replacesDefault && Boolean(existing) !== (mode === 'replace'))) {
         throw new Error(`${description} conflicts with an existing binding or is missing its replacement target`);
       }
       const original = definitions[commandId];
@@ -228,15 +317,36 @@ function compileAircraft(data: Document, compiler: Compiler): Aircraft {
         throw new Error(`${description} is not an eligible control`);
       }
       const input = custom ? customInput(item, description) : existing?.input ?? original.input;
-      const { route, binding } = compileControl(item, commandId, input, `userControl.value${routes.size}`, description, standard);
+      const source = indicationSource(item, input, data.fields, description);
+      const control = source ? { ...item, readLvar: source.name } : item;
+      const { route, binding } = compileControl(control, commandId, input, `userControl.value${routes.size}`, description, standard);
+      if (source) {
+        route.decode = source.decode;
+        if (item.readback) route.confirmationTimeoutMs = item.readback.timeoutMs;
+        referencedFields.add(source.id);
+      }
       routes.set(commandId, route);
       definitions[commandId] = custom
-        ? { id: commandId, label: item.label!, group: 'user', input }
+        ? { id: commandId, label: item.label!, group: bundled ? 'lights' : 'user', input }
         : { ...original, input, indication: undefined };
       bindings.set(commandId, { ...binding, ...(existing?.speech ? { speech: existing.speech } : {}) });
     }
   }
-  if (routes.size > 64 || (!routes.size && (!override || !data.aliases))) throw new Error('Expected 1 to 64 controls or an override with aliases');
+  if (Object.keys(data.fields ?? {}).length !== referencedFields.size) throw new Error('Each field needs a control using readField or readback');
+  if (routes.size > 64 || (!routes.size && !data.aircraft && (!override || !data.aliases))) throw new Error('Expected 1 to 64 controls or an override with aliases');
+  // Apply untouched defaults after validating the personal document against
+  // the original bindings. They consume none of the user's 64 control slots.
+  const defaults = base.defaults;
+  if (defaults) {
+    for (const binding of defaults.configuration.bindings) {
+      const id = binding.commandId;
+      const route = defaults.controls.get(id);
+      if (!route || routes.has(id)) continue;
+      bindings.set(id, binding);
+      definitions[id] = defaults.configuration.definitions[id];
+      routes.set(id, route);
+    }
+  }
   const configuration = { id: base.id, bindings: [...bindings.values()], definitions };
   return { profile: base.profile, key, name: name || base.name, titles, configuration, controls: routes, aliases: compileAliases(data, compiler, configuration) };
 }
@@ -249,9 +359,9 @@ function directory(folder: string) {
 }
 
 // The active view is distinct from the cached bundled object, including when two
-// local aircraft share a base. No document data is spread into the trusted profile.
+// local aircraft share a base. Only the view receives local aircraft data.
 class UserAircraft {
-  private views = new WeakMap<object, Aircraft>();
+  private views = new WeakMap<object, CompiledAircraft>();
   private readonly studios = new Map<string, object>();
   private readonly titles = new Map<string, object>();
   readonly profiles: { name: string; qualifiedId: string; simulator: string }[] = [];
@@ -260,12 +370,12 @@ class UserAircraft {
   get(profile: unknown) { return profile && typeof profile === 'object' ? this.views.get(profile) : undefined; }
   studio(key: string) { return this.studios.get(key); }
   select<T extends object>(base: T, key: string, title: unknown): T {
-    const exact = this.titles.get(normalizeTitle(title));
+    const exact = this.titles.get(normalizeAircraftTitle(title));
     const view = exact && this.get(exact)?.profile === base ? exact : this.studios.get(key);
     return view ? view as T : base;
   }
 
-  load(root: string, compiler: Compiler) {
+  load(root: string, compiler: AircraftControlCompiler) {
     this.views = new WeakMap();
     this.studios.clear();
     this.titles.clear();
@@ -281,7 +391,7 @@ class UserAircraft {
       if (!directory(root) || !directory(folder)) return;
       const voice = path.join(folder, 'voice.yaml');
       try {
-        if (fs.lstatSync(voice, { throwIfNoEntry: false })) this.aliases = compileAliases(read(voice, true), compiler);
+        if (fs.lstatSync(voice, { throwIfNoEntry: false })) this.aliases = compileAliases(checked(readUserYaml(voice), validateVoice), compiler);
       } catch (error) { report('voice.yaml', error); }
       if (!directory(aircraft)) return;
       const files: string[] = [];
@@ -296,11 +406,12 @@ class UserAircraft {
           if (files.length > 64) throw new Error('At most 64 aircraft files are supported');
         }
       } finally { dir.closeSync(); }
-      const pending = new Map<string, { plane: Aircraft; claims: string[] }>();
+      const pending = new Map<string, { plane: CompiledAircraft; claims: string[]; aircraft?: LocalAircraft }>();
       const claimed = new Set<string>(), conflicts = new Set<string>();
       for (const file of files.sort()) {
         try {
-          const plane = compileAircraft(read(path.join(aircraft, file)), compiler);
+          const document = readAircraft(path.join(aircraft, file));
+          const plane = compileAircraft(document, compiler);
           if (Object.keys(plane.aliases).some(key => Object.hasOwn(this.aliases, key))) {
             throw new Error('Repeated phrase from voice.yaml');
           }
@@ -309,15 +420,19 @@ class UserAircraft {
             if (claimed.has(claim)) conflicts.add(claim);
             claimed.add(claim);
           }
-          pending.set(file, { plane, claims });
+          pending.set(file, { plane, claims, aircraft: document.aircraft });
         } catch (error) { report(file, error); }
       }
-      for (const [file, { plane, claims }] of pending) {
+      for (const [file, { plane, claims, aircraft }] of pending) {
         if (claims.some(claim => conflicts.has(claim))) {
           report(file, new Error('Duplicate profile, override or aircraft title'));
           continue;
         }
-        const view = { ...plane.profile };
+        const base: { aircraft?: object } = plane.profile;
+        const view = aircraft ? { ...base, name: plane.name, aircraft: { ...base.aircraft, ...aircraft } } : { ...base };
+        // Spreading a profile drops its non-enumerable telemetry and aircraft
+        // getters. Rebind them to the view so local detents are visible too.
+        attachLegacyCompatibilityAliases(view);
         this.views.set(view, plane);
         this.studios.set(plane.key, view);
         for (const title of plane.titles) this.titles.set(title, view);

@@ -101,6 +101,7 @@ function validateProfile(profile: GenericRecord): GenericRecord {
         typeof aircraftCfg[key] === 'object' &&
         Object.keys(aircraftCfg[key]).some((fieldName: string) => !fieldName.startsWith('_')));
     const hasMsfsRules =
+      (Array.isArray(matching.titleEquals) && matching.titleEquals.length > 0) ||
       (Array.isArray(matching.titleContains) && matching.titleContains.length > 0) ||
       typeof matching.titleRegex === 'string' ||
       hasAircraftCfgRules;
@@ -111,7 +112,7 @@ function validateProfile(profile: GenericRecord): GenericRecord {
         (Array.isArray(matching.xplane.acfFileNames) && matching.xplane.acfFileNames.length > 0) ||
         (Array.isArray(matching.xplane.aliases) && matching.xplane.aliases.length > 0));
     if (profile.id !== 'generic' && !hasMsfsRules && !hasXplaneRules) {
-      addWarning('No auto-detection rules - add titleContains/titleRegex/aircraftCfg for MSFS or matching.xplane.* for X-Plane');
+      addWarning('No auto-detection rules - add titleEquals/titleContains/titleRegex/aircraftCfg for MSFS or matching.xplane.* for X-Plane');
     }
   }
 

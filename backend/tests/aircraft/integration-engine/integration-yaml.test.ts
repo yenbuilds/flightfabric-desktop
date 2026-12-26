@@ -59,6 +59,20 @@ function rejects(contents: string, reason: RegExp) {
   }));
 }
 
+test('bundled lighting requires the owning profile and rejects other control transports', () => {
+  const source = join(ORIGINAL_SOURCE_DIR, '../aircraft-definitions/integrations/asobo-787.yaml');
+  const data = require('yaml').parse(readFileSync(source, 'utf8'));
+  const defaults = data.integration.controlDefaults;
+  const changed = (patch: object) => JSON.stringify({
+    ...data, integration: { ...data.integration, controlDefaults: { ...defaults, ...patch } },
+  });
+  rejects(changed({ override: 'bundled/msfs/horizon-787-9' }), /trusted profile/);
+  rejects(JSON.stringify({ ...data, profiles: undefined }), /trusted profile/);
+  rejects(changed({ replace: defaults.add }), /distinct direct lighting/);
+  rejects(changed({ add: { 'user.test.set': { input: 'boolean', label: 'Test', lvar: 'L:TEST' } } }), /direct lighting/);
+  rejects(changed({ add: { 'user.test.set': { inputEvent: 'bad name' } } }), /controlDefaults/);
+});
+
 test('all migrated integrations retain the independent pre-conversion catalogue fingerprints', () => {
   const baseline = JSON.parse(readFileSync(join(process.cwd(), 'tests/fixtures/aircraft-yaml-catalogue-baseline.json'), 'utf8'));
   const { projectPreExecutionCatalogue } = require(join(process.cwd(), 'tests/helpers/pre-execution-catalogue-projection.js'));

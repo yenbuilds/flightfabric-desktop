@@ -315,12 +315,18 @@ test('CDU replies allow read-only viewing without leaking diagnostics or removin
   assert.equal(projectServerMessageForClient({}, { ...message, ok: false, error: 'Failed at C:\\private\\sdk.dll' })?.error, 'CDU request failed.');
 });
 
-test('outbound projection keeps privileged payloads intact and sanitizes Trusted-LAN payloads', () => {
+test('only the local desktop receives private aircraft paths and voice aliases', () => {
   const profileMessage = {
     type: 'aircraftProfile',
     profile: {
       id: 'fixture',
       name: 'Fixture Aircraft',
+      controlCapabilities: {
+        aircraftCommands: {
+          commands: [{ id: 'lights.beacon.set', label: 'Beacon' }],
+          personalAliases: { 'start the beacon': { command: 'lights.beacon.set', value: true } },
+        },
+      },
       aircraftTitle: 'C:\\Users\\pilot\\AppData\\Local\\Packages\\aircraft.cfg',
       aircraftConfigPath: 'C:\\Users\\pilot\\AppData\\Local\\Packages\\aircraft.cfg',
     },
@@ -330,11 +336,16 @@ test('outbound projection keeps privileged payloads intact and sanitizes Trusted
   };
 
   assert.equal(
-    projectServerMessageForClient({ __ffPrivilegedClient: true }, profileMessage),
+    projectServerMessageForClient({ __ffPrivilegedClient: true, __ffLoopbackClient: true }, profileMessage),
     profileMessage,
   );
 
   const projectedProfile = projectServerMessageForClient({}, profileMessage);
+  const remote = projectServerMessageForClient({ __ffPrivilegedClient: true, __ffLoopbackClient: false }, profileMessage);
+  assert.deepEqual(remote, projectedProfile);
+  const catalogue = projectedProfile?.profile.controlCapabilities.aircraftCommands;
+  assert.equal(catalogue.personalAliases, undefined);
+  assert.deepEqual(catalogue.commands, profileMessage.profile.controlCapabilities.aircraftCommands.commands);
   assert.equal(projectedProfile?.profile.aircraftConfigPath, undefined);
   assert.equal(projectedProfile?.profile.aircraftTitle, 'Fixture Aircraft');
   assert.equal(projectedProfile?.previousAircraftConfigPath, undefined);

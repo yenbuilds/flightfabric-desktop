@@ -845,6 +845,9 @@ async function main() {
         commands = ['landing', 'taxi', 'runwayTurnoff'].map(target => controls.getAircraftCommand(`lights.${target}.set`));
       });
       const visible = commands.some(Boolean);
+      if (entry.id === 'asobo-787' || entry.id === 'workingtitle-747-8') {
+        assert.deepEqual(commands.map(Boolean), [true, true, false], entry.id);
+      }
       assert.equal(html.includes('data-exterior-light-controls'), visible, entry.id);
       if (!visible) continue;
       enabled++;
@@ -855,8 +858,8 @@ async function main() {
         assert.ok(buttons.every(button => /\sdisabled(?:\s|=|>)/.test(button) === !commands[index]), `${entry.id}: ${target}`);
       }
     }
-    // The full native Input Event transport also exposes A380 and MAX lights.
-    assert.equal(enabled, 28); assert.equal(turnoff, 16);
+    // The stock 787 and 747 now expose the two standard landing and taxi controls.
+    assert.equal(enabled, 30); assert.equal(turnoff, 16);
   });
 
   await test('X-Plane cockpit targets and switches follow live values, capability and pending state', async () => {
@@ -2645,6 +2648,7 @@ async function main() {
       assert.match(html, /Enable controls on this device/, 'pairing action should explain the safe initial state');
       assert.match(html, /approve the matching code on your FlightFabric PC/, 'pairing action should explain the PC verification step');
       assert.match(html, /Browser connections are unencrypted\./, 'the device should warn before requesting access');
+      assert.match(html, /Never use work, school or public networks/, 'the device should warn against pairing on shared networks');
       assert.match(html, /id="device-pairing-request-btn"/, 'pairing action should expose one clear request button');
       assert.doesNotMatch(html, /aircraftControlToken=/, 'camera-free pairing UI must not render a bearer token');
     } finally {

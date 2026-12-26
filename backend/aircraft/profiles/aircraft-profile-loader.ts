@@ -21,7 +21,7 @@ const path = require('path') as typeof import('path');
 const Debug = require('../../core/debug.js') as {
   log: (scope: string, message: string, meta?: Record<string, unknown>) => void;
 };
-import { userAircraft } from '../control/user-aircraft';
+import { normalizeAircraftTitle, userAircraft } from '../control/user-aircraft';
 const config = require('../../core/config.js') as {
   aircraft?: { profile?: string | null };
   simconnect?: { protocol?: unknown };
@@ -133,6 +133,7 @@ type StabilityScoringCriteriaOverrides = Partial<{
 
 type ProfileSummary = {
   abstract: boolean;
+  hasControlDefaults?: true;
   bundledProfileKey: string | null;
   id: string;
   localOverrideUpdateStatus: 'changed' | 'legacy' | null;
@@ -876,6 +877,12 @@ function scoreProfileMatch(
     score += aircraftCfgScore;
   }
 
+  if (titleLower && Array.isArray(matching.titleEquals)
+      && matching.titleEquals.some((value: unknown) => normalizeAircraftTitle(value) === normalizeAircraftTitle(titleLower))) {
+    matched = true;
+    score += 20;
+  }
+
   if (Array.isArray(matching.titleContains)) {
     for (const needle of matching.titleContains) {
       const needleLower = String(needle || '').toLowerCase();
@@ -999,8 +1006,9 @@ function getProfileSpecificityTokens(profile: LoadedProfile | null | undefined):
     tokens.add(token);
   }
 
-  if (Array.isArray(matching?.titleContains)) {
-    for (const title of matching.titleContains) {
+  for (const titles of [matching?.titleEquals, matching?.titleContains]) {
+    if (!Array.isArray(titles)) continue;
+    for (const title of titles) {
       for (const token of extractSpecificityTokensFromText(title)) {
         tokens.add(token);
       }
@@ -1135,10 +1143,9 @@ function detectProfile(title: unknown, { hint, xplane }: DetectOptions = {}): Lo
     || normalizeMatchText(xplane?.id)
     || 'unknown aircraft';
 
-  Debug.log('profile-loader', `No match for "${aircraftIdentity}", using generic`);
-  console.warn(`[Profile] No aircraft profile found for "${aircraftIdentity}" - using generic fallback.`);
+  Debug.log('profile-loader', `No bundled match for "${aircraftIdentity}", using generic base`);
+  console.warn(`[Profile] No bundled aircraft profile matched "${aircraftIdentity}". Using the generic base.`);
   console.warn('[Profile] Stability scoring may be inaccurate.');
-  console.warn('[Profile] Want to help? Create a profile: see backend/aircraft/profiles/README.md');
 
   return loadProfile(`bundled/${targetSimulator}/${GENERIC_ID}`);
 }
@@ -1153,9 +1160,13 @@ function listProfiles(): ProfileSummary[] {
     const normalized = normalizeProfileDocument(rawProfile, {
       defaultNamespace: namespace, defaultSimulator: simulator,
     });
+    const integration = defaultAircraftIntegrationRegistry.resolveIntegration(
+      normalized.integration?.aircraftSpecific?.adapter, { profileKey },
+    );
     return {
       id: normalized.id, name: normalized.name, namespace, simulator,
       qualifiedId: profileKey, abstract: normalized.abstract === true,
+      ...(integration?.controlDefaults?.override === profileKey ? { hasControlDefaults: true as const } : {}),
       source: namespace, remoteInstall: null, bundledProfileKey: null,
       localOverrideUpdateStatus: null,
     };

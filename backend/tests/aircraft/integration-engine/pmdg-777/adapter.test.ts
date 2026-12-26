@@ -295,7 +295,7 @@ test('PMDG 777 adapter shares one official-SDK contract across exact family prof
           { type: 'delay', milliseconds: 500 },
           { type: 'event', name: 'ROTOR_BRAKE', value: 307 },
           { type: 'delay', milliseconds: 500 },
-          { type: 'event', name: 'ROTOR_BRAKE', value: 304 },
+          { type: 'event', name: 'ROTOR_BRAKE', value: 304, release: true },
         ]);
         assert.equal(route.confirmation, 'transport-acknowledged');
         assert.equal(route.readback, undefined);

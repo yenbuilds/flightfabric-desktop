@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { SimConnectTelemetryProvider } = require('../../telemetry-provider/simconnect-telemetry-provider');
+const { LvarSidecarBridge } = require('../../telemetry-provider/lvar-sidecar-bridge');
 const { createAircraftIntegrationRegistry, defaultAircraftIntegrationRegistry } = require('../../aircraft/integration-engine');
 
 // Synthetic definition isolates transport confirmation from aircraft mappings.
@@ -103,6 +104,399 @@ test('a rejected press or aircraft change cannot send a release to another aircr
     assert.equal(result.code, reject ? 'action_failed' : 'stale_profile');
     assert.deepEqual(calls, [['FIXTURE_CALL', 1, aircraft]]);
   }
+});
+
+function personalFixture(type = 'input-event', expectedValue: boolean | number = true) {
+  const { provider, bridge, calls, snapshot } = fixture();
+  const generation = { profileKey, profileRevision: 7 };
+  const readback = { fieldId: 'userControl.value0', expectedValue, timeoutMs: 15, freshness: 'field' };
+  // The personal decoder deliberately disagrees with the trusted beacon field.
+  const config = { ...generation, integrationId: adapterId, fields: [{
+    id: readback.fieldId, source: { type: 'lvar', key: 'beacon' },
+    decode: typeof expectedValue === 'number' ? { type: 'number' }
+      : { type: 'boolean', trueValues: [1], falseValues: [0] },
+  }] };
+  provider._lvarConfig = { aircraftSpecific: config };
+  provider._lvarBridge = bridge;
+  provider._ensureControlWriteBridge = async () => provider._lvarBridge;
+  provider._getActiveAircraftControlProfileGeneration = () => generation;
+  provider._getActiveAircraftIntegrationConfig = (key, id, revision) =>
+    key === profileKey && id === adapterId && revision === generation.profileRevision ? config : null;
+  provider._getAircraftIntegrationFieldConfig = () => assert.fail('personal readback used a trusted field');
+  snapshot.values.beacon = expectedValue ? 0 : 1;
+  const name = type === 'lvar' ? 'L:FIXTURE_BEACON' : 'FIXTURE_BEACON';
+  const execute = () => provider.executeAircraftControlAction({ type, name, value: Number(expectedValue) }, {
+    profileKey, profileRevision: config.profileRevision, request: { control: 'user-control' }, personalReadback: readback,
+  });
+  function publish(value = Number(expectedValue), at = Date.now() + 2) {
+    snapshot.values.beacon = value;
+    snapshot.snapshotSequence++;
+    snapshot.updatedAt = snapshot.valueUpdatedAt.beacon = new Date(at).toISOString();
+  }
+  const f = { provider, bridge, calls, snapshot, generation, config, readback, execute, publish,
+    respond: async () => { publish(); } };
+  bridge.sendInputEvent = async (...args) => {
+    calls.push(args);
+    await f.respond();
+    return { ok: true };
+  };
+  bridge.setNamedVar = async action => {
+    calls.push([action.name, action.value]);
+    await f.respond();
+    return { ok: true };
+  };
+  return f;
+}
+
+test('personal writes confirm the local decoded field, including false and numeric zero', async () => {
+  for (const type of ['input-event', 'lvar']) {
+    for (const expected of [true, false, 0]) {
+      const f = personalFixture(type, expected);
+      const result = await f.execute();
+      assert.equal(result.ok, true, JSON.stringify(result));
+      assert.equal(result.confirmed, true);
+      assert.deepEqual(f.calls, [type === 'lvar'
+        ? ['L:FIXTURE_BEACON', Number(expected)] : ['FIXTURE_BEACON', Number(expected), aircraft]]);
+    }
+  }
+});
+
+test('personal readback requires a fresh local baseline before any write', async () => {
+  for (const change of [
+    f => { f.config.fields = []; },
+    f => { f.readback.fieldId = 'lights.beacon'; },
+    f => { delete f.snapshot.values.beacon; },
+    f => { delete f.snapshot.valueUpdatedAt.beacon; },
+    f => { f.snapshot.valueUpdatedAt.beacon = new Date(Date.now() - 60_000).toISOString(); },
+  ]) {
+    const f = personalFixture();
+    change(f);
+    const result = await f.execute();
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'readback_unavailable');
+    assert.deepEqual(f.calls, []);
+  }
+});
+
+test('personal ACK needs a newer matching field and sequence after dispatch, without retry', async t => {
+  for (const scenario of ['ack only', 'wrong value', 'old sequence', 'old field', 'before dispatch', 'at dispatch']) {
+    const f = personalFixture();
+    const previous = f.snapshot.valueUpdatedAt.beacon;
+    const now = Date.now();
+    const clock = scenario === 'at dispatch' ? t.mock.method(Date, 'now', () => now) : null;
+    f.respond = async () => {
+      clock?.mock.restore();
+      if (scenario === 'ack only') return;
+      f.publish(scenario === 'wrong value' ? 0 : 1);
+      if (scenario === 'old sequence') f.snapshot.snapshotSequence--;
+      if (scenario === 'old field') f.snapshot.valueUpdatedAt.beacon = previous;
+      if (scenario === 'before dispatch') f.snapshot.valueUpdatedAt.beacon = new Date(now - 1).toISOString();
+      if (scenario === 'at dispatch') f.snapshot.valueUpdatedAt.beacon = new Date(now).toISOString();
+    };
+    const result = await f.execute();
+    assert.equal(result.ok, false, scenario);
+    assert.equal(result.code, 'readback_timeout', scenario);
+    assert.equal(result.confirmed, false, scenario);
+    assert.equal(result.transportAcknowledged, true, scenario);
+    assert.equal(f.calls.length, 1, scenario);
+  }
+});
+
+test('a newer matching personal reading cannot hide rejection of the acknowledged Input Event', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const sendId of [42, 43]) {
+    const f = personalFixture();
+    f.readback.timeoutMs = 1500;
+    f.snapshot.values.beacon = 1; // Already on, and the aircraft continues reporting it.
+    const native = new LvarSidecarBridge();
+    f.bridge.findRecentSimConnectException = native.findRecentSimConnectException.bind(native);
+    f.bridge.sendInputEvent = async (...args) => {
+      f.calls.push(args);
+      return { ok: true, sendId: 42 };
+    };
+    const pending = f.execute();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(f.calls.length, 1);
+    native._onStdout(JSON.stringify({ type: 'exception', exception: 3, sendId, index: 1 }) + '\n');
+    f.publish();
+    t.mock.timers.tick(150);
+    const result = await pending;
+    assert.equal(result.transportAcknowledged, true);
+    assert.equal(result.code, sendId === 42 ? 'simconnect_exception' : 'executed');
+    assert.equal(result.ok, sendId !== 42);
+    assert.equal(result.confirmed, sendId !== 42);
+    assert.equal(f.calls.length, 1);
+  }
+});
+
+test('a sidecar reconnect between polls retires the personal wait even on the same aircraft', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = personalFixture();
+  f.readback.timeoutMs = 1500;
+  const bridge = new LvarSidecarBridge();
+  f.provider._lvarBridge = bridge;
+  bridge.isEnabled = () => false;
+  bridge.setSubscriptions([{ key: 'beacon', expression: '(L:FIXTURE_BEACON)' }], profileKey);
+  bridge._started = true;
+  const receive = message => bridge._onStdout(JSON.stringify(message) + '\n');
+  const publish = (beacon, time) => {
+    const timestampIso = new Date(time).toISOString();
+    receive({ type: 'snapshot', subscriptionGeneration: 1, values: { beacon }, timestampIso,
+      valueUpdatedAt: { beacon: timestampIso } });
+  };
+  const connect = () => {
+    receive({ type: 'status', state: 'connected' });
+    receive({ type: 'inputEventStatus', available: true });
+    receive({ type: 'status', state: 'subscriptions_updated', subscriptionGeneration: 1 });
+  };
+  connect();
+  publish(0, Date.now() - 200);
+  bridge.sendInputEvent = async (...args) => {
+    f.calls.push(args);
+    if (f.calls.length === 2) publish(1, Date.now() + 5);
+    return { ok: true, sendId: 42 };
+  };
+  const pending = f.execute();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(f.calls.length, 1);
+  receive({ type: 'status', state: 'disconnected' });
+  connect();
+  publish(1, Date.now() + 1);
+  t.mock.timers.tick(150);
+  const result = await pending;
+  assert.equal(result.ok, false);
+  assert.equal(result.confirmed, false);
+  assert.equal(result.transportAcknowledged, true);
+  assert.equal(f.calls.length, 1);
+  publish(0, Date.now() - 1);
+  assert.equal((await f.execute()).confirmed, true);
+  assert.equal(f.calls.length, 2);
+});
+
+test('a deferred personal ACK cannot confirm across an aircraft, revision or bridge change', async () => {
+  for (const change of ['aircraft', 'revision', 'bridge']) {
+    const f = personalFixture(change === 'bridge' ? 'lvar' : 'input-event');
+    let resume: () => void;
+    const deferred = new Promise<void>(resolve => { resume = resolve; });
+    const respond = f.respond;
+    f.respond = async () => { await deferred; f.publish(); };
+    const pending = f.execute();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(f.calls.length, 1);
+    if (change === 'aircraft') f.provider._lastDetectedAircraftTitle = 'Other\\aircraft.cfg';
+    if (change === 'revision') f.generation.profileRevision++;
+    if (change === 'bridge') f.provider._lvarBridge = { ...f.bridge };
+    resume();
+    const stale = await pending;
+    assert.equal(stale.ok, false, change);
+    assert.equal(stale.code, 'stale_profile', change);
+    assert.equal(f.calls.length, 1, change);
+
+    f.provider._lastDetectedAircraftTitle = aircraft;
+    f.generation.profileRevision = f.config.profileRevision = 8;
+    f.respond = respond;
+    f.publish(0, Date.now() - 1);
+    const retry = await f.execute();
+    assert.equal(retry.ok, true, JSON.stringify(retry));
+    assert.equal(retry.confirmed, true);
+    assert.equal(f.calls.length, 2);
+  }
+});
+
+// Rust updates the path or TITLE before the core can publish a new profile.
+// Deliberately keep the old token current while the identity timer is pending.
+function beginAircraftTransition(provider, change: string) {
+  provider._lastDetectedAircraftDisplayName = 'Fixture Standard';
+  if (change === 'AircraftLoaded') {
+    provider._handleRustSystemState({ name: change, string: 'SimObjects\\Airplanes\\Other\\aircraft.CFG' });
+    assert.ok(provider._rustAircraftChangedTimer);
+  } else {
+    provider._handleRustAircraftTitleReadback('Fixture Cargo', new Date().toISOString());
+    assert.ok(provider._rustTitleFallbackTimer);
+  }
+}
+
+function directWrite(f, type = 'input-event', options = {}) {
+  const name = type === 'lvar' ? 'L:FIXTURE_BEACON' : 'FIXTURE_BEACON';
+  return f.provider.executeAircraftControlAction({ type, name, value: 1 }, {
+    ...f.generation, request: { control: 'user-control' }, ...options,
+  });
+}
+
+test('the first TITLE for a confirmed aircraft path keeps a pending personal write current', async () => {
+  const f = personalFixture();
+  f.respond = async () => {
+    f.provider._handleRustAircraftTitleReadback('Fixture Standard', new Date().toISOString());
+    f.publish();
+  };
+  const result = await f.execute();
+  assert.equal(result.ok, true);
+  assert.equal(result.confirmed, true);
+  assert.deepEqual(f.calls, [['FIXTURE_BEACON', 1, aircraft]]);
+});
+
+test('pending Rust identity changes block direct controls with or without personal confirmation', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const change of ['AircraftLoaded', 'TITLE']) {
+    const f = personalFixture('lvar');
+    beginAircraftTransition(f.provider, change);
+    for (const send of [f.execute, () => directWrite(f)]) {
+      const result = await send();
+      assert.equal(result.code, 'stale_profile', change);
+      assert.equal(result.ok, false);
+    }
+    assert.deepEqual(f.calls, []);
+  }
+});
+
+test('a direct control rechecks Rust identity after waiting for its bridge', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const change of ['AircraftLoaded', 'TITLE']) {
+    const f = personalFixture();
+    let ready: () => void;
+    f.provider._ensureControlWriteBridge = () => new Promise(resolve => { ready = () => resolve(f.bridge); });
+    const pending = directWrite(f);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    beginAircraftTransition(f.provider, change);
+    ready();
+    const result = await pending;
+    assert.equal(result.code, 'stale_profile', change);
+    assert.equal(result.ok, false);
+    assert.deepEqual(f.calls, []);
+  }
+});
+
+test('direct writes stop if telemetry disconnects or MSFS stops while the bridge starts', async () => {
+  for (const transition of ['disconnect', 'SimStop']) {
+    const f = personalFixture();
+    const ensure = f.provider._ensureControlWriteBridge;
+    let ready: () => void;
+    f.provider._ensureControlWriteBridge = () => new Promise(resolve => { ready = () => resolve(f.bridge); });
+    // The core still has the previous live frame. The provider already knows it is stale.
+    const pending = directWrite(f, 'lvar', { validateContext: () => null });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    if (transition === 'disconnect') f.provider._handleRustSimvarStatus({ status: 'disconnected' });
+    else f.provider._handleRustSystemEvent({ name: 'SimStop' });
+    ready();
+    const result = await pending;
+    assert.equal(result.code, 'stale_connection', transition);
+    assert.equal(result.ok, false);
+    assert.notEqual(result.executionStarted, true);
+    assert.deepEqual(f.calls, []);
+
+    f.provider._ensureControlWriteBridge = ensure;
+    if (transition === 'disconnect') f.provider._handleRustSimvarStatus({ status: 'running' });
+    else f.provider._handleRustSystemEvent({ name: 'SimStart' });
+    assert.equal((await directWrite(f, 'lvar')).ok, true);
+    assert.deepEqual(f.calls, [['L:FIXTURE_BEACON', 1]]);
+  }
+});
+
+test('direct writes without readback reject an ACK from the previous aircraft', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const type of ['lvar', 'input-event']) {
+    const f = personalFixture();
+    let acknowledge: () => void;
+    f.respond = () => new Promise<void>(resolve => { acknowledge = resolve; });
+    const pending = directWrite(f, type);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(f.calls.length, 1);
+    beginAircraftTransition(f.provider, 'AircraftLoaded');
+    acknowledge();
+    const result = await pending;
+    assert.equal(result.code, 'stale_profile', type);
+    assert.equal(result.ok, false);
+    assert.equal(result.executionStarted, true);
+    assert.equal(f.calls.length, 1);
+  }
+});
+
+test('a subscription refresh preserves direct writes, but a lost native API or bridge blocks them', async () => {
+  const f = personalFixture();
+  f.snapshot.status = 'connecting';
+  assert.equal((await directWrite(f)).ok, true);
+  f.snapshot.inputEventsAvailable = false;
+  assert.equal((await directWrite(f)).code, 'input_event_transport_unavailable');
+  assert.equal((await directWrite(f, 'lvar')).ok, true);
+  f.snapshot.status = 'disconnected';
+  assert.equal((await directWrite(f, 'lvar')).code, 'stale_connection');
+  assert.equal(f.calls.length, 2);
+});
+
+test('a late button release ACK cannot report success after disconnection or repeat the pulse', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const type of ['lvar', 'input-event']) {
+    const f = personalFixture();
+    let acknowledgeRelease: () => void;
+    f.respond = async () => {
+      if (f.calls.length === 2) await new Promise<void>(resolve => { acknowledgeRelease = resolve; });
+    };
+    const pending = directWrite(f, type, { releaseValue: 0 });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(f.calls.length, 1);
+    t.mock.timers.tick(150);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(f.calls.length, 2);
+    f.provider._handleRustSimvarStatus({ status: 'disconnected' });
+    acknowledgeRelease();
+    const result = await pending;
+    assert.equal(result.code, 'stale_connection', type);
+    assert.equal(result.ok, false);
+    assert.equal(result.executionStarted, true);
+    assert.deepEqual(f.calls.map(call => call[1]), [1, 0]);
+  }
+});
+
+test('a pending Rust TITLE change invalidates a deferred personal ACK before the profile changes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = personalFixture();
+  let acknowledge: () => void;
+  f.respond = () => new Promise<void>(resolve => { acknowledge = resolve; });
+  const pending = f.execute();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(f.calls.length, 1);
+  beginAircraftTransition(f.provider, 'TITLE');
+  f.publish();
+  acknowledge();
+  const result = await pending;
+  assert.equal(result.code, 'stale_profile');
+  assert.equal(result.ok, false);
+  assert.equal(result.confirmed, false);
+  assert.equal(f.calls.length, 1);
+});
+
+test('a pending Rust TITLE change cannot release a button on the next aircraft', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const type of ['input-event', 'lvar']) {
+    const f = personalFixture();
+    const pending = directWrite(f, type, { releaseValue: 0 });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(f.calls.length, 1);
+    beginAircraftTransition(f.provider, 'TITLE');
+    t.mock.timers.tick(150);
+    const result = await pending;
+    assert.equal(result.code, 'stale_profile', type);
+    assert.equal(result.ok, false);
+    assert.equal(f.calls.length, 1);
+  }
+});
+
+test('a settled TITLE permits current LVars but Input Events wait for AircraftLoaded path confirmation', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = personalFixture();
+  beginAircraftTransition(f.provider, 'TITLE');
+  t.mock.timers.tick(1000);
+  assert.equal(f.provider._rustTitleFallbackTimer, null);
+  assert.equal(f.provider._rustTitleFallbackNeedsPathConfirmation, true);
+  f.generation.profileRevision = f.config.profileRevision = 8;
+  assert.equal((await directWrite(f)).code, 'stale_profile');
+  assert.deepEqual(f.calls, []);
+  assert.equal((await directWrite(f, 'lvar')).ok, true);
+  f.provider._handleRustSystemState({ name: 'AircraftLoaded', string: aircraft });
+  assert.equal(f.provider._rustTitleFallbackNeedsPathConfirmation, false);
+  f.generation.profileRevision = f.config.profileRevision = 9;
+  assert.equal((await directWrite(f)).ok, true);
+  assert.deepEqual(f.calls, [['L:FIXTURE_BEACON', 1], ['FIXTURE_BEACON', 1, aircraft]]);
 });
 
 test('native integration routes require a fixed finite payload and independent dated readback', () => {
@@ -261,10 +655,198 @@ function mappedFixture(key, initial, options: any = {}) {
     setNamedVar: async () => { throw Error('No raw state writes'); },
   };
   const wait = provider._waitForAircraftIntegrationReadback.bind(provider);
-  provider._waitForAircraftIntegrationReadback = (b, r, c, baseline) => wait(b, { ...r, timeoutMs: 15 }, c, baseline);
+  provider._waitForAircraftIntegrationReadback = (b, r, ...rest) => wait(b, { ...r, timeoutMs: 15 }, ...rest);
   const execute = (actionId, value = undefined) => provider._executeAircraftIntegrationAction(bridge,
     { name: config.integrationId }, 'test', { profileKey: key, profileRevision: config.profileRevision, request: { actionId, value } });
   return { provider, bridge, snapshot, config, calls, publish, execute };
+}
+
+function maxLightingFixture() {
+  const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
+  const f = mappedFixture('bundled/msfs/microsoft-737-max-8', {
+    'lights.taxi': 0, 'lights.wing': 0, 'lights.landingLeft': 0, 'lights.landingRight': 0,
+  });
+  // Use the active loader and real bridge session transitions. Keep the
+  // published field values and the transport itself in memory.
+  delete f.provider._getActiveAircraftIntegrationConfig;
+  const bridge = new LvarSidecarBridge();
+  bridge._started = true;
+  bridge._snapshot = Object.assign(f.snapshot, { subscriptions: [] });
+  bridge.sendInputEvent = f.bridge.sendInputEvent;
+  bridge.sendEvent = f.bridge.sendEvent;
+  f.provider._lvarBridge = bridge;
+  f.provider._ensureControlWriteBridge = async () => bridge;
+  const execute = (commandId: string, canExecute = () => true) => executeAircraftCommand(f.provider, { commandId, input: { value: true } }, {
+    canExecute, requireStableSimState: true, simState: { simconnectConnected: true, inMenu: false },
+  });
+  return { ...f, bridge, execute };
+}
+
+for (const change of ['AircraftLoaded', 'panel revocation', 'telemetry reconnect', 'uninterrupted']) {
+  test('A350 flood preset rechecks ownership between coordinated writes and preset steps after ' + change, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { executeAircraftCommand } = require('../../aircraft/control/aircraft-control-service');
+    const f = mappedFixture('bundled/msfs/inibuilds-a350-900', {});
+    delete f.provider._getActiveAircraftIntegrationConfig;
+    const { subscriptions } = require('../../aircraft/profiles/aircraft-profile-loader').getLvarConfig();
+    const lights = f.config.confirmationFields.filter(field => field.id.startsWith('lighting.'));
+    for (const field of lights) f.publish(field.id, 0);
+    f.provider._lvarBridge = f.bridge;
+    f.provider._ensureControlWriteBridge = async () => f.bridge;
+    let acknowledge: () => void;
+    f.bridge.setNamedVar = async ({ name, value }) => {
+      f.calls.push(name);
+      if (f.calls.length === 1) await new Promise<void>(resolve => { acknowledge = resolve; });
+      const key = subscriptions.find(s => s.expression === '(' + name + ')').key;
+      f.publish(lights.find(field => field.source.key === key).id, value);
+      return { ok: true };
+    };
+    let granted = true;
+    const pending = executeAircraftCommand(f.provider, { commandId: 'configuration.lighting.flood', input: { value: 50 } }, {
+      canExecute: () => granted, requireStableSimState: true, simState: { simconnectConnected: true, inMenu: false },
+    });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(f.calls, ['L:INI_CKPT_LT_FLOOD']);
+    if (change === 'AircraftLoaded') beginAircraftTransition(f.provider, change);
+    if (change === 'panel revocation') granted = false;
+    if (change === 'telemetry reconnect') {
+      f.provider._handleRustSimvarStatus({ status: 'disconnected' });
+      f.provider._handleRustSimvarStatus({ status: 'running' });
+    }
+    acknowledge();
+    const result = await pending;
+    if (change === 'uninterrupted') {
+      assert.equal(result.ok, true, JSON.stringify(result));
+      assert.equal(f.calls.length, 8);
+    } else {
+      assert.deepEqual(f.calls, ['L:INI_CKPT_LT_FLOOD']);
+      assert.equal(result.ok, false);
+      assert.equal(result.executionStarted, true);
+      assert.equal(result.code, change === 'AircraftLoaded' ? 'stale_profile'
+        : change === 'panel revocation' ? 'auth_required' : 'stale_connection');
+    }
+    assert.equal(f.provider._aircraftIntegrationActionsInFlight.size, 0);
+  });
+}
+
+test('MAX taxi light ACK timeout reports a possible write and ignores a late reply', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = maxLightingFixture();
+  delete f.bridge.sendInputEvent;
+  f.bridge._proc = { stdin: { write(payload) { f.calls.push(JSON.parse(payload)); } } };
+  const pending = f.execute('lights.taxi.set');
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].type, 'sendInputEvent');
+  t.mock.timers.tick(4000);
+  const result = await pending;
+  assert.equal(result.ok, false);
+  assert.equal(result.executionStarted, true);
+  assert.notEqual(result.transportAcknowledged, true);
+  assert.equal(f.provider._aircraftIntegrationActionsInFlight.size, 0);
+  assert.equal(f.bridge._pendingRequests.size, 0);
+  assert.equal(f.bridge._settlePendingRequest({
+    type: 'sendInputEventAck', requestId: f.calls[0].requestId, ok: true,
+  }), false);
+  assert.equal(f.calls.length, 1);
+});
+
+test('MAX wing light confirmation cannot use a matching field after a simulator restart', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = maxLightingFixture();
+  const pending = f.execute('lights.wing.set');
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(f.calls.length, 1);
+  f.provider._handleRustSystemEvent({ name: 'SimStop' });
+  f.provider._handleRustSystemEvent({ name: 'SimStart' });
+  f.publish('lights.wing', 1);
+  t.mock.timers.tick(15);
+  const result = await pending;
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'stale_connection');
+  assert.equal(result.executionStarted, true);
+  assert.equal(f.calls.length, 1);
+});
+
+test('MAX taxi lights cannot use a replacement AircraftLoaded path while the bridge starts', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = maxLightingFixture();
+  let ready: () => void;
+  f.provider._ensureControlWriteBridge = () => new Promise(resolve => { ready = () => resolve(f.bridge); });
+  const pending = f.execute('lights.taxi.set');
+  await new Promise<void>(resolve => setImmediate(resolve));
+  beginAircraftTransition(f.provider, 'AircraftLoaded');
+  ready();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(f.calls, []);
+  const result = await pending;
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'stale_profile');
+  assert.notEqual(result.executionStarted, true);
+});
+
+test('MAX taxi light confirmation cannot use a matching field after TITLE changes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = maxLightingFixture();
+  const pending = f.execute('lights.taxi.set');
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(f.calls.length, 1);
+  beginAircraftTransition(f.provider, 'TITLE');
+  f.publish('lights.taxi', 1);
+  t.mock.timers.tick(15);
+  const result = await pending;
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'stale_profile');
+  assert.equal(result.executionStarted, true);
+  assert.equal(f.calls.length, 1);
+});
+
+for (const change of ['TITLE', 'panel revocation', 'telemetry reconnect', 'sidecar reconnect', 'subscription refresh']) {
+  test(`MAX coordinated landing lights check the active session after the first ACK (${change})`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const f = maxLightingFixture();
+    const send = f.bridge.sendInputEvent;
+    let acknowledge: () => void;
+    f.bridge.sendInputEvent = async (...args) => {
+      const ack = await send(...args);
+      if (f.calls.length === 1) await new Promise<void>(resolve => { acknowledge = resolve; });
+      f.publish(args[0] === 'LIGHTING_TAXI_LIGHT_GEAR' ? 'lights.taxi'
+        : f.calls.length === 1 ? 'lights.landingLeft' : 'lights.landingRight', 1);
+      return ack;
+    };
+    let granted = true;
+    const pending = f.execute('lights.landing.set', () => granted);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(f.calls.map(args => args[0]), ['LIGHTING_LANDING_LIGHT_FIXED_L']);
+    if (change === 'TITLE') beginAircraftTransition(f.provider, 'TITLE');
+    else if (change === 'panel revocation') granted = false;
+    else if (change === 'telemetry reconnect') {
+      f.provider._handleRustSimvarStatus({ status: 'disconnected' });
+      f.provider._handleRustSimvarStatus({ status: 'running' });
+    } else {
+      const receive = message => f.bridge._onStdout(JSON.stringify(message) + '\n');
+      receive({ type: 'status', state: change === 'sidecar reconnect' ? 'disconnected' : 'connecting' });
+      receive({ type: 'status', state: 'connected' });
+      receive({ type: 'inputEventStatus', available: true });
+    }
+    acknowledge();
+    const result = await pending;
+    if (change === 'subscription refresh') {
+      assert.equal(result.ok, true);
+      assert.deepEqual(f.calls.map(args => args[0]), ['LIGHTING_LANDING_LIGHT_FIXED_L', 'LIGHTING_LANDING_LIGHT_FIXED_R']);
+      return;
+    }
+    assert.equal(result.ok, false);
+    assert.equal(result.code, change === 'TITLE' ? 'stale_profile'
+      : change === 'panel revocation' ? 'auth_required' : 'stale_connection');
+    assert.equal(result.executionStarted, true);
+    assert.equal(f.calls.length, 1);
+    if (change !== 'TITLE') {
+      f.publish('lights.taxi', 0);
+      assert.equal((await f.execute('lights.taxi.set')).ok, true);
+      assert.equal(f.calls[1][0], 'LIGHTING_TAXI_LIGHT_GEAR');
+    }
+  });
 }
 
 test('A350 cabin sign selectors read ON at the top and OFF at the bottom', async () => {

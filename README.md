@@ -42,6 +42,9 @@ Screenshots, a short cockpit demo and setup guides are on the
 
 ## Get flying
 
+Use your own PC on a trusted private network. Don't use FlightFabric on
+work or school computers or networks.
+
 1. [Download FlightFabric for Windows](https://www.flightfabric.com/download/windows/).
 2. Run the installer and follow the steps.
 3. Open FlightFabric and start your simulator. It connects to MSFS 2024 by
@@ -70,7 +73,7 @@ walks through each step.
 If there's no **Run anyway** option, or Windows reports a virus or other
 threat, stop and [report the exact warning](https://github.com/yenbuilds/flight-fabric/issues).
 Don't turn off antivirus, SmartScreen or Smart App Control to install
-FlightFabric. On a work or school PC, ask your administrator.
+FlightFabric.
 
 <details>
 <summary><strong>Optional: check the downloaded file</strong></summary>
@@ -140,8 +143,8 @@ MSFS 2020 isn't supported or tested.
 
 ### Phone, tablet or second computer
 
-You can open FlightFabric on another device on the same private network as
-your simulator PC.
+Connect both devices to the same trusted private network. Browser traffic
+isn't encrypted, so don't use work, school, guest or public networks.
 
 1. On the simulator PC, choose **Connect phone** in FlightFabric.
 2. Turn on **Use FlightFabric on phones and tablets**. Keep **Allow aircraft
@@ -159,9 +162,6 @@ Starting a new flight does not require another code.
 
 After your first tap, the page keeps the screen awake while it's open, so it
 can stay on for the whole flight.
-
-Traffic on your local network isn't encrypted, so only use this on a private
-network you trust.
 
 ### Panel Studio (in development)
 

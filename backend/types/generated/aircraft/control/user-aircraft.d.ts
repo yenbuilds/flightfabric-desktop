@@ -1,7 +1,68 @@
 import type { AircraftCommandBinding, AircraftCommandDefinition } from '../integration-engine/schemas/command-schema';
+import type { AircraftIntegrationFieldSource } from '../integration-engine/integration-types';
+type Press = {
+    lvar?: string;
+    inputEvent?: string;
+    value?: number;
+    release?: number;
+};
+type Control = Press & {
+    label?: string;
+    input?: 'boolean' | 'enum' | 'number' | 'button' | 'rotary';
+    readLvar?: string;
+    readField?: string;
+    values?: Record<string, number>;
+    standard?: true;
+    readback?: {
+        fieldId: string;
+        expectedInput: true;
+        freshness: 'field';
+        timeoutMs: number;
+    };
+    min?: number;
+    max?: number;
+    step?: number;
+    units?: string;
+    increase?: Press;
+    decrease?: Press;
+};
 type Alias = {
     command: string;
     value?: boolean | string | number;
+};
+type LocalAircraft = {
+    category?: string;
+    engines?: {
+        count: number;
+        type: string;
+    };
+    flaps?: {
+        notches: {
+            value: number;
+            label: string;
+        }[];
+        landingNotches?: number[];
+    };
+};
+type Fields = Record<string, {
+    sources: [AircraftIntegrationFieldSource];
+}>;
+type Document = {
+    override?: string;
+    id?: string;
+    name?: string;
+    match?: {
+        msfsTitles: string[];
+    };
+    add?: Record<string, Control>;
+    replace?: Record<string, Control>;
+    aliases?: Record<string, Alias>;
+    aircraft?: LocalAircraft;
+    fields?: Fields;
+};
+export type AircraftControlDefaults = Pick<Document, 'add' | 'replace' | 'aliases'> & {
+    schemaVersion: 1;
+    override: string;
 };
 type StandardWrite = {
     type: 'standard';
@@ -19,13 +80,14 @@ type LocalControl = {
     read?: string;
     decode?: Record<string, unknown>;
     writes: Map<string, Write>;
+    confirmationTimeoutMs?: number;
 };
 type Configuration = {
     id: string;
     bindings: readonly AircraftCommandBinding[];
     definitions: Readonly<Record<string, AircraftCommandDefinition>>;
 };
-type Aircraft = {
+export type CompiledAircraft = {
     key: string;
     name: string;
     titles: string[];
@@ -34,18 +96,23 @@ type Aircraft = {
     controls: Map<string, LocalControl>;
     aliases: Record<string, Alias>;
 };
-type Compiler = {
+export type AircraftControlCompiler = {
     base: (override: string | undefined, titles: readonly string[]) => {
         profile: object;
         name: string;
         bindings: readonly AircraftCommandBinding[];
         id: string;
+        defaults?: CompiledAircraft;
     } | null;
     definitions: Configuration['definitions'];
     speechPatterns: readonly string[];
     eligible: (profile: object, binding: AircraftCommandBinding) => boolean;
     normalizeAlias: (definition: AircraftCommandDefinition, binding: AircraftCommandBinding | undefined, alias: Alias) => Alias | null;
 };
+export declare function normalizeAircraftTitle(title: unknown): string;
+export declare function readAircraft(file: string): Document;
+export declare function reservedPhraseMatcher(patterns: readonly string[]): (key: string) => boolean;
+export declare function compileAircraft(data: Document, compiler: AircraftControlCompiler, bundled?: boolean): CompiledAircraft;
 declare class UserAircraft {
     private views;
     private readonly studios;
@@ -57,10 +124,10 @@ declare class UserAircraft {
     }[];
     readonly issues: string[];
     aliases: Record<string, Alias>;
-    get(profile: unknown): Aircraft;
+    get(profile: unknown): CompiledAircraft;
     studio(key: string): object;
     select<T extends object>(base: T, key: string, title: unknown): T;
-    load(root: string, compiler: Compiler): void;
+    load(root: string, compiler: AircraftControlCompiler): void;
 }
 export declare const userAircraft: UserAircraft;
 export {};

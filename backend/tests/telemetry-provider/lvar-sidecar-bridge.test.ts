@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('path');
 const { EventEmitter } = require('node:events');
+const { isPathInside } = require('../../utils/path-guard.js');
 
 // Loading the bridge also loads settings. Isolate it before the first config import.
 const appData = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-lvar-settings-'));
@@ -232,7 +233,7 @@ function withPatchedBridge(
 
 test('a missing sidecar does not reset existing onboarding and recording preferences', () => {
   const settingsFile = require('../../utils/storage-paths.js').resolveSettingsFilePath();
-  assert.ok(settingsFile.startsWith(appData + path.sep));
+  assert.ok(isPathInside(appData, settingsFile));
   const existing = JSON.stringify({ _version: 4, onboarding: { completed: true }, recording: { autoStart: false } });
   fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
   fs.writeFileSync(settingsFile, existing);

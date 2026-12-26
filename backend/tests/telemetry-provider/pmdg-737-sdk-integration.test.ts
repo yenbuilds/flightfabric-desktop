@@ -110,7 +110,8 @@ test('PMDG 737 flap selection requires a fresh usable lever before writing or re
       if (condition === 'wrong-profile') snapshot.profileId = 'bundled/msfs/generic';
       const result = await execute('5');
       assert.equal(result.ok, false, condition);
-      assert.equal(result.code, 'aircraft_integration_readback_unavailable', condition);
+      assert.equal(result.code, condition === 'disconnected' || condition === 'paused'
+        ? 'sim_state_blocked' : 'aircraft_integration_readback_unavailable', condition);
       assert.equal(events.length, 0, condition);
     });
   }
@@ -261,6 +262,7 @@ test('PMDG 737 gear never confirms a matching handle after SDK loss, profile cha
 });
 
 function stubPmdg737SdkIntegration(provider) {
+  provider._connected = true;
   const fields = {
     'lights.beacon': {
       id: 'lights.beacon',

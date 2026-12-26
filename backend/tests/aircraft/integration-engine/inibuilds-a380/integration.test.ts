@@ -14,19 +14,31 @@ const options = { profile, profileRevision: 7, capabilities: {
   simulator: 'msfs', actionTypes: ['aircraft-integration'], integrationTransports: ['input-event', 'simconnect-sequence'],
 } };
 
-test('A380 shares the integration across iniBuilds RR and EA Basic and Cabin presets only', () => {
-  // RR Basic is the recorded path. The other three exercise the vendor's preset naming convention.
-  for (const preset of ['rr_basic', 'rr_cabin', 'ea_basic', 'ea_cabin']) {
+// MSFS 2024 menu observations on 26 December 2026. Cabin has no path suffix.
+for (const [title, preset] of [
+  ['A380-800 RR Basic', 'rr_basic'], ['A380-800 RR Cabin', 'rr'],
+  ['A380-800 EA Basic', 'ea_basic'], ['A380-800 EA Cabin', 'ea'],
+]) {
+  test(title + ' uses the shared iniBuilds integration only with its vendor path', () => {
     const hint = path.replace('rr_basic', preset);
-    const detected = loader.detectProfile(null, { hint });
+    const detected = loader.detectProfile(title, { hint });
     assert.equal(detected._profileKey, profileKey, preset);
+    assert.notEqual(loader.detectProfile(title)?._profileKey, profileKey);
+    assert.equal(loader.detectProfile(null, { hint })._profileKey, profileKey);
     assert.equal(loader.detectProfile(hint.toLowerCase().replaceAll('\\', '/'))._profileKey, profileKey);
     const capabilities = buildAircraftControlCapabilities(detected, { ...options, profile: detected });
     assert.equal(capabilities.aircraftIntegration.id, 'inibuilds-a380');
     assert.ok(capabilities.aircraftCommands.commands.some(c => c.id === 'flightGuidance.heading.set'));
+  });
+}
+
+test('A380 keeps previous Cabin suffixes and rejects unrelated paths', () => {
+  for (const preset of ['rr_cabin', 'ea_cabin']) {
+    assert.equal(loader.detectProfile(path.replace('rr_basic', preset))._profileKey, profileKey);
   }
   for (const hint of ['', path.replace('inibuilds-a380', 'flybywire-a380x'), path.replace('rr_basic', 'ea_traffic'),
-    path.replace('rr_basic', 'rr_basic_ai'), path.replace('rr_basic', 'xx_cabin'), path.replace('aircraft.CFG', 'other.cfg')]) {
+    path.replace('rr_basic', 'rr_basic_ai'), path.replace('rr_basic', 'xx_cabin'), path.replace('aircraft.CFG', 'other.cfg'),
+    path.replace('rr_basic', 'rr_'), path.replace('rr_basic', 'xx'), path.replace('presets\\inibuilds', 'presets\\other')]) {
     assert.notEqual(loader.detectProfile('A380-800 RR Basic', { hint })?._profileKey, profileKey);
   }
   assert.equal(profile.integration.controls.genericFallback, false);

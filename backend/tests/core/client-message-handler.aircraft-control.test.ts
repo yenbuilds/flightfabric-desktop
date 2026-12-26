@@ -1227,6 +1227,245 @@ test('personal standard controls use fixed MSFS events and shared input limits o
   });
 });
 
+test('bundled airliner controls preserve the base example IDs, voice phrases and simulator writes without personal files', async () => {
+  await withTempAppData(async () => {
+    const loader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+    const service = require(resolveBackendPath('aircraft', 'control', 'aircraft-control-service.js'));
+    const { userAircraft } = require(resolveBackendPath('aircraft', 'control', 'user-aircraft.js'));
+    const { readUserYaml } = require(resolveBackendPath('aircraft', 'integration-engine', 'yaml-reader.js'));
+    const capabilities = { simulator: 'msfs', actionTypes: ['key-event', 'input-event'] };
+    const catalogue = profile => service.buildAircraftControlCapabilities(profile, { capabilities }).aircraftCommands;
+    for (const file of ['asobo-787/787-10.yaml', 'workingtitle-747-8/747-8i.yaml', 'microsoft-737-max-8/737-max-8.yaml',
+      'inibuilds-a320neo-v2/a320neo-v2.yaml', 'inibuilds-a330/a330-200rr.yaml']) {
+      const base = readUserYaml(path.join(ROOT, 'backend', 'aircraft', 'profiles', 'examples', file));
+      const profile = loader.loadProfile(base.override);
+      const commands = catalogue(profile);
+      const studio = service.buildPanelDesignCatalogue(profile);
+      assert.equal(userAircraft.get(profile), undefined);
+      assert.equal(commands.panelProfileKey, undefined);
+      assert.deepEqual(commands.personalAliases, base.aliases, file);
+      for (const commandId of Object.keys({ ...base.replace, ...base.add })) {
+        const item = base.replace?.[commandId] ?? base.add[commandId];
+        const label = file + ' ' + commandId;
+        assert.equal(commands.commands.filter(command => command.id === commandId).length, 1, label);
+        assert.deepEqual(studio.commands.find(command => command.id === commandId)?.input,
+          commands.commands.find(command => command.id === commandId).input, label);
+        for (const value of item.input === 'number' ? [item.min, item.max] : [false, true]) {
+          const result = service.resolveAircraftCommand({ commandId, input: { value } }, { profile, capabilities });
+          assert.equal(result.ok, true, label);
+          if (item.standard) {
+            assert.deepEqual(result.action, { ...service.GENERIC_MSFS_ACTIONS.lights[commandId.split('.')[1]], value }, label);
+          } else {
+            const encoded = typeof value === 'boolean' ? item.values?.[value ? 'on' : 'off'] ?? Number(value) : value;
+            assert.deepEqual(result.action, { type: 'input-event', name: item.inputEvent, value: encoded }, label);
+          }
+        }
+      }
+    }
+    assert.deepEqual(userAircraft.profiles, []);
+    for (const id of ['inibuilds-a321lr', 'inibuilds-a310', 'horizon-787-9', 'kuro-787-8', 'headwind-a330']) {
+      const profile = loader.loadProfile('bundled/msfs/' + id);
+      assert.equal(profile.id, id);
+      const commands = catalogue(profile);
+      assert(!commands.commands.some(command => command.id.startsWith('user.')), id);
+      assert.equal(commands.personalAliases, undefined, id);
+    }
+    assert.equal(catalogue(loader.setActiveProfileFromTitle('A330-BelugaXL')).personalAliases, undefined);
+  });
+});
+
+test('bundled controls retain provider and profile guards and allow a partial legacy override', async () => {
+  await withTempAppData(async () => {
+    const loader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+    const { loadUserAircraft } = require(resolveBackendPath('aircraft', 'control', 'aircraft-command-catalogue.js'));
+    const { userAircraft } = require(resolveBackendPath('aircraft', 'control', 'user-aircraft.js'));
+    const { buildAircraftControlCapabilities } = require(resolveBackendPath('aircraft', 'control', 'aircraft-control-service.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
+    const root = require(resolveBackendPath('utils', 'storage-paths.js')).getAppDataRoot();
+    const folder = path.join(root, 'Custom', 'Aircraft');
+    fs.mkdirSync(folder, { recursive: true });
+    const capabilities = { simulator: 'msfs', actionTypes: ['key-event', 'input-event'] };
+    const sent = [];
+    let beforeWrite = () => {};
+    const context = buildContext({
+      getAircraftControlCapabilities: () => capabilities,
+      async executeAircraftControlAction(action, options) {
+        beforeWrite();
+        const blocked = options.validateContext();
+        if (blocked) return { ok: false, ...blocked };
+        sent.push(action);
+        return { ok: true, diagnostics: { name: action.name } };
+      },
+    }, { lastSimState: buildStableSimState() });
+    const phone = buildWs({ aircraftControl: true });
+    const send = async (commandId, value) => {
+      await handleClientMessage(phone, { type: 'executeAircraftCommand', requestId: 'lighting',
+        ...buildProfileToken(loader), commandId, input: { value } }, context);
+      return phone.messages.at(-1);
+    };
+    const key = 'bundled/msfs/asobo-787';
+    const first = 'user.panel1.set', second = 'user.panel2.set';
+    try {
+      loadUserAircraft(root, loader.loadUserAircraftBase);
+      const bundled = loader.setActiveProfileFromTitle('787-10');
+      assert.equal(userAircraft.get(bundled), undefined);
+      assert.equal((await send(first, 101)).ok, false);
+      capabilities.actionTypes.pop();
+      assert.equal((await send(first, 25)).ok, false);
+      capabilities.actionTypes.push('input-event');
+      beforeWrite = () => loader.setActiveProfileFromTitle('747-8i');
+      assert.equal((await send(first, 25)).code, 'stale_profile');
+      assert.deepEqual(sent, []);
+      beforeWrite = () => {};
+      loader.setActiveProfileFromTitle('787-10');
+      const reply = await send(first, 25);
+      assert.equal(reply.ok, true, JSON.stringify(reply));
+      assert(!JSON.stringify(reply).includes('LIGHTING_PANEL_1'));
+      fs.writeFileSync(path.join(folder, 'panel.yaml'), JSON.stringify({
+        schemaVersion: 1, override: key,
+        add: { [first]: { label: 'My panel', input: 'number', min: 0, max: 100, inputEvent: 'EXAMPLE_PANEL' } },
+        aliases: { 'my panel brightness {value}': { command: first } },
+      }));
+      loadUserAircraft(root, loader.loadUserAircraftBase);
+      assert.deepEqual(userAircraft.issues, []);
+      const profile = loader.setActiveProfileFromTitle('787-10');
+      const commands = buildAircraftControlCapabilities(profile, { capabilities }).aircraftCommands;
+      assert.equal(commands.panelProfileKey, key);
+      assert.equal(commands.personalAliases['my panel brightness {value}'].command, first);
+      assert.equal(commands.personalAliases['panel one brightness {value}'], undefined);
+      assert.equal(commands.personalAliases['panel two brightness {value}'].command, second);
+      assert.equal((await send(first, 50)).ok, true);
+      assert.equal((await send(second, 75)).ok, true);
+      assert.deepEqual(sent, [
+        { type: 'input-event', name: 'LIGHTING_PANEL_1', value: 25 },
+        { type: 'input-event', name: 'EXAMPLE_PANEL', value: 50 },
+        { type: 'input-event', name: 'LIGHTING_PANEL_2', value: 75 },
+      ]);
+    } finally {
+      loadUserAircraft(path.join(root, 'empty'), loader.loadUserAircraftBase);
+    }
+  });
+});
+
+test('retained lighting phrases take precedence over global and aircraft aliases until the control is replaced', async () => {
+  await withTempAppData(async () => {
+    const { interpretAircraftVoiceCommand: interpret } = require(path.join(ROOT, 'frontend/src/voice/command-interpreter.js'));
+    const loader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+    const { loadUserAircraft } = require(resolveBackendPath('aircraft', 'control', 'aircraft-command-catalogue.js'));
+    const { userAircraft } = require(resolveBackendPath('aircraft', 'control', 'user-aircraft.js'));
+    const { buildAircraftControlCapabilities } = require(resolveBackendPath('aircraft', 'control', 'aircraft-control-service.js'));
+    const root = require(resolveBackendPath('utils', 'storage-paths.js')).getAppDataRoot();
+    const folder = path.join(root, 'Custom', 'Aircraft');
+    fs.mkdirSync(folder, { recursive: true });
+    const all = { command: 'lights.landing.set', value: true };
+    fs.writeFileSync(path.join(root, 'Custom', 'voice.yaml'), JSON.stringify({
+      schemaVersion: 1, aliases: { 'landing one on': all, 'all landing lamps on': all },
+    }));
+    const load = override => {
+      fs.writeFileSync(path.join(folder, '787.yaml'), JSON.stringify({
+        schemaVersion: 1, override: 'bundled/msfs/asobo-787', ...override,
+      }));
+      loadUserAircraft(root, loader.loadUserAircraftBase);
+      assert.deepEqual(userAircraft.issues, []);
+      const profile = loader.setActiveProfileFromTitle('787-10');
+      return buildAircraftControlCapabilities(profile, {
+        capabilities: { simulator: 'msfs', actionTypes: ['key-event', 'input-event'] },
+      }).aircraftCommands;
+    };
+    try {
+      const shortcuts = {
+        'landing two on': all,
+        'panel one brightness fifty': { command: 'user.panel1.set', value: 50 },
+        'panel one brightness sixty': { command: 'user.panel2.set', value: 60 },
+        'my panel brightness {value}': { command: 'user.panel1.set' },
+        'my panel brightness fifty': { command: 'user.panel2.set', value: 50 },
+      };
+      const catalogue = load({ aliases: shortcuts });
+      const aliases = catalogue.personalAliases;
+      assert.deepEqual(aliases['landing one on'], { command: 'user.landing1.set', value: true });
+      assert.deepEqual(aliases['landing two on'], { command: 'user.landing2.set', value: true });
+      assert.deepEqual(aliases['all landing lamps on'], all);
+      assert.equal(interpret('panel one brightness fifty', catalogue).commandId, 'user.panel1.set');
+      assert.equal(interpret('panel one brightness sixty', catalogue).commandId, 'user.panel1.set');
+      assert.equal(interpret('my panel brightness fifty', catalogue).reason, 'ambiguous');
+      const replacement = load({
+        replace: {
+          'user.landing2.set': { label: 'My landing light', input: 'boolean', inputEvent: 'MY_LANDING_LIGHT' },
+          'user.panel1.set': { label: 'My panel', input: 'number', min: 0, max: 100, inputEvent: 'MY_PANEL' },
+        },
+        aliases: shortcuts,
+      });
+      assert.deepEqual(replacement.personalAliases['landing two on'], all);
+      assert.equal(replacement.personalAliases['landing two off'], undefined);
+      assert.deepEqual(replacement.personalAliases['landing one on'], aliases['landing one on']);
+      assert.equal(interpret('panel one brightness sixty', replacement).commandId, 'user.panel2.set');
+      assert.equal(interpret('panel one brightness seventy', replacement).reason, 'unmatched');
+    } finally {
+      loadUserAircraft(path.join(root, 'empty'), loader.loadUserAircraftBase);
+    }
+  });
+});
+
+test('personal airliner examples follow the recorded MSFS 2024 preset paths across variants', async () => {
+  await withTempAppData(async () => {
+    const loader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+    const { loadUserAircraft } = require(resolveBackendPath('aircraft', 'control', 'aircraft-command-catalogue.js'));
+    const { resolveAircraftCommand } = require(resolveBackendPath('aircraft', 'control', 'aircraft-control-service.js'));
+    const { userAircraft } = require(resolveBackendPath('aircraft', 'control', 'user-aircraft.js'));
+    const root = require(resolveBackendPath('utils', 'storage-paths.js')).getAppDataRoot();
+    const examples = path.join(ROOT, 'backend', 'aircraft', 'profiles', 'examples');
+    // 26 December 2026 menu captures. Each A330 preset folder matched its lower-case title.
+    const check = (title: string, preset: string, key: string) => {
+      const hint = `SimObjects/Airplanes/${preset}/config/aircraft.CFG`;
+      const active = loader.setActiveProfileFromTitle(title, { hint });
+      assert.equal(userAircraft.get(active)?.key, key, title);
+      const original = userAircraft.get(active).profile;
+      assert.deepEqual(active.dataSource, original.dataSource, title);
+      assert.deepEqual(active.throttle, original.throttle, title);
+      assert.deepEqual(active.signalReliability, original.signalReliability, title);
+      assert.equal(active.flaps, original.flaps, title);
+    };
+    try {
+      for (const version of ['base', 'extended']) {
+        const isolated = path.join(root, version);
+        const folder = path.join(isolated, 'Custom', 'Aircraft');
+        fs.mkdirSync(folder, { recursive: true });
+        for (const file of fs.readdirSync(examples, { recursive: true, encoding: 'utf8' })) {
+          if (!file.endsWith('.yaml')) continue;
+          if (path.basename(file) !== 'belugaxl.yaml' && file.endsWith('-extended.yaml') !== (version === 'extended')) continue;
+          fs.copyFileSync(path.join(examples, file), path.join(folder, path.basename(file)));
+        }
+        loadUserAircraft(isolated, loader.loadUserAircraftBase);
+        assert.deepEqual(userAircraft.issues, []);
+        for (const variant of ['Passengers', 'BBJ']) {
+          check('737 Max 8 ' + variant, 'asobo_b737max/presets/asobo/b737max8_' + variant.toLowerCase(), 'bundled/msfs/microsoft-737-max-8');
+        }
+        check('747-8i', 'asobo_b747_8i/presets/microsoft/a_b747_8_passenger', 'bundled/msfs/workingtitle-747-8');
+        check('747-8F', 'asobo_b747_8i/presets/microsoft/b_b747_8_freighter', 'bundled/msfs/workingtitle-747-8');
+        check('787-10', 'asobo_b787/presets/asobo/b787_10', 'bundled/msfs/asobo-787');
+        const options = { capabilities: { simulator: 'msfs', actionTypes: ['key-event', 'input-event'] } };
+        const panel = resolveAircraftCommand({ commandId: 'user.panel1.set', input: { value: 10 } }, options);
+        assert.deepEqual(panel.action, { type: 'input-event', name: 'LIGHTING_PANEL_1', value: 10 });
+        const radio = resolveAircraftCommand({ commandId: 'radios.com1.setStandby', input: { value: 124.875 } }, options);
+        assert.equal(radio.ok, version === 'extended');
+        if (radio.ok) assert.equal(radio.action.name, 'COM_STBY_RADIO_SET_HZ');
+        check('A310', 'a310-300/presets/inibuilds/a310 passenger', 'bundled/msfs/inibuilds-a310');
+        check('A320neo V2', 'microsoft-a320neo/presets/inibuilds/a20n', 'bundled/msfs/inibuilds-a320neo-v2');
+        check('A320neo V2 VIP', 'microsoft-a320neo/presets/inibuilds/a20n_vip', 'bundled/msfs/inibuilds-a320neo-v2');
+        for (const model of ['200', '200 VIP', '300', '300 VIP', '300P2F']) {
+          for (const engine of ['GE', 'RR']) {
+            const title = `A330-${model} (${engine})`;
+            check(title, 'microsoft-a330/presets/inibuilds/' + title.toLowerCase(), 'bundled/msfs/inibuilds-a330');
+          }
+        }
+        check('A330-BelugaXL', 'microsoft-belugaxl/presets/inibuilds/belugaxl', 'local/msfs/belugaxl');
+      }
+    } finally {
+      loadUserAircraft(path.join(root, 'empty'), loader.loadUserAircraftBase);
+    }
+  });
+});
+
 test('exact custom titles keep the MSFS category and stay separate from other aircraft in it', async () => {
   await withTempAppData(async () => {
     const loader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
@@ -1267,6 +1506,234 @@ test('exact custom titles keep the MSFS category and stay separate from other ai
       assert(!catalogue().commands.some(item => item.id === fan));
       await handleClientMessage(pc, { type: 'listProfiles' }, buildContext(null));
       assert.match(pc.messages.at(-1).customIssues.join(' '), /airbus.yaml.*override.*bundled\/msfs\/fbw-a32nx/);
+    } finally {
+      loadUserAircraft(path.join(root, 'empty'), loader.loadUserAircraftBase);
+    }
+  });
+});
+
+function personalTwinDefinition() {
+  const key = 'local/msfs/example-twin';
+  const profile = {
+    version: 2, id: 'example-twin', name: 'Example Twin', namespace: 'local', simulator: 'msfs',
+    aircraft: { category: 'B', engines: { count: 2, type: 'piston' },
+      flaps: { notches: [{ value: 0, label: 'UP' }, { value: 30, label: 'FULL' }], landingNotches: [30] } },
+    integration: { matching: { titleEquals: ['Example Twin Classic', 'Example Twin Blue'] } },
+  };
+  const controlDefaults = {
+    schemaVersion: 1, override: key,
+    add: { 'user.cabinFan.set': { label: 'Cabin fan', input: 'boolean', lvar: 'L:TWIN_FAN', readLvar: 'L:TWIN_FAN_POSITION' } },
+    aliases: { 'twin fan on': { command: 'user.cabinFan.set', value: true } },
+  };
+  return { schemaVersion: 1, profiles: { [key]: profile }, integration: { controlDefaults } };
+}
+
+test('personal aircraft definitions isolate metadata, panel keys and readbacks across exact titles on one base', async () => {
+  await withTempAppData(async () => {
+    const loader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+    const { userAircraft } = require(resolveBackendPath('aircraft', 'control', 'user-aircraft.js'));
+    const { loadUserAircraft } = require(resolveBackendPath('aircraft', 'control', 'aircraft-command-catalogue.js'));
+    const service = require(resolveBackendPath('aircraft', 'control', 'aircraft-control-service.js'));
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
+    const root = require(resolveBackendPath('utils', 'storage-paths.js')).getAppDataRoot();
+    const folder = path.join(root, 'Custom', 'Aircraft');
+    fs.mkdirSync(folder, { recursive: true });
+    const write = (name, doc) => fs.writeFileSync(path.join(folder, name + '.yaml'), JSON.stringify(doc));
+    const twin = personalTwinDefinition();
+    const key = twin.integration.controlDefaults.override;
+    const fan = 'user.cabinFan.set';
+    const cargo = { ...twin.profiles[key], id: 'example-cargo', name: 'Example Cargo',
+      integration: { matching: { titleEquals: ['Example Twin Cargo'] } } };
+    write('twin', twin);
+    write('cargo', { schemaVersion: 1, profiles: { 'local/msfs/example-cargo': cargo } });
+    write('touring', { schemaVersion: 1, integration: { controlDefaults: {
+      schemaVersion: 1, id: 'touring', name: 'Touring', match: { msfsTitles: ['Example Twin Touring'] },
+      add: { [fan]: { label: 'Cabin fan', input: 'boolean', lvar: 'L:TOURING_FAN' } },
+    } } });
+    write('override', { schemaVersion: 1, integration: { controlDefaults: {
+      schemaVersion: 1, override: 'bundled/msfs/asobo-787', replace: { 'lights.beacon.set': { lvar: 'L:MY_BEACON' } },
+    } } });
+    const capabilities = { simulator: 'msfs', actionTypes: ['key-event', 'lvar'] };
+    const catalogue = () => service.buildAircraftControlCapabilities(loader.getActiveProfile(), { capabilities }).aircraftCommands;
+    const resolve = (commandId = fan, token = buildProfileToken(loader)) =>
+      service.resolveAircraftCommand({ ...token, commandId, input: { value: true } }, { capabilities, requireProfileToken: true });
+    const original = structuredClone(loader.loadProfile('bundled/msfs/generic').aircraft);
+    try {
+      loadUserAircraft(root, loader.loadUserAircraftBase);
+      assert.deepEqual(userAircraft.issues, []);
+      const pc = buildWs({ privileged: true });
+      await handleClientMessage(pc, { type: 'requestPanelStudio', profileKey: key }, buildContext(null));
+      assert(pc.messages.at(-1).catalogue.commands.some(command => command.id === fan));
+      for (const title of ['Example Twin Classic', '  example twin   BLUE ']) {
+        const active = loader.setActiveProfileFromTitle(title);
+        assert.equal(active._profileKey, 'bundled/msfs/generic');
+        assert.equal(active.aircraft.category, 'B');
+        assert.equal(active.aircraft.engines.type, 'piston');
+        assert.equal(active.aircraftCategory, 'B');
+        assert.equal(active.engines, active.aircraft.engines);
+        assert.equal(active.flaps, active.aircraft.flaps);
+        assert.equal(Object.hasOwn({ ...active }, 'flaps'), false);
+        assert.deepEqual(active.aircraft.flaps.notches, cargo.aircraft.flaps.notches);
+        assert.deepEqual(active.aircraft.flaps.landingNotches, [30]);
+        const commands = catalogue();
+        assert.equal(commands.panelProfileKey, key);
+        assert.equal(commands.personalAliases['twin fan on'].command, fan);
+        assert(!JSON.stringify(commands).includes('L:TWIN'));
+        const field = commands.commands.find(command => command.id === fan).indication.fields[0];
+        const config = loader.getLvarConfig();
+        const sub = config.subscriptions.find(item => item.expression === '(L:TWIN_FAN_POSITION)');
+        assert(config.aircraftSpecific.fields.some(item => item.id === field && item.source.key === sub.key));
+        assert(!config.aircraftSpecific.confirmationFields.some(item => item.id === field));
+        assert.equal(resolve().action.name, 'L:TWIN_FAN');
+      }
+      const previous = buildProfileToken(loader);
+      const touring = loader.setActiveProfileFromTitle('Example Twin Touring', { metadataOnly: true });
+      assert.equal(touring._profileKey, previous.profileKey);
+      assert.deepEqual(touring.aircraft, original);
+      assert.equal(catalogue().panelProfileKey, 'local/msfs/touring');
+      assert.equal(catalogue().personalAliases, undefined);
+      assert.equal(resolve(fan, previous).code, 'stale_profile');
+      assert.equal(resolve().action.name, 'L:TOURING_FAN');
+      assert(!loader.getLvarConfig().subscriptions.some(item => item.expression === '(L:TWIN_FAN_POSITION)'));
+      const plain = loader.setActiveProfileFromTitle('Example Twin Cargo');
+      assert.equal(plain.aircraft.engines.type, 'piston');
+      assert.equal(userAircraft.get(plain)?.key, 'local/msfs/example-cargo');
+      assert(!catalogue().commands.some(item => item.id === fan));
+      assert.deepEqual(loader.setActiveProfileFromTitle('Example Twin Classic Red').aircraft, original);
+      assert.equal(catalogue().panelProfileKey, undefined);
+      loader.setActiveProfileFromTitle('787-10');
+      assert.equal(catalogue().panelProfileKey, 'bundled/msfs/asobo-787');
+      assert.equal(resolve('lights.beacon.set').action.name, 'L:MY_BEACON');
+    } finally {
+      loadUserAircraft(path.join(root, 'empty'), loader.loadUserAircraftBase);
+    }
+  });
+});
+
+test('the documented local profile uses the shared profile and field formats and verifies decoded values after dispatch', async () => {
+  await withTempAppData(async () => {
+    const loader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+    const registry = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-registry.js'));
+    const { userAircraft } = require(resolveBackendPath('aircraft', 'control', 'user-aircraft.js'));
+    const { loadUserAircraft } = require(resolveBackendPath('aircraft', 'control', 'aircraft-command-catalogue.js'));
+    const { executeAircraftCommand } = require(resolveBackendPath('aircraft', 'control', 'aircraft-control-service.js'));
+    const { makeFlapsObj } = require(resolveBackendPath('aircraft', 'state', 'flaps.js'));
+    const { SimConnectTelemetryProvider } = require(resolveBackendPath('telemetry-provider', 'simconnect-telemetry-provider.js'));
+    const { fieldDefinitionSchema } = require(resolveBackendPath('aircraft', 'integration-engine', 'schemas', 'field-definition-schema.js'));
+    const { createDocumentValidator } = require(resolveBackendPath('aircraft', 'integration-engine', 'yaml-reader.js'));
+    const root = require(resolveBackendPath('utils', 'storage-paths.js')).getAppDataRoot();
+    const folder = path.join(root, 'Custom', 'Aircraft');
+    fs.mkdirSync(folder, { recursive: true });
+    const guide = fs.readFileSync(path.join(ROOT, 'backend/aircraft/profiles/README.md'), 'utf8');
+    const yaml = guide.split('### Define a plane with its own characteristics')[1].split('```yaml')[1].split('```')[0];
+    const example = require('yaml').parse(yaml);
+    const profile = example.profiles['local/msfs/example-twin'];
+    assert.equal(registry.validateExternal(profile).validation.valid, true);
+    assert(createDocumentValidator(fieldDefinitionSchema)(example.integration.fields['cabin.fanRunning']));
+    fs.writeFileSync(path.join(folder, 'example.yaml'), yaml);
+    try {
+      loadUserAircraft(root, loader.loadUserAircraftBase);
+      assert.deepEqual(userAircraft.issues, []);
+      const active = loader.setActiveProfileFromTitle('Example Twin Blue');
+      assert.equal(active.name, 'Example Twin');
+      assert.equal(makeFlapsObj(50, 1).label, 'TAKEOFF');
+      const token = buildProfileToken(loader);
+      const config = loader.getLvarConfig();
+      const sub = config.subscriptions.find(item => item.expression === '(L:EXAMPLE_FAN_POSITION)');
+      assert(!config.aircraftSpecific.confirmationFields.some(item => item.source.key === sub.key));
+      const provider = new SimConnectTelemetryProvider();
+      provider._connected = true;
+      provider._lastDetectedAircraftTitle = 'SimObjects/Airplanes/ExampleTwin/aircraft.cfg';
+      provider._lvarConfig = config;
+      const snapshot = { profileId: token.profileKey, status: 'running', snapshotSequence: 1,
+        values: { [sub.key]: 0 }, valueUpdatedAt: { [sub.key]: new Date(Date.now() - 200).toISOString() } };
+      const writes = [];
+      provider._lvarBridge = {
+        getSnapshot: () => snapshot,
+        sendInputEvent: async (name, value) => {
+          writes.push([name, value]);
+          snapshot.snapshotSequence++;
+          snapshot.values[sub.key] = value === 1 ? 2 : 0;
+          snapshot.valueUpdatedAt[sub.key] = new Date(Date.now() + snapshot.snapshotSequence).toISOString();
+          return { ok: true };
+        },
+      };
+      provider._ensureControlWriteBridge = async () => provider._lvarBridge;
+      for (const value of [true, false]) {
+        const result = await executeAircraftCommand(provider,
+          { ...token, commandId: 'user.cabinFan.set', input: { value } },
+          { profile: active, requireProfileToken: true, capabilities: { simulator: 'msfs', actionTypes: ['input-event'] } });
+        assert.equal(result.ok, true, JSON.stringify(result));
+        assert.equal(result.confirmed, true);
+        assert(!JSON.stringify(result).includes('EXAMPLE_'));
+      }
+      assert.deepEqual(writes, [['EXAMPLE_CABIN_FAN', 1], ['EXAMPLE_CABIN_FAN', 0]]);
+    } finally {
+      loadUserAircraft(path.join(root, 'empty'), loader.loadUserAircraftBase);
+    }
+  });
+});
+
+test('personal definitions reject conflicting identities, unsafe declarations and invalid flap metadata as a unit', async () => {
+  await withTempAppData(async () => {
+    const loader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+    const { loadUserAircraft } = require(resolveBackendPath('aircraft', 'control', 'aircraft-command-catalogue.js'));
+    const { userAircraft } = require(resolveBackendPath('aircraft', 'control', 'user-aircraft.js'));
+    const root = require(resolveBackendPath('utils', 'storage-paths.js')).getAppDataRoot();
+    const folder = path.join(root, 'Custom', 'Aircraft');
+    fs.mkdirSync(folder, { recursive: true });
+    const twin = personalTwinDefinition();
+    const { controlDefaults } = twin.integration;
+    const key = controlDefaults.override;
+    const profile = twin.profiles[key];
+    const change = patch => ({ ...twin, profiles: { [key]: { ...profile, ...patch } } });
+    const fanField = (control = {}, route = {}, decode = {}) => ({ ...twin, integration: {
+      fields: { 'cabin.fan': { sources: [{
+        route: { type: 'lvar', name: 'L:FAN_POSITION', unit: 'Number', ...route },
+        decode: { type: 'boolean', falseValues: [0], trueValues: [2], ...decode },
+      }] } },
+      controlDefaults: { ...controlDefaults, add: { 'user.cabinFan.set': { label: 'Fan', input: 'boolean',
+        lvar: 'L:TWIN_FAN', readField: 'cabin.fan', ...control } } },
+    } });
+    const load = doc => {
+      fs.writeFileSync(path.join(folder, 'test.yaml'), JSON.stringify(doc));
+      loadUserAircraft(root, loader.loadUserAircraftBase);
+      assert.deepEqual(userAircraft.profiles, [], JSON.stringify(doc));
+      assert.equal(userAircraft.studio(key), undefined);
+    };
+    try {
+      for (const invalid of [
+        change({ id: 'another-twin' }), change({ namespace: 'bundled' }),
+        change({ integration: { matching: { titleRegex: '.*' } } }),
+        change({ integration: { ...profile.integration, aircraftSpecific: { adapter: 'fbw-a32nx' } } }),
+        change({ aircraft: { ...profile.aircraft, flaps: { ...profile.aircraft.flaps, landingNotches: [15] } } }),
+        change({ aircraft: { ...profile.aircraft, flaps: { ...profile.aircraft.flaps, notches: [
+          { value: 0, label: 'UP' }, { value: 30, label: 'LAND' }, { value: 30, label: 'FULL' }] } } }),
+        { ...twin, integration: { controlDefaults, trustedProfileKeys: ['bundled/msfs/fbw-a32nx'] } },
+        { ...twin, integration: { controlDefaults: { ...controlDefaults, override: 'local/msfs/other' } } },
+        fanField({ readField: 'cabin.wrong' }), fanField({ readLvar: 'L:OTHER' }),
+        fanField({}, { type: 'sdk' }), fanField({}, { name: 'L:FOO (>L:BAR)' }),
+        fanField({}, {}, { trueValues: [0, 2] }), fanField({ readField: undefined }),
+        fanField({ readField: undefined, readback: { fieldId: 'cabin.fan', expectedInput: true,
+          timeoutMs: 1000, freshness: 'field' } }, { name: 'L:twin_fan' }),
+        fanField({ readField: undefined, readback: { fieldId: 'cabin.fan', expectedInput: true, timeoutMs: 60000 } }),
+        { ...twin, integration: { controlDefaults, actions: { 'test.action': {} } } },
+        { ...twin, unexpected: true },
+      ]) {
+        load(invalid);
+        assert.equal(userAircraft.issues.length, 1);
+      }
+      fs.writeFileSync(path.join(folder, 'test.yaml'), JSON.stringify(fanField()));
+      loadUserAircraft(root, loader.loadUserAircraftBase);
+      assert.deepEqual(userAircraft.issues, []);
+      loader.setActiveProfileFromTitle('Example Twin Classic');
+      const field = loader.getLvarConfig().aircraftSpecific.fields.find(item => item.id === 'userControl.value0');
+      assert.deepEqual(field.decode.trueValues, [2]);
+      fs.writeFileSync(path.join(folder, 'twin.yaml'), JSON.stringify(twin));
+      for (const [id, title] of [['example-twin', 'Other Twin'], ['other-twin', '  example twin  classic']]) {
+        load({ schemaVersion: 1, id, name: 'Other Twin', match: { msfsTitles: [title] }, add: controlDefaults.add });
+        assert.equal(userAircraft.issues.length, 2);
+      }
     } finally {
       loadUserAircraft(path.join(root, 'empty'), loader.loadUserAircraftBase);
     }
@@ -1836,6 +2303,91 @@ test('executeAircraftCommand WebSocket message rechecks live simulator state bet
     assert.equal(ws.messages[0].failedStepIndex, 1);
   });
 });
+
+for (const interruption of ['telemetry reconnect', 'sidecar reconnect', 'sidecar exit', 'SimStop', 'subscription refresh']) {
+  test('queued MSFS panel commands keep their original session through ' + interruption, async () => {
+    await withTempAppData(async () => {
+      const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
+      const profiles = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
+      const { SimConnectTelemetryProvider } = require(resolveBackendPath('telemetry-provider', 'simconnect-telemetry-provider.js'));
+      const { LvarSidecarBridge } = require(resolveBackendPath('telemetry-provider', 'lvar-sidecar-bridge.js'));
+      const path = 'SimObjects\\Airplanes\\asobo_b787\\presets\\asobo\\b787_10\\config\\aircraft.CFG';
+      profiles.setActiveProfileFromTitle('787-10', { aircraftConfigPath: path });
+      const token = buildProfileToken(profiles);
+      const provider = new SimConnectTelemetryProvider();
+      provider._lastDetectedAircraftTitle = path;
+      provider._simRunning = true;
+      provider._handleRustSimvarStatus({ status: 'running' });
+      const bridge = new LvarSidecarBridge();
+      bridge._started = true;
+      provider._lvarBridge = bridge;
+      provider._ensureControlWriteBridge = async () => bridge;
+      const receive = message => bridge._onStdout(JSON.stringify(message) + '\n');
+      const connected = () => {
+        receive({ type: 'status', state: 'connected' });
+        receive({ type: 'inputEventStatus', available: true });
+      };
+      connected();
+      const writes = [];
+      let acknowledge!: () => void;
+      // Exercise the real pending-request table with an in-memory child.
+      bridge._ownership.clearPidFile = () => {};
+      const child = () => ({ stdin: { write(payload) {
+        const { requestId, value } = JSON.parse(payload);
+        writes.push(value);
+        const ack = () => receive({ type: 'sendInputEventAck', requestId, ok: true, sendId: requestId });
+        if (writes.length === 1) acknowledge = ack;
+        else ack();
+      } } });
+      bridge._proc = child();
+      const first = buildWs({ aircraftControl: true });
+      const second = buildWs({ aircraftControl: true });
+      const context = buildContext(provider, { lastSimState: buildStableSimState() });
+      const send = (panel, value) => handleClientMessage(panel, {
+        ...token, type: 'executeAircraftCommand', requestId: String(value),
+        commandId: panel === first ? 'user.panel1.set' : 'user.panel2.set', input: { value },
+      }, context);
+      const active = send(first, 50);
+      await new Promise(resolve => setImmediate(resolve));
+      const queued = send(second, 60);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(writes, [50]);
+      // The last frame and profile token are still current when the queue drains.
+      if (interruption === 'telemetry reconnect') {
+        provider._handleRustSimvarStatus({ status: 'disconnected' });
+        provider._handleRustSimvarStatus({ status: 'running' });
+      } else if (interruption === 'SimStop') {
+        provider._handleRustSystemEvent({ name: 'SimStop' });
+        provider._handleRustSystemEvent({ name: 'SimStart' });
+      } else if (interruption === 'sidecar exit') {
+        bridge._handleProcessExit(bridge._proc, 1, null);
+        bridge._proc = child();
+        bridge._started = true;
+        connected();
+      } else {
+        receive({ type: 'status', state: interruption === 'sidecar reconnect' ? 'disconnected' : 'connecting' });
+        connected();
+      }
+      acknowledge();
+      await Promise.all([active, queued]);
+      const uninterrupted = interruption === 'subscription refresh';
+      assert.deepEqual(writes, uninterrupted ? [50, 60] : [50]);
+      assert.equal(first.messages[0].ok, uninterrupted);
+      if (!uninterrupted) {
+        assert.equal(first.messages[0].executionStarted, true, 'the first write may have reached MSFS');
+        assert.equal(first.messages[0].transportAcknowledged, interruption !== 'sidecar exit');
+        assert.equal(first.messages[0].actions, undefined);
+        assert.equal(first.messages[0].diagnostics, undefined);
+        assert.notEqual(second.messages[0].executionStarted, true, 'the queued write never started');
+      }
+      assert.equal(bridge._pendingRequests.size, 0);
+      assert.equal(second.messages[0].code, uninterrupted ? 'executed' : 'sim_state_blocked');
+      await send(second, 80);
+      assert.equal(second.messages[1].ok, true);
+      assert.deepEqual(writes, uninterrupted ? [50, 60, 80] : [50, 80]);
+    });
+  });
+}
 
 test('paired clients cannot queue a second write to the same switch through either WebSocket API', async () => {
   for (const directFirst of [false, true]) await withTempAppData(async () => {

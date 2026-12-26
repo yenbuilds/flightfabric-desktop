@@ -1139,7 +1139,7 @@ export function startHttpServer({
   </div>
   <div class="box">
     <h3>Connect from your phone:</h3>
-    <div class="step"><b>Browser connections are unencrypted.</b> Use only on a trusted private network.</div>
+    <div class="step"><b>Browser connections are unencrypted.</b> Use only on a trusted private network. Never use work, school or public networks.</div>
     <div class="step">1. Ensure your phone is on the same WiFi network</div>
     <div class="step">2. Open this URL in your phone browser:</div>
     <div class="step"><a href="${browserUrl}"><code>${browserUrl}</code></a></div>

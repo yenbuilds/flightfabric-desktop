@@ -1,7 +1,6 @@
 # FlightFabric aircraft definition.
 # Schema version 1; preserves existing data, ordering, inheritance and verification limits.
 # Profile-only document: bundled/msfs/justflight-146.
-# Existing profile metadata, mappings and inherited settings are unchanged.
 
 schemaVersion: 1
 profiles:
@@ -16,7 +15,7 @@ profiles:
     author: null
     authorAccount: null
     createdAt: 2026-06-04T00:00:00Z
-    updatedAt: 2026-06-05T00:00:00Z
+    updatedAt: 2026-12-26T00:00:00Z
     visibility: public
     extends: bundled/msfs/regional-jet
     abstract: false
@@ -63,7 +62,8 @@ profiles:
           - justflight-aircraft-146
           - jf-146
           - jf_bae146
-        configPathRegex: (just\s*flight|justflight|\bjf\b|\bjfa\b).*(146|bae)|146.*(just\s*flight|justflight|\bjf\b|\bjfa\b)
+        # AircraftLoaded can supply a vendor directory before the full Just Flight title arrives.
+        configPathRegex: (just\s*flight|justflight|\bjf\b|\bjfa\b).*(146|bae)|146.*(just\s*flight|justflight|\bjf\b|\bjfa\b)|(?:^|[\\/])SimObjects[\\/]Airplanes[\\/]jf_146_(?:100|200|200qc|200qt|300|300qt)[\\/]aircraft\.cfg$
       telemetry:
         preferred: simconnect
         lvars:
@@ -107,7 +107,7 @@ profiles:
       platforms:
         - msfs2020
         - msfs2024
-      updated: 2026-06-05
+      updated: 2026-12-26
       status: experimental
       notes: Specific compatibility profile for the Just Flight 146 Professional MSFS package. It supersedes the
         generic regional-jet fallback for clearly identified Just Flight aircraft and uses documented flap
@@ -139,8 +139,9 @@ profiles:
         status: partial
         lastVerified: 2026-06-05
         knownIssues:
-          - Exact runtime titles remain unverified in-sim; matching requires clear Just Flight/JF/JFA or 146
-            Professional identity to avoid misclassifying other BAe 146 add-ons.
+          - MSFS 2024 1.9.37.0 menu captures on 26 December 2026 paired a SimConnect title and configuration
+            path for each of the 100, 200, 200QC, 200QT, 300 and 300QT. These establish identity only.
+            See tests/scripts/test-aircraft-profile-loader.js for the observed pairs.
           - The cited vendor material does not define a complete 146 external telemetry and control contract.
           - Vendor-published examples remain inactive because they do not provide the complete read/write
             semantics and independent readbacks required by this profile.

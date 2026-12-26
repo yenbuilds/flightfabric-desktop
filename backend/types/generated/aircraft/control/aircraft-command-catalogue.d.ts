@@ -1,3 +1,4 @@
+import { type CompiledAircraft } from './user-aircraft';
 import type { LightingPresetGroup } from '../integration-engine/schemas/cockpit-lighting-schema.js';
 import type { AircraftCommandBinding, AircraftCommandDefinition, AircraftCommandInput } from '../integration-engine/schemas/command-schema.js';
 /** Return independent presentation values; callers cannot mutate the frozen catalogue. */
@@ -16,6 +17,7 @@ export type NormalizedAircraftCommandRequest = Readonly<{
     requestId: string | null;
 }>;
 export declare function resolveAircraftCommandConfiguration(profile: unknown): AircraftCommandConfiguration;
+export declare function resolveProfileControls(profile: unknown): CompiledAircraft | undefined;
 export declare function loadUserAircraft(root: string, loadBase: (override: string | undefined, titles: readonly string[]) => GenericRecord | null): void;
 export declare function resolveAircraftCommandRequest(rawRequest: unknown, profile: unknown): GenericRecord;
 export declare function buildAircraftCommandCatalogue(profile: unknown, options: {

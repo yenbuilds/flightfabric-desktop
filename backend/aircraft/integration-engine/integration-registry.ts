@@ -753,8 +753,16 @@ function assertDefinition(definition: AircraftIntegrationDefinition): void {
             (total, operation) => total + (operation?.type === 'delay' ? Number(operation.milliseconds) : 0),
             0,
           ) > MAX_SEQUENCE_DELAY_MS
-          || route.operations.some((operation) => {
+          || route.operations.some((operation, index, operations) => {
             if (!operation || typeof operation !== 'object') return true;
+            if ('release' in operation) {
+              const previous = operations[index - 1];
+              const press = previous?.type === 'delay' ? operations[index - 2] : previous;
+              if (operation.type !== 'event' || operation.release !== true || operation.parameters !== undefined
+                || operation.value === undefined || press?.type !== 'event' || press.release
+                || press.name !== operation.name || press.parameters !== undefined
+                || press.value === undefined || press.value === operation.value) return true;
+            }
             if (operation.type === 'event') {
               const hasFixedValue = operation.value !== undefined;
               const hasInputValue = operation.inputValue !== undefined;

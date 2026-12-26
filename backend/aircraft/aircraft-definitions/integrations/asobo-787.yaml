@@ -7,8 +7,8 @@
 
 # Mapping source notes: asobo-787/actions.ts
 # Microsoft/Asobo/Working Title do not publish an external 787-10 control
-# contract. Keep this page monitoring-only until exact interactions and
-# independent system-effect readbacks are verified in-sim.
+# contract. The trusted adapter keeps its monitoring fields and no guarded
+# actions. Separate lighting defaults use the recorded parked observations.
 
 # Mapping source notes: asobo-787/fields.ts
 # No first-party external LVAR/B-var/InputEvent catalogue is published for
@@ -25,6 +25,76 @@ integration:
     - bundled/msfs/asobo-787
   presentation:
     templateId: asobo-787
+  # Experimental lighting for this profile key only. See docs/MSFS-AIRLINER-LIGHTING.md.
+  controlDefaults:
+    schemaVersion: 1
+    override: bundled/msfs/asobo-787
+    replace:
+      lights.nav.set: { standard: true }
+      lights.strobe.set: { standard: true }
+      lights.taxi.set: { standard: true }
+      lights.beacon.set: { standard: true }
+      lights.landing.set: { standard: true }
+    add:
+      lights.wing.set: { inputEvent: LIGHTING_WING_1 }
+      lights.logo.set: { inputEvent: LIGHTING_LOGO_1 }
+      user.glareshield.set: { label: Glareshield, input: boolean, inputEvent: LIGHTING_GLARESHIELD_1 }
+      user.pedestal.set: { label: Pedestal, input: boolean, inputEvent: LIGHTING_PEDESTRAL_1 }
+      user.panel1.set: { label: Panel 1, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_1 }
+      user.panel2.set: { label: Panel 2, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_2 }
+      user.panel3.set: { label: Panel 3, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_3 }
+      user.panel4.set: { label: Panel 4, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_4 }
+      user.panel5.set: { label: Panel 5, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_PANEL_5 }
+      user.cabin1.set: { label: Cabin 1, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_CABIN_1 }
+      user.cabin2.set: { label: Cabin 2, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_CABIN_2 }
+      user.cabin3.set: { label: Cabin 3, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_CABIN_3 }
+      user.dimmer26.set: { label: Dimmer 26, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_26 }
+      user.dimmer27.set: { label: Dimmer 27, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_27 }
+      user.dimmer28.set: { label: Dimmer 28, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_28 }
+      user.dimmer29.set: { label: Dimmer 29, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_29 }
+      user.dimmer30.set: { label: Dimmer 30, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_30 }
+      user.dimmer31.set: { label: Dimmer 31, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: LIGHTING_POTENTIOMETER_31 }
+      user.landing1.set: { label: Landing 1, input: boolean, inputEvent: LIGHTING_LANDING_1 }
+      user.landing2.set: { label: Landing 2, input: boolean, inputEvent: LIGHTING_LANDING_2 }
+      user.landing3.set: { label: Landing 3, input: boolean, inputEvent: LIGHTING_LANDING_3 }
+      user.taxi1.set: { label: Taxi 1, input: boolean, inputEvent: LIGHTING_TAXI_1 }
+      user.taxi2.set: { label: Taxi 2, input: boolean, inputEvent: LIGHTING_TAXI_2 }
+      user.taxi3.set: { label: Taxi 3, input: boolean, inputEvent: LIGHTING_TAXI_3 }
+    aliases:
+      "red beacon on": { command: lights.beacon.set, value: true }
+      "red beacon off": { command: lights.beacon.set, value: false }
+      "landing lamps on": { command: lights.landing.set, value: true }
+      "landing lamps off": { command: lights.landing.set, value: false }
+      "glareshield light on": { command: user.glareshield.set, value: true }
+      "glareshield light off": { command: user.glareshield.set, value: false }
+      "pedestal light on": { command: user.pedestal.set, value: true }
+      "pedestal light off": { command: user.pedestal.set, value: false }
+      "panel one brightness {value}": { command: user.panel1.set }
+      "panel two brightness {value}": { command: user.panel2.set }
+      "panel three brightness {value}": { command: user.panel3.set }
+      "panel four brightness {value}": { command: user.panel4.set }
+      "panel five brightness {value}": { command: user.panel5.set }
+      "cabin one brightness {value}": { command: user.cabin1.set }
+      "cabin two brightness {value}": { command: user.cabin2.set }
+      "cabin three brightness {value}": { command: user.cabin3.set }
+      "dimmer two six brightness {value}": { command: user.dimmer26.set }
+      "dimmer two seven brightness {value}": { command: user.dimmer27.set }
+      "dimmer two eight brightness {value}": { command: user.dimmer28.set }
+      "dimmer two nine brightness {value}": { command: user.dimmer29.set }
+      "dimmer three zero brightness {value}": { command: user.dimmer30.set }
+      "dimmer three one brightness {value}": { command: user.dimmer31.set }
+      "landing one on": { command: user.landing1.set, value: true }
+      "landing one off": { command: user.landing1.set, value: false }
+      "landing two on": { command: user.landing2.set, value: true }
+      "landing two off": { command: user.landing2.set, value: false }
+      "landing three on": { command: user.landing3.set, value: true }
+      "landing three off": { command: user.landing3.set, value: false }
+      "taxi one on": { command: user.taxi1.set, value: true }
+      "taxi one off": { command: user.taxi1.set, value: false }
+      "taxi two on": { command: user.taxi2.set, value: true }
+      "taxi two off": { command: user.taxi2.set, value: false }
+      "taxi three on": { command: user.taxi3.set, value: true }
+      "taxi three off": { command: user.taxi3.set, value: false }
   fields:
     # Observed state: sources and decoders retain their original order.
 
@@ -656,9 +726,8 @@ profiles:
         backend: simconnect
         genericFallback: false
         standardSurfaceFallback: true
-        _comment: Only standard gear/flaps surface fallback is allowed. MCP, autopilot, autothrottle, and other
-          aircraft-specific writes remain unavailable without a vendor-documented interface and independent
-          in-sim verification.
+        _comment: Standard surface fallback covers only gear and flaps. Separate lighting defaults do not
+          enable MCP, autopilot or autothrottle commands.
       presentation:
         visualSupport: basic
         lights:
@@ -683,13 +752,13 @@ profiles:
       platforms:
         - msfs2020
         - msfs2024
-      updated: 2026-08-02
-      status: partial
+      updated: 2026-12-26
+      status: experimental
       notes: First-party Boeing 787-10 Dreamliner profile published by Microsoft and developed by Asobo Studio. It
         is included with Premium Deluxe in MSFS 2020 and with Premium Deluxe or Aviator in MSFS 2024. Working
         Title supplies the documented avionics and is credited for the manual. The exact trusted adapter
-        exposes standard-SimVar monitoring only; custom telemetry and aircraft-specific writes remain
-        inactive.
+        monitors standard SimVars. The 29 experimental lighting controls have separate parked evidence in
+        docs/MSFS-AIRLINER-LIGHTING.md.
     provenance:
       sources:
         - type: official-docs
@@ -726,19 +795,66 @@ profiles:
           name: MSFS 2024 Avionics Framework - Key Events
           url: https://microsoft.github.io/msfs-avionics-mirror/2024/docs/interacting-with-msfs/key-events/
           retrievedAt: 2026-07-19
-          notes: Documents key events as simulator control bindings. This profile does not add custom key-event
-            mappings; it only permits FlightFabric's narrow standard gear/flaps fallback.
+          notes: Documents the key-event transport for standard gear and flap fallback. See the electrical
+            event reference below for the separate lighting controls.
+        - type: official-sdk
+          authority: simulator-vendor
+          access: public
+          supportsActiveMappings: true
+          name: MSFS 2024 SDK - Aircraft Electrical Events
+          url: https://docs.flightsimulator.com/msfs2024/retail/programming-apis/key-events/aircraft-electrical-events/
+          retrievedAt: 2026-12-26
+          notes: Fixed 0/1 targets for NAV_LIGHTS_SET, STROBES_SET, TAXI_LIGHTS_SET and LANDING_LIGHTS_SET.
+            BEACON_LIGHTS_SET also uses a fixed 0/1 target.
+        - type: manual-testing
+          authority: operator
+          access: vendor-install
+          supportsActiveMappings: true
+          name: FlightFabric 787-10 parked lighting observations
+          retrievedAt: 2026-12-25
+          recordedEvidence:
+            document: docs/MSFS-AIRLINER-LIGHTING.md
+            aircraftTitle: 787-10
+            configurationPath: SimObjects\Airplanes\asobo_b787\presets\asobo\b787_10\config\aircraft.CFG
+            simulatorVersion: 1.9.37.0
+            results:
+              - LIGHTING_WING_1
+              - LIGHTING_LOGO_1
+              - LIGHTING_GLARESHIELD_1
+              - LIGHTING_PEDESTRAL_1
+              - LIGHTING_PANEL_1
+              - LIGHTING_PANEL_2
+              - LIGHTING_PANEL_3
+              - LIGHTING_PANEL_4
+              - LIGHTING_PANEL_5
+              - LIGHTING_CABIN_1
+              - LIGHTING_CABIN_2
+              - LIGHTING_CABIN_3
+              - LIGHTING_POTENTIOMETER_26
+              - LIGHTING_POTENTIOMETER_27
+              - LIGHTING_POTENTIOMETER_28
+              - LIGHTING_POTENTIOMETER_29
+              - LIGHTING_POTENTIOMETER_30
+              - LIGHTING_POTENTIOMETER_31
+              - LIGHTING_LANDING_1
+              - LIGHTING_LANDING_2
+              - LIGHTING_LANDING_3
+              - LIGHTING_TAXI_1
+              - LIGHTING_TAXI_2
+              - LIGHTING_TAXI_3
+          notes: Parked 787-10. Separate lamp flags and potentiometers followed the tested switches and dimmers.
+            Turning off glareshield or pedestal power also cleared its stored brightness.
       verification:
         status: partial
-        lastVerified: 2026-07-19
+        lastVerified: 2026-12-25
         knownIssues:
-          - Package and SimObject matching uses documented product identifiers; the stock 787-10 SimConnect
-            TITLE still needs in-sim verification.
+          - The 787-10 lighting checks cover only MSFS 2024. Glareshield and pedestal OFF clear stored
+            brightness. Restoring the switch alone does not restore the dimmer.
+          - SimConnect reported 787-10 on the stock MSFS 2024 preset. Other builds remain unverified.
           - The cited Microsoft, Asobo, and Working Title sources do not define a 787-10 LVAR, B-var, or
             input-event integration map.
           - The seven-position flap handle-index mapping needs in-sim verification.
           - Flap and gear speed values are provisional compatibility values and need redistributable
             public-source or vendor verification before promotion.
-          - The cited sources do not define an external control contract, so aircraft-specific writes remain
-            blocked; the official manual's separate autopilot ON/OFF requirement also rules out generic
-            autopilot-master fallback.
+          - The manual requires separate autopilot ON/OFF commands. Generic autopilot-master fallback
+            remains blocked. The parked lighting observations do not establish any guidance commands.

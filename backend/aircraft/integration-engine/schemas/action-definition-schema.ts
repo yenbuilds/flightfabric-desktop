@@ -92,6 +92,7 @@ function acknowledgedRoute(properties: Properties, required: string[]) {
 }
 
 const operation = { oneOf: [
+  strictObject({ type: { const: 'event' }, name: event, value: boundedNumber, release: { const: true } }),
   ...[strictObject({ value: boundedNumber }), strictObject({ inputValue: { oneOf: [inputValue, encodedInputValue] } })]
     .map(payload => strictObject({
       type: { const: 'event' }, name: event,

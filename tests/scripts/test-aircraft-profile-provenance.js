@@ -107,45 +107,9 @@ const EXACT_STANDARD_EVENT_CONTRACTS = new Map([
   ['inibuilds-a330', {
     profileKey: 'bundled/msfs/inibuilds-a330',
     verification: 'untested',
-    events: [
-      'AUTOPILOT_OFF',
-      'AUTOPILOT_ON',
-      'TOGGLE_FLIGHT_DIRECTOR',
-      'AUTO_THROTTLE_ARM',
-      'AP_AIRSPEED_OFF',
-      'AP_AIRSPEED_ON',
-      'AP_HDG_HOLD_OFF',
-      'AP_HDG_HOLD_ON',
-      'AP_ALT_HOLD_OFF',
-      'AP_ALT_HOLD_ON',
-      'AP_VS_OFF',
-      'AP_VS_ON',
-      'AP_NAV1_HOLD_OFF',
-      'AP_NAV1_HOLD_ON',
-      'AP_APR_HOLD_OFF',
-      'AP_APR_HOLD_ON',
-      'FLIGHT_LEVEL_CHANGE_OFF',
-      'FLIGHT_LEVEL_CHANGE_ON',
-      'AP_SPD_VAR_SET',
-      'HEADING_BUG_SET',
-      'AP_ALT_VAR_SET_ENGLISH',
-      'AP_VS_VAR_SET_ENGLISH',
-      'STROBES_SET',
-      'BEACON_LIGHTS_SET',
-      'NAV_LIGHTS_SET',
-      'LOGO_LIGHTS_SET',
-      'WING_LIGHTS_SET',
-      'LANDING_LIGHTS_SET',
-      'TAXI_LIGHTS_SET',
-      'GEAR_UP',
-      'GEAR_DOWN',
-      'FLAPS_DECR',
-      'FLAPS_INCR',
-      'PARKING_BRAKE_SET',
-      'SPOILERS_ARM_OFF',
-      'SPOILERS_ARM_ON',
-      'SPOILERS_SET',
-    ],
+    // The 37 standard-event candidates were never enabled on this adapter.
+    // Require zero action routes. The direct lighting inputs have their own evidence.
+    events: [],
   }],
   ['microsoft-inibuilds-a32x', {
     profileKeys: [
@@ -470,9 +434,11 @@ function validateTrustedAdapterEvidence(failures) {
       .filter((route) => route?.type !== 'simvar');
     const actionRoutes = Object.values(integration.actions || {})
       .flatMap((action) => action.routes || []);
-    if (customFieldRoutes.length === 0 && actionRoutes.length === 0) continue;
+    if (customFieldRoutes.length === 0 && actionRoutes.length === 0 && !integration.controlDefaults) continue;
 
     for (const profileKey of integration.trustedProfileKeys) {
+      const defaults = integration.controlDefaults?.override === profileKey ? integration.controlDefaults : undefined;
+      if (!defaults && !customFieldRoutes.length && !actionRoutes.length) continue;
       const profile = loader.loadProfile(profileKey);
       const sources = (profile?.provenance?.sources || [])
         .filter((source) => source?.supportsActiveMappings === true);
@@ -485,6 +451,19 @@ function validateTrustedAdapterEvidence(failures) {
       if (sources.length === 0) {
         failures.push(`${integration.id} (${profileKey}): custom adapter routes require authoritative active-mapping evidence`);
         continue;
+      }
+
+      if (defaults) {
+        const { GENERIC_MSFS_ACTIONS } = require(resolveBackendRuntimeFile('aircraft', 'control', 'aircraft-control-service.js'));
+        const observed = new Set(sources.filter(source => isRecordedSimulatorEvidence(profile, source))
+          .flatMap(source => source.recordedEvidence.results));
+        const sdk = sources.filter(source => source.type === 'official-sdk' && source.authority === 'simulator-vendor');
+        for (const [command, control] of Object.entries({ ...defaults.replace, ...defaults.add })) {
+          const name = control.standard ? GENERIC_MSFS_ACTIONS.lights[command.split('.')[1]]?.name : control.inputEvent;
+          if (!name || !(control.standard ? sourceCoversName(JSON.stringify(sdk), name) : observed.has(name))) {
+            failures.push(`${profileKey}: ${command} lacks exact lighting evidence for ${name}`);
+          }
+        }
       }
 
       const exactStandardContract = EXACT_STANDARD_EVENT_CONTRACTS.get(integration.id);

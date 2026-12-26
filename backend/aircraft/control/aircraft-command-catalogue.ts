@@ -2,7 +2,7 @@
 
 import { normalizeComFrequencyMhz } from '../../utils/radio-frequency.js';
 import { encodeSquawkBco16 } from '../../utils/transponder-code.js';
-import { userAircraft } from './user-aircraft';
+import { compileAircraft, reservedPhraseMatcher, userAircraft, type AircraftControlCompiler, type CompiledAircraft } from './user-aircraft';
 import type { AircraftIntegrationDefinition } from '../integration-engine/integration-types.js';
 import type { LightingPresetGroup, LightingPresetSwitch } from '../integration-engine/schemas/cockpit-lighting-schema.js';
 import type {
@@ -230,8 +230,10 @@ function simulatorRadioBindings(adapterId: string, profile: unknown): AircraftCo
 }
 
 export function resolveAircraftCommandConfiguration(profile: unknown): AircraftCommandConfiguration {
-  const local = userAircraft.get(profile);
-  if (local) return local.configuration;
+  return resolveProfileControls(profile)?.configuration ?? baseCommandConfiguration(profile);
+}
+
+function baseCommandConfiguration(profile: unknown): AircraftCommandConfiguration {
   const adapterId = getDeclaredAdapterId(profile);
   const controls = (profile as GenericRecord | null)?.integration?.controls;
   // `defaults: none` makes the authored list the aircraft's command set;
@@ -408,13 +410,9 @@ function requestsForBinding(
     : null;
 }
 
-export function loadUserAircraft(root: string, loadBase: (override: string | undefined, titles: readonly string[]) => GenericRecord | null) {
-  userAircraft.load(root, {
-    base(override, titles) {
-      const profile = loadBase(override, titles);
-      if (!profile || (override && profile._profileKey !== override) || profile.abstract) return null;
-      return { profile, name: profile.name, ...resolveAircraftCommandConfiguration(profile) };
-    },
+function controlCompiler(base: AircraftControlCompiler['base']): AircraftControlCompiler {
+  return {
+    base,
     definitions: AIRCRAFT_COMMAND_DEFINITIONS,
     speechPatterns: [
       ...Object.values(AIRCRAFT_COMMAND_DEFINITIONS).flatMap(command => command.speech?.patterns ?? []),
@@ -436,7 +434,37 @@ export function loadUserAircraft(root: string, loadBase: (override: string | und
       const normalized = normalizeCommandInput(definition, binding, inputValue);
       return normalized.ok ? { command: alias.command, ...normalized.input } : null;
     },
-  });
+  };
+}
+
+// Keep shipped controls independent of Custom folder discovery and of the
+// user's profile list. A shared adapter can serve different aircraft keys.
+const compiledDefaults = new WeakMap<object, CompiledAircraft>();
+function bundledControls(profile: unknown): CompiledAircraft | undefined {
+  const record = profile as GenericRecord | null;
+  if (!record || record.simulator !== 'msfs' || record.abstract) return;
+  const profileKey = record._profileKey;
+  const defaults = defaultAircraftIntegrationRegistry.resolveIntegration(getDeclaredAdapterId(record), { profileKey })?.controlDefaults;
+  if (!defaults || defaults.override !== profileKey) return;
+  const cached = compiledDefaults.get(record);
+  if (cached && cached.key === profileKey) return cached;
+  const compiled = compileAircraft(defaults, controlCompiler(() => ({
+    profile: record, name: record.name, ...baseCommandConfiguration(record),
+  })), true);
+  compiledDefaults.set(record, compiled);
+  return compiled;
+}
+
+export function resolveProfileControls(profile: unknown): CompiledAircraft | undefined {
+  return userAircraft.get(profile) ?? bundledControls(profile);
+}
+
+export function loadUserAircraft(root: string, loadBase: (override: string | undefined, titles: readonly string[]) => GenericRecord | null) {
+  userAircraft.load(root, controlCompiler((override, titles) => {
+    const profile = loadBase(override, titles);
+    if (!profile || (override && profile._profileKey !== override) || profile.abstract) return null;
+    return { profile, name: profile.name, ...baseCommandConfiguration(profile), defaults: bundledControls(profile) };
+  }));
 }
 
 export function resolveAircraftCommandRequest(rawRequest: unknown, profile: unknown): GenericRecord {
@@ -611,7 +639,20 @@ export function buildAircraftCommandCatalogue(
     if (allRoutesAvailable) commands.push(descriptor);
   }
   const local = userAircraft.get(profile);
+  const defaults = bundledControls(local?.profile ?? profile);
+  // A replaced control must not inherit phrases for a different target.
+  const included = defaults && local ? Object.fromEntries(Object.entries(defaults.aliases)
+    .filter(([, alias]) => defaults.controls.get(alias.command) === local.controls.get(alias.command))) : defaults?.aliases;
   const personalAliases = { ...userAircraft.aliases, ...local?.aliases };
+  if (included) {
+    // A fixed shortcut can overlap a bundled numeric phrase even when the keys differ.
+    const phrases = Object.keys(personalAliases);
+    if (phrases.length) {
+      const reserved = reservedPhraseMatcher(Object.keys(included));
+      for (const phrase of phrases) if (reserved(phrase)) delete personalAliases[phrase];
+    }
+    Object.assign(personalAliases, included);
+  }
   return {
     configurationId: configuration.id,
     ...(local ? { panelProfileKey: local.key } : {}),
@@ -626,6 +667,7 @@ export function buildAircraftCommandCatalogue(
 
 module.exports = {
   loadUserAircraft,
+  resolveProfileControls,
   cockpitLightingGroups,
   buildAircraftCommandCatalogue,
   resolveAircraftCommandConfiguration,

@@ -4,6 +4,7 @@ import type { IntegrationCatalogue } from './schemas/catalogue-schema.js';
 import type { IntegrationCommands } from './schemas/command-schema.js';
 import type { LightingPresetGroup, LightingPresetSwitch } from './schemas/cockpit-lighting-schema.js';
 import type { McduMinimumsRecipe } from '../recipes/fbw-a32nx-mcdu-minimums-contract.js';
+import type { AircraftControlDefaults } from '../control/user-aircraft.js';
 
 export type AircraftIntegrationPrimitive = string | number | boolean;
 
@@ -263,6 +264,8 @@ export type SimConnectSequenceOperation = Readonly<
     name: string;
     /** Adapter-owned secondary parameters, optionally filled from bounded input. */
     parameters?: readonly (number | AircraftIntegrationInputValue)[];
+    /** Complete an accepted press on this aircraft even if the panel closes. */
+    release?: true;
     type: 'event';
     value?: number;
   }
@@ -453,6 +456,8 @@ export type AircraftIntegrationDefinition = Readonly<{
   catalogue?: IntegrationCatalogue;
   /** Command bindings to this integration's actions; see shared-commands.yaml. */
   commands?: IntegrationCommands;
+  /** Single-profile lighting controls using the restricted control document format. */
+  controlDefaults?: AircraftControlDefaults;
   actions: Readonly<Record<string, AircraftIntegrationAction>>;
   aircraft: Readonly<{
     family: string;

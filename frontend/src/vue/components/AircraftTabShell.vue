@@ -596,7 +596,7 @@ function configureVoice() {
   font-size: 0.875rem;
   line-height: 1.6;
 }
-.aircraft-welcome-voice { min-height: 3rem; gap: 0.6rem; margin: 0.25rem 0 1rem; padding: 0.75rem 1.1rem; font-size: 0.9375rem; }
+.aircraft-welcome-voice { vertical-align: top; min-height: 3rem; gap: 0.6rem; margin: 0.25rem 0 1rem; padding: 0.75rem 1.1rem; font-size: 0.9375rem; }
 .aircraft-welcome-voice + .aircraft-welcome-voice { margin-inline-start: .5rem; }
 .aircraft-welcome-voice svg { width: 1.125rem; height: 1.125rem; flex: none; }
 @media (max-width: 600px) { .aircraft-welcome-voice { width: 100%; } .aircraft-welcome-voice + .aircraft-welcome-voice { margin-inline-start: 0; } }

@@ -91,7 +91,7 @@ ffRuntimeContinue:
       Return
     ${EndIf}
   ${EndIf}
-  MessageBox MB_OK|MB_ICONSTOP "Microsoft runtime setup did not complete (result: $ffRuntimeResult). FlightFabric has not been installed or replaced. Run Setup again and allow the Microsoft installation, or ask your administrator for help." /SD IDOK
+  MessageBox MB_OK|MB_ICONSTOP "Microsoft runtime setup did not complete (result: $ffRuntimeResult). FlightFabric has not been installed or replaced. On your personal PC, run Setup again and allow the Microsoft runtime installation." /SD IDOK
   SetErrorLevel 1603
   Quit
 FunctionEnd

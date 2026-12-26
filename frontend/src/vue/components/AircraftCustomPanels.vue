@@ -1060,7 +1060,7 @@ async function importPanel(e) {
                 <h3>{{ library.selected.title || library.selected.name }}</h3>
                 <span data-panel-count>{{ controlCount(library.selected) }}</span>
               </div>
-              <button v-if="!cduSelected && (library.paired || authoring)" type="button" :class="{ 'ff-button-secondary': library.paired }" data-panel-full
+              <button v-if="!studio && !cduSelected && (library.paired || authoring)" type="button" :class="{ 'ff-button-secondary': library.paired }" data-panel-full
                 title="Full screen" aria-label="Full screen" @click="expanded=true">
                 <svg v-if="library.canEdit" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5"/></svg>
                 <span>Full screen</span>

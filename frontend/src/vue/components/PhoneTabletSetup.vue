@@ -83,7 +83,7 @@ onUnmounted(retire);
         <span>Use FlightFabric on phones and tablets</span>
       </label>
       <p id="phone-access-privacy" class="phone-setup-copy phone-setup-privacy">
-        <strong class="text-warning">Browser connections are unencrypted.</strong> Use only on a trusted private network.
+        <strong class="text-warning">Browser connections are unencrypted.</strong> Use only on a trusted private network. Never use work, school or public networks.
       </p>
       <label class="phone-setup-choice">
         <input form="settings-form" id="setting-remote-aircraft-control" v-model="settings.remoteAircraftControl" type="checkbox"

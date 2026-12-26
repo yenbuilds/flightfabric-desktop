@@ -228,7 +228,7 @@ onUnmounted(() => {
         <p v-else-if="status === 'disabled'" class="mt-2 text-xs leading-5 text-warning">Enable phone and tablet access on your PC and restart FlightFabric.</p>
         <p v-if="error" id="device-pairing-error" class="mt-2 text-xs leading-5 text-danger" role="alert">{{ error }}</p>
         <template v-if="!isPending && status !== 'approved'">
-          <p id="device-pairing-privacy" class="mt-2 text-sm leading-5 text-warning">Browser connections are unencrypted. Use only on a trusted private network.</p>
+          <p id="device-pairing-privacy" class="mt-2 text-sm leading-5 text-warning">Browser connections are unencrypted. Use only on a trusted private network. Never use work, school or public networks.</p>
           <button
             id="device-pairing-request-btn"
             aria-describedby="device-pairing-privacy"

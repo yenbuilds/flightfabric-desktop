@@ -9,6 +9,9 @@ recommendation, or other output it produces for real-world flight operations,
 navigation, dispatch, pilot training, certification, or decisions affecting
 the safety of any person or property.
 
+For security, use your own PC on a trusted private network. Avoid work
+and school computers and networks.
+
 FlightFabric is free software licensed under the GNU Affero General Public
 License version 3. The full license text is included with the application as
 LICENSE.md, and corresponding source code for each released version is

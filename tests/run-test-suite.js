@@ -19,6 +19,7 @@ const TEST_STEPS = [
   ['node', ['tests/scripts/test-desktop-updates-browser.js']],
   ['node', ['--test', 'electron/tests/update-manifest.test.js', 'electron/tests/update-service.test.js', 'electron/tests/update-backend.test.js', 'tests/scripts/desktop-update-release.test.js']],
   ['node', ['--test', 'tests/scripts/test-run-test-suite-isolation.js']],
+  ['node', ['--test', 'tests/scripts/test-inspect-msfs-aircraft.js']],
   ['npm', ['run', 'build:backend:runtime']],
   // Toolbar and browser fixtures consume frontend-dist from this checkout.
   ['npm', ['run', 'frontend:build']],

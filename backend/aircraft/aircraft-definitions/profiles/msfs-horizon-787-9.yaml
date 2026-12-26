@@ -1,7 +1,6 @@
 # FlightFabric aircraft definition.
 # Schema version 1; preserves existing data, ordering, inheritance and verification limits.
 # Profile-only document: bundled/msfs/horizon-787-9.
-# Existing profile metadata, mappings and inherited settings are unchanged.
 
 schemaVersion: 1
 profiles:
@@ -91,6 +90,9 @@ profiles:
             publish a Boeing 787 custom-variable map, so no Headwind-specific 787 variables were activated.
       verification:
         status: partial
+        lastVerified: 2026-06-05
+        knownIssues:
+          - The stock 787-10 lighting checks do not cover the Horizon 787-9.
         simVersion: MSFS 2020
         verifiedAt: 2026-06-05T00:00:00Z
         notes: Product identity is documented by the Orbx product page. Active mappings are limited to inherited

@@ -12,6 +12,7 @@
     "check:static": "npm run lint && npm run typecheck:backend:all",
     "check:desktop": "npm run check:static && npm test",
     "check:full": "npm run check:desktop && npm run audit:rustsec",
+    "dev:inspect-aircraft": "node scripts/dev/inspect-msfs-aircraft.js",
     "dead-code": "knip",
     "test:core": "node tests/scripts/test-core-modules.js",
     "test:autotaxi": "node node_modules/typescript/bin/tsc -p tsconfig.backend.runtime.json && node --test dist/backend/tests/autotaxi/pushback.test.js dist/backend/tests/autotaxi/autotaxi.test.js dist/backend/tests/autotaxi/aircraft-config.test.js dist/backend/tests/autotaxi/taxi-ground.test.js",
@@ -167,6 +168,7 @@
     "eslint-plugin-import": "^2.32.0",
     "husky": "^9.1.7",
     "knip": "^6.34.0",
+    "saxes": "6.0.0",
     "tailwindcss": "^3.4.19",
     "typescript": "^6.0.3",
     "yaml": "2.9.0"

@@ -22,6 +22,8 @@ const STUDIO_STARTERS = {
   'bundled/xplane/zibo-737-800': 'MCP',
   'bundled/xplane/toliss-a320-family': 'FCU',
 };
+const STUDIO_LIGHTING = ['asobo-787', 'inibuilds-a320neo-v2', 'inibuilds-a330', 'microsoft-737-max-8', 'workingtitle-747-8']
+  .map(id => 'bundled/msfs/' + id);
 const SIZES = [
   ['desktop-wide', 1920, 1080, false], ['desktop', 1440, 900, false], ['desktop-narrow', 900, 800, false],
   ['desktop-compact', 1280, 720, false],
@@ -695,8 +697,9 @@ async function browser() {
           const notice = document.getElementById(access.getAttribute('aria-describedby'));
           return notice?.getClientRects().length > 0 && notice.scrollWidth <= notice.clientWidth + 1
             && notice.innerText.includes('Browser connections are unencrypted.')
-            && notice.innerText.includes('Use only on a trusted private network.');
-        `), 'the access checkbox describes unencrypted browser traffic before enabling it at every width');
+            && notice.innerText.includes('Use only on a trusted private network.')
+            && notice.innerText.includes('Never use work, school or public networks.');
+        `), 'the access checkbox warns about unencrypted traffic and unsafe networks before enabling it at every width');
         assert(await evaluate("return ['setting-remote-access','setting-remote-aircraft-control'].every(id=>document.getElementById(id).getClientRects().length>0);"), 'both phone options are visible before access is enabled');
         assert(await evaluate("return document.getElementById('setting-remote-aircraft-control').disabled && document.getElementById('phone-control-access-reason').getClientRects().length>0;"), 'disabled paired-control option explains its prerequisite');
         const pairedPreference = await evaluate("return document.getElementById('setting-remote-aircraft-control').checked;");
@@ -745,8 +748,10 @@ async function browser() {
         for(let n=0;n<80 && !await evaluate('return document.querySelector("[data-device-pairing-modal]").matches(":modal");');n++) await wait(50);
         assert.equal(await evaluate('return workbenchTest.tabs.activeTabId;'), 'flight', 'pairing appears over the current workspace without navigating');
         assert.equal(await evaluate('return document.activeElement.id;'), 'device-pairing-approval-title', 'new requests focus the matching-code prompt');
-        assert(await evaluate("return document.getElementById('device-pairing-approval-description').innerText.includes('unencrypted');"), 'the PC warns about browser traffic before approval');
-        assert(await evaluate("return document.getElementById('device-pairing-approval-description').innerText.includes('saved panel names and layouts for the active aircraft');"), 'control approval discloses saved panel access');
+        const approvalNotice = await evaluate("return document.getElementById('device-pairing-approval-description').innerText;");
+        assert.match(approvalNotice, /unencrypted/, 'the PC warns about browser traffic before approval');
+        assert.match(approvalNotice, /Never approve access on work, school or public networks/, 'the PC warns against pairing on shared networks');
+        assert.match(approvalNotice, /saved panel names and layouts for the active aircraft/, 'control approval discloses saved panel access');
         assert(await evaluate('const d=document.querySelector("[data-device-pairing-modal]"),r=d.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight && d.scrollWidth<=d.clientWidth+1;'), 'native modal fits desktop and phone widths');
         await capture(`phone-linking-code-${width}`);
         win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,x:2,y:2});
@@ -901,12 +906,20 @@ async function browser() {
       for (let n = 0; n < 100 && !await visible(heading); n++) await wait(50);
       assert(await visible('.panel-strip [data-default-guidance-panel][data-panel-selected]') && await visible(heading),
         'a new 737 library opens directly on the guidance preview');
+      assert(!await visible('[data-panel-full]'), 'default Studio previews stay in the library');
       await capture('studio-first');
       async function checkStarters(simulator) {
         const initial = await names(), options = await studioOptions();
-        assert.deepEqual(options, Object.keys(STUDIO_STARTERS).filter(key => key.startsWith('bundled/' + simulator + '/')));
+        const starters = Object.keys(STUDIO_STARTERS).filter(key => key.startsWith('bundled/' + simulator + '/'));
+        const lighting = simulator === 'msfs' ? STUDIO_LIGHTING : [];
+        assert.deepEqual(options, [...starters, ...lighting]);
         const start = await evaluate('return workbenchTest.sent.length;');
-        for (const key of options) {
+        for (const key of lighting) {
+          await selectAircraft(key);
+          assert.equal(await names(), key, 'built-in lighting is editable without a personal file');
+          assert(await visible('[data-panel-new]'), key + ' offers a new panel');
+        }
+        for (const key of starters) {
           await resizeStudio(1180, 820);
           await selectAircraft(key);
           assert.equal(await names(), key);
@@ -1208,33 +1221,8 @@ async function browser() {
       await pointerActivate('.app-sidebar [data-tab="panel-studio"]', false);
       assert(await visible('.panel-canvas.phone') && await selectedName() === 'Cruise',
         'returning from setup keeps the saved panel and its layout');
-      // Model a mobile scroller that paints separately below the application header.
-      await evaluate("document.querySelector('#vue-main-root').style.isolation='isolate';");
-      await pick('[data-panel-full]');
-      const viewer = '.custom-panels.immersive ';
-      assert(await evaluate(`const root=document.querySelector('.custom-panels.immersive');
-        return [[8,8],[innerWidth-8,8],[innerWidth/2,innerHeight-8]].every(([x,y])=>root.contains(document.elementFromPoint(x,y)));`),
-        'the header, sidebar and footer cannot cover the full-screen preview');
-      const tabKey = async (shift, target) => {
-        for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode:'Tab', modifiers:shift ? ['shift'] : [] });
-        await wait(60);
-        assert(await evaluate(`return document.activeElement.matches('${viewer}${target}');`),
-          'Tab cannot focus covered app controls behind a full-screen preview');
-      };
-      if (await evaluate(`return !!document.querySelector('${viewer}[data-panel-step]');`)) {
-        await tabKey(false, '[data-panel-step="previous"]');
-        await tabKey(false, '[data-panel-step="next"]');
-      }
-      await tabKey(false, '[data-panel-close]');
-      await tabKey(false, '[data-panel-handle]');
-      await tabKey(true, '[data-panel-close]');
-      await pointerActivate(viewer + '[data-panel-handle]', false);
-      await pointerActivate(viewer + '[data-panel-fit-option="exact"]', false);
-      assert(await evaluate(`return document.querySelector('${viewer}.panel-canvas[data-fit="exact"]')?.checkVisibility();`),
-        'saved Studio previews have an independent fit preference');
-      await pointerActivate(viewer + '[data-panel-exit]', false);
-      await evaluate("document.querySelector('#vue-main-root').style.removeProperty('isolation');");
-      assert(!await visible('.panel-canvas[data-fit]'), 'the editor workspace keeps its normal sizing');
+      assert(!await visible('[data-panel-full]') && !await visible('.panel-canvas[data-fit]'),
+        'saved Studio previews stay in the library without full-screen controls or sizing');
       await pick('[data-panel-edit]');
       await studioState(`const input=find('[data-panel-name]'); input.value='Descent'; input.dispatchEvent(new Event('input'));`);
       await pick('[data-panel-cancel]');
@@ -1705,11 +1693,12 @@ async function browser() {
         const profiles = workbenchTest.profiles, installed = profiles.builtInProfiles;
         profiles.handleMessage({ type:'profileList', profiles:installed, customProfiles:[
           { qualifiedId:keys[0], name:'Example Twin', simulator:'msfs' },
-          ...installed.filter(p => p.qualifiedId === keys[1] || p.id === 'fbw-a32nx'),
+          ...installed.filter(p => p.qualifiedId === keys[1] || p.id === 'fbw-a32nx' || p.id === 'asobo-787'),
         ] });
         await workbenchTest.nextTick();`);
       const choices = await studioOptions();
       assert.equal(choices.filter(key => key === 'bundled/msfs/fbw-a32nx').length, 1, 'an override keeps one entry');
+      assert.equal(choices.filter(key => key === 'bundled/msfs/asobo-787').length, 1, 'one library for built-in and personal lights');
       for (const key of customKeys) {
         assert(choices.includes(key), key + ' is available offline');
         await selectAircraft(key);
@@ -1801,7 +1790,18 @@ async function browser() {
           ]) {
             await evaluate(`workbenchTest.voice.applyRuntimeInfo(${JSON.stringify(info)}); workbenchTest.voice.setState('ready'); await workbenchTest.nextTick();`);
             assert.equal(await evaluate("return document.querySelector('[data-aircraft-voice-setup]').textContent.trim();"), label, 'waiting voice action follows ' + name + ' state');
-            if (name === 'configured') await capture(`aircraft-waiting-voice-configured-${width}`);
+            if (name === 'configured') {
+              const [voice, studio] = await evaluate(`return ['[data-aircraft-voice-setup]', '[data-open-studio]']
+                .map(selector => document.querySelector(selector).getBoundingClientRect().toJSON());`);
+              if (width === 320) {
+                assert(studio.top >= voice.bottom && studio.left === voice.left && studio.right === voice.right,
+                  'waiting actions stack at the same width on narrow screens');
+              } else {
+                assert.equal(voice.top, studio.top, 'Voice settings and Open Panel Studio share a top edge');
+                assert.equal(voice.bottom, studio.bottom, 'Voice settings and Open Panel Studio share a bottom edge');
+              }
+              await capture(`aircraft-waiting-voice-configured-${width}`);
+            }
           }
           await evaluate("document.querySelector('[data-aircraft-voice-setup]').scrollIntoView({block:'center'});");
           await pointerActivate('[data-aircraft-voice-setup]', width < 760);
@@ -3173,7 +3173,7 @@ async function main() {
       vite.middlewares.use('/workbench-fixture', (_req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ capabilities, values, profiles })); });
       vite.middlewares.use('/studio-catalogues', (_req, res) => {
         const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
-        const keys = Object.keys(STUDIO_STARTERS);
+        const keys = [...Object.keys(STUDIO_STARTERS), ...STUDIO_LIGHTING];
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(Object.fromEntries(keys.map(key => [key, buildPanelDesignCatalogue(loader.loadProfile(key))]))));
       });

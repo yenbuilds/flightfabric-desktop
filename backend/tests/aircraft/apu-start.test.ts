@@ -126,8 +126,8 @@ function harness(adapter, id, actionId) {
   provider._getMobiFlightHealth = () => ({ connected: true });
   provider._captureAircraftIntegrationReadback = (_bridge, condition) => ({ fresh, observed: observed[condition.fieldId] });
   provider._waitForAircraftIntegrationReadback = () => { throw new Error('START must not wait for readback'); };
-  const run = () => provider._executeAircraftIntegrationAction(bridge,
-    { name: adapter }, 'test', { profileKey: `bundled/msfs/${id}`, profileRevision: 1, request: { actionId } });
+  const run = (options = {}) => provider._executeAircraftIntegrationAction(bridge,
+    { name: adapter }, 'test', { profileKey: `bundled/msfs/${id}`, profileRevision: 1, request: { actionId }, ...options });
   return { provider, action, calls, bridge, observed, run,
     setActive(value) { active = value; }, setAccepted(value) { accepted = value; }, setFresh(value) { fresh = value; } };
 }
@@ -153,6 +153,23 @@ for (const [adapter, id, start] of families) {
     assert.equal(rejected.calls.length, 1);
   });
 }
+
+test('737 APU generators release the first switch after panel loss without pressing the second', async () => {
+  for (const change of ['panel', 'aircraft']) {
+    const h = harness('pmdg-737', 'pmdg-737', 'systems.electrical.apuGenerators.connect');
+    h.observed['systems.electrical.transferBus1Powered'] = false;
+    h.observed['systems.electrical.transferBus2Powered'] = false;
+    const result = await h.run({
+      validateContext: () => change === 'panel' && h.calls.length ? { code: 'auth_required' } : null,
+      validateControlSession: () => change === 'aircraft' && h.calls.length ? { code: 'stale_profile' } : null,
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.executionStarted, true);
+    assert.equal(result.code, change === 'panel' ? 'auth_required' : 'stale_profile');
+    assert.deepEqual(h.calls, (change === 'panel' ? [2802, 2804] : [2802]).map(value => ({ name: 'ROTOR_BRAKE', value })));
+    assert.equal(h.provider._aircraftIntegrationActionsInFlight.size, 0);
+  }
+});
 
 for (const [adapter, start, selectorField, advanceValue, releaseValue] of [
   ['pmdg-737', 'systems.apu.start', 'systems.apuMode', 11801, 11804],
@@ -215,6 +232,15 @@ for (const [adapter, start, selectorField, advanceValue, releaseValue] of [
       assert.equal(startReleases, 1);
       assert.equal(position, 1);
     }
+  });
+
+  test(`${adapter} START completes the delayed release on panel loss after the last advance`, async () => {
+    const h = harness(adapter, adapter, start);
+    const result = await h.run({ validateContext: () => h.calls.length >= 2 ? { code: 'auth_required' } : null });
+    assert.equal(result.code, 'auth_required');
+    assert.equal(result.ok, false);
+    assert.equal(result.executionStarted, true);
+    assert.deepEqual(h.calls, [advanceValue, advanceValue, releaseValue].map(value => ({ name: 'ROTOR_BRAKE', value })));
   });
 
   test(`${adapter} START fails on any rejected movement or release without retry or SDK fallback`, async () => {

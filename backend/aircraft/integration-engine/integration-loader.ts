@@ -116,6 +116,10 @@ function expandActions(authored: AuthoredIntegration['actions'], display?: Minim
 }
 
 const trustedProfileKey = { type: 'string', pattern: '^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*(?![\\s\\S])' };
+const { definitions } = require('../profiles/user-aircraft-schema.json');
+const validateDefaults = createDocumentValidator<NonNullable<AircraftIntegrationDefinition['controlDefaults']>>({
+  definitions, $ref: '#/definitions/aircraft',
+});
 const definitionSchema = strictObject({
   id: adapterIdSchema,
   aircraft: strictObject({ vendor: { type: 'string', minLength: 1 }, family: { type: 'string', minLength: 1 } }),
@@ -127,13 +131,14 @@ const definitionSchema = strictObject({
   presentation: strictObject({ templateId: adapterIdSchema, cockpitLightingGroups: cockpitLightingGroupsSchema,
     cockpitLightingSwitches: cockpitLightingSwitchesSchema }, ['templateId']),
   commands: integrationCommandsSchema,
+  controlDefaults: { type: 'object' },
   mcduMinimumsDisplay: mcduMinimumsDisplaySchema,
   fields: { type: 'object', maxProperties: 4096, propertyNames: logicalIdSchema, additionalProperties: fieldDefinitionSchema },
   actions: { type: 'object', maxProperties: MAX_ACTIONS, propertyNames: logicalIdSchema, additionalProperties: { type: 'object' } },
   behavior: integrationBehaviorSchema,
   catalogue: catalogueSchema,
 }, ['id', 'aircraft', 'trustedProfileKeys', 'presentation', 'fields', 'actions']);
-const validate = createDocumentValidator<{ schemaVersion: 1; integration: AuthoredIntegration }>(strictObject({
+const validate = createDocumentValidator<{ schemaVersion: 1; integration: AuthoredIntegration; profiles?: Record<string, unknown> }>(strictObject({
   schemaVersion: { const: 1 }, integration: definitionSchema,
   // Profile documents are validated by their existing schema/normalizer at the
   // profile-source boundary. They do not grant integration write authority.
@@ -143,9 +148,27 @@ const validate = createDocumentValidator<{ schemaVersion: 1; integration: Author
 /** Load explicit release-owned data, then apply the existing execution-contract checks. */
 export function loadAircraftIntegrationDefinition(filePath: string, expectedId?: string): AircraftIntegrationDefinition {
   try {
-    const { integration } = loadYamlDocument(filePath, validate, AIRCRAFT_DEFINITION_MAX_BYTES);
+    const { integration, profiles } = loadYamlDocument(filePath, validate, AIRCRAFT_DEFINITION_MAX_BYTES);
     if (expectedId !== undefined && integration.id !== expectedId) {
       throw new Error(`expected integration "${expectedId}", received "${integration.id}"`);
+    }
+    if (integration.controlDefaults) {
+      const defaults = validateDefinition(integration.controlDefaults, validateDefaults, 'integration/controlDefaults');
+      if (!defaults.override || !integration.trustedProfileKeys.includes(defaults.override)
+          || !Object.hasOwn(profiles ?? {}, defaults.override)) {
+        throw new Error('Control defaults must name a trusted profile in this document');
+      }
+      // Only direct lighting writes are bundled here. Telemetry, sequences
+      // and controls requiring confirmation belong in fields and actions.
+      const controls = [...Object.entries(defaults.add ?? {}), ...Object.entries(defaults.replace ?? {})];
+      if (!controls.length || controls.length > 64 || new Set(controls.map(([id]) => id)).size !== controls.length
+          || controls.some(([id, control]) => !/^(lights|user)\./.test(id)
+            || (!control.inputEvent && !control.standard) || control.readLvar || control.readField || control.readback
+            || control.increase || control.decrease
+            || control.value !== undefined || control.release !== undefined
+            || (control.input && !['number', 'boolean'].includes(control.input)))) {
+        throw new Error('Expected distinct direct lighting controls in controlDefaults');
+      }
     }
     // Keep an explicit ID visible to registry validation so a mismatch still fails.
     const fields: Record<string, AircraftIntegrationField> = {};

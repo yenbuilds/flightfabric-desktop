@@ -24,6 +24,54 @@ integration:
     - bundled/msfs/inibuilds-a321lr
   presentation:
     templateId: microsoft-inibuilds-a32x
+  # Experimental lighting for this profile key only. See docs/MSFS-AIRLINER-LIGHTING.md.
+  controlDefaults:
+    schemaVersion: 1
+    override: bundled/msfs/inibuilds-a320neo-v2
+    add:
+      user.captPanel.set: { label: Captain flood, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_MIP_FLOOD_CPT }
+      user.foPanel.set: { label: First officer flood, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_MIP_FLOOD_FO }
+      user.pedestalCpt.set: { label: Captain pedestal, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_PED_FLOOD_CPT }
+      user.pedestalFo.set: { label: First officer pedestal, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_PED_FLOOD_FO }
+      user.readingCpt.set: { label: Captain reading, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_READING_CPT }
+      user.readingFo.set: { label: First officer reading, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_READING_FO }
+      user.pedestal.set: { label: Pedestal integral, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_PED_INTEG }
+      user.fcu.set: { label: Guidance display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_FCU_BRT }
+      user.fcuPanel.set: { label: Guidance integral, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_FCU_INTEG }
+      user.integral.set: { label: Integral lighting, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_LT_INTEG }
+      user.captPfd.set: { label: Captain primary, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_PFD_BRT_CPT }
+      user.foPfd.set: { label: First officer primary, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_PFD_BRT_FO }
+      user.captNd.set: { label: Captain navigation display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_ND_BRT_CPT }
+      user.foNd.set: { label: First officer navigation display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_ND_BRT_FO }
+      user.captNdInner.set: { label: Captain navigation inner, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_ND_BRT_CPT_INNER }
+      user.foNdInner.set: { label: First officer navigation inner, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_ND_BRT_FO_INNER }
+      user.upper.set: { label: Upper display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_ECAM_BRT_UPPER }
+      user.lower.set: { label: Lower display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_ECAM_BRT_LOWER }
+      user.rmpCaptain.set: { label: Captain radio panel, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_RMP_CPT_OFFBRT }
+      user.rmpFo.set: { label: First officer radio panel, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_RMP_FO_OFFBRT }
+      user.rmpOverhead.set: { label: Overhead radio panel, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_RMP_OVHD_OFFBRT }
+    aliases:
+      "captain flood brightness {value}": { command: user.captPanel.set }
+      "first officer flood brightness {value}": { command: user.foPanel.set }
+      "captain pedestal brightness {value}": { command: user.pedestalCpt.set }
+      "first officer pedestal brightness {value}": { command: user.pedestalFo.set }
+      "captain reading brightness {value}": { command: user.readingCpt.set }
+      "first officer reading brightness {value}": { command: user.readingFo.set }
+      "pedestal integral brightness {value}": { command: user.pedestal.set }
+      "guidance display brightness {value}": { command: user.fcu.set }
+      "guidance integral brightness {value}": { command: user.fcuPanel.set }
+      "integral lighting brightness {value}": { command: user.integral.set }
+      "captain primary brightness {value}": { command: user.captPfd.set }
+      "first officer primary brightness {value}": { command: user.foPfd.set }
+      "captain navigation display brightness {value}": { command: user.captNd.set }
+      "first officer navigation display brightness {value}": { command: user.foNd.set }
+      "captain navigation inner brightness {value}": { command: user.captNdInner.set }
+      "first officer navigation inner brightness {value}": { command: user.foNdInner.set }
+      "upper display brightness {value}": { command: user.upper.set }
+      "lower display brightness {value}": { command: user.lower.set }
+      "captain radio panel brightness {value}": { command: user.rmpCaptain.set }
+      "first officer radio panel brightness {value}": { command: user.rmpFo.set }
+      "overhead radio panel brightness {value}": { command: user.rmpOverhead.set }
   commands:
     defaults: none
     bindings:
@@ -1440,12 +1488,13 @@ profiles:
       platforms:
         - msfs2020
         - msfs2024
-      updated: 2026-10-02
+      updated: 2026-12-26
       status: experimental
       notes: "Microsoft / iniBuilds Airbus A320neo V2: 55 fields, 42 actions, 34 confirmation/guard fields and 12
         gauge subscriptions. Four native FCU targets and captain FD were independently checked in this exact
-        aircraft on MSFS 2024 1.8.16.0, powered and parked. Other controls and flight behavior remain
-        unvalidated. See docs/AIRCRAFT-ONBOARDING-SESSION-2026-10-02.md."
+        aircraft on MSFS 2024 1.8.16.0, powered and parked. See docs/AIRCRAFT-ONBOARDING-SESSION-2026-10-02.md.
+        The 21 experimental dimmers have separate parked evidence in docs/MSFS-AIRLINER-LIGHTING.md.
+        Flight behavior remains unvalidated."
     provenance:
       sources:
         - type: official-docs
@@ -1600,10 +1649,47 @@ profiles:
             tested selected state; managed/TRK/FPA transitions are not accepted. A:ELECTRICAL MAIN BUS VOLTAGE
             is read through the gauge bridge. Community HubHop presets supplied candidates; only the limited
             independently observed behavior is claimed.
+        - type: manual-testing
+          authority: operator
+          access: vendor-install
+          supportsActiveMappings: true
+          name: FlightFabric A320neo V2 parked lighting observations
+          retrievedAt: 2026-12-25
+          recordedEvidence:
+            document: docs/MSFS-AIRLINER-LIGHTING.md
+            aircraftTitle: A320neo V2
+            configurationPath: SimObjects\Airplanes\microsoft-a320neo\presets\inibuilds\a20n\config\aircraft.CFG
+            simulatorVersion: 1.9.37.0
+            results:
+              - AIRLINER_LT_MIP_FLOOD_CPT
+              - AIRLINER_LT_MIP_FLOOD_FO
+              - AIRLINER_LT_PED_FLOOD_CPT
+              - AIRLINER_LT_PED_FLOOD_FO
+              - AIRLINER_LT_READING_CPT
+              - AIRLINER_LT_READING_FO
+              - AIRLINER_LT_PED_INTEG
+              - AIRLINER_LT_FCU_BRT
+              - AIRLINER_LT_FCU_INTEG
+              - AIRLINER_LT_INTEG
+              - AIRLINER_PFD_BRT_CPT
+              - AIRLINER_PFD_BRT_FO
+              - AIRLINER_ND_BRT_CPT
+              - AIRLINER_ND_BRT_FO
+              - AIRLINER_ND_BRT_CPT_INNER
+              - AIRLINER_ND_BRT_FO_INNER
+              - AIRLINER_ECAM_BRT_UPPER
+              - AIRLINER_ECAM_BRT_LOWER
+              - AIRLINER_RMP_CPT_OFFBRT
+              - AIRLINER_RMP_FO_OFFBRT
+              - AIRLINER_RMP_OVHD_OFFBRT
+          notes: Parked A20N. The 21 dimmers responded to percent writes. Nine display and radio inputs lack
+            independent readback. The VIP configuration and A321LR were outside this test.
       verification:
         status: partial
-        lastVerified: 2026-10-02
+        lastVerified: 2026-12-25
         knownIssues:
+          - The 21 brightness controls were sampled on A320neo V2 in MSFS 2024. The VIP variant has menu
+            evidence only. Display and radio input readings alone cannot establish visual brightness.
           - "Exact live TITLE A320neo V2 and configuration
             SimObjects\\Airplanes\\microsoft-a320neo\\presets\\inibuilds\\a20n\\config\\aircraft.CFG matched
             this profile. Independent evidence: docs/AIRCRAFT-ONBOARDING-SESSION-2026-10-02.md."

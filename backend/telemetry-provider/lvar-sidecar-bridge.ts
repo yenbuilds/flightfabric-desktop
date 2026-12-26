@@ -93,6 +93,12 @@ type PendingRequest = {
   timeout: ReturnType<typeof setTimeout>;
 };
 
+// A missing acknowledgement leaves the result of a submitted write unknown.
+// Keep this distinct from unavailable transport or invalid payloads before send.
+class SidecarAckError extends Error {
+  readonly executionStarted = true;
+}
+
 type ReadyMessage = {
   type: 'ready';
   source?: string;
@@ -224,6 +230,11 @@ class LvarSidecarBridge {
   _consecutiveAllNullSnapshots: number;
   _awaitingSubscriptionRefresh: boolean;
   _subscriptionGeneration: number;
+  private _controlSession = new AbortController();
+
+  get controlSessionSignal(): AbortSignal {
+    return this._controlSession.signal;
+  }
 
   constructor() {
     this._proc = null;
@@ -273,7 +284,11 @@ class LvarSidecarBridge {
     // within the same native session. Neither changes its exported Input Event
     // API; real disconnect/restart/error boundaries still revoke availability.
     if (['disabled', 'starting', 'disconnected', 'error', 'stopped'].includes(status)) {
+      // The Rust process can reconnect before the next readback poll.
+      this._controlSession.abort();
       this._snapshot.inputEventsAvailable = false;
+    } else if ((status === 'connected' || status === 'running') && this._controlSession.signal.aborted) {
+      this._controlSession = new AbortController();
     }
     const prevStatus = this._snapshot.status;
     const prevError = this._snapshot.error;
@@ -690,12 +705,13 @@ class LvarSidecarBridge {
 
   _flushPendingRequests(error: Error): void {
     if (this._pendingRequests.size === 0) return;
+    const failure = new SidecarAckError(error.message);
     const pending = Array.from(this._pendingRequests.values());
     this._pendingRequests.clear();
     for (const entry of pending) {
       clearTimeout(entry.timeout);
       try {
-        entry.reject(error);
+        entry.reject(failure);
       } catch {}
     }
   }
@@ -704,7 +720,7 @@ class LvarSidecarBridge {
     return new Promise<PendingAckMessage>((resolve, reject) => {
       const timeout = setTimeout(() => {
         this._pendingRequests.delete(requestId);
-        reject(new Error(`Timed out waiting for ${ackType}`));
+        reject(new SidecarAckError(`Timed out waiting for ${ackType}`));
       }, timeoutMs);
       timeout.unref?.();
       this._pendingRequests.set(requestId, { ackType, resolve, reject, timeout });

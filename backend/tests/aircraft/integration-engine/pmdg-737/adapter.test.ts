@@ -177,7 +177,7 @@ test('PMDG 737 adapter shares one trusted contract across exact family profiles'
   assert.equal(groundPowerConnect.routes[0].transport, 'simconnect-sequence');
   assert.deepEqual(groundPowerConnect.routes[0].operations, [
     { type: 'event', name: 'ROTOR_BRAKE', value: 1702 },
-    { type: 'event', name: 'ROTOR_BRAKE', value: 1704 },
+    { type: 'event', name: 'ROTOR_BRAKE', value: 1704, release: true },
   ]);
   assert.deepEqual(groundPowerConnect.routes[0].readbacks.map((readback) => ({
     fieldId: readback.fieldId,
@@ -200,7 +200,7 @@ test('PMDG 737 adapter shares one trusted contract across exact family profiles'
     { type: 'delay', milliseconds: 500 },
     { type: 'event', name: 'ROTOR_BRAKE', value: 11801 },
     { type: 'delay', milliseconds: 500 },
-    { type: 'event', name: 'ROTOR_BRAKE', value: 11804 },
+    { type: 'event', name: 'ROTOR_BRAKE', value: 11804, release: true },
   ]);
   assert.equal(apuStart.routes[0].confirmation, 'transport-acknowledged');
   assert.equal(apuStart.routes[0].readback, undefined);

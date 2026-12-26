@@ -979,11 +979,33 @@ const detectedIniBuildsA3501000 = loader.detectProfile('iniBuilds Airbus A350-10
 test('Detects iniBuilds A350-900 specifically', detectedIniBuildsA350900?.id === 'inibuilds-a350-900');
 test('Detects iniBuilds A350-1000 specifically', detectedIniBuildsA3501000?.id === 'inibuilds-a350-1000');
 
+// MSFS 2024 menu titles and installed iniBuilds preset paths establish identity only.
+for (const [title, preset, variant] of [
+  ['A350-900 (Default Cabin)', 'a350-900_default_cabin', '900'],
+  ['A350-900 (No Cabin)', 'a350-900_no_cabin', '900'],
+  ['A350-900 ULR', 'a350-900_default_cabin_ulr', '900'],
+  ['A350-900 ULR (No Cabin)', 'a350-900_no_cabin_ulr', '900'],
+  ['A350-1000 (Default Cabin)', 'a350-1000_default_cabin', '1000'],
+  ['A350-1000 (No Cabin)', 'a350-1000_no_cabin', '1000'],
+]) {
+  const hint = 'SimObjects\\Airplanes\\a350\\presets\\inibuilds\\' + preset + '\\config\\aircraft.CFG';
+  const profile = loader.detectProfile(title, { hint });
+  const adapter = profile?.integration?.aircraftSpecific?.adapter;
+  const family = defaultAircraftIntegrationRegistry.resolveIntegration(adapter, { profileKey: profile?._profileKey });
+  test(
+    title + ' selects the shared iniBuilds A350 family through its vendor-qualified preset',
+    profile?._profileKey === 'bundled/msfs/inibuilds-a350-' + variant
+      && loader.detectProfile(hint)?._profileKey === profile._profileKey
+      && adapter === 'inibuilds-a350'
+      && family?.aircraft?.family === 'A350',
+  );
+  test(title + ' alone lacks iniBuilds identity', loader.detectProfile(title)?.integration?.aircraftSpecific?.adapter !== 'inibuilds-a350');
+}
 test(
-  'Detects the live MSFS 2024 A350-900 title through its vendor-qualified preset path',
-  loader.detectProfile('A350-900 (Default Cabin)', {
-    hint: 'SimObjects\\Airplanes\\a350\\presets\\inibuilds\\a350-900_default_cabin\\config\\aircraft.CFG',
-  })?.id === 'inibuilds-a350-900',
+  'Asobo passive A350 traffic does not activate the iniBuilds adapter',
+  ['A350-900', 'A350-900ULR', 'A350-1000'].every(model => (
+    loader.detectProfile('Asobo PassiveAircraft ' + model)?.integration?.aircraftSpecific?.adapter !== 'inibuilds-a350'
+  )),
 );
 test(
   'iniBuilds A350 variants do not cross-match each other or an unqualified Airbus title',
@@ -1147,6 +1169,36 @@ test(
 
 const detectedJustFlight146 = loader.detectProfile('Just Flight BAe 146-300 QT');
 test('Detects Just Flight 146 specifically', detectedJustFlight146?.id === 'justflight-146');
+
+// MSFS 2024 menu titles and SimConnect paths captured on 26 December 2026.
+const justFlight146Key = 'bundled/msfs/justflight-146';
+for (const [title, series] of [
+  ['Just Flight 146-100 Air France Express', '100'],
+  ['Just Flight 146-200 Air Cal', '200'],
+  ['Just Flight 146-200QC RAF CMk3', '200qc'],
+  ['Just Flight 146-200QT Ansett Australia Cargo', '200qt'],
+  ['Just Flight 146-300 Aer Lingus', '300'],
+  ['Just Flight 146-300QT ASL Airlines', '300qt'],
+]) {
+  const hint = 'SimObjects\\Airplanes\\jf_146_' + series + '\\aircraft.CFG';
+  test(
+    title + ' selects the shared Just Flight 146 profile',
+    loader.detectProfile(title)?._profileKey === justFlight146Key
+      && loader.detectProfile(title, { hint })?._profileKey === justFlight146Key
+      && loader.detectProfile(hint)?._profileKey === justFlight146Key
+      && loader.detectProfile(null, { hint: hint.replaceAll('\\', '/') })?._profileKey === justFlight146Key,
+  );
+}
+test(
+  'Just Flight 146 path matching rejects traffic, lookalikes and unrelated configurations',
+  [
+    'SimObjects/Airplanes/jf_146_200_ai/aircraft.cfg',
+    'SimObjects/Airplanes/jf_146_300qc/aircraft.cfg',
+    'SimObjects/Airplanes/other_146_100/aircraft.cfg',
+    'SimObjects/Airplanes/jf_146_200qc/model.cfg',
+    'SimObjects/AirTraffic/jf_146_100/aircraft.cfg',
+  ].every(hint => loader.detectProfile('BAe 146', { hint })?._profileKey !== justFlight146Key),
+);
 
 const detectedWorkingTitle747UnderscoreTitle = loader.detectProfile('Asobo_B747_8i');
 test(

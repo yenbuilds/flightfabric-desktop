@@ -26,9 +26,13 @@ const aircraft = computed(() => {
     const featured = Object.keys(FEATURED_AIRCRAFT[simulator].labels)
       .map(id => installed.find(p => p.simulator === simulator && p.id === id))
       .filter(Boolean);
-    // Overrides share the bundled panel library, including aircraft without a starter.
-    return featured.concat(profiles.customProfiles.filter(p => p.simulator === simulator
-      && !featured.some(item => item.qualifiedId === p.qualifiedId)));
+    // Controls can ship without a starter panel. A personal override still
+    // edits the same library, so show each qualified key only once.
+    const choices = new Map(featured.map(p => [p.qualifiedId, p]));
+    for (const p of [...installed.filter(item => item.hasControlDefaults), ...profiles.customProfiles]) {
+      if (p.simulator === simulator && !choices.has(p.qualifiedId)) choices.set(p.qualifiedId, p);
+    }
+    return [...choices.values()];
   });
 });
 const selected = computed(() => aircraft.value.find(p => p.qualifiedId === library.profileKey));

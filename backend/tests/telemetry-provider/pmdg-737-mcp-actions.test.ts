@@ -288,7 +288,7 @@ test('PMDG MCP confirmation rejects aircraft changeover or a retired SDK snapsho
       };
       const result = await fixture.execute(target.commandId, target.target);
       assert.equal(result.ok, false, condition);
-      assert.equal(result.code, 'aircraft_integration_readback_timeout');
+      assert.equal(result.code, condition === 'profile-changed' ? 'stale_profile' : 'aircraft_integration_readback_timeout');
       assert.equal(result.executionStarted, true);
       assert.equal(fixture.events.length, 1, 'aircraft changeover must not trigger a fallback or retry');
       assert.equal(fixture.provider._aircraftIntegrationActionsInFlight.size, 0);

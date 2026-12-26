@@ -561,6 +561,34 @@ test('detects the included 737 MAX 8 from Microsoft/Asobo titles and narrowly su
   }
 });
 
+const maxBbjPath = 'SimObjects\\Airplanes\\asobo_b737max\\presets\\asobo\\b737max8_bbj\\config\\aircraft.CFG';
+
+test('included MAX 8 BBJ uses the passenger profile at its observed Asobo preset path', () => {
+  for (const hint of [maxBbjPath, maxBbjPath.replaceAll('\\', '/'),
+    'C:/MSFS/StreamedPackages/fs24-asobo-aircraft-b737max/content/' + maxBbjPath.replaceAll('\\', '/')]) {
+    assertEqual(profileLoader.detectProfile('737 Max 8 BBJ', { hint })._profileKey,
+      'bundled/msfs/microsoft-737-max-8', hint);
+    assertEqual(profileLoader.detectProfile(hint).id, 'microsoft-737-max-8', 'path before title');
+  }
+});
+
+test('included MAX 8 BBJ needs first-party path evidence and rejects conflicting identities', () => {
+  for (const [title, hint] of [
+    ['737 Max 8 BBJ', undefined],
+    ['737 Max 8 BBJ', 'SimObjects/Airplanes/B737MAX8_BBJ/aircraft.cfg'],
+    ['737 Max 8 BBJ', 'Community/other-vendor/' + maxBbjPath],
+    ['737 Max 8 BBJ', maxBbjPath.replace('presets\\asobo', 'presets\\other-vendor')],
+    ['737 Max 8 BBJ', maxBbjPath.replace('b737max8_bbj', 'b737max9_bbj')],
+    ['737 Max 8 BBJ', maxBbjPath.replace('_bbj', '_bbj_traffic')],
+    ['737 Max 8 BBJ', maxBbjPath + '.bak'],
+    ['iFly 737 Max 8 BBJ', maxBbjPath],
+    ['FSLTL 737 Max 8 BBJ', maxBbjPath],
+    ['737 Max 8 BBJ Traffic', maxBbjPath],
+  ]) {
+    assertNotEqual(profileLoader.detectProfile(title, { hint }).id, 'microsoft-737-max-8', title + ' ' + hint);
+  }
+});
+
 test('Microsoft 737 MAX 8 matcher rejects ambiguous, adjacent, prefixed, and suffixed titles', () => {
   const cases = [
     ['B38M', undefined],

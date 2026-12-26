@@ -26,6 +26,24 @@ function projectPreExecutionCatalogue(definition, expectedData = module.exports.
     delete object[key];
   };
   assertAndRemove(projected, 'catalogue', { order: expectedData.catalogue[definition.id].order }, 'reviewed catalogue order');
+  // Only these existing events complete a pressed switch. Keep their original
+  // payloads, order and delays in the frozen catalogue comparison.
+  const releases = {
+    'pmdg-737': [
+      ['systems.apu.start', 4, 11804],
+      ['systems.electrical.groundPower.connect', 1, 1704],
+      ['systems.electrical.groundPower.disconnect', 1, 1704],
+      ['systems.electrical.apuGenerators.connect', 1, 2804],
+      ['systems.electrical.apuGenerators.connect', 3, 2904],
+      ['surveillance.ident.activate', 1, 80604],
+    ],
+    'pmdg-777': [['systems.apuSelector.start', 4, 304], ['surveillance.ident.activate', 1, 74604]],
+  };
+  for (const [action, index, value] of releases[definition.id] || []) {
+    const event = projected.actions[action].routes[0].operations[index];
+    assert.deepStrictEqual(event, { type: 'event', name: 'ROTOR_BRAKE', value, release: true });
+    delete event.release;
+  }
   // Standard simulator receivers added after the conversion. Only these
   // exact variants can gain the additional write contracts.
   const radioBanks = {
@@ -35,6 +53,8 @@ function projectPreExecutionCatalogue(definition, expectedData = module.exports.
     'inibuilds-a350': { profiles: ['bundled/msfs/inibuilds-a350-900', 'bundled/msfs/inibuilds-a350-1000'], com: true, nav: true },
   };
   assertAndRemove(projected, 'msfsRadioBanks', radioBanks[definition.id], 'reviewed MSFS radio bank authority');
+  assertAndRemove(projected, 'controlDefaults', expectedData.lightingDefaults[definition.id],
+    'bundled lighting must match the previously exercised personal file');
   // Command bindings moved here from aircraft-command-catalogue.ts on
   // 12 December 2026; the command matrix and parity tests cover them.
   delete projected.commands;
@@ -366,7 +386,7 @@ function projectPreSurfaceCorrectionProfile(profile, expectedData = module.expor
   if (profile.id === 'inibuilds-a380-800-rr') {
     const check = require('node:assert/strict');
     const verification = projected.provenance.verification;
-    check.equal(projected.meta.updated, '2026-12-23');
+    check.equal(projected.meta.updated, '2026-12-26');
     check.equal(verification.lastVerified, '2026-12-23');
     projected.meta.updated = verification.lastVerified = '2026-09-23';
     const fd = 'Generic flight-director active SimVar disagrees with the cockpit; the dedicated FD control uses INI_FD_ON. ';
@@ -476,6 +496,17 @@ function projectPreSurfaceCorrectionProfile(profile, expectedData = module.expor
 }
 
 const executionBaseline = {
+  // The packaged runtime must work without the example directory. Read these
+  // independent pre-migration documents only in the test harness.
+  lightingDefaults: Object.fromEntries(Object.entries({
+    'asobo-787': 'asobo-787/787-10',
+    'workingtitle-747-8': 'workingtitle-747-8/747-8i',
+    'microsoft-737-max-8': 'microsoft-737-max-8/737-max-8',
+    'microsoft-inibuilds-a32x': 'inibuilds-a320neo-v2/a320neo-v2',
+    'inibuilds-a330': 'inibuilds-a330/a330-200rr',
+  }).map(([id, example]) => [id, require('yaml').parse(require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../../backend/aircraft/profiles/examples', example + '.yaml'), 'utf8',
+  ))])),
   fbw380Parked: [
     ...['fd1','fd2','metricAltitude','trkFpaMode'].flatMap(key => ['off','on'].map(state => 'flightGuidance.' + key + '.' + state)),
     ...['speed','heading','verticalSpeed','altitude'].map(key => 'flightGuidance.' + key + '.set'),
@@ -501,11 +532,50 @@ const executionBaseline = {
 // Compare both the loader and the packaged catalogue with the same reviewed profiles.
 const reviewedProfileFingerprints = {
   ...require('../fixtures/aircraft-yaml-catalogue-baseline.json').profiles,
-  // 23 December 2026. RR/EA and Basic/Cabin preset matching, family label
-  // and evidence scope. The original profile key and control routes stay fixed.
+  // 26 December 2026. The recorded Cabin paths end in RR or EA alone.
+  // The profile key, routes and RR Basic cockpit verification stay fixed.
   'bundled/msfs/inibuilds-a380-800-rr': {
-    rawSha256: '3ded43a926e1f82e1a089dab456e9597dae00992bcdc68d713d5a1738b15af0e',
-    resolvedSha256: '99b1c4c04f05a396673a8adea3ef301073cd393515dd50c8100127241e2c99b6',
+    rawSha256: '46cf10850f1c808b4bfb057e94dd6698c502251efb2a480877728b07cf08c936',
+    resolvedSha256: 'ed3a535240b25a9029df5bcf310a5a08d38af8d764861f426414a01934a7de23',
+  },
+  // 26 December 2026. Recognise the six recorded Just Flight 146 configuration
+  // paths without a title. Preserve the existing verification and control scope.
+  'bundled/msfs/justflight-146': {
+    rawSha256: '413f01751d1b59c1aaa1b92513c368b8f453ad65c7259907647b81a956eb47db',
+    resolvedSha256: '68a3ea3fe3fff747d24b6ad36133e3c26ed0e74910eb30eb810946f50a0e6985',
+  },
+  // 26 December 2026. Parked lighting evidence for the five base files.
+  // The 787 and 747 now carry the experimental status for observed controls.
+  // MAX also matches the Asobo BBJ preset and excludes traffic titles.
+  'bundled/msfs/asobo-787': {
+    rawSha256: '296ab29ae9f4cbf28a1cd0d47648a0f1898d2bdc4ab7bf46d8a15e349528b0cd',
+    resolvedSha256: '6d58b95405b2acdde05b8086a29bd2441252b62516a15dbe4443ced4df194fda',
+  },
+  // These 787 derivatives retain their own 5 June identity review. They
+  // do not inherit the stock 787-10 lighting verification.
+  'bundled/msfs/kuro-787-8': {
+    rawSha256: '5188f954550d3aa66884092aa26664a513b3141955a1018fe8894762aa3e01f7',
+    resolvedSha256: '7311b6f09c78bd763870a1abcf7441f5512c8b823f72c6e058aa4547217764a3',
+  },
+  'bundled/msfs/horizon-787-9': {
+    rawSha256: '4824eb17adccd32c35301cbaeb004f8f8eba96482438b6059faec8689b71dfe2',
+    resolvedSha256: 'cba70ecd537953ade6b2e27a6744719c59572585cf76e7cc2454772a29ba160d',
+  },
+  'bundled/msfs/workingtitle-747-8': {
+    rawSha256: '42743be0235395f36e2b30999312ffb23616cd166fd0f6ca0299ebdf02273bae',
+    resolvedSha256: '4baeb2612fb2df20e3a9bda54fa194c9e6367251959963728f65f79ccab2a0f3',
+  },
+  'bundled/msfs/microsoft-737-max-8': {
+    rawSha256: 'a4bfeb436b67ba9c18cc892647b96b12c12033f582e50d83efc8920972ff4893',
+    resolvedSha256: 'f6e9e92e9ec0d11fecbe165c82ee510352ddf0d04b11bfa0862c17f16d52bc34',
+  },
+  'bundled/msfs/inibuilds-a320neo-v2': {
+    rawSha256: '0547293e7ef647253dcc490861756d93cc4e37971f0df27c7cebc011f3f81ffc',
+    resolvedSha256: '86ee46de3254f93dc7c18ab47b62915cc37f66312f2947cd4429e0444aaf3e0e',
+  },
+  'bundled/msfs/inibuilds-a330': {
+    rawSha256: 'e57cde733cad823717e7be176ba278b753037402ceb2cbb14d3b3fdd3bf21b83',
+    resolvedSha256: 'fc915e449d13de9daba9f4c98468bdebbc1b231eabb0f97eabe99c354766a28d',
   },
   // A380X Stable v2024.1.0, 2026-12-23: selected heading in degrees,
   // altitude slot 3, parked checks and remaining flight verification.

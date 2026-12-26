@@ -41,7 +41,7 @@ watch(() => pairing.displayed.map(request => request.id).join(','), async () => 
       <SetupIllustration kind="phone" />
       <div>
         <h2 id="device-pairing-approval-title" ref="heading" tabindex="-1">Allow this device to connect?</h2>
-        <p id="device-pairing-approval-description">Browser connections are unencrypted. Approve only the code shown on your device. {{ pairing.controlsEnabled ? 'Approving controls also shares all saved panel names and layouts for the active aircraft.' : 'This device can view the dashboard only.' }}</p>
+        <p id="device-pairing-approval-description">Browser connections are unencrypted. Never approve access on work, school or public networks. Approve only the code shown on your device. {{ pairing.controlsEnabled ? 'Approving controls also shares all saved panel names and layouts for the active aircraft.' : 'This device can view the dashboard only.' }}</p>
       </div>
     </header>
     <div v-for="request in pairing.displayed" :key="request.id" class="device-pairing-request">

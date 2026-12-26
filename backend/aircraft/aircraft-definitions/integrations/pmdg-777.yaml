@@ -2566,6 +2566,7 @@ integration:
             - type: event
               name: ROTOR_BRAKE
               value: 304
+              release: true
           confirmation: transport-acknowledged
       verification: untested
 
@@ -6402,6 +6403,7 @@ integration:
             - type: event
               name: ROTOR_BRAKE
               value: 74604
+              release: true
           confirmation: transport-acknowledged
   behavior:
     readbackFailureHints:

@@ -6,7 +6,7 @@ const { buildAircraftControlCapabilities, buildPanelDesignCatalogue, executeAirc
 
 const msfsCapabilities = {
   simulator: 'msfs',
-  actionTypes: ['aircraft-integration', 'key-event', 'simvar', 'lvar'],
+  actionTypes: ['aircraft-integration', 'key-event', 'simvar', 'lvar', 'input-event'],
   integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator', 'input-event'],
 };
 const liveState = { simconnectConnected: true, inMenu: false };
@@ -239,15 +239,18 @@ for (const entry of loader.listProfiles()) {
       assert.equal(resolveAircraftCommand({ commandId: altitude.id, input: { value: 0 } }, options).ok, false,
         'voice/library bounds must reject the unsupported zero-foot native target');
     }
-    const mainLights = entry.simulator === 'msfs' && (takeoffLightsProfiles.has(entry.id) || ['headwind-a330', 'inibuilds-a380-800-rr', 'tfdi-md-11'].includes(entry.id));
+    const mainLights = entry.simulator === 'msfs' && (takeoffLightsProfiles.has(entry.id)
+      || ['headwind-a330', 'inibuilds-a380-800-rr', 'tfdi-md-11', 'asobo-787', 'workingtitle-747-8'].includes(entry.id));
+    // The A330 has a strobe switch and an individual landing circuit only.
+    const hasStrobe = mainLights || profileKey === 'bundled/msfs/inibuilds-a330';
     const strobeMode = ['fenix-a319', 'fenix-a320', 'fenix-a321', 'fbw-a32nx', 'headwind-a330',
       'inibuilds-a350-900', 'inibuilds-a350-1000', 'inibuilds-a380-800-rr'].includes(entry.id);
     for (const state of ['on', 'off']) {
       for (const phrase of [`set strobe lights ${state}`, `set strobe light ${state}`,
         `strobe lights ${state}`, `turn ${state} strobe lights`, `switch strobe lights ${state}`]) {
         const voice = interpret(phrase, catalogue);
-        assert.equal(voice.ok, mainLights, `${profileKey}: ${phrase}`);
-        if (mainLights) {
+        assert.equal(voice.ok, hasStrobe, `${profileKey}: ${phrase}`);
+        if (hasStrobe) {
           const commandId = strobeMode ? 'lights.strobeMode.set' : 'lights.strobe.set';
           const input = { value: strobeMode ? state : state === 'on' };
           assert.equal(voice.commandId, commandId, `${profileKey}: ${phrase} route`);
@@ -396,6 +399,14 @@ for (const entry of loader.listProfiles()) {
     }
     if (entry.simulator === 'xplane') assert.equal(catalogue.commands.length, 0, 'the read-only provider advertises no writes');
     let requestCount = 0, phraseCount = 0;
+    for (const [phrase, alias] of Object.entries(catalogue.personalAliases || {})) {
+      const spoken = phrase.replace('{value}', 'ten');
+      const voice = interpret(spoken, catalogue);
+      assert.equal(voice.commandId, alias.command, `${profileKey}: ${spoken}`);
+      assert.deepEqual(voice.input, { value: alias.value ?? 10 }, spoken);
+      assert.equal(resolveAircraftCommand(voice, options).ok, true, spoken);
+      phraseCount++;
+    }
     for (const command of catalogue.commands) {
       const input = command.input;
       const values = candidateValues(input).filter(value => {

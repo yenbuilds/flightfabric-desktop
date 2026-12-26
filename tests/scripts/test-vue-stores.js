@@ -1236,6 +1236,7 @@ async function main() {
     assert.deepEqual(ids('two seven zero'), ['flightGuidance.heading.set'], 'declared examples are searchable');
     assert.deepEqual(ids('Autopilot & flight guidance'), ['flightGuidance.heading.set', 'flightGuidance.heading.sync']);
     assert.deepEqual(ids('departure'), ['configuration.lights.takeoff']);
+    assert.deepEqual(ids('exterior lights'), ['configuration.lights.takeoff'], 'the expanded lighting group keeps existing searches');
     assert.deepEqual(ids('departure', { includePresets: false }), []);
     assert.deepEqual(ids('', { group: 'lights' }), ['configuration.lights.takeoff']);
     assert.deepEqual(ids('APU'), [], 'unsupported inventory never becomes a search result');

@@ -1,7 +1,6 @@
 'use strict';
 
 import { encodeFrequencyBcd16Mhz, normalizeComFrequencyMhz, normalizeNavFrequencyMhz } from '../../utils/radio-frequency';
-import { userAircraft } from './user-aircraft';
 
 const profileLoader = require('../profiles/aircraft-profile-loader.js') as {
   getActiveProfile: () => Record<string, any> | null;
@@ -19,6 +18,7 @@ const {
 };
 const {
   buildAircraftCommandCatalogue,
+  resolveProfileControls,
   resolveAircraftCommandRequest,
 } = require('./aircraft-command-catalogue') as typeof import('./aircraft-command-catalogue');
 
@@ -80,6 +80,7 @@ type AircraftIntegrationRegistry = {
 };
 type ResolveOptions = {
   fromCommand?: boolean;
+  personalReadback?: { fieldId: string; expectedValue: string | number | boolean; timeoutMs: number; freshness: 'field' };
   liveControlSignal?: AbortSignal;
   presetsOnly?: boolean;
   canExecute?: () => boolean;
@@ -844,7 +845,7 @@ function aircraftControlGroups(
   const profile = profileLoader.getActiveProfile();
   const profileKey = getProfileKey(profile);
   if (command && !presetsOnly) {
-    const local = userAircraft.get(profile);
+    const local = resolveProfileControls(profile);
     const id = (rawRequest as GenericRecord | null)?.commandId;
     const route = typeof id === 'string' && local?.controls.get(id.trim());
     if (route) return [...route.writes.values()].map(write =>
@@ -1342,12 +1343,12 @@ function resolveAircraftControl(rawRequest: unknown, options: ResolveOptions = {
     };
   }
 
-  const personal = request.control === 'user-control';
+  const directControl = request.control === 'user-control';
   let validationRequest = request;
   let releaseValue: number | undefined;
   let actionCandidates: GenericRecord[];
-  if (personal) {
-    const write = userAircraft.get(profile)?.controls.get(request.target)?.writes.get(request.operation);
+  if (directControl) {
+    const write = resolveProfileControls(profile)?.controls.get(request.target)?.writes.get(request.operation);
     const binary = write?.type === 'standard' && (write.control === 'lights' || write.control === 'spoilers');
     if (!options.fromCommand || simulator !== 'msfs' || !write
         || (binary ? typeof request.value !== 'boolean' : !Number.isFinite(request.value))) {
@@ -1361,7 +1362,7 @@ function resolveAircraftControl(rawRequest: unknown, options: ResolveOptions = {
       actionCandidates = value === null ? [] : [{ type: 'key-event', unit: 'MHz', value,
         name: write.name === 'com1' ? 'COM_STBY_RADIO_SET_HZ' : 'COM2_STBY_RADIO_SET_HZ' }];
     } else {
-      // Keep the personal request for dispatch ownership, and validate the
+      // Keep the original request for dispatch ownership, and validate the
       // underlying operation exactly as for its generic counterpart.
       validationRequest = { ...request, control: write.control, target: write.name,
         operation: write.control === 'spoilers' ? (request.value ? 'arm' : 'disarm') : write.operation };
@@ -1372,7 +1373,7 @@ function resolveAircraftControl(rawRequest: unknown, options: ResolveOptions = {
   }
   let resolvedBy = 'profile';
 
-  if (!personal && actionCandidates.length === 0) {
+  if (!directControl && actionCandidates.length === 0) {
     if (
       request.control !== 'aircraft-specific'
       && simulator === 'msfs'
@@ -1789,6 +1790,7 @@ async function executeAircraftControl(
   let result: unknown;
   try {
     result = await provider.executeAircraftControlAction(resolved.action, {
+      ...(options.personalReadback ? { personalReadback: options.personalReadback } : {}),
       ...(resolved.releaseValue !== undefined ? { releaseValue: resolved.releaseValue } : {}),
       request: resolved.request,
       profileKey: resolved.profileKey,
@@ -1816,7 +1818,11 @@ async function executeAircraftControl(
     };
   }
 
-  return normalizeProviderExecutionResult(result, resolved);
+  const outcome = normalizeProviderExecutionResult(result, resolved);
+  if (options.personalReadback && outcome.ok && outcome.confirmed !== true) {
+    return { ...outcome, ok: false, confirmed: false, code: 'readback_unavailable', transportAcknowledged: true };
+  }
+  return outcome;
 }
 
 async function executeAircraftCommandSteps(
@@ -1839,8 +1845,15 @@ async function executeAircraftCommandSteps(
   };
 
   const providerCapabilities = getProviderAircraftControlCapabilities(provider);
-  const executionOptions = {
+  // Use the normalized command input (e.g. false), never the aircraft's
+  // encoded numeric write or a confirmation target supplied by a client.
+  const route = resolveProfileControls(profile)?.controls.get(translated.command.commandId);
+  const executionOptions: ResolveOptions = {
     ...options,
+    personalReadback: route?.confirmationTimeoutMs ? {
+      fieldId: route.field, expectedValue: translated.command.input.value,
+      freshness: 'field', timeoutMs: route.confirmationTimeoutMs,
+    } : undefined,
     fromCommand: true,
     liveControlSignal: options.liveControlSignal ?? provider?.getLiveControlSignal?.(),
     profile,
@@ -1977,10 +1990,10 @@ async function executeAircraftCommand(
   options: ResolveOptions = {},
 ): Promise<GenericRecord> {
   const commandId = (rawRequest as GenericRecord | null)?.commandId;
-  const personal = typeof commandId === 'string' && userAircraft.get(options.profile || profileLoader.getActiveProfile())?.controls.has(commandId.trim());
+  const directControl = typeof commandId === 'string' && resolveProfileControls(options.profile || profileLoader.getActiveProfile())?.controls.has(commandId.trim());
   const exterior = typeof commandId === 'string' && (commandId.startsWith('lights.') || commandId.startsWith('configuration.lights.'));
   const lighting = typeof commandId === 'string' && commandId.startsWith('configuration.lighting.');
-  if (!personal && (!provider || (!exterior && !lighting))) {
+  if (!directControl && (!provider || (!exterior && !lighting))) {
     return executeAircraftCommandSteps(provider, rawRequest, options);
   }
   const inFlight = exterior ? exteriorLightProviders : lighting ? lightingPresetProviders : null;
@@ -1991,13 +2004,17 @@ async function executeAircraftCommand(
   if (provider) inFlight?.add(provider);
   try {
     const result = await executeAircraftCommandSteps(provider, rawRequest, options);
-    if (!personal) return result;
+    if (!directControl) return result;
     // Native diagnostics and step actions can contain local variable names.
-    const { ok, code, commandLabel, request, profileKey, profileRevision, transportAcknowledged } = result;
+    const { ok, code, commandLabel, request, profileKey, profileRevision, transportAcknowledged, confirmed } = result;
     return {
       ok, code, commandId, commandLabel, request, profileKey, profileRevision,
+      ...(!ok && result.executionStarted === true ? { executionStarted: true } : {}),
+      ...(typeof confirmed === 'boolean' ? { confirmed } : {}),
       transportAcknowledged: transportAcknowledged ?? ok,
-      error: ok ? '' : 'The custom aircraft command could not be completed.',
+      error: ok ? '' : code === 'readback_timeout' ? 'Command sent. The aircraft did not confirm the change.'
+        : code === 'readback_unavailable' ? 'A fresh aircraft reading is unavailable.'
+        : 'The aircraft command could not be completed.',
     };
   }
   finally { if (provider) inFlight?.delete(provider); }

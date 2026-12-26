@@ -105,7 +105,7 @@ async function ensureWindowsRuntime({
     ? 'Windows needs a restart to finish installing the Microsoft runtime. Restart when convenient, then open FlightFabric again.'
     : code === 'timeout'
       ? 'Microsoft runtime setup has not finished. Wait for it to complete, then open FlightFabric again.'
-      : 'The required Microsoft runtime is still unavailable. Run FlightFabric Setup again and allow the Microsoft runtime installation, or ask your administrator for help.';
+      : 'The required Microsoft runtime is still unavailable. On your personal PC, run FlightFabric Setup again and allow the Microsoft runtime installation.';
   await dialog.showMessageBox({
     type: 'warning', title: 'FlightFabric setup is incomplete',
     message: 'FlightFabric cannot start yet.', detail,

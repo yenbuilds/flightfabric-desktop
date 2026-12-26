@@ -1,40 +1,65 @@
-# Personal MSFS 2024 airliner controls
+# MSFS 2024 airliner controls and panels
 
-Choose **one YAML per aircraft profile**. Copy it to
+The current development build includes the base lighting and display
+controls for the **787-10, 747-8, 737 MAX 8, A320neo V2 and A330**.
+Select the aircraft and open the **Control library** or try the voice
+phrases below. No YAML installation is needed for these five profiles.
+The published 0.15.1 release predates these additions and personal YAML.
+
+The **A310-300** still needs its base or extended YAML for the extra
+controls listed below. **BelugaXL** uses its own exact-title profile.
+For any aircraft with an optional `-extended.yaml` file, that file includes
+the base controls plus the [extra operations](../README.md#rules-for-authors)
+in the last column.
+
+To install a personal file, copy **one YAML per profile** to
 `%APPDATA%\Flight Fabric\Custom\Aircraft\` and restart FlightFabric with
-automatic aircraft matching. To switch versions, move the old YAML out of
-the directory first. Two overrides of the same key conflict.
-
-The base examples work with the development build that first supported
-personal YAML and named Input Events. The published 0.15.1 release predates
-personal YAML. Files ending in `-extended.yaml` are complete replacements
-for builds with [extended standard operations](../README.md#rules-for-authors).
-They include the base controls. No change to the bundled aircraft is required.
+automatic aircraft matching. Existing base and extended copies still work
+as personal overrides. A partial override keeps unrelated built-in controls.
+To switch files, move the old copy out first. Two overrides of the same
+key conflict. For the five built-in sets, moving your copy out and restarting
+restores the defaults.
 
 For a ready-made layout, choose the matching aircraft in **Panel Studio**,
 select **New panel → Import from file**, open one of its JSON files and save.
-The `-extended.json` panel needs the extended YAML. The other panels work
-with either file. All use the same command IDs as the control library and
-voice interpreter. The JSON files stay outside the YAML directory.
+The `-extended.json` panel needs the extended YAML. Existing panels and
+phrases keep their command IDs. The JSON files stay outside the YAML directory.
 The 787 and 747 `-switches.json` panels control individual landing and taxi
 switches. The main panels group them and include the existing gear and flap
 controls.
 
-| Aircraft and panel files | Base example | Extended additions |
+| Aircraft and panel files | Base controls and example files | Optional extended additions |
 | --- | --- | --- |
 | [Asobo 787-10](asobo-787/) | [Exterior and interior lights](asobo-787/787-10.yaml) | [Four MCP targets, COM and NAV standby, autobrake steps, spoiler arm](asobo-787/787-10-extended.yaml) |
 | [Working Title 747-8i](workingtitle-747-8/) | [Exterior and interior lights](workingtitle-747-8/747-8i.yaml) | [Four MCP targets, COM and NAV standby, autobrake steps](workingtitle-747-8/747-8i-extended.yaml) |
 | [Asobo 737 MAX 8](microsoft-737-max-8/) | [Four displays and ten interior dimmers](microsoft-737-max-8/737-max-8.yaml) | [COM and NAV standby, autobrake steps, spoiler arm](microsoft-737-max-8/737-max-8-extended.yaml) |
-| [iniBuilds A310-300](inibuilds-a310/) | [Four guidance dials, both flight directors, four display selectors, spoiler arm, eight lights and 20 dimmers](inibuilds-a310/a310-300.yaml) | [COM and NAV standby](inibuilds-a310/a310-300-extended.yaml) |
+| [iniBuilds A310-300](inibuilds-a310/) (requires YAML) | [Four guidance dials, both flight directors, four display selectors, spoiler arm, eight lights and 20 dimmers](inibuilds-a310/a310-300.yaml) | [COM and NAV standby](inibuilds-a310/a310-300-extended.yaml) |
 | [iniBuilds A320neo V2](inibuilds-a320neo-v2/) | [21 lighting and display dimmers](inibuilds-a320neo-v2/a320neo-v2.yaml) | [COM standby](inibuilds-a320neo-v2/a320neo-v2-extended.yaml) |
 | [iniBuilds A330-200 RR](inibuilds-a330/) | [Four exterior switches and 12 dimmers](inibuilds-a330/a330-200rr.yaml) | [COM standby](inibuilds-a330/a330-200rr-extended.yaml) |
-| iniBuilds BelugaXL | [New profile with exact title matching](belugaxl/README.md) | See the separate trial for the FCU limitations. |
+| iniBuilds BelugaXL (requires YAML) | [New profile with exact title matching](belugaxl/README.md) | See the separate trial for the FCU limitations. |
+
+## Variants that share an example
+
+The same built-in controls, voice phrases and panel library follow the
+profile when you switch variants. One optional override covers the family.
+
+| Example | MSFS 2024 variants sharing it |
+| --- | --- |
+| 737 MAX 8 | Passengers and BBJ |
+| 747-8i | 747-8i and 747-8F |
+| A320neo V2 | Standard and VIP |
+| A330-200 RR | A330-200 and -300 passenger and VIP, plus -300P2F, each with GE or RR engines |
+
+BelugaXL uses its own file. FlightFabric uses the aircraft configuration path
+when a title alone is ambiguous. The [menu checks](../../../../docs/MSFS-AIRCRAFT-DISCOVERY.md)
+confirmed profile selection and event names. The [cockpit checks](#live-checks)
+apply only to the variants tested.
 
 ## Gear, flaps and flight guidance
 
-With either YAML version, try “gear up”, “gear down”, “flaps increase one”
-or “flaps decrease one” on any example except the A330-200 RR. Each flap
-command requests one detent. The A330 profile disables standard
+Try “gear up”, “gear down”, “flaps increase one” or “flaps decrease one”
+on any example except the A330 family. Each flap command requests one
+detent. The A330 profile disables standard
 surface commands. Its gear indications do not imply write support.
 
 | Aircraft | Panel with gear and flaps | Guidance available in the control library |
@@ -85,8 +110,7 @@ only a simulator value. Check the cockpit for the effect you need.
   three glareshield switches, a pedestal switch, five panel dimmers and
   seven numbered dimmers. The beacon selector moved between 0 and 2 while
   the generic beacon flag stayed on. The spoiler arm event produced no
-  observed response and is omitted. The override also matches the **untested
-  747-8F** through the same profile key.
+  observed response and is omitted. The 747-8F still needs cockpit checks.
 - **737 MAX 8** (`737 Max 8 Passengers` with the Asobo passenger configuration).
   The existing MCP and exterior light commands stay in place. The displays
   report percentages but expect fractions. Enter `0.55` to set 55%, or
@@ -155,7 +179,7 @@ Checks cover the passenger configuration only.
   only one mapping per side is included. The existing FCU and exterior
   commands remain unchanged.
 - **A330-200 RR** (`A330-200 (RR)`). Try “main panel flood brightness ten”
-  or “landing two off”. The override follows the bundled A330 key across
+  or “landing two off”. The controls follow the bundled A330 key across
   variants. Only the passenger RR model was tested. The beacon and wing
   inputs took 1 for on and 0 for off. The strobe input took 0 for on and
   1 for off. Repeating the off request left each switch off. The landing

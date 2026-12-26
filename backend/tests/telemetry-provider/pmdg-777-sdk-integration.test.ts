@@ -264,6 +264,7 @@ test('PMDG 777 gear retains no-retry, fresh confirmation, SDK/profile and late-e
 });
 
 function stubPmdg777SdkIntegration(provider) {
+  provider._connected = true;
   const fields = {
     'lights.beacon': {
       id: 'lights.beacon',
@@ -449,9 +450,12 @@ test('777 heading select preserves the dial reference and acknowledges only the 
   } finally { profileLoader.setActiveProfile(original); }
 });
 
-test('777 heading select rejects unavailable transport and never promotes failed or retired requests', async () => {
-  for (const outcome of ['disconnected', 'wrong-adapter', 'press-failed', 'release-failed', 'exception', 'profile', 'disconnect-after']) {
+test('777 heading select rejects unavailable transport and never promotes failed or retired requests', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const outcome of ['disconnected', 'wrong-adapter', 'press-failed', 'release-failed', 'exception', 'profile', 'disconnect-after',
+    'panel-closed', 'reconnect-during-press', 'settled-title']) {
     const provider = new SimConnectTelemetryProvider();
+    provider._lastDetectedAircraftDisplayName = 'PMDG 777-300ER';
     stubPmdg777SdkIntegration(provider);
     let current = true, connected = outcome !== 'disconnected';
     const getConfig = provider._getActiveAircraftIntegrationConfig.bind(provider);
@@ -463,6 +467,17 @@ test('777 heading select rejects unavailable transport and never promotes failed
       async sendSdkEvent(name, value) {
         events.push({ name, value });
         if (outcome === 'press-failed' && value === 0x20000000) return { ok: false };
+        if (outcome === 'reconnect-during-press' && value === 0x20000000) {
+          provider._handleRustSimvarStatus({ status: 'disconnected' });
+          provider._handleRustSimvarStatus({ status: 'running' });
+        }
+        if (outcome === 'settled-title' && value === 0x20000000) {
+          // The previous path is still cached when the one-second TITLE
+          // fallback completes before the four-second ACK deadline.
+          provider._handleRustAircraftTitleReadback('Fenix A320', new Date().toISOString());
+          t.mock.timers.tick(1100);
+          current = false;
+        }
         if (value === 0x00020000) {
           if (outcome === 'release-failed') return { ok: false };
           if (outcome === 'profile') current = false;
@@ -479,11 +494,19 @@ test('777 heading select rejects unavailable transport and never promotes failed
     provider._ensureControlWriteBridge = async () => bridge;
     const result = await provider.executeAircraftControlAction({ type: 'aircraft-integration', name: PMDG_777_ADAPTER_ID }, {
       profileKey: PMDG_777_PROFILE_KEY, profileRevision: PMDG_777_PROFILE_REVISION, request: { actionId: 'afds.headingSelect.engage' },
+      validateContext: () => outcome === 'panel-closed' && events.length ? { code: 'auth_required' } : null,
     });
     assert.equal(result.ok, false, outcome);
     assert.notEqual(result.transportAcknowledged, true, outcome);
     assert.equal(result.confirmedValue, undefined);
-    assert.equal(events.length, ['disconnected', 'wrong-adapter'].includes(outcome) ? 0 : outcome === 'press-failed' ? 1 : 2, outcome);
+    if (['panel-closed', 'reconnect-during-press', 'settled-title'].includes(outcome)) {
+      assert.equal(result.code, outcome === 'panel-closed' ? 'auth_required'
+        : outcome === 'settled-title' ? 'stale_profile' : 'stale_connection');
+      assert.equal(result.executionStarted, true);
+      assert.deepEqual(events.map(event => event.value), outcome === 'panel-closed' ? [0x20000000, 0x00020000] : [0x20000000]);
+    } else {
+      assert.equal(events.length, ['disconnected', 'wrong-adapter'].includes(outcome) ? 0 : outcome === 'press-failed' ? 1 : 2, outcome);
+    }
     assert.equal(provider._aircraftIntegrationActionsInFlight.size, 0, 'terminal failure releases the control lock');
   }
 });

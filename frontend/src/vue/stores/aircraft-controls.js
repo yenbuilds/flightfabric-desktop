@@ -8,11 +8,11 @@ import {
 } from '../../aircraft/control-ui.js';
 
 // Key order is the Control library's section order: flying, configuration,
-// avionics, then exterior, cabin and remaining systems.
+// avionics, then lighting, cabin and remaining systems.
 export const AIRCRAFT_COMMAND_GROUP_LABELS = Object.freeze({
   flightGuidance: 'Autopilot & flight guidance', propulsion: 'Thrust', surfaces: 'Gear, flaps & brakes',
   baro: 'Altimeters', approach: 'Approach', radios: 'Radios', surveillance: 'Transponder',
-  navigation: 'Navigation displays', lights: 'Exterior lights', cabin: 'Cabin signs',
+  navigation: 'Navigation displays', lights: 'Interior & exterior lights', cabin: 'Cabin signs',
   visibility: 'Wipers', systems: 'Aircraft systems', warnings: 'Cockpit alerts',
 });
 

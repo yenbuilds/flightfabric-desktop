@@ -4,8 +4,8 @@
 # Mapping source notes: inibuilds-a330/actions.ts
 # The included A330 exposes no vendor-documented external write contract.
 # Live testing showed that standard simulator events do not control its
-# custom cockpit selectors, so retain readback-only support until an exact
-# iniBuilds Input Event or LVAR mapping is documented and verified in-sim.
+# custom cockpit selectors. Leave those routes disabled. Only the separately
+# observed lighting Input Events are used in the defaults below.
 
 # Mapping source notes: inibuilds-a330/fields.ts
 # There is no published exact A330 LVAR/InputEvent catalogue. This adapter is
@@ -23,6 +23,45 @@ integration:
     - bundled/msfs/inibuilds-a330
   presentation:
     templateId: inibuilds-a330
+  # Experimental lighting for this profile key only. See docs/MSFS-AIRLINER-LIGHTING.md.
+  controlDefaults:
+    schemaVersion: 1
+    override: bundled/msfs/inibuilds-a330
+    replace:
+      lights.beacon.set: { inputEvent: AIRLINER_BEACON_TOGGLE }
+      lights.strobe.set: { inputEvent: AIRLINER_STROBE_TOGGLE, values: { off: 1, on: 0 } }
+    add:
+      user.captReading.set: { label: Captain reading, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_CPT_READING_LT_KNOB }
+      user.foReading.set: { label: First officer reading, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FO_READING_LT_KNOB }
+      user.mainFlood.set: { label: Main panel flood, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FLOOD_MAIN_PNL_KNOB }
+      user.pedestal.set: { label: Pedestal flood, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FLOOD_LT_PED_KNOB }
+      user.integral.set: { label: Integral lighting, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_INTEG_LT_KNOB }
+      user.mcu.set: { label: Mode control, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_MCU_BRT_KNOB }
+      user.captPfd.set: { label: Captain primary, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_CPT_PFD_BRT }
+      user.foPfd.set: { label: First officer primary, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FO_PFD_BRT }
+      user.captNd.set: { label: Captain navigation display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_CPT_ND_BRT }
+      user.foNd.set: { label: First officer navigation display, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FO_ND_BRT }
+      user.captTerrain.set: { label: Captain map overlay, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_CPT_TER_BRT }
+      user.foTerrain.set: { label: First officer map overlay, input: number, min: 0, max: 100, step: 1, units: percent, inputEvent: AIRLINER_FO_TER_BRT }
+      lights.wing.set: { inputEvent: AIRLINER_WING_TOGGLE }
+      user.landing2.set: { label: Landing light 2, input: boolean, inputEvent: AIRLINER_LDGLIGHT_TOGGLE }
+    aliases:
+      "captain reading brightness {value}": { command: user.captReading.set }
+      "first officer reading brightness {value}": { command: user.foReading.set }
+      "main panel flood brightness {value}": { command: user.mainFlood.set }
+      "pedestal flood brightness {value}": { command: user.pedestal.set }
+      "integral lighting brightness {value}": { command: user.integral.set }
+      "mode control brightness {value}": { command: user.mcu.set }
+      "captain primary brightness {value}": { command: user.captPfd.set }
+      "first officer primary brightness {value}": { command: user.foPfd.set }
+      "captain navigation display brightness {value}": { command: user.captNd.set }
+      "first officer navigation display brightness {value}": { command: user.foNd.set }
+      "captain map overlay brightness {value}": { command: user.captTerrain.set }
+      "first officer map overlay brightness {value}": { command: user.foTerrain.set }
+      "red beacon on": { command: lights.beacon.set, value: true }
+      "red beacon off": { command: lights.beacon.set, value: false }
+      "landing two on": { command: user.landing2.set, value: true }
+      "landing two off": { command: user.landing2.set, value: false }
   fields:
     # Observed state: sources and decoders retain their original order.
 
@@ -597,10 +636,9 @@ profiles:
         backend: simconnect
         genericFallback: false
         standardSurfaceFallback: false
-        _comment: The exact-profile adapter is readback-only. Live testing showed that the unverified standard
-          key-event candidates do not control the iniBuilds A330 cockpit selectors, and iniBuilds has not
-          published a verified external Input Event or LVAR write contract. All writes remain unavailable
-          pending documented, variant-specific in-simulator verification.
+        _comment: The exact-profile adapter is readback-only. Standard key-event candidates failed to
+          control the iniBuilds A330 cockpit selectors. The separate lighting defaults use only observed
+          Input Events. Generic and surface fallback remain disabled.
       presentation:
         visualSupport: basic
         lights:
@@ -626,13 +664,13 @@ profiles:
       developer: iniBuilds / Microsoft
       platforms:
         - msfs2024
-      updated: 2026-08-12
+      updated: 2026-12-26
       status: experimental
       notes: Dedicated exact-profile aircraft page for the included MSFS 2024 Airbus A330-200, A330-300, and
         A330-300P2F family. The trusted adapter exposes 45 standard-SimVar logical fields and no active write
         actions. It has zero custom LVAR subscriptions and remains intentionally separate from the Headwind
-        A330-900neo. A330 write controls remain unavailable pending documented, variant-specific in-simulator
-        verification.
+        A330-900neo. The 16 experimental lighting controls have separate parked evidence on the passenger
+        A330-200 RR in docs/MSFS-AIRLINER-LIGHTING.md.
     provenance:
       sources:
         - type: official-docs
@@ -659,16 +697,16 @@ profiles:
           name: MSFS 2024 Avionics Framework - Key Events
           url: https://microsoft.github.io/msfs-avionics-mirror/2024/docs/interacting-with-msfs/key-events/
           retrievedAt: 2026-07-15
-          notes: Documents the simulator key-event transport used by this exact-profile adapter. The active event IDs
-            and their parameters are enumerated by the category-specific Microsoft SDK sources below.
+          notes: The standard event candidates listed below remain disabled on the A330. Its lighting
+            controls use separately observed Input Events.
         - type: official-sdk
           authority: simulator-vendor
           access: public
-          supportsActiveMappings: true
+          supportsActiveMappings: false
           name: Microsoft Flight Simulator 2024 SDK - Aircraft Autopilot and Flight Assist Events
           url: https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/Key_Events/Aircraft_Autopilot_Flight_Assist_Events.htm
           retrievedAt: 2026-08-12
-          notes: "Source for every active flight-guidance event: AUTOPILOT_OFF, AUTOPILOT_ON, TOGGLE_FLIGHT_DIRECTOR,
+          notes: "Reference for inactive flight-guidance event: AUTOPILOT_OFF, AUTOPILOT_ON, TOGGLE_FLIGHT_DIRECTOR,
             AUTO_THROTTLE_ARM, AP_AIRSPEED_OFF, AP_AIRSPEED_ON, AP_HDG_HOLD_OFF, AP_HDG_HOLD_ON,
             AP_ALT_HOLD_OFF, AP_ALT_HOLD_ON, AP_VS_OFF, AP_VS_ON, AP_NAV1_HOLD_OFF, AP_NAV1_HOLD_ON,
             AP_APR_HOLD_OFF, AP_APR_HOLD_ON, FLIGHT_LEVEL_CHANGE_OFF, FLIGHT_LEVEL_CHANGE_ON, AP_SPD_VAR_SET,
@@ -677,44 +715,70 @@ profiles:
         - type: official-sdk
           authority: simulator-vendor
           access: public
-          supportsActiveMappings: true
+          supportsActiveMappings: false
           name: Microsoft Flight Simulator 2024 SDK - Aircraft Electrical Events
           url: https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/Key_Events/Aircraft_Electrical_Events.htm
           retrievedAt: 2026-08-12
-          notes: "Source for every active exterior-light event: STROBES_SET, BEACON_LIGHTS_SET, NAV_LIGHTS_SET,
-            LOGO_LIGHTS_SET, WING_LIGHTS_SET, LANDING_LIGHTS_SET, and TAXI_LIGHTS_SET. Each uses a fixed 0/1
-            target and confirms the corresponding standard light-output SimVar; no A330 selector-position
-            semantics are inferred."
+          notes: "Reference for inactive exterior-light event: STROBES_SET, BEACON_LIGHTS_SET, NAV_LIGHTS_SET,
+            LOGO_LIGHTS_SET, WING_LIGHTS_SET, LANDING_LIGHTS_SET, and TAXI_LIGHTS_SET. A generic light flag cannot establish a cockpit selector position."
         - type: official-sdk
           authority: simulator-vendor
           access: public
-          supportsActiveMappings: true
+          supportsActiveMappings: false
           name: Microsoft Flight Simulator 2024 SDK - Aircraft Flight Control Events
           url: https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/Key_Events/Aircraft_Flight_Control_Events.htm
           retrievedAt: 2026-08-12
-          notes: "Source for every active flap and spoiler event: FLAPS_DECR, FLAPS_INCR, SPOILERS_ARM_OFF,
-            SPOILERS_ARM_ON, and SPOILERS_SET. The numeric spoiler target is bounded to the SDK's 0..16383
-            event range and confirmed through normalized standard spoiler-handle readback."
+          notes: "Reference for inactive flap and spoiler event: FLAPS_DECR, FLAPS_INCR, SPOILERS_ARM_OFF,
+            SPOILERS_ARM_ON, and SPOILERS_SET. These standard operations have no verified A330 write contract."
         - type: official-sdk
           authority: simulator-vendor
           access: public
-          supportsActiveMappings: true
+          supportsActiveMappings: false
           name: Microsoft Flight Simulator 2024 SDK - Aircraft General Systems Events
           url: https://docs.flightsimulator.com/msfs2024/html/6_Programming_APIs/Key_Events/Aircraft_General_Systems.htm
           retrievedAt: 2026-08-12
-          notes: "Source for every active gear and parking-brake event: GEAR_UP, GEAR_DOWN, and PARKING_BRAKE_SET.
-            FlightFabric exposes fixed semantic targets only and confirms the newer standard handle/state
-            readback."
+          notes: "Reference for inactive gear and parking-brake event: GEAR_UP, GEAR_DOWN, and PARKING_BRAKE_SET.
+            No standard gear or parking-brake command is enabled by this profile."
+        - type: manual-testing
+          authority: operator
+          access: vendor-install
+          supportsActiveMappings: true
+          name: FlightFabric A330-200 (RR) parked lighting observations
+          retrievedAt: 2026-12-25
+          recordedEvidence:
+            document: docs/MSFS-AIRLINER-LIGHTING.md
+            aircraftTitle: A330-200 (RR)
+            configurationPath: SimObjects\Airplanes\microsoft-a330\presets\inibuilds\a330-200 (rr)\config\aircraft.CFG
+            simulatorVersion: 1.9.37.0
+            results:
+              - AIRLINER_BEACON_TOGGLE
+              - AIRLINER_STROBE_TOGGLE
+              - AIRLINER_CPT_READING_LT_KNOB
+              - AIRLINER_FO_READING_LT_KNOB
+              - AIRLINER_FLOOD_MAIN_PNL_KNOB
+              - AIRLINER_FLOOD_LT_PED_KNOB
+              - AIRLINER_INTEG_LT_KNOB
+              - AIRLINER_MCU_BRT_KNOB
+              - AIRLINER_CPT_PFD_BRT
+              - AIRLINER_FO_PFD_BRT
+              - AIRLINER_CPT_ND_BRT
+              - AIRLINER_FO_ND_BRT
+              - AIRLINER_CPT_TER_BRT
+              - AIRLINER_FO_TER_BRT
+              - AIRLINER_WING_TOGGLE
+              - AIRLINER_LDGLIGHT_TOGGLE
+          notes: Parked A330-200 RR. Beacon and wing took 1 for on, strobe took 0 for on, and the landing input
+            changed circuit 2 only. Six display dimmers have input-only evidence. Other variants remain untested.
       verification:
         status: partial
-        lastVerified: 2026-08-12
+        lastVerified: 2026-12-25
         knownIssues:
-          - Exact MSFS 2024 aircraft title strings for each A330 variant remain unverified in-sim.
+          - The lighting observations cover the passenger A330-200 RR only. The other nine A330 presets
+            have menu evidence only. The landing input changed circuit 2 alone.
           - The 45 standard-SimVar fields remain monitoring-only. Live testing showed that the unverified
             standard-event candidates do not control the custom A330 cockpit selectors.
-          - AP1/AP2, Airbus managed/selected FCU push-pull, EXPED, exact A330 light-selector positions, and
-            all other write controls remain unavailable without a vendor-documented and in-simulator-verified
-            Input Event or LVAR contract.
+          - AP1/AP2, managed/selected FCU push-pull, EXPED and untested light-selector positions remain
+            unavailable. The taxi input affected landing circuit 1 and is omitted.
           - The cited public sources do not define a complete A330-specific LVAR, B-var, or InputEvent
             integration map. The adapter subscribes to zero custom variables and does not activate candidate
             INI_* names from package snapshots or community presets.

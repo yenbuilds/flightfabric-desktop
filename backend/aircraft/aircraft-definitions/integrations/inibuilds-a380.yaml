@@ -2092,7 +2092,7 @@ profiles:
     author: null
     authorAccount: null
     createdAt: 2026-09-23T00:00:00Z
-    updatedAt: 2026-12-23T00:00:00Z
+    updatedAt: 2026-12-26T00:00:00Z
     visibility: public
     extends: bundled/msfs/airbus-base
     abstract: false
@@ -2106,7 +2106,8 @@ profiles:
         titleContains: []
         titleRegex: ""
         configPathContains: []
-        configPathRegex: (?:^|[\\/])SimObjects[\\/]Airplanes[\\/]inibuilds-a380[\\/]presets[\\/]inibuilds[\\/]a380-800_(?:rr|ea)_(?:basic|cabin)[\\/]config[\\/]aircraft\.cfg$
+        # MSFS 2024 uses the engine alone for Cabin. Keep the earlier explicit Cabin suffix too.
+        configPathRegex: (?:^|[\\/])SimObjects[\\/]Airplanes[\\/]inibuilds-a380[\\/]presets[\\/]inibuilds[\\/]a380-800_(?:rr|ea)(?:_(?:basic|cabin))?[\\/]config[\\/]aircraft\.cfg$
       aircraftSpecific:
         adapter: inibuilds-a380
       telemetry:
@@ -2141,10 +2142,10 @@ profiles:
       platforms:
         - msfs2024
       contributor: YenBuilds
-      updated: 2026-12-23
+      updated: 2026-12-26
       status: partial
       variant: A380-800 RR and EA (Basic and Cabin)
-      notes: Live checks cover RR Basic. Selected FCU numeric targets have powered-ground validation with independent confirmation. Flight
+      notes: Cockpit checks cover RR Basic. Selected FCU numeric targets have powered-ground validation with independent confirmation. Flight
         director, exterior lights, lighting presets, COM1/COM2 tuning and swapping, cabin signs, seven
         air-system buttons and flap/speedbrake/ground-spoiler lever selections validated on A380 AIRLINER
         1.0.0. APU startup has separate confirmation and restart limitations. Flight
@@ -2318,8 +2319,8 @@ profiles:
           name: iniBuilds A380 engine and cabin variants
           url: https://forum.inibuilds.com/topic/40772-how-to-change-engine-rrea-or-cabin-variants-via-the-aircraft-selection-menu/
           retrievedAt: 2026-12-23
-          notes: Identifies RR and EA engines with Basic and Cabin configurations. Only the RR Basic
-            configuration path and cockpit behavior have been observed in MSFS.
+          notes: Identifies RR and EA engines with Basic and Cabin configurations. See docs/INIBUILDS-A380-ONBOARDING.md
+            for the four configuration paths observed independently in the MSFS 2024 menu on 26 December 2026.
       verification:
         status: partial
         lastVerified: 2026-12-23
@@ -2327,8 +2328,7 @@ profiles:
           - COM1/COM2 tuning and swapping passed on external power in 8.33 kHz spacing mode. Audio/transmit
             selection, COM3, NAV/TCAS, ATC-client synchronization, live power-loss/reload/interference and
             microphone recognition were not covered by this acceptance group.
-          - RR Cabin, EA Basic and EA Cabin use the RR Basic path convention and still need live identity
-            and behavior checks.
+          - RR Cabin, EA Basic and EA Cabin still need independent cockpit checks.
           - Exterior selector positions were verified on the ground with external power. AUTO output behavior
             in flight is not yet verified.
           - Standard APU RPM and external-power SimVars disagree with cockpit state; they are not used for APU

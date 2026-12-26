@@ -662,6 +662,7 @@ function buildAircraftChangedPayload({
 
 class SimConnectTelemetryProvider {
   [key: string]: any;
+  private _liveControlSession = new AbortController();
 
   constructor() {
     this._connected = false;
@@ -778,6 +779,25 @@ class SimConnectTelemetryProvider {
     return child.exitCode == null && child.signalCode == null;
   }
 
+  _isLiveForControl(): boolean {
+    return this._connected && !this._stopping && this._simRunning !== false
+      && this._systemState?.sim !== 0 && this._data?.userInput !== false;
+  }
+
+  // The command queue captures this before it waits. A restored live frame
+  // cannot revive work from a previous flight or sidecar connection.
+  getLiveControlSignal(): AbortSignal {
+    if (!this._isLiveForControl()) return AbortSignal.abort();
+    if (this._liveControlSession.signal.aborted) this._liveControlSession = new AbortController();
+    const sidecar = this._lvarBridge?._started && this._lvarBridge.controlSessionSignal;
+    return sidecar ? AbortSignal.any([this._liveControlSession.signal, sidecar]) : this._liveControlSession.signal;
+  }
+
+  _disconnectSimulator() {
+    this._connected = false;
+    this._liveControlSession.abort();
+  }
+
   getAircraftControlCapabilities() {
     const mobiflight = this._getMobiFlightHealth(this._lvarBridge);
     const sdkSnapshot = this._sdkBridge?.getSnapshot?.() || null;
@@ -886,8 +906,7 @@ class SimConnectTelemetryProvider {
       const epoch = this._simConnectionEpoch;
       const samples = this._rustNavRadioSamples;
       const telemetry = this._rustSimvarBridge;
-      const isNavCurrent = (bridge) => this._connected && !this._stopping && this._simRunning !== false
-        && this._systemState?.sim !== 0 && this._data?.userInput !== false
+      const isNavCurrent = (bridge) => this._isLiveForControl()
         && this._simConnectionEpoch === epoch && this._rustNavRadioSamples === samples
         && this._rustSimvarBridge === telemetry && this._lvarBridge === bridge
         && ['running', 'connected'].includes(telemetry?.getSnapshot?.()?.status)
@@ -899,7 +918,16 @@ class SimConnectTelemetryProvider {
   }
 
   async _dispatchAircraftControlAction(action, options) {
-    const epoch = this._simConnectionEpoch;
+    const direct = options.request?.control === 'user-control' || options.releaseValue !== undefined;
+    if (direct) {
+      const invalid = this._validateAircraftControlProfileGeneration(options, action.type);
+      if (invalid) return invalid;
+    }
+    const session = this.getLiveControlSignal();
+    const aircraft = this._lastDetectedAircraftTitle;
+    const displayName = this._lastDetectedAircraftDisplayName;
+    const telemetry = this._rustSimvarBridge;
+    const existingBridge = this._lvarBridge?._started ? this._lvarBridge : null;
     const bridge = await this._ensureControlWriteBridge();
     if (!bridge) {
       return {
@@ -909,9 +937,6 @@ class SimConnectTelemetryProvider {
       };
     }
 
-    if (epoch !== this._simConnectionEpoch) {
-      return { ok: false, code: 'stale_connection', error: 'Simulator connection changed before dispatch.' };
-    }
     // The panel may disconnect or lose its grant while the bridge starts.
     const contextError = options.validateContext?.();
     if (contextError) return { ok: false, ...contextError };
@@ -920,44 +945,66 @@ class SimConnectTelemetryProvider {
       || action.type === 'simvar'
       || action.type === 'lvar'
       || action.type === 'input-event';
-    if (writesThroughGenericProfile) {
-      const profileGenerationError = this._validateAircraftControlProfileGeneration(options);
-      if (profileGenerationError) {
-        return {
-          ...profileGenerationError,
-          backendSource,
-        };
+    // The provider can receive SimStop or a disconnect before the core has
+    // replaced its last live frame. Check ownership at each async boundary.
+    const bridgeSession = bridge.controlSessionSignal;
+    const validateControlSession = (transport = action.type) => {
+      const snapshot = bridge.getSnapshot?.();
+      if (session.aborted || bridgeSession?.aborted || !this._isLiveForControl()
+          || this._rustSimvarBridge !== telemetry
+          || this._lvarBridge !== bridge || bridge._started === false
+          || (existingBridge && existingBridge !== bridge)
+          || ['disabled', 'starting', 'stopped', 'disconnected', 'error'].includes(snapshot?.status)) {
+        return { ok: false, code: 'stale_connection', error: 'The simulator connection changed during the command.' };
       }
+      if (transport === 'input-event' && snapshot?.inputEventsAvailable === false) {
+        return { ok: false, code: 'input_event_transport_unavailable', error: 'Native Input Events are unavailable.' };
+      }
+      // A new TITLE can finish its fallback before a delayed ACK, leaving
+      // AircraftLoaded on the previous path. An initial TITLE only enriches it.
+      if (this._lastDetectedAircraftTitle !== aircraft
+          || (displayName && this._lastDetectedAircraftDisplayName !== displayName)) {
+        return { ok: false, code: 'stale_profile', error: 'The aircraft changed during the command.' };
+      }
+      return writesThroughGenericProfile ? this._validateAircraftControlProfileGeneration(options, transport) : null;
+    };
+    if (writesThroughGenericProfile) {
+      const invalid = validateControlSession();
+      if (invalid) return { ...invalid, backendSource };
     }
 
     try {
-      if (options.releaseValue !== undefined && (action.type === 'lvar' || action.type === 'input-event')) {
+      if (options.personalReadback) {
+        return await this._executePersonalControlWithReadback(bridge, action, backendSource, options, validateControlSession);
+      }
+      if (writesThroughGenericProfile) {
+        const send = candidate => {
+          if (candidate.type === 'key-event') return this._executeKeyEventAction(bridge, candidate, backendSource, options);
+          if (candidate.type === 'input-event') return this._executeInputEventAction(bridge, candidate, backendSource);
+          return this._executeNamedVarAction(bridge, candidate, backendSource);
+        };
+        const sent = await send(action);
+        if (!sent.ok || sent.noOp) return sent;
+        const stale = validateControlSession() || (options.releaseValue === undefined && options.validateContext?.());
+        if (stale) return { ...stale, ok: false, executionStarted: true, transportAcknowledged: true };
+        if (options.releaseValue === undefined || (action.type !== 'lvar' && action.type !== 'input-event')) return sent;
+
         // A pulse belongs to this aircraft and bridge once the press is accepted.
         // Losing the requesting panel must not strand a pressed button.
-        const aircraft = this._lastDetectedAircraftTitle;
-        const send = (value: number) => action.type === 'lvar'
-          ? this._executeNamedVarAction(bridge, { ...action, value }, backendSource)
-          : this._executeInputEventAction(bridge, { ...action, value }, backendSource);
-        const pressed = await send(action.value);
-        if (!pressed.ok) return pressed;
         await new Promise(resolve => setTimeout(resolve, 150));
-        if (this._stopping || !this._connected || this._lvarBridge !== bridge || this._simConnectionEpoch !== epoch
-          || aircraft !== this._lastDetectedAircraftTitle || this._validateAircraftControlProfileGeneration(options)) {
-          return { ok: false, code: 'stale_profile', error: 'Aircraft changed before button release.', executionStarted: true };
-        }
-        const released = await send(options.releaseValue);
+        const beforeRelease = validateControlSession();
+        if (beforeRelease) return { ...beforeRelease, executionStarted: true };
+        const released = await send({ ...action, value: options.releaseValue });
+        const afterRelease = released.ok && validateControlSession();
+        if (afterRelease) return { ...afterRelease, executionStarted: true, transportAcknowledged: true };
         return { ...released, executionStarted: true };
       }
       switch (action.type) {
-        case 'key-event':
-          return this._executeKeyEventAction(bridge, action, backendSource, options);
-        case 'simvar':
-        case 'lvar':
-          return this._executeNamedVarAction(bridge, action, backendSource);
-        case 'input-event':
-          return this._executeInputEventAction(bridge, action, backendSource);
         case 'aircraft-integration':
-          return this._executeAircraftIntegrationAction(bridge, action, backendSource, options);
+          // Route selection happens after bridge acquisition.
+          return await this._executeAircraftIntegrationAction(bridge, action, backendSource, {
+            ...options, validateControlSession,
+          });
         case 'html-event':
           return {
             ok: false,
@@ -978,6 +1025,7 @@ class SimConnectTelemetryProvider {
         ok: false,
         code: 'action_failed',
         error: err && err.message ? err.message : 'Failed to execute aircraft control action.',
+        ...(err?.executionStarted === true ? { executionStarted: true } : {}),
         backendSource,
       };
     }
@@ -1224,7 +1272,7 @@ class SimConnectTelemetryProvider {
     if (!this._canInitialize(generation)) return;
     console.log('[SimConnectTelemetry] Starting Rust-primary SimConnect provider...');
     this._available = true;
-    this._connected = false;
+    this._disconnectSimulator();
     this._sampleCount = 0;
 
     await this._initRustSimvarBridge(generation);
@@ -1398,7 +1446,7 @@ class SimConnectTelemetryProvider {
     }
 
     if (status === 'disconnected' || status === 'stopped' || status === 'error') {
-      this._connected = false;
+      this._disconnectSimulator();
     }
   }
 
@@ -1408,6 +1456,7 @@ class SimConnectTelemetryProvider {
 
     if (name === 'Sim') {
       this._systemState.sim = (integer === 0 || integer === 1) ? integer : null;
+      if (integer === 0) this._liveControlSession.abort();
       this._systemState.updatedAtMs = Date.now();
       return;
     }
@@ -1470,6 +1519,7 @@ class SimConnectTelemetryProvider {
       Debug.log('simconnect-telemetry', 'Rust system event SimStart');
     } else if (name === 'SimStop') {
       this._simRunning = false;
+      this._liveControlSession.abort();
       Debug.log('simconnect-telemetry', 'Rust system event SimStop');
     }
   }
@@ -1479,7 +1529,7 @@ class SimConnectTelemetryProvider {
     if (event !== 'quit') return;
     // The backend outlives MSFS: the sidecar reconnects when the sim returns,
     // and the debrief and flight history stay available meanwhile.
-    this._connected = false;
+    this._disconnectSimulator();
     Debug.log('simconnect-telemetry', 'rust_quit', { timestamp: new Date().toISOString() });
   }
 
@@ -2003,7 +2053,18 @@ class SimConnectTelemetryProvider {
     };
   }
 
-  _validateAircraftControlProfileGeneration(options: AnyRecord = {}) {
+  _aircraftIdentityPending(transport?: string): boolean {
+    // MSFS can change the path or TITLE before the debounced profile change
+    // invalidates its token. A TITLE fallback alone cannot confirm a cached
+    // AircraftLoaded path for native Input Events.
+    return Boolean(this._rustAircraftChangedTimer || this._rustTitleFallbackTimer
+      || (transport === 'input-event' && this._rustTitleFallbackNeedsPathConfirmation));
+  }
+
+  _validateAircraftControlProfileGeneration(options: AnyRecord = {}, actionType?: string) {
+    if (this._aircraftIdentityPending(actionType)) {
+      return { ok: false, code: 'stale_profile', error: 'Waiting for the current aircraft identity.' };
+    }
     const expectedProfileKey = typeof options.profileKey === 'string'
       ? options.profileKey
       : '';
@@ -2219,6 +2280,10 @@ class SimConnectTelemetryProvider {
       };
     }
 
+    return this._captureLvarReadback(bridge, field, readback, context);
+  }
+
+  _captureLvarReadback(bridge, field, readback, context) {
     const snapshot = bridge?.getSnapshot?.() || {};
     const values = snapshot.values;
     const runtimeKey = field?.source?.type === 'lvar' && typeof field.source.key === 'string'
@@ -2284,13 +2349,15 @@ class SimConnectTelemetryProvider {
     };
   }
 
-  async _waitForAircraftIntegrationReadback(bridge, readback, context, baseline) {
+  async _waitForAircraftIntegrationReadback(bridge, readback, context, baseline,
+    capture = () => this._captureAircraftIntegrationReadback(bridge, readback, context),
+    current = context.isCurrent ?? (() => true)) {
     const timeoutMs = Number.isFinite(readback?.timeoutMs)
       ? Math.max(0, Number(readback.timeoutMs))
       : 1500;
     const deadline = Date.now() + timeoutMs;
     const captureConfirmation = () => this._evaluateAircraftIntegrationReadback(
-      this._captureAircraftIntegrationReadback(bridge, readback, context), readback, baseline,
+      capture(), readback, baseline,
     );
     let confirmation = captureConfirmation();
     while (!confirmation.confirmed && Date.now() < deadline) {
@@ -2299,10 +2366,50 @@ class SimConnectTelemetryProvider {
         resolve,
         Math.min(AIRCRAFT_INTEGRATION_READBACK_POLL_MS, remainingMs),
       ));
-      if (readback?.nav && Date.now() > deadline) break;
+      if (!current() || ((readback?.nav || context.personal) && Date.now() > deadline)) break;
       confirmation = captureConfirmation();
     }
     return confirmation;
+  }
+
+  // Personal fields live in the active subscription set only. They cannot
+  // satisfy a bundled adapter's confirmation, precondition or guard.
+  async _executePersonalControlWithReadback(bridge, action, backendSource, options, validateControlSession) {
+    const { profileKey, profileRevision, personalReadback: readback } = options;
+    const config = this._lvarConfig?.aircraftSpecific;
+    const field = config?.fields?.find(candidate => candidate.id === readback.fieldId);
+    const unavailable = { ok: false, code: 'readback_unavailable', confirmed: false };
+    if (options.request?.control !== 'user-control' || options.releaseValue !== undefined
+        || (action.type !== 'input-event' && action.type !== 'lvar')
+        || config?.profileKey !== profileKey || config.profileRevision !== profileRevision
+        || !/^userControl\.value\d+$/.test(readback.fieldId) || field?.source?.type !== 'lvar'
+        || readback.freshness !== 'field' || readback.expectedValue == null
+        || !Number.isSafeInteger(readback.timeoutMs) || readback.timeoutMs <= 0 || readback.timeoutMs > 5000) return unavailable;
+
+    const current = () => this._lvarConfig?.aircraftSpecific === config && !validateControlSession() && !options.validateContext?.();
+    const context = { profileKey, profileRevision, adapterId: config.integrationId, personal: true };
+    const capture = () => this._captureLvarReadback(bridge, field, readback, context);
+    const baseline = capture();
+    if (!current() || !baseline.fresh || baseline.observed == null) return unavailable;
+    const dispatchedAtMs = Date.now();
+    baseline.updatedAtMs = Math.max(baseline.updatedAtMs, dispatchedAtMs);
+    const sendIds: number[] = [];
+    const sent = action.type === 'lvar'
+      ? await this._executeNamedVarAction(bridge, action, backendSource)
+      : await this._executeInputEventAction(bridge, action, backendSource, sendIds);
+    const unconfirmed = (code: string) => ({ ok: false, code, executionStarted: true,
+      confirmed: false, transportAcknowledged: sent.ok === true });
+    if (!current()) return unconfirmed('stale_profile');
+    if (!sent.ok) return sent;
+    // A switch already at its target can keep publishing matching readings
+    // even after SimConnect rejects this specific Input Event.
+    const rejected = () => sendIds.length > 0 && bridge.findRecentSimConnectException?.(sendIds, dispatchedAtMs);
+    const confirmation = await this._waitForAircraftIntegrationReadback(bridge, readback, context, baseline,
+      capture, () => current() && !rejected());
+    if (!current()) return unconfirmed('stale_profile');
+    if (rejected()) return unconfirmed('simconnect_exception');
+    return { ok: confirmation.confirmed, confirmed: confirmation.confirmed, transportAcknowledged: true,
+      code: confirmation.confirmed ? 'executed' : 'readback_timeout', executionStarted: true };
   }
 
   _checkAircraftIntegrationActionConditions(bridge, conditions: readonly AnyRecord[] = [], context: AnyRecord = {}) {
@@ -2319,6 +2426,14 @@ class SimConnectTelemetryProvider {
         error: condition.failureHint || `The current ${condition.fieldId} state does not support this control.` };
     }
     return { ok: true };
+  }
+
+  _integrationSequenceGuard({ isCurrent, profileKey, adapterId, profileRevision }: AnyRecord) {
+    if (isCurrent) return isCurrent;
+    // Standalone sequence execution can supply a profile without a panel.
+    const scoped = profileKey && adapterId && Number.isSafeInteger(profileRevision);
+    return () => !this._stopping && (!scoped
+      || Boolean(this._getActiveAircraftIntegrationConfig(profileKey, adapterId, profileRevision)));
   }
 
   async _executeAircraftIntegrationSimConnectSequence(
@@ -2345,19 +2460,7 @@ class SimConnectTelemetryProvider {
       };
     }
 
-    const hasGenerationContext = typeof generationContext.profileKey === 'string'
-      && generationContext.profileKey
-      && typeof generationContext.adapterId === 'string'
-      && generationContext.adapterId
-      && Number.isSafeInteger(generationContext.profileRevision);
-    const generationIsActive = () => !hasGenerationContext || (
-      !this._stopping
-      && Boolean(this._getActiveAircraftIntegrationConfig(
-        generationContext.profileKey,
-        generationContext.adapterId,
-        generationContext.profileRevision,
-      ))
-    );
+    const generationIsActive = this._integrationSequenceGuard(generationContext);
     let executionStarted = false;
     const sendIds: number[] = [];
     const withExecutionState = (result: AnyRecord) => (
@@ -2366,6 +2469,11 @@ class SimConnectTelemetryProvider {
 
     for (let index = 0; index < operations.length; index += 1) {
       const operation = operations[index];
+      // Only a declared button release and its settling delay can finish
+      // after a panel disappears. Never advance to the next switch.
+      const pairedRelease = operation?.type === 'delay' ? operations[index + 1] : operation;
+      const canContinue = () => generationIsActive() || (executionStarted && pairedRelease?.release === true
+        && generationContext.sameAircraft?.() === true);
       const conditions = this._checkAircraftIntegrationActionConditions(bridge, generationContext.requiredConditions, generationContext);
       if (!conditions.ok) return withExecutionState(conditions);
       if (generationContext.requiredSdkAdapter && (
@@ -2374,7 +2482,7 @@ class SimConnectTelemetryProvider {
       )) {
         return withExecutionState({ ok: false, error: 'SDK connectivity changed during the control sequence.' });
       }
-      if (!generationIsActive()) {
+      if (!canContinue()) {
         return withExecutionState({
           ok: false,
           error: 'The aircraft profile changed before the coordinated control sequence completed.',
@@ -2463,7 +2571,7 @@ class SimConnectTelemetryProvider {
             resolve,
             Math.min(AIRCRAFT_INTEGRATION_SEQUENCE_DELAY_POLL_MS, Math.max(1, deadline - Date.now())),
           ));
-          if (!generationIsActive()) {
+          if (!canContinue()) {
             return withExecutionState({
               ok: false,
               error: 'The aircraft profile changed before the coordinated control sequence completed.',
@@ -2604,19 +2712,7 @@ class SimConnectTelemetryProvider {
       return { ok: false, error: 'The MobiFlight calculator writer is unavailable.' };
     }
 
-    const hasGenerationContext = typeof generationContext.profileKey === 'string'
-      && generationContext.profileKey
-      && typeof generationContext.adapterId === 'string'
-      && generationContext.adapterId
-      && Number.isSafeInteger(generationContext.profileRevision);
-    const generationIsActive = () => !hasGenerationContext || (
-      !this._stopping
-      && Boolean(this._getActiveAircraftIntegrationConfig(
-        generationContext.profileKey,
-        generationContext.adapterId,
-        generationContext.profileRevision,
-      ))
-    );
+    const generationIsActive = this._integrationSequenceGuard(generationContext);
     const staleProfileResult = () => ({
       ok: false,
       code: 'stale_profile',
@@ -2700,10 +2796,8 @@ class SimConnectTelemetryProvider {
         return withAircraftControlExecutionStarted(pressAck);
       }
 
-      // Once the press was accepted, always make one best-effort release on
-      // this same bridge. A profile change must prevent new dispatches, but it
-      // must not strand an aircraft-shipped momentary counter in its pressed
-      // (odd) state.
+      // A lost panel must not strand a pressed button. Only the original
+      // aircraft and session may receive the matching release.
       let generationChangedAfterPress = false;
       const deadline = Date.now() + route.delayMs;
       while (Date.now() < deadline) {
@@ -2717,6 +2811,7 @@ class SimConnectTelemetryProvider {
         if (!generationIsActive()) generationChangedAfterPress = true;
       }
       if (!generationIsActive()) generationChangedAfterPress = true;
+      if (generationContext.sameAircraft?.() === false) return withAircraftControlExecutionStarted(staleProfileResult());
       const releaseAck = await bridge.executeMobiFlightCode(pulse.releaseCode);
       if (!releaseAck || releaseAck.ok !== true) {
         return withAircraftControlExecutionStarted(releaseAck);
@@ -3075,7 +3170,7 @@ class SimConnectTelemetryProvider {
     };
   }
 
-  async _executeAircraftIntegrationSdkValues(bridge, command: string, values: readonly number[]) {
+  async _executeAircraftIntegrationSdkValues(bridge, command: string, values: readonly number[], sameAircraft: () => boolean) {
     const sendSdkEvent = typeof bridge?.sendSdkEvent === 'function'
       ? bridge.sendSdkEvent.bind(bridge)
       : bridge?.sendEvent?.bind(bridge);
@@ -3083,7 +3178,9 @@ class SimConnectTelemetryProvider {
       return { ok: false, error: 'The SDK event writer is unavailable.' };
     }
     const sendIds: number[] = [];
-    for (const value of values) {
+    for (const [index, value] of values.entries()) {
+      // Bundled multi-value SDK writes are the press and release of one click.
+      if (index > 0 && !sameAircraft()) return { ok: false, executionStarted: true };
       const ack = await sendSdkEvent(command, value);
       if (!ack || ack.ok !== true) return withAircraftControlExecutionStarted(ack);
       const sendId = Number(ack.sendId);
@@ -3174,6 +3271,26 @@ class SimConnectTelemetryProvider {
       };
     }
 
+    // Losing a grant or reloading a profile retires the command. An accepted
+    // press still needs one release if the original aircraft is connected.
+    let failure: AnyRecord | undefined;
+    const sameAircraft = () => {
+      const interrupted = options.validateControlSession?.(route.transport);
+      if (interrupted || this._stopping || this._aircraftIdentityPending(route.transport)) {
+        failure ??= interrupted || { code: 'stale_profile', error: 'Waiting for the current aircraft identity.' };
+        return false;
+      }
+      return true;
+    };
+    const isCurrent = () => {
+      if (failure || !sameAircraft()) return false;
+      failure = this._getActiveAircraftIntegrationConfig(profileKey, adapterId, options.profileRevision)
+        ? options.validateContext?.()
+        : { code: 'stale_profile', error: 'Aircraft profile changed during the command.' };
+      return !failure;
+    };
+    if (!isCurrent()) return { ...failure, ok: false, backendSource };
+
     const minimums = resolveMinimumsExecution(adapterId, route);
     if (minimums) {
       const guardKey = `${profileKey}:${adapterId}:${integrationAction.guard.groupId}`;
@@ -3187,9 +3304,7 @@ class SimConnectTelemetryProvider {
       this._aircraftIntegrationActionLastAttemptAt.set(guardKey, Date.now());
       try {
         const result = await minimums.execute({ value: inputResult.value,
-          isCurrent: () => !this._stopping && this._connected && this._simRunning !== false
-            && this._systemState?.sim !== 0 && this._data?.userInput !== false
-            && Boolean(this._getActiveAircraftIntegrationConfig(profileKey, adapterId, options.profileRevision)),
+          isCurrent: () => isCurrent() && this._isLiveForControl(),
         });
         return { ...result, backendSource, integrationId: integration.id, actionId,
           routeId: route.id, transportMode: route.transport };
@@ -3209,9 +3324,7 @@ class SimConnectTelemetryProvider {
       this._aircraftIntegrationActionLastAttemptAt.set(guardKey, Date.now());
       try {
         const result = await barometer.execute({ value: inputResult.value,
-          isCurrent: () => !this._stopping && this._connected && this._simRunning !== false
-            && this._systemState?.sim !== 0 && this._data?.userInput !== false
-            && Boolean(this._getActiveAircraftIntegrationConfig(profileKey, adapterId, options.profileRevision))
+          isCurrent: () => isCurrent() && this._isLiveForControl()
             && (!barometer.requiresCalculatorTransport || this._getMobiFlightHealth(bridge).connected === true),
           capture: () => {
             const snapshot = bridge.getSnapshot?.();
@@ -3251,12 +3364,9 @@ class SimConnectTelemetryProvider {
         const result = await executeComRadioTransaction({
           ...route.comRadio, value: inputResult.value,
           capture: () => this._captureComRadioState(route.comRadio.index),
-          isCurrent: () => !this._stopping && this._connected
-            && !options.validateContext?.()
+          isCurrent: () => isCurrent() && this._isLiveForControl()
             && this._simConnectionEpoch === epoch && this._rustComRadioSamples === samples
-            && this._rustSimvarBridge === telemetry && this._lvarBridge === bridge
-            && this._simRunning !== false && this._systemState?.sim !== 0 && this._data?.userInput !== false
-            && Boolean(this._getActiveAircraftIntegrationConfig(profileKey, adapterId, options.profileRevision)),
+            && this._rustSimvarBridge === telemetry && this._lvarBridge === bridge,
           sendEvent: (name, value) => bridge.sendEvent(name, value),
           findException: (ids, since) => bridge.findRecentSimConnectException?.(ids, since),
         });
@@ -3401,6 +3511,8 @@ class SimConnectTelemetryProvider {
       profileKey,
       adapterId,
       profileRevision: options.profileRevision,
+      isCurrent,
+      sameAircraft,
     };
     const requiredConditions = [...(integrationAction.guard.requires || [])];
     const requiredState = this._checkAircraftIntegrationActionConditions(bridge, requiredConditions, readbackContext);
@@ -3430,8 +3542,7 @@ class SimConnectTelemetryProvider {
       }
     }
     const { navIntent } = options;
-    const navCurrent = () => options.isNavCurrent(bridge) && !options.validateContext?.()
-      && Boolean(this._getActiveAircraftIntegrationConfig(profileKey, adapterId, options.profileRevision));
+    const navCurrent = () => options.isNavCurrent(bridge) && isCurrent();
     if (navIntent) {
       const before = this._captureNavRadioState();
       if (!navCurrent() || resolvedReadbacks.length !== navIntent.targets.length) {
@@ -3560,6 +3671,7 @@ class SimConnectTelemetryProvider {
           bridge, route, { ...readbackContext, requiredConditions },
         );
         preparationStarted = preparation.executionStarted === true;
+        if (!isCurrent()) return { ...failure, ok: false, backendSource, executionStarted: preparationStarted };
         if (!preparation.ok) return { ok: false, code: 'simconnect_sequence_preparation_failed',
           error: preparation.error, backendSource, ...(preparationStarted ? { executionStarted: true } : {}) };
         // Keep the confirmed resolution valid through target dispatch and
@@ -3585,10 +3697,13 @@ class SimConnectTelemetryProvider {
           bridge,
           route.command,
           resolvedSdkValues,
+          sameAircraft,
         )
         : route.transport === 'input-event'
           ? (route.events
-            ? await this._executeAircraftIntegrationInputEvents(bridge, route.events, { ...readbackContext, requiredConditions, inputEventAircraft })
+            ? await this._executeAircraftIntegrationInputEvents(bridge, route.events, {
+              ...readbackContext, requiredConditions, inputEventAircraft,
+            })
             : await bridge.sendInputEvent(route.inputEvent, route.value, inputEventAircraft))
         : route.transport === 'simconnect-sequence'
           ? await this._executeAircraftIntegrationSimConnectSequence(
@@ -3609,6 +3724,9 @@ class SimConnectTelemetryProvider {
       const executionState = preparationStarted || ack?.executionStarted === true || (route.transport === 'input-event' && ack?.ok === true)
         ? { executionStarted: true }
         : {};
+      if (failure || (ack?.ok && !isCurrent())) {
+        return { ...failure, ok: false, backendSource, ...executionState };
+      }
       if (!ack || ack.ok !== true) {
         if (route.transport === 'input-event') {
           return { ok: false, code: 'input_event_execution_failed',
@@ -3696,6 +3814,9 @@ class SimConnectTelemetryProvider {
           baselineReadbacks[index],
         )
       )));
+      if (!isCurrent()) {
+        return { ...failure, ok: false, backendSource, ...executionState };
+      }
       // SDK-backed standard-event routes (including PMDG gear) must keep their
       // SDK/profile generation through confirmation. A cached matching handle
       // or a late SimConnect rejection must not turn a failed command into success.
@@ -3729,8 +3850,7 @@ class SimConnectTelemetryProvider {
         }
         if (!this._getActiveAircraftIntegrationConfig(profileKey, adapterId, options.profileRevision)
           || this._lastDetectedAircraftTitle !== inputEventAircraft
-          || !this._connected || this._stopping || this._simRunning === false
-          || this._systemState?.sim === 0 || this._data?.userInput === false) {
+          || !this._isLiveForControl()) {
           return { ok: false, code: 'stale_profile',
             error: 'Aircraft or simulator state changed during the native Input Event request.',
             backendSource, ...executionState };
@@ -4085,11 +4205,11 @@ class SimConnectTelemetryProvider {
     const startedAtMs = Date.now();
     for (const event of events) {
       if (!this._getActiveAircraftIntegrationConfig(context.profileKey, context.adapterId, context.profileRevision)
-        || this._lastDetectedAircraftTitle !== aircraft || !this._connected || this._stopping
-        || this._simRunning === false || this._systemState?.sim === 0 || this._data?.userInput === false
+        || this._lastDetectedAircraftTitle !== aircraft || !this._isLiveForControl()
         || !this._getAircraftIntegrationTransportCapabilities(bridge)['input-event']) {
         return { ok: false, error: 'Aircraft or native transport changed during the coordinated Input Events.', executionStarted };
       }
+      if (!context.isCurrent()) return { ok: false, executionStarted };
       const required = this._checkAircraftIntegrationActionConditions(bridge, context.requiredConditions, context);
       if (!required.ok) return { ...required, executionStarted };
       const exception = bridge.findRecentSimConnectException?.(sendIds, startedAtMs);
@@ -4107,7 +4227,7 @@ class SimConnectTelemetryProvider {
     return { ok: true, executionStarted, sendIds };
   }
 
-  async _executeInputEventAction(bridge, action, backendSource) {
+  async _executeInputEventAction(bridge, action, backendSource, sendIds?: number[]) {
     const eventName = typeof action.name === 'string' ? action.name.trim() : '';
     if (!eventName) {
       return { ok: false, code: 'invalid_action', error: 'Input-event action is missing a name.', backendSource };
@@ -4127,6 +4247,7 @@ class SimConnectTelemetryProvider {
       return { ok: false, code: 'aircraft_identity_required', error: 'Waiting for the loaded aircraft configuration.', backendSource };
     }
     const ack = await bridge.sendInputEvent(eventName, value, aircraft);
+    if (ack?.ok && Number.isSafeInteger(ack.sendId) && ack.sendId >= 0) sendIds?.push(ack.sendId);
     return this._buildSidecarResult(ack, backendSource, `Failed to send Input Event ${eventName}.`);
   }
 
@@ -4407,7 +4528,7 @@ class SimConnectTelemetryProvider {
     const ageMs = Date.now() - updatedAtMs;
     if (ageMs < RUST_SIMVAR_STALE_DISCONNECT_MS) return;
 
-    this._connected = false;
+    this._disconnectSimulator();
     if (!this._rustSimvarStaleDisconnectLogged) {
       this._rustSimvarStaleDisconnectLogged = true;
       Debug.log('simconnect-telemetry', 'rust_simvars_stale_disconnect', {
@@ -5027,6 +5148,7 @@ class SimConnectTelemetryProvider {
     }
 
     this._stopping = true;
+    this._liveControlSession.abort();
     this._lifecycleGeneration += 1;
     this._sdkInitRequestSequence += 1;
     const stopPromise = this._stopOnce();
@@ -5061,7 +5183,7 @@ class SimConnectTelemetryProvider {
     this._rustIgnoredAircraftLoadedDisplayName = null;
     this._clearRustTitleFallbackTimer();
     this._rustTitleFallbackNeedsPathConfirmation = false;
-    this._connected = false;
+    this._disconnectSimulator();
 
     const collectBridges = () => [
       this._cdu ? { field: '_cdu', label: 'CDU adapters', bridge: this._cdu } : null,
