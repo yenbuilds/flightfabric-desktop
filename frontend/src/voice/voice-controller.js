@@ -749,6 +749,10 @@ export function createVoiceControlController({
     }
     const match = interpretAircraftVoiceCommand(transcript, catalogue);
     if (!match.ok) {
+      if (match.reason === 'unavailable') {
+        voiceStore.setState('unmatched', 'The command for this phrase is unavailable. Nothing was sent.');
+        return;
+      }
       const retryPrompt = match.reason === 'unmatched'
         ? incompleteVoiceCommandPrompt(transcript, catalogue)
         : '';

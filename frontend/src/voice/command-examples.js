@@ -1,3 +1,5 @@
+import { hasPersonalVoiceAlias } from './command-interpreter.js';
+
 // Choose a single example for the first-command card.
 function sampleSpeechValue(command = {}) {
   if (command.input?.kind === 'boolean') return 'on';
@@ -29,8 +31,11 @@ function isNumberTarget(command, units, idFragment) {
 // The one phrase to quote to somebody who has never used voice: a heading
 // target moves a knob they can see on the flight deck and is harmless on the
 // ground, then an altitude target, then whatever the catalogue offers first.
-export function firstVoiceCommandExample(commands = []) {
-  const spoken = (Array.isArray(commands) ? commands : []).filter((command) => speechExample(command));
+export function firstVoiceCommandExample(commands = [], personalAliases) {
+  const spoken = (Array.isArray(commands) ? commands : []).filter((command) => {
+    const phrase = speechExample(command);
+    return phrase && !hasPersonalVoiceAlias(phrase, personalAliases);
+  });
   const byId = (id) => spoken.find((command) => command.id === id);
   const chosen = byId('flightGuidance.heading.set')
     || spoken.find((command) => isNumberTarget(command, 'degrees', 'heading'))

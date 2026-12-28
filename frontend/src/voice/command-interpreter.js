@@ -1,4 +1,7 @@
 import {
+  isDigitToken,
+  isSpokenNumber,
+  isTensWord,
   normalizeVoiceText,
   parseAviationNumber,
   stripMatchingUnitSuffix,
@@ -8,36 +11,18 @@ import { parseSpokenSquawk } from '../aircraft/transponder.js';
 import { normalizeAviationAcronyms } from './aviation-acronyms.js';
 import { answerFlightPlanQuery } from './flight-plan-queries.js';
 
+const NUMERIC_SLOT = ' {value}';
+// The catalogue assigns 0 to bundled aircraft phrases, 1 to global phrases
+// and 2 to personal aircraft phrases.
+const STANDARD_PRIORITY = -1;
 const TRUE_WORDS = new Set(['on', 'engage', 'engaged', 'arm', 'armed', 'set']);
 const FALSE_WORDS = new Set(['off', 'disengage', 'disengaged', 'disarm', 'disarmed', 'release', 'released']);
-const ENUM_ALIASES = Object.freeze({
-  one: '1', two: '2', three: '3', five: '5', ten: '10', fifteen: '15', twenty: '20',
-  retract: 'retracted',
-  'one third': 'one-third',
-  'two thirds': 'two-thirds',
-  'dial a flap': 'takeoff',
-  med: 'medium',
-  'twenty five': '25', thirty: '30', forty: '40',
-  clb: 'climb',
-  'flex mct': 'flex',
-  'take off': 'takeoff',
-  'f p a': 'fpa',
-  'h d g': 'hdg',
-  'r t o': 'rto',
-  'are t o': 'rto',
-  'our ta': 'rto',
-  't r k': 'trk',
-  'v s': 'vs',
-});
 const LEADING_FILLERS = new Set(['o', 'oh', 'uh', 'um']);
 const LITERAL_ALIASES = Object.freeze({
   mach: new Set(['mack', 'mak', 'mock']),
   set: new Set(['said', 'seth']),
 });
-const DIGIT_SEQUENCE_TOKENS = new Set([
-  'zero', 'oh', 'o', 'one', 'wun', 'two', 'too', 'three', 'tree',
-  'four', 'fower', 'five', 'fife', 'six', 'seven', 'eight', 'nine', 'niner',
-]);
+
 function buildNumericSlotAliases(aliases) {
   for (const [heard, replacement] of Object.entries(aliases)) {
     // A correction must never override a word that is already a valid number.
@@ -63,17 +48,11 @@ const NUMERIC_SLOT_ALIASES = buildNumericSlotAliases({
   zer: 'zero',
 });
 const TRAILING_ZERO_ALIASES = new Set(['nearer', 'zer']);
-const GROUPED_TENS_TOKENS = new Set([
-  'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety',
-]);
 
 function isThreeDigitSequence(valueText) {
   const tokens = valueText.split(' ');
   if (/^\d{3}$/.test(valueText)) return true;
-  if (tokens.length === 3
-      && tokens.every((token) => DIGIT_SEQUENCE_TOKENS.has(token) || /^\d$/.test(token))) {
-    return true;
-  }
+  if (tokens.length === 3 && tokens.every(isDigitToken)) return true;
   // The recognizer can group the last two digits into a cardinal, for example
   // "one fifty" or "one twenty five". Recognize only the same bounded
   // three-digit form already supported by parseAviationNumber. Explicit
@@ -91,7 +70,7 @@ function isThreeDigitSequence(valueText) {
     && groupedValue === leadingDigit * 100 + groupedTail;
 }
 
-function parseValue(text, input, { allowFlightLevelShorthand = false } = {}) {
+function parseValue(text, input, { allowFlightLevelShorthand = false, valueAliases } = {}) {
   const valueText = normalizeVoiceText(text);
   if (!input || input.kind === 'none') return valueText ? null : {};
   if (!valueText) return null;
@@ -105,7 +84,7 @@ function parseValue(text, input, { allowFlightLevelShorthand = false } = {}) {
     // A literal catalogue value always wins. Aliases are fallback spellings,
     // not permission to reinterpret an already-valid value.
     if (allowed.includes(valueText)) return { value: valueText };
-    const normalized = ENUM_ALIASES[valueText];
+    const normalized = valueAliases?.[valueText] ?? valueText.replaceAll(' ', '-');
     if (allowed.includes(normalized)) return { value: normalized };
     const number = parseAviationNumber(valueText);
     const key = Number.isInteger(number) ? String(number) : valueText;
@@ -142,45 +121,38 @@ function parseValue(text, input, { allowFlightLevelShorthand = false } = {}) {
 }
 
 function normalizedPatternParts(pattern) {
-  const normalizedPattern = normalizeVoiceText(pattern.replace('{value}', ' flightfabricvalue '));
-  const marker = 'flightfabricvalue';
-  const markerIndex = normalizedPattern.indexOf(marker);
-  if (markerIndex >= 0 && normalizedPattern.indexOf(marker, markerIndex + marker.length) >= 0) return null;
-  return {
-    markerIndex,
-    normalizedPattern,
-    prefix: markerIndex < 0 ? normalizedPattern : normalizedPattern.slice(0, markerIndex).trim(),
-    suffix: markerIndex < 0 ? '' : normalizedPattern.slice(markerIndex + marker.length).trim(),
-  };
+  const [prefix, suffix, extra] = pattern.split('{value}');
+  if (extra !== undefined) return null;
+  return { prefix: normalizeVoiceText(prefix), suffix: normalizeVoiceText(suffix), slot: suffix !== undefined };
 }
 
-function matchPattern(transcript, pattern, input) {
-  const parts = normalizedPatternParts(pattern);
-  if (!parts) return null;
-  const { markerIndex, normalizedPattern, prefix, suffix } = parts;
-  if (markerIndex < 0) return transcript === normalizedPattern ? parseValue('', input) : null;
+function capturedValue(transcript, { prefix, suffix }) {
   if (prefix && transcript !== prefix && !transcript.startsWith(`${prefix} `)) return null;
   if (suffix && transcript !== suffix && !transcript.endsWith(` ${suffix}`)) return null;
   const start = prefix ? prefix.length + 1 : 0;
   const end = suffix ? transcript.length - suffix.length - 1 : transcript.length;
-  if (end < start) return null;
-  const capturedValue = transcript.slice(start, end);
-  if (hasAmbiguousLeadingTo(capturedValue, prefix, input)) return null;
-  return parsePatternValue(capturedValue, prefix, input);
+  return transcript.slice(start, end);
 }
 
-function parsePatternValue(capturedValue, prefix, input) {
-  // Flight levels are hundreds of feet. Keep that unit conversion in the
-  // deterministic number parser even when the pattern, rather than the slot,
-  // owns the spoken "flight level" prefix.
-  const valueText = input?.kind === 'number'
-    && input.units === 'feet'
-    && (prefix === 'flight level' || prefix === 'set flight level')
-    ? `flight level ${capturedValue}`
-    : capturedValue;
-  const allowFlightLevelShorthand = input?.kind === 'number'
-    && input.units === 'feet'
-    && /(?:^| )(?:altitude|flight level)(?: |$)/.test(prefix);
+function parsePatternValue(capturedValue, prefix, input, valueAliases) {
+  if (input?.kind !== 'number' || input.units === 'squawk') return parseValue(capturedValue, input, { valueAliases });
+
+  // A pattern can consume part of the number. Keep it with the value so
+  // the same parser handles both built-in and personal phrases.
+  const inFeet = input.units === 'feet';
+  if (inFeet && /(?:^| )flight level(?: to)?$/.test(prefix)) {
+    return parseValue(`flight level ${capturedValue}`, input);
+  }
+  const words = prefix.split(' ');
+  let start = words.length;
+  if (input.step < 1 && ['point', 'decimal'].includes(words.at(-1))) {
+    // Include the whole part in "fpa minus three point {value}".
+    start--;
+    while (start > 0 && parseAviationNumber(words[start - 1]) !== null) start--;
+  }
+  if (['minus', 'negative'].includes(words[start - 1])) start--;
+  const valueText = start < words.length ? `${words.slice(start).join(' ')} ${capturedValue}` : capturedValue;
+  const allowFlightLevelShorthand = inFeet && /(?:^| )(?:altitude|flight level)(?: |$)/.test(prefix);
   return parseValue(valueText, input, { allowFlightLevelShorthand });
 }
 
@@ -194,9 +166,9 @@ function hasAmbiguousLeadingTo(capturedValue, prefix, input) {
   // Evaluate the same bounded word repairs as command matching. Otherwise a
   // trailing "zer" can hide the ambiguity until after "to" has been removed.
   const rawTokens = valueWithoutTo.split(' ');
-  const valueTokens = correctedNumericSlot(rawTokens, input) || rawTokens;
+  const valueTokens = correctedNumericSlot(rawTokens, input)?.tokens ?? rawTokens;
   const digits = stripMatchingUnitSuffix(valueTokens, input.units);
-  if (digits.length < 2 || !digits.every(token => DIGIT_SEQUENCE_TOKENS.has(token) || /^\d$/.test(token))) {
+  if (digits.length < 2 || !digits.every(isDigitToken)) {
     return false;
   }
   const numericPrefix = prefixHasTo ? prefix.replace(/(?:^| )to$/, '') : prefix;
@@ -223,12 +195,12 @@ function correctedNumericSlot(tokens, input) {
   // win first; normal range/step checks still validate the corrected target.
   if (input.units === 'percent' && numericTokens.length === 2
       && numericTokens[0] === 'two' && numericTokens[1] === 't') {
-    return ['twenty', ...unitSuffix];
+    return { tokens: ['twenty', ...unitSuffix], units: 'percent' };
   }
   if (numericTokens.length < 3) return null;
   const groupedTensWithTrailingZeroRepair = numericTokens.length === 3
-    && (DIGIT_SEQUENCE_TOKENS.has(numericTokens[0]) || /^\d$/.test(numericTokens[0]))
-    && GROUPED_TENS_TOKENS.has(numericTokens[1])
+    && isDigitToken(numericTokens[0])
+    && isTensWord(numericTokens[1])
     && TRAILING_ZERO_ALIASES.has(numericTokens[2]);
   let changed = false;
   const corrected = numericTokens.map((token, index) => {
@@ -243,45 +215,43 @@ function correctedNumericSlot(tokens, input) {
     // Preserve a real tens word. The aviation parser already understands
     // "two eighty zero" as 280, so only the clipped trailing zero needs repair.
     if (groupedTensWithTrailingZeroRepair && index === 1) return token;
-    if (DIGIT_SEQUENCE_TOKENS.has(token) || /^\d$/.test(token)) return token;
+    if (isDigitToken(token)) return token;
     return null;
   });
   return changed && corrected.every((token) => token !== null)
-    ? [...corrected, ...unitSuffix]
+    ? { tokens: [...corrected, ...unitSuffix] }
     : null;
 }
 
-function correctedTranscriptForPattern(rawTranscript, pattern, input) {
-  const transcript = normalizeAviationAcronyms(rawTranscript);
-  const parts = normalizedPatternParts(normalizeAviationAcronyms(pattern));
-  if (!parts?.normalizedPattern) return null;
-  const spoken = transcript.split(' ');
+function collectPatternCorrections(spoken, parts, input, repairs, fallbacks) {
   const offset = spoken.length > 1 && LEADING_FILLERS.has(spoken[0]) ? 1 : 0;
-
-  if (parts.markerIndex < 0) {
-    const expected = parts.normalizedPattern.split(' ');
-    if (spoken.length - offset !== expected.length) return null;
-    if (!expected.every((token, index) => literalTokenMatches(spoken[offset + index], token))) return null;
-    const corrected = expected.join(' ');
-    return corrected === rawTranscript ? null : corrected;
+  const prefix = parts.prefix ? parts.prefix.split(' ') : [];
+  if (!prefix.every((token, index) => literalTokenMatches(spoken[offset + index], token))) return;
+  if (!parts.slot) {
+    if (spoken.length - offset === prefix.length) repairs.set(parts.prefix, undefined);
+    return;
   }
 
-  const prefix = parts.prefix ? parts.prefix.split(' ') : [];
   const suffix = parts.suffix ? parts.suffix.split(' ') : [];
-  if (spoken.length - offset < prefix.length + suffix.length + 1) return null;
-  if (!prefix.every((token, index) => literalTokenMatches(spoken[offset + index], token))) return null;
   const suffixOffset = spoken.length - suffix.length;
-  if (!suffix.every((token, index) => literalTokenMatches(spoken[suffixOffset + index], token))) return null;
+  const valueOffset = offset + prefix.length;
+  if (valueOffset >= suffixOffset) return;
+  if (!suffix.every((token, index) => literalTokenMatches(spoken[suffixOffset + index], token))) return;
+  const value = spoken.slice(valueOffset, suffixOffset);
+  if (hasAmbiguousLeadingTo(value.join(' '), parts.prefix, input)) return;
 
-  let valueOffset = offset + prefix.length;
-  if (hasAmbiguousLeadingTo(spoken.slice(valueOffset, suffixOffset).join(' '), parts.prefix, input)) return null;
-  // Permit the harmless connective only after a complete command prefix.
-  if (prefix.length > 0 && spoken[valueOffset] === 'to') valueOffset += 1;
-  if (valueOffset >= suffixOffset) return null;
-  const spokenValue = spoken.slice(valueOffset, suffixOffset);
-  const correctedValue = correctedNumericSlot(spokenValue, input) || spokenValue;
-  const corrected = [...prefix, ...correctedValue, ...suffix].join(' ');
-  return corrected === rawTranscript ? null : corrected;
+  // A connective in this slot may be part of another complete phrase. Repair
+  // the number once and keep the original wording ahead of the shorter form.
+  const hasTo = prefix.length > 0 && value[0] === 'to';
+  if (hasTo) value.shift();
+  if (!value.length) return;
+  const repair = correctedNumericSlot(value, input);
+  const tail = [...(repair?.tokens ?? value), ...suffix];
+  if (hasTo) {
+    fallbacks.set([...prefix, ...tail].join(' '), repair?.units);
+    prefix.push('to');
+  }
+  repairs.set([...prefix, ...tail].join(' '), repair?.units);
 }
 
 function commandList(catalogue) {
@@ -311,113 +281,171 @@ export function incompleteVoiceCommandPrompt(rawTranscript, catalogue) {
   const transcript = normalizeVoiceText(rawTranscript);
   if (!transcript) return '';
   const completions = new Set();
-  for (const command of commandList(catalogue)) {
-    for (const patternValue of Array.isArray(command?.speech?.patterns) ? command.speech.patterns : []) {
-      const parts = normalizedPatternParts(String(patternValue || ''));
-      if (!parts?.normalizedPattern || parts.markerIndex >= 0) continue;
-      if (!parts.normalizedPattern.startsWith(`${transcript} `)) continue;
-      const completion = parts.normalizedPattern.slice(transcript.length + 1);
-      if (completion && completion.split(' ').length <= 3) completions.add(completion);
-    }
+  for (const { parts, offline } of voicePhrases(catalogue)) {
+    if (offline || parts.slot || !parts.prefix.startsWith(`${transcript} `)) continue;
+    const completion = parts.prefix.slice(transcript.length + 1);
+    if (completion && completion.split(' ').length <= 3) completions.add(completion);
   }
   if (completions.size === 0 || completions.size > 4) return '';
   return `Finish with ${formatChoices([...completions])}.`;
 }
 
-function interpretBuiltInCommand(rawTranscript, catalogue) {
-  const transcript = normalizeVoiceText(rawTranscript);
-  if (!transcript) return Object.freeze({ ok: false, reason: 'empty', transcript });
-  function collectMatches({ corrected = false } = {}) {
-    const matches = [];
-    const invalidCorrections = new Set();
-    const seen = new Set();
-    for (const command of commandList(catalogue)) {
-      if (!command?.id || !Array.isArray(command?.speech?.patterns)) continue;
-      for (const patternValue of command.speech.patterns) {
-        const pattern = String(patternValue || '');
-        const interpretedTranscript = corrected
-          ? correctedTranscriptForPattern(transcript, pattern, command.input)
-          : transcript;
-        if (!interpretedTranscript) continue;
-        const fixedInput = command.input?.kind === 'boolean' && !pattern.includes('{value}')
-          && command.speech.fixedInputs?.[pattern];
-        const input = fixedInput && typeof fixedInput.value === 'boolean'
-          ? (interpretedTranscript === normalizeVoiceText(pattern) ? { value: fixedInput.value } : null)
-          : matchPattern(interpretedTranscript, corrected ? normalizeAviationAcronyms(pattern) : pattern, command.input);
-        if (input === null) {
-          if (corrected && interpretedTranscript !== transcript) {
-            invalidCorrections.add(interpretedTranscript);
-          }
+// Flatten the two catalogue formats once per request. Only active commands
+// can execute. Retain offline inputs to recognise invalid or disabled settings.
+function voicePhrases(catalogue) {
+  const commands = commandList(catalogue);
+  const phrases = [];
+  function add(pattern, command, priority, value, offline) {
+    const parts = typeof pattern === 'string' && normalizedPatternParts(pattern);
+    if (parts) phrases.push({ pattern, parts, command, priority, value, offline });
+  }
+  function addCommand(command, offline = false) {
+    if (!command?.id || !Array.isArray(command.speech?.patterns)) return;
+    for (const pattern of command.speech.patterns) {
+      add(pattern, command, STANDARD_PRIORITY, command.speech.fixedInputs?.[pattern]?.value, offline);
+    }
+  }
+  for (const command of commands) addCommand(command);
+  if (!catalogue?.personalAliases) return phrases;
+  const byId = new Map(commands.filter(Boolean).map(command => [command.id, command]));
+  const inventory = catalogue.inventory || [];
+  for (const command of inventory) {
+    if (!byId.has(command.id)) addCommand(command, true);
+  }
+  for (const [pattern, { command: id, value, priority = 0 }] of Object.entries(catalogue.personalAliases)) {
+    const command = byId.get(id) || inventory.find(item => item.id === id);
+    const offline = !byId.has(id) || (pattern.endsWith(NUMERIC_SLOT) && command.input?.kind !== 'number');
+    add(pattern, command, priority, value, offline);
+  }
+  return phrases;
+}
+
+function isNumericWord(word) {
+  return parseAviationNumber(word) !== null
+    || ['minus', 'negative', 'plus', 'point', 'decimal'].includes(word);
+}
+
+// Protect an omitted or malformed setting without reserving an entire prefix.
+// A connective inside a name such as "back to full" is not a spoken digit.
+function invalidSetting(value, prefix, input) {
+  if (value === 'to' || !value) return true;
+  const target = value.replace(/^to /, '');
+  const words = stripMatchingUnitSuffix(target.split(' '), input?.units);
+  if (!words.length) return true;
+  if (!isNumericWord(words[0]) && !target.startsWith('flight level ')) return false;
+  return hasAmbiguousLeadingTo(value, prefix, input) || !parsePatternValue(target, prefix, input);
+}
+
+// Discovery uses the same spelling and slot boundaries as voice. It only
+// needs to know which examples might be redirected.
+export function hasPersonalVoiceAlias(phrase, aliases) {
+  if (!aliases || typeof phrase !== 'string' || !phrase) return false;
+  if (phrase.endsWith(NUMERIC_SLOT)) {
+    return Object.hasOwn(aliases, normalizeVoiceText(phrase.slice(0, -NUMERIC_SLOT.length)) + NUMERIC_SLOT);
+  }
+  const text = normalizeVoiceText(phrase);
+  if (Object.hasOwn(aliases, text)) return true;
+  for (let i = text.indexOf(' '); i > 0 && i <= 80 - NUMERIC_SLOT.length; i = text.indexOf(' ', i + 1)) {
+    if (Object.hasOwn(aliases, text.slice(0, i) + NUMERIC_SLOT)
+        && text.slice(i + 1).split(' ').some(isNumericWord)) return true;
+  }
+  return false;
+}
+
+function matchPhrases(text, phrases, requiredUnits) {
+  const matches = [];
+  if (/^(show|open) .+ panel$/.test(text) || answerFlightPlanQuery(text, null)) return matches;
+  let incomplete = false;
+  let standardMatch = false;
+  for (const phrase of phrases) {
+    const { command, parts, priority, offline } = phrase;
+    const standard = priority === STANDARD_PRIORITY;
+    const { prefix, suffix, slot } = parts;
+    let input;
+    if (!slot) {
+      if (text !== prefix) {
+        if (standard && prefix.startsWith(text + ' ')) incomplete = true;
+        continue;
+      }
+      input = fixedPhraseInput(command?.input, phrase.value);
+    } else {
+      if (standard && (text === prefix || text === suffix)) incomplete = true;
+      const value = capturedValue(text, parts);
+      if (value === null) continue;
+      const spec = command?.input;
+      // Enforce the repair's unit even when another phrase wins.
+      input = spec && (!requiredUnits || spec.units === requiredUnits) && !hasAmbiguousLeadingTo(value, prefix, spec)
+        ? parsePatternValue(value, prefix, spec, command.speech?.valueAliases) : null;
+      if (!input) {
+        if (standard) {
+          if (invalidSetting(value, prefix, spec)) incomplete = true;
           continue;
         }
-        const key = `${command.id}:${JSON.stringify(input)}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        matches.push(Object.freeze({
-          commandId: command.id,
-          input,
-          label: command.label || command.id,
-          ...(interpretedTranscript !== transcript ? { interpretedTranscript } : {}),
-        }));
+        // A disabled slot has no unit contract for numeric repairs. Keep a
+        // spoken number blocked even if a shorter phrase could repair it.
+        if (!isSpokenNumber(value) && !(offline && isNumericWord(value.split(' ')[0]))) continue;
       }
     }
-    return { invalidCorrections, matches };
+    if (standard && input) standardMatch = true;
+    if (standard && offline) continue;
+    matches.push({ command, input, priority, offline, text });
   }
-
-  // Never let a correction compete with a valid literal command. Only fall
-  // back to the bounded aliases when the exact catalogue produces no match.
-  const exact = collectMatches();
-  const corrected = exact.matches.length === 0 ? collectMatches({ corrected: true }) : null;
-  const matches = exact.matches.length > 0 ? exact.matches : corrected.matches;
-  if (matches.length === 0) {
-    if (corrected.invalidCorrections.size === 1) {
-      return Object.freeze({
-        ok: false,
-        reason: 'invalid-value',
-        transcript,
-        interpretedTranscript: [...corrected.invalidCorrections][0],
-      });
-    }
-    return Object.freeze({ ok: false, reason: 'unmatched', transcript });
+  // A blocked exact match is terminal. Dropping it would allow a correction
+  // to choose a different command.
+  if (incomplete && !standardMatch) {
+    for (const match of matches) match.input = null;
   }
-  if (matches.length > 1) return Object.freeze({ ok: false, reason: 'ambiguous', transcript, matches });
-  return Object.freeze({ ok: true, transcript, ...matches[0] });
+  return matches;
 }
 
-// Personal phrases can end in one numeric slot. Reserve existing commands
-// even while their aircraft route is offline or their target is invalid.
 export function interpretAircraftVoiceCommand(rawTranscript, catalogue) {
-  const result = interpretBuiltInCommand(rawTranscript, catalogue);
-  const { transcript } = result;
-  const aliases = catalogue?.personalAliases;
-  if (result.reason !== 'unmatched' || !aliases) return result;
-  const candidates = Object.keys(aliases).filter(key => key === transcript
-    || (key.endsWith(' {value}') && transcript.startsWith(key.slice(0, -7))));
-  if (!candidates.length || /^(show|open) .+ panel$/.test(transcript) || answerFlightPlanQuery(transcript, null)) return result;
-  const all = catalogue.inventory?.length ? { commands: catalogue.inventory } : catalogue;
-  if ((all !== catalogue && interpretBuiltInCommand(transcript, all).reason !== 'unmatched')
-      || incompleteVoiceCommandPrompt(transcript, all)) return result;
-  for (const item of commandList(all)) {
-    for (const pattern of item.speech?.patterns || []) {
-      const parts = normalizedPatternParts(pattern);
-      if (parts?.markerIndex >= 0 && parts.prefix && (transcript === parts.prefix
-          || (transcript.startsWith(parts.prefix + ' ') && (!parts.suffix || transcript.endsWith(' ' + parts.suffix))))) return result;
+  const transcript = normalizeVoiceText(rawTranscript);
+  if (!transcript) return Object.freeze({ ok: false, reason: 'empty', transcript });
+  const phrases = voicePhrases(catalogue);
+  const matches = matchPhrases(transcript, phrases);
+  if (!matches.length) {
+    // Only compare source priorities within the first stage that matches.
+    const spoken = normalizeAviationAcronyms(transcript).split(' ');
+    const repairs = new Map();
+    const fallbacks = new Map();
+    for (const phrase of phrases) {
+      if (phrase.offline && phrase.priority === STANDARD_PRIORITY) continue;
+      phrase.parts = normalizedPatternParts(normalizeAviationAcronyms(phrase.pattern));
+      collectPatternCorrections(spoken, phrase.parts, phrase.command?.input, repairs, fallbacks);
+    }
+    repairs.delete(transcript);
+    for (const stage of [repairs, fallbacks]) {
+      for (const [text, units] of stage) matches.push(...matchPhrases(text, phrases, units));
+      if (matches.length) break;
+    }
+    const attempted = fallbacks.size ? fallbacks : repairs;
+    if (!matches.length && attempted.size === 1) {
+      const [interpretedTranscript] = attempted.keys();
+      return Object.freeze({ ok: false, reason: 'invalid-value', transcript, interpretedTranscript });
     }
   }
-  const matches = [];
-  for (const key of candidates) {
-    const alias = aliases[key];
-    const command = commandList(catalogue).find(item => item.id === alias.command);
-    if (!command) continue;
-    const input = key === transcript ? fixedAliasInput(command.input, alias.value)
-      : command.input?.kind === 'number' && matchPattern(transcript, key, command.input);
-    if (input) matches.push({ commandId: command.id, label: command.label, input });
+  if (!matches.length) return Object.freeze({ ok: false, reason: 'unmatched', transcript });
+
+  // Resolve priority before checking availability. A blocked winner must
+  // never fall through to a different command or a corrected phrase.
+  const priority = Math.max(...matches.map(match => match.priority));
+  const winners = new Map();
+  for (const match of matches) {
+    if (match.priority !== priority) continue;
+    const { command, input, offline, text } = match;
+    if (offline) return Object.freeze({ ok: false, reason: 'unavailable', transcript });
+    if (!input) return Object.freeze({ ok: false, reason: 'invalid-value', transcript, interpretedTranscript: text });
+    const key = command.id + ':' + JSON.stringify(input);
+    if (!winners.has(key)) winners.set(key, Object.freeze({
+      commandId: command.id, input, label: command.label || command.id,
+      ...(text !== transcript ? { interpretedTranscript: text } : {}),
+    }));
   }
-  if (matches.length > 1) return Object.freeze({ ok: false, reason: 'ambiguous', transcript, matches });
-  return matches.length ? Object.freeze({ ok: true, transcript, ...matches[0] }) : result;
+  if (winners.size > 1) return Object.freeze({ ok: false, reason: 'ambiguous', transcript, matches: [...winners.values()] });
+  return Object.freeze({ ok: true, transcript, ...winners.values().next().value });
 }
 
-function fixedAliasInput(input, value) {
+function fixedPhraseInput(input = { kind: 'none' }, value) {
   const valid = input?.kind === 'boolean' ? typeof value === 'boolean'
     : input?.kind === 'none' ? value === undefined
       : input?.kind === 'enum' ? input.values.includes(value)

@@ -7,7 +7,7 @@ import {
   interpretAircraftVoiceCommand,
 } from '../../src/voice/command-interpreter.js';
 
-test('personal phrases resolve a single active switch without shadowing reserved or incomplete commands', () => {
+test('complete overrides use the active target and preserve questions, navigation and incomplete requests', () => {
   const fan = { id: 'user.cabinFan.set', label: 'Cabin fan', input: { kind: 'boolean' } };
   const heading = { id: 'flightGuidance.heading.set', input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees' },
     speech: { patterns: ['set heading {value}'] } };
@@ -18,7 +18,8 @@ test('personal phrases resolve a single active switch without shadowing reserved
     personalAliases: {
       'cabin fan on': alias, 'cabin fan off': { ...alias, value: false }, 'bad fan': { ...alias, value: 2 },
       'start the apu': alias, 'start the': alias, 'set heading': alias, 'set heading ninety': alias,
-      'set heading five hundred': alias, 'what is the departure': alias, 'open approach panel': alias,
+      'set heading five hundred': alias, 'set heading two seven': alias,
+      'what is the departure': alias, 'open approach panel': alias,
     },
   };
   assert.equal(hasVoiceCommands(catalogue), true);
@@ -27,11 +28,213 @@ test('personal phrases resolve a single active switch without shadowing reserved
     assert.equal(match.commandId, fan.id);
     assert.deepEqual(match.input, { value });
   }
-  for (const phrase of Object.keys(catalogue.personalAliases).slice(2)) {
+  for (const phrase of ['bad fan', 'start the', 'set heading', 'set heading five hundred', 'set heading two seven',
+    'what is the departure', 'open approach panel', 'uh what is the departure', 'uh open approach panel']) {
     assert.equal(interpretAircraftVoiceCommand(phrase, catalogue).ok, false, phrase);
   }
+  for (const phrase of ['start the apu', 'set heading ninety']) {
+    assert.equal(interpretAircraftVoiceCommand(phrase, catalogue).commandId, fan.id, phrase);
+  }
   assert.equal(interpretAircraftVoiceCommand('cabin fan on', { ...catalogue, commands: [] }).ok, false);
-  assert.equal(interpretAircraftVoiceCommand('start the apu', { ...catalogue, commands: [apu, fan] }).commandId, apu.id);
+  assert.equal(interpretAircraftVoiceCommand('start the apu', { ...catalogue, commands: [apu, fan] }).commandId, fan.id);
+  assert.equal(interpretAircraftVoiceCommand('start the apu', { ...catalogue, commands: [apu] }).ok, false);
+});
+
+test('numeric overrides follow the matched pattern through corrections without taking neighbouring commands', () => {
+  const percent = { kind: 'number', min: 0, max: 100, step: 1, units: 'percent' };
+  const all = { id: 'configuration.lighting.all', input: percent, speech: { patterns: [
+    'set all cockpit lights {value}', 'all cockpit lights {value}',
+  ] } };
+  const panel = { id: 'user.panel.set', input: { ...percent, step: 5 } };
+  const lamp = { id: 'user.lamp.set', input: { kind: 'boolean' }, speech: { patterns: ['set all cockpit lights auto'],
+    fixedInputs: { 'set all cockpit lights auto': { value: true } } } };
+  const active = { commands: [all, panel, lamp], personalAliases: {
+    'set all cockpit lights {value}': { command: panel.id },
+    'set all cockpit lights fifty': { command: lamp.id, value: false, priority: 2 },
+  } };
+  const match = text => interpretAircraftVoiceCommand(text, active);
+  assert.equal(match('set all cockpit lights fifty').commandId, lamp.id);
+  assert.equal(match('set all cockpit lights sixty').commandId, panel.id);
+  assert.equal(match('all cockpit lights sixty').commandId, all.id);
+  assert.equal(match('set all cockpit lights auto').commandId, lamp.id);
+  const corrected = match('said all cockpit lights two t');
+  assert.equal(corrected.commandId, panel.id);
+  assert.equal(corrected.interpretedTranscript, 'set all cockpit lights twenty');
+  assert.deepEqual(corrected.input, { value: 20 });
+  for (const phrase of ['set all cockpit lights', 'set all cockpit lights fifty one', 'set all cockpit lights 110']) {
+    assert.equal(match(phrase).ok, false, phrase);
+  }
+  active.commands = [all];
+  assert.equal(match('set all cockpit lights sixty').ok, false);
+  assert.equal(match('said all cockpit lights two t').ok, false);
+  assert.equal(match('set all cockpit lights fifty').ok, false);
+});
+
+test('a numeric alias leaves non-numeric shortcuts alone and blocks fallback for invalid numbers', () => {
+  const all = { id: 'configuration.lighting.all', input: { kind: 'number', min: 0, max: 100, step: 1, units: 'percent' } };
+  const cabin = { id: 'user.cabin.set', input: { ...all.input, step: 5 } };
+  const active = { commands: [all, cabin], personalAliases: {
+    'cabin brightness {value}': { command: cabin.id, priority: 2 },
+    'cabin brightness full': { command: all.id, value: 100, priority: 1 },
+    'cabin brightness fifty percent': { command: all.id, value: 50, priority: 1 },
+    'cabin brightness fifty one': { command: all.id, value: 51, priority: 1 },
+  } };
+  const match = target => interpretAircraftVoiceCommand('cabin brightness ' + target, active);
+  assert.equal(match('full').commandId, all.id);
+  assert.equal(match('fifty percent').commandId, cabin.id);
+  assert.equal(match('fifty one').reason, 'invalid-value');
+  active.inventory = active.commands;
+  active.commands = [all];
+  assert.equal(match('full').commandId, all.id);
+  assert.equal(match('fifty percent').reason, 'unavailable');
+});
+
+test('all phrase sources compete on the original words before any speech correction', () => {
+  const input = { kind: 'number', min: 0, max: 100, step: 1, units: 'percent' };
+  const panel = { id: 'configuration.lighting.cockpit', input,
+    speech: { patterns: ['panel lights {value}', 'set panel lights {value}'] } };
+  const all = { id: 'configuration.lighting.all', input };
+  const flood = { id: 'configuration.lighting.flood', input };
+  const catalogue = { commands: [panel, all, flood], personalAliases: {
+    'panel lights {value}': { command: flood.id, priority: 1 },
+    'panel lights to {value}': { command: all.id, priority: 2 },
+    'panel lights back to full': { command: panel.id, value: 100, priority: 1 },
+    'panel lights for cruise {value}': { command: panel.id, priority: 1 },
+    'set cabin brightness {value}': { command: all.id, priority: 1 },
+    'set cabin brightness twenty': { command: panel.id, value: 20, priority: 2 },
+    'said panel lights fifty': { command: flood.id, value: 50, priority: 1 },
+  } };
+  const match = phrase => interpretAircraftVoiceCommand(phrase, catalogue);
+  for (const phrase of ['panel lights to fifty', 'panel lights to 50 percent']) {
+    const result = match(phrase);
+    assert.equal(result.commandId, all.id, phrase);
+    assert.deepEqual(result.input, { value: 50 });
+    assert.equal(result.interpretedTranscript, undefined);
+  }
+  assert.equal(match('panel lights fifty').commandId, flood.id);
+  assert.equal(match('panel lights back to full').commandId, panel.id);
+  assert.deepEqual(match('panel lights for cruise sixty').input, { value: 60 });
+  assert.equal(match('said panel lights fifty').commandId, flood.id);
+  const corrected = match('said cabin brightness two t');
+  assert.equal(corrected.interpretedTranscript, 'set cabin brightness twenty');
+  assert.equal(corrected.commandId, panel.id);
+  assert.equal(match('said cabin brightness fifty').commandId, all.id);
+  assert.equal(match('panel lights to 110').ok, false);
+  catalogue.personalAliases['panel lights {value}'] = { command: null, priority: 2 };
+  assert.equal(match('panel lights to fifty').commandId, all.id, 'a disabled shorter pattern cannot claim extra words');
+  assert.equal(match('panel lights fifty').reason, 'unavailable');
+  catalogue.commands = [panel, flood];
+  assert.equal(match('panel lights to fifty').reason, 'unavailable');
+  catalogue.personalAliases['panel lights to {value}'] = { command: null, priority: 2 };
+  assert.equal(match('panel lights to 50 percent').reason, 'unavailable');
+  assert.equal(match('panel lights to two t').reason, 'unavailable');
+  assert.equal(match('panel lights back to full').commandId, panel.id);
+  delete catalogue.personalAliases;
+  assert.equal(match('panel lights to fifty').commandId, panel.id);
+  assert.equal(match('panel lights back to full').ok, false);
+});
+
+test('repairs preserve the spoken phrase before a shorter pattern can compete', () => {
+  const input = { kind: 'number', min: 0, max: 100, step: 1, units: 'percent' };
+  const panel = { id: 'configuration.lighting.cockpit', input, speech: { patterns: ['panel lights {value}'] } };
+  const all = { id: 'configuration.lighting.all', input };
+  const flood = { id: 'configuration.lighting.flood', input };
+  const catalogue = { commands: [panel, all, flood], personalAliases: {
+    'panel lights {value}': { command: flood.id, priority: 2 },
+    'panel lights to {value}': { command: all.id, priority: 1 },
+  } };
+  const match = phrase => interpretAircraftVoiceCommand(phrase, catalogue);
+  for (const priority of [1, 2]) {
+    catalogue.personalAliases['panel lights to {value}'].priority = priority;
+    for (const text of ['uh panel lights to twenty', 'panel lights to two t', 'um panel lights to two t']) {
+      const result = match(text);
+      assert.equal(result.commandId, all.id, text);
+      assert.deepEqual(result.input, { value: 20 });
+      assert.equal(result.interpretedTranscript, 'panel lights to twenty');
+    }
+  }
+  catalogue.personalAliases['panel lights to twenty'] = { command: panel.id, value: 20, priority: 2 };
+  assert.equal(match('panel lights to two t').reason, 'ambiguous');
+  delete catalogue.personalAliases['panel lights to {value}'];
+  assert.equal(match('panel lights to two t').commandId, panel.id, 'a repaired number can match a fixed phrase');
+  assert.equal(match('uh panel lights to fifty').commandId, flood.id, 'allow the shorter form when needed');
+  assert.equal(match('panel lights two t').commandId, flood.id);
+});
+
+test('a percentage repair cannot supply a number to an incompatible override or fall through', () => {
+  const input = { kind: 'number', min: 0, max: 100, step: 5, units: 'percent' };
+  const panel = { id: 'configuration.lighting.cockpit', input, speech: { patterns: ['set panel lights {value}'] } };
+  const dial = { id: 'user.flood.set', input: { ...input, units: 'number' } };
+  const catalogue = { commands: [panel, dial], personalAliases: {
+    'set panel lights to {value}': { command: dial.id, priority: 2 },
+  } };
+  const match = phrase => interpretAircraftVoiceCommand(phrase, catalogue);
+  assert.equal(match('set panel lights to twenty').commandId, dial.id);
+  for (const text of ['set panel lights to two t', 'said panel lights to two t percent', 'uh set panel lights to 22']) {
+    assert.equal(match(text).reason, 'invalid-value', text);
+  }
+  assert.equal(match('set panel lights two t').commandId, panel.id);
+});
+
+test('an exact personal phrase supplies its own switch or selector value', () => {
+  const landing = { id: 'lights.landing.set', input: { kind: 'boolean' },
+    speech: { patterns: ['landing lights {value}', 'turn {value} landing lights'] } };
+  const flaps = { id: 'surfaces.flaps.set', input: { kind: 'enum', values: ['up', '1', '2', '3', 'full'] },
+    speech: { patterns: ['flaps {value}'] } };
+  const off = { command: landing.id, value: false, priority: 1 };
+  const clean = { command: flaps.id, value: 'up', priority: 2 };
+  const catalogue = { commands: [landing, flaps], personalAliases: {
+    'landing lights out': off, 'turn out landing lights': off, 'flaps clean': clean,
+    'landing lights': off, 'turn landing lights': off, 'flaps ten': clean,
+  } };
+  const match = text => interpretAircraftVoiceCommand(text, catalogue);
+  for (const phrase of ['landing lights out', 'turn out landing lights']) {
+    assert.equal(match(phrase).commandId, landing.id);
+    assert.deepEqual(match(phrase).input, { value: false });
+  }
+  assert.equal(match('flaps clean').commandId, flaps.id);
+  assert.deepEqual(match('flaps clean').input, { value: 'up' });
+  assert.deepEqual(match('flaps full').input, { value: 'full' });
+  for (const phrase of ['landing lights', 'turn landing lights', 'flaps ten', 'flaps clean please']) {
+    assert.equal(match(phrase).ok, false, phrase);
+  }
+  catalogue.personalAliases['flaps clean'] = { ...clean, value: 'invalid' };
+  assert.equal(match('flaps clean').reason, 'invalid-value');
+  delete catalogue.personalAliases;
+  assert.equal(match('flaps clean').ok, false);
+  assert.equal(match('landing lights out').ok, false);
+});
+
+test('an explicit shortcut can share a built-in number prefix without rescuing bad numbers', () => {
+  const panel = { id: 'configuration.lighting.cockpit', input: { kind: 'number', min: 0, max: 100, step: 5, units: 'percent' },
+    speech: { patterns: ['panel lights {value}'] } };
+  const all = { id: 'configuration.lighting.all', input: { ...panel.input, step: 1 } };
+  const fixed = { command: all.id, value: 100 };
+  const catalogue = { commands: [panel, all], personalAliases: {
+    'panel lights full': fixed, 'panel lights to full': fixed, 'panel lights': fixed, 'panel lights 101': fixed,
+    'panel lights to 101': fixed, 'panel lights to': fixed,
+    'panel lights fifty one': fixed, 'panel lights fifty point': fixed, 'panel lights percent': fixed,
+  } };
+  const match = phrase => interpretAircraftVoiceCommand(phrase, catalogue);
+  assert.equal(match('panel lights full').commandId, all.id);
+  assert.equal(match('panel lights to full').commandId, all.id);
+  assert.equal(match('panel lights bright').ok, false);
+  assert.equal(match('panel lights fifty').commandId, panel.id);
+  catalogue.personalAliases['panel lights {value}'] = { command: all.id };
+  assert.deepEqual(match('panel lights full').input, { value: 100 });
+  assert.deepEqual(match('panel lights to full').input, { value: 100 });
+  assert.deepEqual(match('panel lights fifty').input, { value: 50 });
+  for (const text of ['panel lights', 'panel lights 101', 'panel lights fifty one', 'panel lights fifty point',
+    'panel lights percent', 'panel lights to 101', 'panel lights to', 'panel lights one hundred ten']) {
+    assert.equal(match(text).ok, false, text);
+  }
+  catalogue.commands = [panel];
+  assert.equal(match('panel lights to full').reason, 'unavailable');
+  assert.equal(match('panel lights full').ok, false);
+  assert.equal(match('panel lights fifty').ok, false);
+  delete catalogue.personalAliases;
+  assert.equal(match('panel lights full').ok, false);
+  assert.equal(match('panel lights fifty').commandId, panel.id);
 });
 
 test('personal numeric phrases use the active range and spoken number parser alongside fixed and button aliases', () => {
@@ -95,9 +298,13 @@ test('complete spoken letter names work in command names, modes and units withou
   }
 });
 
-test('surface aliases require the active catalogue to offer that exact selection', () => {
-  const command = (id, values, pattern) => ({ id, input: { kind: 'enum', values }, speech: { patterns: [pattern] } });
-  const commands = [command('flaps', ['up', '0', 'takeoff', '28', '35', '50'], 'flaps {value}'),
+test('spoken selector names stay with their command and require an available value', () => {
+  const command = (id, values, pattern, valueAliases) => ({
+    id, input: { kind: 'enum', values }, speech: { patterns: [pattern], valueAliases },
+  });
+  const aliases = { 'dial a flap': 'takeoff' };
+  const commands = [command('flaps', ['up', '0', 'takeoff', '28', '35', '50'], 'flaps {value}', aliases),
+    command('nose', ['off', 'taxi', 'takeoff'], 'nose light {value}'),
     command('spoilers', ['retracted', 'one-third', 'two-thirds', 'full'], 'spoilers {value}')];
   for (const [phrase, expected] of [['flaps dial a flap', 'takeoff'], ['flaps zero', '0'],
     ['flaps twenty eight', '28'], ['spoilers one third', 'one-third'], ['spoilers two thirds', 'two-thirds']]) {
@@ -105,11 +312,11 @@ test('surface aliases require the active catalogue to offer that exact selection
   }
   for (const phrase of ['flaps dial a flap', 'spoilers one third', 'spoilers two thirds']) {
     assert.equal(interpretAircraftVoiceCommand(phrase, { commands: [
-      command('flaps', ['up', '1', '2', '3', 'full'], 'flaps {value}'),
+      command('flaps', ['up', '1', '2', '3', 'full'], 'flaps {value}', aliases),
       command('spoilers', ['retracted', 'full'], 'spoilers {value}'),
     ] }).ok, false, phrase);
   }
-  for (const phrase of ['do not set flaps dial a flap', 'spoilers one third then full']) {
+  for (const phrase of ['nose light dial a flap', 'do not set flaps dial a flap', 'spoilers one third then full']) {
     assert.equal(interpretAircraftVoiceCommand(phrase, { commands }).ok, false, phrase);
   }
 });
@@ -291,12 +498,13 @@ const fenixCatalogue = Object.freeze({
     {
       id: 'propulsion.throttleDetent.set', label: 'Throttle detent',
       input: { kind: 'enum', values: ['idle', 'climb', 'flex', 'toga'] },
-      speech: { patterns: ['set throttles {value}', 'throttles {value}', 'set throttle detent {value}'] },
+      speech: { patterns: ['set throttles {value}', 'throttles {value}', 'set throttle detent {value}'],
+        valueAliases: { clb: 'climb', 'flex mct': 'flex' } },
     },
     {
       id: 'lights.noseMode.set', label: 'Nose light',
       input: { kind: 'enum', values: ['off', 'taxi', 'takeoff'] },
-      speech: { patterns: ['nose light {value}', 'nose lights {value}'] },
+      speech: { patterns: ['nose light {value}', 'nose lights {value}'], valueAliases: { 'take off': 'takeoff' } },
     },
   ]),
 });
@@ -378,7 +586,8 @@ const fbwA32nxCatalogue = Object.freeze({
     {
       id: 'propulsion.throttleDetent.set', label: 'Throttle detent',
       input: { kind: 'enum', values: ['idle', 'climb', 'flex', 'toga'] },
-      speech: { patterns: ['set throttles {value}', 'throttles {value}', 'set throttle detent {value}'] },
+      speech: { patterns: ['set throttles {value}', 'throttles {value}', 'set throttle detent {value}'],
+        valueAliases: { clb: 'climb', 'flex mct': 'flex' } },
     },
     {
       id: 'surfaces.spoilersArmed.set', label: 'Ground spoilers', input: { kind: 'boolean' },
@@ -397,7 +606,7 @@ const fbwA32nxCatalogue = Object.freeze({
     {
       id: 'lights.noseMode.set', label: 'Nose light',
       input: { kind: 'enum', values: ['off', 'taxi', 'takeoff'] },
-      speech: { patterns: ['nose light {value}', 'nose lights {value}'] },
+      speech: { patterns: ['nose light {value}', 'nose lights {value}'], valueAliases: { 'take off': 'takeoff' } },
     },
   ]),
 });
@@ -499,6 +708,7 @@ const pmdg777Catalogue = Object.freeze({
       id: 'surfaces.autobrake.set', label: 'Autobrake',
       input: { kind: 'enum', values: ['rto', 'off', 'disarm', '1', '2', 'max'] },
       speech: {
+        valueAliases: { 'r t o': 'rto', 'are t o': 'rto', 'our ta': 'rto' },
         patterns: [
           'set autobrake {value}', 'autobrake {value}',
           'set auto brake {value}', 'auto brake {value}',
@@ -793,6 +1003,67 @@ test('interpreter rejects incomplete or invalid corrected values without guessin
   assert.equal(interpretAircraftVoiceCommand('set altitude two nearer one', catalogue).reason, 'unmatched');
   assert.equal(interpretAircraftVoiceCommand('set altitude two hundred nearer', catalogue).reason, 'unmatched');
   assert.equal(interpretAircraftVoiceCommand('set heading zer eight zero', catalogue).reason, 'unmatched');
+});
+
+test('numeric aliases preserve signs and decimals included in their wording', () => {
+  const rate = 'flightGuidance.verticalSpeed.set';
+  const angle = 'flightGuidance.flightPathAngle.set';
+  const mach = 'flightGuidance.mach.set';
+  const active = { ...fbwA32nxCatalogue, personalAliases: {
+    'vertical speed minus {value}': { command: rate, priority: 2 },
+    'select rate negative {value}': { command: rate, priority: 1 },
+    'fpa minus {value}': { command: angle, priority: 2 },
+    'fpa minus point {value}': { command: angle, priority: 2 },
+    'fpa minus zero point {value}': { command: angle, priority: 2 },
+    'fpa minus three point {value}': { command: angle, priority: 2 },
+    'mach point {value}': { command: mach, priority: 1 },
+    'target mach decimal {value}': { command: mach, priority: 2 },
+  } };
+  for (const [text, command, value] of [
+    ['vertical speed minus one thousand', rate, -1000],
+    ['vertical speed -1500', rate, -1500],
+    ['select rate negative five hundred feet per minute', rate, -500],
+    ['fpa minus two point five', angle, -2.5],
+    ['fpa minus three point two', angle, -3.2],
+    ['fpa minus point five', angle, -0.5],
+    ['fpa minus zero point five', angle, -0.5],
+    ['mach point seven eight', mach, 0.78],
+    ['target mach decimal seven eight', mach, 0.78],
+    ['mach 0.78', mach, 0.78],
+  ]) {
+    const match = interpretAircraftVoiceCommand(text, active);
+    assert.equal(match.commandId, command, text);
+    assert.deepEqual(match.input, { value }, text);
+  }
+  for (const text of ['vertical speed minus minus one thousand', 'select rate negative seven thousand',
+    'mach point', 'mach point point seven eight', 'target mach decimal nine nine nine']) {
+    assert.equal(interpretAircraftVoiceCommand(text, active).ok, false, text);
+  }
+});
+
+test('flight level aliases use the same units as built-in altitude commands', () => {
+  const command = 'flightGuidance.altitude.set';
+  const active = { ...fbwA32nxCatalogue, personalAliases: {
+    'climb to flight level {value}': { command, priority: 1 },
+    'descend to flight level {value}': { command, priority: 2 },
+    'change flight level to {value}': { command, priority: 2 },
+  } };
+  for (const [text, value] of [
+    ['climb to flight level two hundred', 20000],
+    ['climb to flight level two zero zero', 20000],
+    ['climb to flight level 200', 20000],
+    ['descend to flight level eight zero', 8000],
+    ['change flight level to three hundred', 30000],
+    ['set altitude 300', 30000],
+    ['set altitude three hundred', 300],
+    ['set altitude 300 feet', 300],
+  ]) {
+    const match = interpretAircraftVoiceCommand(text, active);
+    assert.equal(match.commandId, command, text);
+    assert.deepEqual(match.input, { value }, text);
+  }
+  assert.equal(interpretAircraftVoiceCommand('climb to flight level five hundred', active).ok, false);
+  assert.equal(interpretAircraftVoiceCommand('climb to flight level two hundred', fbwA32nxCatalogue).ok, false);
 });
 
 test('interpreter validates typed boolean, enum, altitude, and Mach inputs', () => {

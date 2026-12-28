@@ -412,6 +412,134 @@ test('SDK ClientData launch accepts only explicit supported owner lifeline probe
   assert.equal(supportsRequiredOwnerLifeline({ ownerLifelineVersion: 2 }), true);
 });
 
+test('SDK startup probes the selected binary once, rejects failed probes and recovers on a fresh start', async t => {
+  const exe = process.platform === 'win32' ? 'ff-rust-simconnect-sidecar.exe' : 'ff-rust-simconnect-sidecar';
+  const main = path.join(ORIGINAL_SOURCE_DIR, exe);
+  const pending = path.join(ORIGINAL_SOURCE_DIR, '.pending', exe);
+  const unrelated = path.join(ORIGINAL_SOURCE_DIR, 'another-program.exe');
+  const dllPath = path.join(ORIGINAL_SOURCE_DIR, 'SimConnect.dll');
+  const installed = new Map<string, number>();
+  const { statSync, existsSync } = fs;
+  t.mock.method(fs, 'statSync', (file: string, ...args: unknown[]) => {
+    if (file !== main && file !== pending) return statSync(file, ...args);
+    return { isFile: () => installed.has(file), mtimeMs: installed.get(file) };
+  });
+  t.mock.method(fs, 'existsSync', (file: string) => {
+    if (file === unrelated) return true;
+    return typeof file === 'string' && path.basename(file) === exe ? installed.has(file) : existsSync(file);
+  });
+
+  const success = { status: 0, stdout: 'ready\n{"ok":true,"ownerLifelineVersion":1}\n' };
+  let reply: { status: number | null; stdout: string; error?: Error } = success;
+  const probes: string[] = [];
+  t.mock.method(require('node:child_process'), 'spawnSync', (file, args, options) => {
+    probes.push(file);
+    assert.deepEqual(args, ['--probe']);
+    assert.equal(options.windowsHide, true);
+    assert.equal(options.timeout, 5000);
+    assert.equal(options.env.FF_SIMCONNECT_DLL_PATH, dllPath);
+    return reply;
+  });
+
+  // The resolver captures spawnSync and the frozen configuration at import.
+  // Isolate just that import so installed binaries and local preferences cannot affect the test.
+  const launchPath = require.resolve('../../telemetry-provider/sdk-adapters/rust-clientdata-launch.js');
+  const previous = require.cache[launchPath];
+  const config = require.cache[require.resolve('../../core/config.js')]!;
+  const savedConfig = config.exports;
+  const adapter = { ...sdkRegistry.getSdkAdapterById('clientdata-manifest') };
+  try {
+    config.exports = { lvarSidecar: { binaryPath: unrelated, dllPath } };
+    delete require.cache[launchPath];
+    const launch = require(launchPath);
+    adapter.resolveLaunchSpec = launch.resolveLaunchSpec;
+    adapter.buildSidecarEnv = launch.buildSidecarEnv;
+  } finally {
+    config.exports = savedConfig;
+    require.cache[launchPath] = previous;
+  }
+
+  const child = new FakeSdkChild(525292);
+  const cleanups: string[] = [];
+  const launches: string[] = [];
+  await withPatchedSdkSpawn((file: string, args: string[], options: { env: NodeJS.ProcessEnv }) => {
+    launches.push(file);
+    assert.equal(args[0], '--sdk-clientdata-bridge');
+    assert.equal(options.env.FF_SIMCONNECT_DLL_PATH, dllPath);
+    queueMicrotask(() => child.emit('spawn'));
+    return child;
+  }, async FreshSdkBridge => {
+    const bridge = new FreshSdkBridge(adapter);
+    bridge._ownership.cleanupStaleProcesses = (token: string) => cleanups.push(token);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-sdk-launch-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    bridge._ownership.pidFilePath = path.join(dir, 'sdk.pid');
+
+    await bridge.start();
+    assert.match(bridge.getSnapshot().error, /binary not found/);
+    assert.deepEqual(probes, [], 'an existing unrelated executable must never be probed');
+    installed.set(main, 1);
+    const failures = [
+      { status: 1, stdout: success.stdout },
+      { status: 0, stdout: 'not JSON' },
+      { status: 0, stdout: '{"ok":true,"ownerLifelineVersion":0}' },
+      { status: null, stdout: '', error: Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) },
+    ];
+    for (const failure of failures) {
+      reply = failure;
+      await bridge.start();
+      assert.equal(bridge.getSnapshot().status, 'error');
+      assert.equal(bridge._proc, null);
+      assert.equal(fs.existsSync(bridge._ownership.pidFilePath), false);
+    }
+    assert.deepEqual(probes, failures.map(() => main));
+    assert.deepEqual(launches, []);
+    assert.deepEqual(cleanups, []);
+
+    installed.set(pending, 2);
+    reply = success;
+    await Promise.all([bridge.start(), bridge.start()]);
+    assert.deepEqual(probes.slice(failures.length), [pending]);
+    assert.deepEqual(cleanups, [pending]);
+    assert.deepEqual(launches, [pending]);
+    assert.equal(JSON.parse(fs.readFileSync(bridge._ownership.pidFilePath, 'utf8')).pid, child.pid);
+    await bridge.stop();
+    assert.equal(bridge.getSnapshot().status, 'stopped');
+    assert.equal(fs.existsSync(bridge._ownership.pidFilePath), false);
+    assert.deepEqual(child.killCalls, []);
+  });
+});
+
+test('SDK shutdown during spawn retires the pending child without publishing a PID and allows restart', async () => {
+  const first = new FakeSdkChild(525293);
+  const next = new FakeSdkChild(525294);
+  const children = [first, next];
+  await withPatchedSdkSpawn(() => children.shift(), async FreshSdkBridge => {
+    const bridge = new FreshSdkBridge({ id: 'pending-spawn', displayName: 'SDK' });
+    bridge._resolvedLaunchSpec = { command: 'fixture', args: [], cleanupToken: 'fixture', source: 'rust-sidecar' };
+    bridge._ownership.cleanupStaleProcesses = () => {};
+    const published: number[] = [];
+    bridge._ownership.writePidFile = (pid: number) => published.push(pid);
+    bridge._ownership.clearPidFile = () => {};
+    const starting = bridge.start();
+    const stopping = bridge.stop();
+    first.emit('spawn');
+    await Promise.all([starting, stopping]);
+    assert.deepEqual(published, []);
+    assert.equal(first.exitCode, 0);
+    assert.equal(bridge._proc, null);
+    assert.equal(bridge.getSnapshot().status, 'stopped');
+
+    const restarted = bridge.start();
+    next.emit('spawn');
+    await restarted;
+    assert.deepEqual(published, [next.pid]);
+    assert.equal(bridge._proc, next);
+    await bridge.stop();
+    assert.equal(next.exitCode, 0);
+  });
+});
+
 test('SdkBridge clears unverified stale PID files without killing unrelated processes', () => {
   const adapter = sdkRegistry.getSdkAdapterById('clientdata-manifest');
   const bridge = new SdkBridge(adapter);

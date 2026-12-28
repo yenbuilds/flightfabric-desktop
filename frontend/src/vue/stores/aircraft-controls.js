@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import '../../../../shared/aircraft-search.js';
 import { copyNavRadioReadback } from '../../aircraft/nav-radio.js';
+import { hasPersonalVoiceAlias, interpretAircraftVoiceCommand } from '../../voice/command-interpreter.js';
 import { toFiniteNumber } from '../../utils/number.js';
 import {
   getAircraftControlCanonicalCommandId,
@@ -438,15 +439,29 @@ function anyKnownBooleanTrue(...values) {
   return sawFalse ? false : null;
 }
 
+// Saved panels also use the inventory description to keep a missing row's height.
+function commandVoicePhrases(command, personalAliases) {
+  const speech = command?.speech;
+  const patterns = Array.isArray(speech?.patterns) ? speech.patterns : [];
+  return [speech?.example, ...patterns].filter(phrase =>
+    typeof phrase === 'string' && phrase && !hasPersonalVoiceAlias(phrase, personalAliases));
+}
+
 const catalogueGetters = {
-  commandSearchIndex: state => Object.values(state.aircraftCommandCatalogue.commands || {})
-    .map(command => ({
+  commandSearchIndex: state => {
+    const { commands, personalAliases } = state.aircraftCommandCatalogue;
+    const keywords = {};
+    for (const [phrase, { command }] of Object.entries(personalAliases || {})) {
+      if (commands[command]) (keywords[command] ??= []).push(phrase);
+    }
+    return Object.values(commands).map(command => ({
       command,
       label: normalizeAircraftSearchText(command.label),
       text: normalizeAircraftSearchText([command.description, command.group,
-        AIRCRAFT_COMMAND_GROUP_LABELS[command.group], command.speech?.example,
-        ...(Array.isArray(command.speech?.patterns) ? command.speech.patterns : [])].join(' ')),
-    })),
+        AIRCRAFT_COMMAND_GROUP_LABELS[command.group], ...commandVoicePhrases(command, personalAliases),
+        ...(keywords[command.id] || [])].join(' ')),
+    }));
+  },
 };
 
 const catalogueActions = {
@@ -458,10 +473,15 @@ const catalogueActions = {
 
   findAircraftCommands(query = '', { includePresets = true, group = '' } = {}) {
     const needle = normalizeAircraftSearchText(query);
+    const catalogue = this.aircraftCommandCatalogue;
+    // For complete personal phrases, including spoken numbers, use the same
+    // priority and availability checks as voice. Search never sends a command.
+    const spoken = hasPersonalVoiceAlias(query, catalogue.personalAliases)
+      ? interpretAircraftVoiceCommand(query, catalogue) : null;
     return this.commandSearchIndex
       .filter(({ command, label, text }) => (includePresets || command.kind !== 'preset')
         && (!group || command.group === group)
-        && (!needle || label.includes(needle) || text.includes(needle)))
+        && (!needle || label.includes(needle) || (spoken ? spoken.commandId === command.id : text.includes(needle))))
       .map(entry => ({ ...entry, rank: !needle || entry.label === needle ? 0
         : entry.label.includes(needle) ? 1 : 2 }))
       .sort((a, b) => a.rank - b.rank || a.command.label.localeCompare(b.command.label)
@@ -469,11 +489,10 @@ const catalogueActions = {
       .map(entry => entry.command);
   },
 
-  commandVoiceExample(command) {
-    const example = typeof command?.speech?.example === 'string' ? command.speech.example : '';
-    const pattern = Array.isArray(command?.speech?.patterns)
-      ? command.speech.patterns.find(value => typeof value === 'string') : '';
-    return (example || pattern || '').replaceAll('{value}', '[setting]');
+  commandVoiceExample(command, { allowSetting = true } = {}) {
+    const phrases = commandVoicePhrases(command, this.aircraftCommandCatalogue.personalAliases);
+    const example = allowSetting ? phrases[0] : phrases.find(phrase => !phrase.includes('{value}'));
+    return (example || '').replaceAll('{value}', '[setting]');
   },
 };
 

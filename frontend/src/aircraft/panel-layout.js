@@ -310,7 +310,8 @@ export function createDefaultSystemPanels(find, guidance) {
       inlineLights && light('landing'), inlineLights && !levers.length && light('noseMode', 'taxi'),
       'surfaces.flaps.set', 'surfaces.gear.set',
     ]);
-    const room = limits.controls - guidance.commandIds.length - landing.commandIds.length - (vhf?.commandIds.length || 0);
+    // Keep the shipped Flight deck at its original density as personal panels grow.
+    const room = 32 - guidance.commandIds.length - landing.commandIds.length - (vhf?.commandIds.length || 0);
     const overhead = !inlineLights && switches([
       light('landing'), light('noseMode', 'taxi'), light('runwayTurnoff'),
       position || light('strobeMode', 'strobe'), light('beacon'), !position && (navLogo || light('navMode', 'nav')),

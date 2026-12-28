@@ -216,8 +216,19 @@ async function main() {
     assert.deepEqual(nextTile([first, narrow], sizes, 'phone', [2, 0]),
       { phone: [2, 0, 1, 2], tablet: [0, 0, 2, 2], face: 'auto' }, 'compact only on the targeted layout');
     assert.equal(nextTile([first, narrow], [[2, 2], [2, 1]], 'phone', [2, 0]), null, 'no unsupported size or unrelated cell');
-    const { items } = arrange(Array.from({ length: 32 }, (_, n) => n), () => ({ input: { kind: 'number' } }));
-    assert.deepEqual(items[31].phone, [2, 30, 2, 2], 'large panels retain the last control below the fold');
+  });
+
+  await test('a full 64-dial panel fits both grids and round-trips without relaxing the control limit', () => {
+    const commandIds = Array.from({ length: 64 }, (_, n) => 'test.dial' + n);
+    const layout = arrange(commandIds, () => ({ input: { kind: 'number' } }));
+    assert.deepEqual(layout.items[31].phone, [2, 30, 2, 2], 'the first 32 placements stay unchanged');
+    assert.deepEqual(layout.items[63].phone, [2, 62, 2, 2], 'the last dial fits within the 64-row grid');
+    const panel = { name: 'Dials', commandIds, layout, profileKey: 'test' };
+    const file = writePanelFile(panel, panel.profileKey);
+    assert(Buffer.byteLength(file) < 64 * 1024);
+    assert.deepEqual(readPanelFile(file), panel);
+    const overLimit = { name: panel.name, commandIds: [...commandIds, 'test.extra'] };
+    assert.throws(() => readPanelFile(writePanelFile(overLimit, panel.profileKey)));
   });
 
   await test('drafts can resize against an edge without changing the saved panel or its other screen', () => {
@@ -1251,6 +1262,60 @@ async function main() {
     assert.deepEqual(ids('dial heading'), [], 'same-profile catalogue replacement drops retired commands');
     controls.applyControlCapabilities({});
     assert.deepEqual(ids(''), [], 'an empty catalogue cannot retain an old search index');
+  });
+
+  await test('desktop voice hints and search follow personal phrases without changing the original commands', async () => {
+    resetStoreTestContext();
+    const { interpretAircraftVoiceCommand } = await import(toFrontendUrl('src', 'voice', 'command-interpreter.js'));
+    const controls = useAircraftControlsStore();
+    const takeoff = { id: 'configuration.lights.takeoff', kind: 'preset', input: { kind: 'none' },
+      speech: { example: 'set lights for takeoff', patterns: ['set lights for takeoff', "let's hit it", 'takeoff lights'] } };
+    const landing = { id: 'lights.landing.set', input: { kind: 'boolean' }, speech: { patterns: ['landing lights {value}'] } };
+    const beacon = { id: 'lights.beacon.set', input: { kind: 'boolean' } };
+    const panel = { id: 'configuration.lighting.cockpit', input: { kind: 'number', min: 0, max: 100, step: 1, units: 'percent' },
+      speech: { example: 'panel lights fifty percent', patterns: ['panel lights {value}', 'set panel lights {value}'] } };
+    const all = { id: 'configuration.lighting.all', input: panel.input };
+    const commands = [takeoff, landing, beacon, panel, all];
+    const personalAliases = {
+      'lets hit it': { command: landing.id, value: true }, 'set lights for takeoff': { command: landing.id, value: true },
+      'start the beacon': { command: beacon.id, value: true }, 'panel lights {value}': { command: all.id },
+      'panel lights full': { command: all.id, value: 100 }, 'panel lights to full': { command: all.id, value: 100 },
+      'landing lights out': { command: landing.id, value: false },
+      'panel lights to {value}': { command: panel.id, priority: 2 },
+      'panel lights back to full': { command: all.id, value: 100 },
+    };
+    const ids = query => controls.findAircraftCommands(query).map(command => command.id);
+    const hint = command => controls.commandVoiceExample(controls.getAircraftCommand(command.id));
+    controls.applyControlCapabilities({ aircraftCommands: { commands, personalAliases } });
+    for (const phrase of ["let's hit it", 'lets hit it', 'set lights for takeoff', 'start the beacon',
+      'panel lights fifty percent', 'panel lights to full', 'landing lights out']) {
+      const match = interpretAircraftVoiceCommand(phrase, controls.aircraftCommandCatalogue);
+      assert.equal(match.ok, true, phrase);
+      assert.deepEqual(ids(phrase), [match.commandId], phrase);
+    }
+    assert.deepEqual(ids('hit it'), [landing.id]);
+    assert.deepEqual(ids('start the'), [beacon.id]);
+    assert.deepEqual(ids('panel lights f'), [all.id]);
+    assert.deepEqual(ids('panel lights to fifty'), [panel.id]);
+    assert.deepEqual(ids('panel lights back to full'), [all.id]);
+    assert.equal(hint(takeoff), 'takeoff lights');
+    assert.equal(hint(panel), 'set panel lights [setting]');
+    assert.deepEqual(controls.getAircraftCommand(panel.id).speech, panel.speech);
+    controls.applyControlCapabilities({ aircraftCommands: { commands: [takeoff, panel], personalAliases } });
+    assert.deepEqual(ids("let's hit it"), []);
+    assert.deepEqual(ids('panel lights fifty percent'), []);
+    assert.equal(hint(takeoff), 'takeoff lights');
+    controls.applyControlCapabilities({ aircraftCommands: { commands, personalAliases: {
+      ...personalAliases, 'takeoff lights': { command: null }, 'panel lights fifty percent': { command: landing.id, value: true, priority: 2 },
+    } } });
+    assert.equal(hint(takeoff), '', 'hide the hint when all examples have been reassigned or disabled');
+    assert.deepEqual(ids('panel lights fifty percent'), [landing.id]);
+    assert.deepEqual(ids('panel lights sixty percent'), [all.id]);
+    controls.applyControlCapabilities({ aircraftCommands: { commands } });
+    assert.deepEqual(ids("let's hit it"), [takeoff.id]);
+    assert.deepEqual(ids('start the beacon'), []);
+    assert.equal(hint(takeoff), takeoff.speech.example);
+    assert.equal(hint(panel), panel.speech.example);
   });
 
   await test('pairing owner scopes prompts, dismissal, approval attempts and cleanup to the privileged connection', async () => {

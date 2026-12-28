@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const limits = Object.freeze({ panels: 16, controls: 32, name: 40, rows: 64 });
+  const limits = Object.freeze({ panels: 16, controls: 64, name: 40, rows: 64 });
   const screens = Object.freeze({ phone: 4, tablet: 6 });
   const styles = Object.freeze(['simple', 'cockpit']);
   const panelFaces = Object.freeze(['auto', ...styles]);

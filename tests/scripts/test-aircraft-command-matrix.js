@@ -122,6 +122,46 @@ test('a saved beacon switch and voice resolve the same Fenix actions and indicat
   }
 });
 
+test('A32NX personal brightness phrases take precedence over the built-in speech correction', async () => {
+  const { interpretAircraftVoiceCommand } = await import('../../frontend/src/voice/command-interpreter.js');
+  const profile = loader.loadProfile('bundled/msfs/fbw-a32nx');
+  const options = { profile, capabilities: msfsCapabilities, profileRevision: 1 };
+  const catalogue = buildAircraftControlCapabilities(profile, options).aircraftCommands;
+  const phrase = 'panel lights to {value}';
+  const all = 'configuration.lighting.all';
+  const panel = 'configuration.lighting.cockpit';
+  const interpret = (text, personalAliases) => interpretAircraftVoiceCommand(text, { ...catalogue, personalAliases });
+  for (const priority of [1, 2]) {
+    const aliases = { [phrase]: { command: all, priority }, 'panel lights back to full': { command: all, value: 100, priority } };
+    for (const [text, value] of [['panel lights to fifty', 50], ['panel lights back to full', 100]]) {
+      const intent = interpret(text, aliases);
+      assert.equal(intent.commandId, all);
+      assert.deepEqual(intent.input, { value });
+      assert.equal(resolveAircraftCommand(intent, options).ok, true);
+    }
+    assert.equal(interpret('panel lights fifty', aliases).commandId, panel);
+    assert.equal(interpret('panel lights to fifty', { [phrase]: { command: null, priority } }).reason, 'unavailable');
+  }
+  assert.equal(interpret('panel lights to fifty').commandId, panel);
+});
+
+test('an A32NX QNH override with incompatible units cannot fall through to a different altimeter', async () => {
+  const { interpretAircraftVoiceCommand } = await import('../../frontend/src/voice/command-interpreter.js');
+  const profile = loader.loadProfile('bundled/msfs/fbw-a32nx');
+  const { aircraftCommands } = buildAircraftControlCapabilities(profile, { capabilities: msfsCapabilities });
+  const command = 'baro.firstOfficer.qnhHpa';
+  const personalAliases = { 'captain qnh {value}': { command, priority: 2 } };
+  const match = text => interpretAircraftVoiceCommand(text, { ...aircraftCommands, personalAliases });
+  assert.equal(match('captain qnh 1013 hpa').commandId, command);
+  assert.equal(match('captain q n h 1013 hpa').commandId, command);
+  for (const text of ['captain qnh to 1013', 'captain q n h to 1013', 'uh captain qnh to 1013']) {
+    assert.equal(match(text).commandId, 'baro.captain.qnhHpa', text);
+  }
+  assert.equal(match('captain q n h to 29.92 inches').commandId, 'baro.captain.qnhInHg');
+  assert.equal(match('captain qnh 29.92 inches').reason, 'invalid-value');
+  assert.equal(interpretAircraftVoiceCommand('captain qnh 29.92 inches', aircraftCommands).commandId, 'baro.captain.qnhInHg');
+});
+
 test('Synaptic A220 exposes six absolute flap positions through the catalogue and voice', async () => {
   const { interpretAircraftVoiceCommand } = await import('../../frontend/src/voice/command-interpreter.js');
   const { flapResultText } = await import('../../frontend/src/aircraft/command-result-presentation.js');

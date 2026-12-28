@@ -63,6 +63,7 @@ export declare function buildAircraftCommandCatalogue(profile: unknown, options:
             fixedInputs?: Readonly<Record<string, Readonly<{
                 value: boolean;
             }>>>;
+            valueAliases?: Readonly<Record<string, string>>;
             hints?: readonly string[];
             patterns: readonly string[];
         }>;
@@ -75,12 +76,14 @@ export declare function buildAircraftCommandCatalogue(profile: unknown, options:
         label: string;
     }[];
     inventory: GenericRecord[];
-    personalAliases?: {
-        [x: string]: {
-            command: string;
-            value?: boolean | string | number;
-        };
-    };
+    personalAliases?: Record<string, ({
+        command: string;
+        value?: boolean | string | number;
+    } | {
+        command: null;
+    }) & {
+        priority?: number;
+    }>;
     panelProfileKey?: string;
     configurationId: string;
 };

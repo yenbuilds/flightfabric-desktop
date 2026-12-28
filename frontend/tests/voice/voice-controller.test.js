@@ -1869,6 +1869,54 @@ test('one push to talk session dispatches one exact shared aircraft command', as
   assert.equal(harness.sentCommands.length, 1);
 });
 
+test('a final transcript dispatches only the chosen override or reports its unavailable target', async () => {
+  const takeoff = { id: 'configuration.lights.takeoff', label: 'Takeoff lights',
+    input: { kind: 'none' }, speech: { patterns: ["let's hit it"] } };
+  const landing = { id: 'lights.landing.set', label: 'Landing lights', input: { kind: 'boolean' } };
+  for (const available of [true, false]) {
+    const harness = createHarness({ catalogue: {
+      configurationId: 'generic', profileKey: 'test/generic', profileRevision: 1,
+      commands: { [takeoff.id]: takeoff, ...(available ? { [landing.id]: landing } : {}) },
+      personalAliases: { 'lets hit it': { command: landing.id, value: true } },
+    } });
+    await harness.controller.initialize();
+    assert.equal(await harness.controller.begin(), true);
+    assert.equal(await harness.controller.finish(), true);
+    harness.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: "let's hit it" });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(harness.sentCommands.map(({ commandId, input }) => [commandId, input]),
+      available ? [[landing.id, { value: true }]] : []);
+    if (!available) assert.match(harness.voiceStore.statusText, /unavailable/i);
+    await harness.controller.dispose();
+  }
+});
+
+test('a filler never redirects a fixed phrase to a shorter aircraft override', async () => {
+  const input = { kind: 'number', min: 0, max: 100, step: 1, units: 'percent' };
+  const panel = { id: 'configuration.lighting.cockpit', input, speech: { patterns: ['panel lights {value}'] } };
+  const all = { id: 'configuration.lighting.all', label: 'All lights', input };
+  const flood = { id: 'configuration.lighting.flood', label: 'Flood lights', input };
+  for (const target of [all.id, null]) {
+    const harness = createHarness({ catalogue: {
+      configurationId: 'generic', profileKey: 'test/generic', profileRevision: 1,
+      commands: { [panel.id]: panel, [all.id]: all, [flood.id]: flood },
+      personalAliases: {
+        'panel lights to full': { command: target, value: 100, priority: 1 },
+        'panel lights full': { command: flood.id, value: 100, priority: 2 },
+      },
+    } });
+    await harness.controller.initialize();
+    assert.equal(await harness.controller.begin(), true);
+    assert.equal(await harness.controller.finish(), true);
+    harness.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: 'uh panel lights to full' });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(harness.sentCommands.map(({ commandId, input }) => [commandId, input]),
+      target ? [[all.id, { value: 100 }]] : []);
+    if (!target) assert.match(harness.voiceStore.statusText, /unavailable/i);
+    await harness.controller.dispose();
+  }
+});
+
 test('failed global shortcut registration keeps on-screen push to talk ready with truthful status', async () => {
   const harness = createHarness({
     runtimeInfo: {

@@ -269,6 +269,22 @@ test('reviewed profiles accept only aircraft-appropriate flap, autobrake and spe
     const profile = loader.setActiveProfile(`bundled/msfs/${id}`);
     assert.ok(profile, `Missing MSFS profile ${id}`);
     const catalogue = buildAircraftControlCapabilities(profile, { capabilities }).aircraftCommands;
+    if (family === 'tfdi-md-11') {
+      for (const text of ['flaps dial a flap', 'set flaps dial a flap', 'flaps take off']) {
+        const result = interpret(text, catalogue);
+        assert.equal(result.commandId, 'surfaces.flaps.set', text);
+        assert.deepEqual(result.input, { value: 'takeoff' }, text);
+        assert.equal(resolveAircraftCommand(result, { profile, capabilities }).ok, true);
+      }
+      assert.equal(resolveAircraftCommand({ commandId: 'surfaces.flaps.set', input: { value: 'dial-a-flap' } },
+        { profile, capabilities }).ok, false);
+    }
+    if (family === 'fenix-a32x') {
+      assert.deepEqual(interpret('nose light take off', catalogue).input, { value: 'takeoff' });
+      assert.equal(interpret('nose light dial a flap', catalogue).ok, false);
+      assert.deepEqual(interpret('throttles clb', catalogue).input, { value: 'climb' });
+      assert.deepEqual(interpret('throttles flex mct', catalogue).input, { value: 'flex' });
+    }
     for (const [prefix, commandId, choices] of [['flaps', 'surfaces.flaps.set', flaps[family]],
       ['autobrake', 'surfaces.autobrake.set', brakes[family]], ['speedbrake', 'surfaces.spoilers.set',
         family === 'tfdi-md-11' ? ['retract', 'one-third', 'two-thirds', 'full'] : ['retract', 'half', 'full']]]) {

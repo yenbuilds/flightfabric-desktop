@@ -38,6 +38,7 @@ integration:
           when: { controls.flapsSettled: true }
           states: { '0': up, '1': '0', '2': takeoff, '3': '28', '4': '35', '5': '50' }
         input: { kind: enum, values: [ up, '0', takeoff, '28', '35', '50' ] }
+        valueAliases: { dial a flap: takeoff, take off: takeoff }
         choices:
           '0': { action: controls.flaps.set, value: 1 }
           '28': { action: controls.flaps.set, value: 3 }

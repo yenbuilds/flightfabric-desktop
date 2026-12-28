@@ -20,6 +20,8 @@ export type AircraftCommandSpeech = Readonly<{
     fixedInputs?: Readonly<Record<string, Readonly<{
         value: boolean;
     }>>>;
+    /** Spoken spellings only. The command still requires a canonical selector value. */
+    valueAliases?: Readonly<Record<string, string>>;
     hints?: readonly string[];
     patterns: readonly string[];
 }>;
@@ -157,6 +159,7 @@ type BindingObject = Readonly<{
     target?: string;
     value?: Primitive;
     choices?: Readonly<Record<string, RequestData | readonly StepData[]>>;
+    valueAliases?: AircraftCommandSpeech['valueAliases'];
     steps?: readonly StepData[];
     sameAs?: string;
     input?: AircraftCommandInput;

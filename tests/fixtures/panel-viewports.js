@@ -39,7 +39,7 @@ function panelState(editing) {
   });
 }
 
-// Measure rendered geometry, including the transform in landscape.
+// Measure rendered geometry, including the transform in Fit exactly.
 // Scroll only where the user can scroll, then hit-test the actual targets.
 function checkPanel({ width, height, layout, fit, expected, mcp }) {
   const editing = !fit;
@@ -54,7 +54,7 @@ function checkPanel({ width, height, layout, fit, expected, mcp }) {
   const inside = (r, box) => r.top>=box.top-1 && r.left>=box.left-1 && r.bottom<=box.bottom+1 && r.right<=box.right+1;
   const overlaps = (a,b) => a.left<b.right-1 && b.left<a.right-1 && a.top<b.bottom-1 && b.top<a.bottom-1;
   const rect = bounds(grid), frame = bounds(canvas);
-  const fitted = fit==='exact' || (fit==='auto' && width>height);
+  const fitted = fit==='exact';
   const scale = fitted ? Math.min(1, canvas.clientWidth/grid.offsetWidth,
     canvas.clientHeight/Math.max(grid.offsetHeight,grid.scrollHeight)) : 1;
   if (tiles.length!==expected.tiles || !rect.height || !rect.width) problems.add('missing tiles or grid');
@@ -63,8 +63,10 @@ function checkPanel({ width, height, layout, fit, expected, mcp }) {
   if (fitted && !inside(rect,frame)) problems.add('grid outside frame');
   if (!editing) {
     if (canvas.scrollWidth>canvas.clientWidth+1) problems.add('unexpected horizontal scrolling');
-    // Auto fit can scroll on short portrait phones to preserve touch sizes.
-    if (fit==='auto' && (height>=768 || (mcp && width>=778)) && canvas.scrollHeight>canvas.clientHeight+1) problems.add('unnecessary vertical scrolling');
+    // The 737 MCP fits these phone sizes without shrinking its controls.
+    // A shorter landscape viewport still needs vertical scrolling.
+    const mcpFits = mcp && height >= (layout==='phone' ? 568 : 308);
+    if (fit==='auto' && (height>=768 || mcpFits) && canvas.scrollHeight>canvas.clientHeight) problems.add('unnecessary vertical scrolling');
     if (mcp && fit==='auto' && width>=768 && height>width && rect.height<frame.height*.9) problems.add('unused tablet height');
     const grip = bounds(root.querySelector('[data-panel-handle]'));
     const exit = bounds(root.querySelector('[data-panel-close]'));
@@ -145,6 +147,7 @@ async function checkPanelRotations(win, evaluate, { panel, fit, layout }) {
   const views = mcp || a320 ? [...sizes,
     [320,568,'phone',667,288], [390,698,'phone',844,326], [390,754,'phone',778,338],
   ] : sizes;
+  if (mcp) views.push([360,659,'phone',739,256], [360,639,'phone',728,308]);
   await emulate(5);
   try {
     for (const [short,long,portrait,wide=long,low=short] of views) {

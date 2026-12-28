@@ -85,7 +85,7 @@ export function initVoiceFirstCommandRuntime({
 
   function context() {
     const commands = Object.values(aircraftControlsStore.aircraftCommandCatalogue?.commands || {});
-    const example = firstVoiceCommandExample(commands);
+    const example = firstVoiceCommandExample(commands, aircraftControlsStore.aircraftCommandCatalogue?.personalAliases);
     const aircraftName = String(statusStore?.aircraftProfile?.profileName || '').trim();
     return { example: example?.phrase || '', aircraftName };
   }

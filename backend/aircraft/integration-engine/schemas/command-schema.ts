@@ -18,6 +18,8 @@ export type AircraftCommandSpeech = Readonly<{
   /** One complete spoken form shown beside a preset that takes a value. */
   example?: string;
   fixedInputs?: Readonly<Record<string, Readonly<{ value: boolean }>>>;
+  /** Spoken spellings only. The command still requires a canonical selector value. */
+  valueAliases?: Readonly<Record<string, string>>;
   hints?: readonly string[];
   patterns: readonly string[];
 }>;
@@ -121,6 +123,7 @@ type BindingObject = Readonly<{
   target?: string;
   value?: Primitive;
   choices?: Readonly<Record<string, RequestData | readonly StepData[]>>;
+  valueAliases?: AircraftCommandSpeech['valueAliases'];
   steps?: readonly StepData[];
   sameAs?: string;
   input?: AircraftCommandInput;
@@ -155,6 +158,9 @@ const text = { type: 'string', minLength: 1, maxLength: 400 };
 const primitive = { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] };
 const requestName = { type: 'string', pattern: '^[a-z][A-Za-z0-9]*(?![\\s\\S])' };
 const enumValue = { type: 'string', pattern: '^[a-z0-9][a-z0-9-]*(?![\\s\\S])' };
+const valueAliases = { type: 'object', minProperties: 1, maxProperties: 64,
+  propertyNames: { type: 'string', maxLength: 80, pattern: '^[a-z0-9]+(?: [a-z0-9]+)*(?![\\s\\S])' },
+  additionalProperties: enumValue };
 const settleMs = { type: 'integer', minimum: 1, maximum: MAX_STEP_SETTLE_MS };
 const inputSchema = { oneOf: [
   strictObject({ kind: { const: 'none' } }),
@@ -208,7 +214,7 @@ const bindingSchema = { oneOf: [
   strictObject({ ...actionRequest, ...bindingOptions, dial }, ['action']),
   strictObject({ ...genericRequest, ...bindingOptions }, ['control', 'operation']),
   strictObject({ choices: { type: 'object', minProperties: 1, maxProperties: 64, propertyNames: enumValue,
-    additionalProperties: { oneOf: [request, steps] } }, description: text, indication, ...bindingOptions }, ['choices']),
+    additionalProperties: { oneOf: [request, steps] } }, valueAliases, description: text, indication, ...bindingOptions }, ['choices']),
   strictObject({ steps, description: text, ...bindingOptions }, ['steps']),
   strictObject({ sameAs: logicalIdSchema }),
 ] };
@@ -240,6 +246,7 @@ const validateSharedCommands = createDocumentValidator<AuthoredCommands>(strictO
         strictObject({ set: { type: 'string', maxLength: 108, pattern: '^[a-z0-9]+(?: [a-z0-9]+)*(?![\\s\\S])' } }),
         strictObject({
           patterns: { type: 'array', minItems: 1, maxItems: 64, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 120 } },
+          valueAliases,
           fixedInputs: { type: 'object', minProperties: 1, maxProperties: 32,
             propertyNames: { type: 'string', minLength: 1, maxLength: 120 },
             additionalProperties: strictObject({ value: { type: 'boolean' } }) },
@@ -366,6 +373,9 @@ function definitionsFrom(commands: SharedCommandsDocument['commands']): Readonly
   const definitions: Record<string, AircraftCommandDefinition> = {};
   for (const [id, data] of Object.entries(commands)) {
     const input = data.input;
+    if (data.speech?.valueAliases && input.kind !== 'enum') {
+      throw new TypeError('Spoken value aliases require an enum input for ' + id);
+    }
     assertIndication(`Command "${id}"`, input, data.indication);
     if (input.kind === 'number' && input.min > input.max) throw new TypeError(`Command "${id}" has min above max.`);
     if (input.kind === 'enum' && Object.entries(input.aliases || {})
@@ -408,10 +418,17 @@ function compileBindings(data: Readonly<Record<string, BindingData>>, context: C
     if (context.generic === null && (binding.observations || binding.indication)) fail('generic bindings have no aircraft fields to observe');
     if (binding.input && binding.input.kind !== definition.input.kind) fail(`input must stay ${definition.input.kind}`);
     const input = binding.input || definition.input;
+    if (binding.valueAliases && (!definition.speech || input.kind !== 'enum'
+      || Object.values(binding.valueAliases).some(value => !input.values.includes(value)))) {
+      fail('spoken value aliases must name an available enum value');
+    }
     if (binding.dial && input.kind !== 'number') fail('a dial requires a numeric input');
     assertIndication(`${context.owner} command "${commandId}"`, input, binding.indication ?? definition.indication);
     const common = {
       commandId,
+      ...(binding.valueAliases && definition.speech ? { speech: {
+        ...definition.speech, valueAliases: { ...definition.speech.valueAliases, ...binding.valueAliases },
+      } } : {}),
       ...(binding.input ? { input: binding.input } : {}),
       ...(binding.observations ? { observations: binding.observations } : {}),
       ...(binding.indication ? { indication: binding.indication } : {}),

@@ -249,7 +249,7 @@ onBeforeUnmount(() => {
           <p v-if="library.selected.layout" class="fit-note" aria-live="polite">
             {{ library.fitChoice === 'exact' ? 'Shrinks controls to fit the screen.'
               : library.fitChoice === 'comfort' ? 'Regular sizes. Scroll as needed.'
-              : 'Fits the whole grid in landscape.' }}
+              : 'Fits controls on screen. Scroll if needed.' }}
           </p>
           <fieldset v-if="!library.canEdit && library.selected.layout">
             <legend>Display style</legend>

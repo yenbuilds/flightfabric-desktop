@@ -18,7 +18,8 @@ type Layout = { style: Face; items: { face: Face | 'auto'; phone: Box; tablet: B
 type Panel = { id: string; name: string; commandIds: string[]; layout?: Layout };
 const LIBRARY_VERSION = 2;
 type Library = { version: typeof LIBRARY_VERSION; profileKey: string; revision: number; panels: Panel[] };
-const MAX_BYTES = 128 * 1024;
+// Allow all 16 panels with 64 maximum-length command IDs and both grids.
+const MAX_BYTES = 256 * 1024;
 
 const { limits, panelNameConflict, parsePanelJson, parsePanelContents } = require('../../../shared/aircraft-panel.js') as {
   limits: { panels: number };

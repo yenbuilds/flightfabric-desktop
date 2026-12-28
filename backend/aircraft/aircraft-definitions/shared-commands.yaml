@@ -6,6 +6,9 @@
 #   step, units) or enum (values, optional aliases). Use speech: { set: wing lights }
 #   for "wing lights {value}", "set wing lights {value}" and the WING LIGHTS hint.
 #   Use explicit patterns for other phrases. Add new hints to electron/resources/voice/hotwords.txt.
+#   Put spoken selector names in speech.valueAliases. Aircraft-specific names
+#   go in valueAliases beside that aircraft's choices. Voice only selects values
+#   offered by the active aircraft. Input aliases also apply to direct requests.
 # genericBindings: simulator-generic requests for aircraft without their own
 #   binding for a command.
 #
@@ -1147,6 +1150,7 @@ commands:
     label: Heading reference
     input: { kind: enum, values: [ hdg, trk ] }
     speech:
+      valueAliases: { h d g: hdg, t r k: trk }
       patterns:
         - set heading reference {value}
         - heading reference {value}
@@ -1155,6 +1159,7 @@ commands:
     label: Vertical reference
     input: { kind: enum, values: [ vs, fpa ] }
     speech:
+      valueAliases: { v s: vs, f p a: fpa }
       patterns:
         - set vertical reference {value}
         - vertical reference {value}
@@ -1485,6 +1490,7 @@ commands:
     label: Autobrake
     input: { kind: enum, values: [ rto, off, disarm, '1', '2', max ] }
     speech:
+      valueAliases: { med: medium, r t o: rto, are t o: rto, our ta: rto }
       patterns:
         - set autobrake {value}
         - autobrake {value}
@@ -1510,6 +1516,7 @@ commands:
     label: Spoilers
     input: { kind: enum, values: [ retracted, full ] }
     speech:
+      valueAliases: { retract: retracted }
       patterns:
         - spoilers {value}
         - set spoilers {value}
@@ -1787,6 +1794,7 @@ commands:
     label: Throttle detent
     input: { kind: enum, values: [ idle, climb, flex, toga ] }
     speech:
+      valueAliases: { clb: climb, flex mct: flex }
       patterns:
         - set throttles {value}
         - throttles {value}
@@ -1821,6 +1829,7 @@ commands:
     label: Nose light
     input: { kind: enum, values: [ off, taxi, takeoff ] }
     speech:
+      valueAliases: { take off: takeoff }
       patterns:
         - nose light {value}
         - nose lights {value}

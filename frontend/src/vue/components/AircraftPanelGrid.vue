@@ -14,7 +14,7 @@ const emit = defineEmits(['select', 'place', 'move', 'notice']);
 const { controls, library, studio } = usePanelWorkspace();
 const aircraft = studio ? null : useAircraftSpecificStore();
 const grid = ref(null), compact = ref(false), ghost = ref(null), sending = ref(false), error = ref('');
-const canvas = ref(null), scale = ref(1), overflowY = ref(0), landscape = ref(false);
+const canvas = ref(null), scale = ref(1), overflowY = ref(0);
 const pannable = ref(false);
 const screen = computed(() => props.screen || (compact.value ? 'phone' : 'tablet'));
 const columns = computed(() => screens[screen.value]);
@@ -31,7 +31,8 @@ watch(() => props.panel.layout, (next, previous) => {
 });
 const instrumentKey = computed(() => props.edit ? null : props.inputKey + ':' + layoutRevision.value);
 const fitting = computed(() => !!props.fit && props.fit !== 'comfort');
-const scaleToFit = computed(() => props.fit === 'exact' || (props.fit === 'auto' && landscape.value));
+// Auto fit compresses rows to their CSS minimums, then scrolls in either orientation.
+const scaleToFit = computed(() => props.fit === 'exact');
 // A packed template still needs a free drop target for an existing tile.
 const moving = ref(false), incoming = ref(null);
 const occupiedRows = computed(() => Math.max(1, ...boxes.value.map(([, y, , h]) => y + h)));
@@ -257,7 +258,6 @@ function measure() {
   // A vertical scrollbar must not move a tablet back across the breakpoint.
   compact.value = canvas.value.getBoundingClientRect().width < 630;
   pannable.value = props.edit && screen.value === 'tablet' && canvas.value.scrollWidth > canvas.value.clientWidth;
-  landscape.value = window.innerWidth > window.innerHeight;
   if (!scaleToFit.value || !grid.value.offsetHeight) return;
   // WebKit can size the box to the viewport while the minimum sizes of
   // spanning tiles push the bottom row beyond it. Include that row when
@@ -269,7 +269,7 @@ function measure() {
 }
 // On rotation the four- and six-column layouts can have identical outer
 // boxes but different scroll heights. Measure after Vue replaces the rows.
-watch([screen, () => props.fit, scaleToFit], () => {
+watch([screen, () => props.fit], () => {
   canvas.value.scrollTo(0, 0);
   measure();
 }, { flush:'post' });
@@ -459,7 +459,7 @@ async function apply(command, input, onResult) {
 /* Keep rows even until a tile needs more space for its label, a 44px
    control, or an extra row of buttons on the dial. */
 .panel-canvas.fitting .layout-grid {
-  --grid-gap:3px; --grid-padding:2px;
+  --grid-gap:2px; --grid-padding:2px;
   height:min(100%,calc(max(96px,var(--row)) * var(--rows) + var(--grid-gap) * (var(--rows) - 1) + 2 * var(--grid-padding) + 2px));
   min-height:min-content;
   grid-template-rows:repeat(var(--rows),minmax(min-content,1fr));
@@ -472,31 +472,32 @@ async function apply(command, input, onResult) {
 /* Let a dense guidance panel grow into a portrait tablet. Keep a row cap
    so a small custom panel doesn't stretch one switch across the display. */
 .guidance.tablet.fitting .layout-grid { --row:clamp(116px,25cqw,250px); }
-.fitting .tile { min-height:80px; }
+/* Give the instrument a grid area to fill. WebKit can otherwise resolve
+   its percentage height to zero after resizing a min-content row. */
+.fitting .tile { display:grid; min-height:80px; }
 .guidance.fitting .tile { min-height:65px; }
-.guidance.fitting .tile[data-span="1"]:has(.metal:not(.guarded) .pad) { min-height:54px; }
 .fitting .tile[data-span="2"] { min-height:152px; }
-.fitting .tile:has(.vhf-steps) { min-height:164px; }
+.fitting .tile:has(.vhf-steps) { min-height:160px; }
 .fitting .tile:has(.lever) { min-height:178px; }
 .fitting .tile:has(.guarded .lever) { min-height:190px; }
 .fitting .tile:has(.positions) { min-height:182px; }
 .fitting .tile:has(.guarded .positions) { min-height:204px; }
 .fitting .tile[data-span="2"]:has(.panel-switch) { min-height:111px; }
 .fitting .tile:has(.push-pull .modebar) { min-height:178px; }
-/* Wide tablet cells have room for the label on one line. Keep the three
-   touch rows and spend less height on the bezel before scaling the grid. */
+/* Wide cells have room for a single-line label above three 44px targets. */
 @container (min-width:700px) {
   .tablet.fitting .tile:has(.lever, .positions) { min-height:158px; }
   .tablet.fitting .tile:has(.guarded :is(.lever, .positions)) { min-height:174px; }
   .tablet.fitting .tile[data-span="1"]:has(.guidance) { min-height:68px; }
 }
-/* Short landscape screens use the six-column layout. Trim the bezels and
-   spacing first, keeping separate 44px targets for the readout and dial. */
+/* Both layouts can use the compact bezel. The readout and dial still
+   have 44px each, with room for the label and spacing between them. */
+.fitting .tile[data-span="2"]:has(.metal.guidance:not(.push-pull) .num .assembly) { min-height:106px; }
+.tablet.fitting .tile:has(.metal.guidance.push-pull .modebar) { min-height:158px; }
+.fitting .tile[data-span="1"]:has(.metal.guidance:not(.guarded) .pad) { min-height:44px; }
 @media (max-height:410px) {
-  .guidance.tablet.cockpit.fitting .layout-grid { --grid-gap:1px; --grid-padding:0px; }
-  .guidance.tablet.fitting .tile[data-span="2"]:has(.metal:not(.push-pull) .num .assembly) { min-height:106px; }
+  .tablet.cockpit.fitting .layout-grid { --grid-gap:1px; --grid-padding:0px; }
   .guidance.tablet.fitting .tile[data-span="2"]:has(.metal .panel-switch) { min-height:89px; }
-  .guidance.tablet.fitting .tile[data-span="1"]:has(.metal:not(.guarded) .pad) { min-height:44px; }
   .guidance.tablet.fitting .tile[data-span="1"]:has(.metal .panel-switch, .metal.mach .num) { min-height:60px; }
 }
 .panel-canvas.scale-to-fit { overflow:clip; }

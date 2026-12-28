@@ -6,10 +6,32 @@ const path = require('node:path');
 const test = require('node:test');
 const { execFileSync } = require('node:child_process');
 const { getRepoScratchPath } = require('../../scripts/repo-scratch');
+const { scripts } = require('../../package.json');
 const {
+  TEST_STEPS,
   createIsolatedTestEnvironment,
   isPathWithin,
 } = require('../run-test-suite');
+
+test('the desktop suite runs each backend test file exactly once', () => {
+  // Compare against source so this works before a build, even with stale dist files.
+  const expected = fs.readdirSync(path.resolve(__dirname, '../../backend/tests'), { recursive: true })
+    .filter(file => file.endsWith('.test.ts'))
+    .map(file => 'dist/backend/tests/' + file.replaceAll('\\', '/').replace(/\.ts$/, '.js'));
+  const registered = [];
+  for (const [tool, args] of TEST_STEPS) {
+    // Include only invoked scripts. The compiled-units batch chains plain Node commands.
+    const commands = tool === 'npm' && args[0] === 'run'
+      ? scripts[args[1]].split('&&').map(command => command.trim().split(/\s+/))
+      : [[tool, ...args]];
+    for (const [program, ...argv] of commands) {
+      if (program !== 'node') continue;
+      const files = argv[0] === '--test' ? argv.slice(1) : argv.slice(0, 1);
+      registered.push(...files.filter(file => file.startsWith('dist/backend/tests/') && file.endsWith('.test.js')));
+    }
+  }
+  assert.deepEqual(registered.sort(), expected.sort(), 'Update the backend test entries in tests/run-test-suite.js');
+});
 
 test('full test suite isolates home and cloud-backed document paths', () => {
   const fixtureHome = path.win32.join('C:\\Users', 'username');

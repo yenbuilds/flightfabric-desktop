@@ -103,9 +103,7 @@ function disabledReason(command) {
 }
 
 function voicePhrase(command) {
-  if (typeof command?.speech?.example === 'string' && command.speech.example) return command.speech.example;
-  const pattern = command?.speech?.patterns?.find((candidate) => !String(candidate).includes('{value}'));
-  return typeof pattern === 'string' ? pattern : '';
+  return aircraftControls.commandVoiceExample(command, { allowSetting: false });
 }
 
 async function applyPreset(command) {

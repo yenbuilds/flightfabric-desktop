@@ -29,6 +29,7 @@ function testContractSourceLoading() {
       'yaml-reader.ts', 'integration-loader.ts', 'integration-registry.ts', 'enum-number-ranges.ts',
       'schemas/field-definition-schema.ts', 'schemas/action-definition-schema.ts', 'schemas/behavior-schema.ts',
       'schemas/catalogue-schema.ts', 'schemas/cockpit-lighting-schema.ts', 'schemas/command-schema.ts',
+      '../profiles/user-aircraft-schema.json',
       '../recipes/com-radio-contract.ts', '../recipes/fbw-a32nx-mcdu-minimums-contract.ts',
       '../../utils/mobiflight-protocol.ts', '../aircraft-definitions/integrations/pmdg-737.yaml',
     ]) {

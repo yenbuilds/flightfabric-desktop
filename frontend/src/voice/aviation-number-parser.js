@@ -38,10 +38,22 @@ function digitValue(token) {
   return /^\d$/.test(token) ? Number(token) : null;
 }
 
+export function isDigitToken(token) {
+  return digitValue(token) !== null;
+}
+
+export function isTensWord(token) {
+  const value = SMALL[token];
+  return value >= 20 && value % 10 === 0;
+}
+
 // Kept shared with the command interpreter so bounded recognition repairs can
 // validate only the numeric words while preserving an explicitly spoken unit.
 export function stripMatchingUnitSuffix(tokens, units) {
-  const suffixes = UNIT_SUFFIXES[units] || [];
+  return stripUnitSuffix(tokens, UNIT_SUFFIXES[units] || []);
+}
+
+function stripUnitSuffix(tokens, suffixes) {
   for (const suffix of suffixes) {
     if (tokens.length < suffix.length) continue;
     const offset = tokens.length - suffix.length;
@@ -50,6 +62,14 @@ export function stripMatchingUnitSuffix(tokens, units) {
     }
   }
   return tokens;
+}
+
+// A number with a recognised unit claims a phrase even when that unit is
+// wrong for its target. Only the target's own parser can accept the value.
+const ALL_UNIT_SUFFIXES = Object.values(UNIT_SUFFIXES).flat();
+export function isSpokenNumber(value) {
+  const words = stripUnitSuffix(normalizeVoiceText(value).split(' '), ALL_UNIT_SUFFIXES);
+  return parseAviationNumber(words.join(' ')) !== null;
 }
 
 export function normalizeVoiceText(value) {
@@ -68,7 +88,7 @@ export function normalizeVoiceText(value) {
 
 function parseSubThousand(tokens) {
   if (tokens.length === 0) return null;
-  if (tokens.every((token) => digitValue(token) !== null)) {
+  if (tokens.every(isDigitToken)) {
     return Number(tokens.map((token) => digitValue(token)).join(''));
   }
   // Controllers and pilots commonly group three-digit values as a leading
@@ -77,13 +97,12 @@ function parseSubThousand(tokens) {
   // of adding the tokens and silently producing 21, 52, and 26.
   if (
     (tokens.length === 2 || tokens.length === 3)
-    && digitValue(tokens[0]) !== null
     && digitValue(tokens[0]) > 0
     && (
       (Object.prototype.hasOwnProperty.call(SMALL, tokens[1]) && SMALL[tokens[1]] >= 10)
       || /^\d{2}$/.test(tokens[1])
     )
-    && (tokens.length === 2 || digitValue(tokens[2]) !== null)
+    && (tokens.length === 2 || isDigitToken(tokens[2]))
   ) {
     const middle = Object.prototype.hasOwnProperty.call(SMALL, tokens[1])
       ? SMALL[tokens[1]]
@@ -159,7 +178,7 @@ export function parseAviationNumber(value, { minimumDigitSequenceLength = 0, uni
     Number.isSafeInteger(minimumDigitSequenceLength)
     && minimumDigitSequenceLength > 0
     && tokens.length < minimumDigitSequenceLength
-    && tokens.every((token) => digitValue(token) !== null)
+    && tokens.every(isDigitToken)
   ) return null;
 
   const joined = tokens.join(' ');

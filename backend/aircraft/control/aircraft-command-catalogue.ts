@@ -2,7 +2,7 @@
 
 import { normalizeComFrequencyMhz } from '../../utils/radio-frequency.js';
 import { encodeSquawkBco16 } from '../../utils/transponder-code.js';
-import { compileAircraft, reservedPhraseMatcher, userAircraft, type AircraftControlCompiler, type CompiledAircraft } from './user-aircraft';
+import { compileAircraft, userAircraft, type AircraftControlCompiler, type CompiledAircraft } from './user-aircraft';
 import type { AircraftIntegrationDefinition } from '../integration-engine/integration-types.js';
 import type { LightingPresetGroup, LightingPresetSwitch } from '../integration-engine/schemas/cockpit-lighting-schema.js';
 import type {
@@ -50,6 +50,20 @@ function withShortSettingPatterns(speech: AircraftCommandDefinition['speech']): 
     .map(pattern => pattern.slice(4));
   return { ...speech, patterns: [...new Set([...speech.patterns, ...short])] };
 }
+
+// An omitted target stays incomplete even if this aircraft lacks the control.
+// Some settings also have a complete literal command (e.g. "heading hold").
+function incompleteSettingPhrases() {
+  const patterns = withShortSettingPatterns({ patterns: [
+    ...Object.values(AIRCRAFT_COMMAND_DEFINITIONS).flatMap(command => command.speech?.patterns ?? []),
+    ...PANEL_LIGHTING_PATTERNS,
+  ] })!.patterns;
+  const incomplete = new Set(patterns.filter(pattern => pattern.includes('{value}'))
+    .map(pattern => pattern.replace('{value}', '').trim().replace(/ +/g, ' ')));
+  for (const pattern of patterns) incomplete.delete(pattern);
+  return incomplete;
+}
+const incompletePhrases = incompleteSettingPhrases();
 
 export type AircraftCommandConfiguration = Readonly<{
   definitions?: Readonly<Record<string, AircraftCommandDefinition>>;
@@ -414,10 +428,7 @@ function controlCompiler(base: AircraftControlCompiler['base']): AircraftControl
   return {
     base,
     definitions: AIRCRAFT_COMMAND_DEFINITIONS,
-    speechPatterns: [
-      ...Object.values(AIRCRAFT_COMMAND_DEFINITIONS).flatMap(command => command.speech?.patterns ?? []),
-      ...PANEL_LIGHTING_PATTERNS,
-    ],
+    incompletePhrases,
     eligible(profile, binding) {
       const integration = defaultAircraftIntegrationRegistry.resolveIntegration(getDeclaredAdapterId(profile),
         { profileKey: (profile as GenericRecord)._profileKey });
@@ -640,18 +651,17 @@ export function buildAircraftCommandCatalogue(
   }
   const local = userAircraft.get(profile);
   const defaults = bundledControls(local?.profile ?? profile);
-  // A replaced control must not inherit phrases for a different target.
-  const included = defaults && local ? Object.fromEntries(Object.entries(defaults.aliases)
-    .filter(([, alias]) => defaults.controls.get(alias.command) === local.controls.get(alias.command))) : defaults?.aliases;
-  const personalAliases = { ...userAircraft.aliases, ...local?.aliases };
-  if (included) {
-    // A fixed shortcut can overlap a bundled numeric phrase even when the keys differ.
-    const phrases = Object.keys(personalAliases);
-    if (phrases.length) {
-      const reserved = reservedPhraseMatcher(Object.keys(included));
-      for (const phrase of phrases) if (reserved(phrase)) delete personalAliases[phrase];
+  // Resolve identical keys once. Keep the source priority for spoken values
+  // where a literal and a different {value} key can match the same transcript.
+  const personalAliases: Record<string, CompiledAircraft['aliases'][string] & { priority?: number }> = {};
+  for (const [priority, aliases] of [defaults?.aliases, userAircraft.aliases, local?.aliases].entries()) {
+    if (!aliases) continue;
+    for (const [phrase, alias] of Object.entries(aliases)) {
+      // A replaced control must not inherit phrases for a different target.
+      if (priority === 0 && local && defaults && alias.command
+          && defaults.controls.get(alias.command) !== local.controls.get(alias.command)) continue;
+      personalAliases[phrase] = priority ? { ...alias, priority } : alias;
     }
-    Object.assign(personalAliases, included);
   }
   return {
     configurationId: configuration.id,

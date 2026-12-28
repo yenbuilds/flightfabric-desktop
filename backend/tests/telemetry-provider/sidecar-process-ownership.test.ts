@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const {
+  SidecarProcessOwnership,
   buildOwnedPidFilePath,
   buildParentSafeWindowsCleanupScript,
   commandLineMatchesOwnerRecord,
@@ -230,6 +231,114 @@ test('process cleanup revalidation rejects PID reuse and missing Windows creatio
     'win32',
   ), false);
 });
+
+test('PID cleanup preserves unknown records and a replacement child until absence is proven', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-owner-pids-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const owner = new SidecarProcessOwnership('simvars', path.join(dir, 'bridge.pid'));
+  const foreign = path.join(dir, 'bridge-other.pid');
+  const binary = path.join(dir, 'sidecar');
+  fs.writeFileSync(foreign, 'unreadable record');
+  fs.writeFileSync(owner.pidFilePath, 'partial write');
+  owner.readProcessMetadata = () => null;
+  const probes: Array<[number, string | number | undefined]> = [];
+  let errorCode = 'EPERM';
+  withProcessKill((pid, signal) => {
+    probes.push([pid, signal]);
+    throw Object.assign(new Error(errorCode), { code: errorCode });
+  }, () => {
+    owner.cleanupFromPidFile(binary);
+    assert.equal(fs.existsSync(owner.pidFilePath), false);
+    owner.writePidFile(process.pid);
+    owner.cleanupFromPidFile(binary);
+    assert.equal(fs.existsSync(owner.pidFilePath), false, 'never signal the backend itself');
+    owner.writePidFile(731040);
+    owner.writePidFile(731041);
+    owner.writePidFile(undefined);
+    owner.clearPidFile(731040);
+    owner.cleanupFromPidFile(binary);
+    assert.equal(readSidecarPidRecord(owner.pidFilePath).pid, 731041);
+    errorCode = 'ESRCH';
+    owner.cleanupFromPidFile(binary);
+    assert.equal(fs.existsSync(owner.pidFilePath), false);
+    // This child disappears between metadata verification and the signal-0 check.
+    owner.writePidFile(731042);
+    owner.readProcessMetadata = pid => processMetadata(pid, { userSid: owner.identity.userSid });
+    owner.readProcessCommandLine = () => [binary, '--simvars-bridge', ...getSidecarOwnerArgs(owner.identity)].join(' ');
+    owner.cleanupFromPidFile(binary);
+  });
+  assert.deepEqual(probes, [[731041, 0], [731041, 0], [731042, 0]]);
+  assert.equal(fs.existsSync(owner.pidFilePath), false);
+  assert.equal(fs.readFileSync(foreign, 'utf8'), 'unreadable record');
+});
+
+test('Windows cleanup rechecks process identity, preserves another install and bounds the fallback scan',
+  { skip: process.platform !== 'win32' }, t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-owner-scan-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const base = path.join(dir, 'bridge.pid');
+    const binary = path.join(dir, 'FlightFabric', 'ff-rust-simconnect-sidecar.exe');
+    const child = 731050;
+    const other = 731051;
+    const signals: Array<[number, string | number | undefined]> = [];
+    const scans: string[] = [];
+    const commands = new Map<number, string>();
+    const sid = 'S-1-5-21-1000';
+    let reused = true;
+    let childReads = 0;
+    // Reload the owner with both OS calls intercepted. Never scan or signal live processes.
+    t.mock.method(process, 'kill', (pid, signal) => { signals.push([pid, signal]); return true; });
+    const shell = t.mock.method(require('node:child_process'), 'spawnSync', (_exe, args, options) => {
+      const script = args.at(-1);
+      if (options.stdio === 'ignore') {
+        scans.push(script);
+        throw new Error('Simulated scan timeout');
+      }
+      if (script.includes('WindowsIdentity')) return { status: 0, stdout: sid };
+      const pid = Number(/ProcessId = (\d+)/.exec(script)?.[1]);
+      if (script.includes('ConvertTo-Json')) {
+        const metadata = processMetadata(pid, { parentPid: process.pid, userSid: sid });
+        if (pid === child && ++childReads === 2 && reused) metadata.startToken = 'replacement';
+        return { status: 0, stdout: JSON.stringify(metadata) };
+      }
+      if (pid === other && !reused) throw new Error('Command line inaccessible');
+      return { status: 0, stdout: commands.get(pid) };
+    });
+    const modulePath = require.resolve('../../telemetry-provider/sidecar-process-ownership.js');
+    const saved = require.cache[modulePath];
+    let owner: InstanceType<typeof SidecarProcessOwnership>;
+    try {
+      delete require.cache[modulePath];
+      const fresh = require(modulePath);
+      owner = new fresh.SidecarProcessOwnership('sdk-clientdata', base);
+    } finally {
+      require.cache[modulePath] = saved;
+    }
+    owner.writePidFile(child);
+    commands.set(child, ['"' + binary + '"', '--sdk-clientdata-bridge', ...getSidecarOwnerArgs(owner.identity)].join(' '));
+    const foreign = { ...owner.identity, pid: 731052, token: 'another-owner' };
+    const otherPath = buildOwnedPidFilePath(base, foreign);
+    writeSidecarPidRecord(otherPath, other, foreign);
+    commands.set(other, ['"other-install.exe"', '--sdk-clientdata-bridge', ...getSidecarOwnerArgs(foreign)].join(' '));
+    owner.cleanupStaleProcesses(binary);
+    assert.deepEqual(signals, [[child, 0]], 'a recycled PID must not be stopped');
+    assert.equal(fs.existsSync(owner.pidFilePath), true);
+    assert.deepEqual(scans, [buildParentSafeWindowsCleanupScript(binary, 'sdk-clientdata')]);
+    childReads = 0;
+    reused = false;
+    owner.cleanupStaleProcesses(binary);
+    assert.deepEqual(signals, [[child, 0], [child, 0], [child, 'SIGKILL']]);
+    assert.equal(childReads, 2);
+    assert.equal(scans.length, 2, 'only one scan per cleanup, even after a timeout');
+    assert.equal(fs.existsSync(owner.pidFilePath), false);
+    assert.equal(readSidecarPidRecord(otherPath).pid, other);
+    for (const { arguments: [exe, args, options] } of shell.mock.calls) {
+      assert.equal(exe, 'powershell.exe');
+      assert.ok(args.includes('-NonInteractive'));
+      assert.equal(options.windowsHide, true);
+      assert.ok(options.timeout > 0 && options.timeout <= 5000);
+    }
+  });
 
 test('Windows cleanup scripts are role-strict and require disproved parent ownership', () => {
   const binary = 'C:\\ff\\ff-rust-simconnect-sidecar.exe';

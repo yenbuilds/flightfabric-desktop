@@ -61,6 +61,9 @@ function seedCatalogue(controls, commands, { enabled = true } = {}) {
 
 test('the first command prefers a heading target, then altitude, then another supported phrase', () => {
   assert.deepEqual(firstVoiceCommandExample([SPEED, ALTITUDE, HEADING]), { commandId: HEADING.id, phrase: 'Set heading 270' });
+  for (const aliases of [{ 'set heading 270': { command: SPEED.id, value: 270 } }, { 'set heading {value}': { command: SPEED.id } }]) {
+    assert.equal(firstVoiceCommandExample([ALTITUDE, HEADING], aliases).commandId, ALTITUDE.id);
+  }
   assert.deepEqual(firstVoiceCommandExample([SPEED, ALTITUDE]), { commandId: ALTITUDE.id, phrase: 'Set altitude ten thousand' });
   const ALTITUDE_HUNDRED = {
     id: 'flightGuidance.altitudeHundred.set', label: 'Selected altitude (100-foot mode)',

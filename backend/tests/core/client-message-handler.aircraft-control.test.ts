@@ -1347,7 +1347,7 @@ test('bundled controls retain provider and profile guards and allow a partial le
   });
 });
 
-test('retained lighting phrases take precedence over global and aircraft aliases until the control is replaced', async () => {
+test('aircraft phrases take precedence over global, bundled and shared commands for the active profile', async () => {
   await withTempAppData(async () => {
     const { interpretAircraftVoiceCommand: interpret } = require(path.join(ROOT, 'frontend/src/voice/command-interpreter.js'));
     const loader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
@@ -1359,7 +1359,12 @@ test('retained lighting phrases take precedence over global and aircraft aliases
     fs.mkdirSync(folder, { recursive: true });
     const all = { command: 'lights.landing.set', value: true };
     fs.writeFileSync(path.join(root, 'Custom', 'voice.yaml'), JSON.stringify({
-      schemaVersion: 1, aliases: { 'landing one on': all, 'all landing lamps on': all },
+      schemaVersion: 1, aliases: {
+        'landing one on': all, 'all landing lamps on': all, 'lets hit it': all,
+        'panel one brightness fifty': { command: 'configuration.lighting.all', value: 50 }, 'landing two on': all,
+        'panel lights {value}': { command: 'configuration.lighting.all' },
+        'set panel lighting fifty': { command: 'configuration.lighting.all', value: 50 },
+      },
     }));
     const load = override => {
       fs.writeFileSync(path.join(folder, '787.yaml'), JSON.stringify({
@@ -1374,20 +1379,47 @@ test('retained lighting phrases take precedence over global and aircraft aliases
     };
     try {
       const shortcuts = {
-        'landing two on': all,
-        'panel one brightness fifty': { command: 'user.panel1.set', value: 50 },
+        'Landing Two On': { command: 'user.landing3.set', value: true },
+        'lets hit it': { command: 'user.landing1.set', value: true },
+        'landing lights on': { command: 'user.landing1.set', value: true },
+        'panel lights {value}': { command: 'user.panel1.set' },
         'panel one brightness sixty': { command: 'user.panel2.set', value: 60 },
         'my panel brightness {value}': { command: 'user.panel1.set' },
         'my panel brightness fifty': { command: 'user.panel2.set', value: 50 },
       };
       const catalogue = load({ aliases: shortcuts });
       const aliases = catalogue.personalAliases;
-      assert.deepEqual(aliases['landing one on'], { command: 'user.landing1.set', value: true });
-      assert.deepEqual(aliases['landing two on'], { command: 'user.landing2.set', value: true });
-      assert.deepEqual(aliases['all landing lamps on'], all);
-      assert.equal(interpret('panel one brightness fifty', catalogue).commandId, 'user.panel1.set');
-      assert.equal(interpret('panel one brightness sixty', catalogue).commandId, 'user.panel1.set');
+      assert.equal(aliases['landing one on'].command, all.command);
+      assert.equal(aliases['landing two on'].command, 'user.landing3.set');
+      assert.equal(interpret("let's hit it", catalogue).commandId, 'user.landing1.set');
+      assert.equal(interpret('landing lights on', catalogue).commandId, 'user.landing1.set');
+      assert.equal(interpret('landing lights off', catalogue).commandId, all.command);
+      assert.equal(interpret('panel lights fifty', catalogue).commandId, 'user.panel1.set');
+      assert.equal(interpret('landing two off', catalogue).commandId, 'user.landing2.set');
+      assert.equal(interpret('all landing lamps on', catalogue).commandId, all.command);
+      // The global all-lighting preset is absent here. Do not silently operate
+      // the bundled panel dimmer instead.
+      assert.equal(interpret('panel one brightness fifty', catalogue).reason, 'unavailable');
+      assert.equal(interpret('panel one brightness sixty', catalogue).commandId, 'user.panel2.set');
+      assert.equal(interpret('panel one brightness seventy', catalogue).commandId, 'user.panel1.set');
       assert.equal(interpret('my panel brightness fifty', catalogue).reason, 'ambiguous');
+      const other = buildAircraftControlCapabilities(loader.setActiveProfileFromTitle('FlyByWire A32NX'), {
+        capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration', 'key-event', 'lvar', 'input-event'],
+          integrationTransports: ['simconnect-sequence', 'lvar', 'input-event'] },
+      }).aircraftCommands;
+      assert(other.commands.some(item => item.id === 'configuration.lights.takeoff'));
+      assert.equal(interpret("let's hit it", other).commandId, all.command);
+      assert.equal(interpret('landing two on', other).commandId, all.command);
+      for (const phrase of ['panel lights fifty', 'set panel lighting fifty']) {
+        const match = interpret(phrase, other);
+        assert.equal(match.commandId, 'configuration.lighting.all', phrase);
+        assert.deepEqual(match.input, { value: 50 });
+      }
+      assert.equal(interpret('set panel lighting sixty', other).commandId, 'configuration.lighting.cockpit');
+      assert.equal(interpret('panel lights', other).ok, false);
+      assert.equal(interpret('panel lights one hundred ten', other).ok, false);
+      const numeric = load({ aliases: { 'panel one brightness {value}': { command: 'user.panel2.set' } } });
+      assert.equal(interpret('panel one brightness fifty', numeric).commandId, 'user.panel2.set');
       const replacement = load({
         replace: {
           'user.landing2.set': { label: 'My landing light', input: 'boolean', inputEvent: 'MY_LANDING_LIGHT' },
@@ -1395,7 +1427,7 @@ test('retained lighting phrases take precedence over global and aircraft aliases
         },
         aliases: shortcuts,
       });
-      assert.deepEqual(replacement.personalAliases['landing two on'], all);
+      assert.equal(replacement.personalAliases['landing two on'].command, 'user.landing3.set');
       assert.equal(replacement.personalAliases['landing two off'], undefined);
       assert.deepEqual(replacement.personalAliases['landing one on'], aliases['landing one on']);
       assert.equal(interpret('panel one brightness sixty', replacement).commandId, 'user.panel2.set');
@@ -1806,15 +1838,12 @@ aliases:
       override + 'adapter: other', override.replace('L:EXAMPLE_BEACON', 'L:NAME)'),
       override.replace('lvar: L:EXAMPLE_BEACON', 'sdk: other'), twin.replace('on: 2', 'on: 0'),
       twin.replace('L:EXAMPLE_FAN', 'L:NAME, Number'), twin.replace('user.cabinFan.set', 'configuration.apu.start'),
-      twin.replace('value: true', 'value: 7'), twin.replace('cabin fan on', 'set heading ninety'),
-      twin.replace('cabin fan on', 'beacon lights on'), ' '.repeat(65537), Buffer.from([0xff, 0xff]),
+      ' '.repeat(65537), Buffer.from([0xff, 0xff]),
       twin.replace('step: 5', 'step: 0'), twin.replace('step: 5', 'step: 3'), twin.replace('max: 100', 'max: -1'),
       twin.replace('auto: 3', 'auto: 5'), twin.replace('auto: 3', 'auto: true'),
-      twin.replace('release: 0', 'release: 2'), twin.replace('value: decrease', 'value: right'),
+      twin.replace('release: 0', 'release: 2'),
       twin.replace('EXAMPLE_TRIM', 'EXAMPLE_TRIM;CODE'), twin.replace('inputEvent: EXAMPLE_HEADING', 'event: HEADING_BUG_SET'),
       twin.replace('inputEvent: EXAMPLE_HEADING', 'inputEvent: EXAMPLE_HEADING, lvar: L:OTHER'),
-      twin.replace('vent automatic', 'vent automatic {value}'), twin.replace('call cabin', 'call cabin {value}'),
-      twin.replace('command: user.flood.set', 'command: user.flood.set, value: 25'),
       twin.replace('input: rotary', 'input: boolean'), twin.replace('input: number', 'input: button'),
       twin.replace('values: { off: 0, auto: 3, high: 5 }', 'values: { off: 0 }'),
       override.replace('fbw-a32nx', 'pmdg-737').replace('lights.beacon.set', 'flightGuidance.heading.set'),
@@ -1871,8 +1900,8 @@ aliases:
       assert.deepEqual((await send(phone, panelRead)).panels, panels);
       const message = { type: 'dataSources', controlCapabilities: { aircraftCommands: catalogue() } };
       assert.equal(message.controlCapabilities.aircraftCommands.personalAliases['cabin fan on'].command, fan);
-      assert.deepEqual(message.controlCapabilities.aircraftCommands.personalAliases['secure the cabin'],
-        { command: 'cabin.seatBelts.set', value: 'on' });
+      assert.equal(message.controlCapabilities.aircraftCommands.personalAliases['secure the cabin'].command, 'cabin.seatBelts.set');
+      assert.equal(message.controlCapabilities.aircraftCommands.personalAliases['secure the cabin'].value, 'on');
       assert(!JSON.stringify(projectServerMessageForClient(phone, message)).includes('cabin fan on'));
       assert(!JSON.stringify(projectServerMessageForClient({ ...pc, __ffLoopbackClient: false }, message)).includes('cabin fan on'));
       assert(JSON.stringify(projectServerMessageForClient(pc, message)).includes('cabin fan on'));
@@ -1955,6 +1984,43 @@ aliases:
       assert.equal(sent.length, 3);
       assert.equal(fs.readFileSync(path.join(folder, 'override.yaml'), 'utf8'), override);
       assert.equal(fs.readFileSync(path.join(folder, 'twin.yaml'), 'utf8'), twin);
+      // Malformed alias fixtures. Valid controls and sibling phrases must survive,
+      // and a blocked phrase must never send a lower-priority command.
+      const { interpretAircraftVoiceCommand: interpret } = require(path.join(ROOT, 'frontend/src/voice/command-interpreter.js'));
+      write('../voice.yaml', `schemaVersion: 1
+aliases:
+  "start the beacon": { command: lights.beacon.set, value: true }
+  "stop the beacon": { command: lights.beacon.set, value: false }
+  "beacon lights off": { command: lights.beacon.set, value: 7 }
+  "panel backlighting": { command: lights.beacon.set, value: false }
+  "not valid": { action: forbidden }`);
+      write('twin.yaml', twin + `
+  "start the beacon": { command: user.unknown.set, value: true }
+  "beacon lights on": { command: user.cabinFan.set, value: 7 }
+  "vent auto {value}": { command: user.vent.set }
+  "call cabin {value}": { command: user.call.press }
+  "trim right": { command: user.trim.turn, value: right }
+  "dial flood {value}": { command: user.flood.set, value: 25 }
+  "open cabin panel": { command: user.call.press }
+  "Cabin Fan On": { command: user.cabinFan.set, value: false }
+  "bad-phrase": { command: user.call.press }
+  "call crew": null`);
+      load();
+      const problems = (await send(pc, { type: 'listProfiles' })).customIssues.join(' ');
+      assert.match(problems, /voice.yaml.*beacon lights off.*\+2 more/);
+      assert.match(problems, /twin.yaml.*start the beacon/);
+      capabilities.actionTypes = ['lvar', 'key-event', 'input-event'];
+      loader.setActiveProfileFromTitle('Example Twin Classic');
+      const partial = catalogue();
+      assert.equal(partial.panelProfileKey, key);
+      assert.equal(interpret('call cabin', partial).commandId, call);
+      assert.equal(interpret('stop the beacon', partial).commandId, 'lights.beacon.set');
+      for (const phrase of ['start the beacon', 'beacon lights on', 'beacon lights off', 'vent auto ten',
+        'call cabin ten', 'trim right', 'dial flood fifty', 'open cabin panel', 'cabin fan on', 'bad phrase', 'call crew',
+        'panel backlighting']) {
+        assert.equal(interpret(phrase, partial).ok, false, phrase);
+      }
+      write('twin.yaml', twin);
       write('duplicate.yaml', twin.replace('example-twin', 'other-twin'));
       write('duplicate-override.yaml', override);
       load();
@@ -1974,13 +2040,6 @@ aliases:
       loader.setActiveProfileFromTitle('Example Twin Classic');
       assert.equal(catalogue().panelProfileKey, undefined);
       assert(!fs.existsSync(folder));
-      for (const phrase of ['panel lights fifty', 'set panel lighting fifty', 'panel backlighting fifty']) {
-        write('../voice.yaml', `schemaVersion: 1\naliases:\n  "${phrase}": { command: configuration.lighting.all, value: 50 }`);
-        load();
-        const issues = (await send(pc, { type: 'listProfiles' })).customIssues;
-        assert.match(issues.join(' '), /voice.yaml.*reserved phrase/);
-        assert.equal(catalogue().personalAliases, undefined);
-      }
     } finally {
       loadUserAircraft(path.join(root, 'empty'), loader.loadUserAircraftBase);
     }
@@ -2052,6 +2111,26 @@ test('the v2 panel library preserves lists and both screen layouts across saves'
     assert.deepEqual(saved.library, next);
     assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), next);
     assert.deepEqual(aircraftPanelLibrary(profileKey).library, next);
+  });
+});
+
+test('a full panel library survives reload and an over-limit edit', async () => {
+  await withTempAppData(async () => {
+    const { aircraftPanelLibrary } = require(resolveBackendPath('core', 'settings', 'aircraft-panels.js'));
+    const profileKey = 'bundled/msfs/pmdg-737';
+    // Boundary fixture with maximum-length IDs, independent of today's catalogue.
+    const commandIds = Array.from({ length: 64 }, (_, i) => ('test.control' + i).padEnd(120, 'x'));
+    const items = commandIds.map((_, i) => ({
+      face: 'cockpit', hold: true, phone: [i % 4, Math.floor(i / 4), 1, 1], tablet: [i % 6, Math.floor(i / 6), 1, 1],
+    }));
+    const panels = Array.from({ length: 16 }, (_, i) => ({
+      id: 'panel' + i, name: 'Panel ' + i, commandIds, layout: { style: 'cockpit', items },
+    }));
+    const saved = aircraftPanelLibrary(profileKey, { revision: 0, panels });
+    assert.deepEqual(saved.library?.panels, panels);
+    const oversized = { ...panels[0], commandIds: [...commandIds, 'test.extra'], layout: undefined };
+    assert.equal(aircraftPanelLibrary(profileKey, { revision: 1, panels: [oversized] }).error, 'invalid');
+    assert.deepEqual(aircraftPanelLibrary(profileKey).library, saved.library);
   });
 });
 

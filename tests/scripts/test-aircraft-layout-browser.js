@@ -962,6 +962,23 @@ async function browser() {
           'the entire grip hit area has clearance above the controls');
       };
       const backAtHandle = () => evaluate(`return !document.querySelector('dialog[open]') && document.activeElement.matches('${handle}');`);
+      async function checkScrollingGrid(label) {
+        assert(await settled(`const c=document.querySelector('.immersive .panel-canvas[data-fit="auto"]');
+          if (!c || c.scrollWidth>c.clientWidth+1 || c.scrollHeight<=c.clientHeight+1) return false;
+          const targets=[...c.querySelectorAll('.face button')].filter(b=>b.checkVisibility());
+          for (const b of targets) {
+            b.scrollIntoView({block:'nearest',behavior:'instant'});
+            const r=b.getBoundingClientRect();
+            const tile=b.closest('[data-instrument]').getBoundingClientRect();
+            const instrument=b.closest('.instrument').getBoundingClientRect();
+            if (Math.abs(instrument.height-tile.height)>1 || r.top<tile.top-1 || r.bottom>tile.bottom+1) return false;
+            if (r.width<43.5 || r.height<43.5 || !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))) return false;
+          }
+          const reachedEnd=c.scrollTop>0;
+          c.scrollTop=0;
+          return reachedEnd;`, Boolean), label + ' scrolls with reachable touch targets');
+        await checkGrip();
+      }
       const togglePanelLock = async () => {
         await click(handle);
         await click(drawerOpen + ' [data-panel-lock]');
@@ -1318,8 +1335,14 @@ async function browser() {
           // buttons. Its outer box alone doesn't establish that it fits.
           await showLivePanels('aircraft-control');
           await click('[data-panel-full]');
-          for (const [width,height] of [[844,326],[390,698],[778,338]]) {
+          const beforeRotation = await writes();
+          for (const [width,height] of [[844,326],[390,698],[778,338],[844,390]]) {
             win.setContentSize(width,height);
+            if (height < 350) {
+              await ready('.panel-canvas.tablet');
+              await checkScrollingGrid('Approach at '+width+'x'+height);
+              continue;
+            }
             assert(await settled(`const c=document.querySelector('.panel-canvas[data-fit="auto"]');
               if(innerWidth!==${width} || !c?.classList.contains('${width>height?'tablet':'phone'}')) return false;
               const frame=c.getBoundingClientRect(), g=c.querySelector('.layout-grid');
@@ -1332,6 +1355,7 @@ async function browser() {
                   return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
                 });`, Boolean), 'mixed panel fits without scrolling at '+width+'x'+height);
           }
+          assert.deepEqual(await writes(),beforeRotation,'scrolling and rotating the Approach panel send no commands');
           await click('[data-panel-close]');
           win.setContentSize(320,844);
           await ready('.panel-canvas.phone');
@@ -1635,7 +1659,9 @@ async function browser() {
         await checkGrip();
         await capture('mcp-' + width + '.png');
         if (width === 320) {
-          win.setContentSize(320,568);
+          // Auto fit now fits the MCP at 320x568. Leave room for the
+          // browser bars so this test still exercises scroll restoration.
+          win.setContentSize(320,480);
           await checkWidth(320);
           const scrollPosition = () => evaluate("return document.querySelector('.panel-canvas').scrollTop;");
           await evaluate("document.querySelector('.panel-canvas').scrollTop=100;");
@@ -2600,10 +2626,11 @@ async function browser() {
         await click('[data-panel-full]');
         await ready('.panel-canvas.tablet');
         if (name === 'Flight deck' || name === 'Overhead') {
-          for (const [width,height] of [[1180,820],[768,930]]) {
+          for (const [width,height] of [[1366,1024],[1180,820],[768,930]]) {
             win.setContentSize(width,height);
             assert(await settled('return innerWidth===' + width + ' && innerHeight===' + height + ';',Boolean));
-            await fitsScreen(name + ' fits the tablet');
+            if (name === 'Overhead' && height === 820) await checkScrollingGrid(name);
+            else await fitsScreen(name + ' fits the tablet');
             assert(await evaluate(`const levers=[...document.querySelectorAll('.panel-canvas .face:has(.lever)')];
               return levers.length>0 && levers.every(face=>face.querySelector('.lbl').getBoundingClientRect().bottom
                 <=face.querySelector('button.matte').getBoundingClientRect().top+.5);`),
@@ -2612,7 +2639,8 @@ async function browser() {
         } else {
           for (const landscape of [true, false]) {
             await resizePhone(landscape);
-            await fitsScreen(name + ' fits the phone');
+            if (landscape && name === 'Radios' && aircraft === 'pmdg-737') await checkScrollingGrid(name);
+            else await fitsScreen(name + ' fits the phone');
           }
         }
         return (await writes()).length;
@@ -2625,6 +2653,15 @@ async function browser() {
       assert.match(await windowLabel('heading.set'), /159 °/);
       assert.equal(await evaluate(`return document.querySelector('${guidance('autopilot1.set')} button.pad').getAttribute('aria-pressed');`), 'true');
       await capture('inibuilds-a380-flight-deck.png');
+      await closeSystem();
+      // Resizing in landscape can push the two-line AUTO FLIGHT button into the row below.
+      await openSystem('tfdi-md-11', 'Flight deck', { 'afs.apState':'ap1', 'afs.apMaster':true });
+      for (const [width,height] of [[915,412],[844,390]]) {
+        win.setContentSize(width,height);
+        assert(await settled('return innerWidth===' + width + ' && innerHeight===' + height + ';',Boolean));
+        await checkScrollingGrid('MD-11 Flight deck at ' + width);
+        assert.equal(await evaluate(`return document.querySelector('${guidance('autoflight.request')} button.pad small').textContent;`), 'AP1');
+      }
       await closeSystem();
       const transfer = '[data-instrument="radios.com2.swap"] .transfer';
       const radioStart = await openSystem(STOCK_737, 'Radios', {
@@ -2678,7 +2715,8 @@ async function browser() {
           for (const [width,height] of [[1180,820],[844,390],[320,720]]) {
             win.setContentSize(width,height);
             assert(await settled('return innerWidth===' + width + ' && innerHeight===' + height + ';',Boolean));
-            await fitsScreen('737 radios fit at ' + width);
+            if (width === 844) await checkScrollingGrid('737 radios');
+            else await fitsScreen('737 radios fit at ' + width);
             assert(await evaluate(`const tile=document.querySelector('${vhf2} .face');
               const buttons=[...tile.querySelectorAll('.vhf-steps button')];
               return !tile.querySelector('.rotor') && buttons.length===4

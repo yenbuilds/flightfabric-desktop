@@ -16,6 +16,9 @@ type Control = Press & {
   increase?: Press; decrease?: Press;
 };
 type Alias = { command: string; value?: boolean | string | number };
+// Keep a disabled phrase in the catalogue so a broken override cannot
+// silently operate a different control at a lower priority.
+type CompiledAliases = Record<string, Alias | { command: null }>;
 type LocalAircraft = {
   category?: string;
   engines?: { count: number; type: string };
@@ -24,7 +27,7 @@ type LocalAircraft = {
 type Fields = Record<string, { sources: [AircraftIntegrationFieldSource] }>;
 type Document = {
   override?: string; id?: string; name?: string; match?: { msfsTitles: string[] };
-  add?: Record<string, Control>; replace?: Record<string, Control>; aliases?: Record<string, Alias>;
+  add?: Record<string, Control>; replace?: Record<string, Control>; aliases?: Record<string, unknown>;
   aircraft?: LocalAircraft; fields?: Fields;
 };
 type AircraftDocument = {
@@ -34,8 +37,8 @@ type AircraftDocument = {
   }>;
   integration?: { id?: string; controlDefaults: Document; fields?: Fields };
 };
-export type AircraftControlDefaults = Pick<Document, 'add' | 'replace' | 'aliases'> & {
-  schemaVersion: 1; override: string;
+export type AircraftControlDefaults = Pick<Document, 'add' | 'replace'> & {
+  schemaVersion: 1; override: string; aliases?: Record<string, Alias>;
 };
 type StandardWrite = {
   type: 'standard'; name: string; control: 'lights' | 'autopilot' | 'radios' | 'spoilers' | 'autobrake';
@@ -52,7 +55,7 @@ type Configuration = {
 };
 export type CompiledAircraft = {
   key: string; name: string; titles: string[]; profile: object; configuration: Configuration;
-  controls: Map<string, LocalControl>; aliases: Record<string, Alias>;
+  controls: Map<string, LocalControl>; aliases: CompiledAliases;
 };
 export type AircraftControlCompiler = {
   base: (override: string | undefined, titles: readonly string[]) => {
@@ -60,14 +63,20 @@ export type AircraftControlCompiler = {
     defaults?: CompiledAircraft;
   } | null;
   definitions: Configuration['definitions'];
-  speechPatterns: readonly string[];
+  incompletePhrases: ReadonlySet<string>;
   eligible: (profile: object, binding: AircraftCommandBinding) => boolean;
   normalizeAlias: (definition: AircraftCommandDefinition, binding: AircraftCommandBinding | undefined, alias: Alias) => Alias | null;
 };
 
 const GENERIC = 'bundled/msfs/generic';
 const lightId = /^lights\.(nav|beacon|strobe|landing|taxi|wing|logo|wheelWell)\.set$/;
-const { definitions } = require('../profiles/user-aircraft-schema.json');
+const schema = require('../profiles/user-aircraft-schema.json');
+// Keep the file shape and limits strict. Check each phrase and binding
+// separately so one invalid entry cannot discard unrelated controls.
+const { propertyNames, additionalProperties, ...aliasMap } = schema.definitions.aliases;
+const definitions = { ...schema.definitions, aliases: aliasMap };
+const validatePhrase = createDocumentValidator<string>(propertyNames);
+const validateAlias = createDocumentValidator<Alias>({ definitions, ...additionalProperties });
 const validateVoice = createDocumentValidator<Document>({ definitions, $ref: '#/definitions/voice' });
 const validateAircraft = createDocumentValidator<Document>({ definitions, $ref: '#/definitions/aircraft' });
 const validateDocument = createDocumentValidator<AircraftDocument>({ definitions, $ref: '#/definitions/aircraftDocument' });
@@ -162,46 +171,42 @@ function indicationSource(item: Control, input: AircraftCommandInput, fields: Fi
   return { id, name: source.route.name, decode };
 }
 
-// Reserve the whole spoken input slot, including incomplete and invalid values.
-export function reservedPhraseMatcher(patterns: readonly string[]) {
-  const literals = new Set<string>();
-  const slots: string[][] = [];
-  for (const raw of patterns) {
-    const pattern = raw.toLowerCase();
-    if (!pattern.includes('{value}')) literals.add(pattern);
-    else {
-      const [prefix, suffix] = pattern.split('{value}').map(part => part.trim());
-      slots.push([prefix, suffix]);
-      if (prefix.startsWith('set ')) slots.push([prefix.slice(4), suffix]);
-    }
-  }
-  return (key: string) => literals.has(key) || slots.some(([prefix, suffix]) => (prefix || suffix)
-    && (!prefix || key === prefix || key.startsWith(prefix + ' '))
-    && (!suffix || key === suffix || key.endsWith(' ' + suffix)));
-}
-
-function compileAliases(data: Document, compiler: AircraftControlCompiler, configuration?: Configuration) {
-  const result: Record<string, Alias> = Object.create(null);
-  if (!data.aliases) return result;
-  // Shared phrases stay reserved even on an aircraft which lacks the command.
-  const reserved = reservedPhraseMatcher(compiler.speechPatterns);
-  for (const [phrase, alias] of Object.entries(data.aliases || {})) {
+function compileAliases(data: Document, compiler: AircraftControlCompiler, configuration?: Configuration,
+  report?: (error: Error) => void): CompiledAliases {
+  const result: CompiledAliases = Object.create(null);
+  const issues: string[] = [];
+  const reject = (reason: string) => {
+    if (!report) throw new Error(reason); // Bundled defaults must be valid in full.
+    issues.push(reason);
+  };
+  for (const [phrase, alias] of Object.entries(data.aliases ?? {})) {
     const key = phrase.toLowerCase();
+    if (!validatePhrase(phrase)) {
+      reject('Invalid voice phrase. Use at least two words with single spaces');
+      continue;
+    }
+    if (compiler.incompletePhrases.has(key) || /^(show|open) .+ panel$/.test(key)) {
+      reject(`Incomplete or reserved phrase "${phrase}"`);
+      continue;
+    }
+    const duplicate = Object.hasOwn(result, key);
+    result[key] = { command: null };
+    if (duplicate || !validateAlias(alias)) {
+      reject(`${duplicate ? 'Duplicate' : 'Invalid'} alias "${phrase}"`);
+      continue;
+    }
     const definition = (configuration?.definitions ?? compiler.definitions)[alias.command];
     const binding = configuration?.bindings.find(item => item.commandId === alias.command);
-    if (result[key] || reserved(key) || /^(show|open) .+ panel$/.test(key)) {
-      throw new Error(`Duplicate or reserved phrase "${phrase}"`);
-    }
     const numeric = key.endsWith(' {value}');
     const normalized = definition && (!configuration || binding)
       && (alias.command.startsWith('user.') || (binding?.speech ?? definition.speech)?.patterns.length)
       && (numeric ? (binding?.input ?? definition.input).kind === 'number' && alias.value === undefined && alias
         : compiler.normalizeAlias(definition, binding, alias));
-    if (!normalized) {
-      throw new Error(`aliases.${phrase} has an unavailable command or invalid value`);
-    }
-    result[key] = normalized;
+    if (normalized) result[key] = normalized;
+    else reject(`Alias "${phrase}" has an unavailable command or invalid value`);
   }
+  // Keep diagnostics bounded to one message per file.
+  if (issues.length) report?.(new Error(issues[0] + (issues.length > 1 ? ` (+${issues.length - 1} more)` : '')));
   return result;
 }
 
@@ -284,7 +289,8 @@ function compileControl(item: Control, commandId: string, input: AircraftCommand
     ...(route.read ? { indication: { fields: [field] } } : {}) } };
 }
 
-export function compileAircraft(data: Document, compiler: AircraftControlCompiler, bundled = false): CompiledAircraft {
+export function compileAircraft(data: Document, compiler: AircraftControlCompiler, bundled = false,
+  reportAlias?: (error: Error) => void): CompiledAircraft {
   const { override, id, name, match } = data;
   if (override ? (id || name || match || override === GENERIC) : (!id || !name || !match)) {
     throw new Error('Use either a concrete override or id, name and match.msfsTitles');
@@ -348,7 +354,8 @@ export function compileAircraft(data: Document, compiler: AircraftControlCompile
     }
   }
   const configuration = { id: base.id, bindings: [...bindings.values()], definitions };
-  return { profile: base.profile, key, name: name || base.name, titles, configuration, controls: routes, aliases: compileAliases(data, compiler, configuration) };
+  return { profile: base.profile, key, name: name || base.name, titles, configuration, controls: routes,
+    aliases: compileAliases(data, compiler, configuration, reportAlias) };
 }
 
 function directory(folder: string) {
@@ -366,7 +373,7 @@ class UserAircraft {
   private readonly titles = new Map<string, object>();
   readonly profiles: { name: string; qualifiedId: string; simulator: string }[] = [];
   readonly issues: string[] = [];
-  aliases: Record<string, Alias> = {};
+  aliases: CompiledAliases = {};
   get(profile: unknown) { return profile && typeof profile === 'object' ? this.views.get(profile) : undefined; }
   studio(key: string) { return this.studios.get(key); }
   select<T extends object>(base: T, key: string, title: unknown): T {
@@ -391,7 +398,10 @@ class UserAircraft {
       if (!directory(root) || !directory(folder)) return;
       const voice = path.join(folder, 'voice.yaml');
       try {
-        if (fs.lstatSync(voice, { throwIfNoEntry: false })) this.aliases = compileAliases(checked(readUserYaml(voice), validateVoice), compiler);
+        if (fs.lstatSync(voice, { throwIfNoEntry: false })) {
+          this.aliases = compileAliases(checked(readUserYaml(voice), validateVoice), compiler, undefined,
+            error => report('voice.yaml', error));
+        }
       } catch (error) { report('voice.yaml', error); }
       if (!directory(aircraft)) return;
       const files: string[] = [];
@@ -411,10 +421,7 @@ class UserAircraft {
       for (const file of files.sort()) {
         try {
           const document = readAircraft(path.join(aircraft, file));
-          const plane = compileAircraft(document, compiler);
-          if (Object.keys(plane.aliases).some(key => Object.hasOwn(this.aliases, key))) {
-            throw new Error('Repeated phrase from voice.yaml');
-          }
+          const plane = compileAircraft(document, compiler, false, error => report(file, error));
           const claims = [plane.key, ...plane.titles.map(title => 'title:' + title)];
           for (const claim of claims) {
             if (claimed.has(claim)) conflicts.add(claim);

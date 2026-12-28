@@ -810,7 +810,7 @@ button:active:enabled:not(.lever), .lever:active:enabled > span { filter:brightn
 .stem:after{content:''; position:absolute; inset:-10% -11% auto; height:30%; background:linear-gradient(rgb(var(--foreground)),#b5c1c9 29%,#7d8893); border-radius:50%; box-shadow:0 1px 3px #1d232b}
 .on .stem{transform:rotateX(0deg)}
 /* Leave the centre of each 44px end button clear even after scaling. */
-.gearSlot{width:19%; max-width:30px; border-radius:8px; inset-block:max(17.5%,26px); background:#151a20; position:absolute; box-shadow:inset 1px 4px 5px #000e,0 1px 1px #d4deec6e}
+.gearSlot{width:19%; max-width:30px; border-radius:8px; inset-block:max(17.5%,32px); background:#151a20; position:absolute; box-shadow:inset 1px 4px 5px #000e,0 1px 1px #d4deec6e}
 .gearSlot i{position:absolute; width:min(60cqw,84px); left:50%; height:35%; top:65%; transform:translate(-50%,0); border-radius:24%; transition:top .24s; background:linear-gradient(#020408a1,transparent 14%,#9aa4b145 45%,#0506097d 85%,#070b0d),repeating-linear-gradient(90deg,#25292f 0 4px,#0b0f14 5px 7px); box-shadow:0 5px 7px #000b,inset 0 1px #fff3; border:2px solid #101419}
 .gearSlot i:after{content:''; position:absolute; inset:42% 12%; border-radius:5px; background:#d9dce0; box-shadow:0 1px 3px #0009}
 .on .gearSlot i{top:0}
@@ -1130,8 +1130,11 @@ dialog.adjust {
   .guidance.metal .pad { font-size:clamp(9px,16cqw,12px); }
   .guidance .face .softset,.guidance .face .setting { font-size:11px; }
 }
-@container (max-width:57px) {
+/* Only the decorative tick marks extend beyond the dial's hit area. */
+@container (max-width:57px) or (max-height:113px) {
   .guidance .num .rotor::before { display:none; }
+}
+@container (max-width:57px) {
   .guidance.metal .num .rotor, .guidance.metal.vertical .num .rotor { min-width:0; min-height:44px; width:min(100%,44px); }
   .guidance.metal .lbl, .guidance .face .lbl { font-size:9px; }
   .guidance .face .matte { font-size:9px; }
@@ -1147,11 +1150,12 @@ dialog.adjust {
 @container (min-height:120px) {
   .guidance.metal .pad { height:min(94%,105cqw,144px); }
 }
-/* A two-row dial without push/pull actions still fits its label, display
-   and independent touch control on a short landscape phone. */
+/* Compact the bezel before taking space from the dial or mode buttons. */
+@container (min-height:106px) and (max-height:177px) {
+  .guidance.metal .num.face:has(.assembly) { padding-block:2px; gap:1px; }
+  .guidance.metal .num.face:has(.assembly) .lbl { margin-block:0; font-size:11px; line-height:1; letter-spacing:.04em; }
+}
 @container (min-height:106px) and (max-height:150px) {
-  .guidance.metal:not(.push-pull) .num.face:has(.assembly) { padding-block:2px; gap:1px; }
-  .guidance.metal:not(.push-pull) .num.face:has(.assembly) .lbl { margin-block:0; font-size:11px; line-height:1; letter-spacing:.04em; }
   .guidance.metal:not(.push-pull) .num .assembly { display:flex; }
   .guidance.metal:not(.push-pull) .num .rotor { width:44px; height:44px; }
 }

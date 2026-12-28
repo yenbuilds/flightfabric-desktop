@@ -3534,63 +3534,54 @@ body.ff-app-shell.timeline-viewer-modal-open {
   bottom: 0.75rem;
 }
 
+/* The 3D map can be short even on a tablet. Reserve the readouts and
+   Follow button at their actual heights and let only the legend scroll. */
+.map-view-3d-active .live-map-overlays {
+  position: absolute;
+  inset: 0.75rem;
+  z-index: 800;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.live-map-overlays .map-3d-hud {
+  position: static;
+  flex: none;
+  max-width: 100%;
+}
+
 .map-view-3d-active .live-map-controls {
-  bottom: 0.75rem;
+  position: static;
+  min-height: 0;
+  max-width: 100%;
+  margin-top: auto;
+}
+
+.live-map-overlays #live-map-center-btn {
+  flex: none;
 }
 
 .live-map-controls .map-3d-legend {
   position: static;
   width: 15rem;
   max-width: 100%;
+  min-height: 0;
+  max-height: 100%;
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+
+.live-map-overlays .map-3d-legend:focus-visible {
+  outline: 2px solid rgb(var(--selection));
+  outline-offset: 2px;
 }
 
 @media (max-width: 760px) {
-  /* Let wrapped readouts reserve their actual height. The recovery action
-     stays whole; unusually long legend notes scroll in the remaining space. */
   .map-view-3d-active .live-map-overlays {
-    position: absolute;
     inset: 0.5rem;
-    z-index: 800;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 0.5rem;
-    pointer-events: none;
-  }
-
-  .live-map-overlays .map-3d-hud {
-    position: static;
-    flex: none;
-    align-self: flex-end;
-    max-width: 100%;
-  }
-
-  .map-view-3d-active .live-map-overlays .live-map-controls {
-    position: static;
-    flex: 0 1 auto;
-    min-height: 0;
-    max-width: 100%;
-    margin-left: auto;
-  }
-
-  .live-map-overlays #live-map-center-btn {
-    flex: none;
-  }
-
-  .live-map-overlays .map-3d-legend {
-    flex: 0 1 auto;
-    min-height: 0;
-    max-height: 100%;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    grid-auto-rows: max-content;
-    align-content: start;
-    pointer-events: auto;
-  }
-
-  .live-map-overlays .map-3d-legend:focus-visible {
-    outline: 2px solid rgb(var(--selection));
-    outline-offset: 2px;
   }
 
   .map-3d-hud {
@@ -3619,11 +3610,6 @@ body.ff-app-shell.timeline-viewer-modal-open {
     display: none;
   }
 
-  .map-view-3d-active .live-map-controls {
-    right: 0.5rem;
-    bottom: 0.5rem;
-  }
-
   .live-map-controls .map-3d-legend {
     width: 12rem;
   }
@@ -3649,14 +3635,9 @@ body.ff-app-shell.timeline-viewer-modal-open {
 /* Short landscape maps need the action beside the legend to clear the HUD. */
 @media (min-width: 480px) and (max-height: 500px) {
   .map-view-3d-active .live-map-controls {
-    left: 0.75rem;
-    max-width: none;
+    width: 100%;
     flex-direction: row;
     justify-content: space-between;
-  }
-
-  .map-view-3d-active .live-map-overlays .live-map-controls {
-    width: 100%;
   }
 
   .map-view-3d-active .live-map-target-overlay {

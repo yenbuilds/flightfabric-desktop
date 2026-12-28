@@ -1880,6 +1880,14 @@ test('command bindings are checked against their integration and the shared voca
     ['generic without a generic binding', i => { i.commands.bindings['test.preset.run'] = 'generic'; }, /has no generic binding/],
     ['choice outside the input', i => { i.commands.bindings['test.light.set'].choices = { on: 'test.set' }; },
       /choices on are not values of its boolean input/],
+    ['spoken selector on a number', (_i, v) => {
+      v.commands['test.level.set'].speech = { patterns: ['level {value}'], valueAliases: { high: 'max' } };
+    }, /require an enum input/],
+    ['spoken selector outside the aircraft choices', (i, v) => {
+      v.commands['test.level.set'] = { label: 'Level', input: { kind: 'enum', values: ['off', 'high'] },
+        speech: { patterns: ['level {value}'] } };
+      i.commands.bindings['test.level.set'] = { choices: { off: 'test.set', high: 'test.set' }, valueAliases: { dim: 'low' } };
+    }, /must name an available enum value/],
     ['changed input kind', i => { i.commands.bindings['test.level.set'] = { action: 'test.set', input: { kind: 'boolean' } }; },
       /input must stay number/],
     ['own value on an input request', i => { i.commands.bindings['test.level.set'] = { action: 'test.set', value: 3 }; },

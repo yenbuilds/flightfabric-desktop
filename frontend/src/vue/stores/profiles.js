@@ -152,7 +152,7 @@ export const useProfilesStore = defineStore('profiles', () => {
         }
         customProfiles.value = Array.isArray(msg.customProfiles) ? msg.customProfiles : [];
         if (msg.customIssues?.length) {
-          notify('error', 'Custom files ignored', msg.customIssues[0] + ' Bundled controls remain available. Correct the file and restart.');
+          notify('error', 'Custom configuration issue', msg.customIssues[0] + ' Correct the file and restart.');
         }
         installedProfiles.value = Array.isArray(msg.profiles)
           ? msg.profiles.filter((profile) => profile?.namespace === 'bundled')

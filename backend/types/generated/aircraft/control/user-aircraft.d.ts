@@ -30,6 +30,9 @@ type Alias = {
     command: string;
     value?: boolean | string | number;
 };
+type CompiledAliases = Record<string, Alias | {
+    command: null;
+}>;
 type LocalAircraft = {
     category?: string;
     engines?: {
@@ -56,13 +59,14 @@ type Document = {
     };
     add?: Record<string, Control>;
     replace?: Record<string, Control>;
-    aliases?: Record<string, Alias>;
+    aliases?: Record<string, unknown>;
     aircraft?: LocalAircraft;
     fields?: Fields;
 };
-export type AircraftControlDefaults = Pick<Document, 'add' | 'replace' | 'aliases'> & {
+export type AircraftControlDefaults = Pick<Document, 'add' | 'replace'> & {
     schemaVersion: 1;
     override: string;
+    aliases?: Record<string, Alias>;
 };
 type StandardWrite = {
     type: 'standard';
@@ -94,7 +98,7 @@ export type CompiledAircraft = {
     profile: object;
     configuration: Configuration;
     controls: Map<string, LocalControl>;
-    aliases: Record<string, Alias>;
+    aliases: CompiledAliases;
 };
 export type AircraftControlCompiler = {
     base: (override: string | undefined, titles: readonly string[]) => {
@@ -105,14 +109,13 @@ export type AircraftControlCompiler = {
         defaults?: CompiledAircraft;
     } | null;
     definitions: Configuration['definitions'];
-    speechPatterns: readonly string[];
+    incompletePhrases: ReadonlySet<string>;
     eligible: (profile: object, binding: AircraftCommandBinding) => boolean;
     normalizeAlias: (definition: AircraftCommandDefinition, binding: AircraftCommandBinding | undefined, alias: Alias) => Alias | null;
 };
 export declare function normalizeAircraftTitle(title: unknown): string;
 export declare function readAircraft(file: string): Document;
-export declare function reservedPhraseMatcher(patterns: readonly string[]): (key: string) => boolean;
-export declare function compileAircraft(data: Document, compiler: AircraftControlCompiler, bundled?: boolean): CompiledAircraft;
+export declare function compileAircraft(data: Document, compiler: AircraftControlCompiler, bundled?: boolean, reportAlias?: (error: Error) => void): CompiledAircraft;
 declare class UserAircraft {
     private views;
     private readonly studios;
@@ -123,7 +126,7 @@ declare class UserAircraft {
         simulator: string;
     }[];
     readonly issues: string[];
-    aliases: Record<string, Alias>;
+    aliases: CompiledAliases;
     get(profile: unknown): CompiledAircraft;
     studio(key: string): object;
     select<T extends object>(base: T, key: string, title: unknown): T;

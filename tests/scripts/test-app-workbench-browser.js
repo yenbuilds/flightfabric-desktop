@@ -965,6 +965,7 @@ async function browser() {
             if (name === 'Flight deck') {
               assert(preview.every(id => ids.includes(id)), key + ' keeps its own guidance controls');
               assert(ids.includes('surfaces.gear.set') && ids.includes('surfaces.flaps.set'), key);
+              assert(ids.length <= 32, key + ' keeps the original Flight deck density when personal panels grow');
             }
             if (name === 'Overhead') {
               assert(ids.includes('cabin.seatBelts.set') && ids.includes('lights.landing.set'), key);
@@ -1542,13 +1543,13 @@ async function browser() {
       await key('Escape');
       assert(!await visible('.expanded'), 'a second Escape exits full screen');
       // Fill the remaining slots using the catalogue, reserving flaps for a replacement.
-      await studioState(`for (let i=${await tileCount()}; i<32; i++) {
+      await studioState(`for (let i=${await tileCount()}; i<64; i++) {
         find('[data-panel-add][data-can-drag]:not([data-panel-add="surfaces.flaps.set"])').click();
         await workbenchTest.nextTick();
         find('.place-on-grid .ff-button-secondary').click();
         await workbenchTest.nextTick();
       }`);
-      assert.equal(await tileCount(), 32);
+      assert.equal(await tileCount(), 64);
       await search('flaps');
       await pick('[data-panel-add="surfaces.flaps.set"]');
       assert(await inView('.place-on-grid') && await studioState(`return find('.place-on-grid').innerText.includes('Panel full')
@@ -1560,7 +1561,7 @@ async function browser() {
         'a full mixed panel retains all four pairs of FCU push and pull buttons');
       await pick(heading);
       await pick('.inspector .ff-button-primary');
-      assert(await inView('[data-instrument="surfaces.flaps.set"]') && !await visible(heading) && await tileCount()===32,
+      assert(await inView('[data-instrument="surfaces.flaps.set"]') && !await visible(heading) && await tileCount()===64,
         'a confirmed replacement still works at the limit');
       await pick('[data-panel-undo]');
       await pick(heading);

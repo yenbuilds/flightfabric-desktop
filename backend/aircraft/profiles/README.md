@@ -58,11 +58,79 @@ one [voice command](../aircraft-definitions/shared-commands.yaml) and a fixed
 value within its input range. Omit `value` for commands with no input.
 For a spoken number, end the phrase with `{value}` and omit the fixed value.
 For example, `"turn heading to {value}": { command: flightGuidance.heading.set }`
-accepts “turn heading to two seven zero” wherever that command is available. Built-in
-commands, panel navigation and SimBrief questions retain their meaning.
-Panel lighting phrases are reserved even on aircraft that lack those controls. The
-Settings microphone test shows the transcript without sending commands. Try
-clearer wording if recognition is unreliable. The vocabulary stays unchanged.
+accepts “turn heading to two seven zero” wherever that command is available.
+
+You can include “minus” or “negative” just before `{value}`. For example,
+`"select rate negative {value}": { command: flightGuidance.verticalSpeed.set }`
+turns “select rate negative five hundred” into −500 feet per minute.
+For decimal settings, “point” and “decimal” work the same way.
+`"target mach point {value}": { command: flightGuidance.mach.set }`
+accepts “target Mach point seven eight” for Mach 0.78.
+
+For altitude commands, “flight level” before the number means hundreds of feet.
+With `"climb to flight level {value}": { command: flightGuidance.altitude.set }`,
+“climb to flight level two hundred” selects 20,000 feet. The built-in
+“set altitude 300” selects 30,000 feet. Say “set altitude 300 feet” for 300 feet.
+
+The Settings microphone test shows the transcript without sending commands.
+Personal phrases change what FlightFabric does with the transcript. They
+do not train the recognizer.
+
+### Override a voice phrase
+
+FlightFabric tries the words it heard first. If nothing matches, it corrects
+common recognition errors while keeping the command wording. Only if that
+also fails does it try dropping an optional “to” before a setting.
+
+When several phrases match at the same stage, the highest priority wins.
+
+1. The active MSFS aircraft's personal YAML file
+2. Global `Custom\voice.yaml` for either simulator
+3. Phrases bundled with the aircraft
+4. Standard FlightFabric commands
+
+If you define `"panel lights to {value}"`, both “panel lights to fifty” and
+“uh panel lights to fifty” use it. “Panel lights fifty” stays separate.
+
+For example, “let’s hit it” normally runs the takeoff lights preset. To turn
+on just the landing lights on the FlyByWire A32NX, save this in
+`Custom\Aircraft\my-a32nx.yaml`. If you already have a file for this profile,
+add the phrase to its `aliases` section.
+
+```yaml
+schemaVersion: 1
+override: bundled/msfs/fbw-a32nx
+aliases:
+  "lets hit it": { command: lights.landing.set, value: true }
+```
+
+Restart FlightFabric. “Takeoff lights” still runs the preset. Other aircraft
+keep their own meaning for “let’s hit it”, including any global alias you set.
+To undo the change, remove the entry and restart. Remove an empty `aliases`
+section too, or move the file out of the folder if it contained only that alias.
+
+On the desktop, search for a personal phrase to find its control. FlightFabric
+skips reassigned phrases when suggesting what to say. Personal phrases stay
+on the desktop, so paired devices still show the built-in phrases.
+
+- Match a complete phrase or a trailing numeric pattern. For example,
+  `"panel lights {value}": { command: configuration.lighting.all }` changes
+  “panel lights fifty” wherever that command is available. “Set panel lights
+  fifty” is a separate phrase. A fixed phrase can also override one spoken
+  value. Use the words as transcribed, with lowercase or uppercase letters
+  and no punctuation. “Fifty” and “50” are different in a fixed phrase.
+- A fixed phrase supplies its own setting. For example, on the A32NX,
+  `"flaps clean": { command: surfaces.flaps.set, value: "up" }` selects flaps up.
+  `"landing lights out": { command: lights.landing.set, value: false }` switches
+  the landing lights off. Use the exact wording you intend to say.
+- You can define `"panel lights to full": { command: configuration.lighting.all, value: 100 }`
+  alongside `"panel lights {value}"`. Invalid numbers still send nothing.
+- Different actions at the same winning priority are ambiguous. If the winning command
+  is unavailable or its value is invalid, nothing is sent. FlightFabric
+  never tries a lower-priority command instead.
+- Panel navigation, SimBrief questions and incomplete requests such as
+  “set heading” stay reserved. Voice phrases do not change panel buttons,
+  command permissions or simulator bindings.
 
 ### Change a switch on an existing MSFS aircraft
 
@@ -317,9 +385,11 @@ calculator expressions, SDK calls and scripts are unavailable.
   Use the same encoding for writing and reading. Boolean switches default
   to `values: { off: 0, on: 1 }`. Stale or unrecognised positions show as unknown.
 - Limit each file to 64 KiB, 64 controls and 128 phrases. Up to 64 aircraft
-  files are read. Use one document, no YAML anchors, imports or code. Files
-  with invalid entries or conflicting aircraft matches are ignored. Check
-  desktop diagnostics, correct the indicated file and restart.
+  files are read. Use one document, no YAML anchors, imports or code.
+  A bad alias entry leaves other phrases and controls available. Check
+  desktop diagnostics for the first error in each file, correct it and
+  restart. Invalid YAML (including duplicate keys), invalid file structure,
+  invalid controls and conflicting aircraft matches still invalidate a file.
 - If using AI, give it the schema, an example and the actual variable names
   and values. Check every mapping before use. A valid LVar can affect the
   wrong system. Test one control at a time while parked and verify the result

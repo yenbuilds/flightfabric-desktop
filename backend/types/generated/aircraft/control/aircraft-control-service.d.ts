@@ -14,6 +14,7 @@ export declare function buildPanelDesignCatalogue(profile: GenericRecord): {
             fixedInputs?: Readonly<Record<string, Readonly<{
                 value: boolean;
             }>>>;
+            valueAliases?: Readonly<Record<string, string>>;
             hints?: readonly string[];
             patterns: readonly string[];
         }>;

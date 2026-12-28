@@ -107,8 +107,7 @@ async function apply(target) {
   }
 }
 const label = target => brightnessLabel(id(target), Boolean(command('flood')));
-const voice = target => command(target)?.speech?.example || ({ cockpit: command('flood') ? 'panel lights fifty percent' : 'cockpit lights fifty percent', flood: 'flood lights zero percent',
-  displays: 'displays seventy five percent', all: 'all cockpit lights fifty percent' })[target];
+const voice = target => controls.commandVoiceExample(command(target));
 </script>
 
 <template>
@@ -146,7 +145,7 @@ const voice = target => command(target)?.speech?.example || ({ cockpit: command(
             {{ applying === target ? 'Applying…' : 'Set' }}
           </button>
         </div>
-        <p class="mt-2 text-xs text-gray-400">Say “{{ voice(target) }}”</p>
+        <p v-if="voice(target)" class="mt-2 text-xs text-gray-400">Say “{{ voice(target) }}”</p>
         <p v-if="notice(target)" :id="`lighting-${target}-reason`" class="mt-2 text-xs text-amber-300" role="status">{{ notice(target) }}</p>
       </form>
       </component>
