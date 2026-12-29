@@ -1,6 +1,6 @@
 {
-  "version": "0.15.1",
-  "downloadUrl": "https://github.com/yenbuilds/flight-fabric/releases/download/v0.15.1/FlightFabric.Setup.0.15.1.exe",
-  "message": "Public alpha · Install or remove the MSFS 2024 toolbar in linked Community folders. FlightFabric checks the destination and warns you if your packages drive is offline.",
+  "version": "0.16.0",
+  "downloadUrl": "https://github.com/yenbuilds/flight-fabric/releases/download/v0.16.0/FlightFabric.Setup.0.16.0.exe",
+  "message": "Public alpha · Share panels across supported aircraft variants, add up to 64 controls per panel and preview voice commands in Settings without sending them to the aircraft.",
   "urgent": false
 }
