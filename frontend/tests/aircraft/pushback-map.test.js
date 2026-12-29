@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderPushbackMap } from '../../src/aircraft/pushback-map.js';
+import { renderPushbackMap } from '../../src/aircraft/ground/pushback-map.js';
 
 function svgRoot() {
   const document = { createElementNS: (_ns, tag) => new Element(tag) };

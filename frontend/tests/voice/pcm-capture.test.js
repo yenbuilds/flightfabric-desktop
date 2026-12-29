@@ -5,7 +5,7 @@ import {
   createMicrophoneConstraints,
   discoverAudioInputDevices,
   enumerateAudioInputDevices,
-} from '../../src/voice/pcm-capture.js';
+} from '../../src/voice/audio/pcm-capture.js';
 
 test('microphone constraints preserve raw capture by default', () => {
   assert.deepEqual(createMicrophoneConstraints(), {

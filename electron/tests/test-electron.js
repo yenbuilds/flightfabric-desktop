@@ -46,7 +46,7 @@ const {
   installSessionPermissionPolicy,
   isTrustedRendererPermission,
 } = require('../security/session-permission-policy');
-const { resolveBackendEntry } = require('../../scripts/backend-runtime-paths');
+const { resolveBackendEntry, REQUIRED_SHARED_RUNTIME_FILES } = require('../../scripts/backend-runtime-paths');
 const { resolveProfile, validateProfile } = require('../../scripts/release-profile-loader');
 const { getFileMatchers } = require('app-builder-lib/out/fileMatcher');
 const { ZIPFORMER_MODEL } = require('../voice/voice-model-manifest');
@@ -242,6 +242,9 @@ test(
 section('External URL Policy');
 
 for (const [label, url] of [
+  ['FlightFabric homepage', 'https://flightfabric.com/'],
+  ['FlightFabric guide on the apex domain', 'https://flightfabric.com/docs/getting-started/'],
+  ['FlightFabric installation guide', 'https://www.flightfabric.com/install/'],
   ['FlightFabric stable support page', 'https://www.flightfabric.com/support/'],
   ['FlightFabric update highlights for an offered version', 'https://www.flightfabric.com/?version=0.13.3'],
   ['FlightFabric corresponding source', 'https://github.com/yenbuilds/flight-fabric/releases'],
@@ -254,6 +257,8 @@ for (const [label, url] of [
   ['future desktop tagged release', 'https://github.com/yenbuilds/flightfabric-desktop/releases/tag/v0.12.5'],
   ['future desktop release asset', publishedInstallerUrl('0.12.5').replace('/flight-fabric/', '/flightfabric-desktop/')],
   ['case-insensitive future desktop path', 'https://github.com/YENBUILDS/FLIGHTFABRIC-DESKTOP/RELEASES/latest'],
+  ['MobiFlight documentation homepage', 'https://docs.mobiflight.com/'],
+  ['MobiFlight documentation outside the WASM guides', 'https://docs.mobiflight.com/features/auto-load-config/'],
   ['MobiFlight install guide', 'https://docs.mobiflight.com/guides/wasm-module/wasm-reinstall/'],
   ['MobiFlight enable guide', 'https://docs.mobiflight.com/guides/wasm-module/enable-in-msfs2024/'],
   ['OpenStreetMap copyright', 'https://www.openstreetmap.org/copyright'],
@@ -290,7 +295,11 @@ for (const [label, url] of [
   ['support tracking parameter', 'https://www.flightfabric.com/support/?src=app-sidebar'],
   ['support fragment', 'https://www.flightfabric.com/support/#top'],
   ['support lookalike host', 'https://www.flightfabric.com.attacker.example/support/'],
-  ['arbitrary first-party path', 'https://www.flightfabric.com/other/'],
+  ['unlisted FlightFabric subdomain', 'https://docs.flightfabric.com/'],
+  ['update highlights on the apex domain', 'https://flightfabric.com/?version=0.13.3'],
+  ['FlightFabric guide over HTTP', 'http://flightfabric.com/docs/'],
+  ['FlightFabric guide with credentials', 'https://user:password@www.flightfabric.com/install/'],
+  ['FlightFabric guide with an empty query', 'https://www.flightfabric.com/install/?'],
   ['other Ko-fi creator', 'https://ko-fi.com/someone-else'],
   ['Ko-fi support page with a source tag', 'https://ko-fi.com/yenbuilds?src=app-footer'],
   ['Ko-fi support page with a numeric source tag', 'https://ko-fi.com/yenbuilds?src=whats-new-2'],
@@ -316,7 +325,11 @@ for (const [label, url] of [
   ['non-default port', 'https://github.com:8443/yenbuilds/flight-fabric/releases/latest'],
   ['query string', 'https://github.com/yenbuilds/flight-fabric/releases/latest?source=renderer'],
   ['fragment', 'https://github.com/yenbuilds/flight-fabric/releases/latest#download'],
-  ['unapproved MobiFlight page', 'https://docs.mobiflight.com/'],
+  ['MobiFlight main site', 'https://mobiflight.com/'],
+  ['MobiFlight documentation lookalike', 'https://docs.mobiflight.com.attacker.example/'],
+  ['MobiFlight documentation on a custom port', 'https://docs.mobiflight.com:8443/guides/'],
+  ['MobiFlight guide with a fragment', 'https://docs.mobiflight.com/guides/#install'],
+  ['MobiFlight guide with an empty fragment', 'https://docs.mobiflight.com/guides/#'],
   ['OpenStreetMap lookalike', 'https://www.openstreetmap.org.attacker.example/copyright'],
   ['leading whitespace', ' https://www.openstreetmap.org/copyright'],
   ['oversized URL', `https://github.com/yenbuilds/flight-fabric/releases/${'a'.repeat(2048)}`],
@@ -945,6 +958,13 @@ test('preserves supported aircraft profile selections', persisted.aircraft?.prof
 test('ignores retired poll-rate input', !Object.hasOwn(persisted.performance || {}, 'pollRateMs'));
 test('does not expose poll rate through launcher settings', !Object.hasOwn(saveResult.settings || {}, 'pollRateMs'));
 test('does not expose backend debug through launcher settings', !Object.hasOwn(saveResult.settings || {}, 'debug'));
+
+// An out-of-range launcher value falls back to 8099, which can match the HTTP port.
+const beforeInvalidPorts = fs.readFileSync(tempSettingsFile, 'utf8');
+const invalidPorts = settingsStore.saveSettings({ ...saveResult.settings, wsPort: 80, httpPort: 8099 });
+test('launcher rejects ports that coincide after normalization without replacing existing settings',
+  invalidPorts.success === false && invalidPorts.message === 'WebSocket and HTTP ports must be different.'
+    && fs.readFileSync(tempSettingsFile, 'utf8') === beforeInvalidPorts);
 
 const runtimeNoEnv = settingsStore.refreshRuntimeNetworkFromSettings(
   { backendWsPort: 8099, backendHttpPort: 8100 },
@@ -2289,7 +2309,7 @@ try {
       }, path.relative(stagedModules, sourcePath));
     },
   });
-  // The aircraft state projections load the same shared flight phases as the packaged backend.
+  // Use the same shared dependencies as the packaged backend.
   copySharedRuntimeAssets(
     path.join(projectRoot, 'dist', 'shared'),
     path.join(resourcesRoot, 'shared'),
@@ -2397,10 +2417,10 @@ try {
     assert(getAircraftReadbackFailureHint('pmdg-777', 'controls.parkingBrake.on').includes('both toe brakes'));
     assert.equal(getAircraftReadbackFailureHint('pmdg-777', 'lights.taxi.on'), '');
     assert.equal(getAircraftReadbackFailureHint('pmdg-737', 'controls.parkingBrake.on'), '');
-    const sharedPhases = path.resolve(process.cwd(), '..', 'shared', 'flight-phases.js');
-    assert(Object.hasOwn(require.cache, sharedPhases), 'Expected the packaged shared flight phases');
+    const sharedFiles = ['flight-phases.js', 'voice-phrases.js'].map(file => path.resolve(process.cwd(), '..', 'shared', file));
+    for (const file of sharedFiles) assert(Object.hasOwn(require.cache, file), 'Expected packaged dependency ' + file);
     for (const loadedPath of Object.keys(require.cache)) {
-      if (loadedPath === sharedPhases) continue;
+      if (sharedFiles.includes(loadedPath)) continue;
       const relative = path.relative(process.cwd(), loadedPath);
       assert(relative && !relative.startsWith('..') && !path.isAbsolute(relative),
         'Runtime dependency escaped the packaged backend: ' + loadedPath);
@@ -2579,23 +2599,17 @@ function probesSharedRuntimeCopy() {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-shared-runtime-copy-'));
   const sourceDir = path.join(tempRoot, 'source');
   const destinationDir = path.join(tempRoot, 'destination');
-  const requiredFiles = [
-    'app-settings-shared.js',
-    'flight-phases.js',
-    'rust-sidecar-artifact.js',
-    'violation-rules.js',
-  ];
   try {
     fs.mkdirSync(sourceDir);
     fs.mkdirSync(destinationDir);
-    for (const fileName of requiredFiles) {
+    for (const fileName of REQUIRED_SHARED_RUNTIME_FILES) {
       fs.writeFileSync(path.join(sourceDir, fileName), `module.exports = ${JSON.stringify(fileName)};\n`);
     }
     fs.writeFileSync(path.join(sourceDir, 'types.d.ts'), 'export {};\n');
     fs.writeFileSync(path.join(destinationDir, 'stale-leftover.js'), 'stale\n');
 
     copySharedRuntimeAssets(sourceDir, destinationDir, tempRoot);
-    return requiredFiles.every((fileName) => fs.existsSync(path.join(destinationDir, fileName)))
+    return REQUIRED_SHARED_RUNTIME_FILES.every((fileName) => fs.existsSync(path.join(destinationDir, fileName)))
       && !fs.existsSync(path.join(destinationDir, 'types.d.ts'))
       && fs.existsSync(path.join(destinationDir, 'stale-leftover.js'));
   } catch {
@@ -2621,12 +2635,7 @@ function probesSharedRuntimeDestinationGuards() {
     fs.mkdirSync(sourceDir);
     fs.mkdirSync(resourcesDir, { recursive: true });
     fs.mkdirSync(outsideDir);
-    for (const fileName of [
-      'app-settings-shared.js',
-      'flight-phases.js',
-      'rust-sidecar-artifact.js',
-      'violation-rules.js',
-    ]) {
+    for (const fileName of REQUIRED_SHARED_RUNTIME_FILES) {
       fs.writeFileSync(path.join(sourceDir, fileName), 'module.exports = {};\n');
     }
     fs.writeFileSync(sentinelPath, 'outside\n');

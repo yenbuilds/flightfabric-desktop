@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { SIMCONNECT_DLL_RELATIVE } = require('../../scripts/simconnect-sdk');
+const { REQUIRED_SHARED_RUNTIME_FILES } = require('../../scripts/backend-runtime-paths');
 const {
   REQUIRED_PACKAGED_BACKEND_STARTUP_FILES,
 } = require('./electron-packaged-startup-files');
@@ -25,10 +26,7 @@ const REQUIRED_PAYLOAD_FILES = [
     path.join('resources', 'backend', ...relativePath.split('/'))
   )),
   path.join('resources', 'frontend', 'index.html'),
-  path.join('resources', 'shared', 'app-settings-shared.js'),
-  path.join('resources', 'shared', 'flight-phases.js'),
-  path.join('resources', 'shared', 'rust-sidecar-artifact.js'),
-  path.join('resources', 'shared', 'violation-rules.js'),
+  ...REQUIRED_SHARED_RUNTIME_FILES.map(file => path.join('resources', 'shared', file)),
 ];
 
 function normalizedPathKey(filePath) {

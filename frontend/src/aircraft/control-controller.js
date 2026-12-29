@@ -3,16 +3,16 @@ import {
   describeAircraftControlAction,
   describeAircraftControlRequest,
   getAircraftControlRequestPendingKey,
-} from './control-ui.js';
-import { comRadioResultText } from './com-radio.js';
-import { baroResultText } from './baro.js';
+} from './controls/control-ui.js';
+import { comRadioResultText } from './avionics/com-radio.js';
+import { baroResultText } from './avionics/baro.js';
 import {
   flapResultText,
   gearResultText,
   spoilerObservationFailureText,
   flightGuidanceObservationFailureText,
   commandObservationFailureText,
-} from './command-result-presentation.js';
+} from './controls/command-result-presentation.js';
 
 export function createAircraftControlController({
   WebSocketRef = WebSocket,
@@ -501,7 +501,8 @@ export function createAircraftControlController({
         ? 'Direct LVAR fallback'
         : '';
       const routeParts = [
-        msg.resolvedBy === 'profile' ? 'Profile override' : 'Generic fallback',
+        msg.commandId?.startsWith('user.preset.') ? 'Personal preset'
+          : msg.resolvedBy === 'profile' ? 'Profile override' : 'Generic fallback',
         stepSummary,
         describeAircraftControlAction(msg.action),
         transportLabel,
@@ -530,19 +531,26 @@ export function createAircraftControlController({
       && stepCount > 0
       && completedStepCount < stepCount
       && (completedStepCount > 0 || executionStarted);
-    const partialStepSummary = hasIncompleteStepProgress
-      ? (completedStepCount > 0
-          ? `${completedStepCount} of ${stepCount} steps ${Array.isArray(msg.acceptedStepLabels) ? 'accepted' : 'completed'} before failure`
-          : `0 of ${stepCount} ${stepCount === 1 ? 'step' : 'steps'} confirmed before failure`)
-      : '';
+    const missingReadback = hasIncompleteStepProgress && Number.isSafeInteger(msg.unconfirmedStepCount)
+      && msg.unconfirmedStepCount > 0 && msg.unconfirmedStepCount <= completedStepCount;
+    let partialStepSummary = '';
+    if (missingReadback) {
+      partialStepSummary = `${completedStepCount} of ${stepCount} steps ran before failure, ${msg.unconfirmedStepCount} unconfirmed`;
+    } else if (hasIncompleteStepProgress) {
+      partialStepSummary = completedStepCount > 0
+        ? `${completedStepCount} of ${stepCount} steps ${Array.isArray(msg.acceptedStepLabels) ? 'accepted' : 'completed'} before failure`
+        : `0 of ${stepCount} ${stepCount === 1 ? 'step' : 'steps'} confirmed before failure`;
+    }
     const partialFailureAdvice = partialStepSummary || executionStarted
       ? 'Verify aircraft state.'
       : '';
+    // The desktop error repeats this warning and the paired error omits it.
+    // Use the same structured progress and failed step on both screens.
     const failureMessage = [
-      Array.isArray(msg.acceptedStepLabels) && msg.acceptedStepLabels.length
+      !missingReadback && Array.isArray(msg.acceptedStepLabels) && msg.acceptedStepLabels.length
         ? `Accepted: ${msg.acceptedStepLabels.join(', ')}` : partialStepSummary,
       msg.failedStepLabel ? `Failed step: ${msg.failedStepLabel}` : '',
-      msg?.error || 'Request failed.',
+      missingReadback ? '' : msg?.error || 'Request failed.',
       partialFailureAdvice,
     ].filter(Boolean).join(' \u00b7 ');
     const routeParts = [
@@ -554,7 +562,7 @@ export function createAircraftControlController({
 
     setFeedback({
       actionText: partialFailureAdvice ? 'Command failed. Verify aircraft state.' : 'Command failed.',
-      routeText: routeParts.length > 0
+      routeText: routeParts.length > 0 && !missingReadback
         ? [routeParts.join(' \u00b7 '), msg?.error || 'Request failed.', partialFailureAdvice]
           .filter(Boolean)
           .join(' \u00b7 ')

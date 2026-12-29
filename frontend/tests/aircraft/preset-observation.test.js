@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { presetSourceUnavailableReason } from '../../src/aircraft/preset-observation.js';
+import { presetSourceUnavailableReason } from '../../src/aircraft/panels/preset-observation.js';
 
 // These are the families on the supported-aircraft list. A live simulator link
 // alone must not enable a preset against missing or different aircraft data.

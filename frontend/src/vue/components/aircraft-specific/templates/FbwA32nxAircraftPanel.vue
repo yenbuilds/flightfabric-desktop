@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { useAircraftControlsStore } from '../../../stores/aircraft-controls.js';
+import { useAircraftControlsStore } from '../../../stores/aircraft/aircraft-controls.js';
 import AircraftSectionRibbon from '../AircraftSectionRibbon.vue';
 import FlyByWireThrottleControl from './FlyByWireThrottleControl.vue';
 

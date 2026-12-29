@@ -4,6 +4,7 @@ import type { AircraftCommandBinding, AircraftCommandDefinition, AircraftCommand
 /** Return independent presentation values; callers cannot mutate the frozen catalogue. */
 export declare function cockpitLightingGroups(adapterId: string): readonly LightingPresetGroup[];
 type GenericRecord = Record<string, any>;
+export declare function filterPanelVoiceHints<T extends Pick<AircraftCommandDefinition, 'speech'>>(commands: T[], aliases?: Record<string, unknown>): T[];
 export type AircraftCommandConfiguration = Readonly<{
     definitions?: Readonly<Record<string, AircraftCommandDefinition>>;
     presets?: CompiledAircraft['configuration']['presets'];
@@ -24,6 +25,7 @@ export declare function loadUserAircraft(root: string, loadBase: Parameters<type
 export declare function resolveAircraftCommandRequest(rawRequest: unknown, profile: unknown): GenericRecord;
 export declare function buildAircraftCommandCatalogue(profile: unknown, options: {
     profileRevision?: unknown;
+    excludeAircraftAliases?: boolean;
     resolveControl: (request: unknown) => GenericRecord;
 }): {
     profileKey: string;
@@ -86,7 +88,7 @@ export declare function buildAircraftCommandCatalogue(profile: unknown, options:
     }) & {
         priority?: number;
     }>;
-    localCommands?: Readonly<{
+    localCommands?: (Readonly<{
         description?: string;
         group: string;
         id: string;
@@ -100,7 +102,9 @@ export declare function buildAircraftCommandCatalogue(profile: unknown, options:
         kind?: "action" | "preset";
         label: string;
         speech?: import("../integration-engine/schemas/command-schema.js").AircraftCommandSpeech;
-    }>[];
+    }> & {
+        brightnessFields?: string[];
+    })[];
     panelProfileKey?: string;
     configurationId: string;
 };

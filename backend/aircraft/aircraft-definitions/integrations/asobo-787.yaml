@@ -25,6 +25,8 @@ integration:
     - bundled/msfs/asobo-787
   presentation:
     templateId: asobo-787
+    directLighting:
+      cockpit: [user.panel1.set, user.panel2.set, user.panel3.set, user.panel4.set, user.panel5.set]
   # Experimental lighting for this profile key only. See docs/MSFS-AIRLINER-LIGHTING.md.
   controlDefaults:
     schemaVersion: 1

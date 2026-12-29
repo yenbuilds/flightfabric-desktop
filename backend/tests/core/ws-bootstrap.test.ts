@@ -328,6 +328,40 @@ test('Preset Studio replies remain private across direct and serialized projecti
   }
 });
 
+test('paired control sessions get bounded personal preset buttons without voice phrases or recipes until access expires', () => {
+  const descriptor = { id: 'user.preset.night', group: 'presets', kind: 'preset',
+    label: 'Night cockpit', input: { kind: 'none' }, brightnessFields: ['lighting.captain'] };
+  const commands = [{ id: 'configuration.lighting.displays', brightnessFields: ['lighting.captain'] }];
+  const controlCapabilities = { aircraftCommands: { commands,
+    personalAliases: { 'going dark': { command: descriptor.id } },
+    localCommands: [
+      { ...descriptor, input: { kind: 'none', value: 55 }, steps: [{ command: 'lights.beacon.set' }],
+        speech: { patterns: ['going dark'] }, brightnessFields: ['lighting.captain', 'private.dimmer'] },
+      { ...descriptor, label: 'C:\\private\\aircraft.cfg' },
+      { ...descriptor, id: 'user.controls.fan' },
+      { ...descriptor, input: { kind: 'number' } },
+    ],
+  } };
+  const phone = { __ffAircraftControlClient: true };
+  for (const message of [
+    { type: 'aircraftProfile', profile: { controlCapabilities }, controlCapabilities },
+    { type: 'dataSources', controlCapabilities },
+  ]) {
+    const encoded = JSON.stringify(message);
+    const projected = projectServerMessageForClient(phone, message);
+    const shared = { aircraftCommands: { commands, localCommands: [descriptor] } };
+    assert.deepEqual(projected?.controlCapabilities, shared);
+    if (message.profile) assert.deepEqual(projected?.profile.controlCapabilities, shared);
+    assert.deepEqual(JSON.parse(projectSerializedServerMessageForClient(phone, encoded)!), projected);
+    phone.__ffAircraftControlClient = false;
+    for (const blocked of [phone, {}, { __ffLoopbackClient: true, __ffToolbarPresetClient: true }]) {
+      assert.doesNotMatch(projectSerializedServerMessageForClient(blocked, encoded) ?? '', /user\.preset|Night cockpit|going dark/);
+    }
+    phone.__ffAircraftControlClient = true;
+    assert.equal(JSON.stringify(message), encoded, 'the desktop catalogue remains unchanged');
+  }
+});
+
 test('only the local desktop receives private aircraft paths and voice aliases', () => {
   const profileMessage = {
     type: 'aircraftProfile',
@@ -957,6 +991,28 @@ test('outbound projection narrows app settings and aircraft-control responses by
     code: 'auth_required',
     error: 'Aircraft controls need the desktop app or a paired phone or tablet.',
   });
+});
+
+test('a paired preset failure retains the unconfirmed count without exposing the recipe or raw error', () => {
+  const result = {
+    type: 'aircraftCommandResult', commandId: 'user.preset.ramp', ok: false, code: 'write_failed',
+    completedStepCount: 1, stepCount: 3, unconfirmedStepCount: 1, executionStarted: true,
+    failedStepLabel: 'APU master ON', error: 'Preset stopped at APU master ON. Earlier changes are unconfirmed.',
+    steps: [{ index: 0, label: 'Beacon', ok: true, code: 'sent_unconfirmed' }],
+  };
+  const paired = { __ffAircraftControlClient: true };
+  const projected = projectServerMessageForClient(paired, result);
+  assert.equal(projected?.unconfirmedStepCount, 1);
+  assert.equal(projected?.steps, undefined);
+  assert.equal(projected?.error, 'Aircraft control request failed.');
+  assert.equal(projectServerMessageForClient({}, result), null);
+  for (const invalid of [
+    { unconfirmedStepCount: -1 }, { unconfirmedStepCount: 0 }, { unconfirmedStepCount: 1.5 },
+    { unconfirmedStepCount: '1' }, { unconfirmedStepCount: 2 }, { completedStepCount: 4 },
+    { completedStepCount: undefined }, { stepCount: undefined }, { stepCount: 65 },
+  ]) {
+    assert.equal(projectServerMessageForClient(paired, { ...result, ...invalid })?.unconfirmedStepCount, undefined);
+  }
 });
 
 test('createWsServer installs outbound projection before connection-time state is sent', async (t) => {
@@ -1716,7 +1772,7 @@ test('live messages and replay restrict voice, SimBrief and storage details by c
   const broadcast = createBroadcast({ wss, eventBus: { emit() {} }, Debug: { log() {} } });
   const local = '127.0.0.1';
   const lan = '192.168.1.25';
-  const subscribe = 'subscribe=voiceStatus,flightPlan,appSettings,diskWarning,flightRecording';
+  const subscribe = 'subscribe=voiceStatus,flightPlan,appSettings,diskWarning,flightRecording,aircraftProfile';
   for (const [host, query, scope, localApp] of [
     [lan, '', 'read-only', false],
     [lan, subscribe, 'aircraft-control', false],
@@ -1747,6 +1803,15 @@ test('live messages and replay restrict voice, SimBrief and storage details by c
     assert.deepEqual(await live(partial), { ...shared, updatedAt: 100, status: 'listening' });
     assert.deepEqual(await replay(final), { ...shared, updatedAt: 200, status: 'unmatched' });
     const desktop = localApp && scope === 'full-control';
+    const button = { id: 'user.preset.night', label: 'Night cockpit', group: 'presets', kind: 'preset', input: { kind: 'none' } };
+    const personalAliases = { 'going dark': { command: button.id } };
+    const aircraftCommands = { commands: [], localCommands: [button], personalAliases };
+    const profile = { type: MSG.AIRCRAFT_PROFILE, profile: { id: 'fixture' }, controlCapabilities: { aircraftCommands } };
+    for (const reply of [await live(profile), await replay(profile)]) {
+      const catalogue = reply.controlCapabilities.aircraftCommands;
+      assert.deepEqual(catalogue.localCommands, desktop || scope === 'aircraft-control' ? [button] : undefined);
+      assert.deepEqual(catalogue.personalAliases, desktop ? personalAliases : undefined);
+    }
     const warning = {
       type: MSG.DISK_WARNING, level: 'critical', freeDiskGb: 1.25, minFreeGb: 2, resumeFreeGb: 3,
       message: 'Low disk space: 1.25 GB free', fileName: 'private.csv', rowsWritten: 481,

@@ -10,11 +10,20 @@ const BUILD_SCRIPT = path.join(ROOT, 'scripts', 'build-backend-runtime.js');
 const RUST_SIDECAR_BINARY_NAME = process.platform === 'win32'
   ? 'ff-rust-simconnect-sidecar.exe'
   : 'ff-rust-simconnect-sidecar';
+// Local startup and Electron packaging need the same shared dependencies.
+const REQUIRED_SHARED_RUNTIME_FILES = Object.freeze([
+  'aircraft-panel.js',
+  'aircraft-presets.js',
+  'app-settings-shared.js',
+  'flight-phases.js',
+  'rust-sidecar-artifact.js',
+  'violation-rules.js',
+  'voice-phrases.js',
+]);
 const DIST_RUNTIME_REQUIRED_PATHS = [
   path.join(ROOT, 'dist', 'backend', 'core', 'simbridge-core.js'),
   path.join(ROOT, 'dist', 'backend', 'telemetry-provider', RUST_SIDECAR_BINARY_NAME),
-  path.join(ROOT, 'dist', 'shared', 'flight-phases.js'),
-  path.join(ROOT, 'dist', 'shared', 'app-settings-shared.js'),
+  ...REQUIRED_SHARED_RUNTIME_FILES.map(file => path.join(ROOT, 'dist', 'shared', file)),
 ];
 let ensuredDistRuntime = false;
 
@@ -75,6 +84,7 @@ function resolveBackendEntry() {
 
 module.exports = {
   ROOT,
+  REQUIRED_SHARED_RUNTIME_FILES,
   resolveBackendEntry,
   resolveBackendRuntimeFile,
 };

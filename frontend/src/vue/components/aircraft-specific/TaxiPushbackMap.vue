@@ -1,6 +1,6 @@
 <script setup>
 import { ref, watch, onMounted } from 'vue';
-import { renderPushbackMap } from '../../../aircraft/pushback-map.js';
+import { renderPushbackMap } from '../../../aircraft/ground/pushback-map.js';
 const props = defineProps({ data: Object, fresh: Boolean });
 const map = ref(null);
 function draw() { if (map.value) renderPushbackMap(map.value, props.data, props.fresh); }

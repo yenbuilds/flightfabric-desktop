@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerFlightPlanQuery as answer } from '../../src/voice/flight-plan-queries.js';
+import { answerFlightPlanQuery as answer } from '../../src/voice/language/flight-plan-queries.js';
 
 const MAX_READBACK_CHARS = 240;
 const plan = Object.freeze({

@@ -1256,7 +1256,7 @@ test('voice status strips speech before caching and on every outgoing connection
   const { sanitizeVoiceStatusFields, VOICE_STATUS_VALUES } = require(resolveBackendRuntimeFile('core', 'messages', 'voice-status-relay.js'));
   const { projectServerMessageForClient, projectSerializedServerMessageForClient } =
     require(resolveBackendRuntimeFile('core', 'messages', 'server-message-projection.js'));
-  const { voiceStatusSnapshot } = await import(pathToFileURL(path.join(ROOT, 'frontend/src/voice/voice-status-relay.js')).href);
+  const { voiceStatusSnapshot } = await import(pathToFileURL(path.join(ROOT, 'frontend/src/voice/remote/voice-status-relay.js')).href);
   assert.equal(sanitizeVoiceStatusFields({}), null);
   for (const status of VOICE_STATUS_VALUES) {
     assert.equal(voiceStatusSnapshot({ status }).status, status, 'the relay supports each fixed voice state');

@@ -200,7 +200,7 @@ async function browser() {
             await click('[data-lighting-combined] > summary');
           }
           await click('[aria-label="Find controls"]');
-          assert.equal(await evaluate("return document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace;"),'presets','catalogue discovery preserves the view');
+          assert.equal(await evaluate("return document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace;"),'panels','catalogue discovery preserves the view');
           assert.equal(await evaluate("return document.activeElement.id;"),'aircraft-find-input','opening focuses the query');
           assert.equal(await evaluate("return document.querySelectorAll('[data-aircraft-search-result]').length;"),0,'empty query does not duplicate the catalogue');
           assert.equal(await evaluate("return document.querySelector('[data-aircraft-search-mode]').textContent;"),'Find cockpit values','empty search offers the secondary cockpit destination');
@@ -252,7 +252,7 @@ async function browser() {
           for (const preset of presets) {
             await query(preset.label); await click(resultSelector(preset.id));
             assert.equal(await evaluate("return document.activeElement.dataset.aircraftPreset;"),preset.id,'preset destination is its existing card/row');
-            assert.equal(await evaluate("return document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace;"),'presets');
+            assert.equal(await evaluate("return document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace;"),'panels');
             await click('[aria-label="Find controls"]');
           }
           await query('there is no such aircraft control');
@@ -517,7 +517,7 @@ async function browser() {
       }
       console.log('PASS Throttle: three styles at desktop/390px/320px, two/four levers, saved style, native keyboard, pending/readback separation, stale/missing/split states and command guards.');
     }
-    async function checkPresetFirstViews(allFamilies = true) {
+    async function checkPanelsFirstViews(allFamilies = true) {
       async function capture(name) {
         await win.webContents.capturePage(); await wait(100);
         fs.writeFileSync(path.join(OUTPUT,name),(await win.webContents.capturePage()).toPNG());
@@ -528,10 +528,10 @@ async function browser() {
         for (const type of ['mousePressed','mouseReleased']) await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
         await wait(80);
       }
-      const state = () => evaluate(`const controls=document.getElementById('aircraft-cockpit-view'),presets=document.getElementById('aircraft-presets-view');return {
+      const state = () => evaluate(`const controls=document.getElementById('aircraft-cockpit-view'),presets=document.getElementById('aircraft-panels-view');return {
         view:document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace,
-        cockpitVisible:!!controls.getClientRects().length,presetsVisible:!!presets.getClientRects().length,
-        inertControls:controls.inert,inertPresets:presets.inert,
+        cockpitVisible:!!controls.getClientRects().length,panelsVisible:!!presets.getClientRects().length,
+        inertControls:controls.inert,inertPanels:presets.inert,
         presetSections:document.querySelectorAll('[data-aircraft-presets-section]').length,
         overflow:document.documentElement.scrollWidth>innerWidth,
         selected:document.querySelector('[role=tab][aria-selected=true]')?.dataset.aircraftView};`);
@@ -539,7 +539,7 @@ async function browser() {
       await evaluate(`const main=document.createElement('main');main.id='vue-main-root';main.style.cssText='height:calc(100vh - 32px);overflow:auto;position:relative';const app=document.getElementById('app');app.parentNode.insertBefore(main,app);main.appendChild(app);await layoutTest.remount();`);
       // Use the real catalogue, command forms, focus and storage preferences.
       // Only PC layout persistence and the simulator transport are fixtures.
-      await evaluate('layoutTest.mockPanels();');
+      await evaluate("await layoutTest.scenario('pmdg-737');layoutTest.mockPanels();");
       const setInput = (selector, value) => evaluate(`const input=document.querySelector(${JSON.stringify(selector)});
         input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('input',{bubbles:true}));await layoutTest.settle();`);
       const panelIds = () => evaluate('return [...document.querySelectorAll("[data-panel-command]")].map(el=>el.dataset.panelCommand);');
@@ -676,6 +676,159 @@ async function browser() {
         publish(commands);await layoutTest.settle();
         if (before!==during || before!==lightsTop()) throw new Error('Heading availability moved the landing light controls');
         return missing;`);
+      // Exercise the real PMDG catalogue and native grid controls before
+      // measuring the remainder of the panel workflow from a fresh baseline.
+      await ready('[data-default-system-panel="Presets"]');
+      assert(!await evaluate("return !!document.querySelector('#aircraft-presets-tab');"));
+      await click('[data-default-system-panel="Presets"]');
+      const dimmer = 'configuration.lighting.cockpit', courses = 'flightGuidance.course.setBoth';
+      const target = id => '[data-panel-target="' + id + '"]';
+      const applyPreset = id => '[data-panel-apply="' + id + '"]';
+      await ready(target(dimmer));
+      const initialWrites = await evaluate('return layoutTest.sent.length;');
+      for (const width of [1440, 320]) {
+        win.setContentSize(width, 990);
+        await evaluate("layoutTest.setAircraftValues({});document.getElementById('vue-main-root').scrollTop=0;");
+        await wait(180);
+        await capture('preset-grid-' + width + '.png');
+        assert(await evaluate(`return document.getElementById('vue-main-root').scrollWidth<=innerWidth &&
+          [...document.querySelectorAll('[data-panel-target], [data-panel-apply], [data-panel-brightness]')].every(el=>{
+            const r=el.getBoundingClientRect(), tile=el.closest('[data-panel-command]').getBoundingClientRect();
+            return r.width>=40 && r.height>=40 && r.left>=tile.left-1 && r.right<=tile.right+1 && r.bottom<=tile.bottom+1;
+          });`), 'preset widgets stay inside their tile at ' + width);
+      }
+      await setInput(target(courses), '360');
+      assert(await evaluate("return document.querySelector('[data-panel-apply=\"flightGuidance.course.setBoth\"]').disabled;"));
+      await setInput(target(courses), '125');
+      await setInput('[data-panel-brightness="configuration.lighting.cockpit"]','35');
+      assert.equal(await evaluate("return document.querySelector('[data-panel-target=\"configuration.lighting.cockpit\"]').value;"), '35');
+      assert.equal(await evaluate("return layoutTest.sent.length;"),initialWrites,'typing and dragging do not apply a preset');
+      await click(applyPreset(courses));
+      await click(applyPreset(dimmer));
+      await click(applyPreset('configuration.cockpit.night'));
+      assert.deepEqual(await evaluate('return layoutTest.sent.slice(' + initialWrites + ');'), [
+        { type:'canonical', commandId:courses, input:{value:125} },
+        { type:'canonical', commandId:dimmer, input:{value:35} },
+        { type:'canonical', commandId:'configuration.cockpit.night', input:{} },
+      ], 'each deliberate action sends one command including the named lighting sequence');
+      await evaluate(`const { controls } = layoutTest, catalogue = controls.aircraftCommandCatalogue;
+        controls.applyControlCapabilities({aircraftCommands:{...catalogue, commands:Object.values(catalogue.commands),
+          localCommands:[{id:'user.preset.myLights',label:'My evening lights',group:'presets',kind:'preset',input:{kind:'none'}}]}});
+        await layoutTest.settle();`);
+      await click('[aria-label="Find controls"]');
+      await setInput('#aircraft-find-input', 'My evening lights');
+      await click('[data-aircraft-search-result="user.preset.myLights"] button');
+      await ready(applyPreset('user.preset.myLights'));
+      assert.equal(await evaluate("return document.activeElement.dataset.panelCommand;"),'user.preset.myLights','search focuses the tile, not its command button');
+      await click(applyPreset('user.preset.myLights'));
+      assert.equal(await evaluate("return layoutTest.sent.length;"),initialWrites+3,'a tap cannot bypass personal preset hold');
+      await swipe(applyPreset('user.preset.myLights'),0,0,{hold:750});
+      assert.deepEqual(await evaluate("return layoutTest.sent.slice("+(initialWrites+3)+");"),[
+        { type:'canonical', commandId:'user.preset.myLights', input:{} },
+      ], 'hold and release uses the same personal ID as voice');
+      win.setContentSize(1440, 1000);
+      if (process.env.FF_PRESET_GRID_ONLY === '1') {
+        await click('[aria-label="Find controls"]');
+        await setInput('#aircraft-find-input', 'My evening lights');
+        await click('[data-aircraft-search-result="user.preset.myLights"] button:last-child');
+        await ready('[data-panel-offer]');
+        await click('.panel-start .ff-button-primary');
+        await ready('[data-instrument="user.preset.myLights"]');
+        for (const [query, id] of [['Cockpit lighting', dimmer], ['taxi', 'lights.taxi.set']]) {
+          await setInput('[aria-label="Find panel controls"]', query);
+          await click('[data-panel-add="' + id + '"]');
+          await click('.placement .ff-button-secondary');
+          await ready('[data-instrument="' + id + '"]');
+        }
+        await click('[data-panel-save]');
+        await ready('[data-saved-panel][data-panel-selected]');
+        await evaluate("layoutTest.setPanelScope('aircraft-control');await layoutTest.settle();");
+        await ready(applyPreset('user.preset.myLights'));
+        await ready(target(dimmer));
+        assert.deepEqual(await panelIds(), ['user.preset.myLights', dimmer, 'lights.taxi.set'],
+          'reopening on a paired device keeps both kinds of preset alongside ordinary controls');
+        // Another editor saved first. A conflict returns the latest library
+        // along with the error, so discarding must leave preset search usable.
+        await evaluate(`const { panels } = layoutTest;
+          const saved = panels.savedPanels, revision = panels.revision;
+          panels.connect('full-control', message => {
+            const save = message.type === 'saveAircraftPanels';
+            queueMicrotask(() => panels.receive({ ...message, panels:saved, revision:save ? revision + 1 : revision,
+              ...(save && { error:'conflict' }) }));
+            return true;
+          });
+          await layoutTest.settle();`);
+        const night = 'configuration.cockpit.night';
+        const findNight = async () => {
+          await click('[aria-label="Find controls"]');
+          await setInput('#aircraft-find-input', 'Night cockpit');
+        };
+        await findNight();
+        await click('[data-aircraft-search-result="' + night + '"] button:last-child');
+        await ready('[data-panel-offer]');
+        await click('.panel-start .ff-button-secondary');
+        await ready('[data-instrument="' + night + '"]');
+        await click('[data-panel-save]');
+        assert(await evaluate('return !!layoutTest.panels.error && layoutTest.panels.revision !== null;'));
+        await click('[data-panel-cancel]');
+        await click('dialog[open] [data-panel-discard]');
+        await findNight();
+        await click('[data-aircraft-search-result="' + night + '"] button');
+        assert.equal(await settled('return document.activeElement.dataset.panelCommand;', id => id === night), night,
+          'Show preset opens the requested tile after a save conflict');
+        for (const read of ['loaded', 'delayed', 'changed panel', 'navigated away']) {
+          await click('[data-default-cdu-panel]');
+          await ready('[data-cdu-panel]');
+          await click('[data-panel-close]');
+          await click('#aircraft-cockpit-tab');
+          if (read !== 'loaded') await evaluate(`const { panels } = layoutTest;
+            const saved = panels.savedPanels, revision = panels.revision;
+            panels.connect('aircraft-control', message => {
+              layoutTest.finishRead = () => panels.receive({ ...message, panels:saved, revision });
+              return true;
+            });
+            await layoutTest.settle();`);
+          await findNight();
+          await click('[data-aircraft-search-result="' + night + '"] button');
+          if (read !== 'loaded') {
+            assert(await evaluate("return layoutTest.panels.busy && document.activeElement.id === 'aircraft-panels-tab';"));
+            if (read === 'navigated away') await click('#aircraft-cockpit-tab');
+            // A newer panel choice lands between selecting Presets and mounting
+            // the grid. Keyboard focus is still on Panels throughout.
+            if (read === 'changed panel') await evaluate(`const { panels } = layoutTest;
+              const stop = panels.$onAction(({ name, args, after }) => {
+                if (name !== 'select' || args[0] !== 'builtin:presets') return;
+                stop();
+                after(() => panels.select('builtin:guidance'));
+              });`);
+            await evaluate('layoutTest.finishRead(); await layoutTest.settle();');
+          }
+          if (read === 'changed panel') {
+            assert(await evaluate(`return layoutTest.panels.selected.id === 'builtin:guidance'
+              && document.activeElement.id === 'aircraft-panels-tab';`),
+              'Mounting a grid cannot undo a newer panel choice or steal focus for a preset');
+            continue;
+          }
+          if (read === 'navigated away') {
+            assert(await evaluate(`return document.activeElement.id === 'aircraft-cockpit-tab'
+              && layoutTest.panels.selected.id === 'builtin:cdu' && !document.querySelector('[data-cdu-panel]');`),
+              'A late panel reply cannot undo newer navigation or change the remembered selection');
+            continue;
+          }
+          await ready('[data-panel-command="' + night + '"]');
+          assert(await evaluate(`return document.activeElement.dataset.panelCommand === '${night}'
+            && !!document.activeElement.closest('#aircraft-panels-view');`),
+            'Show preset from Cockpit controls focuses the inline tile after the CDU, library ' + read);
+        }
+        assert.equal(await evaluate("return layoutTest.sent.length;"),initialWrites+4,'editing and opening a mixed grid never dispatches');
+        assert.deepEqual(errors, []);
+        console.log('PASS preset grids, search, guards, numeric dispatch and mixed-grid editing at desktop and 320px.');
+        return;
+      }
+      await evaluate("await layoutTest.scenario('pmdg-737');layoutTest.panels.select('builtin:guidance');await layoutTest.settle();");
+      await click('#aircraft-cockpit-tab');
+      const checkNavigation = () => checkPanelNavigation({ allFamilies, capture, click, state, setInput, swipe });
+      if (process.env.FF_AIRCRAFT_PRESETS_ONLY === '1') return checkNavigation();
       const beforePanels = await evaluate('return layoutTest.sent.length;');
       // Model the browser parking a document for later restoration on a phone.
       const parkPage = () => evaluate(`window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}));
@@ -951,6 +1104,11 @@ async function browser() {
       const handle = '[data-panel-handle]';
       const drawerOpen = '[data-panel-drawer][open]';
       const checkGrip = async () => {
+        assert(await evaluate(`const grip=document.querySelector('${handle}');
+          const group=document.querySelector('[data-panel-pick][aria-current]').closest('[role=group]').ariaLabel;
+          return grip.innerText.includes(group) && grip.ariaLabel.includes(group)
+            && grip.scrollWidth<=grip.clientWidth && grip.scrollHeight<=grip.clientHeight;`),
+          'the closed selector shows and announces the current drawer group without clipping');
         assert(await evaluate(`const grip=document.querySelector('${handle}'), r=grip.getBoundingClientRect();
           const panel=grip.closest('.immersive').querySelector('.panel-canvas, .aircraft-command-panel').getBoundingClientRect();
           const buttons=[grip,...document.querySelectorAll('.immersive [data-panel-step], .immersive [data-panel-close]')];
@@ -1117,8 +1275,11 @@ async function browser() {
         assert.equal(await evaluate('return layoutTest.panels.selected.id;'), first);
         await click('[data-panel-full]');
         if (savedCount === 1) {
+          win.setContentSize(320,720);
+          await checkWidth(320);
           assert(!await evaluate("return !!document.querySelector('[data-panel-step]');"), 'a lone saved panel has no arrows');
           await checkGrip();
+          await capture('panel-group-single-320.png');
           await click(handle);
           await click('[data-panel-pick="builtin:guidance"]');
           assert(await backAtHandle(), 'the drawer opens a default from the single saved panel');
@@ -1126,6 +1287,8 @@ async function browser() {
         const defaults = await evaluate('return layoutTest.panels.groups.at(-1).panels.map(panel=>panel.id);');
         const current = () => evaluate('return layoutTest.panels.selected.id;');
         assert.equal(await current(), defaults[0]);
+        await checkGrip();
+        if (savedCount === 1) await capture('panel-group-default-320.png');
         await stepPanel('previous');
         assert.equal(await current(), defaults.at(-1), 'Previous wraps within Default Panels');
         await stepPanel('next');
@@ -1136,7 +1299,10 @@ async function browser() {
           await click(handle);
           await click('[data-panel-pick="' + first + '"]');
           assert.equal(await current(), first, 'the drawer returns to My Panels');
+          await checkGrip();
           assert(!await evaluate("return !!document.querySelector('[data-panel-step]');"));
+          win.setContentSize(1280,850);
+          await checkWidth(1280);
         } else await stepPanel('previous');
         await click('[data-panel-close]');
         await evaluate("layoutTest.setPanelScope('full-control');await layoutTest.settle();");
@@ -2866,46 +3032,49 @@ async function browser() {
       win.setContentSize(1440, 960);
       assert.deepEqual(errors, [], 'no custom panel browser errors');
       console.log('Custom panels passed on desktop and simulated phones and tablets in both orientations.');
-      if (process.env.FF_CUSTOM_PANELS_ONLY === '1') return;
-      await evaluate("layoutTest.setPanelScope('read-only');");
+      if (process.env.FF_CUSTOM_PANELS_ONLY !== '1') await checkNavigation();
+    }
+    async function checkPanelNavigation({ allFamilies, capture, click, state, setInput, swipe }) {
       for (const id of allFamilies ? ['pmdg-737','pmdg-777','fenix-a320','fbw-a32nx','inibuilds-a350-900'] : ['pmdg-737']) {
         for (const width of [1440,390,320]) {
           win.setContentSize(width,900);
-          await evaluate(`await layoutTest.scenario(${JSON.stringify(id)});await layoutTest.remount();document.getElementById('vue-main-root').scrollTop=0;`);
+          await evaluate(`await layoutTest.scenario(${JSON.stringify(id)});layoutTest.setPanelScope('read-only');layoutTest.controls.setAvailability({enabled:false,reason:'Pair this screen.'});await layoutTest.remount();document.getElementById('vue-main-root').scrollTop=0;`);
           await ready(`[data-aircraft-template="${templateFor(id)}"]`);
           await wait(150);
-          assert.deepEqual(await state(),{view:'presets',cockpitVisible:false,presetsVisible:true,inertControls:true,inertPresets:false,presetSections:1,overflow:false,selected:'presets'}, id+'/'+width+': first arrival is preset-first');
-          if (['fenix-a320', 'fbw-a32nx', 'inibuilds-a350-900'].includes(id)) {
-            assert.equal(await evaluate(`return document.querySelector('[data-lighting-combined]').open;`), false,
-              'combined lighting starts secondary and collapsed');
-            assert.deepEqual(await evaluate(`return [...document.querySelectorAll('[data-lighting-preset]')]
-              .filter(form => form.checkVisibility()).map(form => form.dataset.lightingPreset);`),
-            ['cockpit', 'flood', 'displays'], 'three independent primary lighting controls');
+          assert.deepEqual(await state(),{view:'panels',cockpitVisible:false,panelsVisible:true,inertControls:true,inertPanels:false,presetSections:1,overflow:false,selected:'panels'}, id+'/'+width+': first arrival is panels-first');
+          const adjustable = ['fenix-a320', 'fbw-a32nx', 'inibuilds-a350-900'].includes(id);
+          if (adjustable) {
+            assert(await evaluate(`return !document.querySelector('[data-lighting-combined]').open
+              && document.querySelectorAll('[data-lighting-preset] button[type=submit]:disabled').length === 4;`),
+              'the viewing-only fallback shows grouped lighting with no dispatch');
+          }
+          await evaluate("layoutTest.setPanelScope('full-control');layoutTest.controls.setAvailability({enabled:true});await layoutTest.settle();");
+          await ready('[data-default-system-panel="Presets"]');
+          await click('[data-default-system-panel="Presets"]');
+          await ready('[data-panel-apply="configuration.lighting.cockpit"]');
+          assert.equal((await state()).presetSections,0,'no duplicate preset section on an authorized screen');
+          if (adjustable) {
+            assert.deepEqual(await evaluate(`return [...document.querySelectorAll('[data-panel-brightness]')]
+              .filter(input => input.checkVisibility()).map(input => input.dataset.panelBrightness.split('.').pop());`),
+            ['cockpit', 'flood', 'displays', 'all'], 'four independent lighting targets share one panel');
             if (id === 'fenix-a320' && width === 320) {
-              const preset = '[data-lighting-preset="cockpit"]';
-              await setInput(preset + ' input[type=number]','50');
+              const slider = '[data-panel-brightness="configuration.lighting.cockpit"]';
+              await setInput('[data-panel-target="configuration.lighting.cockpit"]','50');
               const before = await evaluate('return layoutTest.sent.length;');
-              await swipe(preset + ' input[type=range]',48,0);
-              assert(await evaluate(`const form=document.querySelector('${preset}');
-                const slider=form.querySelector('input[type=range]');
-                return Number(slider.value)>50 && slider.value===form.querySelector('input[type=number]').value
-                  && [...form.querySelectorAll('input,button')].every(el=>el.offsetHeight>=44);`),
-                'a phone swipe adjusts the brightness draft and keeps the controls reachable');
-              assert.equal(await evaluate('return layoutTest.sent.length;'),before,'brightness waits for Set');
+              await swipe(slider,48,0);
+              assert(await evaluate(`const slider=document.querySelector('${slider}');
+                return Number(slider.value)>50 && slider.value===document.querySelector('[data-panel-target="configuration.lighting.cockpit"]').value;`),
+                'a phone swipe adjusts the corresponding brightness draft');
+              assert.equal(await evaluate('return layoutTest.sent.length;'),before,'brightness waits for Apply');
             }
             for (const [target, value] of [['cockpit', 40], ['flood', 0], ['displays', 75], ['all', 30]]) {
-              if (target === 'all') await click('[data-lighting-combined] > summary');
-              await evaluate(`const form = document.querySelector('[data-lighting-preset="${target}"]');
-                const input = form.querySelector('input[type="number"]'); input.value = '${value}';
-                input.dispatchEvent(new Event('input', { bubbles: true })); await layoutTest.settle();`);
-              await click(`[data-lighting-preset="${target}"] button[type="submit"]`);
+              const commandId = 'configuration.lighting.' + target;
+              await setInput('[data-panel-target="' + commandId + '"]', String(value));
+              await click('[data-panel-apply="' + commandId + '"]');
               assert.deepEqual(await evaluate('return layoutTest.sent.at(-1);'), {
-                type: 'canonical', commandId: `configuration.lighting.${target}`, input: { value },
-              }, `${id}/${width}: ${target} preserves its own requested target`);
+                type: 'canonical', commandId, input: { value },
+              }, id + '/' + width + ': ' + target + ' preserves its own requested target');
             }
-            await capture(`lighting-expanded-${id}-${width}.png`);
-            await click('[data-lighting-combined] > summary');
-            await evaluate(`document.querySelector('[data-cockpit-lighting-presets]').scrollIntoView({block:'start',behavior:'instant'});`);
             await capture(`lighting-${id}-${width}.png`);
           }
           const before = await evaluate('return layoutTest.sent.length;');
@@ -2913,29 +3082,29 @@ async function browser() {
           await evaluate('document.getElementById("vue-main-root").scrollTop=250;'); await wait(100);
           assert.equal(await evaluate("return JSON.stringify({...sessionStorage});"),memory,'scrolling presets never overwrites cockpit section memory');
           await evaluate('document.getElementById("vue-main-root").scrollTop=0;');
-          await capture(`preset-first-${id}-${width}.png`);
+          await capture(`panels-first-${id}-${width}.png`);
           await click('[data-aircraft-view="controls"]');
           assert.equal((await state()).cockpitVisible,true,'explicit view opens existing cockpit controls');
-          assert.equal((await state()).presetsVisible,false,'presets have one primary location');
+          assert.equal((await state()).panelsVisible,false,'presets have one primary location');
           const overflow = await evaluate(`const main=document.getElementById('vue-main-root');return {width:main.clientWidth,scrollWidth:main.scrollWidth,wide:[...main.querySelectorAll('*')].filter(element=>element.getBoundingClientRect().right>main.getBoundingClientRect().right+1 && getComputedStyle(element).overflowX==='visible').slice(0,8).map(element=>({tag:element.tagName,id:element.id,class:element.className,width:element.getBoundingClientRect().width}))};`);
           assert(overflow.scrollWidth <= overflow.width + 1,id+'/'+width+': cockpit fits the scrolling main region: '+JSON.stringify(overflow));
           assert.equal(await evaluate("return [...document.querySelectorAll('.aircraft-desktop-section-choices button')].some(b=>b.textContent.trim()==='Presets');"),false,'cockpit navigation lists its own systems');
           await capture(`cockpit-view-${id}-${width}.png`);
           if (id === 'pmdg-737' && width === 1440) {
             await evaluate(`const input=document.querySelector('input[aria-label="Set HEADING"]');window.savedCockpitInput=input;input.value='275';input.dispatchEvent(new Event('input',{bubbles:true}));await layoutTest.settle();`);
-            await click('[data-aircraft-view="presets"]'); await click('[data-aircraft-view="controls"]');
+            await click('[data-aircraft-view="panels"]'); await click('[data-aircraft-view="controls"]');
             assert(await evaluate("return savedCockpitInput===document.querySelector('input[aria-label=\"Set HEADING\"]') && savedCockpitInput.value==='275';"),'view changes retain cockpit input identity and draft');
           }
-          await click('[data-aircraft-view="presets"]');
+          await click('[data-aircraft-view="panels"]');
           await click('[aria-label="Find controls"]');
-          assert.equal((await state()).view,'presets','catalogue discovery leaves the current view unchanged');
+          assert.equal((await state()).view,'panels','catalogue discovery leaves the current view unchanged');
           await click('[data-aircraft-search-mode="page"]');
           assert.equal((await state()).view,'controls','Find controls reveals the cockpit surface');
           await evaluate(`const input=document.getElementById('aircraft-find-input');input.value='altitude';input.dispatchEvent(new Event('input',{bubbles:true}));await layoutTest.settle();`);
           assert(await evaluate("return !!document.querySelector('[data-aircraft-find-current]')?.getClientRects().length;"),'search selects a visible cockpit result');
-          await click('[data-aircraft-view="presets"]');
-          assert(await evaluate("return document.getElementById('aircraft-find-input').value==='' && !document.querySelector('[data-aircraft-find-current]') && document.querySelector('[aria-label=\"Find controls\"]').getAttribute('aria-expanded')==='false';"),'returning to presets closes search and clears its hidden result');
-          await evaluate("document.getElementById('aircraft-presets-tab').focus();");
+          await click('[data-aircraft-view="panels"]');
+          assert(await evaluate("return document.getElementById('aircraft-find-input').value==='' && !document.querySelector('[data-aircraft-find-current]') && document.querySelector('[aria-label=\"Find controls\"]').getAttribute('aria-expanded')==='false';"),'returning to Panels closes search and clears its hidden result');
+          await evaluate("document.getElementById('aircraft-panels-tab').focus();");
           win.webContents.sendInputEvent({type:'keyDown',keyCode:'Right'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Right'});await wait(80);
           assert.equal((await state()).view,'controls','arrow key selects the next view');
           assert.equal(await evaluate('return document.activeElement.id;'),'aircraft-cockpit-tab','arrow key keeps focus on the selected tab');
@@ -2945,22 +3114,22 @@ async function browser() {
       assert(await evaluate("const panel=document.getElementById('aircraft-cockpit-view');const control=[...panel.querySelectorAll('input:not(:disabled),button:not(:disabled)')].find(element=>element.getClientRects().length);control?.focus();return !!control && document.activeElement===control;"),'the old cockpit owns actual native focus before changing aircraft');
       await evaluate("await layoutTest.scenario('pmdg-777');await layoutTest.settle();");
       await ready('[data-aircraft-template="pmdg-777"]');
-      assert.equal((await state()).view,'presets','changing aircraft returns to presets without remounting the page');
-      assert.equal(await evaluate('return document.activeElement.id;'),'aircraft-presets-tab','aircraft changes restore focus when the old cockpit control disappears');
+      assert.equal((await state()).view,'panels','changing aircraft returns to Panels without remounting the page');
+      assert.equal(await evaluate('return document.activeElement.id;'),'aircraft-panels-tab','aircraft changes restore focus when the old cockpit control disappears');
       // A quick view change can cancel the first section restoration before its
       // timer fires. Reopening controls must still restore the remembered system.
       await evaluate(`await layoutTest.scenario('pmdg-737');await layoutTest.remount();
         const {aircraftSectionStorageKey}=await import('/frontend/src/vue/components/aircraft-specific/aircraft-section-memory.js');
         sessionStorage.setItem(aircraftSectionStorageKey(layoutTest.specific.activeProfileKey),'radios');
         document.querySelector('[data-aircraft-view="controls"]').click();await layoutTest.settle();
-        document.querySelector('[data-aircraft-view="presets"]').click();await layoutTest.settle();`);
+        document.querySelector('[data-aircraft-view="panels"]').click();await layoutTest.settle();`);
       await click('[data-aircraft-view="controls"]');
       assert.equal(await settled("return document.querySelector('.aircraft-desktop-section-choices [aria-current=\"location\"]')?.textContent.trim();", label => label === 'NAV'),'NAV','cancelled section restoration remains retryable when reopening controls');
-      assert.deepEqual(errors,[],'preset-first views have no browser errors');
-      console.log(`Preset-first Aircraft passed: ${allFamilies ? 'five aircraft families' : 'PMDG 737'} at desktop/390px/320px; view selection, hidden controls, one preset section, untouched section memory, retained drafts, visible search, keyboard navigation, aircraft-change focus and no navigation dispatch.`);
+      assert.deepEqual(errors,[],'panels-first views have no browser errors');
+      console.log(`Panels-first Aircraft passed: ${allFamilies ? 'five aircraft families' : 'PMDG 737'} at desktop/390px/320px; view selection, hidden controls, one preset section, untouched section memory, retained drafts, visible search, keyboard navigation, aircraft-change focus and no navigation dispatch.`);
     }
-    if (process.env.FF_AIRCRAFT_PRESETS_ONLY === '1' || process.env.FF_CUSTOM_PANELS_ONLY === '1') {
-      await checkPresetFirstViews();
+    if (process.env.FF_AIRCRAFT_PRESETS_ONLY === '1' || process.env.FF_CUSTOM_PANELS_ONLY === '1' || process.env.FF_PRESET_GRID_ONLY === '1') {
+      await checkPanelsFirstViews();
       win.destroy();app.exit(0);return;
     }
     await evaluate("document.querySelector('[data-aircraft-view=controls]').click();await layoutTest.settle();");
@@ -3538,7 +3707,7 @@ async function browser() {
         }
         if (id === 'inibuilds-a350-900') {
           assert.equal(await evaluate(`return document.querySelectorAll('[data-aircraft-control-group="flightGuidance.lsCaptain"], [data-aircraft-control-group="flightGuidance.lsFirstOfficer"]').length;`), 0, 'A350 LS controls appear only in shared EFIS');
-          await evaluate("document.querySelector('[data-aircraft-view=presets]').click();await layoutTest.settle();");
+          await evaluate("document.querySelector('[data-aircraft-view=panels]').click();await layoutTest.settle();");
           for (const [target, value] of [['cockpit', 50], ['displays', 75]]) {
             await evaluate(`const form = document.querySelector('[data-lighting-preset="${target}"]');
               form.scrollIntoView({ behavior: 'instant', block: 'center' });
@@ -3692,8 +3861,8 @@ async function browser() {
       await ready('[data-aircraft-controls-modal] input[type="search"]');
       assert.equal(await evaluate('return document.activeElement.type;'), 'search', `${id}: dialog focuses search`);
       const count = await evaluate('return document.querySelectorAll("[data-command-reference]").length;');
-      const expected = await evaluate('return Object.values(layoutTest.controls.aircraftCommandCatalogue.commands).filter(command => command.kind !== "preset").length;');
-      assert.equal(count, expected, `${id}: every non-preset command remains accessible`);
+      const expected = await evaluate('return Object.keys(layoutTest.controls.aircraftCommandCatalogue.commands).length;');
+      assert.equal(count, expected, `${id}: every control and preset remains accessible`);
       assert.equal(await evaluate('return document.documentElement.scrollWidth > innerWidth;'), false, `${id}: dialog fits phone`);
       await wait(80);
       fs.writeFileSync(path.join(OUTPUT, `${id}-library.png`), (await win.webContents.capturePage()).toPNG());
@@ -3782,11 +3951,15 @@ async function browser() {
       const liveCdu = '.immersive [data-cdu-panel] .cdu-screen[data-powered="true"]';
       const handleFits = `const handle = document.querySelector('[data-panel-handle] .handle-tab');
         const box = handle.getBoundingClientRect(), icon = handle.querySelector('svg').getBoundingClientRect();
-        const label = document.createRange();
-        label.selectNodeContents(handle.querySelector('span'));
-        const text = label.getBoundingClientRect();
-        return label.getClientRects().length === 1 && text.left >= box.left && text.right < icon.left
-          && text.top >= box.top && text.bottom <= box.bottom && icon.right <= box.right;`;
+        return box.top >= 0 && box.bottom <= handle.closest('button').getBoundingClientRect().bottom
+          && handle.innerText.includes('Default Panels') && handle.innerText.includes(layoutTest.panels.selected.name)
+          && [...handle.querySelectorAll('span, small')].every(line => {
+            const label = document.createRange();
+            label.selectNodeContents(line);
+            const text = label.getBoundingClientRect();
+            return label.getClientRects().length === 1 && text.left >= box.left && text.right < icon.left
+              && text.top >= box.top && text.bottom <= box.bottom;
+          }) && handle.querySelector('svg:last-child').getBoundingClientRect().right <= box.right;`;
       const noTraffic = async reason => {
         const count = await evaluate('return layoutTest.cduSent.length;');
         await wait(600); // Longer than the 500 ms display refresh.
@@ -3864,6 +4037,8 @@ async function browser() {
       }
       await toggleLock();
       assert(await evaluate(handleFits), 'the CDU label fits beside the lock');
+      await win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width:320, height:568, deviceScaleFactor:1, mobile:false });
+      assert(await settled(handleFits, Boolean), 'the group, CDU name and lock fit on a narrow phone');
       assert(await evaluate(`return [...document.querySelectorAll('.cdu-key')].every(b=>b.disabled)
         && !!document.querySelector('.cdu-toolbar [aria-pressed=false]:disabled');`), 'Lock releases keyboard capture and stops touch input');
       await toggleLock();
@@ -4147,7 +4322,7 @@ async function browser() {
       await checkStock737Page();
       await checkStockA330Page();
       await checkMountedNumericDrafts({ evaluate });
-      await checkPresetFirstViews(false);
+      await checkPanelsFirstViews(false);
       await checkThrottleStyles();
       await checkAircraftDiscovery();
     }
@@ -4341,7 +4516,7 @@ async function main() {
       [STOCK_737,'Laminar 737-800'],[STOCK_A330,'Laminar A330-300'],[ZIBO,'Zibo 737-800X'],[TOLISS,'ToLiss A320']]
       .map(([id,name]) => {
         const { profileKey, profileRevision, configurationId, commands } = fixtures[id].capabilities.aircraftCommands;
-        return { name, catalogue: { profileKey, profileRevision, configurationId, commands: commands.filter(c => c.kind !== 'preset' || c.id === 'configuration.apu.start') } };
+        return { name, catalogue: { profileKey, profileRevision, configurationId, commands } };
       });
     const destination = path.join(ROOT, '.tmp', 'FlightFabric-panels.html');
     const css = output.filter(file => file.fileName.endsWith('.css')).map(file => file.source).join('\n');

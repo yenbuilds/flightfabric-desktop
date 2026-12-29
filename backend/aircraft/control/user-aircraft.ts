@@ -380,6 +380,13 @@ export function compileAircraft(data: Document, compiler: AircraftControlCompile
   if (defaults) {
     for (const binding of defaults.configuration.bindings) {
       const id = binding.commandId;
+      // Shipped presets can never acquire a personal write through an
+      // override. Omit the preset if any participating control was replaced.
+      if (binding.presetTargets) {
+        if (binding.presetTargets.every(({ command }) => defaults.controls.has(command)
+            && defaults.controls.get(command) === routes.get(command))) bindings.set(id, binding);
+        continue;
+      }
       const route = defaults.controls.get(id);
       if (!route || routes.has(id)) continue;
       bindings.set(id, binding);

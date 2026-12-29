@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCduController, cduKeyboardKey, fenixMcduUrl, CDU_KEY_QUEUE_LIMIT, CDU_KEY_SPACING_MS } from '../../src/aircraft/cdu-controller.js';
+import { createCduController, cduKeyboardKey, fenixMcduUrl, CDU_KEY_QUEUE_LIMIT, CDU_KEY_SPACING_MS } from '../../src/aircraft/avionics/cdu-controller.js';
 
 function timedController() {
   const sent = [], timers = new Map(); let clock = 1000, counter = 0, model, canWrite = true;

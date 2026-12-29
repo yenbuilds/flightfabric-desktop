@@ -33,7 +33,7 @@ const takeoffLightsProfiles = new Set([
 
 test('Panel Studio and connected devices agree on complete radio pairs for each supported aircraft', async () => {
   const { defaultAircraftIntegrationRegistry: registry } = require(runtime('aircraft/integration-engine/index.js'));
-  const { createDefaultSystemPanels, isGridCommand } = await import('../../frontend/src/aircraft/panel-layout.js');
+  const { createDefaultSystemPanels, isGridCommand } = await import('../../frontend/src/aircraft/panels/panel-layout.js');
   const xp = { simulator: 'xplane', actionTypes: ['command', 'dataref', 'aircraft-integration'],
     integrationTransports: ['xplane-command', 'xplane-dataref'] };
   for (const [capabilities, names, pairs] of [
@@ -198,7 +198,7 @@ test('an A32NX QNH override with incompatible units cannot fall through to a dif
 
 test('Synaptic A220 exposes six absolute flap positions through the catalogue and voice', async () => {
   const { interpretAircraftVoiceCommand } = await import('../../frontend/src/voice/command-interpreter.js');
-  const { flapResultText } = await import('../../frontend/src/aircraft/command-result-presentation.js');
+  const { flapResultText } = await import('../../frontend/src/aircraft/controls/command-result-presentation.js');
   const profile = loader.loadProfile('bundled/msfs/synaptic-a220');
   const capabilities = { simulator: 'msfs', actionTypes: ['key-event'] };
   const options = { profile, profileRevision: 1, capabilities };
@@ -237,9 +237,9 @@ for (const entry of loader.listProfiles()) {
     const [{ interpretAircraftVoiceCommand: interpret }, { parseComRadioFrequency },
       { parseNavRadioFrequency }, { parseSquawk }] = await Promise.all([
       import('../../frontend/src/voice/command-interpreter.js'),
-      import('../../frontend/src/aircraft/com-radio.js'),
-      import('../../frontend/src/aircraft/nav-radio.js'),
-      import('../../frontend/src/aircraft/transponder.js'),
+      import('../../frontend/src/aircraft/avionics/com-radio.js'),
+      import('../../frontend/src/aircraft/avionics/nav-radio.js'),
+      import('../../frontend/src/aircraft/avionics/transponder.js'),
     ]);
     const profile = loader.loadProfile(profileKey);
     assert.equal(profile._profileKey, profileKey);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createLocalReadback,
   formatAviationReadback,
-} from '../../src/voice/local-readback.js';
+} from '../../src/voice/language/local-readback.js';
 
 test('aviation readbacks speak flight guidance values unambiguously', () => {
   assert.equal(formatAviationReadback({

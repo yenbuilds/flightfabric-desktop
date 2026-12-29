@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTimelineEventDetailState } from '../../src/timeline/detail-state.js';
+import { buildTimelineEventDetailState } from '../../src/timeline/events/detail.js';
 import {
   buildTakeoffDebriefConfidence,
   buildTakeoffDebriefReasons,

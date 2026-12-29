@@ -97,8 +97,8 @@ test('shared settings module exposes canonical normalization API', () => {
 
 test('telemetry poll cadence is fixed and absent from user interfaces', () => {
   const configSource = readRepoFile('backend/core/config.js');
-  const settingsPanelsSource = readRepoFile('frontend/src/vue/components/SettingsFormPanels.vue');
-  const settingsEditorSource = readRepoFile('frontend/src/vue/stores/settings-editor.js');
+  const settingsPanelsSource = readRepoFile('frontend/src/vue/components/settings/SettingsFormPanels.vue');
+  const settingsEditorSource = readRepoFile('frontend/src/vue/stores/settings/settings-editor.js');
   const launcherSource = readRepoFile('electron/launcher/index.html');
 
   assert(configSource.includes('rateMs: FIXED_TELEMETRY_POLL_RATE_MS'));
@@ -262,7 +262,7 @@ test('backend runtime build preserves a locked running Rust sidecar', () => {
 test('frontend app shell does not contain mojibake UI text', () => {
   const html = readRepoFile('frontend/index.html');
   const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
-  const autopilotControlsSource = readRepoFile('frontend/src/vue/components/AutopilotControlsTab.vue');
+  const autopilotControlsSource = readRepoFile('frontend/src/vue/components/avionics/AutopilotControlsTab.vue');
   const mojibakeMarkers = ['Ã', 'Â', 'â‚¬', 'â€', 'Ë†'];
   const found = [
     ...mojibakeMarkers
@@ -273,7 +273,7 @@ test('frontend app shell does not contain mojibake UI text', () => {
       .map((marker) => `frontend/src/vue/components/AppShell.vue:${marker}`),
     ...mojibakeMarkers
       .filter((marker) => autopilotControlsSource.includes(marker))
-      .map((marker) => `frontend/src/vue/components/AutopilotControlsTab.vue:${marker}`),
+      .map((marker) => `frontend/src/vue/components/avionics/AutopilotControlsTab.vue:${marker}`),
   ];
   assert.deepStrictEqual(found, [], `frontend shell contains mojibake markers: ${found.join(', ')}`);
 
@@ -306,7 +306,7 @@ test('release-facing setup HTML and build logs stay ASCII-safe', () => {
 test('aircraft control runtime is store-first', () => {
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
   const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
-  const autopilotPanelSource = readRepoFile('frontend/src/aircraft/autopilot-panel.js');
+  const autopilotPanelSource = readRepoFile('frontend/src/aircraft/avionics/autopilot-panel.js');
   const controlControllerSource = readRepoFile('frontend/src/aircraft/control-controller.js');
 
   assert(appRuntimeSource.includes("requireRuntimeStore(runtimeStores, 'aircraftControls')"), 'app runtime should resolve the aircraft controls store from the injected store bundle');
@@ -422,11 +422,11 @@ test('Rust SimConnect sidecar keeps release-safe loader and input limits', () =>
 });
 
 test('frontend settings page consumes the shared settings module', () => {
-  const settingsShellSource = readRepoFile('frontend/src/vue/components/SettingsTabShell.vue');
+  const settingsShellSource = readRepoFile('frontend/src/vue/components/settings/SettingsTabShell.vue');
   const runtimeSource = readRepoFile('frontend/src/settings/runtime.js');
   const sharedRuntimeSource = readRepoFile('frontend/src/app/shared-globals.js');
-  const editorStoreSource = readRepoFile('frontend/src/vue/stores/settings-editor.js');
-  assert(settingsShellSource.includes("from '../../app/shared-globals.js';"));
+  const editorStoreSource = readRepoFile('frontend/src/vue/stores/settings/settings-editor.js');
+  assert(settingsShellSource.includes("from '../../../app/shared-globals.js';"));
   assert(settingsShellSource.includes('getFlightFabricAppSettings()'));
   assert(settingsShellSource.includes('const tabs = useTabsStore();'), 'SettingsTabShell should own the tabs store for the settings runtime');
   assert(settingsShellSource.includes('tabsStore: tabs'), 'SettingsTabShell should pass the tabs store into the settings runtime');
@@ -438,7 +438,7 @@ test('frontend settings page consumes the shared settings module', () => {
   );
   assert(sharedRuntimeSource.includes('export function getFlightFabricAppSettings()'), 'settings shared-runtime helper should centralize app-settings global access');
   assert(sharedRuntimeSource.includes('getGlobalRootObject().FlightFabricAppSettings'), 'settings shared-runtime helper should reuse the shared globals bridge');
-  assert(editorStoreSource.includes("from '../../app/shared-globals.js';"), 'settings editor store should read shared globals through the shared-runtime helper');
+  assert(editorStoreSource.includes("from '../../../app/shared-globals.js';"), 'settings editor store should read shared globals through the shared-runtime helper');
   assert(runtimeSource.includes('registerBeforeChangeGuard'), 'settings runtime should use the tabs store leave-guard API');
   assert(runtimeSource.includes("() => tabsStore.activeTabId"), 'settings runtime should watch the tabs store for activation');
   assert(editorStoreSource.includes('normalizeAppSettings('), 'settings editor store should normalize through the shared settings module');
@@ -446,11 +446,11 @@ test('frontend settings page consumes the shared settings module', () => {
 });
 
 test('tab navigation flows through the Vue tabs store', () => {
-  const desktopTabsSource = readRepoFile('frontend/src/vue/components/DesktopTabs.vue');
-  const mobileTabsSource = readRepoFile('frontend/src/vue/components/MobileTabs.vue');
-  const mainShellSource = readRepoFile('frontend/src/vue/components/MainContentShell.vue');
+  const desktopTabsSource = readRepoFile('frontend/src/vue/components/shell/DesktopTabs.vue');
+  const mobileTabsSource = readRepoFile('frontend/src/vue/components/shell/MobileTabs.vue');
+  const mainShellSource = readRepoFile('frontend/src/vue/components/shell/MainContentShell.vue');
   const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
-  const tabsStoreSource = readRepoFile('frontend/src/vue/stores/tabs.js');
+  const tabsStoreSource = readRepoFile('frontend/src/vue/stores/shell/tabs.js');
   const tabsRuntimeSource = readRepoFile('frontend/src/tabs/runtime.js');
   const tabConfigSource = readRepoFile('frontend/src/vue/tab-config.js');
 
@@ -484,10 +484,10 @@ test('tab navigation flows through the Vue tabs store', () => {
 });
 
 test('fixed navigation is resolved centrally with no retired workspace entry points', () => {
-  const desktop = readRepoFile('frontend/src/vue/components/DesktopTabs.vue');
-  const mobile = readRepoFile('frontend/src/vue/components/MobileTabs.vue');
+  const desktop = readRepoFile('frontend/src/vue/components/shell/DesktopTabs.vue');
+  const mobile = readRepoFile('frontend/src/vue/components/shell/MobileTabs.vue');
   const shell = readRepoFile('frontend/src/vue/components/AppShell.vue');
-  const store = readRepoFile('frontend/src/vue/stores/tabs.js');
+  const store = readRepoFile('frontend/src/vue/stores/shell/tabs.js');
   const runtime = readRepoFile('frontend/src/tabs/runtime.js');
   const config = readRepoFile('frontend/src/vue/tab-config.js');
   for (const resolver of ['resolveTabs', 'resolveNavigation']) {
@@ -499,8 +499,8 @@ test('fixed navigation is resolved centrally with no retired workspace entry poi
   assert(runtime.includes('resolvedTabsStore.mobileNavigationPrimaryTabs.filter(tab => !tab.dialog).map(tab => tab.id)'),
     'swipes follow the visible pages without opening dialogs');
   for (const source of [desktop, mobile, shell, store, runtime,
-    readRepoFile('frontend/src/vue/components/SettingsTabShell.vue'),
-    readRepoFile('frontend/src/vue/components/SettingsFormPanels.vue')]) {
+    readRepoFile('frontend/src/vue/components/settings/SettingsTabShell.vue'),
+    readRepoFile('frontend/src/vue/components/settings/SettingsFormPanels.vue')]) {
     assert(!/WorkspaceSwitcher|WorkspaceWelcome|WorkspaceSuggestion|WorkspacePreferencesPanel|setWorkspace|createWorkspaceSuggester/.test(source), 'retired workspace UI and behavior must not return');
   }
 });
@@ -508,23 +508,25 @@ test('fixed navigation is resolved centrally with no retired workspace entry poi
 test('support asks use one untagged destination, one rule module and one prompt slot', () => {
   const linksSource = readRepoFile('frontend/src/support/content.js');
   const rulesSource = readRepoFile('frontend/src/support/milestones.js');
-  const supportStoreSource = readRepoFile('frontend/src/vue/stores/support.js');
+  const supportStoreSource = readRepoFile('frontend/src/vue/stores/shell/support.js');
   const supportRuntimeSource = readRepoFile('frontend/src/support/runtime.js');
-  const promptSource = readRepoFile('frontend/src/vue/components/SupportPrompt.vue');
-  const whatsNewCardSource = readRepoFile('frontend/src/vue/components/WhatsNewCard.vue');
-  const voiceFirstCommandSource = readRepoFile('frontend/src/vue/components/VoiceFirstCommandCard.vue');
-  const aboutSource = readRepoFile('frontend/src/vue/components/SettingsAboutLegal.vue');
-  const footerSource = readRepoFile('frontend/src/vue/components/AppFooter.vue');
-  const navigatorSource = readRepoFile('frontend/src/vue/components/AppNavigator.vue');
+  const promptSource = readRepoFile('frontend/src/vue/components/support/SupportPrompt.vue');
+  const whatsNewCardSource = readRepoFile('frontend/src/vue/components/shell/WhatsNewCard.vue');
+  const voiceFirstCommandSource = readRepoFile('frontend/src/vue/components/voice/VoiceFirstCommandCard.vue');
+  const aboutSource = readRepoFile('frontend/src/vue/components/settings/SettingsAboutLegal.vue');
+  const footerSource = readRepoFile('frontend/src/vue/components/shell/AppFooter.vue');
+  const navigatorSource = readRepoFile('frontend/src/vue/components/shell/AppNavigator.vue');
   const buildSource = readRepoFile('frontend/build.js');
-  const policySource = readRepoFile('electron/security/external-url-policy.js');
+  const { resolveAllowedExternalUrl } = require('../../electron/security/external-url-policy');
 
-  const kofiOutsideHelper = ['frontend/src/vue/components/AppFooter.vue', 'frontend/src/vue/components/AppNavigator.vue', 'frontend/src/vue/components/SupportLink.vue', 'frontend/src/vue/components/SupportSection.vue', 'frontend/src/vue/components/SupportPrompt.vue', 'frontend/src/vue/components/WhatsNewCard.vue', 'frontend/src/vue/components/SettingsAboutLegal.vue']
+  const kofiOutsideHelper = ['frontend/src/vue/components/shell/AppFooter.vue', 'frontend/src/vue/components/shell/AppNavigator.vue', 'frontend/src/vue/components/support/SupportLink.vue', 'frontend/src/vue/components/support/SupportSection.vue', 'frontend/src/vue/components/support/SupportPrompt.vue', 'frontend/src/vue/components/shell/WhatsNewCard.vue', 'frontend/src/vue/components/settings/SettingsAboutLegal.vue']
     .filter((file) => readRepoFile(file).includes('ko-fi.com'));
   assert.deepEqual(kofiOutsideHelper, [], 'provider destinations must not appear in app components');
-  assert(linksSource.includes("export const SUPPORT_URL = 'https://www.flightfabric.com/support/'"), 'content.js owns the stable support URL');
-  assert(policySource.includes("const SUPPORT_URL = 'https://www.flightfabric.com/support/'") && !policySource.includes('KOFI_SOURCE_TAG'), 'the Electron policy only allows the fixed support entry point');
-  for (const source of [linksSource, promptSource, readRepoFile('frontend/src/vue/components/SupportLink.vue')]) {
+  const supportUrl = 'https://www.flightfabric.com/support/';
+  assert(linksSource.includes(`export const SUPPORT_URL = '${supportUrl}'`), 'content.js owns the stable support URL');
+  assert.equal(resolveAllowedExternalUrl(supportUrl), supportUrl);
+  assert.equal(resolveAllowedExternalUrl(`${supportUrl}?src=app`), null, 'the Electron policy rejects support tracking tags');
+  for (const source of [linksSource, promptSource, readRepoFile('frontend/src/vue/components/support/SupportLink.vue')]) {
     assert(!source.includes('?src=') && !source.includes('SUPPORT_SOURCES') && !source.includes('kofiLink'), 'support links must not add source tags');
     assert(source.includes('SUPPORT_URL'), 'support links must use the shared destination');
   }
@@ -562,8 +564,8 @@ test('support asks use one untagged destination, one rule module and one prompt 
       assert(!html.includes('https://ko-fi.com/'), `${file} must use /support/ except for the configured header links and homepage tip-panel embed`);
     }
   }
-  assert(readRepoFile('frontend/src/vue/components/DesktopTabs.vue').includes('<SupportLink')
-    && readRepoFile('frontend/src/vue/components/MobileTabs.vue').includes('<SupportLink')
+  assert(readRepoFile('frontend/src/vue/components/shell/DesktopTabs.vue').includes('<SupportLink')
+    && readRepoFile('frontend/src/vue/components/shell/MobileTabs.vue').includes('<SupportLink')
     && !navigatorSource.includes('support/content.js')
     && !footerSource.includes('support/content.js'), 'desktop and mobile navigation use the shared support link without restoring retired Help');
   assert(!whatsNewCardSource.includes('support/content.js'), 'release highlights never bypass support prompt limits');
@@ -578,10 +580,10 @@ test('support asks use one untagged destination, one rule module and one prompt 
   for (const [file, source] of [['SupportPrompt.vue', promptSource], ['WhatsNewCard.vue', whatsNewCardSource], ['VoiceFirstCommandCard.vue', voiceFirstCommandSource]]) {
     assert(source.includes('role="status"') && !source.includes('role="dialog"') && source.includes('class="app-prompt"'), `${file} is a non-modal prompt card in the shared style`);
   }
-  assert(supportStoreSource.includes("prompts.request(SUPPORT_PROMPT_ID)") && readRepoFile('frontend/src/vue/stores/whats-new.js').includes('prompts.request(WHATS_NEW_PROMPT_ID)') && readRepoFile('frontend/src/vue/stores/voice-first-command.js').includes('prompts.request(VOICE_FIRST_COMMAND_PROMPT_ID)'), 'every card asks the prompts store for the slot');
-  const firstCommandRuntimeSource = readRepoFile('frontend/src/voice/first-command.js');
+  assert(supportStoreSource.includes("prompts.request(SUPPORT_PROMPT_ID)") && readRepoFile('frontend/src/vue/stores/shell/whats-new.js').includes('prompts.request(WHATS_NEW_PROMPT_ID)') && readRepoFile('frontend/src/vue/stores/voice/voice-first-command.js').includes('prompts.request(VOICE_FIRST_COMMAND_PROMPT_ID)'), 'every card asks the prompts store for the slot');
+  const firstCommandRuntimeSource = readRepoFile('frontend/src/voice/setup/first-command.js');
   assert(firstCommandRuntimeSource.includes('isRemoteViewPath(') && firstCommandRuntimeSource.includes("status === 'sent'") && !firstCommandRuntimeSource.includes('setInterval'), 'the first-command runtime never asks on the phone, retires on a sent command, and never polls');
-  assert(voiceFirstCommandSource.includes("useVoicePushToTalk(voice)") && readRepoFile('frontend/src/vue/components/VoiceControlPanel.vue').includes("useVoicePushToTalk(voice)"), 'the card and the voice panel share one hold-to-talk composable');
+  assert(voiceFirstCommandSource.includes("useVoicePushToTalk(voice)") && readRepoFile('frontend/src/vue/components/voice/VoiceControlPanel.vue').includes("useVoicePushToTalk(voice)"), 'the card and the voice panel share one hold-to-talk composable');
   assert(aboutSource.includes('<SupportSection />'), 'About exposes the support prompt preferences');
   assert(buildSource.includes("require(path.join(ROOT, 'scripts', 'whats-new-highlights.js'))") && buildSource.includes("'whats-new.json'"), 'the build derives the what\'s-new asset from the release notes parser');
   assert(readRepoFile('scripts/validate-release-versions.js').includes("require('./whats-new-highlights.js')"), 'the release validator reuses the same parser');
@@ -590,7 +592,7 @@ test('support asks use one untagged destination, one rule module and one prompt 
 test('responsive browser shell accounts for dynamic viewports and device safe areas', () => {
   const html = readRepoFile('frontend/index.html');
   const indexCssSource = readRepoFile('frontend/index.css');
-  const mobileTabsSource = readRepoFile('frontend/src/vue/components/MobileTabs.vue');
+  const mobileTabsSource = readRepoFile('frontend/src/vue/components/shell/MobileTabs.vue');
 
   assert(html.includes('viewport-fit=cover'), 'mobile viewport should expose notch and home-indicator safe areas to CSS');
   assert(html.includes('interactive-widget=resizes-content'), 'mobile keyboard should resize the app viewport instead of covering form controls');
@@ -604,7 +606,7 @@ test('responsive browser shell accounts for dynamic viewports and device safe ar
 
 test('the single dark theme is fixed in the page markup', () => {
   const indexHtmlSource = readRepoFile('frontend/index.html');
-  const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
+  const appHeaderSource = readRepoFile('frontend/src/vue/components/shell/AppHeader.vue');
   const indexCssSource = readRepoFile('frontend/index.css');
 
   assert(indexHtmlSource.includes('<html lang="en" class="dark">'), 'the page should carry the dark mode class Tailwind reads');
@@ -615,10 +617,10 @@ test('the single dark theme is fixed in the page markup', () => {
 
 test('browser environment helper centralizes store-level storage and media-query access', () => {
   const browserEnvironmentSource = readRepoFile('frontend/src/app/browser-environment.js');
-  const simbriefStoreSource = readRepoFile('frontend/src/vue/stores/simbrief.js');
-  const profilesStoreSource = readRepoFile('frontend/src/vue/stores/profiles.js');
-  const timelineStoreSource = readRepoFile('frontend/src/vue/stores/timeline.js');
-  const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
+  const simbriefStoreSource = readRepoFile('frontend/src/vue/stores/flight/simbrief.js');
+  const profilesStoreSource = readRepoFile('frontend/src/vue/stores/aircraft/profiles.js');
+  const timelineStoreSource = readRepoFile('frontend/src/vue/stores/logbook/timeline.js');
+  const statusStoreSource = readRepoFile('frontend/src/vue/stores/system/status.js');
 
   assert(browserEnvironmentSource.includes('export function readStorageValue('), 'browser environment helper should expose storage reads');
   assert(browserEnvironmentSource.includes('export function readStorageJson('), 'browser environment helper should expose JSON storage reads');
@@ -632,8 +634,7 @@ test('browser environment helper centralizes store-level storage and media-query
     statusStoreSource,
   ]) {
     assert(
-      source.includes("from '../../app/browser-environment.js';")
-      || source.includes("from '../app/browser-environment.js';"),
+      source.includes("from '../../../app/browser-environment.js';"),
       'browser-facing Vue stores should reuse the shared browser environment helper',
     );
   }
@@ -650,11 +651,11 @@ test('browser environment helper centralizes store-level storage and media-query
 
 test('Vue overlays and widgets share the document-event composable for browser listeners', () => {
   const composableSource = readRepoFile('frontend/src/vue/composables/useDocumentEvent.js');
-  const timelineMapControlsSource = readRepoFile('frontend/src/vue/components/TimelineMapControls.vue');
-  const dataSourcesModalSource = readRepoFile('frontend/src/vue/components/DataSourcesModal.vue');
-  const landingMetricModalSource = readRepoFile('frontend/src/vue/components/LandingMetricModal.vue');
-  const msfsInstallsModalSource = readRepoFile('frontend/src/vue/components/MsfsInstallsModal.vue');
-  const mobileTabsSource = readRepoFile('frontend/src/vue/components/MobileTabs.vue');
+  const timelineMapControlsSource = readRepoFile('frontend/src/vue/components/logbook/TimelineMapControls.vue');
+  const dataSourcesModalSource = readRepoFile('frontend/src/vue/components/system/DataSourcesModal.vue');
+  const landingMetricModalSource = readRepoFile('frontend/src/vue/components/debrief/LandingMetricModal.vue');
+  const msfsInstallsModalSource = readRepoFile('frontend/src/vue/components/system/MsfsInstallsModal.vue');
+  const mobileTabsSource = readRepoFile('frontend/src/vue/components/shell/MobileTabs.vue');
 
   assert(composableSource.includes("document.addEventListener(type, handler, options);"), 'document-event composable should own document listener registration');
   assert(composableSource.includes("document.removeEventListener(type, handler, options);"), 'document-event composable should own document listener cleanup');
@@ -666,7 +667,7 @@ test('Vue overlays and widgets share the document-event composable for browser l
     msfsInstallsModalSource,
     mobileTabsSource,
   ]) {
-    assert(source.includes("from '../composables/useDocumentEvent.js';"), 'Vue listener-heavy components should reuse the document-event composable');
+    assert(source.includes("from '../../composables/useDocumentEvent.js';"), 'Vue listener-heavy components should reuse the document-event composable');
     assert(!source.includes('document.addEventListener('), 'listener-heavy Vue components should not register document listeners directly');
     assert(!source.includes('document.removeEventListener('), 'listener-heavy Vue components should not clean up document listeners directly');
   }
@@ -676,7 +677,7 @@ test('Vue shell chrome shares body-sync composables for document.body side effec
   const bodyClassComposableSource = readRepoFile('frontend/src/vue/composables/useBodyClass.js');
   const bodyStyleComposableSource = readRepoFile('frontend/src/vue/composables/useBodyStyle.js');
   const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
-  const systemBannersSource = readRepoFile('frontend/src/vue/components/SystemBanners.vue');
+  const systemBannersSource = readRepoFile('frontend/src/vue/components/system/SystemBanners.vue');
 
   assert(bodyClassComposableSource.includes("document.body.classList.toggle(className, enabled === true);"), 'body-class composable should own body class mutation');
   assert(bodyStyleComposableSource.includes("document.body.style[propertyName] = value;"), 'body-style composable should own body style mutation');
@@ -686,7 +687,7 @@ test('Vue shell chrome shares body-sync composables for document.body side effec
   assert(appShellSource.includes("useBodyClass(() => status.quickGlanceVisible, 'quick-glance-active');"), 'AppShell should bind quick-glance body state through the composable');
   assert(!appShellSource.includes('document.body.classList.toggle('), 'AppShell should not mutate body classes directly');
 
-  assert(systemBannersSource.includes("from '../composables/useBodyStyle.js';"), 'SystemBanners should reuse the body-style composable');
+  assert(systemBannersSource.includes("from '../../composables/useBodyStyle.js';"), 'SystemBanners should reuse the body-style composable');
   assert(systemBannersSource.includes("() => status.systemBannerOffsetPx"), 'SystemBanners should bind the computed banner body offset through the composable');
   assert(!systemBannersSource.includes('document.body.style.paddingTop'), 'SystemBanners should not mutate body padding directly');
 });
@@ -698,16 +699,16 @@ test('app shell services are registered explicitly and tab runtimes watch the ta
   const appPreferencesSource = readRepoFile('frontend/src/app/preferences.js');
   const vueMainSource = readRepoFile('frontend/src/vue/main.js');
   const liveMapRuntimeSource = readRepoFile('frontend/src/live-map/runtime.js');
-  const liveMapShellSource = readRepoFile('frontend/src/vue/components/LiveMapTabShell.vue');
+  const liveMapShellSource = readRepoFile('frontend/src/vue/components/maps/LiveMapTabShell.vue');
   const timelineRuntimeSource = readRepoFile('frontend/src/timeline/runtime.js');
   const profilesRuntimeSource = readRepoFile('frontend/src/profiles/runtime.js');
-  const profileSelectorSource = readRepoFile('frontend/src/vue/components/AircraftProfileSelector.vue');
+  const profileSelectorSource = readRepoFile('frontend/src/vue/components/aircraft/AircraftProfileSelector.vue');
   const logbookRuntimeSource = readRepoFile('frontend/src/logbook/runtime.js');
-  const logbookPanelSource = readRepoFile('frontend/src/vue/components/LogbookPanel.vue');
+  const logbookPanelSource = readRepoFile('frontend/src/vue/components/logbook/LogbookPanel.vue');
   const settingsRuntimeSource = readRepoFile('frontend/src/settings/runtime.js');
-  const settingsShellSource = readRepoFile('frontend/src/vue/components/SettingsTabShell.vue');
+  const settingsShellSource = readRepoFile('frontend/src/vue/components/settings/SettingsTabShell.vue');
   const mockLandingSource = readRepoFile('frontend/src/landing/mock-runtime.js');
-  const landingPanelSource = readRepoFile('frontend/src/vue/components/LandingPanel.vue');
+  const landingPanelSource = readRepoFile('frontend/src/vue/components/debrief/LandingPanel.vue');
 
   assert(sharedSource.includes('delete appServices[key]'), 'shared service cleanup should release registered services');
   assert(sharedSource.includes('export function setAppServices('));
@@ -787,11 +788,11 @@ test('app shell services are registered explicitly and tab runtimes watch the ta
 
 test('timeline and live-map helpers are now store-first', () => {
   const liveMapControllerSource = readRepoFile('frontend/src/live-map/map-controller.js');
-  const timelineMapControllerSource = readRepoFile('frontend/src/timeline/map-controller.js');
+  const timelineMapControllerSource = readRepoFile('frontend/src/timeline/map/controller-2d.js');
   const timelinePageControllerSource = readRepoFile('frontend/src/timeline/page-controller.js');
-  const timelineScrubberSource = readRepoFile('frontend/src/timeline/scrubber.js');
-  const timelinePfdSource = readRepoFile('frontend/src/timeline/pfd.js');
-  const timelinePfdOverlaySource = readRepoFile('frontend/src/timeline/pfd-overlay.js');
+  const timelineScrubberSource = readRepoFile('frontend/src/timeline/replay/scrubber.js');
+  const timelinePfdSource = readRepoFile('frontend/src/timeline/pfd/instruments.js');
+  const timelinePfdOverlaySource = readRepoFile('frontend/src/timeline/pfd/overlay.js');
 
   assert(!liveMapControllerSource.includes('emptyEl'), 'live-map controller should not keep the legacy empty-state DOM fallback');
   assert(liveMapControllerSource.includes('liveMapStore.setMapEmptyState(state);'), 'live-map controller should publish empty-state changes through the store');
@@ -805,7 +806,7 @@ test('timeline and live-map helpers are now store-first', () => {
 test('sim menu and quick-glance visibility are Vue state driven', () => {
   const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
   const displayDefaultsSource = readRepoFile('frontend/src/telemetry/display.js');
-  const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
+  const statusStoreSource = readRepoFile('frontend/src/vue/stores/system/status.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
   const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
   const indexCssSource = normalizeTextForMirrorCompare(readRepoFile('frontend/index.css'));
@@ -836,8 +837,8 @@ test('status messages route through the status store', () => {
 });
 
 test('assists indicator is Vue state driven', () => {
-  const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
-  const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
+  const appHeaderSource = readRepoFile('frontend/src/vue/components/shell/AppHeader.vue');
+  const statusStoreSource = readRepoFile('frontend/src/vue/stores/system/status.js');
   const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
 
   assert(statusStoreSource.includes('ASSIST_CATEGORIES'), 'status store should own assist display categories');
@@ -850,8 +851,8 @@ test('assists indicator is Vue state driven', () => {
 });
 
 test('recording indicator is Vue state driven', () => {
-  const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
-  const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
+  const appHeaderSource = readRepoFile('frontend/src/vue/components/shell/AppHeader.vue');
+  const statusStoreSource = readRepoFile('frontend/src/vue/stores/system/status.js');
   const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
 
   assert(statusStoreSource.includes('recording: getDefaultRecording()'), 'status store should own recording state');
@@ -868,8 +869,8 @@ test('recording indicator is Vue state driven', () => {
 });
 
 test('surface indicator is Vue state driven', () => {
-  const appFooterSource = readRepoFile('frontend/src/vue/components/AppFooter.vue');
-  const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
+  const appFooterSource = readRepoFile('frontend/src/vue/components/shell/AppFooter.vue');
+  const statusStoreSource = readRepoFile('frontend/src/vue/stores/system/status.js');
   const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
 
   assert(statusStoreSource.includes('surface: getDefaultSurface()'), 'status store should own surface state');
@@ -882,8 +883,8 @@ test('surface indicator is Vue state driven', () => {
 });
 
 test('header flight time and aircraft profile are Vue state driven', () => {
-  const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
-  const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
+  const appHeaderSource = readRepoFile('frontend/src/vue/components/shell/AppHeader.vue');
+  const statusStoreSource = readRepoFile('frontend/src/vue/stores/system/status.js');
   const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
   const displayDefaultsSource = readRepoFile('frontend/src/telemetry/display.js');
 
@@ -904,8 +905,8 @@ test('header flight time and aircraft profile are Vue state driven', () => {
 });
 
 test('manual recording header actions go through the status store', () => {
-  const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
-  const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
+  const appHeaderSource = readRepoFile('frontend/src/vue/components/shell/AppHeader.vue');
+  const statusStoreSource = readRepoFile('frontend/src/vue/stores/system/status.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
 
   assert(statusStoreSource.includes('bindHeaderActions({ onStartRecordingManual = null, onEndFlightManual = null } = {})'), 'status store should expose header action binding for manual recording controls');
@@ -919,8 +920,8 @@ test('manual recording header actions go through the status store', () => {
 });
 
 test('footer connection info is Vue state driven', () => {
-  const appFooterSource = readRepoFile('frontend/src/vue/components/AppFooter.vue');
-  const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
+  const appFooterSource = readRepoFile('frontend/src/vue/components/shell/AppFooter.vue');
+  const statusStoreSource = readRepoFile('frontend/src/vue/stores/system/status.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
 
   assert(statusStoreSource.includes('connectionInfo: \'ws://localhost:8099\''), 'status store should own connection info state');
@@ -931,8 +932,8 @@ test('footer connection info is Vue state driven', () => {
 });
 
 test('system banners are Vue state driven', () => {
-  const systemBannersSource = readRepoFile('frontend/src/vue/components/SystemBanners.vue');
-  const statusStoreSource = readRepoFile('frontend/src/vue/stores/status.js');
+  const systemBannersSource = readRepoFile('frontend/src/vue/components/system/SystemBanners.vue');
+  const statusStoreSource = readRepoFile('frontend/src/vue/stores/system/status.js');
   const telemetryWarningsSource = readRepoFile('frontend/src/telemetry/warnings.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
 
@@ -969,8 +970,8 @@ test('desktop update checks stay low-cadence and opt-out', () => {
 });
 
 test('app feedback toast is Vue state driven', () => {
-  const appFeedbackToastSource = readRepoFile('frontend/src/vue/components/AppFeedbackToast.vue');
-  const feedbackStoreSource = readRepoFile('frontend/src/vue/stores/feedback.js');
+  const appFeedbackToastSource = readRepoFile('frontend/src/vue/components/shell/AppFeedbackToast.vue');
+  const feedbackStoreSource = readRepoFile('frontend/src/vue/stores/shell/feedback.js');
   const feedbackRuntimeSource = readRepoFile('frontend/src/ui/feedback.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
   const vueMainSource = readRepoFile('frontend/src/vue/main.js');
@@ -1000,8 +1001,8 @@ test('flight telemetry panel values are Vue state driven', () => {
   const messageHandlersSource = readRepoFile('frontend/src/app/message-handlers.js');
   const appPreferencesSource = readRepoFile('frontend/src/app/preferences.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
-  const vuePanelSource = readRepoFile('frontend/src/vue/components/FlightTelemetryPanel.vue');
-  const flightStoreSource = readRepoFile('frontend/src/vue/stores/flight.js');
+  const vuePanelSource = readRepoFile('frontend/src/vue/components/flight/FlightTelemetryPanel.vue');
+  const flightStoreSource = readRepoFile('frontend/src/vue/stores/flight/flight.js');
 
   const vueOwnedIds = [
     'ias-value',
@@ -1057,10 +1058,10 @@ test('flight telemetry panel values are Vue state driven', () => {
 });
 
 test('Vue components centralize repeated display primitives', () => {
-  const flightTelemetrySource = readRepoFile('frontend/src/vue/components/FlightTelemetryPanel.vue');
-  const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
-  const liveMapHeaderSource = readRepoFile('frontend/src/vue/components/LiveMapHeader.vue');
-  const systemBannersSource = readRepoFile('frontend/src/vue/components/SystemBanners.vue');
+  const flightTelemetrySource = readRepoFile('frontend/src/vue/components/flight/FlightTelemetryPanel.vue');
+  const appHeaderSource = readRepoFile('frontend/src/vue/components/shell/AppHeader.vue');
+  const liveMapHeaderSource = readRepoFile('frontend/src/vue/components/maps/LiveMapHeader.vue');
+  const systemBannersSource = readRepoFile('frontend/src/vue/components/system/SystemBanners.vue');
 
   assert(flightTelemetrySource.includes('primaryMetricCards'), 'flight telemetry primary readouts should be data-driven');
   assert(flightTelemetrySource.includes('environmentCards'), 'flight telemetry environment readouts should be data-driven');
@@ -1081,17 +1082,17 @@ test('Vue components centralize repeated display primitives', () => {
 
 test('frontend timeline and settings formatting helpers are shared', () => {
   const formattingSource = readRepoFile('frontend/src/utils/formatting.js');
-  const timelineStoreSource = readRepoFile('frontend/src/vue/stores/timeline.js');
-  const timelineFlightsSource = readRepoFile('frontend/src/vue/components/TimelineFlightsPanel.vue');
-  const settingsUiSource = readRepoFile('frontend/src/vue/stores/settings-ui.js');
+  const timelineStoreSource = readRepoFile('frontend/src/vue/stores/logbook/timeline.js');
+  const timelineFlightsSource = readRepoFile('frontend/src/vue/components/logbook/TimelineFlightsPanel.vue');
+  const settingsUiSource = readRepoFile('frontend/src/vue/stores/settings/settings-ui.js');
   const timelineModelSource = readRepoFile('frontend/src/timeline/model.js');
 
   assert(formattingSource.includes('export function formatBytes'), 'shared formatting module should export formatBytes');
   assert(formattingSource.includes('export function formatDuration'), 'shared formatting module should export formatDuration');
   assert(formattingSource.includes('export function formatFuelBurn'), 'shared formatting module should export formatFuelBurn');
   assert(formattingSource.includes('export function getFiniteFuelBurnGal'), 'shared formatting module should export fuel-burn normalization');
-  assert(timelineStoreSource.includes("from '../../utils/formatting.js'"), 'timeline store should use shared formatting helpers');
-  assert(timelineFlightsSource.includes("from '../../utils/formatting.js'"), 'timeline flights panel should use shared formatting helpers');
+  assert(timelineStoreSource.includes("from '../../../utils/formatting.js'"), 'timeline store should use shared formatting helpers');
+  assert(timelineFlightsSource.includes("from '../../../utils/formatting.js'"), 'timeline flights panel should use shared formatting helpers');
   assert(timelineModelSource.includes("from '../utils/formatting.js'"), 'timeline model should use shared formatting helpers');
   assert(!/function formatBytes\s*\(/.test(timelineStoreSource), 'timeline store should not duplicate formatBytes');
   assert(!/function formatBytes\s*\(/.test(timelineFlightsSource), 'timeline flights panel should not duplicate formatBytes');
@@ -1102,15 +1103,15 @@ test('frontend timeline and settings formatting helpers are shared', () => {
 });
 
 test('live map and timeline runtime bridges use store-driven signals', () => {
-  const liveMapStoreSource = readRepoFile('frontend/src/vue/stores/live-map.js');
-  const liveMapHeaderSource = readRepoFile('frontend/src/vue/components/LiveMapHeader.vue');
+  const liveMapStoreSource = readRepoFile('frontend/src/vue/stores/flight/live-map.js');
+  const liveMapHeaderSource = readRepoFile('frontend/src/vue/components/maps/LiveMapHeader.vue');
   const liveMapRuntimeSource = readRepoFile('frontend/src/live-map/runtime.js');
-  const liveMapShellSource = readRepoFile('frontend/src/vue/components/LiveMapTabShell.vue');
-  const timelineStoreSource = readRepoFile('frontend/src/vue/stores/timeline.js');
+  const liveMapShellSource = readRepoFile('frontend/src/vue/components/maps/LiveMapTabShell.vue');
+  const timelineStoreSource = readRepoFile('frontend/src/vue/stores/logbook/timeline.js');
   const timelineRuntimeSource = readRepoFile('frontend/src/timeline/runtime.js');
   const timelineBootstrapSource = readRepoFile('frontend/src/timeline/bootstrap.js');
-  const timelineTabShellSource = readRepoFile('frontend/src/vue/components/TimelineTabShell.vue');
-  const timelinePfdOverlaySource = readRepoFile('frontend/src/timeline/pfd-overlay.js');
+  const timelineTabShellSource = readRepoFile('frontend/src/vue/components/logbook/TimelineTabShell.vue');
+  const timelinePfdOverlaySource = readRepoFile('frontend/src/timeline/pfd/overlay.js');
 
   assert(liveMapStoreSource.includes('function requestCenter()'));
   assert(liveMapStoreSource.includes('function requestSetTarget()'));
@@ -1155,8 +1156,8 @@ test('live map and timeline runtime bridges use store-driven signals', () => {
 });
 
 test('SimBrief frontend surfaces use runtime-bound connection helpers instead of connection globals', () => {
-  const simbriefStoreSource = readRepoFile('frontend/src/vue/stores/simbrief.js');
-  const simbriefTabSource = readRepoFile('frontend/src/vue/components/SimbriefTab.vue');
+  const simbriefStoreSource = readRepoFile('frontend/src/vue/stores/flight/simbrief.js');
+  const simbriefTabSource = readRepoFile('frontend/src/vue/components/flight/SimbriefTab.vue');
   const connectionSource = readRepoFile('frontend/src/ws/connection.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
 
@@ -1196,7 +1197,7 @@ test('retired stopwatch surfaces stay removed from runtime and overlays', () => 
   }
 
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
-  const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
+  const appHeaderSource = readRepoFile('frontend/src/vue/components/shell/AppHeader.vue');
   const messageTypesSource = readRepoFile('backend/core/messages/message-types.ts');
   const clientMessageHandlerSource = readRepoFile('backend/core/messages/client-message-handler.ts');
 
@@ -1210,16 +1211,16 @@ test('page runtimes receive runtime signals through entry and bootstrap wiring',
   const appBootstrapSource = readRepoFile('frontend/src/app/bootstrap.js');
   const runtimeSignalsSource = readRepoFile('frontend/src/app/runtime-signals.js');
   const settingsRuntimeSource = readRepoFile('frontend/src/settings/runtime.js');
-  const settingsShellSource = readRepoFile('frontend/src/vue/components/SettingsTabShell.vue');
+  const settingsShellSource = readRepoFile('frontend/src/vue/components/settings/SettingsTabShell.vue');
   const profilesRuntimeSource = readRepoFile('frontend/src/profiles/runtime.js');
-  const profileSelectorSource = readRepoFile('frontend/src/vue/components/AircraftProfileSelector.vue');
+  const profileSelectorSource = readRepoFile('frontend/src/vue/components/aircraft/AircraftProfileSelector.vue');
   const logbookRuntimeSource = readRepoFile('frontend/src/logbook/runtime.js');
-  const logbookPanelSource = readRepoFile('frontend/src/vue/components/LogbookPanel.vue');
+  const logbookPanelSource = readRepoFile('frontend/src/vue/components/logbook/LogbookPanel.vue');
   const liveMapRuntimeSource = readRepoFile('frontend/src/live-map/runtime.js');
-  const liveMapShellSource = readRepoFile('frontend/src/vue/components/LiveMapTabShell.vue');
+  const liveMapShellSource = readRepoFile('frontend/src/vue/components/maps/LiveMapTabShell.vue');
   const timelineBootstrapSource = readRepoFile('frontend/src/timeline/bootstrap.js');
   const timelineRuntimeSource = readRepoFile('frontend/src/timeline/runtime.js');
-  const timelineTabShellSource = readRepoFile('frontend/src/vue/components/TimelineTabShell.vue');
+  const timelineTabShellSource = readRepoFile('frontend/src/vue/components/logbook/TimelineTabShell.vue');
 
   assert(runtimeSignalsSource.includes("landingReceived: new Set()"), 'runtime signals should expose a dedicated landing-received signal');
   assert(runtimeSignalsSource.includes('export const subscribeLandingReceived ='), 'runtime signals should expose landing-received subscriptions');
@@ -1264,10 +1265,10 @@ test('landing runtime bridges use shared services instead of direct globals', ()
   const landingControllerSource = readRepoFile('frontend/src/landing/controller.js');
   const landingCardSource = readRepoFile('frontend/src/landing/controller.js');
   const runtimeSignalsSource = readRepoFile('frontend/src/app/runtime-signals.js');
-  const timelineStoreSource = readRepoFile('frontend/src/vue/stores/timeline.js');
+  const timelineStoreSource = readRepoFile('frontend/src/vue/stores/logbook/timeline.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
   const mockLandingSource = readRepoFile('frontend/src/landing/mock-runtime.js');
-  const landingPanelSource = readRepoFile('frontend/src/vue/components/LandingPanel.vue');
+  const landingPanelSource = readRepoFile('frontend/src/vue/components/debrief/LandingPanel.vue');
   const approachProfileSource = readRepoFile('frontend/src/landing/approach-profile-renderer.js');
 
   assert(runtimeSignalsSource.includes('emitLandingReceived'), 'runtime signals should expose landing-received emissions');
@@ -1299,7 +1300,7 @@ test('landing runtime bridges use shared services instead of direct globals', ()
 });
 
 test('profiles store exposes no profile-file mutation bindings', () => {
-  const profilesStoreSource = readRepoFile('frontend/src/vue/stores/profiles.js');
+  const profilesStoreSource = readRepoFile('frontend/src/vue/stores/aircraft/profiles.js');
   const profilesRuntimeSource = readRepoFile('frontend/src/profiles/runtime.js');
 
   for (const retiredAction of ['importProfile', 'copyProfileToLocal', 'deleteUserProfile', 'requestImportFile']) {
@@ -1311,7 +1312,7 @@ test('profiles store exposes no profile-file mutation bindings', () => {
 });
 
 test('simbrief store delegates clipboard writes through runtime bindings', () => {
-  const simbriefStoreSource = readRepoFile('frontend/src/vue/stores/simbrief.js');
+  const simbriefStoreSource = readRepoFile('frontend/src/vue/stores/flight/simbrief.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
 
   assert(simbriefStoreSource.includes('const copyRouteActionBound = ref(false);'), 'SimBrief store should expose whether route-copy actions are bound');
@@ -1321,10 +1322,10 @@ test('simbrief store delegates clipboard writes through runtime bindings', () =>
 });
 
 test('settings desktop actions delegate through store/runtime bindings', () => {
-  const settingsUiStoreSource = readRepoFile('frontend/src/vue/stores/settings-ui.js');
+  const settingsUiStoreSource = readRepoFile('frontend/src/vue/stores/settings/settings-ui.js');
   const settingsRuntimeSource = readRepoFile('frontend/src/settings/runtime.js');
-  const msfsModalSource = readRepoFile('frontend/src/vue/components/MsfsInstallsModal.vue');
-  const settingsAboutSource = readRepoFile('frontend/src/vue/components/SettingsAboutLegal.vue');
+  const msfsModalSource = readRepoFile('frontend/src/vue/components/system/MsfsInstallsModal.vue');
+  const settingsAboutSource = readRepoFile('frontend/src/vue/components/settings/SettingsAboutLegal.vue');
 
   assert(settingsUiStoreSource.includes('bindDesktopActions({'), 'settings UI store should expose explicit desktop-action bindings');
   assert(settingsUiStoreSource.includes('async requestMsfsInstallDetection()'), 'settings UI store should own the MSFS detection action flow');
@@ -1347,8 +1348,8 @@ test('settings desktop actions delegate through store/runtime bindings', () => {
 });
 
 test('timeline flights panel delegates browser side effects through store/runtime bindings', () => {
-  const timelineFlightsSource = readRepoFile('frontend/src/vue/components/TimelineFlightsPanel.vue');
-  const timelineStoreSource = readRepoFile('frontend/src/vue/stores/timeline.js');
+  const timelineFlightsSource = readRepoFile('frontend/src/vue/components/logbook/TimelineFlightsPanel.vue');
+  const timelineStoreSource = readRepoFile('frontend/src/vue/stores/logbook/timeline.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
 
   assert(timelineStoreSource.includes('bindPanelActions({'), 'timeline store should expose explicit flights-panel runtime bindings');
@@ -1396,7 +1397,7 @@ test('backend settings handler consumes the shared settings module', () => {
 test('retired live-sharing and OBS automation paths stay removed', () => {
   const configSource = readRepoFile('backend/core/config.js');
   const simbridgeCoreSource = readRepoFile('backend/core/simbridge-core.js');
-  const settingsPanelsSource = readRepoFile('frontend/src/vue/components/SettingsFormPanels.vue');
+  const settingsPanelsSource = readRepoFile('frontend/src/vue/components/settings/SettingsFormPanels.vue');
   const normalized = sharedSettings.normalizeAppSettings({
     liveSharing: { enabled: true },
     obs: { enabled: true },
@@ -1428,10 +1429,10 @@ test('remote access defaults to local-only and LAN aircraft control is narrowly 
   const httpServerSource = readRepoFile('backend/core/connections/http-server.js');
   const simbridgeCore = readRepoFile('backend/core/simbridge-core.js');
   const launcherSource = readRepoFile('electron/launcher/index.html');
-  const systemHostSource = readRepoFile('frontend/src/vue/stores/system-host.js');
-  const systemTabSource = readRepoFile('frontend/src/vue/components/SystemTabShell.vue');
-  const phoneSetupSource = readRepoFile('frontend/src/vue/components/PhoneTabletSetup.vue');
-  const appHeaderSource = readRepoFile('frontend/src/vue/components/AppHeader.vue');
+  const systemHostSource = readRepoFile('frontend/src/vue/stores/system/system-host.js');
+  const systemTabSource = readRepoFile('frontend/src/vue/components/system/SystemTabShell.vue');
+  const phoneSetupSource = readRepoFile('frontend/src/vue/components/devices/PhoneTabletSetup.vue');
+  const appHeaderSource = readRepoFile('frontend/src/vue/components/shell/AppHeader.vue');
   const aircraftControlSource = readRepoFile('frontend/src/aircraft/control-controller.js');
 
   assert.equal(sharedSettings.APP_SETTINGS_DEFAULTS.remoteAccess, false);
@@ -1487,7 +1488,7 @@ test('remote access defaults to local-only and LAN aircraft control is narrowly 
 });
 
 test('remote access UI warns users to stay on trusted private networks', () => {
-  const phoneSetupSource = readRepoFile('frontend/src/vue/components/PhoneTabletSetup.vue');
+  const phoneSetupSource = readRepoFile('frontend/src/vue/components/devices/PhoneTabletSetup.vue');
   const httpServerSource = readRepoFile('backend/core/connections/http-server.js');
 
   assert(phoneSetupSource.includes('Use FlightFabric on phones and tablets'), 'settings should make the phone and tablet access path explicit');
@@ -1505,14 +1506,14 @@ test('websocket no longer exposes online catalog request handlers', () => {
 
 test('frontend shared bootstrap is used across the core tabs', () => {
   const dashboardBootstrapSource = readRepoFile('frontend/src/app/bootstrap.js');
-  const timelineTabShellSource = readRepoFile('frontend/src/vue/components/TimelineTabShell.vue');
+  const timelineTabShellSource = readRepoFile('frontend/src/vue/components/logbook/TimelineTabShell.vue');
   const timelineBootstrapSource = readRepoFile('frontend/src/timeline/bootstrap.js');
-  const profileSelectorSource = readRepoFile('frontend/src/vue/components/AircraftProfileSelector.vue');
+  const profileSelectorSource = readRepoFile('frontend/src/vue/components/aircraft/AircraftProfileSelector.vue');
   const profilesRuntimeSource = readRepoFile('frontend/src/profiles/runtime.js');
-  const settingsShellSource = readRepoFile('frontend/src/vue/components/SettingsTabShell.vue');
-  const liveMapShellSource = readRepoFile('frontend/src/vue/components/LiveMapTabShell.vue');
+  const settingsShellSource = readRepoFile('frontend/src/vue/components/settings/SettingsTabShell.vue');
+  const liveMapShellSource = readRepoFile('frontend/src/vue/components/maps/LiveMapTabShell.vue');
   const liveMapRuntimeSource = readRepoFile('frontend/src/live-map/runtime.js');
-  const logbookPanelSource = readRepoFile('frontend/src/vue/components/LogbookPanel.vue');
+  const logbookPanelSource = readRepoFile('frontend/src/vue/components/logbook/LogbookPanel.vue');
   const logbookRuntimeSource = readRepoFile('frontend/src/logbook/runtime.js');
 
   assert(!dashboardBootstrapSource.includes('initLiveMapRuntime'), 'dashboard bootstrap should not own the Live Map runtime lifecycle');
@@ -1536,8 +1537,8 @@ test('main tab scaffold is owned by the Vue bootstrap', () => {
   const html = readRepoFile('frontend/index.html');
   const vueMain = readRepoFile('frontend/src/vue/main.js');
   const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
-  const mainShellSource = readRepoFile('frontend/src/vue/components/MainContentShell.vue');
-  const timelineTabShellSource = readRepoFile('frontend/src/vue/components/TimelineTabShell.vue');
+  const mainShellSource = readRepoFile('frontend/src/vue/components/shell/MainContentShell.vue');
+  const timelineTabShellSource = readRepoFile('frontend/src/vue/components/logbook/TimelineTabShell.vue');
 
   assert(html.includes('id="vue-app-root"'), 'index.html should expose one Vue-owned app root');
   assert(!html.includes('id="vue-main-root"'), 'raw HTML should not own the main application shell');
@@ -1601,7 +1602,7 @@ test('data sources shell is owned by the Vue bootstrap', () => {
   const html = readRepoFile('frontend/index.html');
   const vueMain = readRepoFile('frontend/src/vue/main.js');
   const appShellSource = readRepoFile('frontend/src/vue/components/AppShell.vue');
-  const footerSource = readRepoFile('frontend/src/vue/components/AppFooter.vue');
+  const footerSource = readRepoFile('frontend/src/vue/components/shell/AppFooter.vue');
   assert(html.includes('vue-app-root'));
   assert(appShellSource.includes('vue-footer-root'));
   assert(footerSource.includes('vue-datasources-button-root'));
@@ -1612,7 +1613,7 @@ test('data sources shell is owned by the Vue bootstrap', () => {
 });
 
 test('release-owned profile store keeps catalogs and file administration removed', () => {
-  const storeSource = readRepoFile('frontend/src/vue/stores/profiles.js');
+  const storeSource = readRepoFile('frontend/src/vue/stores/aircraft/profiles.js');
 
   assert(!storeSource.includes('getRemoteAircraftProfileInstallState('));
   assert(!storeSource.includes('listRemoteAircraftProfiles'));

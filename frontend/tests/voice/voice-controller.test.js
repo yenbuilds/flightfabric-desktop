@@ -5,21 +5,21 @@ import { createVoiceReadback } from '../../../electron/voice/voice-readback.js';
 import { createVoiceSpeechEngine } from '../../../electron/voice/voice-speech-engine.js';
 import { createVoiceControlController } from '../../src/voice/voice-controller.js';
 import { createPinia, setActivePinia } from 'pinia';
-import { useAircraftControlsStore } from '../../src/vue/stores/aircraft-controls.js';
-import { useVoiceControlStore } from '../../src/vue/stores/voice-control.js';
+import { useAircraftControlsStore } from '../../src/vue/stores/aircraft/aircraft-controls.js';
+import { useVoiceControlStore } from '../../src/vue/stores/voice/voice-control.js';
 import { createAircraftControlController } from '../../src/aircraft/control-controller.js';
 import { createAppMessageHandler } from '../../src/app/message-handlers.js';
 import { createMessageFrameBatcher, FRAME_COALESCED_MESSAGE_TYPES, IMMEDIATE_MESSAGE_TYPES } from '../../src/app/runtime.js';
-import { createAutopilotPanel } from '../../src/aircraft/autopilot-panel.js';
-import { initialVoiceTestState } from '../../src/voice/voice-setup-test.js';
+import { createAutopilotPanel } from '../../src/aircraft/avionics/autopilot-panel.js';
+import { initialVoiceTestState } from '../../src/voice/setup/voice-setup-test.js';
 import {
   flapResultText,
   gearResultText,
   spoilerObservationFailureText,
   flightGuidanceObservationFailureText,
-} from '../../src/aircraft/command-result-presentation.js';
-import { createPcmCapture } from '../../src/voice/pcm-capture.js';
-import { createPushToTalkTone } from '../../src/voice/push-to-talk-tone.js';
+} from '../../src/aircraft/controls/command-result-presentation.js';
+import { createPcmCapture } from '../../src/voice/audio/pcm-capture.js';
+import { createPushToTalkTone } from '../../src/voice/audio/push-to-talk-tone.js';
 
 const GLOBAL_ATTEMPT = 'c55737ee-e4c3-452c-a994-51f938f878d9';
 const NEXT_GLOBAL_ATTEMPT = 'bd682ded-dc1d-4a35-8745-4d2f13de766a';

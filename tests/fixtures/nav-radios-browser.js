@@ -1,11 +1,11 @@
 import { createApp, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import GenericNavRadios from '../../frontend/src/vue/components/GenericNavRadios.vue';
-import AircraftTabShell from '../../frontend/src/vue/components/AircraftTabShell.vue';
-import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft-controls.js';
-import { useFlightStore } from '../../frontend/src/vue/stores/flight.js';
-import { useTabsStore } from '../../frontend/src/vue/stores/tabs.js';
-import { useStatusStore } from '../../frontend/src/vue/stores/status.js';
+import GenericNavRadios from '../../frontend/src/vue/components/avionics/GenericNavRadios.vue';
+import AircraftTabShell from '../../frontend/src/vue/components/aircraft/AircraftTabShell.vue';
+import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft/aircraft-controls.js';
+import { useFlightStore } from '../../frontend/src/vue/stores/flight/flight.js';
+import { useTabsStore } from '../../frontend/src/vue/stores/shell/tabs.js';
+import { useStatusStore } from '../../frontend/src/vue/stores/system/status.js';
 import '../../frontend/index.css';
 
 const pinia = createPinia();

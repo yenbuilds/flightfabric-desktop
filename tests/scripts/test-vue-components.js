@@ -241,32 +241,32 @@ async function main() {
     { triggerFenixThrottleHaptic },
     { buildThrottleQuadrantAnchors, throttleQuadrantTravelPercent, throttleKnobGlyph },
   ] = await Promise.all([
-    import(toFrontendUrl('src', 'vue', 'stores', 'settings-form.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'settings-ui.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'settings-editor.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'tabs.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'live-map.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'app-settings.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-controls.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-specific.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'voice-control.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'timeline.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'preferences.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'status.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'feedback.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'landing.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'logbook.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'flight.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'simbrief.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'profiles.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'system-host.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'data-sources-ui.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'prompts.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'support.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'whats-new.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'voice-first-command.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'toolbar-panel.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'takeoff.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'settings-form.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'settings-ui.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'settings-editor.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'tabs.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'live-map.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'app-settings.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'aircraft', 'aircraft-controls.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'aircraft', 'aircraft-specific.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'voice', 'voice-control.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'logbook', 'timeline.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'preferences.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'system', 'status.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'feedback.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'landing.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'logbook', 'logbook.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'flight.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'simbrief.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'aircraft', 'profiles.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'system', 'system-host.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'system', 'data-sources-ui.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'prompts.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'support.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'whats-new.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'voice', 'voice-first-command.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'toolbar-panel.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'takeoff.js')),
     import(toFrontendUrl('src', 'vue', 'aircraft-specific', 'template-registry.js')),
     import(toFrontendUrl('src', 'vue', 'components', 'aircraft-specific', 'mcp-input.js')),
     import(pathToFileURL(compileVueComponent(path.join(frontendRoot, 'src/vue/components/aircraft-specific/templates/Pmdg777AircraftPanel.vue'))).href),
@@ -540,7 +540,7 @@ async function main() {
   await test('cockpit brightness presets expose separate groups with independent live readings on every mapped family', async () => {
     for (const id of ['pmdg-737', 'pmdg-777', 'fenix-a319', 'fenix-a320', 'fenix-a321', 'fbw-a32nx', 'fbw-a380x', 'headwind-a330', 'inibuilds-a350-900', 'inibuilds-a350-1000']) {
       for (const scenario of ['ready', 'mixed', 'stale', 'missing', 'disconnected', 'viewer', 'pending', 'other-profile']) {
-        const { html } = await renderComponent(path.join('src', 'vue', 'components', 'CockpitLightingPresets.vue'), () => configureLighting(id, scenario));
+        const { html } = await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'CockpitLightingPresets.vue'), () => configureLighting(id, scenario));
         const buttons = html.match(/<button[^>]*data-aircraft-command="configuration\.lighting\.[^"]+"[^>]*>/g) || [];
         assert.equal(buttons.length, id.startsWith('pmdg-') ? 3 : 4, `${id}: only mapped settings render`);
         for (const button of buttons) {
@@ -553,7 +553,7 @@ async function main() {
         if (scenario === 'ready') assert.match(html, /data-lighting-current="displays">50%</);
       }
     }
-    const generic = await renderComponent(path.join('src', 'vue', 'components', 'CockpitLightingPresets.vue'), () => configureLighting('generic'));
+    const generic = await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'CockpitLightingPresets.vue'), () => configureLighting('generic'));
     assert.doesNotMatch(generic.html, /data-lighting-preset/);
   });
 
@@ -562,7 +562,7 @@ async function main() {
     globalThis.Document = class {}; globalThis.ShadowRoot = class {};
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
-      'src', 'vue', 'components', 'CockpitLightingPresets.vue'))).href)).default;
+      'src', 'vue', 'components', 'aircraft', 'CockpitLightingPresets.vue'))).href)).default;
     const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
     const pinia = createPinia(); setActivePinia(pinia);
     const { controls, specific } = configureLighting('fbw-a32nx');
@@ -623,7 +623,7 @@ async function main() {
     globalThis.Document = class {}; globalThis.ShadowRoot = class {};
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
-      'src', 'vue', 'components', 'CockpitLightingPresets.vue'))).href)).default;
+      'src', 'vue', 'components', 'aircraft', 'CockpitLightingPresets.vue'))).href)).default;
     const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
     const pinia = createPinia(); setActivePinia(pinia);
     const { controls, specific } = configureLighting('fbw-a32nx');
@@ -674,9 +674,68 @@ async function main() {
     } finally { app.unmount(); globalThis.Document = savedDocument; globalThis.ShadowRoot = savedShadowRoot; }
   });
 
+  await test('grid presets stage a single target, follow delayed readback and retire superseded edits', async () => {
+    const savedDocument = globalThis.Document, savedShadowRoot = globalThis.ShadowRoot;
+    globalThis.Document = class {}; globalThis.ShadowRoot = class {};
+    const { createRenderer, nextTick, h, ref } = await import(vueModuleUrl);
+    const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
+      'src', 'vue', 'components', 'panels', 'AircraftPanelInstrument.vue'))).href)).default;
+    const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
+    const pinia = createPinia(); setActivePinia(pinia);
+    const { controls } = configureLighting('pmdg-737');
+    const id = ref('configuration.lighting.cockpit'), reading = ref({ text: 'Mixed', value: 70 });
+    const sent = [], busy = ref(false);
+    const app = renderer.createApp({ render: () => h(component, {
+      command: controls.getAircraftCommand(id.value), label: controls.getAircraftCommand(id.value).label,
+      reading: reading.value, busy: busy.value, box: [0, 0, 2, 2], face: 'cockpit',
+      onApply(command, input, done) {
+        sent.push({ id: command.id, input, done });
+        busy.value = true;
+        controls.setCommandPending({ type: 'canonical', commandId: command.id, input });
+      },
+    }) }); app.use(pinia);
+    const target = () => nodes.find(node => node.props['data-panel-target'] === id.value);
+    const slider = () => nodes.find(node => node.props['data-panel-brightness'] === id.value);
+    const update = async (value, control = target()) => { control.props['onUpdate:modelValue'](value); await nextTick(); };
+    const submit = () => nodes.find(node => node.kind === 'form').props.onSubmit({ preventDefault() {} });
+    const report = async value => { reading.value = { text: value + '%', value }; await nextTick(); };
+    try {
+      app.mount(makeNode('root'));
+      assert.equal(slider().value, 70);
+      for (const invalid of ['', '-1', '101', '42.5']) {
+        await update(invalid); submit();
+        assert.equal(sent.length, 0);
+      }
+      await update('0', slider());
+      assert.equal(String(target().value), '0');
+      await report(50);
+      assert.equal(String(slider().value), '0', 'a new sample cannot overwrite the draft');
+      assert.equal(sent.length, 0, 'dragging never dispatches a sequence');
+      submit(); await nextTick();
+      assert.deepEqual(sent[0].input, { value: 0 });
+      submit(); assert.equal(sent.length, 1, 'a second submission while pending sends nothing');
+      sent[0].done({ ok: true });
+      controls.resetPendingCommands(); busy.value = false; await nextTick();
+      await report(30);
+      assert.equal(String(target().value), '0', 'a delayed sample does not replace the sent target');
+      await report(0); await report(25);
+      assert.equal(String(target().value), '25', 'the slider follows the cockpit after readback');
+      await update('20');
+      controls.setCommandPending({ type: 'canonical', commandId: 'configuration.lighting.all', input: { value: 55 } });
+      await nextTick();
+      assert.equal(String(target().value), '25', 'an overlapping voice command retires the unapplied edit');
+      controls.resetPendingCommands(); await nextTick(); await update('35');
+      id.value = 'flightGuidance.course.setBoth'; reading.value = {}; await nextTick();
+      assert.equal(target().value, '', 'no brightness value carries over to a course');
+      await update('359'); submit();
+      assert.equal(sent[1].id, id.value);
+      assert.deepEqual(sent[1].input, { value: 359 });
+    } finally { app.unmount(); globalThis.Document = savedDocument; globalThis.ShadowRoot = savedShadowRoot; }
+  });
+
   await test('the flood card reads the dome switch position back only while it is fresh', async () => {
     const dome = 'displays.domeLightMode';
-    const render = (id, value, { age = 0, scenario = 'ready' } = {}) => renderComponent(path.join('src', 'vue', 'components', 'CockpitLightingPresets.vue'), () => {
+    const render = (id, value, { age = 0, scenario = 'ready' } = {}) => renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'CockpitLightingPresets.vue'), () => {
       const result = configureLighting(id, scenario);
       if (value !== undefined) {
         result.specific.values[dome] = value;
@@ -747,7 +806,7 @@ async function main() {
   await test('MD-11 presets share the catalogue and block stale, unpowered or overlapping requests', async () => {
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
-      'src', 'vue', 'components', 'AircraftPresets.vue'))).href)).default;
+      'src', 'vue', 'components', 'aircraft', 'AircraftPresets.vue'))).href)).default;
     const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
     const pinia = createPinia(); setActivePinia(pinia);
     const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore(), sent = [];
@@ -797,7 +856,7 @@ async function main() {
 
   await test('MD-11 Aircraft page renders each phase preset in exactly one shared Presets section', async () => {
     const profile = lightingLoader.loadProfile('bundled/msfs/tfdi-md-11');
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'AircraftTabShell.vue'),
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'),
       ({ useAircraftControlsStore, useAircraftSpecificStore }) => {
         useAircraftControlsStore().applyControlCapabilities(lightingService.buildAircraftControlCapabilities(profile, {
           profileRevision: 1, capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration'],
@@ -836,7 +895,7 @@ async function main() {
     for (const entry of lightingLoader.listProfiles()) {
       const profile = lightingLoader.loadProfile(`bundled/${entry.simulator}/${entry.id}`);
       let commands;
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'ExteriorLightControls.vue'), () => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'ExteriorLightControls.vue'), () => {
         const controls = useAircraftControlsStore();
         controls.applyControlCapabilities(lightingService.buildAircraftControlCapabilities(profile, { profileRevision: 1,
           capabilities: { simulator: entry.simulator, actionTypes: entry.simulator === 'msfs' ? ['aircraft-integration', 'key-event', 'input-event'] : [],
@@ -972,7 +1031,7 @@ async function main() {
   await test('mounted exterior light ON/OFF buttons use canonical voice commands and block overlaps', async () => {
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
-      'src', 'vue', 'components', 'ExteriorLightControls.vue'))).href)).default;
+      'src', 'vue', 'components', 'aircraft', 'ExteriorLightControls.vue'))).href)).default;
     const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
     const pinia = createPinia(); setActivePinia(pinia);
     const { controls } = configureLighting('pmdg-737'); const sent = []; let release;
@@ -1167,7 +1226,7 @@ async function main() {
 
   await test('every system template is an independent, portable layout for its own catalogue', async () => {
     const { createDefaultApproachPanel, createDefaultSystemPanels, writePanelFile, readPanelFile, sizesFor, fitsSize, isGridCommand } =
-      await import(pathToFileURL(path.join(frontendRoot, 'src/aircraft/panel-layout.js')));
+      await import(pathToFileURL(path.join(frontendRoot, 'src/aircraft/panels/panel-layout.js')));
     const { createDefaultGuidancePanel } = await import(pathToFileURL(path.join(frontendRoot, 'src/vue/aircraft-specific/panel-templates.js')));
     for (const entry of lightingLoader.listProfiles()) {
       const profileKey = `bundled/${entry.simulator}/${entry.id}`;
@@ -1175,7 +1234,10 @@ async function main() {
       const commands = new Map(catalogue.commands.map(command => [command.id, command]));
       const find = id => commands.get(id);
       const guidance = createDefaultGuidancePanel({ configurationId: catalogue.configurationId, commands: Object.fromEntries(commands) });
-      const { systems, tablet } = createDefaultSystemPanels(find, guidance);
+      const { systems, tablet } = createDefaultSystemPanels(find, guidance, Object.fromEntries(commands));
+      const builtins = catalogue.commands.filter(command => command.kind === 'preset' && !command.id.startsWith('user.'));
+      const presetPanel = systems.find(panel => panel.defaultPanelKey === 'presets');
+      assert.deepEqual([...(presetPanel?.commandIds || [])].sort(), builtins.map(command => command.id).sort(), profileKey + ' includes every preset');
       if (guidance) {
         const [deck, overhead] = tablet;
         assert.deepEqual(tablet.map(p => p.name), ['Flight deck', 'Overhead'], profileKey);
@@ -1245,14 +1307,14 @@ async function main() {
   await test('all bundled profiles expose discoverable controls, voice hints and preset destinations', async () => {
     for (const entry of lightingLoader.listProfiles()) {
       let commands, catalogue;
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'AircraftCommandBrowser.vue'), () => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'AircraftCommandBrowser.vue'), () => {
         const profile = lightingLoader.loadProfile(`bundled/${entry.simulator}/${entry.id}`);
         const controls = useAircraftControlsStore();
         controls.applyControlCapabilities(lightingService.buildAircraftControlCapabilities(profile, { profileRevision: 1,
           capabilities: { simulator: entry.simulator, actionTypes: entry.simulator === 'msfs' ? ['aircraft-integration', 'key-event', 'lvar', 'simvar'] : ['command', 'dataref'],
             integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator'] } }));
         controls.setAvailability({ enabled: true });
-        commands = Object.values(controls.aircraftCommandCatalogue.commands).filter(command => command.kind !== 'preset');
+        commands = Object.values(controls.aircraftCommandCatalogue.commands);
         catalogue = controls.aircraftCommandCatalogue;
         for (const command of Object.values(catalogue.commands)) {
           assert.ok(controls.findAircraftCommands(command.label).some(result => result.id === command.id), `${entry.id}: ${command.id} discoverable by label`);
@@ -1272,8 +1334,10 @@ async function main() {
         if (manual) assert.equal(command.speech, undefined, `${entry.id}: ${command.id} stays out of voice`);
         else assert.ok(command.speech?.patterns?.length, `${entry.id}: ${command.id} needs a voice hint`);
       }
-      assert.doesNotMatch(html, /data-command-reference="configuration\./, 'presets retain their dedicated controls');
-      const presets = await renderComponent(path.join('src', 'vue', 'components', 'AircraftPresets.vue'), () => {
+      for (const command of commands.filter(command => command.kind === 'preset')) {
+        assert.ok(html.includes(`aria-label="Show preset: ${command.label}"`), entry.id + ' opens its preset from the library');
+      }
+      const presets = await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'AircraftPresets.vue'), () => {
         useAircraftControlsStore().applyControlCapabilities({ aircraftCommands: { ...catalogue, commands: Object.values(catalogue.commands) } });
       });
       for (const command of Object.values(catalogue.commands).filter(command => command.kind === 'preset')) {
@@ -1287,7 +1351,7 @@ async function main() {
     globalThis.Document = class {}; globalThis.ShadowRoot = class {};
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
-      'src', 'vue', 'components', 'AircraftCommandBrowser.vue'))).href)).default;
+      'src', 'vue', 'components', 'aircraft', 'AircraftCommandBrowser.vue'))).href)).default;
     const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
     const pinia = createPinia(); setActivePinia(pinia);
     const { controls } = configureLighting('pmdg-737'); const sent = []; let release;
@@ -1366,7 +1430,7 @@ async function main() {
     const capability = buildAircraftControlCapabilities(loader.loadProfile(profileKey), { profileRevision: 1,
       capabilities: { simulator: 'msfs', actionTypes: ['aircraft-integration'], integrationTransports: ['simconnect-sequence'] } });
     for (const scenario of ['ready', 'clock-skew', 'mixed', 'unpowered', 'missing', 'stale', 'viewer', 'pending', 'other-profile']) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'BaroControls.vue'),
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'avionics', 'BaroControls.vue'),
         ({ useAircraftControlsStore, useAircraftSpecificStore }) => {
           const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore();
           controls.applyControlCapabilities(capability);
@@ -1976,7 +2040,7 @@ async function main() {
 
   await test('AppTooltip constrains floating panels to the viewport', async () => {
     const css = fs.readFileSync(path.join(frontendRoot, 'index.css'), 'utf8');
-    const source = fs.readFileSync(path.join(frontendRoot, 'src', 'vue', 'components', 'AppTooltip.vue'), 'utf8');
+    const source = fs.readFileSync(path.join(frontendRoot, 'src', 'vue', 'components', 'shared', 'AppTooltip.vue'), 'utf8');
 
     assert.match(source, /size\(\{[\s\S]*rootBoundary:\s*'viewport'[\s\S]*style\.maxWidth[\s\S]*style\.maxHeight[\s\S]*--app-tooltip-available-height/, 'tooltip middleware should directly clamp floating panels to the viewport');
     assert.match(source, /shift\(\{\s*padding:\s*8,\s*mainAxis:\s*true,\s*crossAxis:\s*true,\s*rootBoundary:\s*'viewport'\s*\}\)/, 'tooltip shift middleware should correct both vertical and horizontal viewport overflow');
@@ -1991,7 +2055,7 @@ async function main() {
   console.log('--- settings pending bar ---\n');
   await test('SettingsPendingBar renders visible pending copy and busy actions inside the expected shell', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'SettingsPendingBar.vue'),
+      path.join('src', 'vue', 'components', 'settings', 'SettingsPendingBar.vue'),
       ({ useSettingsFormStore }) => {
         const store = useSettingsFormStore();
         store.setPendingState(true, {
@@ -2016,7 +2080,7 @@ async function main() {
   });
 
   await test('SettingsTabShell renders settings runtime form and embedded panels', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SettingsTabShell.vue'), ({ useProfilesStore }) => {
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'settings', 'SettingsTabShell.vue'), ({ useProfilesStore }) => {
       useProfilesStore().setAuthorizationScope('full-control');
     });
     assert.doesNotMatch(html, /id="settings-desktop-preferences"[^>]*inert/, 'authorized settings should be interactive');
@@ -2084,7 +2148,7 @@ async function main() {
 
   await test('SettingsTabShell explains PC management while desktop settings await full control', async () => {
     for (const scope of ['read-only', 'aircraft-control', 'unknown']) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SettingsTabShell.vue'), ({ useProfilesStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'settings', 'SettingsTabShell.vue'), ({ useProfilesStore }) => {
         useProfilesStore().setAuthorizationScope(scope);
       });
       assert.match(html, /id="settings-pc-managed-note"[\s\S]*App settings are managed on your PC/);
@@ -2097,7 +2161,7 @@ async function main() {
 
   await test('SettingsTabShell explains desktop connection recovery without granting settings access', async () => {
     for (const scope of ['read-only', 'aircraft-control']) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SettingsTabShell.vue'), ({ useProfilesStore, useVoiceControlStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'settings', 'SettingsTabShell.vue'), ({ useProfilesStore, useVoiceControlStore }) => {
         globalThis.electronAPI = { getBackendBootstrap: async () => ({}) };
         useProfilesStore().setAuthorizationScope(scope);
         useVoiceControlStore().setBridgeAvailable(true);
@@ -2114,7 +2178,7 @@ async function main() {
 
   await test('SettingsFormPanels explains that aircraft controls require pairing', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'SettingsFormPanels.vue'),
+      path.join('src', 'vue', 'components', 'settings', 'SettingsFormPanels.vue'),
       ({ useSettingsEditorStore }) => {
         const settings = useSettingsEditorStore();
         settings.remoteAccess = true;
@@ -2128,7 +2192,7 @@ async function main() {
 
   await test('SettingsActionBar renders store-backed action labels and restart state', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'SettingsActionBar.vue'),
+      path.join('src', 'vue', 'components', 'settings', 'SettingsActionBar.vue'),
       ({ useSettingsFormStore, useSettingsUiStore }) => {
         const settingsForm = useSettingsFormStore();
         settingsForm.setSaveEnabled(true);
@@ -2155,7 +2219,7 @@ async function main() {
   console.log('\n--- desktop tabs ---\n');
   await test('DesktopTabs renders the configured nav and marks the active tab', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'DesktopTabs.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'DesktopTabs.vue'),
       ({ useTabsStore }) => {
         const store = useTabsStore();
         store.setActiveTab('flight');
@@ -2179,7 +2243,7 @@ async function main() {
 
   await test('DesktopTabs marks Aircraft when control setup is required', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'DesktopTabs.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'DesktopTabs.vue'),
       ({ useAircraftSpecificStore }) => {
         useAircraftSpecificStore().applyDependencies({
           mobiflightEventModule: {
@@ -2202,7 +2266,7 @@ async function main() {
 
   await test('MobileTabs keeps Aircraft primary and groups Overview inside Flight', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'MobileTabs.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'MobileTabs.vue'),
       ({ useTabsStore }) => {
         const store = useTabsStore();
         store.setActiveTab('autopilot');
@@ -2220,7 +2284,7 @@ async function main() {
 
   await test('MobileTabs marks Aircraft when control setup is required', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'MobileTabs.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'MobileTabs.vue'),
       ({ useAircraftSpecificStore }) => {
         useAircraftSpecificStore().applyDependencies({
           mobiflightEventModule: {
@@ -2243,7 +2307,7 @@ async function main() {
 
   await test('DesktopTabs keeps profile administration out of primary navigation', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'DesktopTabs.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'DesktopTabs.vue'),
       ({ useProfilesStore }) => {
         const profiles = useProfilesStore();
         profiles.installedProfiles = [{
@@ -2259,13 +2323,13 @@ async function main() {
   });
 
   await test('DesktopTabs keeps the removed Flight cues surface out of primary navigation', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'DesktopTabs.vue'));
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'shell', 'DesktopTabs.vue'));
     assert.doesNotMatch(html, /data-tab="cues"/, 'Flight cues should not render as a primary workspace tab after removal');
   });
 
   await test('MobileTabs omits removed Flight cues and its empty Experimental section', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'MobileTabs.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'MobileTabs.vue'),
       ({ useTabsStore }) => {
         useTabsStore().setActiveTab('cues');
         assert.equal(useTabsStore().activeTabId, 'livemap', 'retired cues should fall back to Map');
@@ -2283,19 +2347,19 @@ async function main() {
       useProfilesStore().setAuthorizationScope('full-control');
       useTabsStore().setActiveTab('preset-studio');
     }
-    const desktop = await renderComponent(path.join('src', 'vue', 'components', 'DesktopTabs.vue'), localEditor);
+    const desktop = await renderComponent(path.join('src', 'vue', 'components', 'shell', 'DesktopTabs.vue'), localEditor);
     assert.match(desktop.html, /data-tab="panel-studio"/);
     assert.equal(desktop.html.includes('data-tab="preset-studio"'), sharedSettings.PRESET_STUDIO_ENABLED);
-    const mobile = await renderComponent(path.join('src', 'vue', 'components', 'MobileTabs.vue'), localEditor);
+    const mobile = await renderComponent(path.join('src', 'vue', 'components', 'shell', 'MobileTabs.vue'), localEditor);
     assert.doesNotMatch(mobile.html, /data-tab="preset-studio"/);
-    const shell = await renderComponent(path.join('src', 'vue', 'components', 'MainContentShell.vue'), localEditor);
+    const shell = await renderComponent(path.join('src', 'vue', 'components', 'shell', 'MainContentShell.vue'), localEditor);
     assert.equal(shell.html.includes('id="tab-preset-studio"'), sharedSettings.PRESET_STUDIO_ENABLED);
     if (sharedSettings.PRESET_STUDIO_ENABLED) assert.match(shell.html, /id="tab-preset-studio" class="tab-section active"/);
     else assert.match(shell.html, /id="tab-livemap" class="tab-section active"/);
   });
 
   await test('DesktopTabs keeps four task destinations and a fixed Manage group', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'DesktopTabs.vue'),
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'shell', 'DesktopTabs.vue'),
       ({ useTabsStore }) => useTabsStore().setActiveTab('settings'));
     const order = ['autopilot', 'livemap', 'dispatch', 'timeline', 'settings', 'system'].map(id => html.indexOf(`data-tab="${id}"`));
     assert.ok(order.every(index => index >= 0));
@@ -2310,7 +2374,7 @@ async function main() {
   });
 
   await test('MobileTabs keeps Flight, Aircraft, SimBrief and Logbook ahead of More', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'MobileTabs.vue'),
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'shell', 'MobileTabs.vue'),
       ({ useTabsStore }) => useTabsStore().setActiveTab('flight'));
     const more = html.indexOf('id="mobile-more-btn"');
     const order = ['livemap', 'autopilot', 'dispatch', 'timeline'].map(id => html.indexOf(`data-tab="${id}"`));
@@ -2326,13 +2390,13 @@ async function main() {
   console.log('\n--- support ---\n');
   await test('AppFooter keeps source access available to desktop and paired clients without Help', async () => {
     for (const scope of ['full-control', 'read-only', 'aircraft-control', 'unknown']) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'AppFooter.vue'), ({ useProfilesStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'shell', 'AppFooter.vue'), ({ useProfilesStore }) => {
         useProfilesStore().setAuthorizationScope(scope);
       });
       assert.match(html, /<a id="footer-source-link"[^>]*href="https:\/\/github\.com\/yenbuilds\/flight-fabric\/releases"[^>]*aria-label="Source code \(AGPL\)"/, `${scope} keeps corresponding source accessible outside desktop-only Settings`);
       assert.doesNotMatch(html, /Help &amp; shortcuts/, 'the retired Help link stays out of the footer');
       assert.doesNotMatch(html, /id="footer-support-link"/, 'the footer does not duplicate the sidebar support link');
-      const mobile = await renderComponent(path.join('src', 'vue', 'components', 'MobileTabs.vue'), ({ useProfilesStore, useTabsStore }) => {
+      const mobile = await renderComponent(path.join('src', 'vue', 'components', 'shell', 'MobileTabs.vue'), ({ useProfilesStore, useTabsStore }) => {
         useProfilesStore().setAuthorizationScope(scope);
         useTabsStore().toggleMoreSheet();
       });
@@ -2341,12 +2405,12 @@ async function main() {
   });
 
   await test('SupportPrompt shows the value delivered, then a thank-you stage after the coffee link', async () => {
-    const idle = await renderComponent(path.join('src', 'vue', 'components', 'SupportPrompt.vue'));
+    const idle = await renderComponent(path.join('src', 'vue', 'components', 'support', 'SupportPrompt.vue'));
     assert.doesNotMatch(idle.html, /id="support-prompt"/, 'no card without a pending prompt');
 
     const DAY = 24 * 60 * 60 * 1000;
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'SupportPrompt.vue'),
+      path.join('src', 'vue', 'components', 'support', 'SupportPrompt.vue'),
       ({ useSupportStore }) => {
         const support = useSupportStore();
         support.hydrate({ firstSeenAt: Date.now() - 10 * DAY }, Date.now());
@@ -2364,7 +2428,7 @@ async function main() {
     assert.match(html, /id="support-prompt-mute"[^>]*>\s*Don(?:'|&#39;)t ask again\s*</);
 
     const thanks = await renderComponent(
-      path.join('src', 'vue', 'components', 'SupportPrompt.vue'),
+      path.join('src', 'vue', 'components', 'support', 'SupportPrompt.vue'),
       ({ useSupportStore }) => {
         const support = useSupportStore();
         support.hydrate({ firstSeenAt: Date.now() - 10 * DAY }, Date.now());
@@ -2382,7 +2446,7 @@ async function main() {
   await test('SupportPrompt yields the corner to another card that holds the slot', async () => {
     const DAY = 24 * 60 * 60 * 1000;
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'SupportPrompt.vue'),
+      path.join('src', 'vue', 'components', 'support', 'SupportPrompt.vue'),
       ({ usePromptsStore, useSupportStore }) => {
         usePromptsStore().request('whats-new');
         const support = useSupportStore();
@@ -2394,10 +2458,10 @@ async function main() {
   });
 
   await test('WhatsNewCard lists release highlights without an unrestricted support ask', async () => {
-    const idle = await renderComponent(path.join('src', 'vue', 'components', 'WhatsNewCard.vue'));
+    const idle = await renderComponent(path.join('src', 'vue', 'components', 'shell', 'WhatsNewCard.vue'));
     assert.doesNotMatch(idle.html, /id="whats-new-card"/);
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'WhatsNewCard.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'WhatsNewCard.vue'),
       ({ useWhatsNewStore }) => {
         useWhatsNewStore().show({
           version: '0.9.9',
@@ -2417,11 +2481,11 @@ async function main() {
   });
 
   await test('VoiceFirstCommandCard quotes one phrase, turns voice on in place, then hands over the button', async () => {
-    const idle = await renderComponent(path.join('src', 'vue', 'components', 'VoiceFirstCommandCard.vue'));
+    const idle = await renderComponent(path.join('src', 'vue', 'components', 'voice', 'VoiceFirstCommandCard.vue'));
     assert.doesNotMatch(idle.html, /id="voice-first-command-card"/, 'no card without an open prompt');
 
     const off = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceFirstCommandCard.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceFirstCommandCard.vue'),
       ({ useVoiceFirstCommandStore }) => {
         useVoiceFirstCommandStore().open({ example: 'Set heading 270', aircraftName: 'PMDG 737-800' });
       },
@@ -2438,7 +2502,7 @@ async function main() {
     assert.match(off.html, /id="voice-first-command-mute"[^>]*>\s*Don(?:'|&#39;)t show again\s*</);
 
     const on = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceFirstCommandCard.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceFirstCommandCard.vue'),
       ({ useVoiceFirstCommandStore, useVoiceControlStore }) => {
         const voice = useVoiceControlStore();
         voice.applyRuntimeInfo({ available: true, enabled: true, engine: { modelId: 'test' }, pushToTalk: { accelerator: 'Control+Alt+Space', registered: true } });
@@ -2452,7 +2516,7 @@ async function main() {
     assert.doesNotMatch(on.html, /id="voice-first-command-note"/, 'the ready hint is not repeated under the button');
 
     const blocked = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceFirstCommandCard.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceFirstCommandCard.vue'),
       ({ useVoiceFirstCommandStore, useVoiceControlStore }) => {
         const voice = useVoiceControlStore();
         voice.applyRuntimeInfo({ available: true, enabled: true, engine: { modelId: 'test' }, pushToTalk: { accelerator: '', registered: false } });
@@ -2464,7 +2528,7 @@ async function main() {
     assert.match(blocked.html, /id="voice-first-command-note"[^>]*>Heard: “set the thing” · No command matched\. Try the full phrase\.</, 'what was heard and why it missed are shown together so it can be corrected');
 
     const done = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceFirstCommandCard.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceFirstCommandCard.vue'),
       ({ useVoiceFirstCommandStore, useVoiceControlStore }) => {
         const voice = useVoiceControlStore();
         voice.applyRuntimeInfo({ available: true, enabled: true, engine: { modelId: 'test' }, pushToTalk: { accelerator: 'Control+Alt+Space', registered: true } });
@@ -2482,7 +2546,7 @@ async function main() {
     assert.doesNotMatch(done.html, /id="voice-first-command-talk"|id="voice-first-command-mute"/, 'nothing left to try or mute');
 
     const noShortcut = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceFirstCommandCard.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceFirstCommandCard.vue'),
       ({ useVoiceFirstCommandStore, useVoiceControlStore }) => {
         const voice = useVoiceControlStore();
         voice.applyRuntimeInfo({ available: true, enabled: true, engine: { modelId: 'test' }, pushToTalk: { accelerator: '', registered: false } });
@@ -2496,7 +2560,7 @@ async function main() {
 
   await test('VoiceFirstCommandCard yields the corner to another card that holds the slot', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceFirstCommandCard.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceFirstCommandCard.vue'),
       ({ usePromptsStore, useVoiceFirstCommandStore }) => {
         usePromptsStore().request('whats-new');
         useVoiceFirstCommandStore().open({ example: 'Set heading 270' });
@@ -2507,7 +2571,7 @@ async function main() {
 
   await test('VoiceFirstCommandCard steps aside for More and voice settings without dismissing guidance', async () => {
     for (const surface of ['more', 'voice']) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'VoiceFirstCommandCard.vue'), ({ useVoiceFirstCommandStore, useVoiceControlStore, useTabsStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'voice', 'VoiceFirstCommandCard.vue'), ({ useVoiceFirstCommandStore, useVoiceControlStore, useTabsStore }) => {
         const card = useVoiceFirstCommandStore();
         card.open({ example: 'Set heading 270' });
         if (surface === 'more') useTabsStore().moreSheetOpen = true;
@@ -2519,14 +2583,14 @@ async function main() {
   });
 
   await test('About offers reversible support preferences without a donation pitch', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SettingsAboutLegal.vue'));
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'settings', 'SettingsAboutLegal.vue'));
     assert.doesNotMatch(html, /Buy Yen a coffee|id="about-support-(?:note|coffee|thanks)"/, 'About omits the donation pitch');
     assert.match(html, /id="about-support-mark"[^>]*>\s*I(?:'|&#39;)ve supported\s*</);
     assert.match(html, /id="about-support-prompts"[^>]*checked/, 'prompts default on');
     assert.match(html, /At most five times ever, after a landing at 10, 50, 100, 250 and 500 recorded flights; never in your first week/, 'the rules are spelled out beside the toggle');
 
     const supporter = await renderComponent(
-      path.join('src', 'vue', 'components', 'SettingsAboutLegal.vue'),
+      path.join('src', 'vue', 'components', 'settings', 'SettingsAboutLegal.vue'),
       ({ useSupportStore }) => {
         useSupportStore().setSupported(true);
       },
@@ -2539,7 +2603,7 @@ async function main() {
 
   console.log('\n--- main content shell ---\n');
   await test('MainContentShell renders the tab scaffold and embedded Vue panels', async () => {
-    const { html, pinia } = await renderComponent(path.join('src', 'vue', 'components', 'MainContentShell.vue'));
+    const { html, pinia } = await renderComponent(path.join('src', 'vue', 'components', 'shell', 'MainContentShell.vue'));
     const ids = [
       'tab-flight',
       'vue-flight-tab-root',
@@ -2578,7 +2642,7 @@ async function main() {
     assert.doesNotMatch(html, /id="tab-flight" class="tab-section active"/, 'Overview should not be the first-paint default');
 
     const { html: disabled } = await renderComponent(
-      path.join('src', 'vue', 'components', 'MainContentShell.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'MainContentShell.vue'),
       () => {},
       { sharedSettings: { ...sharedSettings, TAKEOFF_SCORING_ENABLED: false } },
     );
@@ -2589,7 +2653,7 @@ async function main() {
   await test('SecondScreenGuide keeps a connected browser clear unless the PC reports a problem', async () => {
     try {
       for (const scope of ['read-only', 'aircraft-control', 'full-control']) {
-        const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SecondScreenGuide.vue'), ({ useProfilesStore, useStatusStore }) => {
+        const { html } = await renderComponent(path.join('src', 'vue', 'components', 'devices', 'SecondScreenGuide.vue'), ({ useProfilesStore, useStatusStore }) => {
           globalThis.location = { pathname: '/remote' };
           useStatusStore().setWebsocket('ready');
           useProfilesStore().setAuthorizationScope(scope);
@@ -2601,7 +2665,7 @@ async function main() {
 
   await test('SecondScreenGuide explains how to restore controls when disabled on the PC', async () => {
     try {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SecondScreenGuide.vue'), ({ useProfilesStore, useStatusStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'devices', 'SecondScreenGuide.vue'), ({ useProfilesStore, useStatusStore }) => {
         globalThis.location = { pathname: '/remote' };
         useStatusStore().setWebsocket('ready');
         useProfilesStore().setAuthorizationScope('read-only', 'disabled');
@@ -2614,7 +2678,7 @@ async function main() {
   await test('SecondScreenGuide identifies a saved Phone link with an expired pairing token', async () => {
     try {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'SecondScreenGuide.vue'),
+        path.join('src', 'vue', 'components', 'devices', 'SecondScreenGuide.vue'),
         ({ useProfilesStore, useStatusStore }) => {
           useStatusStore().setWebsocket('ready');
           globalThis.location = {
@@ -2636,7 +2700,7 @@ async function main() {
   await test('SecondScreenGuide never diagnoses expiry from a token or an interrupted handshake', async () => {
     try {
       for (const connection of ['connecting', 'disconnected', 'error', 'ready']) {
-        const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SecondScreenGuide.vue'), ({ useProfilesStore, useStatusStore }) => {
+        const { html } = await renderComponent(path.join('src', 'vue', 'components', 'devices', 'SecondScreenGuide.vue'), ({ useProfilesStore, useStatusStore }) => {
           globalThis.location = { pathname: '/remote', search: '?aircraftControlToken=still-valid' };
           useProfilesStore().setAuthorizationScope('aircraft-control', 'accepted');
           useProfilesStore().resetAuthorizationScope();
@@ -2654,7 +2718,7 @@ async function main() {
     };
     try {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'DevicePairingRequest.vue'),
+        path.join('src', 'vue', 'components', 'devices', 'DevicePairingRequest.vue'),
         ({ useProfilesStore, useStatusStore }) => {
           useProfilesStore().setAuthorizationScope('read-only');
           useStatusStore().setWebsocket('ready');
@@ -2674,7 +2738,7 @@ async function main() {
   });
 
   await test('SystemTabShell renders Electron service controls with browser-safe fallback copy', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SystemTabShell.vue'), ({ useProfilesStore }) => {
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'system', 'SystemTabShell.vue'), ({ useProfilesStore }) => {
       useProfilesStore().setAuthorizationScope('full-control');
     });
 
@@ -2713,7 +2777,7 @@ async function main() {
       [{ phase: 'error', error: 'Unable to read the flight list' }, '', 'danger', /Unable to read the flight list/],
       [{ phase: 'complete' }, 'Connection lost. Try again.', 'danger', /Connection lost/],
     ]) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SystemTabShell.vue'), ({ useProfilesStore, useLogbookStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'system', 'SystemTabShell.vue'), ({ useProfilesStore, useLogbookStore }) => {
         useProfilesStore().setAuthorizationScope('full-control');
         useLogbookStore().historyIndexStatus = index;
         useLogbookStore().historyIndexActionError = actionError;
@@ -2725,7 +2789,7 @@ async function main() {
 
   await test('PhoneTabletSetup offers one private QR and a token-free typed address only after access is active', async () => {
     for (const active of [false, true]) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'PhoneTabletSetup.vue'),
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'devices', 'PhoneTabletSetup.vue'),
         ({ useProfilesStore, useStatusStore, useSettingsEditorStore, useAppSettingsStore, useSystemHostStore }) => {
           useProfilesStore().setAuthorizationScope('full-control');
           useStatusStore().setWebsocket('ready');
@@ -2775,7 +2839,7 @@ async function main() {
 
     try {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'SystemTabShell.vue'),
+        path.join('src', 'vue', 'components', 'system', 'SystemTabShell.vue'),
         async ({ useSystemHostStore, useProfilesStore }) => {
           useProfilesStore().setAuthorizationScope('aircraft-control');
           const store = useSystemHostStore();
@@ -2796,7 +2860,7 @@ async function main() {
 
   await test('SystemTabShell gives remote devices connection information without PC maintenance actions', async () => {
     for (const scope of ['read-only', 'aircraft-control', 'unknown']) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SystemTabShell.vue'), ({ useProfilesStore, useStatusStore, useSystemHostStore, useLogbookStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'system', 'SystemTabShell.vue'), ({ useProfilesStore, useStatusStore, useSystemHostStore, useLogbookStore }) => {
         useProfilesStore().setAuthorizationScope(scope);
         useStatusStore().setWebsocket('ready');
         useSystemHostStore().remoteAccessEnabled = false;
@@ -2817,7 +2881,7 @@ async function main() {
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const { setAppService } = await import(toFrontendUrl('app-shared.js'));
     const { emitWsMessage } = await import(toFrontendUrl('src', 'app', 'runtime-signals.js'));
-    const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot, 'src', 'vue', 'components', 'SystemTabShell.vue'))).href)).default;
+    const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot, 'src', 'vue', 'components', 'system', 'SystemTabShell.vue'))).href)).default;
     const { makeNode } = createMountedTestRenderer(createRenderer);
     const insert = (node, parent) => { node.parent = parent; parent.children.push(node); };
     const renderer = createRenderer({
@@ -2886,7 +2950,7 @@ async function main() {
   });
 
   await test('SystemTabShell exposes native recovery without backend authorization', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SystemTabShell.vue'), ({ useSystemHostStore, useStatusStore }) => {
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'system', 'SystemTabShell.vue'), ({ useSystemHostStore, useStatusStore }) => {
       globalThis.electronAPI = { startBackend() {}, restartBackend() {}, stopBackend() {} };
       useStatusStore().setWebsocket('disconnected');
       useSystemHostStore().lastError = 'Backend could not start';
@@ -2903,7 +2967,7 @@ async function main() {
   await test('SystemTabShell shows the exit code and error lines of an unexpected backend stop', async () => {
     const lastExit = { at: Date.UTC(2026, 11, 14, 0, 31), code: 1, signal: null, errorLines: ['TypeError: boom', '    at tick (~\\app\\simbridge.js:10:5)'] };
     for (const [status, errorLines, shown] of [['stopped', lastExit.errorLines, true], ['stopped', [], true], ['running', lastExit.errorLines, false]]) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SystemTabShell.vue'), ({ useSystemHostStore, useStatusStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'system', 'SystemTabShell.vue'), ({ useSystemHostStore, useStatusStore }) => {
         globalThis.electronAPI = { startBackend() {}, restartBackend() {}, stopBackend() {} };
         useStatusStore().setWebsocket('disconnected');
         const host = useSystemHostStore();
@@ -2960,7 +3024,7 @@ async function main() {
   console.log('\n--- data sources ---\n');
   await test('DataSourcesButton uses generic SDK source metadata', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'DataSourcesButton.vue'),
+      path.join('src', 'vue', 'components', 'system', 'DataSourcesButton.vue'),
       ({ useStatusStore }) => {
         const status = useStatusStore();
         status.primarySource = { type: 'simconnect', name: 'SimConnect', connected: true };
@@ -2979,7 +3043,7 @@ async function main() {
 
   await test('DataSourcesModal renders a flat source list without legacy source groups', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'DataSourcesModal.vue'),
+      path.join('src', 'vue', 'components', 'system', 'DataSourcesModal.vue'),
       ({ useDataSourcesUiStore, useStatusStore }) => {
         useDataSourcesUiStore().openModal();
         const status = useStatusStore();
@@ -3027,7 +3091,7 @@ async function main() {
   console.log('\n--- app footer ---\n');
   await test('AppFooter renders footer actions and embedded Vue status controls', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AppFooter.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'AppFooter.vue'),
       ({ useStatusStore }) => {
         const status = useStatusStore();
         status.setWebsocket('ready');
@@ -3074,7 +3138,7 @@ async function main() {
   console.log('\n--- app header ---\n');
   await test('AppHeader renders header runtime targets and embedded Vue status controls', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AppHeader.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'AppHeader.vue'),
       ({ useLiveMapStore, useProfilesStore, useStatusStore }) => {
         globalThis.electronAPI = {};
         useProfilesStore().setAuthorizationScope('full-control');
@@ -3179,7 +3243,7 @@ async function main() {
 
   await test('AppStatusStrip names the running simulator and offers a restart switch only on the desktop', async () => {
     const render = (options = {}) => renderComponent(
-      path.join('src', 'vue', 'components', 'AppStatusStrip.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'AppStatusStrip.vue'),
       ({ useAppSettingsStore, useProfilesStore, useSettingsFormStore, useSettingsUiStore, useStatusStore }) => {
         useProfilesStore().setAuthorizationScope(options.scope || 'full-control');
         useSettingsUiStore().setRestartActionState({ available: options.restartAvailable !== false });
@@ -3229,7 +3293,7 @@ async function main() {
 
   await test('AppHeader hides partial profile verification indicators', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AppHeader.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'AppHeader.vue'),
       ({ useStatusStore }) => {
         const status = useStatusStore();
         status.ingestMessage({
@@ -3250,7 +3314,7 @@ async function main() {
 
   await test('AppHeader renders the manual start-recording action only when it is actionable', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AppHeader.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'AppHeader.vue'),
       ({ useStatusStore, useProfilesStore }) => {
         useProfilesStore().setAuthorizationScope('full-control');
         const status = useStatusStore();
@@ -3277,7 +3341,7 @@ async function main() {
 
   await test('AppHeader hides the manual start-recording action when simulator telemetry is disconnected', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AppHeader.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'AppHeader.vue'),
       ({ useStatusStore }) => {
         const status = useStatusStore();
         status.bindHeaderActions({ onStartRecordingManual: () => true });
@@ -3293,7 +3357,7 @@ async function main() {
   await test('AppHeader keeps recording management unavailable to paired and viewer clients', async () => {
     for (const scope of ['read-only', 'paired-control']) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'AppHeader.vue'),
+        path.join('src', 'vue', 'components', 'shell', 'AppHeader.vue'),
         ({ useStatusStore, useProfilesStore }) => {
           useProfilesStore().setAuthorizationScope(scope);
           const status = useStatusStore();
@@ -3309,7 +3373,7 @@ async function main() {
 
   await test('FlightStatusBadges hides the phase badge until a real phase is available', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'FlightStatusBadges.vue'),
+      path.join('src', 'vue', 'components', 'flight', 'FlightStatusBadges.vue'),
       ({ useStatusStore }) => {
         const status = useStatusStore();
         status.ingestMessage({
@@ -3329,7 +3393,7 @@ async function main() {
   console.log('\n--- autopilot controls ---\n');
   await test('AutopilotTargetEditor renders a keyboard-safe one-thumb altitude tuner', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AutopilotTargetEditor.vue'),
+      path.join('src', 'vue', 'components', 'avionics', 'AutopilotTargetEditor.vue'),
       () => {},
       {
         props: {
@@ -3355,7 +3419,7 @@ async function main() {
   await test('AutopilotControlsTab discards its open target editor across aircraft control lifecycle changes', () => {
     const source = fs.readFileSync(path.join(
       frontendRoot,
-      'src', 'vue', 'components', 'AutopilotControlsTab.vue',
+      'src', 'vue', 'components', 'avionics', 'AutopilotControlsTab.vue',
     ), 'utf8');
 
     assert.match(
@@ -3377,7 +3441,7 @@ async function main() {
 
   await test('AutopilotControlsTab renders the controller-owned control targets', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AutopilotControlsTab.vue'),
+      path.join('src', 'vue', 'components', 'avionics', 'AutopilotControlsTab.vue'),
       ({ useAircraftControlsStore, useFlightStore }) => {
         const controls = useAircraftControlsStore();
         const flight = useFlightStore();
@@ -3498,7 +3562,7 @@ async function main() {
 
   await test('AutopilotControlsTab renders unknown autopilot data neutrally', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AutopilotControlsTab.vue'),
+      path.join('src', 'vue', 'components', 'avionics', 'AutopilotControlsTab.vue'),
       ({ useAircraftControlsStore }) => {
         const controls = useAircraftControlsStore();
         controls.updateAutopilot({
@@ -3527,7 +3591,7 @@ async function main() {
 
   await test('AutopilotControlsTab displays unconfirmed gear feedback without labelling the command failed', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AutopilotControlsTab.vue'),
+      path.join('src', 'vue', 'components', 'avionics', 'AutopilotControlsTab.vue'),
       ({ useAircraftControlsStore }) => useAircraftControlsStore().setFeedback({
         actionText: 'Gear selection not confirmed. Check the cockpit.',
         routeText: 'The transport accepted the command, but handle readback did not confirm it.',
@@ -3543,7 +3607,7 @@ async function main() {
 
   await test('AutopilotControlsTab disables unsupported profile AP writes without hiding readbacks', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AutopilotControlsTab.vue'),
+      path.join('src', 'vue', 'components', 'avionics', 'AutopilotControlsTab.vue'),
       ({ useAircraftControlsStore }) => {
         const controls = useAircraftControlsStore();
         controls.setAvailability({
@@ -3583,7 +3647,7 @@ async function main() {
 
   console.log('\n--- system banners ---\n');
   await test('SystemBanners renders disk and update warning targets from the status store', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SystemBanners.vue'));
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'system', 'SystemBanners.vue'));
     const ids = [
       'system-banner-stack',
       'disk-warning-banner',
@@ -3619,7 +3683,7 @@ async function main() {
 
   await test('SystemBanners renders visible warning copy, link, and urgent tone from store state', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'SystemBanners.vue'),
+      path.join('src', 'vue', 'components', 'system', 'SystemBanners.vue'),
       ({ useSettingsUiStore, useStatusStore }) => {
         const status = useStatusStore();
         status.showDiskWarning({ message: 'Flight log volume is almost full.' });
@@ -3659,7 +3723,7 @@ async function main() {
 
   await test('SystemBanners names the save-and-restart action accurately and blocks it during save', async () => {
     for (const saving of [false, true]) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SystemBanners.vue'), ({ useSettingsUiStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'system', 'SystemBanners.vue'), ({ useSettingsUiStore }) => {
         useSettingsUiStore().setRestartActionState({ available: true, saveRequired: true, saving, blocked: saving });
       });
       assert.match(html, saving
@@ -3671,7 +3735,7 @@ async function main() {
 
   console.log('\n--- app feedback toast ---\n');
   await test('AppFeedbackToast renders app-wide toast targets', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'AppFeedbackToast.vue'));
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'shell', 'AppFeedbackToast.vue'));
 
     assert.match(html, /id="app-feedback-toast"[^>]*role="status"/, 'toast root should keep status role');
     assert.match(html, /id="app-feedback-toast"[^>]*hidden/, 'toast should start hidden');
@@ -3682,7 +3746,7 @@ async function main() {
 
   await test('AppFeedbackToast renders visible toast state from the feedback store', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AppFeedbackToast.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'AppFeedbackToast.vue'),
       ({ useFeedbackStore }) => {
         const feedback = useFeedbackStore();
         feedback.showToast({
@@ -3703,7 +3767,7 @@ async function main() {
 
   console.log('\n--- msfs toolbar panel settings ---\n');
   await test('ToolbarPanelSettingsPanel explains desktop-only installation in browser mode', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'ToolbarPanelSettingsPanel.vue'));
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'settings', 'ToolbarPanelSettingsPanel.vue'));
     assert.match(html, /id="settings-toolbar-panel"/, 'toolbar settings section should render');
     assert.match(html, /MSFS 2024 toolbar panel/, 'section title should render');
     assert.match(html, /id="toolbar-panel-desktop-only"/, 'browser sessions should be told to use the desktop app');
@@ -3714,7 +3778,7 @@ async function main() {
 
   await test('ToolbarPanelSettingsPanel renders installer rows, actions and restart notice from the store', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'ToolbarPanelSettingsPanel.vue'),
+      path.join('src', 'vue', 'components', 'settings', 'ToolbarPanelSettingsPanel.vue'),
       async ({ useToolbarPanelStore }) => {
         const toolbarPanel = useToolbarPanelStore();
         toolbarPanel.bindDesktopActions({
@@ -3759,7 +3823,7 @@ async function main() {
   });
 
   await test('SettingsFormPanels mounts the toolbar panel section beside the second-screen section', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SettingsFormPanels.vue'));
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'settings', 'SettingsFormPanels.vue'));
     assert.match(html, /id="settings-phone-tablet-access"/);
     assert.match(html, /id="settings-toolbar-panel"/, 'toolbar section should be part of the settings form panels');
     assert.ok(html.indexOf('id="settings-phone-tablet-access"') < html.indexOf('id="settings-toolbar-panel"'), 'toolbar section follows the second-screen section');
@@ -3767,7 +3831,7 @@ async function main() {
 
   console.log('\n--- msfs installs modal ---\n');
   await test('MsfsInstallsModal renders settings-runtime detection targets', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'MsfsInstallsModal.vue'));
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'system', 'MsfsInstallsModal.vue'));
     const ids = [
       'msfs-installs-modal',
       'msfs-detect-btn',
@@ -3787,7 +3851,7 @@ async function main() {
 
   await test('MsfsInstallsModal renders store-backed scan progress and results', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'MsfsInstallsModal.vue'),
+      path.join('src', 'vue', 'components', 'system', 'MsfsInstallsModal.vue'),
       ({ useSettingsUiStore }) => {
         const settingsUi = useSettingsUiStore();
         settingsUi.bindDesktopActions({
@@ -3818,7 +3882,7 @@ async function main() {
 
   await test('AppFooter shows the MSFS installs trigger when Electron detection is available', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AppFooter.vue'),
+      path.join('src', 'vue', 'components', 'shell', 'AppFooter.vue'),
       ({ useSettingsUiStore, useStatusStore }) => {
         const status = useStatusStore();
         status.setConnectionInfo('ws://127.0.0.1:8123');
@@ -3837,7 +3901,7 @@ async function main() {
   console.log('\n--- flight telemetry panel ---\n');
   await test('FlightTabShell renders flight tab overlay and embedded panels', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'FlightTabShell.vue'),
+      path.join('src', 'vue', 'components', 'flight', 'FlightTabShell.vue'),
       ({ useFlightStore }) => {
         const flight = useFlightStore();
         flight.setFlightState('waiting');
@@ -3865,7 +3929,7 @@ async function main() {
 
   await test('Aircraft page waits for detection and offers read-only aircraft discovery', async () => {
     for (const [protocol, connected] of [['KittyHawk', false], ['XPLANE_WEB', true], [null, false]]) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'AircraftTabShell.vue'), ({ useAppSettingsStore, useStatusStore, useProfilesStore, useVoiceControlStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'), ({ useAppSettingsStore, useStatusStore, useProfilesStore, useVoiceControlStore }) => {
         useAppSettingsStore().apply({ settings: { simulator: { protocol } } });
         const status = useStatusStore();
         status.updateAircraftProfile({ profile: { id: 'generic', name: 'Generic', aircraftTitle: '' } });
@@ -3903,7 +3967,7 @@ async function main() {
         assert.doesNotMatch(html, /id="aircraft-featured-title"/, 'the waiting page waits for simulator settings before listing aircraft');
       }
     }
-    const fallback = await renderComponent(path.join('src', 'vue', 'components', 'AircraftProfileSelector.vue'), ({ useStatusStore }) => {
+    const fallback = await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'AircraftProfileSelector.vue'), ({ useStatusStore }) => {
       useStatusStore().updateAircraftProfile({ profile: { id: 'generic', name: 'Generic', aircraftTitle: 'Cessna 172 Skyhawk' } });
     });
     assert.match(fallback.html, /Standard controls/);
@@ -3916,6 +3980,7 @@ async function main() {
       'src',
       'vue',
       'components',
+      'aircraft',
       'AircraftTabShell.vue',
     ), 'utf8');
     const searchSource = fs.readFileSync(path.join(
@@ -3923,10 +3988,11 @@ async function main() {
       'src',
       'vue',
       'components',
+      'aircraft',
       'AircraftPageSearch.vue',
     ), 'utf8');
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AircraftTabShell.vue'),
+      path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'),
       ({ useStatusStore }) => useStatusStore().updateAircraftProfile({ profile: { id: 'generic', name: 'Generic', aircraftTitle: 'Cessna 172 Skyhawk' } }),
     );
 
@@ -3950,7 +4016,7 @@ async function main() {
       'Aircraft presets should never compete with the intrinsic-width utility toolbar in one row',
     );
     assert.match(
-      fs.readFileSync(path.join(frontendRoot, 'src/vue/components/AircraftPresets.vue'), 'utf8'),
+      fs.readFileSync(path.join(frontendRoot, 'src/vue/components/aircraft/AircraftPresets.vue'), 'utf8'),
       /\.aircraft-presets\s*\{[\s\S]*?width:\s*100%;/,
       'Aircraft presets should own the full content row at every viewport width',
     );
@@ -4000,7 +4066,7 @@ async function main() {
   await test('Aircraft search shortcut respects modal, active-page and handled-event boundaries', async () => {
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
-      'src', 'vue', 'components', 'AircraftPageSearch.vue'))).href)).default;
+      'src', 'vue', 'components', 'aircraft', 'AircraftPageSearch.vue'))).href)).default;
     for (const scenario of ['active-page', 'meta-key', 'tab-left', 'modal-open', 'already-handled', 'alt-key']) {
       const saved = { window: globalThis.window, document: globalThis.document };
       const listeners = new Map(); let focused = 0, prevented = 0;
@@ -4044,7 +4110,7 @@ async function main() {
         voice.setState(status);
       };
       for (const component of ['DesktopTabs.vue', 'MobileTabs.vue']) {
-        const navigation = await renderComponent(path.join('src', 'vue', 'components', component), configure);
+        const navigation = await renderComponent(path.join('src', 'vue', 'components', 'shell', component), configure);
         assert.doesNotMatch(navigation.html, /data-voice-control-navigation/, 'main navigation does not launch the voice dialog');
         assert.equal(navigation.html.includes('data-voice-setup-trigger'), !registered, `${component}: reminder follows registration, not MSFS connectivity`);
       }
@@ -4053,7 +4119,7 @@ async function main() {
 
   await test('Settings owns desktop voice configuration, including after setup', async () => {
     for (const desktop of [false, true]) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'SettingsTabShell.vue'), ({ useVoiceControlStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'settings', 'SettingsTabShell.vue'), ({ useVoiceControlStore }) => {
         const voice = useVoiceControlStore();
         voice.setBridgeAvailable(desktop);
         voice.applyRuntimeInfo({ available: true, enabled: true, pushToTalk: { accelerator: 'Control+Shift+Space', registered: true } });
@@ -4070,7 +4136,7 @@ async function main() {
 
   await test('VoiceControlPanel labels capture, recognition, and command phases accurately', async () => {
     const renderPanelState = async (status) => renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceControlPanel.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceControlPanel.vue'),
       ({ useVoiceControlStore }) => {
         const voice = useVoiceControlStore(); voice.setBridgeAvailable(true);
         voice.applyRuntimeInfo({
@@ -4096,7 +4162,7 @@ async function main() {
 
   await test('VoiceControlPanel keeps aircraft question examples out of the operational panel', async () => {
     for (const profile of ['fbw-a32nx', 'fenix-a320', 'pmdg-777']) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'VoiceControlPanel.vue'),
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'voice', 'VoiceControlPanel.vue'),
         ({ useAircraftSpecificStore }) => {
           const specific = useAircraftSpecificStore();
           specific.activeProfileKey = `bundled/msfs/${profile}`; specific.activeProfileRevision = 1;
@@ -4107,7 +4173,7 @@ async function main() {
   });
 
   await test('VoiceControlPanel omits flight plan examples across available and unavailable aircraft', async () => {
-    const panel = path.join('src', 'vue', 'components', 'VoiceControlPanel.vue');
+    const panel = path.join('src', 'vue', 'components', 'voice', 'VoiceControlPanel.vue');
     const queryOnly = await renderComponent(panel, ({ useAircraftSpecificStore }) => {
       const specific = useAircraftSpecificStore();
       specific.activeProfileKey = 'bundled/msfs/pmdg-777'; specific.activeProfileRevision = 1;
@@ -4142,7 +4208,7 @@ async function main() {
 
   await test('VoiceControlPanel omits command example chips from the voice modal', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceControlPanel.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceControlPanel.vue'),
       ({ useAircraftControlsStore }) => {
         useAircraftControlsStore().applyControlCapabilities({
           aircraftCommands: {
@@ -4183,7 +4249,7 @@ async function main() {
 
   await test('VoiceControlPanel discloses the release tail without overstating microphone-close timing', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceControlPanel.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceControlPanel.vue'),
       ({ useVoiceControlStore }) => useVoiceControlStore().setBridgeAvailable(true),
       { props: { presentation: 'modal' } },
     );
@@ -4204,7 +4270,7 @@ async function main() {
       ['', []],
     ]) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'KeyboardShortcutKeys.vue'),
+        path.join('src', 'vue', 'components', 'voice', 'KeyboardShortcutKeys.vue'),
         () => {}, { props: { shortcut } },
       );
       assert.deepEqual([...html.matchAll(/<kbd\b[^>]*>([^<]*)<\/kbd>/g)].map(match => match[1]), expected);
@@ -4215,7 +4281,7 @@ async function main() {
 
   await test('VoiceControlSettings records push to talk shortcuts instead of accepting accelerator text', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceControlSettings.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceControlSettings.vue'),
       ({ useVoiceControlStore }) => useVoiceControlStore().applyRuntimeInfo({
         available: true,
         enabled: true,
@@ -4238,7 +4304,7 @@ async function main() {
   await test('controller-enabled voice guidance includes controller setup and respects controller-only bindings', async () => {
     for (const controller of [null, { binding: { label: 'T.16000M', button: 15 }, state: 'ready' }]) {
       const pushToTalk = { controllerEnabled: true, accelerator: '', registered: Boolean(controller), controller };
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'VoiceControlSettings.vue'),
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'voice', 'VoiceControlSettings.vue'),
         ({ useVoiceControlStore }) => useVoiceControlStore().applyRuntimeInfo({ available: true, enabled: true, pushToTalk }));
       assert.match(html, /Set up push to talk/);
       assert.match(html, /data-voice-controller-choose/);
@@ -4249,7 +4315,7 @@ async function main() {
         assert.match(html, /T\.16000M/);
       } else assert.match(html, /keyboard shortcut or set a yoke or joystick button/);
       assert.doesNotMatch(html, /No global shortcut is active\. Set one to talk/);
-      const card = await renderComponent(path.join('src', 'vue', 'components', 'VoiceFirstCommandCard.vue'),
+      const card = await renderComponent(path.join('src', 'vue', 'components', 'voice', 'VoiceFirstCommandCard.vue'),
         ({ useVoiceControlStore, useVoiceFirstCommandStore }) => {
           useVoiceControlStore().applyRuntimeInfo({ available: true, enabled: true, pushToTalk });
           const first = useVoiceFirstCommandStore(); first.open({ example: 'Set heading 270' }); first.markCompleted();
@@ -4262,7 +4328,7 @@ async function main() {
   await test('VoiceControlSettings shortcut setup distinguishes unsaved edits and preserves save/cancel behavior', async () => {
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
-      'src', 'vue', 'components', 'VoiceControlSettings.vue'))).href)).default;
+      'src', 'vue', 'components', 'voice', 'VoiceControlSettings.vue'))).href)).default;
     const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
     const pinia = createPinia(); setActivePinia(pinia);
     const voice = useVoiceControlStore();
@@ -4482,7 +4548,7 @@ async function main() {
   await test('VoiceControlSettings keeps the initially selected keyboard view after removing its last binding', async () => {
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
-      'src', 'vue', 'components', 'VoiceControlSettings.vue'))).href)).default;
+      'src', 'vue', 'components', 'voice', 'VoiceControlSettings.vue'))).href)).default;
     const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
     const pinia = createPinia(); setActivePinia(pinia);
     const voice = useVoiceControlStore(), tabs = useTabsStore();
@@ -4508,7 +4574,7 @@ async function main() {
   await test('VoiceControlSettings owns shortcut setup until cancellation, blur or completed save', async () => {
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
-      'src', 'vue', 'components', 'VoiceControlSettings.vue'))).href)).default;
+      'src', 'vue', 'components', 'voice', 'VoiceControlSettings.vue'))).href)).default;
     const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
     const pinia = createPinia(); setActivePinia(pinia);
     const voice = useVoiceControlStore(), tabs = useTabsStore();
@@ -4582,7 +4648,7 @@ async function main() {
   await test('VoiceControlSettings shows enablement failures and permits a successful retry', async () => {
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
-      'src', 'vue', 'components', 'VoiceControlSettings.vue'))).href)).default;
+      'src', 'vue', 'components', 'voice', 'VoiceControlSettings.vue'))).href)).default;
     const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
     const pinia = createPinia(); setActivePinia(pinia);
     const voice = useVoiceControlStore();
@@ -4610,7 +4676,7 @@ async function main() {
 
   await test('VoiceControlSettings displays microphone discovery errors independently of simulator readiness', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceControlSettings.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceControlSettings.vue'),
       ({ useVoiceControlStore }) => {
         const voice = useVoiceControlStore();
         voice.runtime.enabled = true;
@@ -4625,7 +4691,7 @@ async function main() {
   await test('VoiceControlSettings ignores retired joystick bindings while retaining keyboard setup', async () => {
     for (const joystickAvailable of [true, false, undefined]) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'VoiceControlSettings.vue'),
+        path.join('src', 'vue', 'components', 'voice', 'VoiceControlSettings.vue'),
         ({ useVoiceControlStore }) => useVoiceControlStore().applyRuntimeInfo({
           available: true, enabled: true,
           pushToTalk: {
@@ -4642,7 +4708,7 @@ async function main() {
   });
 
   await test('shared voice recovery offers explicit helper retry and preserves failed recognizer guidance', async () => {
-    const render = (patch = {}) => renderComponent(path.join('src', 'vue', 'components', 'VoiceRestartHint.vue'),
+    const render = (patch = {}) => renderComponent(path.join('src', 'vue', 'components', 'voice', 'VoiceRestartHint.vue'),
       ({ useVoiceControlStore }) => {
         const voice = useVoiceControlStore();
         voice.setBridgeAvailable(true);
@@ -4663,7 +4729,7 @@ async function main() {
 
   await test('VoiceControlSettings explains a failed spoken readback beside the feedback toggle', async () => {
     const render = (readback) => renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceControlSettings.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceControlSettings.vue'),
       ({ useVoiceControlStore }) => useVoiceControlStore().applyRuntimeInfo({
         available: true, enabled: true, engine: { modelId: 'zipformer' },
         pushToTalk: { accelerator: 'Control+Alt+Space', registered: true }, readback,
@@ -4679,7 +4745,7 @@ async function main() {
 
   await test('VoiceControlPanel keeps push to talk disabled while simulator control is unavailable', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceControlPanel.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceControlPanel.vue'),
       ({ useAircraftControlsStore, useVoiceControlStore }) => {
         useAircraftControlsStore().setAvailability({
           enabled: false,
@@ -4699,7 +4765,7 @@ async function main() {
 
   await test('VoiceControlPanel keeps push to talk disabled when the active catalogue has no voice commands', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceControlPanel.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceControlPanel.vue'),
       ({ useAircraftControlsStore, useVoiceControlStore }) => {
         useAircraftControlsStore().applyControlCapabilities({ aircraftCommands: {
           profileKey: 'test/generic', profileRevision: 1, configurationId: 'generic',
@@ -4728,10 +4794,11 @@ async function main() {
       'src',
       'vue',
       'components',
+      'aircraft',
       'AircraftQuickActions.vue',
     ), 'utf8');
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AircraftTabShell.vue'),
+      path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'),
       ({ useAircraftControlsStore, useStatusStore }) => {
         useStatusStore().updateAircraftProfile({ profile: { id: 'pmdg-737', name: 'PMDG 737-800' } });
         const aircraftControls = useAircraftControlsStore();
@@ -4814,7 +4881,7 @@ async function main() {
 
   await test('Aircraft quick actions expose disabled preset reasons without relying on hover', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AircraftQuickActions.vue'),
+      path.join('src', 'vue', 'components', 'aircraft', 'AircraftQuickActions.vue'),
       ({ useAircraftControlsStore }) => {
         const aircraftControls = useAircraftControlsStore();
         aircraftControls.applyControlCapabilities({
@@ -4856,7 +4923,7 @@ async function main() {
             integrationTransports: ['simconnect-sequence', 'sdk', 'lvar', 'mobiflight-calculator', 'input-event'] }
           : { simulator: 'xplane', actionTypes: [], integrationTransports: [] } });
       const supported = capability.aircraftCommands.commands.some(command => command.id === 'configuration.lights.takeoff');
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'AircraftQuickActions.vue'),
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'AircraftQuickActions.vue'),
         ({ useAircraftControlsStore, useAircraftSpecificStore }) => {
           const controls = useAircraftControlsStore();
           controls.applyControlCapabilities(capability);
@@ -4895,7 +4962,7 @@ async function main() {
   await test('APU quick action renders Start and fresh observed status without conflating the request with availability', async () => {
     for (const running of [false, true]) for (const stale of [false, true]) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'AircraftQuickActions.vue'),
+        path.join('src', 'vue', 'components', 'aircraft', 'AircraftQuickActions.vue'),
         ({ useAircraftControlsStore, useAircraftSpecificStore }) => {
           const controls = useAircraftControlsStore();
           controls.applyControlCapabilities({ aircraftCommands: {
@@ -4940,7 +5007,7 @@ async function main() {
       assert.equal(command?.group, 'presets', `${id} must be listed with the presets`);
       assert.equal(command?.input?.kind, 'number', `${id} keeps its single numeric input`);
     }
-    const render = (values) => renderComponent(path.join('src', 'vue', 'components', 'AircraftQuickActions.vue'),
+    const render = (values) => renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'AircraftQuickActions.vue'),
       ({ useAircraftControlsStore, useAircraftSpecificStore }) => {
         const controls = useAircraftControlsStore();
         controls.applyControlCapabilities(capability);
@@ -4958,7 +5025,9 @@ async function main() {
         specific.valueUpdatedAt = Object.fromEntries(Object.keys(values).map(field => [field, specific.updatedAt]));
       });
 
-    const ready = await render({ 'mcp.courseCaptainDeg': 90, 'mcp.courseFirstOfficerDeg': 90,
+    const dimmers = capability.aircraftCommands.commands.flatMap(command => command.brightnessFields || []);
+    const ready = await render({ ...Object.fromEntries(dimmers.map(field => [field, 50])),
+      'mcp.courseCaptainDeg': 90, 'mcp.courseFirstOfficerDeg': 90,
       'radios.nav1ActiveMhz': 110.3, 'radios.nav2ActiveMhz': 110.3 });
     assert.match(ready.html, /<form[^>]*data-aircraft-preset="flightGuidance.course.setBoth"/, 'the course preset should render as a submittable card');
     assert.match(ready.html, /<form[^>]*data-aircraft-preset="radios.nav.setBothActive"/, 'the NAV preset should render as a submittable card');
@@ -4989,7 +5058,7 @@ async function main() {
   await test('APU status stays current when telemetry arrives between freshness timer ticks', async () => {
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
-      'src', 'vue', 'components', 'AircraftQuickActions.vue'))).href)).default;
+      'src', 'vue', 'components', 'aircraft', 'AircraftQuickActions.vue'))).href)).default;
     const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
     const originalNow = Date.now, originalInterval = globalThis.setInterval, originalClear = globalThis.clearInterval;
     let time = originalNow(), tick, app;
@@ -5030,7 +5099,7 @@ async function main() {
   await test('on-screen push to talk cancels lost-focus and unmounted holds without cancelling global PTT', async () => {
     const { createRenderer, nextTick } = await import(vueModuleUrl);
     const component = (await import(pathToFileURL(compileVueComponent(path.join(frontendRoot,
-      'src', 'vue', 'components', 'VoiceControlPanel.vue'))).href)).default;
+      'src', 'vue', 'components', 'voice', 'VoiceControlPanel.vue'))).href)).default;
     for (const interruption of ['keyup', 'pointerup', 'blur', 'pointercancel', 'unmount', 'global']) {
       const { nodes, makeNode, renderer } = createMountedTestRenderer(createRenderer);
       const pinia = createPinia(); setActivePinia(pinia);
@@ -5079,10 +5148,11 @@ async function main() {
       'src',
       'vue',
       'components',
+      'aircraft',
       'AircraftVoiceControlModal.vue',
     ), 'utf8');
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AircraftVoiceControlModal.vue'),
+      path.join('src', 'vue', 'components', 'aircraft', 'AircraftVoiceControlModal.vue'),
       ({ useAircraftControlsStore, useVoiceControlStore }) => {
         useAircraftControlsStore().applyControlCapabilities({
           aircraftCommands: {
@@ -5096,7 +5166,6 @@ async function main() {
               input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees' },
               speech: { patterns: ['set heading {value}'] },
             }, {
-              // Presets keep their phrases on Presets cards, so the library count excludes them.
               id: 'configuration.lights.takeoff',
               label: 'Takeoff lights',
               group: 'presets',
@@ -5123,7 +5192,7 @@ async function main() {
     assert.match(html, /id="aircraft-voice-control-modal"/, 'voice controls should render in a dedicated modal');
     assert.match(html, /role="dialog"[\s\S]*aria-modal="true"/, 'the voice surface should expose modal semantics');
     assert.match(html, /Hold your push to talk button/, 'the modal should explain the simulator-first workflow');
-    assert.match(html, /Browse 1 voice command/, 'the modal should route command discovery into Control library');
+    assert.match(html, /Browse 2 voice commands/, 'the modal should route command discovery into Control library');
     assert.match(html, /aria-haspopup="dialog"/, 'the command browser should announce that it opens a dialog');
     assert.match(html, /aria-controls="aircraft-controls-modal"/, 'the command browser should identify the Control library it opens');
     assert.match(html, /data-voice-control-presentation="modal"/, 'the existing voice controls should use their compact modal presentation');
@@ -5142,10 +5211,11 @@ async function main() {
       'src',
       'vue',
       'components',
+      'voice',
       'VoiceControlSettings.vue',
     ), 'utf8');
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'VoiceControlSettings.vue'),
+      path.join('src', 'vue', 'components', 'voice', 'VoiceControlSettings.vue'),
       ({ useVoiceControlStore }) => {
         const voice = useVoiceControlStore(); voice.setBridgeAvailable(true);
         voice.applyRuntimeInfo({
@@ -5159,7 +5229,7 @@ async function main() {
     );
 
     assert.match(html, /data-voice-recognition-toggle[\s\S]*role="switch"/, 'the off state should retain its explicit opt-in control');
-    const operational = await renderComponent(path.join('src', 'vue', 'components', 'VoiceControlPanel.vue'));
+    const operational = await renderComponent(path.join('src', 'vue', 'components', 'voice', 'VoiceControlPanel.vue'));
     assert.doesNotMatch(operational.html, /data-voice-push-to-talk/, 'operational PTT stays off until explicit opt-in');
     assert.doesNotMatch(operational.html, /data-voice-settings-link/, 'remote browsers must not offer a link to unavailable local settings');
     assert.match(operational.html, /Voice input is available in the desktop app/);
@@ -5174,9 +5244,9 @@ async function main() {
   });
 
   await test('Control library groups working controls by cockpit system with voice phrases', async () => {
-    const modalSource = fs.readFileSync(path.join(frontendRoot, 'src', 'vue', 'components', 'AircraftControlsModal.vue'), 'utf8');
+    const modalSource = fs.readFileSync(path.join(frontendRoot, 'src', 'vue', 'components', 'aircraft', 'AircraftControlsModal.vue'), 'utf8');
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AircraftControlsModal.vue'),
+      path.join('src', 'vue', 'components', 'aircraft', 'AircraftControlsModal.vue'),
       ({ useAircraftControlsStore }) => {
         const controls = useAircraftControlsStore();
         controls.applyControlCapabilities({
@@ -5210,13 +5280,13 @@ async function main() {
 
     assert.match(html, /id="aircraft-controls-modal"/, 'the library should render as a dedicated modal');
     assert.match(html, /Control library<\/h2>\s*<p[^>]*>PMDG 737<\/p>/, 'the heading should identify the active aircraft');
-    const order = ['flightGuidance', 'baro', 'lights'].map(id => html.indexOf(`data-aircraft-command-group="${id}"`));
+    const order = ['flightGuidance', 'baro', 'lights', 'presets'].map(id => html.indexOf(`data-aircraft-command-group="${id}"`));
     assert.ok(order.every(index => index >= 0), 'every advertised group should render a section');
     assert.deepEqual([...order].sort((a, b) => a - b), order, 'sections follow cockpit order rather than the alphabet');
     assert.match(html, /Selected heading[\s\S]*Say “set heading \[setting\]”/, 'each control keeps its spoken phrase beside its label');
     assert.match(html, /Both standard pressure[\s\S]*Show control/, 'fixed actions link to the cockpit');
     assert.doesNotMatch(html, /<form|type="submit"|data-command-value|data-command-editor/, 'the reference cannot operate controls');
-    assert.doesNotMatch(html, /data-command-reference="configuration\./, 'presets keep their dedicated Presets section');
+    assert.match(html, /data-command-reference="configuration\.lights\.takeoff"[\s\S]*Show preset/, 'presets link to the matching panel');
     assert.doesNotMatch(html, /Unavailable APU|Not available|Not supported|Readback/, 'unsupported inventory and readbacks stay out of the user library');
     assert.doesNotMatch(html, />\s*flightGuidance\.heading\.set\s*</, 'internal command IDs are not shown as text');
     assert.match(modalSource, /<Teleport to="body"/, 'the library should escape aircraft-page clipping');
@@ -5235,7 +5305,7 @@ async function main() {
       const capability = buildAircraftControlCapabilities(profile, { profileRevision: 1,
         capabilities: { simulator: 'xplane', actionTypes: ['command', 'dataref', 'aircraft-integration'], integrationTransports: ['xplane-command', 'xplane-dataref'] } });
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'AircraftControlsModal.vue'),
+        path.join('src', 'vue', 'components', 'aircraft', 'AircraftControlsModal.vue'),
         ({ useAircraftControlsStore }) => useAircraftControlsStore().applyControlCapabilities(capability),
         { props: { open: true } },
       );
@@ -5248,7 +5318,7 @@ async function main() {
 
   await test('AircraftTabShell replaces generic controls with a trusted template through stale data', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AircraftTabShell.vue'),
+      path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'),
       ({ useAircraftSpecificStore }) => {
         const aircraftSpecific = useAircraftSpecificStore();
         aircraftSpecific.applyProfile({
@@ -5273,7 +5343,7 @@ async function main() {
 
   await test('AircraftTabShell exposes one Experimental Pushback & taxi panel across Generic, PMDG and Fenix aircraft', async () => {
     for (const [profile, template] of [['generic', 'generic'], ['pmdg-737', 'pmdg-737'], ['pmdg-777', 'pmdg-777'], ['fenix-a320', 'fenix-a32x']]) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'AircraftTabShell.vue'), ({ useAircraftSpecificStore, useStatusStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'), ({ useAircraftSpecificStore, useStatusStore }) => {
         useStatusStore().updateAircraftProfile({ profile: { id: profile, name: profile, aircraftTitle: profile === 'generic' ? 'Cessna 172 Skyhawk' : profile } });
         useAircraftSpecificStore().applyProfile({ _profileKey: `bundled/msfs/${profile}`, profileRevision: 1, aircraftSpecificTemplateId: template });
       });
@@ -5288,7 +5358,7 @@ async function main() {
   });
 
   await test('AircraftTabShell omits pushback and taxi guidance while X-Plane is running', async () => {
-    const render = async ({ key, template = null, running }) => (await renderComponent(path.join('src', 'vue', 'components', 'AircraftTabShell.vue'), ({ useAircraftSpecificStore, useStatusStore }) => {
+    const render = async ({ key, template = null, running }) => (await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'), ({ useAircraftSpecificStore, useStatusStore }) => {
       const status = useStatusStore();
       status.setWebsocket('ready');
       status.ingestMessage({ type: 'dataSources', simulator: running || 'xplane', primary: null, secondary: [] });
@@ -5315,6 +5385,7 @@ async function main() {
       'src',
       'vue',
       'components',
+      'aircraft',
       'AircraftPageSearch.vue',
     ), 'utf8');
     const pmdgSource = fs.readFileSync(path.join(
@@ -5335,7 +5406,7 @@ async function main() {
       'AircraftHotGroupModal.vue',
     ), 'utf8');
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AircraftTabShell.vue'),
+      path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'),
       ({ useAircraftSpecificStore }) => {
         const aircraftSpecific = useAircraftSpecificStore();
         aircraftSpecific.applyProfile({
@@ -5433,6 +5504,7 @@ async function main() {
       'src',
       'vue',
       'components',
+      'aircraft',
       'AircraftPageSearch.vue',
     ), 'utf8');
     const ribbonSource = fs.readFileSync(path.join(
@@ -5444,7 +5516,7 @@ async function main() {
       'AircraftSectionRibbon.vue',
     ), 'utf8');
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AircraftTabShell.vue'),
+      path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'),
       ({ useAircraftSpecificStore }) => {
         const aircraftSpecific = useAircraftSpecificStore();
         aircraftSpecific.applyProfile({
@@ -5491,7 +5563,7 @@ async function main() {
         ['connected', undefined, false],
       ]) {
         const { html } = await renderComponent(
-          path.join('src', 'vue', 'components', 'AircraftQuickActions.vue'),
+          path.join('src', 'vue', 'components', 'aircraft', 'AircraftQuickActions.vue'),
           ({ useAircraftControlsStore, useAircraftSpecificStore }) => {
             const controls = useAircraftControlsStore();
             controls.setAvailability({ enabled: true });
@@ -5518,7 +5590,7 @@ async function main() {
   await test('Aircraft presets omit takeoff lights until the aircraft advertises them', async () => {
     for (const hasAfterLandingPreset of [false, true]) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'AircraftPresets.vue'),
+        path.join('src', 'vue', 'components', 'aircraft', 'AircraftPresets.vue'),
         ({ useAircraftControlsStore }) => {
           const controls = useAircraftControlsStore();
           controls.setAvailability({ enabled: true });
@@ -5543,7 +5615,7 @@ async function main() {
     for (const family of ['737', '777']) {
       for (const [overall, sdk] of [['connected', 'stale'], ['connected', 'disabled'], ['paused', 'connected'], ['connected', 'connected']]) {
         const { html } = await renderComponent(
-          path.join('src', 'vue', 'components', 'AircraftPresets.vue'),
+          path.join('src', 'vue', 'components', 'aircraft', 'AircraftPresets.vue'),
           ({ useAircraftControlsStore, useAircraftSpecificStore }) => {
             const specific = useAircraftSpecificStore();
             specific.applyProfile({ _profileKey: `bundled/msfs/pmdg-${family}`, profileRevision: 1, aircraftSpecificTemplateId: `pmdg-${family}` });
@@ -5566,7 +5638,7 @@ async function main() {
 
   await test('grouped A350 takeoff preset requires fresh light readings from the current profile', async () => {
     for (const state of ['ready', 'missing', 'stale', 'disconnected', 'profile-mismatch', 'revision-mismatch']) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'AircraftPresets.vue'),
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'AircraftPresets.vue'),
         ({ useAircraftControlsStore, useAircraftSpecificStore }) => {
           const controls = useAircraftControlsStore();
           controls.setAvailability({ enabled: true });
@@ -5896,7 +5968,7 @@ async function main() {
 
     for (const fixture of cases) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'AircraftTabShell.vue'),
+        path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'),
         ({ useAircraftSpecificStore }) => {
           const aircraftSpecific = useAircraftSpecificStore();
           aircraftSpecific.applyProfile({
@@ -6030,7 +6102,7 @@ async function main() {
 
   await test('AircraftTabShell renders the dedicated iFly MAX 8 page instead of broad generic controls', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AircraftTabShell.vue'),
+      path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'),
       ({ useAircraftSpecificStore }) => {
         const aircraftSpecific = useAircraftSpecificStore();
         aircraftSpecific.applyProfile({
@@ -6064,7 +6136,7 @@ async function main() {
 
   await test('AircraftTabShell falls back safely when a profile names an unregistered template', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AircraftTabShell.vue'),
+      path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'),
       ({ useAircraftSpecificStore, useStatusStore }) => {
         useStatusStore().updateAircraftProfile({ profile: { id: 'future-aircraft', name: 'Future aircraft' } });
         useAircraftSpecificStore().applyProfile({
@@ -6082,7 +6154,7 @@ async function main() {
 
   await test('LastLandingSummary renders the full-report action inside the Vue shell', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LastLandingSummary.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LastLandingSummary.vue'),
       ({ useFlightStore }) => {
         const flight = useFlightStore();
         flight.updateLandingPreview({
@@ -6115,7 +6187,7 @@ async function main() {
   await test('FlightTelemetryPanel dims unavailable readings and restores live readings through the flight store', async () => {
     for (const mode of ['connecting', 'waiting', 'disconnected', 'error', 'inMenu', 'live']) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'FlightTelemetryPanel.vue'),
+        path.join('src', 'vue', 'components', 'flight', 'FlightTelemetryPanel.vue'),
         ({ useFlightStore }) => {
           const flight = useFlightStore();
           flight.setFlightState('live');
@@ -6131,7 +6203,7 @@ async function main() {
 
   await test('FlightTelemetryPanel renders live telemetry values from the flight store', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'FlightTelemetryPanel.vue'),
+      path.join('src', 'vue', 'components', 'flight', 'FlightTelemetryPanel.vue'),
       ({ useFlightStore }) => {
         const flight = useFlightStore();
         flight.setFlightState('live');
@@ -6206,7 +6278,7 @@ async function main() {
   });
 
   await test('Flight light readouts distinguish on, off and unavailable individual values in text', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'FlightTelemetryPanel.vue'), ({ useFlightStore }) => {
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'flight', 'FlightTelemetryPanel.vue'), ({ useFlightStore }) => {
       useFlightStore().updateLights({ nav: true, beacon: false, strobe: null });
     });
     assert.match(html, /id="light-nav"[^>]*>[\s\S]*?<strong[^>]*>On<\/strong>/);
@@ -6217,7 +6289,7 @@ async function main() {
 
   await test('QuickGlanceBar renders approach values and gear dots from the flight store', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'QuickGlanceBar.vue'),
+      path.join('src', 'vue', 'components', 'flight', 'QuickGlanceBar.vue'),
       ({ useFlightStore }) => {
         const flight = useFlightStore();
         flight.updateSpeedDisplay({ ias: 138 });
@@ -6238,7 +6310,7 @@ async function main() {
   console.log('\n--- live map header ---\n');
   await test('LiveMapHeader renders paused follow state and route inputs', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LiveMapHeader.vue'),
+      path.join('src', 'vue', 'components', 'maps', 'LiveMapHeader.vue'),
       ({ useLiveMapStore, useProfilesStore }) => {
         useProfilesStore().setAuthorizationScope('full-control');
         const store = useLiveMapStore();
@@ -6275,7 +6347,7 @@ async function main() {
 
   await test('LiveMapTabShell renders map controller targets and embedded Vue panels', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LiveMapTabShell.vue'),
+      path.join('src', 'vue', 'components', 'maps', 'LiveMapTabShell.vue'),
       ({ useLiveMapStore }) => {
         const liveMap = useLiveMapStore();
         liveMap.setMeta('Lat 39.87440 Lon -75.24230');
@@ -6298,7 +6370,7 @@ async function main() {
   await test('LiveMapHeader explains remote route restrictions without presenting unusable setters', async () => {
     for (const scope of ['read-only', 'paired-control']) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'LiveMapHeader.vue'),
+        path.join('src', 'vue', 'components', 'maps', 'LiveMapHeader.vue'),
         ({ useProfilesStore }) => useProfilesStore().setAuthorizationScope(scope),
       );
       assert.match(html, /Route targets are managed on your FlightFabric PC/);
@@ -8973,7 +9045,7 @@ async function main() {
 
   await test('LiveMapTabShell renders store-backed live-map empty-state visibility and copy', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LiveMapTabShell.vue'),
+      path.join('src', 'vue', 'components', 'maps', 'LiveMapTabShell.vue'),
       ({ useLiveMapStore }) => {
         const liveMap = useLiveMapStore();
         liveMap.setMapEmptyState({
@@ -8990,7 +9062,7 @@ async function main() {
   console.log('\n--- 3D map views ---\n');
   await test('MapViewModeToggle renders a pressed 2D/3D pair', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'MapViewModeToggle.vue'),
+      path.join('src', 'vue', 'components', 'maps', 'MapViewModeToggle.vue'),
       () => {},
       { props: { modelValue: '3d', idPrefix: 'probe-view' } },
     );
@@ -9002,7 +9074,7 @@ async function main() {
 
   await test('LiveMapHeader shows the view toggle and 3D options only in 3D mode', async () => {
     const flat = await renderComponent(
-      path.join('src', 'vue', 'components', 'LiveMapHeader.vue'),
+      path.join('src', 'vue', 'components', 'maps', 'LiveMapHeader.vue'),
       ({ useLiveMapStore }) => {
         useLiveMapStore().setViewMode('2d');
       },
@@ -9012,7 +9084,7 @@ async function main() {
     assert.match(flat.html, /Live aircraft position/, '2D subtitle should render');
 
     const solid = await renderComponent(
-      path.join('src', 'vue', 'components', 'LiveMapHeader.vue'),
+      path.join('src', 'vue', 'components', 'maps', 'LiveMapHeader.vue'),
       ({ useLiveMapStore }) => {
         const store = useLiveMapStore();
         store.setViewMode('3d');
@@ -9034,7 +9106,7 @@ async function main() {
 
   await test('LiveMapTabShell renders the 3D surface, HUD, legend and status in 3D mode', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LiveMapTabShell.vue'),
+      path.join('src', 'vue', 'components', 'maps', 'LiveMapTabShell.vue'),
       ({ useLiveMapStore, useFlightStore }) => {
         useFlightStore().setFlightState('live');
         const store = useLiveMapStore();
@@ -9085,7 +9157,7 @@ async function main() {
   await test('LiveMapTabShell blanks retained 3D HUD readings whenever live telemetry is unavailable', async () => {
     for (const mode of ['disconnected', 'error', 'waiting', 'inMenu', 'live']) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'LiveMapTabShell.vue'),
+        path.join('src', 'vue', 'components', 'maps', 'LiveMapTabShell.vue'),
         ({ useLiveMapStore, useFlightStore }) => {
           const store = useLiveMapStore();
           const flight = useFlightStore();
@@ -9105,19 +9177,19 @@ async function main() {
   });
 
   await test('TimelineMapShell renders the replay view toggle, Fit flight and the 3D surface', async () => {
-    const flat = await renderComponent(path.join('src', 'vue', 'components', 'TimelineMapShell.vue'));
+    const flat = await renderComponent(path.join('src', 'vue', 'components', 'logbook', 'TimelineMapShell.vue'));
     assert.match(flat.html, /id="timeline-map-view-toggle"/, 'replay view toggle should render');
     assert.match(flat.html, /id="timeline-map-center-btn"[^>]*data-follow-status="following"[^>]*>\s*Center\s*</, 'Center is offered on the 2D replay map');
     assert.doesNotMatch(flat.html, /id="timeline-map-3d-fit-btn"/, 'Fit flight should stay hidden in 2D mode');
     const paused = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineMapShell.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineMapShell.vue'),
       ({ useTimelineStore }) => { useTimelineStore().setMapFollowStatus('paused'); },
     );
     assert.match(paused.html, /id="timeline-map-center-btn"[^>]*text-accent[^>]*data-follow-status="paused"[^>]*>\s*Resume Follow\s*</, 'a paused follow offers Resume Follow with the accent treatment');
     assert.match(flat.html, /id="timeline-map-3d"[^>]*class="timeline-map-surface flight-scene-surface map-view-hidden"/, '3D surface should be hidden in 2D mode');
 
     const solid = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineMapShell.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineMapShell.vue'),
       ({ useTimelineStore }) => {
         const store = useTimelineStore();
         store.setMapViewMode('3d');
@@ -9178,7 +9250,7 @@ async function main() {
   });
 
   await test('TakeoffPanel renders waiting and takeoff-card visibility from the takeoff store', async () => {
-    const waiting = await renderComponent(path.join('src', 'vue', 'components', 'TakeoffPanel.vue'));
+    const waiting = await renderComponent(path.join('src', 'vue', 'components', 'debrief', 'TakeoffPanel.vue'));
     const waitingClass = waiting.html.match(/id="takeoff-waiting-state"[^>]*class="([^"]*)"/)?.[1] || '';
     const cardClass = waiting.html.match(/id="takeoff-card"[^>]*class="([^"]*)"/)?.[1] || '';
     assert.equal(waitingClass.split(/\s+/).includes('hidden'), false, 'waiting state shows before a takeoff');
@@ -9187,7 +9259,7 @@ async function main() {
     assert.match(waiting.html, /No takeoff recorded in this session yet\./, 'waiting copy is honest about no data');
 
     const pending = await renderComponent(
-      path.join('src', 'vue', 'components', 'TakeoffPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'TakeoffPanel.vue'),
       ({ useTakeoffStore }) => {
         useTakeoffStore().handleTakeoffMessage({ type: 'takeoff', final: false, iasKts: 140 });
       },
@@ -9197,7 +9269,7 @@ async function main() {
     assert.equal(pendingCardClass.split(/\s+/).includes('hidden'), true, 'no card until the takeoff is scored');
 
     const scored = await renderComponent(
-      path.join('src', 'vue', 'components', 'TakeoffPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'TakeoffPanel.vue'),
       ({ useTakeoffStore }) => {
         useTakeoffStore().handleTakeoffMessage(scoredTakeoffMessage());
       },
@@ -9212,7 +9284,7 @@ async function main() {
 
   await test('TakeoffPanel scopes runway use, roll, screen height and rotation as equal-weight facts', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TakeoffPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'TakeoffPanel.vue'),
       ({ useTakeoffStore }) => {
         useTakeoffStore().handleTakeoffMessage(scoredTakeoffMessage());
       },
@@ -9250,7 +9322,7 @@ async function main() {
 
   await test('TakeoffPanel preserves a legacy overrun without inventing an all-clear or duplicate finding', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TakeoffPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'TakeoffPanel.vue'),
       ({ useTakeoffStore }) => useTakeoffStore().handleTakeoffMessage({
         ...scoredTakeoffMessage(), grade: 'Overrun', score: 0, assessment: undefined, flags: [],
         runwayUse: { grade: 'Overrun', score: 0, remainingFt: -100, verified: true },
@@ -9263,12 +9335,12 @@ async function main() {
   });
 
   await test('LastTakeoffSummary renders the full-report action and preview facts', async () => {
-    const waiting = await renderComponent(path.join('src', 'vue', 'components', 'LastTakeoffSummary.vue'));
+    const waiting = await renderComponent(path.join('src', 'vue', 'components', 'debrief', 'LastTakeoffSummary.vue'));
     assert.match(waiting.html, /id="data-open-takeoff-btn"[^>]*\bdisabled\b/, 'the report action waits for a takeoff');
     assert.match(waiting.html, /Waiting for liftoff in this session\./, 'status is honest before liftoff');
 
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LastTakeoffSummary.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LastTakeoffSummary.vue'),
       ({ useTakeoffStore }) => {
         useTakeoffStore().handleTakeoffMessage(scoredTakeoffMessage());
       },
@@ -9286,7 +9358,7 @@ async function main() {
   await test('LastTakeoffSummary explains the height reference beside runway distance', async () => {
     for (const [heightSource, reference] of [['radio', '35 ft radio height'], ['baro', '35 ft height gained since liftoff'], ['plane', '35 ft geometric height gained since liftoff'], [undefined, '35 ft']]) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'LastTakeoffSummary.vue'),
+        path.join('src', 'vue', 'components', 'debrief', 'LastTakeoffSummary.vue'),
         ({ useTakeoffStore }) => {
           const message = scoredTakeoffMessage();
           message.screenHeight = { heightFt: 35, heightSource, reached: true, remainingFt: 1000 };
@@ -9300,7 +9372,7 @@ async function main() {
   });
 
   await test('LandingPanel does not render a live approach monitor', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'LandingPanel.vue'));
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'debrief', 'LandingPanel.vue'));
 
     assert.doesNotMatch(html, /id="current-approach-debug-panel"/, 'landing panel should not render the removed live monitor root');
     assert.doesNotMatch(html, /Approach Monitor/, 'landing panel should not render live approach monitor copy');
@@ -9308,7 +9380,7 @@ async function main() {
 
   await test('LandingPanel renders waiting and landing-card visibility from the landing store', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LandingPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LandingPanel.vue'),
       ({ useLandingStore }) => {
         const landing = useLandingStore();
         landing.setLandingCardVisible(true);
@@ -9325,7 +9397,7 @@ async function main() {
 
   await test('LandingPanel offers the landing as a shareable image beside the airport and runway', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LandingPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LandingPanel.vue'),
       ({ useLandingStore }) => {
         useLandingStore().applyLandingCardMessage({ final: true, vs: -180, grade: 'Smooth', color: '#00e070', icao: 'YSSY', runway: '34L' });
       },
@@ -9341,7 +9413,7 @@ async function main() {
 
   await test('LandingPanel renders landing-card summary and in-flight detail from the landing store', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LandingPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LandingPanel.vue'),
       ({ useLandingStore }) => {
         const landing = useLandingStore();
         landing.applyLandingCardMessage({
@@ -9445,7 +9517,7 @@ async function main() {
 
   await test('LandingPanel scopes touchdown, approach, and bounce as equal-weight facts', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LandingPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LandingPanel.vue'),
       ({ useLandingStore }) => {
         useLandingStore().applyLandingCardMessage({
           final: true,
@@ -9485,7 +9557,7 @@ async function main() {
 
   await test('LandingPanel visually isolates detailed metrics that need attention', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LandingPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LandingPanel.vue'),
       ({ useLandingStore }) => {
         useLandingStore().applyLandingCardMessage({
           final: true,
@@ -9522,7 +9594,7 @@ async function main() {
 
   await test('LandingPanel keeps a live upset count visible without a recorded flight summary', async () => {
     const render = (flightUpsetCount) => renderComponent(
-      path.join('src', 'vue', 'components', 'LandingPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LandingPanel.vue'),
       ({ useLandingStore }) => {
         useLandingStore().applyLandingCardMessage({ final: true, vs: -180, grade: 'Smooth' }, { flightUpsetCount });
       },
@@ -9539,7 +9611,7 @@ async function main() {
 
   await test('LandingPanel renders stability breakdown rows from the landing store', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LandingPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LandingPanel.vue'),
       ({ useLandingStore }) => {
         const landing = useLandingStore();
         landing.setStabilityBreakdown({
@@ -9572,7 +9644,7 @@ async function main() {
 
   await test('LandingPanel renders store-backed approach profile and top-down SVG sections', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LandingPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LandingPanel.vue'),
       ({ useLandingStore }) => {
         const landing = useLandingStore();
         landing.setApproachProfile({
@@ -9596,7 +9668,7 @@ async function main() {
 
   await test('LandingPanel expands every accordion by default and presents clear toggle controls in debrief mode', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LandingPanel.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LandingPanel.vue'),
       ({ useLandingStore }) => {
         const landing = useLandingStore();
         landing.setStabilityBreakdown({
@@ -9631,7 +9703,7 @@ async function main() {
 
   await test('LandingMetricModal renders store-backed metric detail', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LandingMetricModal.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LandingMetricModal.vue'),
       ({ useLandingStore }) => {
         const landing = useLandingStore();
         landing.openStabilityMetricModal({
@@ -9655,7 +9727,7 @@ async function main() {
 
   await test('LandingModal renders landing debrief overlay state', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LandingModal.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LandingModal.vue'),
       ({ useLandingStore, useTimelineStore }) => {
         const landing = useLandingStore();
         landing.applyLandingCardMessage({
@@ -9698,7 +9770,7 @@ async function main() {
     assert.doesNotMatch(html, /id="landing-modal-recorded-context"[^>]*\sopen(?:\s|>)/, 'additional recorded context should stay collapsed by default');
 
     const loading = await renderComponent(
-      path.join('src', 'vue', 'components', 'LandingModal.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LandingModal.vue'),
       ({ useLandingStore }) => {
         useLandingStore().openLandingModal({ loading: true });
       },
@@ -9711,7 +9783,7 @@ async function main() {
   console.log('\n--- logbook panel ---\n');
   await test('LogbookPanel forwards every saved touchdown scoring field to shared presentation', async () => {
     const source = fs.readFileSync(
-      path.join(frontendRoot, 'src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join(frontendRoot, 'src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       'utf8',
     );
 
@@ -9741,7 +9813,7 @@ async function main() {
     };
     for (const desktopLayout of [true, false]) {
       const { html: disabled } = await renderComponent(
-        path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+        path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
         ({ useLogbookStore }) => {
           const store = useLogbookStore();
           store.ingestMessage(takeoffMessage);
@@ -9754,7 +9826,7 @@ async function main() {
     }
     const desktop = { matchMedia: () => ({ matches: true }) };
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => { useLogbookStore().ingestMessage(takeoffMessage); },
       desktop,
     );
@@ -9778,7 +9850,7 @@ async function main() {
     assert.ok(html.indexOf('id="logbook-takeoffs"') > html.indexOf('Recorded landing results'), 'takeoffs follow the landing table');
 
     const { html: mobile } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => { useLogbookStore().ingestMessage(takeoffMessage); },
     );
     assert.doesNotMatch(mobile, /data-logbook-takeoff-row/, 'phones get cards, not the table');
@@ -9789,7 +9861,7 @@ async function main() {
     assert.match(mobile, /TD RATE GOOD|TD RATE Good/i, 'the landing phone card is unchanged');
 
     const { html: withoutTakeoffs } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => { useLogbookStore().ingestMessage({ ...takeoffMessage, takeoffs: [], takeoffStats: null }); },
     );
     assert.doesNotMatch(withoutTakeoffs, /id="logbook-takeoffs"/, 'no takeoff section without takeoffs');
@@ -9798,7 +9870,7 @@ async function main() {
 
   await test('takeoff summaries show critical findings and keep missing Logbook measurements unknown', async () => {
     const { html: overview } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LastTakeoffSummary.vue'),
+      path.join('src', 'vue', 'components', 'debrief', 'LastTakeoffSummary.vue'),
       ({ useTakeoffStore }) => useTakeoffStore().handleTakeoffMessage({
         ...scoredTakeoffMessage(), grade: 'Outstanding', score: 100, assessment: 'critical', runwayExcursion: true,
         flags: [{ code: 'runway_excursion', label: 'Runway excursion during the takeoff roll', severity: 'critical' }],
@@ -9809,7 +9881,7 @@ async function main() {
     assert.match(overview, /id="data-last-takeoff-confidence"[^>]*>Low confidence/);
     for (const desktopLayout of [true, false]) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+        path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
         ({ useLogbookStore }) => useLogbookStore().ingestMessage({ type: 'logbook', entries: [], takeoffs: [{
           id: 'partial', timestamp: '2026-09-23T00:00:00Z', aircraft: 'Test', runwayUseGrade: 'Unknown',
           runwayRemainingFt: null, runwayUsedPct: null, rollDistanceFt: null, rollDurationS: null, iasKts: null,
@@ -9841,7 +9913,7 @@ async function main() {
           analysis: { screenHeight: { heightSource, reached: true } } };
         const before = structuredClone(entry);
         const { html } = await renderComponent(
-          path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+          path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
           ({ useLogbookStore }) => useLogbookStore().ingestMessage({ type: 'logbook', entries: [], takeoffs: [entry] }),
           { matchMedia: () => ({ matches: desktopLayout }), sharedSettings: { ...sharedSettings, TAKEOFF_SCORING_ENABLED: true } },
         );
@@ -9873,7 +9945,7 @@ async function main() {
         const entry = { id: 'assessment', timestamp: '2026-10-02T00:00:00Z', aircraft: 'Test', runwayUseGrade: 'Recorded', ...recorded };
         const before = structuredClone(entry);
         const { html } = await renderComponent(
-          path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+          path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
           ({ useLogbookStore }) => useLogbookStore().ingestMessage({ type: 'logbook', entries: [], takeoffs: [entry] }),
           { matchMedia: () => ({ matches: desktopLayout }), sharedSettings: { ...sharedSettings, TAKEOFF_SCORING_ENABLED: true } },
         );
@@ -9891,7 +9963,7 @@ async function main() {
 
   await test('LogbookPanel renders backend aggregate stats and runway text', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => {
         const logbook = useLogbookStore();
         logbook.ingestMessage({
@@ -9998,7 +10070,7 @@ async function main() {
 
   await test('LogbookPanel does not present an indexed landing history as empty', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => {
         const logbook = useLogbookStore();
         logbook.ingestMessage({
@@ -10035,7 +10107,7 @@ async function main() {
 
   await test('LogbookPanel grade bar normalizes title-case aggregate grade names', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => {
         const logbook = useLogbookStore();
         logbook.ingestMessage({
@@ -10073,7 +10145,7 @@ async function main() {
 
   await test('LogbookPanel grade counts use raw touchdown grades when aggregate stats are unavailable', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => {
         const logbook = useLogbookStore();
         logbook.ingestMessage({
@@ -10145,7 +10217,7 @@ async function main() {
   await test('LogbookPanel uppercases every raw touchdown-rate grade label', async () => {
     const touchdownGrades = ['Perfect', 'Good', 'Firm', 'Hard', 'Very Hard'];
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => {
         const logbook = useLogbookStore();
         logbook.ingestMessage({
@@ -10177,7 +10249,7 @@ async function main() {
 
   await test('LogbookPanel keeps raw touchdown grades separate from approach and bounce facts', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => {
         useLogbookStore().ingestMessage({
           type: 'logbook',
@@ -10222,7 +10294,7 @@ async function main() {
 
   await test('LogbookPanel names runway excursions in the mobile TDZ fact', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => {
         useLogbookStore().ingestMessage({
           type: 'logbook',
@@ -10250,7 +10322,7 @@ async function main() {
   await test('LogbookPanel describes recovered cautions without changing the recorded assessment', async () => {
     for (const desktop of [true, false]) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+        path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
         ({ useLogbookStore }) => {
           useLogbookStore().ingestMessage({ type: 'logbook', stats: { total: 1 }, entries: [{
             id: 'recovered-sink', timestamp: '2026-09-14T08:14:53Z', aircraft: '737-800',
@@ -10274,7 +10346,7 @@ async function main() {
 
   await test('LogbookPanel distinguishes marginal and unstable approaches with visible desktop causes', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => {
         const logbook = useLogbookStore();
         logbook.ingestMessage({
@@ -10364,7 +10436,7 @@ async function main() {
   await test('LogbookPanel shows v4 cautions and red violations consistently on desktop and mobile', async () => {
     for (const desktop of [true, false]) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+        path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
         ({ useLogbookStore }) => useLogbookStore().ingestMessage({ type: 'logbook',
           stats: { total: 2, grades: { Good: 2 }, airports: 1, aircraft: 1 },
           entries: ['marginal', 'unstable'].map((verdict, index) => ({
@@ -10392,7 +10464,7 @@ async function main() {
 
   await test('LogbookPanel shows the persisted marginal verdict and cause on mobile', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => {
         useLogbookStore().ingestMessage({
           type: 'logbook',
@@ -10425,7 +10497,7 @@ async function main() {
   ]) {
     await test(`LogbookPanel shows the landing airport's country flag on ${layout}`, async () => {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+        path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
         ({ useLogbookStore }) => {
           useLogbookStore().ingestMessage({
             type: 'logbook',
@@ -10453,7 +10525,7 @@ async function main() {
 
   await test('LogbookPanel hides breakdown causes when stability has no verdict', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'LogbookPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'LogbookPanel.vue'),
       ({ useLogbookStore }) => {
         useLogbookStore().ingestMessage({
           type: 'logbook',
@@ -10481,7 +10553,7 @@ async function main() {
   console.log('\n--- simbrief panel ---\n');
   await test('SimbriefTab renders fetched OFP data from the store', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'SimbriefTab.vue'),
+      path.join('src', 'vue', 'components', 'flight', 'SimbriefTab.vue'),
       ({ useSimbriefStore }) => {
         const simbrief = useSimbriefStore();
         simbrief.bindRuntime({
@@ -10540,7 +10612,7 @@ async function main() {
     ].map(profile => ({ ...profile, namespace: 'bundled', qualifiedId: `bundled/${profile.simulator}/${profile.id}` }));
     for (const choice of choices) {
       const { html } = await renderComponent(
-        path.join('src', 'vue', 'components', 'AircraftProfileSelector.vue'),
+        path.join('src', 'vue', 'components', 'aircraft', 'AircraftProfileSelector.vue'),
         ({ useAppSettingsStore, useProfilesStore, useStatusStore }) => {
           useAppSettingsStore().apply({
             settings: { simulator: { protocol: choice.protocol }, aircraft: { profile: choice.qualifiedId } },
@@ -10568,7 +10640,7 @@ async function main() {
 
   await test('AircraftProfileSelector hides profile selection controls from remote scopes', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'AircraftProfileSelector.vue'),
+      path.join('src', 'vue', 'components', 'aircraft', 'AircraftProfileSelector.vue'),
       ({ useProfilesStore, useStatusStore }) => {
         useProfilesStore().setAuthorizationScope('aircraft-control');
         useStatusStore().ingestMessage({
@@ -10589,7 +10661,7 @@ async function main() {
 
   console.log('\n--- timeline flights panel ---\n');
   await test('TimelineInspectorShell renders filtered rows and an actionable empty state', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'TimelineInspectorShell.vue'), ({ useTimelineStore }) => {
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'logbook', 'TimelineInspectorShell.vue'), ({ useTimelineStore }) => {
       const timeline = useTimelineStore();
       timeline.setInspectorState({ rows: [{ rowKey: 'flaps', event: { type: 'configuration_event' }, title: 'Flaps extended' }] });
       timeline.setInspectorFilter('configuration_event', false);
@@ -10604,7 +10676,7 @@ async function main() {
   });
 
   await test('TimelineInspectorShell renders timeline controller targets', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'TimelineInspectorShell.vue'));
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'logbook', 'TimelineInspectorShell.vue'));
     const ids = [
       'timeline-flight-id',
       'timeline-flight-route',
@@ -10627,7 +10699,7 @@ async function main() {
 
   await test('TimelineInspectorShell renders store-backed header and event rows', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineInspectorShell.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineInspectorShell.vue'),
       ({ useTimelineStore }) => {
         const timeline = useTimelineStore();
         timeline.setLoadedTimelineIdentity({
@@ -10675,7 +10747,7 @@ async function main() {
 
   await test('TimelineDetailPanel renders selected-event data in a dedicated dialog', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineDetailPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineDetailPanel.vue'),
       ({ useTimelineStore }) => {
         const timeline = useTimelineStore();
         timeline.setDetail({
@@ -10731,7 +10803,7 @@ async function main() {
 
   await test('TimelineSummaryBar keeps flight details and scoring controls in a dialog, out of the event-list flow', async () => {
     const renderSummary = (detailsOpen) => renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineSummaryBar.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineSummaryBar.vue'),
       ({ useTimelineStore }) => {
         const timeline = useTimelineStore();
         timeline.bindRequestActions({ onRequestTimeline: () => true });
@@ -10771,7 +10843,7 @@ async function main() {
 
   await test('TimelineAnalysisRescoreModal owns the complete preview, save, and restore flow', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineAnalysisRescoreModal.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineAnalysisRescoreModal.vue'),
       ({ useTimelineStore }) => {
         const timeline = useTimelineStore();
         timeline.bindRequestActions({ onRequestTimeline: () => true });
@@ -10829,7 +10901,7 @@ async function main() {
 
   await test('TimelineTabShell renders the timeline viewer as a mobile fullscreen modal', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineTabShell.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineTabShell.vue'),
       ({ useTimelineStore }) => {
         const timeline = useTimelineStore();
         timeline.bindDetailActions({ onOpenSelectedLanding: () => true });
@@ -10911,7 +10983,7 @@ async function main() {
 
   await test('TimelineTabShell keeps a desktop review beside the flight list without modal semantics', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineTabShell.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineTabShell.vue'),
       ({ useTimelineStore }) => {
         const timeline = useTimelineStore();
         timeline.setLoadedTimelineIdentity({ flightId: 'REVIEW', route: 'YSSY-YMML' });
@@ -10935,7 +11007,7 @@ async function main() {
 
   await test('TimelineTabShell shows an X-Plane simulator date without a year and keeps the PC start year', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineTabShell.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineTabShell.vue'),
       ({ useTimelineStore }) => {
         const timeline = useTimelineStore();
         timeline.setLoadedTimelineIdentity({
@@ -10959,7 +11031,7 @@ async function main() {
 
   await test('TimelineTabShell still shows recording time when an older flight has no simulator clock', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineTabShell.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineTabShell.vue'),
       ({ useTimelineStore }) => {
         const timeline = useTimelineStore();
         timeline.setLoadedTimelineIdentity({
@@ -10981,7 +11053,7 @@ async function main() {
 
   await test('TimelineTabShell shows loading placeholders instead of stale timeline data', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineTabShell.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineTabShell.vue'),
       ({ useTimelineStore }) => {
         const timeline = useTimelineStore();
         timeline.openTimelineMobileViewer();
@@ -11050,7 +11122,7 @@ async function main() {
   });
 
   await test('TimelineMapShell renders map, controls, PFD, and scrubber targets', async () => {
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'TimelineMapShell.vue'));
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'logbook', 'TimelineMapShell.vue'));
     const ids = [
       'timeline-map-card',
       'vue-timeline-map-controls-root',
@@ -11088,7 +11160,7 @@ async function main() {
 
   await test('TimelineMapShell renders store-backed replay empty-state and scrubber values', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineMapShell.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineMapShell.vue'),
       ({ useTimelineStore }) => {
         const timeline = useTimelineStore();
         timeline.setMapEmptyState({
@@ -11138,7 +11210,7 @@ async function main() {
 
   await test('TimelineMapShell renders store-backed PFD overlay readouts and transforms', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineMapShell.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineMapShell.vue'),
       ({ useTimelineStore }) => {
         const timeline = useTimelineStore();
         timeline.setPfdState({
@@ -11168,7 +11240,7 @@ async function main() {
 
   await test('TimelineFlightsPanel renders storage summary and visible flights from the store', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineFlightsPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineFlightsPanel.vue'),
       ({ useLogbookStore, useStatusStore, useTimelineStore }) => {
         const status = useStatusStore();
         status.updateRecording({
@@ -11257,7 +11329,7 @@ async function main() {
   await test('TimelineFlightsPanel distinguishes desktop connection recovery from browser restrictions', async () => {
     for (const desktop of [false, true]) {
       for (const disconnected of [false, true]) {
-        const { html } = await renderComponent(path.join('src', 'vue', 'components', 'TimelineFlightsPanel.vue'), ({ useTimelineStore }) => {
+        const { html } = await renderComponent(path.join('src', 'vue', 'components', 'logbook', 'TimelineFlightsPanel.vue'), ({ useTimelineStore }) => {
           if (desktop) globalThis.electronAPI = { getBackendBootstrap: async () => ({}) };
           const timeline = useTimelineStore();
           timeline.ingestMessage({ type: 'timelineList', flights: [{ flightId: 'previous-flight', filePath: 'previous.csv', route: 'YSSY-YMML' }] });
@@ -11278,7 +11350,7 @@ async function main() {
 
   await test('TimelineFlightsPanel shows a country flag beside each known end of the route', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineFlightsPanel.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineFlightsPanel.vue'),
       ({ useTimelineStore }) => {
         useTimelineStore().ingestMessage({
           type: 'timelineList',
@@ -11310,7 +11382,7 @@ async function main() {
 
   await test('TimelineSummaryBar wraps responsively without horizontal scrolling and omits score impact', async () => {
     const { html } = await renderComponent(
-      path.join('src', 'vue', 'components', 'TimelineSummaryBar.vue'),
+      path.join('src', 'vue', 'components', 'logbook', 'TimelineSummaryBar.vue'),
       ({ useTimelineStore }) => {
         const timeline = useTimelineStore();
         timeline.setSummary({
@@ -11366,7 +11438,7 @@ async function main() {
 
   await test('the COM cockpit card validates both channels on the current spacing grid', async () => {
     const profile = { profileKey: 'bundled/msfs/fbw-a32nx', profileRevision: 1 };
-    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'ComRadios.vue'),
+    const { html } = await renderComponent(path.join('src', 'vue', 'components', 'avionics', 'ComRadios.vue'),
       ({ useAircraftControlsStore, useAircraftSpecificStore }) => {
         const controls = useAircraftControlsStore(), specific = useAircraftSpecificStore();
         const commands = ['com1', 'com2'].flatMap(key => ['setStandby', 'swap'].map(op => ({ id: 'radios.' + key + '.' + op })));
@@ -11388,7 +11460,7 @@ async function main() {
 
   await test('generic NAV panel handles zero, one, two, unknown and stale receivers', async () => {
     for (const scenario of ['none', 'one', 'two', 'unknown', 'stale', 'missing-frequency', 'missing-active', 'read-only', 'unsupported']) {
-      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'GenericNavRadios.vue'), ({ useAircraftControlsStore }) => {
+      const { html } = await renderComponent(path.join('src', 'vue', 'components', 'avionics', 'GenericNavRadios.vue'), ({ useAircraftControlsStore }) => {
         const controls = useAircraftControlsStore();
         controls.applyControlCapabilities({ aircraftCommands: {
           profileKey: 'bundled/msfs/generic', profileRevision: 1,
@@ -11421,7 +11493,7 @@ async function main() {
 
   await test('AircraftTabShell keeps CDU beside Find controls and groups secondary tools once', async () => {
     const withCdu = await renderComponent(
-      path.join('src', 'vue', 'components', 'AircraftTabShell.vue'),
+      path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'),
       ({ useAircraftSpecificStore }) => {
         useAircraftSpecificStore().applyProfile({
           _profileKey: 'bundled/msfs/pmdg-737-800',
@@ -11444,12 +11516,12 @@ async function main() {
     assert.deepEqual([...order].sort((a, b) => a - b), order, 'Find, Voice commands and CDU keep their order');
     assert.doesNotMatch(withCdu.html, /data-aircraft-controls-trigger|Help with aircraft controls/);
 
-    const generic = await renderComponent(path.join('src', 'vue', 'components', 'AircraftTabShell.vue'));
+    const generic = await renderComponent(path.join('src', 'vue', 'components', 'aircraft', 'AircraftTabShell.vue'));
     assert.doesNotMatch(generic.html, /data-cdu-trigger/, 'aircraft without a CDU integration should not offer the launcher');
   });
 
   await test('AircraftCduModal keeps the default appearance despite a saved retired skin', async () => {
-    const modalPath = path.join('src', 'vue', 'components', 'AircraftCduModal.vue');
+    const modalPath = path.join('src', 'vue', 'components', 'avionics', 'AircraftCduModal.vue');
     const { html } = await renderComponent(modalPath, () => {}, { props: { open: true } });
     const stored = await renderComponent(modalPath, () => {}, { props: { open: true }, storage: createStorage({ 'ff-cdu-skin': 'neon' }) });
     assert.equal(stored.html, html, 'retired preferences must not alter the default panel');
@@ -11458,8 +11530,8 @@ async function main() {
   });
 
   await test('AircraftCduModal explains physical keyboard input', async () => {
-    const modalSource = fs.readFileSync(path.join(frontendRoot, 'src', 'vue', 'components', 'AircraftCduModal.vue'), 'utf8');
-    const modalPath = path.join('src', 'vue', 'components', 'AircraftCduModal.vue');
+    const modalSource = fs.readFileSync(path.join(frontendRoot, 'src', 'vue', 'components', 'avionics', 'AircraftCduModal.vue'), 'utf8');
+    const modalPath = path.join('src', 'vue', 'components', 'avionics', 'AircraftCduModal.vue');
     const { html } = await renderComponent(modalPath, () => {}, { props: { open: true } });
 
     // Layout and type-ahead are exercised in the browser runner, including

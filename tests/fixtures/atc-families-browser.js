@@ -1,12 +1,12 @@
 import { createApp, h, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import Efis from '../../frontend/src/vue/components/EfisControls.vue';
-import Transponder from '../../frontend/src/vue/components/TransponderControls.vue';
+import Efis from '../../frontend/src/vue/components/avionics/EfisControls.vue';
+import Transponder from '../../frontend/src/vue/components/avionics/TransponderControls.vue';
 import FbwA32nxMcduMinimums from '../../frontend/src/vue/components/aircraft-specific/FbwA32nxMcduMinimums.vue';
-import AircraftTabShell from '../../frontend/src/vue/components/AircraftTabShell.vue';
-import { useTabsStore } from '../../frontend/src/vue/stores/tabs.js';
-import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft-controls.js';
-import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft-specific.js';
+import AircraftTabShell from '../../frontend/src/vue/components/aircraft/AircraftTabShell.vue';
+import { useTabsStore } from '../../frontend/src/vue/stores/shell/tabs.js';
+import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft/aircraft-controls.js';
+import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft/aircraft-specific.js';
 import '../../frontend/index.css';
 
 const pinia = createPinia(); setActivePinia(pinia);

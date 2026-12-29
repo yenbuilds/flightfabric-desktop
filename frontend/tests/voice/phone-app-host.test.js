@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPhoneAppHost, phoneVoiceAvailability } from '../../src/voice/phone-app-host.js';
+import { createPhoneAppHost, phoneVoiceAvailability } from '../../src/voice/remote/phone-app-host.js';
 
 const ID = 'a'.repeat(32);
 const OTHER = 'b'.repeat(32);

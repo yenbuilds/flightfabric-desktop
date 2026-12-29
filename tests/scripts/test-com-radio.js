@@ -31,7 +31,7 @@ test('real catalogue accepts precise COM/VHF phrases and rejects ambiguous or in
 });
 
 test('backend and UI agree on every COM channel designator in both spacing modes', async () => {
-  const { parseComRadioFrequency } = await import('../../frontend/src/aircraft/com-radio.js');
+  const { parseComRadioFrequency } = await import('../../frontend/src/aircraft/avionics/com-radio.js');
   for (const mode of [0, 1]) for (let khz = 117990; khz <= 137005; khz++) {
     const value = khz / 1000;
     assert.equal(parseComRadioFrequency(value.toFixed(3), mode), normalizeComFrequencyMhz(value, mode), `${value}/${mode}`);
@@ -62,7 +62,7 @@ test('A380 production catalogue routes all six radio voice intents without enabl
 });
 
 test('COM spoken readbacks name the actual bank and all three fractional digits', async () => {
-  const { formatComRadioReadback } = await import('../../frontend/src/voice/local-readback.js');
+  const { formatComRadioReadback } = await import('../../frontend/src/voice/language/local-readback.js');
   assert.equal(formatComRadioReadback({ ok: true, code: 'executed', radio: { index: 1, bank: 'active', frequencyMhz: 123.005 } }),
     'Com one active one two three decimal zero zero five confirmed.');
   assert.equal(formatComRadioReadback({ ok: true, code: 'executed', radio: { index: 2, bank: 'standby', frequencyMhz: 123.45 } }),
@@ -74,7 +74,7 @@ test('COM spoken readbacks name the actual bank and all three fractional digits'
 
 test('UI sends canonical COM input and shows actual radio result without retaining pending state', async () => {
   const { createPinia, setActivePinia } = await import('../../frontend/node_modules/pinia/dist/pinia.mjs');
-  const { useAircraftControlsStore } = await import('../../frontend/src/vue/stores/aircraft-controls.js');
+  const { useAircraftControlsStore } = await import('../../frontend/src/vue/stores/aircraft/aircraft-controls.js');
   const { createAircraftControlController } = await import('../../frontend/src/aircraft/control-controller.js');
   setActivePinia(createPinia());
   const controls = useAircraftControlsStore(), sent = [], toasts = [];

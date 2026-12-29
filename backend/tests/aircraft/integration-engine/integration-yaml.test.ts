@@ -75,6 +75,12 @@ test('bundled lighting requires the owning profile and rejects other control tra
   rejects(changed({ replace: defaults.add }), /distinct direct lighting/);
   rejects(changed({ add: { 'user.test.set': { input: 'boolean', label: 'Test', lvar: 'L:TEST' } } }), /direct lighting/);
   rejects(changed({ add: { 'user.test.set': { inputEvent: 'bad name' } } }), /controlDefaults/);
+  for (const directLighting of [{ cockpit: ['user.unmapped.set'] }, { cockpit: ['user.glareshield.set'] },
+    { cockpit: ['user.panel1.set'], flood: ['user.panel1.set'] }]) {
+    rejects(JSON.stringify({ ...data, integration: { ...data.integration, presentation: {
+      ...data.integration.presentation, directLighting,
+    } } }), /directLighting/);
+  }
 });
 
 test('a Studio profile must be concrete, trusted and co-located with its simulator family', () => {

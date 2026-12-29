@@ -2,8 +2,8 @@ import { computed, watch } from 'vue';
 import { readStorageValue, writeStorageValue } from '../../app/browser-environment.js';
 import { defaultStudioProfileKey } from '../aircraft-specific/panel-templates.js';
 import { FEATURED_AIRCRAFT } from '../aircraft-specific/template-registry.js';
-import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
-import { useProfilesStore } from '../stores/profiles.js';
+import { useAircraftControlsStore } from '../stores/aircraft/aircraft-controls.js';
+import { useProfilesStore } from '../stores/aircraft/profiles.js';
 
 const simulators = { msfs: 'MSFS 2024', xplane: 'X-Plane 12' };
 

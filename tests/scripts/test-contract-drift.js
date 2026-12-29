@@ -751,10 +751,10 @@ test('simbridge-core only uses VRE result fields returned by the evaluator', () 
 });
 
 test('timeline UI labels cover generator event and marker types', () => {
-  const timelineUiSource = stripCommentsPreserveLines(read('frontend/src/timeline/constants.js'));
+  const timelineUiSource = stripCommentsPreserveLines(read('frontend/src/timeline/events/labels.js'));
 
   const typeLabelsBlock = /TYPE_LABELS\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\)/.exec(timelineUiSource);
-  assert(typeLabelsBlock, 'could not find TYPE_LABELS in frontend/src/timeline/constants.js');
+  assert(typeLabelsBlock, 'could not find TYPE_LABELS in frontend/src/timeline/events/labels.js');
   const labeledTypes = new Set();
   for (const match of typeLabelsBlock[1].matchAll(/^\s*([a-z0-9_]+)\s*:/gm)) {
     labeledTypes.add(match[1]);
@@ -769,7 +769,7 @@ test('timeline UI labels cover generator event and marker types', () => {
   assert(missingTypes.length === 0, `timeline UI missing labels for event types: ${missingTypes.join(', ')}`);
 
   const markerLabelsBlock = /MARKER_LABELS\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\)/.exec(timelineUiSource);
-  assert(markerLabelsBlock, 'could not find MARKER_LABELS in frontend/src/timeline/constants.js');
+  assert(markerLabelsBlock, 'could not find MARKER_LABELS in frontend/src/timeline/events/labels.js');
   const labeledMarkers = new Set();
   for (const match of markerLabelsBlock[1].matchAll(/^\s*([a-z0-9_]+)\s*:/gm)) {
     labeledMarkers.add(match[1]);
@@ -788,11 +788,11 @@ test('timeline UI labels cover generator event and marker types', () => {
 
 test('frontend WebSocket message handlers only switch on registered MSG values', () => {
   const appSource = stripCommentsPreserveLines(read('frontend/src/app/message-handlers.js'));
-  const profileStoreSource = stripCommentsPreserveLines(read('frontend/src/vue/stores/profiles.js'));
+  const profileStoreSource = stripCommentsPreserveLines(read('frontend/src/vue/stores/aircraft/profiles.js'));
 
   const handled = new Map([
     ['frontend/src/app/message-handlers.js', getSwitchCaseStrings(appSource, 'message\\.type', 'app message handler')],
-    ['frontend/src/vue/stores/profiles.js', getSwitchCaseStrings(profileStoreSource, 'msg\\.type', 'profile store message handler')],
+    ['frontend/src/vue/stores/aircraft/profiles.js', getSwitchCaseStrings(profileStoreSource, 'msg\\.type', 'profile store message handler')],
   ]);
 
   const unknown = [];

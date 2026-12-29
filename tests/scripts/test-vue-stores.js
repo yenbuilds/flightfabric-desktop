@@ -60,39 +60,39 @@ function clearBrowserGlobals() {
 
 async function main() {
   const { createPinia, setActivePinia } = await import(toFrontendUrl('node_modules', 'pinia', 'dist', 'pinia.mjs'));
-  const { useTabsStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'tabs.js'));
+  const { useTabsStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'tabs.js'));
   const { resolveTabs } = await import(toFrontendUrl('src', 'vue', 'tab-config.js'));
-  const { useSettingsEditorStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'settings-editor.js'));
-  const { useSettingsFormStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'settings-form.js'));
-  const { useSettingsUiStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'settings-ui.js'));
-  const { useToolbarPanelStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'toolbar-panel.js'));
-  const { useAppSettingsStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'app-settings.js'));
-  const { useLiveMapStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'live-map.js'));
-  const { useSimbriefStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'simbrief.js'));
+  const { useSettingsEditorStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'settings-editor.js'));
+  const { useSettingsFormStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'settings-form.js'));
+  const { useSettingsUiStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'settings-ui.js'));
+  const { useToolbarPanelStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'toolbar-panel.js'));
+  const { useAppSettingsStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'app-settings.js'));
+  const { useLiveMapStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'live-map.js'));
+  const { useSimbriefStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'simbrief.js'));
   const { buildRunwayAnalysisSections } = await import(toFrontendUrl('src', 'vue', 'simbrief-runway-analysis.js'));
-  const { useTimelineStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'timeline.js'));
-  const { useProfilesStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'profiles.js'));
-  const { useLogbookStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'logbook.js'));
-  const { useFlightStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'flight.js'));
-  const { useFeedbackStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'feedback.js'));
-  const { useLandingStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'landing.js'));
-  const { useTakeoffStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'takeoff.js'));
-  const { useAircraftControlsStore, normalizeAircraftSearchText } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-controls.js'));
-  const { useAircraftPanelsStore, usePanelStudioStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-panels.js'));
-  const { usePresetStudioStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'preset-studio.js'));
-  const { usePanelCatalogueStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-controls.js'));
+  const { useTimelineStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'logbook', 'timeline.js'));
+  const { useProfilesStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft', 'profiles.js'));
+  const { useLogbookStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'logbook', 'logbook.js'));
+  const { useFlightStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'flight.js'));
+  const { useFeedbackStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'feedback.js'));
+  const { useLandingStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'landing.js'));
+  const { useTakeoffStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'takeoff.js'));
+  const { useAircraftControlsStore, normalizeAircraftSearchText } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft', 'aircraft-controls.js'));
+  const { useAircraftPanelsStore, usePanelStudioStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft', 'aircraft-panels.js'));
+  const { usePresetStudioStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft', 'preset-studio.js'));
+  const { usePanelCatalogueStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft', 'aircraft-controls.js'));
   const { arrange, copyLayout, nextTile, resizedBox, readPanelFile, writePanelFile } =
-    await import(toFrontendUrl('src', 'aircraft', 'panel-layout.js'));
-  const { useAircraftSpecificStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-specific.js'));
-  const { usePreferencesStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'preferences.js'));
-  const { useStatusStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'status.js'));
-  const { usePromptsStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'prompts.js'));
-  const { useSupportStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'support.js'));
-  const { useWhatsNewStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'whats-new.js'));
+    await import(toFrontendUrl('src', 'aircraft', 'panels', 'panel-layout.js'));
+  const { useAircraftSpecificStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft', 'aircraft-specific.js'));
+  const { usePreferencesStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'preferences.js'));
+  const { useStatusStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'system', 'status.js'));
+  const { usePromptsStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'prompts.js'));
+  const { useSupportStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'support.js'));
+  const { useWhatsNewStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'whats-new.js'));
   const supportRules = await import(toFrontendUrl('src', 'support', 'milestones.js'));
   const { resolveWhatsNewDecision, extractSemver } = await import(toFrontendUrl('src', 'app', 'whats-new.js'));
-  const { useSystemHostStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'system-host.js'));
-  const { useVoiceControlStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'voice-control.js'));
+  const { useSystemHostStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'system', 'system-host.js'));
+  const { useVoiceControlStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'voice', 'voice-control.js'));
   const {
     matchesMedia,
     readStorageJson,
@@ -121,14 +121,14 @@ async function main() {
   } = await import(toFrontendUrl('src', 'landing', 'stability-context.js'));
   const { buildDebriefReasons } = await import(toFrontendUrl('src', 'landing', 'debrief-insights.js'));
   const { buildLandingWindPresentation } = await import(toFrontendUrl('src', 'landing', 'wind.js'));
-  const { buildTimelineEventRows, buildTimelineEventRowState } = await import(toFrontendUrl('src', 'timeline', 'events.js'));
-  const { buildTimelineEventDetailState } = await import(toFrontendUrl('src', 'timeline', 'detail-state.js'));
+  const { buildTimelineEventRows, buildTimelineEventRowState } = await import(toFrontendUrl('src', 'timeline', 'events', 'rows.js'));
+  const { buildTimelineEventDetailState } = await import(toFrontendUrl('src', 'timeline', 'events', 'detail.js'));
   const {
     eventCategory,
     eventPassesMapFilter,
     getTimelineEventMarkerVisual,
-  } = await import(toFrontendUrl('src', 'timeline', 'event-map-presentation.js'));
-  const { buildLandingDetailSections } = await import(toFrontendUrl('src', 'timeline', 'landing-detail.js'));
+  } = await import(toFrontendUrl('src', 'timeline', 'map', 'event-markers.js'));
+  const { buildLandingDetailSections } = await import(toFrontendUrl('src', 'timeline', 'events', 'landing-detail.js'));
   const {
     buildTimelineSummaryState,
     countViolationMoments,
@@ -333,7 +333,7 @@ async function main() {
 
   await test('the ToLiss FCU filters by aircraft and saves editable EFIS and knob positions without presentation bindings', async () => {
     const { createDefaultGuidancePanel } = await import(toFrontendUrl('src', 'vue', 'aircraft-specific', 'panel-templates.js'));
-    const { sizesFor, fitsSize } = await import(toFrontendUrl('src', 'aircraft', 'panel-layout.js'));
+    const { sizesFor, fitsSize } = await import(toFrontendUrl('src', 'aircraft', 'panels', 'panel-layout.js'));
     const profileKey = 'bundled/xplane/toliss-a320-family';
     const commands = {
       'flightGuidance.verticalSpeed.set': { kind:'action', input:{ kind:'number' } },
@@ -354,6 +354,91 @@ async function main() {
     }
     layout.items[0].phone[0] = 0;
     assert.deepEqual(createDefaultGuidancePanel(catalogue).layout,copy.layout);
+  });
+
+  await test('preset grids use catalogue IDs, separate personal buttons and always protect their activation', async () => {
+    resetStoreTestContext();
+    const { isGridCommand, requiresPanelHold, canHoldToActivate, sizesFor } =
+      await import(toFrontendUrl('src', 'aircraft', 'panels', 'panel-layout.js'));
+    const controls = useAircraftControlsStore(), panels = useAircraftPanelsStore(), requests = [];
+    const profileKey = 'bundled/msfs/fbw-a32nx';
+    const preset = (id, input = { kind:'none' }) => ({ id, kind:'preset', input, label:id, group:'presets' });
+    const percent = { kind:'number', min:0, max:100, step:1, units:'percent' };
+    const builtIn = [preset('configuration.lights.afterLanding'), preset('configuration.cockpit.night'),
+      preset('configuration.lighting.flood', percent), preset('configuration.lights.takeoff'),
+      preset('configuration.lighting.cockpit', percent)];
+    const personal = preset('user.preset.evening');
+    const activate = localCommands => controls.applyControlCapabilities({ aircraftCommands: {
+      profileKey, profileRevision:1, commands:builtIn, localCommands,
+      inventory:[{ ...preset('configuration.lights.landing'), supported:false }],
+    } });
+    try {
+      activate([personal]);
+      panels.connect('aircraft-control', message => { requests.push(message); return true; });
+      panels.open();
+      panels.receive({ ...requests.at(-1), panels:[], revision:0 });
+      const find = id => panels.available.find(panel => panel.id === 'builtin:' + id);
+      assert.deepEqual(find('presets').commandIds, ['configuration.lights.takeoff','configuration.lights.afterLanding',
+        'configuration.cockpit.night','configuration.lighting.cockpit','configuration.lighting.flood']);
+      assert.deepEqual(find('my-presets').commandIds, [personal.id]);
+      assert.deepEqual(panels.savedPanels, [], 'no write or library seed is needed');
+      for (const panel of [find('presets'), find('my-presets')]) {
+        const file = readPanelFile(writePanelFile(panel, profileKey));
+        assert.deepEqual(file, { name: panel.name, commandIds: panel.commandIds, layout: panel.layout, profileKey });
+        for (const id of file.commandIds) assert.ok(isGridCommand(controls.getAircraftCommand(id)));
+      }
+      assert.ok(requiresPanelHold(personal.id) && canHoldToActivate(personal), 'the hold is independent of file options');
+      assert.ok(requiresPanelHold('configuration.apu.start'));
+      assert.equal(isGridCommand(preset(personal.id, percent)), false, 'personal commands take no inline parameters');
+      assert.ok(sizesFor('configuration.lighting.flood', 'number').every(([w,h]) => w >= 2 && h === 2));
+      activate([]);
+      assert.equal(find('my-presets'), undefined, 'no empty personal panel or stale shortcut after access loss');
+      assert.ok(find('presets'));
+    } finally { panels.$dispose(); }
+  });
+
+  await test('lighting widgets preserve mixed readings, stale data gates and shared voice targets', async () => {
+    resetStoreTestContext();
+    const { effectScope, ref } = await import(toFrontendUrl('node_modules', 'vue', 'index.mjs'));
+    const { usePanelReadings, panelPresetReading } = await import(toFrontendUrl('src', 'vue', 'composables', 'usePanelReadings.js'));
+    const { pendingBrightnessPreset, sharesDimmers } = await import(toFrontendUrl('src', 'aircraft', 'panels', 'preset-presentation.js'));
+    const controls = useAircraftControlsStore(), aircraft = useAircraftSpecificStore();
+    const profile = { profileKey:'bundled/msfs/fenix-a320', profileRevision:4 };
+    const templateId = 'fenix-a32x';
+    const percent = { kind:'number', min:0, max:100, step:1, units:'percent' };
+    const flood = { id:'configuration.lighting.flood', kind:'preset', input:percent,
+      brightnessFields:['lighting.mainFloodPercent','lighting.pedestalFloodPercent','lighting.captainMapPercent','lighting.firstOfficerMapPercent'],
+      switchFields:[{ fieldId:'displays.domeLightMode', label:'Dome light' }] };
+    const screens = { id:'configuration.lighting.displays', kind:'preset', input:percent, brightnessFields:['lighting.captainPfdPercent'] };
+    const night = { id:'configuration.cockpit.night', kind:'preset', input:{ kind:'none' },
+      brightnessFields:[...flood.brightnessFields, ...screens.brightnessFields] };
+    controls.applyControlCapabilities({ aircraftCommands: { ...profile, commands:[flood,screens,night] } });
+    aircraft.applyProfile({ ...profile, _profileKey:profile.profileKey, aircraftSpecificTemplateId:templateId });
+    const scope = effectScope();
+    const { instruments } = scope.run(() => usePanelReadings(ref(true)));
+    try {
+      const at = Date.now(), updatedAt = new Date(at).toISOString();
+      const values = { 'lighting.mainFloodPercent':0, 'lighting.pedestalFloodPercent':35, 'lighting.captainMapPercent':35,
+        'lighting.firstOfficerMapPercent':0, 'displays.domeLightMode':'dim', 'lighting.captainPfdPercent':75 };
+      assert.ok(aircraft.ingestState({ ...profile, templateId, available:true, updatedAt, values, unavailable:[],
+        sourceStatus:{ overall:'connected' }, valueUpdatedAt:Object.fromEntries(Object.keys(values).map(id => [id, updatedAt])) }));
+      assert.equal(instruments.value[flood.id].text, 'Mixed');
+      assert.equal(instruments.value[flood.id].value, 18);
+      assert.equal(instruments.value[flood.id].switches[0].position, 'DIM');
+      assert.equal(instruments.value[screens.id].text, '75%');
+      assert.equal(instruments.value[night.id].reason, '');
+      assert.equal(instruments.value[night.id].value, undefined, 'a fixed preset never claims the average as its observed state');
+      assert.match(panelPresetReading(flood, aircraft, controls, at + 2100).reason, /live dimmer/, 'a press rechecks between display ticks');
+      controls.setCommandPending({ type:'canonical', commandId:night.id });
+      assert.ok(sharesDimmers(flood, pendingBrightnessPreset(controls)));
+      assert.equal(sharesDimmers(flood, screens), false);
+      controls.resetPendingCommands();
+      aircraft.valueUpdatedAt['lighting.pedestalFloodPercent'] = new Date(at - 3000).toISOString();
+      assert.equal(instruments.value[flood.id].text, 'Unavailable');
+      assert.equal(instruments.value[flood.id].value, null);
+      assert.match(instruments.value[night.id].reason, /live dimmer/);
+      assert.equal(instruments.value[screens.id].reason, '');
+    } finally { scope.stop(); }
   });
 
   await test('a hand-built grid reads shared windows and live increments without any starter template', async () => {
@@ -885,6 +970,47 @@ async function main() {
       'requestPresetStudio','savePresetStudio','requestPresetStudio']);
   });
 
+  await test('Preset Studio keeps an unconfirmed delete visible across selection until reload', () => {
+    resetStoreTestContext();
+    const studio = usePresetStudioStore(), sent = [];
+    const key = 'bundled/msfs/pmdg-737';
+    const command = 'configuration.apu.start';
+    const original = { id:'user.preset.starter', label:'My starter', phrases:[], steps:[{ command }] };
+    const reply = (request, revision, presets) => studio.receive({ ...request, ok:true, revision, presets, aliases:{},
+      catalogue:{ commands:[{ id:command, label:'Start APU', input:{ kind:'none' } }] } });
+    studio.connect('full-control', m => { sent.push(m); return true; });
+    assert(studio.load(key));
+    reply(sent[0], 'before', [original]);
+    assert(studio.start('duplicate'));
+    assert(studio.save());
+    const copy = sent[1].edit.preset;
+    reply(sent[1], 'saved', [original, copy]);
+    assert(studio.saved);
+
+    const previous = globalThis.setTimeout;
+    let expire;
+    try {
+      globalThis.setTimeout = callback => { expire = callback; return 1; };
+      assert(studio.remove(copy.id));
+      expire();
+    } finally { globalThis.setTimeout = previous; }
+    const warning = studio.error;
+    assert.match(warning, /unconfirmed/i);
+    studio.select(original.id);
+    assert.equal(studio.selected.id, original.id);
+    assert.equal(studio.error, warning);
+    reply(sent[2], 'deleted', [original]);
+    assert.equal(studio.error, warning);
+    assert(!studio.saved && studio.needsReload);
+    assert(!studio.start('update') && !studio.remove(original.id));
+    assert.equal(sent.length, 3);
+
+    assert(studio.load(key));
+    reply(sent[3], 'deleted', [original]);
+    assert(!studio.error && !studio.needsReload && !studio.saved);
+    assert(studio.start('update'));
+  });
+
   await test('Preset Studio reconnects to the draft revision and never retries a write or changes aircraft', () => {
     resetStoreTestContext();
     const studio = usePresetStudioStore(), sent = [];
@@ -992,7 +1118,8 @@ async function main() {
     studio.connect('full-control', m => { sent.push(m); return true; });
     assert(studio.load('bundled/msfs/pmdg-737'));
     studio.receive({ ...sent[0], ok:true, revision:'r', presets:[], aliases:{ 'taxi mode':{ command:'lights.taxi.set' } },
-      catalogue:{ commands:[
+      incompletePhrases:['panel lights'],
+      catalogue:{ personalAliases:{ 'night taxi':{ command:'lights.taxi.set', value:true, priority:1 } }, commands:[
         { id:'lights.taxi.set', label:'Taxi lights', input:{kind:'boolean'}, speech:{patterns:['taxi lights {value}']} },
         { id:'surfaces.flaps.set', label:'Flaps', input:{kind:'enum',values:['up','1','2']}, speech:{patterns:['flaps {value}']} },
         { id:'surveillance.squawk', label:'Squawk', input:{kind:'number',min:0,max:7777,step:1,units:'squawk'} },
@@ -1009,12 +1136,20 @@ async function main() {
       studio.draft.phrases = phrase;
       assert(!studio.save(), phrase);
     }
-    studio.draft.phrases = 'taxi lights on';
-    assert.match(studio.phraseCheck.warning, /override Taxi lights/);
+    studio.draft.phrases = 'ready to roll\nPanel lights';
+    assert.match(studio.validation.error, /Panel lights.*incomplete/);
+    assert(!studio.save(), 'incomplete settings are reserved even outside the selected catalogue');
+    assert.equal(sent.length, 1);
+    studio.draft.phrases = 'taxi lights on\nNight taxi\nready';
+    assert.deepEqual([...studio.phraseOverrides], [['taxi lights on', 'Taxi lights'], ['Night taxi', 'Taxi lights']]);
+    assert(!studio.save(), 'an unfinished line still blocks saving');
+    studio.draft.phrases += ' to roll';
+    assert(studio.validation.preset, 'overrides only warn');
     studio.add('surveillance.squawk');
     studio.draft.steps[2].value = '0042';
     assert.match(studio.validation.error, /cannot be used by voice/);
     studio.draft.phrases = '';
+    assert.equal(studio.phraseOverrides.size, 0);
     assert(studio.save());
     assert.deepEqual(sent[1].edit.preset.steps.map(s => s.value), [false, 'up', 42]);
     studio.receive({ ...sent[1], ok:false, error:'The aircraft file changed. Reload before editing again.' });
@@ -1114,6 +1249,23 @@ async function main() {
     assert.deepEqual(studio.available, []);
     assert.equal(studio.guidance, null);
     studio.$dispose();
+  });
+
+  await test('a preset-only catalogue opens its grid without starting a full-screen CDU', async () => {
+    resetStoreTestContext();
+    const panels = useAircraftPanelsStore(), messages = [];
+    const profile = { profileKey:'bundled/msfs/pmdg-777', profileRevision:5, configurationId:'pmdg-777' };
+    useAircraftControlsStore().applyControlCapabilities({ aircraftCommands:{ ...profile, commands:[
+      {id:'configuration.lights.takeoff', kind:'preset', input:{kind:'none'}},
+    ] } });
+    panels.connect('full-control', message => { messages.push(message); return true; });
+    const opening = panels.open();
+    panels.receive({ ...messages[0], revision:1, panels:[] });
+    assert.equal(await opening, true);
+    assert.equal(panels.selected.id, 'builtin:presets');
+    panels.select('builtin:cdu');
+    assert.equal(panels.selected.id, 'builtin:cdu', 'the CDU remains an explicit choice');
+    panels.$dispose();
   });
 
   await test('live and paired built-ins follow permissions, profile capabilities, saved names and local pins', async () => {
@@ -1560,7 +1712,7 @@ async function main() {
     assert.deepEqual(ids(''), [], 'an empty catalogue cannot retain an old search index');
   });
 
-  await test('local presets dispatch by alias with the current profile and stay out of the aircraft and panel lists', async () => {
+  await test('personal presets share one active command for voice, search and panel placement', async () => {
     resetStoreTestContext();
     const { createAircraftControlController } = await import(toFrontendUrl('src', 'aircraft', 'control-controller.js'));
     const { interpretAircraftVoiceCommand } = await import(toFrontendUrl('src', 'voice', 'command-interpreter.js'));
@@ -1575,10 +1727,12 @@ async function main() {
     const commands = [{ id: 'configuration.lights.takeoff', label: 'Takeoff lights', kind: 'preset', input: { kind: 'none' } }];
     controller.setActiveProfileToken({ _profileKey: token.profileKey, profileRevision: token.profileRevision });
     controller.applyControlCapabilities({ aircraftCommands: { ...token, commands, localCommands: [preset], personalAliases } });
-    assert.deepEqual(Object.keys(controls.aircraftCommandCatalogue.commands), [commands[0].id]);
-    assert.deepEqual(controls.findAircraftCommands('going dark'), []);
-    assert.deepEqual(controls.findAircraftCommands('night cockpit'), []);
-    assert.equal(panels.layoutCommands[preset.id], undefined);
+    assert.deepEqual(Object.keys(controls.aircraftCommandCatalogue.commands), [commands[0].id, preset.id]);
+    const personal = controls.getAircraftCommand(preset.id);
+    assert.deepEqual(controls.findAircraftCommands('going dark'), [personal]);
+    assert.deepEqual(controls.findAircraftCommands('night cockpit'), [personal]);
+    assert.equal(controls.commandVoiceExample(personal), 'going dark');
+    assert.equal(panels.layoutCommands[preset.id], personal);
     const match = interpretAircraftVoiceCommand('going dark', controls.aircraftCommandCatalogue);
     assert.equal(controller.sendCommand(match.commandId, match.input), true);
     assert.equal(controller.sendCommand(match.commandId, match.input), false, 'a repeat cannot queue another run');
@@ -1586,6 +1740,7 @@ async function main() {
     controller.clearPendingRequests();
     controller.applyControlCapabilities({ aircraftCommands: { ...token, commands, personalAliases } });
     assert.equal(interpretAircraftVoiceCommand('going dark', controls.aircraftCommandCatalogue).reason, 'unavailable');
+    assert.equal(panels.layoutCommands[preset.id], undefined);
     assert.equal(controller.sendCommand(match.commandId, match.input), false, 'a retired target cannot be sent');
     assert.equal(sent.length, 1);
   });
@@ -1646,7 +1801,7 @@ async function main() {
 
   await test('pairing owner scopes prompts, dismissal, approval attempts and cleanup to the privileged connection', async () => {
     resetStoreTestContext();
-    const { useDevicePairingStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'device-pairing.js'));
+    const { useDevicePairingStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'system', 'device-pairing.js'));
     const { emitWsMessage } = await import(toFrontendUrl('src', 'app', 'runtime-signals.js'));
     const real = { now: Date.now, setTimeout, clearTimeout, setInterval, clearInterval };
     let time = Date.now(), cleanup;

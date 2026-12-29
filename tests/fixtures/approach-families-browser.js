@@ -3,8 +3,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import Fenix from '../../frontend/src/vue/components/aircraft-specific/templates/FenixApproachControls.vue';
 import P737 from '../../frontend/src/vue/components/aircraft-specific/templates/Pmdg737AircraftPanel.vue';
 import P777 from '../../frontend/src/vue/components/aircraft-specific/templates/Pmdg777AircraftPanel.vue';
-import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft-controls.js';
-import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft-specific.js';
+import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft/aircraft-controls.js';
+import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft/aircraft-specific.js';
 import { interpretAircraftVoiceCommand } from '../../frontend/src/voice/command-interpreter.js';
 import '../../frontend/index.css';
 

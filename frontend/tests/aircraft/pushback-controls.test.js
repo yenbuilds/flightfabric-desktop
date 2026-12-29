@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPushbackControls } from '../../src/aircraft/pushback-controls.js';
+import { createPushbackControls } from '../../src/aircraft/ground/pushback-controls.js';
 
 function fixture() {
   let time = 10000, serial = 0, completed = 0, snapshot;

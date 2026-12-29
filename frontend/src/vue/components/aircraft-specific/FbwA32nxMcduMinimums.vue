@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { useAircraftControlsStore } from '../../stores/aircraft-controls.js';
+import { useAircraftControlsStore } from '../../stores/aircraft/aircraft-controls.js';
 
 const controls = useAircraftControlsStore();
 const target = ref('baro'), draft = ref(''), sending = ref(false);

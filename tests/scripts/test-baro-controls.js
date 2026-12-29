@@ -41,8 +41,8 @@ test('real catalogue recognizes targeted QNH and STD, rejecting missing targets,
 });
 
 test('pressure parsing and spoken confirmation preserve units and both independent outcomes', async () => {
-  const { parseBaroPressure, baroResultText } = await import('../../frontend/src/aircraft/baro.js');
-  const { formatBaroReadback } = await import('../../frontend/src/voice/local-readback.js');
+  const { parseBaroPressure, baroResultText } = await import('../../frontend/src/aircraft/avionics/baro.js');
+  const { formatBaroReadback } = await import('../../frontend/src/voice/language/local-readback.js');
   for (const [text, unit] of [['1e3', 'hPa'], ['1016.0', 'hPa'], ['29,92', 'inHg'], ['29.920', 'inHg'], ['1016', 'inHg']]) assert.equal(parseBaroPressure(text, unit), null);
   const result = { ok: true, code: 'executed', baro: { target: 'both', mode: 'qnh', value: 1016, unit: 'hPa', confirmedSides: ['captain', 'firstOfficer'] } };
   assert.equal(baroResultText(result).confirmed, true);
@@ -68,7 +68,7 @@ test('paired projection preserves bounded partial barometer observations without
 
 test('UI completes both QNH pending state with truthful per-side failure feedback', async () => {
   const { createPinia, setActivePinia } = await import('../../frontend/node_modules/pinia/dist/pinia.mjs');
-  const { useAircraftControlsStore } = await import('../../frontend/src/vue/stores/aircraft-controls.js');
+  const { useAircraftControlsStore } = await import('../../frontend/src/vue/stores/aircraft/aircraft-controls.js');
   const { createAircraftControlController } = await import('../../frontend/src/aircraft/control-controller.js');
   setActivePinia(createPinia());
   const controls = useAircraftControlsStore(), sent = [], toasts = [], results = [];

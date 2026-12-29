@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createVoiceSetupTest, initialVoiceTestState } from '../../src/voice/voice-setup-test.js';
-import { createPcmCapture } from '../../src/voice/pcm-capture.js';
+import { createVoiceSetupTest, initialVoiceTestState } from '../../src/voice/setup/voice-setup-test.js';
+import { createPcmCapture } from '../../src/voice/audio/pcm-capture.js';
 
 function harness(options = {}) {
   const state = { runtime: { enabled: true, available: true }, selectedInputDeviceId: 'selected-mic',

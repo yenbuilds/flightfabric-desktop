@@ -1485,7 +1485,7 @@ async function withPersonalPresets(run) {
   });
 }
 
-test('personal presets resolve the guide YAML and aliases on the desktop only, with no client-supplied actions', async () => {
+test('personal presets resolve the guide YAML and reject client-supplied actions or voice grants', async () => {
   await withPersonalPresets(async ({ load, yaml, userAircraft, catalogue, interpret, send, loader, calls }) => {
     load(yaml);
     assert.deepEqual(userAircraft.issues, []);
@@ -1499,11 +1499,14 @@ test('personal presets resolve the guide YAML and aliases on the desktop only, w
     }
     assert.equal(interpret('takeoff lights', active).commandId, 'configuration.lights.takeoff');
     assert.equal(calls.length, 0);
-    for (const ws of [buildWs({ aircraftControl: true }), { ...buildWs(), __ffLoopbackClient: true, __ffToolbarPresetClient: true },
+    for (const ws of [buildWs(), { ...buildWs(), __ffLoopbackClient: true, __ffToolbarPresetClient: true },
       { ...buildWs({ privileged: true }), __ffLoopbackClient: false }]) {
       assert.equal((await send(' ' + night, {}, ws)).ok, false);
     }
     assert.equal((await send(night, {}, undefined, { commandGrant: () => true })).ok, false);
+    const phone = buildWs({ aircraftControl: true });
+    assert.equal((await send(night, {}, phone, { commandGrant: () => true })).ok, false);
+    assert.equal((await send(night, { phoneVoiceSessionId: 'session' }, phone)).ok, false);
     assert.equal((await send(night, { input: { value: 100 } })).code, 'invalid_command_input');
     assert.equal((await send(night, { profileRevision: active.profileRevision + 1 })).code, 'stale_profile');
     assert.equal(calls.length, 0);
@@ -1525,6 +1528,109 @@ test('personal presets resolve the guide YAML and aliases on the desktop only, w
     assert.equal(interpret('going dark', catalogue()).ok, false);
     assert.equal((await send(night)).ok, false);
     assert.equal(calls.length, 5);
+  });
+});
+
+test('Panel Studio and paired screens only advertise built-in phrases that personal overrides leave available', async () => {
+  await withPersonalPresets(async ({ load, catalogue, interpret, send, userAircraft, capabilities }) => {
+    const { projectServerMessageForClient: project } = require(resolveBackendPath('core', 'messages', 'server-message-projection.js'));
+    const phone = buildWs({ aircraftControl: true });
+    const night = 'configuration.cockpit.night', personal = 'user.preset.redEye';
+    const panel = 'configuration.lighting.cockpit', all = 'configuration.lighting.all';
+    for (const both of [false, true]) {
+      load({
+        schemaVersion: 1, override: 'bundled/msfs/fbw-a32nx',
+        presets: { [personal]: { label: 'Red eye', steps: [{ command: panel, value: 12 }] } },
+        aliases: {
+          'Night cockpit': { command: personal }, 'my private phrase': { command: personal },
+          'lets hit it': { command: personal },
+          ...(both ? { 'set night cockpit': { command: personal } } : {}),
+          'panel lights {value}': { command: all },
+          'swap com {value}': { command: all },
+        },
+      });
+      assert.deepEqual(userAircraft.issues, []);
+      const design = (await send('', { type: 'requestPanelStudio' })).catalogue;
+      const live = catalogue();
+      const paired = project(phone, { type: 'dataSources', controlCapabilities: { aircraftCommands: live } })
+        .controlCapabilities.aircraftCommands;
+      assert.equal(interpret('night cockpit', live).commandId, personal);
+      assert.equal(interpret('set night cockpit', live).commandId, both ? personal : night);
+      assert.equal(interpret("let's hit it", live).commandId, personal);
+      assert.equal(interpret('panel lights fifty percent', live).commandId, all);
+      assert.equal(interpret('swap com one', live).commandId, all);
+      assert.equal(interpret('com one swap', live).commandId, 'radios.com1.swap');
+      assert(live.commands.find(command => command.id === night).speech.patterns.includes('night cockpit'),
+        'a paired projection must not change the desktop catalogue');
+      for (const entries of [design.commands, paired.commands, paired.inventory]) {
+        const speech = id => entries.find(command => command.id === id).speech;
+        assert.deepEqual(speech(night).patterns, both ? [] : ['set night cockpit']);
+        assert(!speech('configuration.lights.takeoff').patterns.includes("let's hit it"));
+        assert.equal(speech(panel).example, undefined);
+        assert(!speech(panel).patterns.includes('panel lights {value}'));
+        assert(speech(panel).patterns.includes('set panel lights {value}'));
+        const swap = speech('radios.com1.swap').patterns;
+        assert(!swap.includes('swap com one') && !swap.includes('swap com 1'));
+        assert.equal(swap[0], 'com one swap');
+      }
+      assert.doesNotMatch(JSON.stringify([design, paired]), /personalAliases|my private phrase|"steps"/);
+    }
+
+    capabilities.integrationTransports.push('sdk');
+    const loc = 'flightGuidance.localizer.engage', approach = 'flightGuidance.approach.engage';
+    load({ schemaVersion: 1, override: 'bundled/msfs/pmdg-737',
+      aliases: { 'engage vor loc': { command: approach } } }, 'PMDG 737-800');
+    assert.deepEqual(userAircraft.issues, []);
+    const design = (await send('', { type: 'requestPanelStudio' })).catalogue;
+    const live = catalogue();
+    const paired = project(phone, { type: 'dataSources', controlCapabilities: { aircraftCommands: live } })
+      .controlCapabilities.aircraftCommands;
+    assert.equal(interpret('engage vor/loc', live).commandId, approach);
+    assert.equal(interpret('engage localizer', live).commandId, loc);
+    for (const entries of [design.commands, paired.commands, paired.inventory]) {
+      const patterns = entries.find(command => command.id === loc).speech.patterns;
+      assert(!patterns.includes('engage vor/loc') && !patterns.includes('engage vor loc'));
+      assert.equal(patterns[0], 'engage localizer');
+    }
+  });
+});
+
+test('Panel Studio can place a personal preset by ID and a paired aircraft controller can apply the saved button', async () => {
+  await withPersonalPresets(async ({ load, yaml, loader, service, catalogue, send, calls }) => {
+    load(yaml);
+    const { projectServerMessageForClient: project } = require(resolveBackendPath('core', 'messages', 'server-message-projection.js'));
+    const phone = buildWs({ aircraftControl: true });
+    const id = 'user.preset.nightCockpit';
+    const token = buildProfileToken(loader);
+    const design = await send('', { type: 'requestPanelStudio' });
+    assert.deepEqual(design.catalogue.commands.find(command => command.id === id),
+      { id, kind: 'preset', group: 'presets', label: 'Night cockpit', input: { kind: 'none' } });
+    assert(!service.buildPresetDesignCatalogue(loader.getActiveProfile()).commands.some(command => command.id === id));
+    assert.doesNotMatch(JSON.stringify(design.catalogue), /going dark|personalAliases|"steps"/);
+    const panel = { id: 'night', name: 'My lighting', commandIds: [id],
+      layout: { style: 'simple', items: [{ face: 'auto', phone: [0, 0, 2, 1], tablet: [0, 0, 2, 1], hold: true }] } };
+    const panels = [{ ...panel, steps: [{ command: 'configuration.apu.start' }] }];
+    assert.equal((await send('', { type: 'savePanelStudio', revision: 0, panels })).revision, 1);
+    const shared = await send('', { type: 'requestAircraftPanels' }, phone);
+    assert.deepEqual(project(phone, shared).panels, [panel]);
+    assert.equal(project({}, shared), null);
+    assert.equal(project({ __ffToolbarPresetClient: true }, shared), null);
+    const active = catalogue();
+    const remote = project(phone, { type: 'dataSources', controlCapabilities: { aircraftCommands: active } });
+    const commands = remote.controlCapabilities.aircraftCommands;
+    assert.equal(commands.personalAliases, undefined);
+    assert.deepEqual(commands.localCommands, active.localCommands);
+    const dimmers = ['cockpit', 'flood', 'displays'].flatMap(target =>
+      commands.commands.find(command => command.id === 'configuration.lighting.' + target).brightnessFields);
+    assert.deepEqual(commands.localCommands.find(command => command.id === id).brightnessFields, [...new Set(dimmers)]);
+    assert.equal((await send(id, { steps: [] }, phone)).code, 'invalid_command_request');
+    assert.equal((await send(id, { profileRevision: token.profileRevision + 1 }, phone)).code, 'stale_profile');
+    assert.equal(calls.length, 0);
+    const result = project(phone, await send(id, {}, phone));
+    assert.equal(result.ok, true);
+    assert.equal(result.completedStepCount, 5);
+    assert.equal(result.steps, undefined);
+    assert.deepEqual(calls.map(call => call.request.value), [25, 5, 45, 45, 45]);
   });
 });
 
@@ -1626,7 +1732,7 @@ test('personal presets own every affected switch across waits and retire after a
     const concurrent = buildWs({ aircraftControl: true });
     const off = { input: { value: false } };
     const original = provider.executeAircraftControlAction;
-    for (const change of ['aircraft', 'grant', 'disconnect', 'live signal']) {
+    for (const change of ['aircraft', 'grant', 'paired grant', 'disconnect', 'live signal']) {
       const signal = new AbortController();
       provider.getLiveControlSignal = () => signal.signal;
       calls.length = 0;
@@ -1637,7 +1743,8 @@ test('personal presets own every affected switch across waits and retire after a
         await gate;
         return result;
       };
-      const owner = send(id);
+      const requester = change === 'paired grant' ? buildWs({ aircraftControl: true }) : pc;
+      const owner = send(id, {}, requester);
       const conflicts = [send(id), send(beacon, off, concurrent),
         send('', { type: 'executeAircraftControl', control: 'aircraft-specific', operation: 'execute', actionId: 'lights.nav.off' }, concurrent)];
       let direct;
@@ -1647,6 +1754,7 @@ test('personal presets own every affected switch across waits and retire after a
         direct = service.executeAircraftCommand(provider, { ...buildProfileToken(loader), commandId: beacon, ...off });
         if (change === 'aircraft') loader.setActiveProfileFromTitle('787-10');
         if (change === 'grant') Object.assign(pc, { __ffPrivilegedClient: false, __ffAircraftControlClient: true });
+        if (change === 'paired grant') requester.__ffAircraftControlClient = false;
         if (change === 'disconnect') pc.readyState = 3;
         if (change === 'live signal') signal.abort();
       } finally {
@@ -2321,11 +2429,12 @@ aliases:
   });
 });
 
-// Only the authorization module in these editor tests sees the opt-in value.
-// Restore shared settings immediately so other runtime modules see the shipping flag.
-function enablePresetStudioForTest(t) {
+// Use the real authorization module by default. Isolate the opposite release
+// setting so testing the switch never changes other modules' settings.
+function setPresetStudioForTest(t, enabled: boolean) {
   const settingsPath = require.resolve(resolveBackendPath('..', 'shared', 'app-settings-shared.js'));
   const settings = require(settingsPath);
+  if (settings.PRESET_STUDIO_ENABLED === enabled) return;
   const authPath = require.resolve(resolveBackendPath('core', 'messages', 'client-message-authorization.js'));
   const previousAuth = require.cache[authPath];
   t.after(() => {
@@ -2333,7 +2442,7 @@ function enablePresetStudioForTest(t) {
     else delete require.cache[authPath];
   });
   try {
-    require.cache[settingsPath].exports = { ...settings, PRESET_STUDIO_ENABLED: true };
+    require.cache[settingsPath].exports = { ...settings, PRESET_STUDIO_ENABLED: enabled };
     delete require.cache[authPath];
     require(authPath);
   } finally {
@@ -2341,7 +2450,8 @@ function enablePresetStudioForTest(t) {
   }
 }
 
-test('disabled Preset Studio rejects stale desktop reads and valid saves without loading the editor or changing files', async () => {
+test('disabled Preset Studio rejects stale desktop reads and valid saves without loading the editor or changing files', async t => {
+  setPresetStudioForTest(t, false);
   await withTempAppData(async () => {
     const { getAppDataRoot } = require(resolveBackendPath('utils', 'storage-paths.js'));
     const root = getAppDataRoot();
@@ -2371,7 +2481,7 @@ test('disabled Preset Studio rejects stale desktop reads and valid saves without
 });
 
 test('Preset Studio edits offline without switching aircraft, publishing drafts or issuing commands', async t => {
-  enablePresetStudioForTest(t);
+  setPresetStudioForTest(t, true);
   await withTempAppData(async () => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const loader = require(resolveBackendPath('aircraft', 'profiles', 'aircraft-profile-loader.js'));
@@ -2394,6 +2504,8 @@ test('Preset Studio edits offline without switching aircraft, publishing drafts 
     assert.equal(initial.profileKey, profileKey);
     assert.equal(initial.ok, true, initial.error);
     assert.deepEqual(initial.presets, []);
+    assert(initial.incompletePhrases.includes('panel lights'));
+    assert(!initial.incompletePhrases.includes('heading hold'), 'a complete command can still be overridden');
     assert.equal(typeof initial.revision, 'string');
     const light = initial.catalogue.commands.find(item => item.id === 'configuration.lighting.cockpit');
     assert.equal(light.kind, 'preset');
@@ -2423,6 +2535,7 @@ test('Preset Studio edits offline without switching aircraft, publishing drafts 
     assert.notEqual(saved.revision, initial.revision);
     assert.deepEqual(saved.presets, [preset]);
     assert.equal(saved.aliases['going dark'].command, preset.id);
+    assert.deepEqual(saved.incompletePhrases, initial.incompletePhrases);
     assert(!saved.catalogue.commands.some(item => item.id === preset.id));
     assert.equal(saved.profile, undefined);
     assert(!JSON.stringify(saved).includes(JSON.stringify(getAppDataRoot()).slice(1, -1)));
@@ -2460,8 +2573,8 @@ async function withZiboPresets(manual: boolean, run) {
   }
 }
 
-test('X-Plane Preset Studio saves Zibo commands for the next startup and only the matching desktop can run them', async t => {
-  enablePresetStudioForTest(t);
+test('X-Plane Preset Studio saves Zibo commands for the next startup and only matching control clients can run them', async t => {
+  setPresetStudioForTest(t, true);
   await withZiboPresets(false, async ({ zibo, stock, profileKey, loader, userAircraft, pc, capabilities, catalogue, interpret, send, calls }) => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const { getAppDataRoot } = require(resolveBackendPath('utils', 'storage-paths.js'));
@@ -2501,7 +2614,7 @@ test('X-Plane Preset Studio saves Zibo commands for the next startup and only th
     assert.deepEqual(active.localCommands.map(command => command.id), [preset.id]);
     const interpreted = interpret(preset.phrases[0], active);
     assert.equal(interpreted.commandId, preset.id);
-    for (const restricted of [buildWs({ aircraftControl: true }), { ...buildWs(), __ffLoopbackClient: true, __ffToolbarPresetClient: true }]) {
+    for (const restricted of [buildWs(), { ...buildWs(), __ffLoopbackClient: true, __ffToolbarPresetClient: true }]) {
       assert.equal((await send(preset.id, {}, restricted)).ok, false);
     }
     const transports = capabilities.integrationTransports;
@@ -2510,7 +2623,7 @@ test('X-Plane Preset Studio saves Zibo commands for the next startup and only th
     assert.equal((await send(preset.id)).ok, false);
     capabilities.integrationTransports = transports;
     assert.deepEqual(calls, []);
-    const reply = await send(interpreted.commandId);
+    const reply = await send(interpreted.commandId, {}, buildWs({ aircraftControl: true }));
     assert.equal(reply.confirmed, true, JSON.stringify(reply));
     assert.deepEqual(calls.map(c => [c.action.type, c.action.name, c.request.actionId]), [
       ['aircraft-integration', 'zibo-737-800', 'cabin.seatBelts.position'],
@@ -2548,7 +2661,7 @@ test('a manually selected Zibo profile cannot lend its personal presets to the s
 });
 
 test('Preset Studio sees new personal controls on disk while the active aircraft keeps its original commands', async t => {
-  enablePresetStudioForTest(t);
+  setPresetStudioForTest(t, true);
   await withPersonalPresets(async ({ load, loader, pc, catalogue }) => {
     const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
     const root = require(resolveBackendPath('utils', 'storage-paths.js')).getAppDataRoot();
@@ -2596,7 +2709,9 @@ test('Panel Studio edits the chosen bundled profile offline and only publishes a
     assert.equal(reply.profileKey, active);
     assert.equal(reply.catalogue.configurationId, 'pmdg-737');
     assert(reply.catalogue.commands.some(c => c.id === 'flightGuidance.heading.set'));
-    assert.deepEqual(reply.catalogue.commands.filter(c => c.kind === 'preset').map(c => c.id), ['configuration.apu.start']);
+    const presets = reply.catalogue.commands.filter(c => c.kind === 'preset').map(c => c.id);
+    for (const id of ['configuration.apu.start', 'configuration.lights.takeoff', 'configuration.lighting.cockpit',
+      'flightGuidance.course.setBoth', 'radios.nav.setBothActive']) assert(presets.includes(id), id);
     assert(reply.catalogue.commands.every(c => !c.controlRequests && !c.steps && !c.observations));
     const remote = await send(pc, other);
     assert.equal(remote.profileKey, other);
@@ -3258,6 +3373,38 @@ test('simulator settings save and clear independent manual profiles without chan
     await handleClientMessage(clear, { type: 'saveAppSettings', settings: { aircraft: { profile: 'auto' } } }, buildContext(null));
     assert.equal(clear.messages[0].settings.aircraft.profile, 'auto');
     assert.equal(settings.loadUserSettings().aircraft.profile, msfs, 'clearing X-Plane preserves MSFS');
+  });
+});
+
+test('saveAppSettings rejects duplicate ports without writing or broadcasting and accepts a correction', async () => {
+  await withTempAppData(async () => {
+    const { handleClientMessage } = require(resolveBackendPath('core', 'messages', 'client-message-handler.js'));
+    const settings = require(resolveBackendPath('core', 'settings', 'user-settings.js'));
+    settings.updateUserSettings({ network: { wsPort: 9200, httpPort: 9300 } });
+    const original = fs.readFileSync(settings.SETTINGS_FILE, 'utf8');
+    const ws = buildWs({ privileged: true });
+    let broadcasts = 0;
+    const context = buildContext(null, { broadcast() { broadcasts += 1; } });
+
+    await handleClientMessage(ws, {
+      type: 'saveAppSettings', requestId: 'duplicate',
+      settings: { network: { wsPort: 9200, httpPort: '9200' }, recording: { autoStart: false } },
+    }, context);
+    assert.equal(ws.messages[0].type, 'appSettingsSaved');
+    assert.equal(ws.messages[0].requestId, 'duplicate');
+    assert.equal(ws.messages[0].ok, false);
+    assert.equal(ws.messages[0].error, 'WebSocket and HTTP ports must be different.');
+    assert.equal(broadcasts, 0);
+    assert.equal(fs.readFileSync(settings.SETTINGS_FILE, 'utf8'), original);
+
+    await handleClientMessage(ws, {
+      type: 'saveAppSettings', requestId: 'corrected',
+      settings: { network: { wsPort: 9200, httpPort: 9301 } },
+    }, context);
+    assert.equal(ws.messages[1].ok, true);
+    assert.equal(broadcasts, 1);
+    const { wsPort, httpPort } = settings.loadUserSettings().network;
+    assert.deepEqual([wsPort, httpPort], [9200, 9301]);
   });
 });
 
@@ -4173,6 +4320,7 @@ test('trusted-LAN aircraft-control scope permits controls but not other privileg
 });
 
 test('Trusted-LAN client-message authorization is deny-by-default across all three tiers', () => {
+  const { PRESET_STUDIO_ENABLED } = require(resolveBackendPath('..', 'shared', 'app-settings-shared.js'));
   const {
     AIRCRAFT_CONTROL_MESSAGE_TYPES,
     PRIVILEGED_CLIENT_MESSAGE_TYPES,
@@ -4242,9 +4390,10 @@ test('Trusted-LAN client-message authorization is deny-by-default across all thr
   for (const messageType of protectedTypes) {
     assert.equal(isClientMessageAuthorized(unpaired, messageType), false, `${messageType}: unpaired`);
     assert.equal(isClientMessageAuthorized(aircraftControl, messageType), false, `${messageType}: paired`);
+    const presetStudio = messageType === 'requestPresetStudio' || messageType === 'savePresetStudio';
     assert.equal(
       isClientMessageAuthorized(privileged, messageType),
-      !['futureCommandNotYetClassified', 'requestPresetStudio', 'savePresetStudio'].includes(messageType),
+      presetStudio ? PRESET_STUDIO_ENABLED : messageType !== 'futureCommandNotYetClassified',
       `${messageType}: privileged`,
     );
   }

@@ -160,13 +160,13 @@ var FlightFabricToolbarPresets = (() => {
     }
   });
 
-  // frontend/src/aircraft/toolbar-presets.js
+  // frontend/src/aircraft/toolbar/toolbar-presets.js
   var toolbar_presets_exports = {};
   __export(toolbar_presets_exports, {
     createPresetPanel: () => createPresetPanel
   });
 
-  // frontend/src/aircraft/fresh-aircraft-value.js
+  // frontend/src/aircraft/controls/fresh-aircraft-value.js
   function freshAircraftPublicationTime(state, now = Date.now()) {
     var _a;
     if ((state == null ? void 0 : state.sourceStatus) !== "connected" || !Number.isFinite(state.receivedAt)) return null;
@@ -186,7 +186,7 @@ var FlightFabricToolbarPresets = (() => {
     return (_e = (_d = state.values) == null ? void 0 : _d[fieldId]) != null ? _e : null;
   }
 
-  // frontend/src/aircraft/preset-observation.js
+  // frontend/src/aircraft/panels/preset-observation.js
   var PAIRED_PRESET_FIELDS = Object.freeze({
     "flightGuidance.course.setBoth": {
       fields: ["mcp.courseCaptainDeg", "mcp.courseFirstOfficerDeg"],
@@ -242,11 +242,11 @@ var FlightFabricToolbarPresets = (() => {
     return __spreadProps(__spreadValues({}, matches[0]), { inhibitsRequest: matches.some((observation) => observation.inhibitsRequest === true) });
   }
 
-  // frontend/src/aircraft/preset-presentation.js
+  // frontend/src/aircraft/panels/preset-presentation.js
   var import_aircraft_presets = __toESM(require_aircraft_presets(), 1);
   var { groups: presetGroups, numberValue: presetNumberValue, brightnessLabel, brightnessPosition, switchPosition } = (typeof globalThis !== "undefined" ? globalThis : window).FlightFabricPresets;
 
-  // frontend/src/aircraft/toolbar-presets.js
+  // frontend/src/aircraft/toolbar/toolbar-presets.js
   function createPresetPanel({ document, send, setTimeout, clearTimeout, now = Date.now, formatText = String }) {
     const element = node("details", "card presets-section");
     element.setAttribute("aria-label", "Presets");

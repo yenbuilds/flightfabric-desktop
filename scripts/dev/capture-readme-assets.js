@@ -32,15 +32,15 @@ async function capture({ win, evaluate }) {
   });
   // The generic fixture deliberately simulates an old backend. Use the current
   // source version for this development preview, without changing product UI.
-  await evaluate(`const { useAppSettingsStore } = await import('/frontend/src/vue/stores/app-settings.js');
+  await evaluate(`const { useAppSettingsStore } = await import('/frontend/src/vue/stores/settings/app-settings.js');
     useAppSettingsStore().backendVersion = ${JSON.stringify(require('../../package.json').version)};
     workbenchTest.settingsUi.aboutVersion = ${JSON.stringify(require('../../package.json').version)};
     workbenchTest.voice.setBridgeAvailable(true);
     workbenchTest.voice.applyRuntimeInfo({ available: true, enabled: true, pushToTalk: { accelerator: 'Control+Shift+F8', registered: true, controllerEnabled: true } });
     workbenchTest.voice.setState('ready');
-    const { useVoiceFirstCommandStore } = await import('/frontend/src/vue/stores/voice-first-command.js');
+    const { useVoiceFirstCommandStore } = await import('/frontend/src/vue/stores/voice/voice-first-command.js');
     useVoiceFirstCommandStore().dismiss();
-    const { useLandingStore } = await import('/frontend/src/vue/stores/landing.js');
+    const { useLandingStore } = await import('/frontend/src/vue/stores/flight/landing.js');
     const { createLandingController } = await import('/frontend/src/landing/controller.js');
     const controller = createLandingController({
       flightStore: workbenchTest.flight, landingStore: useLandingStore(), tabsStore: workbenchTest.tabs });
@@ -86,10 +86,24 @@ async function capture({ win, evaluate }) {
   }
   await evaluate("await workbenchTest.open('flight'); document.getElementById('vue-main-root').scrollTop = 0;");
   await save('overview');
-  await evaluate("await workbenchTest.open('autopilot'); document.getElementById('vue-main-root').scrollTop = 0;");
+  async function openPanels(scope) {
+    await evaluate(`await workbenchTest.authorize(${JSON.stringify(scope)});
+      await workbenchTest.open('autopilot');
+      await workbenchTest.panels.open();
+      document.getElementById('vue-main-root').scrollTop = 0;`);
+  }
+  async function showPresets() {
+    await evaluate("workbenchTest.panels.select('builtin:presets'); await workbenchTest.nextTick();");
+    for (let frame = 0; frame < 100; frame++) {
+      if (await evaluate("return !!document.querySelector('.preset-grid [data-panel-command]');")) return;
+      await wait(50);
+    }
+    throw new Error('The Presets grid did not load.');
+  }
+  await openPanels('full-control');
   await save('aircraft-controls');
-  await evaluate("document.querySelector('[data-aircraft-presets-section]').scrollIntoView({block:'start',behavior:'instant'});");
-  await save('presets-window', '[data-aircraft-presets-section]', 506);
+  await showPresets();
+  await save('presets-window', '.preset-grid');
   await evaluate("document.querySelector('[data-aircraft-view=controls]').click(); await workbenchTest.nextTick(); document.getElementById('pmdg-737-section-mcp').scrollIntoView({block:'start',behavior:'instant'});");
   await save('cockpit-window', '#pmdg-737-section-mcp');
   await evaluate("await workbenchTest.open('timeline'); await workbenchTest.review(); document.getElementById('vue-main-root').scrollTop = 0;");
@@ -129,9 +143,10 @@ async function capture({ win, evaluate }) {
   await evaluate("await workbenchTest.open('dispatch'); document.getElementById('vue-main-root').scrollTop=0;");
   await save('tablet-plan');
   win.setContentSize(390, 844);
-  await evaluate("await workbenchTest.open('autopilot'); document.getElementById('vue-main-root').scrollTop=0;");
-  await evaluate("document.querySelector('[data-aircraft-view=presets]').click(); await workbenchTest.nextTick(); document.querySelector('[data-aircraft-presets-section]').scrollIntoView({block:'start',behavior:'instant'});");
+  await openPanels('aircraft-control');
+  await showPresets();
   await save('phone-presets');
+  await evaluate("await workbenchTest.authorize('full-control');");
   await evaluate("await workbenchTest.open('flight'); document.getElementById('vue-main-root').scrollTop=0;");
   await save('phone-overview');
   await evaluate("await workbenchTest.open('timeline'); await workbenchTest.review(); workbenchTest.timeline.setMapViewMode('3d'); await workbenchTest.nextTick();");

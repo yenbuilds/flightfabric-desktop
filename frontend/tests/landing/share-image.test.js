@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPinia, setActivePinia } from 'pinia';
 import '../../../shared/violation-rules.js';
-import { useLandingStore } from '../../src/vue/stores/landing.js';
+import { useLandingStore } from '../../src/vue/stores/flight/landing.js';
 import {
   LANDING_SHARE_HEIGHT,
   LANDING_SHARE_MAX_TAGS,

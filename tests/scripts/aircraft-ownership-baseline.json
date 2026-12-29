@@ -73,53 +73,53 @@
       "aircraft-source-placement:4ea2a15536dad08644d95dd36907a40176c0c93c7f3a811f195633d84f397921"
     ]
   },
-  "frontend/src/aircraft/cdu-controller.js": {
+  "frontend/src/aircraft/avionics/cdu-controller.js": {
     "reason": "Existing Fenix external MCDU URL construction; this is display connectivity.",
     "accepted": [
       "aircraft-source-placement:fc5893c150d30d4cc36361281960c85142e05abbcc476e6a913c3da6c6e4ab2f"
     ]
   },
-  "frontend/src/aircraft/control-ui.js": {
+  "frontend/src/aircraft/controls/control-ui.js": {
     "reason": "Existing display formatter renders raw route descriptions for developer inspection.",
     "accepted": [
       "aircraft-raw-variable-placement:fce56db4afc8b37758f136e96178feb36fbf001bae016cfac448216625fef323"
     ]
   },
-  "frontend/src/aircraft/preset-observation.js": {
+  "frontend/src/aircraft/panels/preset-observation.js": {
     "reason": "Existing aircraft-specific preset freshness and pending-state rules; preserve current safeguards pending ownership consolidation.",
     "accepted": [
       "aircraft-source-placement:2b7c69599c3653cbbea1e32621ad7935298dbc34bda2ff1682c4df8dbdb949ce",
       "aircraft-source-placement:cfe3623c81924aade05a1bf69a8c4a2f1b7909188209a3552e909376eb4d03bd"
     ]
   },
-  "frontend/src/vue/components/AircraftAvionics.vue": {
+  "frontend/src/vue/components/avionics/AircraftAvionics.vue": {
     "reason": "Only the existing minimums control import, now named FbwA32nxMcduMinimums in the aircraft-specific presentation folder. AircraftAvionics keeps the same slot and the component checks command support. No aircraft selection or command mapping lives in the parent.",
     "accepted": [
-      "aircraft-source-placement:d92ad5b8d7e13ab9ace54b954dbea808b7b369eef6e3abb128d781464cad6427"
+      "aircraft-source-placement:0881368f6d7b756aa56b22df252819e44e2c23e1ab2120fed395d8e04f7f944d"
     ]
   },
-  "frontend/src/vue/components/AircraftCduModal.vue": {
+  "frontend/src/vue/components/avionics/AircraftCduModal.vue": {
     "reason": "Existing external Fenix MCDU display connection wiring.",
     "accepted": [
-      "aircraft-source-placement:84877a0c7138e8b737738d5837b61fe8a683cbdc152955b94733a20d35628d07",
+      "aircraft-source-placement:b6391a660cdaef59faee5c03fda3ae3ff6cdfffe846b102a06e4a3821b31dbc6",
       "aircraft-source-placement:e4d6bc640aaa8c5f5c3b8793fd8ac1724a9326d80a9c0012cbadbf6206f6f9a6"
     ]
   },
-  "frontend/src/vue/components/AircraftPageSearch.vue": {
+  "frontend/src/vue/components/aircraft/AircraftPageSearch.vue": {
     "reason": "Existing aircraft component selectors and search-label extraction; presentation only.",
     "accepted": [
       "aircraft-source-placement:5c8c716ab0b713172c501f9e7fb313a358251c8ce4d36bc4774ff58e123b31e2",
       "aircraft-source-placement:b66e038966a70ff330c89584b7a787e09b522be7ba9777f0ef546a24161a2b91"
     ]
   },
-  "frontend/src/vue/components/AircraftTabShell.vue": {
+  "frontend/src/vue/components/aircraft/AircraftTabShell.vue": {
     "reason": "Existing CDU availability and SDK setup component selection. 11 December 2026: the template avionics placement and section-ribbon lists moved to their presentation owner, frontend/src/vue/aircraft-specific/template-registry.js, and their exceptions were removed.",
     "accepted": [
       "aircraft-source-placement:98c0c146be6f73231fdfe0363118308da553c2ab30a2d86a77e6d09ead614943",
       "aircraft-source-placement:959731cc5b61303bd8b66f445dbce59a7056997b563cdbfbe8135d360eaff494"
     ]
   },
-  "frontend/src/vue/components/PmdgSdkSetup.vue": {
+  "frontend/src/vue/components/aircraft/PmdgSdkSetup.vue": {
     "reason": "Existing desktop SDK setup UI, not aircraft control execution.",
     "accepted": [
       "aircraft-file-placement:path",

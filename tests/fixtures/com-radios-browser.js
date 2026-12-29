@@ -1,8 +1,8 @@
 import { createApp, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import ComRadios from '../../frontend/src/vue/components/ComRadios.vue';
-import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft-controls.js';
-import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft-specific.js';
+import ComRadios from '../../frontend/src/vue/components/avionics/ComRadios.vue';
+import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft/aircraft-controls.js';
+import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft/aircraft-specific.js';
 import '../../frontend/index.css';
 
 const pinia = createPinia();

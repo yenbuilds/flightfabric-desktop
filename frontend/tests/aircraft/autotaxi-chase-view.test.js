@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { aircraftSprite, createChaseCamera, projectTaxiScene, readTaxiView, smoothRoute, writeTaxiView, TAXI_VIEW_STORAGE_KEY } from '../../src/aircraft/autotaxi-chase-view.js';
+import { aircraftSprite, createChaseCamera, projectTaxiScene, readTaxiView, smoothRoute, writeTaxiView, TAXI_VIEW_STORAGE_KEY } from '../../src/aircraft/ground/autotaxi-chase-view.js';
 
 const cam = createChaseCamera({ w: 360, h: 300 });
 const ground = (r, f) => cam.toScreen(cam.toCamera(r, 0, f));

@@ -94,6 +94,11 @@ export type AircraftCommandBinding = Readonly<{
     speech?: AircraftCommandSpeech;
     input?: AircraftCommandInput;
     brightnessFields?: readonly string[];
+    /** Editable source commands for a derived lighting preset, for local Studio only. */
+    presetTargets?: readonly Readonly<{
+        command: string;
+        value: number;
+    }>[];
     switchFields?: readonly Readonly<{
         fieldId: string;
         label: string;

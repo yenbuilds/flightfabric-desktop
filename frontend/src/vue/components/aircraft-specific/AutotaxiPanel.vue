@@ -2,14 +2,14 @@
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { sendWs } from '../../../../app-shared.js';
 import { subscribeWsMessage, subscribeWsClose, subscribeWsOpen } from '../../../app/runtime-signals.js';
-import { useAircraftControlsStore } from '../../stores/aircraft-controls.js';
-import { useSimbriefStore } from '../../stores/simbrief.js';
+import { useAircraftControlsStore } from '../../stores/aircraft/aircraft-controls.js';
+import { useSimbriefStore } from '../../stores/flight/simbrief.js';
 import PushbackControls from './PushbackControls.vue';
 import TaxiPushbackMap from './TaxiPushbackMap.vue';
-import { pushbackCaption } from '../../../aircraft/pushback-map.js';
-import { TAXI_COPY, runwayEntryCaution } from '../../../aircraft/taxi-presentation.js';
-import { splitRoute } from '../../../aircraft/taxi-progress.js';
-import { aircraftSprite, createChaseCamera, projectTaxiScene, readTaxiView, smoothRoute, writeTaxiView } from '../../../aircraft/autotaxi-chase-view.js';
+import { pushbackCaption } from '../../../aircraft/ground/pushback-map.js';
+import { TAXI_COPY, runwayEntryCaution } from '../../../aircraft/ground/taxi-presentation.js';
+import { splitRoute } from '../../../aircraft/ground/taxi-progress.js';
+import { aircraftSprite, createChaseCamera, projectTaxiScene, readTaxiView, smoothRoute, writeTaxiView } from '../../../aircraft/ground/autotaxi-chase-view.js';
 
 const props = defineProps({ visible: { type: Boolean, default: true } });
 const controls = useAircraftControlsStore();

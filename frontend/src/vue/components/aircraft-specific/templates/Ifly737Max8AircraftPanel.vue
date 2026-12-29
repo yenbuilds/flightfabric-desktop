@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
-import { getAircraftControlCommandPendingKey } from '../../../../aircraft/control-ui.js';
-import { useAircraftControlsStore } from '../../../stores/aircraft-controls.js';
+import { getAircraftControlCommandPendingKey } from '../../../../aircraft/controls/control-ui.js';
+import { useAircraftControlsStore } from '../../../stores/aircraft/aircraft-controls.js';
 
 const props = defineProps({
   profileKey: { type: String, default: '' },

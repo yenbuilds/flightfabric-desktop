@@ -5,8 +5,8 @@ import { nextTick, reactive } from 'vue';
 import { createMessageFrameBatcher, FRAME_COALESCED_MESSAGE_TYPES, IMMEDIATE_MESSAGE_TYPES } from '../../src/app/runtime.js';
 import { emitWsMessage, emitWsMessageReceived, subscribeWsMessage, subscribeWsMessageReceived } from '../../src/app/runtime-signals.js';
 import { createFakeScene, createFakeWindow, flushPromises } from '../maps/three-d/fake-scene.js';
-import { useLiveMapStore } from '../../src/vue/stores/live-map.js';
-import { useSimbriefStore } from '../../src/vue/stores/simbrief.js';
+import { useLiveMapStore } from '../../src/vue/stores/flight/live-map.js';
+import { useSimbriefStore } from '../../src/vue/stores/flight/simbrief.js';
 import { createLiveMap3dController } from '../../src/live-map/map-3d-controller.js';
 import { initLiveMapRuntime } from '../../src/live-map/runtime.js';
 

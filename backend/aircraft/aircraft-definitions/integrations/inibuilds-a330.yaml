@@ -23,6 +23,10 @@ integration:
     - bundled/msfs/inibuilds-a330
   presentation:
     templateId: inibuilds-a330
+    directLighting:
+      cockpit: [user.integral.set, user.mcu.set]
+      flood: [user.mainFlood.set, user.pedestal.set]
+      displays: [user.captPfd.set, user.foPfd.set, user.captNd.set, user.foNd.set]
   # Experimental lighting for this profile key only. See docs/MSFS-AIRLINER-LIGHTING.md.
   controlDefaults:
     schemaVersion: 1

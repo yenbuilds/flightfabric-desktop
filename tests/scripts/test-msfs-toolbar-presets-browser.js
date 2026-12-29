@@ -7,7 +7,7 @@ const path = require('node:path');
 const { once } = require('node:events');
 const ROOT = path.resolve(__dirname, '../..');
 const OUTPUT = path.join(ROOT, '.tmp/toolbar-presets/browser');
-const AIRCRAFT = ['pmdg-737', 'pmdg-777', 'fenix-a320', 'fbw-a32nx', 'fbw-a380x', 'inibuilds-a350-900', 'inibuilds-a380-800-rr', 'tfdi-md-11', 'generic'];
+const AIRCRAFT = ['pmdg-737', 'pmdg-777', 'fenix-a320', 'fbw-a32nx', 'fbw-a380x', 'inibuilds-a350-900', 'inibuilds-a380-800-rr', 'tfdi-md-11', 'asobo-787', 'generic'];
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function capture(win) {
@@ -252,6 +252,14 @@ async function browser() {
       assert.deepEqual(await evaluate(`return [...document.querySelectorAll('[data-preset]')].map(row => row.dataset.preset).sort();`), expected.sort(), aircraft + ': same supported app presets');
       assert.equal(await evaluate(`return document.getElementById('toolbar-presets').open;`), false, aircraft + ': collapsed on aircraft change');
       await evaluate(`document.querySelector('#toolbar-presets > summary').click();`);
+      if (['pmdg-737', 'fbw-a32nx', 'asobo-787'].includes(aircraft)) {
+        for (const mode of ['day', 'night']) {
+          const row = `[data-preset="configuration.cockpit.${mode}"]`;
+          const phrase = await evaluate(`return document.querySelector('${row} .preset-voice')?.textContent;`);
+          assert.ok(phrase?.toLowerCase().includes(mode + ' cockpit'), aircraft + ': fixed lighting phrase');
+          await until(`return !document.querySelector('${row} button').disabled;`);
+        }
+      }
       for (const width of [1200, 375, 320]) {
         win.setContentSize(width, 1000); await wait(80);
         if (aircraft === 'pmdg-737') {
@@ -332,7 +340,7 @@ async function main() {
     revision++;
     const profile = loader.loadProfile('bundled/msfs/' + id);
     const capabilities = buildAircraftControlCapabilities(profile, { profileRevision: revision, capabilities: {
-      simulator: 'msfs', actionTypes: ['aircraft-integration', 'key-event', 'lvar'],
+      simulator: 'msfs', actionTypes: ['aircraft-integration', 'key-event', 'lvar', 'input-event'],
       integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator', 'input-event'],
     } });
     const commands = capabilities.aircraftCommands.commands;

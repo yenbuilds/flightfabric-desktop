@@ -5,8 +5,8 @@ const { buildAircraftControlCapabilities } = require(resolveBackendRuntimeFile('
 const loader = require(resolveBackendRuntimeFile('aircraft/profiles/aircraft-profile-loader.js'));
 
 test('squawk text and spoken confirmations retain leading zeroes', async () => {
-  const { describeAircraftCommandRequest } = await import('../../frontend/src/aircraft/control-ui.js');
-  const { formatAviationReadback } = await import('../../frontend/src/voice/local-readback.js');
+  const { describeAircraftCommandRequest } = await import('../../frontend/src/aircraft/controls/control-ui.js');
+  const { formatAviationReadback } = await import('../../frontend/src/voice/language/local-readback.js');
   const request = { commandId: 'surveillance.squawk.set', input: { value: 42 } };
   assert.equal(describeAircraftCommandRequest(request, { label: 'Squawk' }), 'Squawk 0042');
   assert.equal(formatAviationReadback(request), 'Squawk zero zero four two set.');

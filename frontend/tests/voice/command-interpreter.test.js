@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeVoiceText, parseAviationNumber } from '../../src/voice/aviation-number-parser.js';
+import { normalizeVoiceText, parseAviationNumber } from '../../src/voice/language/aviation-number-parser.js';
 import {
   incompleteVoiceCommandPrompt,
   hasVoiceCommands,

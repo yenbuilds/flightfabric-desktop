@@ -3,27 +3,27 @@ import {
   createPcmCapture,
   discoverAudioInputDevices,
   enumerateAudioInputDevices,
-} from './pcm-capture.js';
+} from './audio/pcm-capture.js';
 import {
   hasVoiceCommands,
   incompleteVoiceCommandPrompt,
   interpretAircraftVoiceCommand,
 } from './command-interpreter.js';
-import { createLocalReadback, formatAviationReadback, formatComRadioReadback, formatBaroReadback } from './local-readback.js';
-import { baroResultText } from '../aircraft/baro.js';
-import { comRadioResultText } from '../aircraft/com-radio.js';
+import { createLocalReadback, formatAviationReadback, formatComRadioReadback, formatBaroReadback } from './language/local-readback.js';
+import { baroResultText } from '../aircraft/avionics/baro.js';
+import { comRadioResultText } from '../aircraft/avionics/com-radio.js';
 import {
   flapResultText,
   gearResultText,
   spoilerObservationFailureText,
   flightGuidanceObservationFailureText,
   commandObservationFailureText,
-} from '../aircraft/command-result-presentation.js';
-import { createPushToTalkTone } from './push-to-talk-tone.js';
-import { answerFlightPlanQuery, canAskFlightPlan } from './flight-plan-queries.js';
-import { formatSquawk } from '../aircraft/transponder.js';
-import { aircraftCommandUnitLabel, aircraftCommandValueLabel } from '../aircraft/command-input.js';
-import { createVoiceSetupTest } from './voice-setup-test.js';
+} from '../aircraft/controls/command-result-presentation.js';
+import { createPushToTalkTone } from './audio/push-to-talk-tone.js';
+import { answerFlightPlanQuery, canAskFlightPlan } from './language/flight-plan-queries.js';
+import { formatSquawk } from '../aircraft/avionics/transponder.js';
+import { aircraftCommandUnitLabel, aircraftCommandValueLabel } from '../aircraft/controls/command-input.js';
+import { createVoiceSetupTest } from './setup/voice-setup-test.js';
 
 const VOICE_CAPTURE_PREFERENCES_KEY = 'flight-fabric.voice-capture-preferences.v1';
 const VOICE_RELEASE_TAIL_MS = 500;

@@ -1,8 +1,8 @@
 import { emitLandingReceived } from '../app/runtime-signals.js';
 import { approachProfileApi } from './approach-profile-renderer.js';
 import { gradeHex, gradeSeverity } from './scoring.js';
-import { buildLandingDetailSections } from '../timeline/landing-detail.js';
-import { VIOLATION_RULE } from '../timeline/constants.js';
+import { buildLandingDetailSections } from '../timeline/events/landing-detail.js';
+import { VIOLATION_RULE } from '../timeline/events/labels.js';
 import {
   HIDDEN_STABILITY_METRICS,
   getStabilityContextSummary,

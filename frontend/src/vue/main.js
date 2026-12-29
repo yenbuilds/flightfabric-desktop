@@ -1,25 +1,25 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import AppShell from './components/AppShell.vue';
-import DevicePairingRequest from './components/DevicePairingRequest.vue';
-import { useAppSettingsStore } from './stores/app-settings.js';
-import { useAircraftControlsStore } from './stores/aircraft-controls.js';
-import { useAircraftPanelsStore, usePanelStudioStore } from './stores/aircraft-panels.js';
-import { usePresetStudioStore } from './stores/preset-studio.js';
+import DevicePairingRequest from './components/devices/DevicePairingRequest.vue';
+import { useAppSettingsStore } from './stores/settings/app-settings.js';
+import { useAircraftControlsStore } from './stores/aircraft/aircraft-controls.js';
+import { useAircraftPanelsStore, usePanelStudioStore } from './stores/aircraft/aircraft-panels.js';
+import { usePresetStudioStore } from './stores/aircraft/preset-studio.js';
 import { PRESET_STUDIO_ENABLED } from '../app/shared-globals.js';
-import { useAircraftSpecificStore } from './stores/aircraft-specific.js';
-import { useFlightStore } from './stores/flight.js';
-import { useFeedbackStore } from './stores/feedback.js';
-import { useLandingStore } from './stores/landing.js';
-import { useLogbookStore } from './stores/logbook.js';
-import { usePreferencesStore } from './stores/preferences.js';
-import { useSettingsUiStore } from './stores/settings-ui.js';
-import { useSimbriefStore } from './stores/simbrief.js';
-import { useStatusStore } from './stores/status.js';
-import { useTabsStore } from './stores/tabs.js';
-import { useTakeoffStore } from './stores/takeoff.js';
-import { useTimelineStore } from './stores/timeline.js';
-import { useVoiceControlStore } from './stores/voice-control.js';
+import { useAircraftSpecificStore } from './stores/aircraft/aircraft-specific.js';
+import { useFlightStore } from './stores/flight/flight.js';
+import { useFeedbackStore } from './stores/shell/feedback.js';
+import { useLandingStore } from './stores/flight/landing.js';
+import { useLogbookStore } from './stores/logbook/logbook.js';
+import { usePreferencesStore } from './stores/settings/preferences.js';
+import { useSettingsUiStore } from './stores/settings/settings-ui.js';
+import { useSimbriefStore } from './stores/flight/simbrief.js';
+import { useStatusStore } from './stores/system/status.js';
+import { useTabsStore } from './stores/shell/tabs.js';
+import { useTakeoffStore } from './stores/flight/takeoff.js';
+import { useTimelineStore } from './stores/logbook/timeline.js';
+import { useVoiceControlStore } from './stores/voice/voice-control.js';
 import {
   subscribeAppSettings,
   subscribeAppSettingsSaved,

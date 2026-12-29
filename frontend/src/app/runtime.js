@@ -2,7 +2,7 @@
 import { isValidCoord } from '../geo/coords.js';
 import { createAppPreferences } from './preferences.js';
 import { createAppSettingsController } from './settings-controller.js';
-import { createAutopilotPanel } from '../aircraft/autopilot-panel.js';
+import { createAutopilotPanel } from '../aircraft/avionics/autopilot-panel.js';
 import { createAircraftControlController } from '../aircraft/control-controller.js';
 import {
   LIVE_TELEMETRY_MESSAGE_TYPES,
@@ -14,7 +14,7 @@ import { createAppFeedback } from '../ui/feedback.js';
 import { createAppMessageHandler } from './message-handlers.js';
 import { createConnection } from '../ws/connection.js';
 import { createVoiceControlController } from '../voice/voice-controller.js';
-import { createVoiceStatusRelay } from '../voice/voice-status-relay.js';
+import { createVoiceStatusRelay } from '../voice/remote/voice-status-relay.js';
 import { setAppServices } from '../../app-shared.js';
 import {
   emitTelemetryReset,

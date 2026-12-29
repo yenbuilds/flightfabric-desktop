@@ -1,9 +1,9 @@
 import { createApp, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import BaroControls from '../../frontend/src/vue/components/BaroControls.vue';
-import VoiceControlPanel from '../../frontend/src/vue/components/VoiceControlPanel.vue';
-import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft-controls.js';
-import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft-specific.js';
+import BaroControls from '../../frontend/src/vue/components/avionics/BaroControls.vue';
+import VoiceControlPanel from '../../frontend/src/vue/components/voice/VoiceControlPanel.vue';
+import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft/aircraft-controls.js';
+import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft/aircraft-specific.js';
 import '../../frontend/index.css';
 
 const pinia = createPinia(); setActivePinia(pinia);

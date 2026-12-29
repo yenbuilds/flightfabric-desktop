@@ -28,7 +28,7 @@ const coreUserFacingSurfaces = [
   'README.md',
   'RELEASE_NOTES.md',
   'electron/installer-notice.txt',
-  'frontend/src/vue/components/SettingsAboutLegal.vue',
+  'frontend/src/vue/components/settings/SettingsAboutLegal.vue',
 ];
 const privateSourceSurfaceGroups = [
   {
@@ -102,9 +102,9 @@ test('network-facing and distribution surfaces provide corresponding source', ()
   assert.match(installerNotice, /corresponding source code/i);
   assert.ok(installerNotice.includes(sourceUrl));
 
-  const aboutPanel = read('frontend/src/vue/components/SettingsAboutLegal.vue');
-  const appFooter = read('frontend/src/vue/components/AppFooter.vue');
-  const mobileTabs = read('frontend/src/vue/components/MobileTabs.vue');
+  const aboutPanel = read('frontend/src/vue/components/settings/SettingsAboutLegal.vue');
+  const appFooter = read('frontend/src/vue/components/shell/AppFooter.vue');
+  const mobileTabs = read('frontend/src/vue/components/shell/MobileTabs.vue');
   assert.match(aboutPanel, /complete corresponding source code/i);
   assert.ok(aboutPanel.includes(sourceUrl));
   assert.ok(appFooter.includes(sourceUrl));
@@ -115,7 +115,7 @@ test('installation and legal surfaces include alpha, intended-use, and non-relia
   const prominentSurfaces = [
     'README.md',
     'electron/installer-notice.txt',
-    'frontend/src/vue/components/SettingsAboutLegal.vue',
+    'frontend/src/vue/components/settings/SettingsAboutLegal.vue',
   ];
 
   for (const relativePath of prominentSurfaces) {

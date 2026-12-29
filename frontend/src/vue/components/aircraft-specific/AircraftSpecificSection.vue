@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { resolveAircraftSpecificTemplate, templateUsesSectionRibbon } from '../../aircraft-specific/template-registry.js';
-import { useAircraftControlsStore } from '../../stores/aircraft-controls.js';
-import { useAircraftSpecificStore } from '../../stores/aircraft-specific.js';
+import { useAircraftControlsStore } from '../../stores/aircraft/aircraft-controls.js';
+import { useAircraftSpecificStore } from '../../stores/aircraft/aircraft-specific.js';
 
 const emit = defineEmits(['panel-ready']);
 defineProps({ controlsVisible: { type: Boolean, default: true }, aircraftName: { type: String, default: '' } });

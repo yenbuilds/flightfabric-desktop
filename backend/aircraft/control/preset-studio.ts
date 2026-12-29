@@ -20,7 +20,10 @@ const { safeReplaceTextFileSync } = require('../../utils/safe-fs.js') as {
 };
 
 type StudioPreset = PersonalPreset & { id: string; phrases: string[] };
-type Snapshot = { revision: string; presets: StudioPreset[]; profile: object; aliases: CompiledAircraft['aliases'] };
+type Snapshot = {
+  revision: string; presets: StudioPreset[]; profile: object;
+  aliases: CompiledAircraft['aliases']; incompletePhrases: readonly string[];
+};
 type Edit = { type: 'create'; preset: StudioPreset }
   | { type: 'update'; preset: StudioPreset; stepOrigins?: (number | null)[] }
   | { type: 'delete'; id: string };
@@ -44,6 +47,8 @@ const validateEdit = createDocumentValidator<Edit>({
   ],
 });
 const compiler = personalAircraftCompiler(loadUserAircraftBase);
+// Incomplete settings are reserved across aircraft, including commands absent in this editor's catalogue.
+const incompletePhrases = Object.freeze([...compiler.incompletePhrases]);
 const conflict = 'The aircraft file changed. Reload before editing again.';
 
 /** Only these messages are suitable for forwarding to the desktop editor. */
@@ -73,7 +78,7 @@ function snapshot(key: string, file: string, source: string | undefined,
       phrases: phrases.filter(phrase => plane.aliases[phrase.toLowerCase()].command === id) });
   }
   const revision = createHash('sha256').update(JSON.stringify([key, file, source])).digest('hex');
-  return { revision, presets, profile: userAircraft.createView(plane, data.aircraft), aliases: plane.aliases };
+  return { revision, presets, profile: userAircraft.createView(plane, data.aircraft), aliases: plane.aliases, incompletePhrases };
 }
 
 function openAircraft(root: string, key: string) {

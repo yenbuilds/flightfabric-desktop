@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderTaxiMap } from '../../src/aircraft/taxi-map.js';
+import { renderTaxiMap } from '../../src/aircraft/ground/taxi-map.js';
 
 function svgRoot() {
   const document = { createElementNS: (_ns, tag) => new Element(tag) };

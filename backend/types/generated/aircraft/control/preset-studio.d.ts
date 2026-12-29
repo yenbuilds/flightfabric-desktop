@@ -8,6 +8,7 @@ type Snapshot = {
     presets: StudioPreset[];
     profile: object;
     aliases: CompiledAircraft['aliases'];
+    incompletePhrases: readonly string[];
 };
 /** Only these messages are suitable for forwarding to the desktop editor. */
 export declare class PresetStudioError extends Error {

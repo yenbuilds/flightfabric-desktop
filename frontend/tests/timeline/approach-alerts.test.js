@@ -2,17 +2,17 @@ import '../../../shared/violation-rules.js';
 const { VIOLATION_RULE } = globalThis.FlightFabricViolationRules;
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTimelineEventRowState } from '../../src/timeline/events.js';
+import { buildTimelineEventRowState } from '../../src/timeline/events/rows.js';
 import { buildTimelineSummaryState } from '../../src/timeline/model.js';
-import { buildTimelineEventDetailState } from '../../src/timeline/detail-state.js';
-import { getTimelineEventMarkerVisual } from '../../src/timeline/event-map-presentation.js';
+import { buildTimelineEventDetailState } from '../../src/timeline/events/detail.js';
+import { getTimelineEventMarkerVisual } from '../../src/timeline/map/event-markers.js';
 import { getStabilityContextSummary, getStabilityMetricPresentation } from '../../src/landing/stability-context.js';
 import { buildLandingPresentation } from '../../src/landing/scoring.js';
-import { buildLandingDetailSections } from '../../src/timeline/landing-detail.js';
+import { buildLandingDetailSections } from '../../src/timeline/events/landing-detail.js';
 import { buildDebriefConfidence, buildDebriefReasons } from '../../src/landing/debrief-insights.js';
 import { createPinia, setActivePinia } from 'pinia';
-import { useLandingStore } from '../../src/vue/stores/landing.js';
-import { useFlightStore } from '../../src/vue/stores/flight.js';
+import { useLandingStore } from '../../src/vue/stores/flight/landing.js';
+import { useFlightStore } from '../../src/vue/stores/flight/flight.js';
 
 const v4Result = (severity = 'caution') => ({
   score: 98, samples: 20, verdict: severity === 'warning' ? 'unstable' : 'marginal', gateStable: false,

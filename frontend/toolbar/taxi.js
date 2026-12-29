@@ -35,13 +35,13 @@ var FlightFabricToolbarTaxi = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  // frontend/src/aircraft/toolbar-taxi.js
+  // frontend/src/aircraft/toolbar/toolbar-taxi.js
   var toolbar_taxi_exports = {};
   __export(toolbar_taxi_exports, {
     createTaxiPanel: () => createTaxiPanel
   });
 
-  // frontend/src/aircraft/taxi-map.js
+  // frontend/src/aircraft/ground/taxi-map.js
   var NS = "http://www.w3.org/2000/svg";
   var views = /* @__PURE__ */ new WeakMap();
   var finitePoint = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.z);
@@ -150,7 +150,7 @@ var FlightFabricToolbarTaxi = (() => {
     return true;
   }
 
-  // frontend/src/aircraft/taxi-progress.js
+  // frontend/src/aircraft/ground/taxi-progress.js
   function splitRoute(points, a) {
     if (!a) return { done: [], ahead: points, distanceM: null };
     let best = { d: Infinity, i: 0, p: points[0] };
@@ -166,7 +166,7 @@ var FlightFabricToolbarTaxi = (() => {
     return { done: [...points.slice(0, best.i + 1), best.p], ahead: [best.p, ...points.slice(best.i + 1)], distanceM: best.d };
   }
 
-  // frontend/src/aircraft/departure-preview.js
+  // frontend/src/aircraft/ground/departure-preview.js
   function createDeparturePreview({ send, changed, now = Date.now, setTimeout, clearTimeout }) {
     const prefix = "departure-" + now() + "-" + Math.random().toString(36).slice(2) + "-";
     let context = {}, key = "", revision = 0, sequence = 0, pending = null, timer = null;
@@ -299,7 +299,7 @@ var FlightFabricToolbarTaxi = (() => {
     } };
   }
 
-  // frontend/src/aircraft/pushback-map.js
+  // frontend/src/aircraft/ground/pushback-map.js
   var plane = "M0,-12L3,-4L11,2L11,5L3,2L3,8L6,10L6,12L0,10L-6,12L-6,10L-3,8L-3,2L-11,5L-11,2L-3,-4Z";
   var point = (p) => p && [p.x, p.z].every(Number.isFinite);
   var views2 = /* @__PURE__ */ new WeakMap();
@@ -439,7 +439,7 @@ var FlightFabricToolbarTaxi = (() => {
     };
   }
 
-  // frontend/src/aircraft/taxi-presentation.js
+  // frontend/src/aircraft/ground/taxi-presentation.js
   var TAXI_COPY = Object.freeze({
     title: "Pushback & taxi",
     departureIntro: "Automatic pushback, then manual taxi.",
@@ -463,7 +463,7 @@ var FlightFabricToolbarTaxi = (() => {
     return where;
   }
 
-  // frontend/src/aircraft/pushback-controls.js
+  // frontend/src/aircraft/ground/pushback-controls.js
   function createPushbackControls({ send, changed, complete = () => {
   }, now = Date.now, setTimeout, clearTimeout }) {
     const prefix = "pushback-" + now() + "-" + Math.random().toString(36).slice(2) + "-";
@@ -633,7 +633,7 @@ var FlightFabricToolbarTaxi = (() => {
     } };
   }
 
-  // frontend/src/aircraft/toolbar-taxi.js
+  // frontend/src/aircraft/toolbar/toolbar-taxi.js
   function createTaxiPanel({ document, send, setTimeout, clearTimeout, now = Date.now, formatText = String }) {
     const element = node("section", "card taxi-section");
     element.id = "toolbar-taxi";

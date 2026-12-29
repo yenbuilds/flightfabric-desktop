@@ -38,7 +38,7 @@ module.exports = async function ({ win, evaluate, ready, settled, output }) {
       pmdgTest.copied.push(text);
     } } });
     layoutTest.setSdkStatus('awaiting-values');
-    await layoutTest.remount();
+    await layoutTest.remountCockpit();
   `);
   await ready('[data-pmdg-open]');
   await checked();
@@ -52,7 +52,7 @@ module.exports = async function ({ win, evaluate, ready, settled, output }) {
     const layout = await evaluate(`const el = document.querySelector('[data-pmdg-sdk-setup]');
       return { width: el.clientWidth, scroll: el.scrollWidth, steps: el.querySelectorAll('ol > li').length,
         buttons: [...el.querySelectorAll('button')].filter(b => b.getClientRects().length).map(b => b.getBoundingClientRect().height) };`);
-    assert(layout.scroll <= layout.width + 1, width + 'px setup has no overflow');
+    assert(layout.width > 0 && layout.scroll <= layout.width + 1, width + 'px setup has no overflow');
     assert.equal(layout.steps, 3);
     assert(layout.buttons.every(height => height >= 44), width + 'px buttons meet touch target');
     await evaluate(`document.querySelector('[data-pmdg-sdk-setup]').scrollIntoView({ block: 'start' });`);
@@ -98,7 +98,7 @@ module.exports = async function ({ win, evaluate, ready, settled, output }) {
   assert.match(await panelText(), /Data broadcast is enabled/);
   assert.equal(await evaluate(`return document.querySelector('[data-pmdg-sdk-setup] ol') === null;`), true, 'successful setup gives the next step instead of editing instructions');
   // A connected aircraft stays compact, even if another file setting needs attention.
-  await evaluate(`layoutTest.setSdkStatus('connected'); await layoutTest.remount();`); await checked();
+  await evaluate(`layoutTest.setSdkStatus('connected'); await layoutTest.remountCockpit();`); await checked();
   assert.equal(await evaluate(`return document.querySelector('[data-pmdg-sdk-setup]').open;`), false);
   assert.match(await panelText(), /No change is needed for aircraft controls/);
   await evaluate(`document.querySelector('.pmdg-sdk-summary').focus();`);
@@ -115,7 +115,7 @@ module.exports = async function ({ win, evaluate, ready, settled, output }) {
   await click('.pmdg-sdk-show-steps');
   assert.equal(await evaluate(`return document.querySelector('.pmdg-sdk-cdu input').checked;`), true, 'CDU setup shortcut includes both screens');
   // More than one installation needs an explicit choice, never a guessed file.
-  await evaluate(`layoutTest.setSdkStatus('awaiting-values'); pmdgTest.count = 2; pmdgTest.status = 'disabled'; await layoutTest.remount();`); await checked();
+  await evaluate(`layoutTest.setSdkStatus('awaiting-values'); pmdgTest.count = 2; pmdgTest.status = 'disabled'; await layoutTest.remountCockpit();`); await checked();
   assert.equal(await evaluate(`return document.querySelector('[data-pmdg-open]') === null;`), true);
   await evaluate(`const choice = document.querySelector('[data-pmdg-file-choice]'); choice.value = 'pmdg-737:fixture-1'; choice.dispatchEvent(new Event('change', { bubbles: true })); await layoutTest.settle();`);
   await recheck();
@@ -160,27 +160,27 @@ module.exports = async function ({ win, evaluate, ready, settled, output }) {
   }
   await evaluate('pmdgTest.selected = null;');
   // A late result must not reopen a panel the user has already closed.
-  await evaluate(`pmdgTest.fail = false; pmdgTest.count = 1; pmdgTest.pending = true; await layoutTest.remount();`);
+  await evaluate(`pmdgTest.fail = false; pmdgTest.count = 1; pmdgTest.pending = true; await layoutTest.remountCockpit();`);
   await click('.pmdg-sdk-summary'); await click('.pmdg-sdk-summary');
   await evaluate(`pmdgTest.pending = false; pmdgTest.resolve(pmdgTest.response('pmdg-737')); await layoutTest.settle();`); await checked();
   assert.equal(await evaluate(`return document.querySelector('[data-pmdg-sdk-setup]').open;`), false);
   // Delayed responses from the previous aircraft are discarded.
   await evaluate(`pmdgTest.pending = true; document.querySelector('[data-pmdg-check]').click(); await layoutTest.settle();
-    pmdgTest.pending = false; await layoutTest.scenario('pmdg-777'); await layoutTest.settle();
+    pmdgTest.pending = false; await layoutTest.cockpitScenario('pmdg-777'); await layoutTest.settle();
     pmdgTest.resolve({ supported: true, files: [] }); await layoutTest.settle();`); await checked();
   assert.match(await panelText(), /777_Options.ini/);
   assert.doesNotMatch(await panelText(), /No options file found|737_Options.ini/);
   // A file picker completed for an old aircraft cannot replace the current card.
   await evaluate(`pmdgTest.choosePending = true; document.querySelector('[data-pmdg-choose]').click(); await layoutTest.settle();
-    pmdgTest.choosePending = false; await layoutTest.scenario('pmdg-737'); await layoutTest.settle();
+    pmdgTest.choosePending = false; await layoutTest.cockpitScenario('pmdg-737'); await layoutTest.settle();
     pmdgTest.resolveChoose({ success: true, file: { ...pmdgTest.choice.file, filename: '777_Options.ini' } }); await layoutTest.settle();`); await checked();
   assert.doesNotMatch(await panelText(), /777_Options.ini/);
-  await evaluate(`await layoutTest.scenario('fenix-a320');`);
+  await evaluate(`await layoutTest.cockpitScenario('fenix-a320');`);
   assert.equal(await evaluate(`return !!document.querySelector('[data-pmdg-sdk-setup]');`), false);
-  await evaluate(`delete window.electronAPI; await layoutTest.scenario('pmdg-737'); document.querySelector('[data-pmdg-sdk-setup]').open = true; await layoutTest.settle();`);
+  await evaluate(`delete window.electronAPI; await layoutTest.cockpitScenario('pmdg-737'); document.querySelector('[data-pmdg-sdk-setup]').open = true; await layoutTest.settle();`);
   assert.equal(await evaluate(`return document.querySelectorAll('[data-pmdg-open], [data-pmdg-check], [data-pmdg-choose]').length;`), 0, 'remote browser cannot invoke local actions');
   assert.match(await panelText(), /Windows desktop app/);
-  await evaluate(`delete navigator.clipboard; layoutTest.setSdkStatus('connected'); await layoutTest.remount();`);
+  await evaluate(`delete navigator.clipboard; layoutTest.setSdkStatus('connected'); await layoutTest.remountCockpit();`);
   win.setSize(1440, 1000);
   console.log('PMDG setup UX: responsive layout, profile selection, clipboard, focus, auto-refresh, recovery and remote fallback passed.');
 };

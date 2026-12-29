@@ -66,7 +66,7 @@ const DEFAULT_STALE_AFTER_MS = 2000;
 // message went to every screen at the telemetry rate. Recorders are unaffected:
 // they observe every tick before this cap. Keep it at or below 1000 ms: the
 // browser and toolbar treat aircraft values older than 2 s as unconfirmed
-// (frontend/src/aircraft/fresh-aircraft-value.js).
+// (frontend/src/aircraft/controls/fresh-aircraft-value.js).
 const AIRCRAFT_SPECIFIC_STATE_BROADCAST_INTERVAL_MS = 1000;
 const SAFE_ACTION_ID_RE = /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$/;
 

@@ -2,10 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { sendWs } from '../../../../app-shared.js';
 import { subscribeWsMessage, subscribeWsClose, subscribeWsOpen } from '../../../app/runtime-signals.js';
-import { useAircraftControlsStore } from '../../stores/aircraft-controls.js';
-import { createDeparturePreview } from '../../../aircraft/departure-preview.js';
-import { createPushbackControls } from '../../../aircraft/pushback-controls.js';
-import { TAXI_COPY } from '../../../aircraft/taxi-presentation.js';
+import { useAircraftControlsStore } from '../../stores/aircraft/aircraft-controls.js';
+import { createDeparturePreview } from '../../../aircraft/ground/departure-preview.js';
+import { createPushbackControls } from '../../../aircraft/ground/pushback-controls.js';
+import { TAXI_COPY } from '../../../aircraft/ground/taxi-presentation.js';
 
 const props = defineProps({ icao: { type: String, default: '' }, runway: { type: String, default: '' }, disabled: Boolean,
   primary: { type: Boolean, default: true }, visible: { type: Boolean, default: true } });

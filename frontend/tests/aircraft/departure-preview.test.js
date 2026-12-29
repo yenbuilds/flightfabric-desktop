@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createDeparturePreview } from '../../src/aircraft/departure-preview.js';
+import { createDeparturePreview } from '../../src/aircraft/ground/departure-preview.js';
 
 function fixture() {
   let time = 10000, serial = 0, snapshot;

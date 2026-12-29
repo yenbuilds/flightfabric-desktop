@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { presetObservation, presetSourceUnavailableReason } from '../../src/aircraft/preset-observation.js';
+import { presetObservation, presetSourceUnavailableReason } from '../../src/aircraft/panels/preset-observation.js';
 import { interpretAircraftVoiceCommand } from '../../src/voice/command-interpreter.js';
-import { formatAviationReadback } from '../../src/voice/local-readback.js';
+import { formatAviationReadback } from '../../src/voice/language/local-readback.js';
 import { createPinia, setActivePinia } from 'pinia';
-import { useAircraftControlsStore } from '../../src/vue/stores/aircraft-controls.js';
+import { useAircraftControlsStore } from '../../src/vue/stores/aircraft/aircraft-controls.js';
 import { createAircraftControlController } from '../../src/aircraft/control-controller.js';
 
 test('A380 presets require current profile and independently fresh system fields', () => {

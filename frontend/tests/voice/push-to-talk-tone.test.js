@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPushToTalkTone } from '../../src/voice/push-to-talk-tone.js';
+import { createPushToTalkTone } from '../../src/voice/audio/push-to-talk-tone.js';
 
 class FakeAudioContext {
   constructor() {

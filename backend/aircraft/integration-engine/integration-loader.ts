@@ -120,6 +120,7 @@ const { definitions } = require('../profiles/user-aircraft-schema.json');
 const validateDefaults = createDocumentValidator<NonNullable<AircraftIntegrationDefinition['controlDefaults']>>({
   definitions, $ref: '#/definitions/aircraft', type: 'object', properties: { presets: false },
 });
+const lightingTargets = { type: 'array', minItems: 1, maxItems: 12, uniqueItems: true, items: logicalIdSchema };
 const definitionSchema = strictObject({
   id: adapterIdSchema,
   aircraft: strictObject({ vendor: { type: 'string', minLength: 1 }, family: { type: 'string', minLength: 1 } }),
@@ -129,6 +130,7 @@ const definitionSchema = strictObject({
     com: { type: 'boolean' }, nav: { type: 'boolean' },
   }),
   presentation: strictObject({ templateId: adapterIdSchema, studioProfileKey: bundledProfileKeySchema,
+    directLighting: strictObject({ cockpit: lightingTargets, flood: lightingTargets, displays: lightingTargets }, ['cockpit']),
     cockpitLightingGroups: cockpitLightingGroupsSchema,
     cockpitLightingSwitches: cockpitLightingSwitchesSchema }, ['templateId']),
   commands: integrationCommandsSchema,
@@ -180,6 +182,18 @@ export function loadAircraftIntegrationDefinition(filePath: string, expectedId?:
             || (control.input && !['number', 'boolean'].includes(control.input)))) {
         throw new Error('Expected distinct direct lighting controls in controlDefaults');
       }
+    }
+    const { directLighting, cockpitLightingGroups } = integration.presentation;
+    if (directLighting) {
+      // A shipped scene can use only this profile's own reviewed percentage
+      // controls. Do not infer groups from input names or mix in new writes.
+      const targets = Object.values(directLighting).flat();
+      if (cockpitLightingGroups || targets.length > 12 || new Set(targets).size !== targets.length
+          || targets.some(id => {
+            const control = integration.controlDefaults?.add?.[id];
+            return !id.startsWith('user.') || !control?.inputEvent || control.input !== 'number'
+              || control.units !== 'percent' || control.min !== 0 || control.max !== 100 || control.step !== 1;
+          })) throw new Error('Expected distinct bundled percentage controls in directLighting');
     }
     // Keep an explicit ID visible to registry validation so a mismatch still fails.
     const fields: Record<string, AircraftIntegrationField> = {};

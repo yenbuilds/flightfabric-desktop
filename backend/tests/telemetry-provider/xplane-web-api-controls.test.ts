@@ -870,7 +870,7 @@ async function loadTestAircraft(fake: FakeServer, acfPath: string, icao: string)
 }
 
 function checkSpokenExamples(voice: ReturnType<typeof desktopVoiceConnection>) {
-  const { firstVoiceCommandExample } = require(path.resolve('frontend/src/voice/command-examples.js'));
+  const { firstVoiceCommandExample } = require(path.resolve('frontend/src/voice/setup/command-examples.js'));
   for (const command of voice.catalogue.commands) {
     const phrase = firstVoiceCommandExample([command])?.phrase;
     if (/^baro\.(captain|firstOfficer)\.exitStd$/.test(command.id)) {
@@ -1508,7 +1508,7 @@ test('stock aircraft select each named flap detent with one absolute write and s
   const fake = await startFakeWebApi({ versions: ['v1'], datarefs: { [handle]: 310, [altitude]: 311 } });
   t.after(fake.close);
   const { makeFlapsObj } = require('../../aircraft/state/flaps');
-  const { flapResultText } = require(path.resolve('frontend/src/aircraft/command-result-presentation.js'));
+  const { flapResultText } = require(path.resolve('frontend/src/aircraft/controls/command-result-presentation.js'));
   const aircraft = [
     { file: stockIdentity.acfPath, icao: 'B738', words: ['up', 'one', 'two', 'five', 'ten', 'fifteen', 'twenty five', 'three zero', 'forty'],
       labels: ['UP', '1', '2', '5', '10', '15', '25', '30', '40'], retractedPhrase: 'zero', retractedValue: '0', unsupported: 'full' },
@@ -1859,8 +1859,8 @@ test('desktop push to talk routes recorded heading targets and guidance modes to
   await engine.initialize();
   const fromFrontend = require('node:module').createRequire(path.resolve('frontend/package.json'));
   const pinia = fromFrontend('pinia').createPinia();
-  const controlsStore = fromFrontend('./src/vue/stores/aircraft-controls.js').useAircraftControlsStore(pinia);
-  const voiceStore = fromFrontend('./src/vue/stores/voice-control.js').useVoiceControlStore(pinia);
+  const controlsStore = fromFrontend('./src/vue/stores/aircraft/aircraft-controls.js').useAircraftControlsStore(pinia);
+  const voiceStore = fromFrontend('./src/vue/stores/voice/voice-control.js').useVoiceControlStore(pinia);
   const results = new EventEmitter();
   const aircraft = fromFrontend('./src/aircraft/control-controller.js').createAircraftControlController({
     aircraftControlsStore: controlsStore, WebSocketRef: { OPEN: 1 }, getWs: () => transport.ws,
@@ -1957,7 +1957,7 @@ test('desktop push to talk routes recorded heading targets and guidance modes to
   const zibo = await loadTestAircraft(fake, 'Aircraft/B737-800X/b738.acf', 'B738');
   aircraft.setActiveProfileToken({ _profileKey: zibo.catalogue.profileKey, profileRevision: zibo.catalogue.profileRevision });
   aircraft.applyControlCapabilities(zibo.capabilities);
-  const { createAutopilotPanel } = fromFrontend('./src/aircraft/autopilot-panel.js');
+  const { createAutopilotPanel } = fromFrontend('./src/aircraft/avionics/autopilot-panel.js');
   createAutopilotPanel({ aircraftControl: aircraft, aircraftControlsStore: controlsStore }).bindControls();
   const panelReply = once(results, 'result');
   assert.equal(await controlsStore.requestControlCommand({ type: 'selector-set', mode: 'hdg', value: 180 }), true);
@@ -2194,7 +2194,7 @@ test('stock 737 flap telemetry shows the selected lever detent while the surface
   t.after(fake.close);
   const { makeFlapsObj } = require('../../aircraft/state/flaps');
   const fromFrontend = require('node:module').createRequire(path.resolve('frontend/package.json'));
-  const flight = fromFrontend('./src/vue/stores/flight.js').useFlightStore(fromFrontend('pinia').createPinia());
+  const flight = fromFrontend('./src/vue/stores/flight/flight.js').useFlightStore(fromFrontend('pinia').createPinia());
   async function readFlaps() {
     const frame = await fake.provider.nextFrame();
     const value = makeFlapsObj(frame.flaps, frame.flapsIndex, frame.flapsAngleDeg);
@@ -2260,7 +2260,7 @@ test('a denied X-Plane voice write reports a refusal and a later permitted write
 test('a lost acknowledgement after a relative flap press reports an unconfirmed selection and sends one press', async (t) => {
   const fake = await startFakeWebApi({ commands: { 'sim/flight_controls/flaps_down': 101 } });
   t.after(fake.close);
-  const { flapResultText } = require(path.resolve('frontend/src/aircraft/command-result-presentation.js'));
+  const { flapResultText } = require(path.resolve('frontend/src/aircraft/controls/command-result-presentation.js'));
   const voice = desktopVoiceConnection(fake);
   let detent = 0;
   fake.intercept((method, url, respond, dropReply) => {
@@ -2295,7 +2295,7 @@ test('a lost acknowledgement after a relative flap press reports an unconfirmed 
 test('pausing after the simulator applies a flap press preserves the acknowledged delivery in voice feedback', async (t) => {
   const fake = await startFakeWebApi({ commands: { 'sim/flight_controls/flaps_down': 101 } });
   t.after(fake.close);
-  const { flapResultText } = require(path.resolve('frontend/src/aircraft/command-result-presentation.js'));
+  const { flapResultText } = require(path.resolve('frontend/src/aircraft/controls/command-result-presentation.js'));
   const voice = desktopVoiceConnection(fake);
   let acknowledgePress: () => void;
   const pressed = new Promise<void>(resolve => {

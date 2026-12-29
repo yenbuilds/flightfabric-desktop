@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { useAircraftControlsStore } from '../../../stores/aircraft-controls.js';
+import { useAircraftControlsStore } from '../../../stores/aircraft/aircraft-controls.js';
 import { parseMcpDraftNumber, submitMcpDraft, useMcpNumericDrafts } from '../mcp-input.js';
 
 const props = defineProps({

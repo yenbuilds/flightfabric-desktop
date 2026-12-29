@@ -81,8 +81,8 @@ import AircraftSectionRibbon from '../AircraftSectionRibbon.vue';
 import { parseMcpDraftNumber, submitMcpDraft } from '../mcp-input.js';
 import FenixThrottleControl from './FenixThrottleControl.vue';
 import FenixApproachControls from './FenixApproachControls.vue';
-import { useAircraftControlsStore } from '../../../stores/aircraft-controls.js';
-import { useAircraftSpecificStore } from '../../../stores/aircraft-specific.js';
+import { useAircraftControlsStore } from '../../../stores/aircraft/aircraft-controls.js';
+import { useAircraftSpecificStore } from '../../../stores/aircraft/aircraft-specific.js';
 
 const props = defineProps({
   values: {

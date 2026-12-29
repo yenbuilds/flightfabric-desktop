@@ -8,13 +8,14 @@ const RELEASE_PATH_PREFIXES = [
   '/yenbuilds/flight-fabric/releases',
   '/yenbuilds/flightfabric-desktop/releases',
 ];
-// Allow the fixed first-party entry point, not arbitrary website paths or targets.
-const SUPPORT_URL = 'https://www.flightfabric.com/support/';
+
+const WEBSITE_HOSTS = new Set([
+  'flightfabric.com',
+  'www.flightfabric.com',
+  'docs.mobiflight.com',
+]);
 
 const FIXED_EXTERNAL_URLS = new Set([
-  SUPPORT_URL,
-  'https://docs.mobiflight.com/guides/wasm-module/enable-in-msfs2024/',
-  'https://docs.mobiflight.com/guides/wasm-module/wasm-reinstall/',
   'https://leafletjs.com/',
   'https://www.openstreetmap.org/copyright',
 ]);
@@ -44,6 +45,10 @@ function resolveAllowedExternalUrl(rawUrl) {
     const version = parsed.searchParams.get('version');
     if (RELEASE_VERSION.test(version) && parsed.href === `https://www.flightfabric.com/?version=${version}`) {
       return parsed.href;
+    }
+    if (WEBSITE_HOSTS.has(parsed.hostname)) {
+      // The search and hash getters miss a trailing bare ? or #.
+      return parsed.href === parsed.origin + parsed.pathname ? parsed.href : null;
     }
     if (parsed.search || parsed.hash) return null;
 

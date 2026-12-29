@@ -1,10 +1,10 @@
 import { createApp, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import SystemTabShell from '../../frontend/src/vue/components/SystemTabShell.vue';
+import SystemTabShell from '../../frontend/src/vue/components/system/SystemTabShell.vue';
 import { setAppService } from '../../frontend/app-shared.js';
-import { useProfilesStore } from '../../frontend/src/vue/stores/profiles.js';
-import { useStatusStore } from '../../frontend/src/vue/stores/status.js';
-import { useSystemHostStore } from '../../frontend/src/vue/stores/system-host.js';
+import { useProfilesStore } from '../../frontend/src/vue/stores/aircraft/profiles.js';
+import { useStatusStore } from '../../frontend/src/vue/stores/system/status.js';
+import { useSystemHostStore } from '../../frontend/src/vue/stores/system/system-host.js';
 
 const pinia = createPinia(); setActivePinia(pinia);
 const profiles = useProfilesStore(), status = useStatusStore();

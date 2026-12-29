@@ -2,6 +2,9 @@
 
 import { normalizeComFrequencyMhz } from '../../utils/radio-frequency.js';
 import { encodeSquawkBco16 } from '../../utils/transponder-code.js';
+const { hasPersonalVoiceAlias } = require('../../../shared/voice-phrases.js') as {
+  hasPersonalVoiceAlias(phrase: string, aliases: Record<string, unknown>): boolean;
+};
 import { compileAircraft, userAircraft, type AircraftControlCompiler, type CompiledAircraft } from './user-aircraft';
 import type { AircraftIntegrationDefinition } from '../integration-engine/integration-types.js';
 import type { LightingPresetGroup, LightingPresetSwitch } from '../integration-engine/schemas/cockpit-lighting-schema.js';
@@ -50,6 +53,24 @@ function withShortSettingPatterns(speech: AircraftCommandDefinition['speech']): 
   const short = speech.patterns.filter(pattern => pattern.startsWith('set ') && pattern.includes('{value}'))
     .map(pattern => pattern.slice(4));
   return { ...speech, patterns: [...new Set([...speech.patterns, ...short])] };
+}
+
+// Panel Studio and paired screens never receive personal aliases. Omit any
+// built-in hint they redirect, leaving the desktop voice catalogue intact.
+export function filterPanelVoiceHints<T extends Pick<AircraftCommandDefinition, 'speech'>>(
+  commands: T[], aliases?: Record<string, unknown>,
+): T[] {
+  if (!aliases) return commands;
+  return commands.map(command => {
+    const speech = command?.speech;
+    if (!speech || !Array.isArray(speech.patterns)) return command;
+    const patterns = speech.patterns.filter(pattern => typeof pattern === 'string' && !hasPersonalVoiceAlias(pattern, aliases));
+    const hidden = speech.example && hasPersonalVoiceAlias(speech.example, aliases);
+    if (!hidden && patterns.length === speech.patterns.length) return command;
+    const filtered = { ...speech, patterns };
+    if (hidden) delete filtered.example;
+    return { ...command, speech: filtered };
+  });
 }
 
 // An omitted target stays incomplete even if this aircraft lacks the control.
@@ -249,6 +270,42 @@ export function resolveAircraftCommandConfiguration(profile: unknown): AircraftC
   return resolveProfileControls(profile)?.configuration ?? baseCommandConfiguration(profile);
 }
 
+// These are editable starting values, not new aircraft mappings. Studio shows
+// the same targets that the aircraft's own lighting bindings expand below.
+function addCockpitPresets(
+  bindings: AircraftCommandBinding[],
+  groups: NonNullable<AircraftIntegrationDefinition['presentation']['directLighting']>,
+  definitions = AIRCRAFT_COMMAND_DEFINITIONS,
+) {
+  for (const [id, cockpit, flood, displays] of [
+    ['configuration.cockpit.day', 10, 0, 90], ['configuration.cockpit.night', 25, 5, 45],
+  ] as const) {
+    const presetTargets = [
+      ...groups.cockpit.map(command => ({ command, value: cockpit })),
+      ...(groups.flood ?? []).map(command => ({ command, value: flood })),
+      ...(groups.displays ?? []).map(command => ({ command, value: displays })),
+    ];
+    const actions: { label: string; request: AircraftCommandRequest }[] = [];
+    const fields: string[] = [];
+    const labels: string[] = [];
+    for (const { command, value } of presetTargets) {
+      const binding = bindings.find(item => item.commandId === command);
+      if (!binding || (binding.kind !== 'input' && binding.kind !== 'input-sequence')) return;
+      const requests = requestsForBinding(binding, { value });
+      if (!requests?.length) return;
+      const label = binding.label || definitions[command].label;
+      actions.push(...requests.map(step => step.label ? step : { ...step, label }));
+      fields.push(...(binding.brightnessFields ?? []));
+      labels.push(`${label} ${value}%`);
+    }
+    bindings.push(Object.freeze({
+      ...sequence(id, labels.join(' · '), actions),
+      presetTargets: Object.freeze(presetTargets.map(target => Object.freeze(target))),
+      ...(fields.length ? { brightnessFields: Object.freeze(fields) } : {}),
+    }));
+  }
+}
+
 function baseCommandConfiguration(profile: unknown): AircraftCommandConfiguration {
   const adapterId = getDeclaredAdapterId(profile);
   const controls = (profile as GenericRecord | null)?.integration?.controls;
@@ -311,6 +368,11 @@ function baseCommandConfiguration(profile: unknown): AircraftCommandConfiguratio
       } : {}),
     }));
   }
+  addCockpitPresets(bindings, {
+    cockpit: ['configuration.lighting.cockpit'],
+    ...(hasAmbient ? { flood: ['configuration.lighting.flood'] } : {}),
+    displays: ['configuration.lighting.displays'],
+  });
   return Object.freeze({ id: adapterId, bindings: Object.freeze(bindings) });
 }
 
@@ -457,13 +519,19 @@ function bundledControls(profile: unknown): CompiledAircraft | undefined {
   const record = profile as GenericRecord | null;
   if (!record || record.simulator !== 'msfs' || record.abstract) return;
   const profileKey = record._profileKey;
-  const defaults = defaultAircraftIntegrationRegistry.resolveIntegration(getDeclaredAdapterId(record), { profileKey })?.controlDefaults;
+  const integration = defaultAircraftIntegrationRegistry.resolveIntegration(getDeclaredAdapterId(record), { profileKey });
+  const defaults = integration?.controlDefaults;
   if (!defaults || defaults.override !== profileKey) return;
   const cached = compiledDefaults.get(record);
   if (cached && cached.key === profileKey) return cached;
   const compiled = compileAircraft(defaults, controlCompiler(() => ({
     profile: record, name: record.name, ...baseCommandConfiguration(record),
   })), true);
+  if (integration?.presentation.directLighting) {
+    const bindings = [...compiled.configuration.bindings];
+    addCockpitPresets(bindings, integration.presentation.directLighting, compiled.configuration.definitions);
+    compiled.configuration.bindings = bindings;
+  }
   compiledDefaults.set(record, compiled);
   return compiled;
 }
@@ -643,6 +711,7 @@ export function buildAircraftCommandCatalogue(
   profile: unknown,
   options: {
     profileRevision?: unknown;
+    excludeAircraftAliases?: boolean;
     resolveControl: (request: unknown) => GenericRecord;
   },
 ) {
@@ -694,22 +763,26 @@ export function buildAircraftCommandCatalogue(
     if (allRoutesAvailable) commands.push(descriptor);
   }
   const local = userAircraft.get(profile);
-  // These commands have no UI entries or toolbar permission. Send only the
-  // available descriptors to the desktop. The steps never leave the backend.
-  const localCommands: AircraftCommandDefinition[] = [];
-  for (const commandId of configuration.presets?.keys() ?? []) {
+  // Isolate personal descriptors for per-socket projection. A panel needs
+  // the affected dimmers to retire drafts, never the underlying sequence.
+  const localCommands: (AircraftCommandDefinition & { brightnessFields?: string[] })[] = [];
+  for (const [commandId, steps] of configuration.presets ?? []) {
     const resolved = resolveConfiguredCommand({
       commandId, input: {}, profileKey: null, profileRevision: null, requestId: null,
     }, configuration);
     if (resolved.ok && resolved.controlRequests.every((request: AircraftCommandRequest) => options.resolveControl(request).ok)) {
-      localCommands.push(resolved.definition);
+      const brightnessFields = [...new Set(steps.flatMap(step =>
+        commands.find(command => command.id === step.command)?.brightnessFields ?? []))];
+      localCommands.push({ ...resolved.definition, ...(brightnessFields.length ? { brightnessFields } : {}) });
     }
   }
   const defaults = bundledControls(local?.profile ?? profile);
   // Resolve identical keys once. Keep the source priority for spoken values
   // where a literal and a different {value} key can match the same transcript.
   const personalAliases: Record<string, CompiledAircraft['aliases'][string] & { priority?: number }> = {};
-  for (const [priority, aliases] of [defaults?.aliases, userAircraft.aliases, local?.aliases].entries()) {
+  // Studio needs the command a phrase would select without the aircraft file's override.
+  const aircraftAliases = options.excludeAircraftAliases ? undefined : local?.aliases;
+  for (const [priority, aliases] of [defaults?.aliases, userAircraft.aliases, aircraftAliases].entries()) {
     if (!aliases) continue;
     for (const [phrase, alias] of Object.entries(aliases)) {
       // A replaced control must not inherit phrases for a different target.
@@ -737,6 +810,7 @@ module.exports = {
   resolveProfileControls,
   cockpitLightingGroups,
   buildAircraftCommandCatalogue,
+  filterPanelVoiceHints,
   resolveAircraftCommandConfiguration,
   resolveAircraftCommandRequest,
 };

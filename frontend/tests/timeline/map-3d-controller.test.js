@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPinia, setActivePinia } from 'pinia';
 import { nextTick, reactive } from 'vue';
-import { useTimelineStore } from '../../src/vue/stores/timeline.js';
+import { useTimelineStore } from '../../src/vue/stores/logbook/timeline.js';
 import { initTimelinePage } from '../../src/timeline/bootstrap.js';
-import { createTimelineMap3dController } from '../../src/timeline/map-3d-controller.js';
-import { createTimelineMapViewSwitch } from '../../src/timeline/map-view-switch.js';
-import { createScrubber } from '../../src/timeline/scrubber.js';
-import { createPFD } from '../../src/timeline/pfd.js';
-import { getEventPosition } from '../../src/timeline/event-map-presentation.js';
+import { createTimelineMap3dController } from '../../src/timeline/map/controller-3d.js';
+import { createTimelineMapViewSwitch } from '../../src/timeline/map/view-switch.js';
+import { createScrubber } from '../../src/timeline/replay/scrubber.js';
+import { createPFD } from '../../src/timeline/pfd/instruments.js';
+import { getEventPosition } from '../../src/timeline/map/event-markers.js';
 import {
   createFakeScene,
   createFakeThreeLoader,

@@ -1,10 +1,10 @@
 import { createApp, h, nextTick, reactive } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import Panel from '../../frontend/src/vue/components/aircraft-specific/templates/FbwA32nxAircraftPanel.vue';
-import Transponder from '../../frontend/src/vue/components/TransponderControls.vue';
+import Transponder from '../../frontend/src/vue/components/avionics/TransponderControls.vue';
 import FbwA32nxMcduMinimums from '../../frontend/src/vue/components/aircraft-specific/FbwA32nxMcduMinimums.vue';
-import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft-specific.js';
-import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft-controls.js';
+import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft/aircraft-specific.js';
+import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft/aircraft-controls.js';
 import '../../frontend/index.css';
 
 const pinia = createPinia(); setActivePinia(pinia);

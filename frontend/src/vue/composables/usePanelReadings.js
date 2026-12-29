@@ -1,13 +1,14 @@
 import { computed, ref, watch } from 'vue';
-import { freshAircraftValue } from '../../aircraft/fresh-aircraft-value.js';
-import { readBaroDisplay } from '../../aircraft/baro.js';
-import { parseComRadioFrequency } from '../../aircraft/com-radio.js';
-import { freshNavRadios, parseNavRadioFrequency } from '../../aircraft/nav-radio.js';
-import { presetObservation, presetPendingReason, presetSourceUnavailableReason } from '../../aircraft/preset-observation.js';
-import { useAircraftControlsStore } from '../stores/aircraft-controls.js';
-import { useAircraftPanelsStore } from '../stores/aircraft-panels.js';
-import { useAircraftSpecificStore } from '../stores/aircraft-specific.js';
-import { useFlightStore } from '../stores/flight.js';
+import { freshAircraftValue } from '../../aircraft/controls/fresh-aircraft-value.js';
+import { readBaroDisplay } from '../../aircraft/avionics/baro.js';
+import { parseComRadioFrequency } from '../../aircraft/avionics/com-radio.js';
+import { freshNavRadios, parseNavRadioFrequency } from '../../aircraft/avionics/nav-radio.js';
+import { presetObservation, presetPendingReason, presetSourceUnavailableReason } from '../../aircraft/panels/preset-observation.js';
+import { brightnessReading } from '../../aircraft/panels/preset-presentation.js';
+import { useAircraftControlsStore } from '../stores/aircraft/aircraft-controls.js';
+import { useAircraftPanelsStore } from '../stores/aircraft/aircraft-panels.js';
+import { useAircraftSpecificStore } from '../stores/aircraft/aircraft-specific.js';
+import { useFlightStore } from '../stores/flight/flight.js';
 
 // Only observed values drive instrument positions. Targets and command
 // feedback live in the controls UI and never become an aircraft reading.
@@ -110,6 +111,12 @@ export function panelPresetReading(command, aircraft, controls, at = Date.now())
   const reason = presetSourceUnavailableReason(command, aircraft, catalogue, at)
     || presetPendingReason(command, catalogue, key => controls.isCommandPending(key))
     || (observation?.inhibitsRequest ? observation.label : '');
+  const slider = command.id.startsWith('configuration.lighting.');
+  if (slider || command.brightnessFields?.length) {
+    const lights = brightnessReading(command, aircraft, catalogue, at);
+    if (slider) return { reason: reason || lights.reason, text: lights.text, value: lights.position, switches: lights.switches };
+    return { reason: reason || lights.reason, text: observation?.label };
+  }
   return { reason, text: observation?.label };
 }
 
@@ -316,6 +323,10 @@ function designReadings(catalogue, template) {
   const instruments = computed(() => {
     const values = {};
     for (const { id, input } of Object.values(catalogue.aircraftCommandCatalogue.commands)) {
+      if (id.startsWith('configuration.lighting.')) {
+        values[id] = { value: 50, text: '50%' };
+        continue;
+      }
       const receiver = /^radios\.((?:com|nav)[12])\.(swap|setStandby|switchTo)$/.exec(id);
       if (receiver) {
         const [active, standby] = sampleChannels[receiver[1]];
@@ -347,6 +358,8 @@ export function usePanelReadings(visible, template, designCatalogue = null) {
   const controls = useAircraftControlsStore();
   const indicated = computed(() => Object.values(controls.aircraftCommandCatalogue.commands)
     .filter(command => command.indication || command.dial));
+  const presets = computed(() => Object.values(controls.aircraftCommandCatalogue.commands)
+    .filter(command => command.kind === 'preset'));
   const now = ref(Date.now());
   const refreshReadings = () => { now.value = Date.now(); };
 
@@ -394,8 +407,7 @@ export function usePanelReadings(visible, template, designCatalogue = null) {
     }
     readBarometers(result, fields, controls);
     readRadios(result, controls, read, at);
-    const start = controls.getAircraftCommand('configuration.apu.start');
-    if (start?.kind === 'preset') result[start.id] = panelPresetReading(start, aircraft, controls, at);
+    for (const command of presets.value) result[command.id] = panelPresetReading(command, aircraft, controls, at);
     const arm = result['surfaces.spoilersArmed.set'];
     const brake = result['surfaces.spoilers.set'];
     if (arm?.value === true && brake?.value === 'retracted') {

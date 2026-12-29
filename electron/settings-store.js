@@ -42,7 +42,11 @@ const {
   parseProfileLocator,
 } = loadBackendRuntimeModule(path.join('aircraft', 'profiles', 'aircraft-profile-identity.js'));
 
-const { APP_SETTINGS_DEFAULTS, sanitizeSimulatorProtocol } = loadBackendRuntimeModule(path.join('..', 'shared', 'app-settings-shared.js'));
+const {
+  APP_SETTINGS_DEFAULTS,
+  assertDistinctNetworkPorts,
+  sanitizeSimulatorProtocol,
+} = loadBackendRuntimeModule(path.join('..', 'shared', 'app-settings-shared.js'));
 
 const APP_DATA_DIR = getAppDataRoot();
 const USER_SETTINGS_FILE = resolveSettingsFilePath();
@@ -183,6 +187,7 @@ function createSettingsStore({ settingsFile = USER_SETTINGS_FILE, logger = () =>
   function saveSettings(payload) {
     try {
       const sanitized = sanitizeLauncherSettings(payload);
+      assertDistinctNetworkPorts(sanitized);
       const current = readUserSettingsFile();
       const updated = applyLauncherSettingsToUserSettings(current, sanitized);
       writeUserSettingsFile(updated);

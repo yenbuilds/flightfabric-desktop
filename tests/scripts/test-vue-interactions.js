@@ -444,20 +444,20 @@ async function main() {
       writeRememberedAircraftSection,
     },
   ] = await Promise.all([
-    import(toFrontendUrl('src', 'vue', 'stores', 'tabs.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'settings-editor.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'settings-form.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'settings-ui.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'status.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'flight.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'live-map.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'preferences.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'timeline.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'logbook.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-controls.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-specific.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'landing.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'profiles.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'tabs.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'settings-editor.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'settings-form.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'settings-ui.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'system', 'status.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'flight.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'live-map.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'settings', 'preferences.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'logbook', 'timeline.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'logbook', 'logbook.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'aircraft', 'aircraft-controls.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'aircraft', 'aircraft-specific.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'flight', 'landing.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'aircraft', 'profiles.js')),
     import(toFrontendUrl('src', 'app', 'preferences.js')),
     import(toFrontendUrl('src', 'app', 'settings-controller.js')),
     import(toFrontendUrl('src', 'app', 'message-handlers.js')),
@@ -467,9 +467,9 @@ async function main() {
     import(toFrontendUrl('src', 'app', 'runtime-signals.js')),
     import(toFrontendUrl('app-shared.js')),
     import(toFrontendUrl('src', 'tabs', 'runtime.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'prompts.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'support.js')),
-    import(toFrontendUrl('src', 'vue', 'stores', 'whats-new.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'prompts.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'support.js')),
+    import(toFrontendUrl('src', 'vue', 'stores', 'shell', 'whats-new.js')),
     import(toFrontendUrl('src', 'support', 'runtime.js')),
     import(toFrontendUrl('src', 'app', 'whats-new.js')),
     import(toFrontendUrl('src', 'profiles', 'runtime.js')),
@@ -477,10 +477,10 @@ async function main() {
     import(toFrontendUrl('src', 'logbook', 'runtime.js')),
     import(toFrontendUrl('src', 'telemetry', 'display.js')),
     import(toFrontendUrl('src', 'telemetry', 'warnings.js')),
-    import(toFrontendUrl('src', 'aircraft', 'control-ui.js')),
-    import(toFrontendUrl('src', 'aircraft', 'autopilot-targets.js')),
+    import(toFrontendUrl('src', 'aircraft', 'controls', 'control-ui.js')),
+    import(toFrontendUrl('src', 'aircraft', 'avionics', 'autopilot-targets.js')),
     import(toFrontendUrl('src', 'aircraft', 'control-controller.js')),
-    import(toFrontendUrl('src', 'aircraft', 'autopilot-panel.js')),
+    import(toFrontendUrl('src', 'aircraft', 'avionics', 'autopilot-panel.js')),
     import(toFrontendUrl('src', 'vue', 'composables', 'useVisualViewportCssVars.js')),
     import(toFrontendUrl('src', 'landing', 'controller.js')),
     import(toFrontendUrl('src', 'landing', 'mock-runtime.js')),
@@ -490,12 +490,12 @@ async function main() {
     import(toFrontendUrl('src', 'timeline', 'page-controller.js')),
     import(toFrontendUrl('src', 'timeline', 'bootstrap.js')),
     import(toFrontendUrl('src', 'timeline', 'runtime.js')),
-    import(toFrontendUrl('src', 'timeline', 'map-controller.js')),
-    import(toFrontendUrl('src', 'timeline', 'scrubber.js')),
-    import(toFrontendUrl('src', 'timeline', 'altitude-profile.js')),
-    import(toFrontendUrl('src', 'timeline', 'pfd.js')),
-    import(toFrontendUrl('src', 'timeline', 'pfd-overlay.js')),
-    import(toFrontendUrl('src', 'timeline', 'landing-detail.js')),
+    import(toFrontendUrl('src', 'timeline', 'map', 'controller-2d.js')),
+    import(toFrontendUrl('src', 'timeline', 'replay', 'scrubber.js')),
+    import(toFrontendUrl('src', 'timeline', 'replay', 'altitude-profile.js')),
+    import(toFrontendUrl('src', 'timeline', 'pfd', 'instruments.js')),
+    import(toFrontendUrl('src', 'timeline', 'pfd', 'overlay.js')),
+    import(toFrontendUrl('src', 'timeline', 'events', 'landing-detail.js')),
     import(toFrontendUrl('src', 'landing', 'approach-profile-renderer.js')),
     import(toFrontendUrl('src', 'vue', 'components', 'aircraft-specific', 'aircraft-section-memory.js')),
   ]);
@@ -2644,6 +2644,22 @@ async function main() {
     assert.match(aircraftControlsStore.feedback.routeText, /verify aircraft state/i, 'partial preset page feedback should tell the pilot what to do next');
     assert.match(toasts.at(-1).message, /3 of 8 steps completed before failure/i, 'partial preset failure toast should preserve aggregate progress');
     assert.match(toasts.at(-1).message, /verify aircraft state/i, 'partial preset failure toast should tell the pilot what to do next');
+
+    for (const error of [
+      'Aircraft control request failed.',
+      'Preset stopped at APU master ON. Earlier changes are unconfirmed.',
+    ]) {
+      controller.handleResult({
+        ok: false, commandId: 'user.preset.ramp', code: 'write_failed', executionStarted: true,
+        completedStepCount: 1, stepCount: 3, unconfirmedStepCount: 1, failedStepLabel: 'APU master ON', error,
+      });
+      for (const text of [aircraftControlsStore.feedback.routeText, toasts.at(-1).message]) {
+        assert.match(text, /1 of 3 steps.*1 unconfirmed/i, 'partial preset progress must distinguish missing readback');
+        assert.equal(text.match(/unconfirmed/gi).length, 1, 'desktop and paired screens should each warn once');
+        assert.match(text, /APU master ON/);
+        assert.match(text, /verify aircraft state/i);
+      }
+    }
 
     controller.handleResult({
       ok: false,
@@ -9185,7 +9201,7 @@ async function main() {
 
   console.log(`\n${'-'.repeat(50)}`);
   await test('NAV telemetry follows the live message path and rejects obsolete aircraft generations', async () => {
-    const { parseNavRadioFrequency } = await import(toFrontendUrl('src', 'aircraft', 'nav-radio.js'));
+    const { parseNavRadioFrequency } = await import(toFrontendUrl('src', 'aircraft', 'avionics', 'nav-radio.js'));
     for (const value of ['108', '110.3', '110,30', '117.95']) assert.equal(parseNavRadioFrequency(value), Number(value.replace(',', '.')));
     for (const value of ['', '107.95', '118', '110.31', '110.325', '1.1e2', '110MHz', null]) assert.equal(parseNavRadioFrequency(value), null);
     const controls = useAircraftControlsStore();
@@ -9284,7 +9300,7 @@ async function main() {
       send() {}
       receive(message) { this.onmessage({ data: JSON.stringify(message) }); }
     };
-    const { useVoiceControlStore } = await import(toFrontendUrl('src','vue','stores','voice-control.js'));
+    const { useVoiceControlStore } = await import(toFrontendUrl('src','vue','stores','voice','voice-control.js'));
     setActivePinia(createPinia());
     const aircraftSpecific = useAircraftSpecificStore(), flight = useFlightStore();
     const unsubscribe = subscribeWsClose(() => aircraftSpecific.clearSnapshot('disconnected'));

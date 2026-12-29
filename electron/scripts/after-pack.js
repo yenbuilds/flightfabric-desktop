@@ -10,13 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const rcedit = require('rcedit');
 const { assertAircraftReleaseFiles } = require('../../scripts/release-profile-loader');
-
-const REQUIRED_SHARED_RUNTIME_FILES = [
-  'app-settings-shared.js',
-  'flight-phases.js',
-  'rust-sidecar-artifact.js',
-  'violation-rules.js',
-];
+const { REQUIRED_SHARED_RUNTIME_FILES } = require('../../scripts/backend-runtime-paths');
 
 const RUNTIME_MODULE_EXCLUDED_DIRECTORIES = new Set([
   '.github',

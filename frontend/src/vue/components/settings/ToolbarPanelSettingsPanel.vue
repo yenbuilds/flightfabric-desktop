@@ -1,0 +1,146 @@
+<script setup>
+import { nextTick, ref, watch } from 'vue';
+import HelpTooltip from '../shared/HelpTooltip.vue';
+import SettingsSectionWatermark from './SettingsSectionWatermark.vue';
+import { useToolbarPanelStore } from '../../stores/settings/toolbar-panel.js';
+
+const toolbarPanel = useToolbarPanelStore();
+const refreshButton = ref(null);
+
+// The settings runtime binds the desktop API after this section mounts, so
+// load the status when the binding arrives rather than on mount.
+watch(
+  () => toolbarPanel.available,
+  (available) => {
+    if (available && !toolbarPanel.hasLoaded) toolbarPanel.refresh();
+  },
+  { immediate: true },
+);
+
+const TONE_CHIP = Object.freeze({
+  good: 'ff-status-chip-success',
+  warn: 'ff-status-chip-warning',
+  danger: 'ff-status-chip-danger',
+  muted: 'ff-status-chip',
+});
+
+function chipClass(tone) {
+  return TONE_CHIP[tone] || TONE_CHIP.muted;
+}
+
+function isBusy(row, action) {
+  return toolbarPanel.busyInstallId === row.installId && toolbarPanel.busyAction === action;
+}
+
+function confirmRemove(row) {
+  return window.confirm(`Remove the FlightFabric toolbar package from ${row.label}?\n\nClose MSFS first. This deletes the flightfabric-toolbar package files from each available Community folder. Other add-ons are left untouched.`);
+}
+
+async function remove(row, event) {
+  const button = event.currentTarget;
+  const hadFocus = button === document.activeElement;
+  if (!confirmRemove(row)) return;
+  await toolbarPanel.uninstall(row.installId);
+  await nextTick();
+  if (hadFocus && !button.isConnected && document.activeElement === document.body) {
+    refreshButton.value?.focus({ preventScroll: true });
+  }
+}
+</script>
+
+<template>
+  <section id="settings-toolbar-panel" class="settings-panel settings-panel--wide settings-panel--illustrated scroll-mt-4" aria-labelledby="settings-toolbar-panel-title" tabindex="-1">
+    <SettingsSectionWatermark kind="toolbar" />
+    <div class="settings-panel-header">
+      <div class="settings-panel-title-row">
+        <div id="settings-toolbar-panel-title" class="settings-panel-title">MSFS 2024 toolbar panel</div>
+        <HelpTooltip label="MSFS toolbar panel help">Connects to this PC only. Settings, recordings and Logbook stay in the desktop app.</HelpTooltip>
+      </div>
+    </div>
+
+    <p class="text-xs leading-relaxed text-muted-fg">
+      Flight plans, aircraft controls and voice status inside MSFS.
+    </p>
+
+    <div v-if="!toolbarPanel.available" id="toolbar-panel-desktop-only" class="mt-4 rounded-lg border border-border/60 bg-panel-subtle/60 px-4 py-3 text-xs leading-relaxed text-muted-fg">
+      Install from FlightFabric on your simulator PC. Installation is unavailable in a browser.
+    </div>
+
+    <template v-else>
+      <p class="mt-3 text-xs text-muted-fg">Close MSFS before changing the toolbar. Back up any edits to its files first.</p>
+
+      <div id="toolbar-panel-source-error" v-if="toolbarPanel.sourceError" class="mt-4 rounded-r-lg border-l-2 border-danger/70 bg-danger/5 px-4 py-3 text-xs leading-relaxed text-danger">
+        {{ toolbarPanel.sourceError }}
+      </div>
+
+      <div id="toolbar-panel-installs" class="mt-4 divide-y divide-border/50 rounded-lg border border-border/60 bg-panel-subtle/40">
+        <div v-if="toolbarPanel.loading && !toolbarPanel.hasLoaded" class="px-4 py-3 text-xs text-muted-fg">Checking your MSFS 2024 installations...</div>
+        <div v-else-if="toolbarPanel.hasLoaded && !toolbarPanel.hasFoundInstall" id="toolbar-panel-no-installs" class="px-4 py-3 text-xs leading-relaxed text-muted-fg">
+          No MSFS 2024 installation was found in the Microsoft Store or Steam locations.
+        </div>
+        <div
+          v-for="row in toolbarPanel.rows"
+          v-show="row.found"
+          :key="row.key"
+          class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between"
+          :data-toolbar-install="row.installId"
+        >
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-medium text-fg">{{ row.label }}</span>
+              <span :class="chipClass(row.tone)" data-toolbar-status>{{ row.statusLabel }}</span>
+            </div>
+            <p v-if="row.detail" class="mt-1 text-xs leading-relaxed text-muted-fg">{{ row.detail }}</p>
+            <p v-if="row.communityFolder" class="mt-1 break-all text-[11px] text-gray-500" style="font-family: var(--ff-font-mono);">{{ row.communityFolder }}</p>
+          </div>
+          <div class="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              v-if="row.canInstall"
+              type="button"
+              class="ff-button-primary text-xs disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="toolbarPanel.busy || Boolean(toolbarPanel.sourceError)"
+              data-toolbar-action="install"
+              @click="toolbarPanel.install(row.installId)"
+            >
+              {{ isBusy(row, 'install') ? 'Working...' : row.actionLabel }}
+            </button>
+            <button
+              v-if="row.canRemove"
+              type="button"
+              class="ff-button-secondary text-xs disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="toolbarPanel.busy"
+              data-toolbar-action="uninstall"
+              @click="remove(row, $event)"
+            >
+              {{ isBusy(row, 'uninstall') ? 'Removing...' : 'Remove' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="toolbarPanel.error" id="toolbar-panel-error" role="alert" class="mt-3 break-words text-xs leading-relaxed text-danger">{{ toolbarPanel.error }}</div>
+      <div v-else-if="toolbarPanel.result" id="toolbar-panel-result" role="status" class="mt-3 break-words text-xs leading-relaxed text-success">
+        {{ toolbarPanel.result.message }}
+        <span v-if="toolbarPanel.restartNotice" class="text-warning">{{ toolbarPanel.restartNotice }}</span>
+      </div>
+
+      <p id="toolbar-panel-start-help" class="mt-4 text-xs leading-relaxed text-muted-fg">
+        Then start a flight in MSFS and open <strong class="text-fg">FlightFabric</strong> from its toolbar. Keep FlightFabric running on your PC.
+      </p>
+
+      <div class="mt-3 flex items-center justify-between gap-3">
+        <span v-if="toolbarPanel.packageVersion" class="text-[11px] text-gray-500" style="font-family: var(--ff-font-mono);">Package {{ toolbarPanel.packageVersion }}</span>
+        <button
+          id="toolbar-panel-refresh"
+          ref="refreshButton"
+          type="button"
+          class="ff-button-ghost text-xs disabled:cursor-not-allowed disabled:opacity-60"
+          :disabled="toolbarPanel.busy"
+          @click="toolbarPanel.refresh()"
+        >
+          {{ toolbarPanel.loading ? 'Checking...' : 'Check again' }}
+        </button>
+      </div>
+    </template>
+  </section>
+</template>

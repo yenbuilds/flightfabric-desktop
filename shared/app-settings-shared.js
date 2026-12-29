@@ -14,8 +14,8 @@
   // Takeoff capture and debrief are enabled for the upcoming release candidate.
   // Source-only release gate: never restore this from user settings or env.
   const TAKEOFF_SCORING_ENABLED = true;
-  // Keep the editor out of 0.16.0. Personal YAML presets work independently.
-  const PRESET_STUDIO_ENABLED = false;
+  // Source-only desktop editor switch. Personal YAML presets work independently.
+  const PRESET_STUDIO_ENABLED = true;
 
   const APP_SETTINGS_DEFAULTS = Object.freeze({
     aircraftProfile: 'auto',
@@ -149,6 +149,11 @@
     };
   }
 
+  // Check the normalized ports on save so existing settings and drafts remain readable.
+  function assertDistinctNetworkPorts({ wsPort, httpPort }) {
+    if (wsPort === httpPort) throw new RangeError('WebSocket and HTTP ports must be different.');
+  }
+
   function sanitizeAppSettingsPatch(input, options = {}) {
     const settings = input && typeof input === 'object' ? input : {};
     const normalized = normalizeAppSettings(settings, options);
@@ -172,6 +177,7 @@
     FIXED_TELEMETRY_POLL_RATE_MS,
     TAKEOFF_SCORING_ENABLED,
     PRESET_STUDIO_ENABLED,
+    assertDistinctNetworkPorts,
     normalizeAppSettings,
     sanitizeAppSettingsPatch,
     sanitizeSimulatorProtocol,

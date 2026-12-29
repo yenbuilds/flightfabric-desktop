@@ -15,7 +15,7 @@ test('published support redirects are current and the app opens the stable URL',
   assert.equal(resolveAllowedExternalUrl(SUPPORT_URL), SUPPORT_URL);
   for (const url of [
     `${SUPPORT_URL}?url=https://attacker.example`, `${SUPPORT_URL}?src=app`, `${SUPPORT_URL}#top`,
-    'https://www.flightfabric.com/elsewhere/', 'https://www.flightfabric.com.attacker.example/support/',
+    'https://support.flightfabric.com/', 'https://www.flightfabric.com.attacker.example/support/',
     'https://ko-fi.com/yenbuilds',
   ]) assert.equal(resolveAllowedExternalUrl(url), null, url);
 });

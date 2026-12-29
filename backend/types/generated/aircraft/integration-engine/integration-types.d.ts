@@ -465,6 +465,12 @@ export type AircraftIntegrationDefinition = Readonly<{
         templateId: string;
         /** Preferred concrete profile for Studio when this integration covers several variants. */
         studioProfileKey?: string;
+        /** Existing, single-profile percent controls for Day and Night cockpit. */
+        directLighting?: Readonly<{
+            cockpit: readonly string[];
+            flood?: readonly string[];
+            displays?: readonly string[];
+        }>;
         cockpitLightingGroups?: readonly LightingPresetGroup[];
         cockpitLightingSwitches?: readonly LightingPresetSwitch[];
     }>;

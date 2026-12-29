@@ -192,6 +192,22 @@ for (const [id, allCount, displayCount, ambientCount] of coverage) {
     assert.deepEqual(writes, [...groups.filter(group => !group.displays).map(group => group.actionId), ...switchWrites(40)]);
     for (const field of all) assert.equal(state[field], displays.includes(field) ? 80 : 40, field);
     for (const item of switches) assert.equal(switchState[item.fieldId], selected(item, 40).value, `${item.label} follows all cockpit lights`);
+    for (const [name, panelValue, floodValue, displayValue] of [['day', 10, 0, 90], ['night', 25, 5, 45]] as const) {
+      const commandId = 'configuration.cockpit.' + name;
+      const command = catalogue.commands.find(c => c.id === commandId);
+      assert.deepEqual(command.brightnessFields, all);
+      assert.equal(command.speech.patterns[0], name + ' cockpit');
+      assert.equal(resolveAircraftCommand({ commandId, input: { value: 100 } }, options).ok, false);
+      assert.equal(resolveAircraftCommand({ commandId }, { ...options,
+        capabilities: { ...simulatorCapabilities, integrationTransports: [] } }).ok, false);
+      writes.length = 0;
+      assert.equal((await executeAircraftCommand(provider, { commandId }, options)).ok, true);
+      assert.equal(writes.length, groups.length + switches.length, 'each dimmer group and switch is set once');
+      for (const field of all) {
+        assert.equal(state[field], displays.includes(field) ? displayValue : ambient.includes(field) ? floodValue : panelValue, field);
+      }
+      for (const item of switches) assert.equal(switchState[item.fieldId], selected(item, floodValue).value);
+    }
     for (const value of [-1, 101, 50.5, NaN, '', null]) {
       assert.equal(resolveAircraftCommand(request('displays', value), options).ok, false, String(value));
     }
@@ -412,28 +428,31 @@ test('A350 preset stops on one unconfirmed dimmer without retries or later-group
     'both command and provider group locks release after failed confirmation');
 });
 
-test('one lighting preset lock covers the whole recipe and releases after failure', async () => {
-  const profile = loader.loadProfile('bundled/msfs/fbw-a32nx');
-  const options = { profile, capabilities };
-  let release; const writes: string[] = [];
-  const provider = { aircraftControlCapabilities: capabilities,
-    async executeAircraftControlAction(_action, { request: control }) {
-      writes.push(control.actionId);
-      if (writes.length === 1) await new Promise(resolve => { release = resolve; });
-      return writes.length === 2 ? { ok: false, code: 'readback_timeout', error: 'A knob did not confirm.' }
-        : { ok: true, code: 'executed' };
-    } };
-  const pending = executeAircraftCommand(provider, request('all'), options);
-  await new Promise(resolve => setImmediate(resolve));
-  for (const target of ['cockpit', 'flood', 'displays', 'all']) {
-    assert.equal((await executeAircraftCommand(provider, request(target), options)).code, 'action_in_flight', target);
-  }
-  assert.equal(writes.length, 1); release();
-  const failure = await pending;
-  assert.equal(failure.ok, false); assert.equal(failure.completedStepCount, 1);
-  assert.equal(writes.length, 2, 'no later groups after a failed readback');
-  assert.equal((await executeAircraftCommand(provider, request('displays'), options)).ok, true);
-});
+for (const first of [request('all'), { commandId: 'configuration.cockpit.night' }]) {
+  test(`${first.commandId}: one lighting preset lock covers the whole recipe and releases after failure`, async () => {
+    const profile = loader.loadProfile('bundled/msfs/fbw-a32nx');
+    const options = { profile, capabilities };
+    let release; const writes: string[] = [];
+    const provider = { aircraftControlCapabilities: capabilities,
+      async executeAircraftControlAction(_action, { request: control }) {
+        writes.push(control.actionId);
+        if (writes.length === 1) await new Promise(resolve => { release = resolve; });
+        return writes.length === 2 ? { ok: false, code: 'readback_timeout', error: 'A knob did not confirm.' }
+          : { ok: true, code: 'executed' };
+      } };
+    const pending = executeAircraftCommand(provider, first, options);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal((await executeAircraftCommand(provider, { commandId: 'configuration.cockpit.day' }, options)).code, 'action_in_flight');
+    for (const target of ['cockpit', 'flood', 'displays', 'all']) {
+      assert.equal((await executeAircraftCommand(provider, request(target), options)).code, 'action_in_flight', target);
+    }
+    assert.equal(writes.length, 1); release();
+    const failure = await pending;
+    assert.equal(failure.ok, false); assert.equal(failure.completedStepCount, 1);
+    assert.equal(writes.length, 2, 'no later groups after a failed readback');
+    assert.equal((await executeAircraftCommand(provider, request('displays'), options)).ok, true);
+  });
+}
 
 test('PMDG 777 writes cockpit LVARs with SDK confirmation and can immediately set displays', async () => {
   loader.setActiveProfile('bundled/msfs/pmdg-777');

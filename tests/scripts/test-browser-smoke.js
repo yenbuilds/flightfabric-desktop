@@ -466,7 +466,7 @@ function createFixtureState() {
   };
 }
 
-function createFixtureBackend() {
+function createFixtureBackend(appDataDir) {
   const state = createFixtureState();
   const { createFlightPlanRelay } = require(resolveBackendRuntimeFile('core', 'flight-plan', 'flight-plan-relay.js'));
   const flightPlanRelay = createFlightPlanRelay({ type: 'flightPlan', cleared: true });
@@ -738,6 +738,12 @@ function createFixtureBackend() {
         });
         break;
 
+      case 'requestAircraftPanels': {
+        const { profileKey, profileRevision, requestId } = message;
+        sendJson(ws, { type:'aircraftPanels', requestId, profileKey, profileRevision, revision:0, panels:[] });
+        break;
+      }
+
       case 'requestPanelStudio': {
         const { loadProfile } = require(resolveBackendRuntimeFile('aircraft', 'profiles', 'aircraft-profile-loader.js'));
         const { buildPanelDesignCatalogue } = require(resolveBackendRuntimeFile('aircraft', 'control', 'aircraft-control-service.js'));
@@ -745,6 +751,17 @@ function createFixtureBackend() {
         assert(state.profiles.some(p => p.qualifiedId === profileKey));
         sendJson(ws, { type:'aircraftPanels', studio:true, requestId, profileKey, revision:0, panels:[],
           catalogue:buildPanelDesignCatalogue(loadProfile(profileKey)) });
+        break;
+      }
+
+      case 'requestPresetStudio': {
+        const { readPresetStudio } = require(resolveBackendRuntimeFile('aircraft', 'control', 'preset-studio.js'));
+        const { buildPresetDesignCatalogue } = require(resolveBackendRuntimeFile('aircraft', 'control', 'aircraft-control-service.js'));
+        const { profileKey, requestId } = message;
+        assert(state.profiles.some(p => p.qualifiedId === profileKey));
+        const { profile, ...snapshot } = readPresetStudio(appDataDir, profileKey);
+        sendJson(ws, { ...snapshot, type:'presetStudio', ok:true, requestId, profileKey,
+          catalogue:buildPresetDesignCatalogue(profile) });
         break;
       }
 
@@ -904,7 +921,7 @@ async function main() {
   const electronBinary = resolveElectronBinary();
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flight-fabric-browser-smoke-'));
 
-  const fixtureBackend = createFixtureBackend();
+  const fixtureBackend = createFixtureBackend(userDataDir);
   await new Promise((resolve) => {
     if (fixtureBackend.wss.address()) {
       resolve();
@@ -966,6 +983,7 @@ async function main() {
       return;
     }
     if (process.env.FF_BROWSER_SMOKE_NAVIGATION_ONLY === '1') {
+      assert(!fixtureBackend.state.messages.some(m => m.type === 'savePresetStudio'), 'Opening Preset Studio must leave the aircraft file alone');
       log('tab navigation browser smoke test passed');
       return;
     }

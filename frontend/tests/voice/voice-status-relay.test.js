@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createVoiceStatusRelay, voiceStatusSnapshot } from '../../src/voice/voice-status-relay.js';
+import { createVoiceStatusRelay, voiceStatusSnapshot } from '../../src/voice/remote/voice-status-relay.js';
 import { createConnection } from '../../src/ws/connection.js';
 
 function makeVoiceStore(overrides = {}) {

@@ -5,8 +5,8 @@ import {
   getFiniteDistanceNm,
   getFiniteFuelBurnGal,
 } from '../utils/formatting.js';
-import { alertTone } from './alert-presentation.js';
-import { VIOLATION_RULE } from './constants.js';
+import { alertTone } from './events/alerts.js';
+import { VIOLATION_RULE } from './events/labels.js';
 
 export { formatDuration };
 

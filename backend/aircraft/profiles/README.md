@@ -136,9 +136,36 @@ on the desktop, so paired devices still show the built-in phrases.
 
 ### Personal presets
 
-Define personal presets in the aircraft YAML file under
-`%APPDATA%\Flight Fabric\Custom\Aircraft`. Add optional voice phrases to
-`aliases` in the same file. Restart FlightFabric to use the changes.
+In desktop builds after 0.16.0, open **Preset Studio** in the sidebar.
+You can work with the simulator closed.
+
+1. Choose MSFS 2024 or X-Plane 12 and an aircraft.
+2. Choose a preset under **Default presets** and select **Copy & edit**, or
+   select **New** to start from scratch. Name the preset and adjust the steps.
+   Search or filter by aircraft system to add commands.
+   To run it by voice, enter one phrase per line.
+3. Select **Preview** to review the steps without sending any commands.
+4. Select **Save preset** and restart FlightFabric to use your changes.
+
+Default presets are ready to use. On aircraft with separate lighting groups,
+copy **Night cockpit** to change the brightness for each group. Procedures
+such as **Start APU** stay together as one step.
+
+Open **Aircraft controls → Panels** to use **Presets** or **My presets**. Hold a
+personal button until it says **Release**, then lift. To keep a favourite
+beside other controls, add it to a grid in **Panel Studio**. Move a lighting
+slider or enter a value, then select **Apply**. A panel file contains only
+the reference to a personal preset. The receiving PC needs its own matching
+definition.
+
+An amber triangle marks presets that override a built-in or global voice
+command. Select the preset to see which phrase and command are affected.
+To restore the original command, change or remove the phrase, save and restart.
+
+Preset Studio saves the preset and its optional voice phrases (`aliases`)
+in the aircraft YAML file under `%APPDATA%\Flight Fabric\Custom\Aircraft`.
+It leaves `Custom\voice.yaml` untouched. You can also edit the aircraft
+file directly, including in 0.16.0. Restart FlightFabric after editing.
 
 For a family such as the PMDG 737, save the preset once. FlightFabric checks
 every step against each model. A preset that needs a missing command or
@@ -199,8 +226,9 @@ Aliases are optional and belong in that same aircraft file. You can also
 by pointing it to `user.preset.departureLights`. In a full local profile,
 put both sections under `integration.controlDefaults`. A preset
 needs a complete phrase to run by voice. Each step must also be eligible
-for voice control. The label alone never triggers it. Personal presets
-stay off the toolbar and paired devices.
+for voice control. The label alone never triggers it. The desktop and paired browsers approved
+for aircraft controls can run personal presets. View-only browsers and the
+MSFS toolbar cannot. Personal voice phrases stay on the desktop.
 
 Review the steps before use. An invalid preset is disabled and reported
 with the other custom file issues. FlightFabric checks all actions before

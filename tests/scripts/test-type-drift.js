@@ -755,7 +755,7 @@ test('Settings editor mappings and modal-owned state cover every normalized app-
     expectedName: 'normalizeAppSettings leaf paths',
   });
 
-  const source = stripComments(read('frontend/src/vue/stores/settings-editor.js'));
+  const source = stripComments(read('frontend/src/vue/stores/settings/settings-editor.js'));
   const stateFields = extractTopLevelObjectFields(source, 'state: () => ({');
   const applyBody = findMethodBody(source, 'applySettings');
   const serializeBody = findMethodBody(source, 'serializeSettings');

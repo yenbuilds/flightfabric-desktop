@@ -77,6 +77,109 @@ test('create, edit and remove a preset without changing active profiles or globa
   }
 });
 
+test('Studio previews the same targets as its shipped presets and saves only independent copies', () => {
+  const { root, folder } = fixture();
+  const { buildPresetDesignCatalogue } = require('../../aircraft/control/aircraft-control-service');
+  const { resolveAircraftCommandRequest } = require('../../aircraft/control/aircraft-command-catalogue');
+  for (const profileKey of ['bundled/msfs/fbw-a32nx', key, 'bundled/xplane/laminar-737-800']) {
+    const { profile } = read(root, profileKey);
+    const { defaults } = buildPresetDesignCatalogue(profile);
+    const night = defaults.find(item => item.id === 'configuration.cockpit.night');
+    if (profileKey.includes('xplane')) assert.equal(night, undefined, 'no brightness scene without matching bindings');
+    else assert.deepEqual(night.steps.map(step => step.value), profileKey === key ? [25, 45] : [25, 5, 45]);
+    assert.deepEqual(defaults.find(item => item.id === 'configuration.lights.takeoff').steps,
+      [{ command: 'configuration.lights.takeoff' }], 'keep the reviewed procedure intact');
+    for (const { id, steps } of defaults) {
+      const source = resolveAircraftCommandRequest({ commandId: id }, profile);
+      assert.ok(source.ok, id);
+      const expanded = steps.flatMap(({ command, value }) => resolveAircraftCommandRequest({
+        commandId: command, input: value === undefined ? {} : { value },
+      }, profile).controlSteps);
+      assert.deepEqual(source.controlSteps, expanded, id);
+    }
+  }
+  assert.deepEqual(fs.readdirSync(folder), []);
+  const initial = read(root, key);
+  const original = buildPresetDesignCatalogue(initial.profile).defaults;
+  const steps = original.find(item => item.id === 'configuration.cockpit.day').steps;
+  const custom = { ...preset, steps: [{ ...steps[0], value: 20 }, steps[1]], phrases: [] };
+  const saved = save(root, key, initial.revision, { type: 'create', preset: custom });
+  assert.deepEqual(saved.presets, [custom]);
+  assert.deepEqual(buildPresetDesignCatalogue(saved.profile).defaults, original);
+});
+
+test('direct light defaults use only the original reviewed percentage controls and retire on replacement', async () => {
+  const { root, file } = fixture();
+  const { buildPresetDesignCatalogue, buildPanelDesignCatalogue, executeAircraftCommand,
+    buildAircraftControlCapabilities } = require('../../aircraft/control/aircraft-control-service');
+  const { resolveAircraftCommandRequest } = require('../../aircraft/control/aircraft-command-catalogue');
+  const commandId = 'configuration.cockpit.night';
+  const capabilities = { simulator: 'msfs', actionTypes: ['input-event'] };
+  for (const id of ['asobo-787', 'workingtitle-747-8', 'inibuilds-a330']) {
+    const override = 'bundled/msfs/' + id;
+    const { profile } = read(root, override);
+    const { defaults } = buildPresetDesignCatalogue(profile);
+    const steps = defaults.find(item => item.id === commandId).steps;
+    assert.deepEqual(steps.map(step => step.value), id === 'inibuilds-a330'
+      ? [25, 25, 5, 5, 45, 45, 45, 45] : [25, 25, 25, 25, 25]);
+    const direct = resolveAircraftCommandRequest({ commandId }, profile);
+    assert.deepEqual(direct.controlSteps, steps.flatMap(({ command, value }) =>
+      resolveAircraftCommandRequest({ commandId: command, input: { value } }, profile).controlSteps));
+    const panels = buildPanelDesignCatalogue(profile);
+    assert(panels.commands.some(item => item.id === commandId));
+    assert(!JSON.stringify(panels).includes('presetTargets'));
+    const unavailable = buildAircraftControlCapabilities(profile, { capabilities: { actionTypes: ['key-event'] } });
+    assert(!unavailable.aircraftCommands.commands.some(item => item.id === commandId));
+    const sent: number[] = [];
+    const provider = { aircraftControlCapabilities: capabilities, async executeAircraftControlAction(action) {
+      assert.equal(action.type, 'input-event');
+      sent.push(action.value);
+      return { ok: true, code: 'sent_unconfirmed', transportAcknowledged: true };
+    } };
+    const result = await executeAircraftCommand(provider, { commandId }, { profile, capabilities, presetsOnly: true });
+    assert.deepEqual(sent, steps.map(step => step.value));
+    assert.equal(result.code, 'sent_unconfirmed');
+    assert.equal(result.confirmed, null);
+    assert(!JSON.stringify(result).includes('input-event'));
+    fs.writeFileSync(file, JSON.stringify({ schemaVersion: 1, override,
+      replace: { [steps[0].command]: { label: 'My light', input: 'number', min: 0, max: 100, inputEvent: 'TEST_ONLY' } } }));
+    const edited = read(root, override).profile;
+    assert.equal(resolveAircraftCommandRequest({ commandId }, edited).ok, false);
+    assert(!buildPresetDesignCatalogue(edited).defaults.some(item => item.id === commandId));
+    assert.equal((await executeAircraftCommand(provider, { commandId }, { profile: edited, capabilities, presetsOnly: true })).ok, false);
+    assert.equal(sent.length, steps.length, 'the toolbar cannot acquire a local override');
+  }
+});
+
+test('Studio retains the original bundled and global voice commands after a preset overrides them', () => {
+  const { root } = fixture();
+  const { buildPresetDesignCatalogue, buildPanelDesignCatalogue } = require('../../aircraft/control/aircraft-control-service');
+  const { buildAircraftCommandCatalogue } = require('../../aircraft/control/aircraft-command-catalogue');
+  const key = 'bundled/msfs/asobo-787';
+  const voice = path.join(root, 'Custom', 'voice.yaml');
+  fs.writeFileSync(voice, 'schemaVersion: 1\naliases:\n  ramp lights: { command: lights.taxi.set, value: true }\n');
+  const lights = { ...preset, phrases: ['Red beacon on', 'ramp lights', 'my arrival lights'],
+    steps: [{ command: 'lights.nav.set', value: true }] };
+  try {
+    loadUserAircraft(root, loader.loadUserAircraftBase);
+    const saved = save(root, key, read(root, key).revision, { type: 'create', preset: lights });
+    loadUserAircraft(root, loader.loadUserAircraftBase);
+    assert.deepEqual(userAircraft.issues, []);
+    const reopened = read(root, key);
+    for (const { profile } of [saved, reopened]) {
+      const { personalAliases } = buildPresetDesignCatalogue(profile);
+      assert.equal(personalAliases['red beacon on'].command, 'lights.beacon.set');
+      assert.equal(personalAliases['ramp lights'].command, 'lights.taxi.set');
+      assert.equal(personalAliases['my arrival lights'], undefined);
+      assert.equal(buildPanelDesignCatalogue(profile).personalAliases, undefined);
+    }
+    const active = buildAircraftCommandCatalogue(userAircraft.studio(key), { resolveControl: () => ({ ok: true }) });
+    for (const phrase of lights.phrases) assert.equal(active.personalAliases[phrase.toLowerCase()].command, lights.id);
+  } finally {
+    loadUserAircraft(path.join(sandbox, 'empty'), loader.loadUserAircraftBase);
+  }
+});
+
 test('X-Plane presets use only bundled commands, distinct files and exact aircraft identities', () => {
   const { root, folder } = fixture();
   const ids = ['laminar-737-800', 'laminar-a330-300', 'toliss-a320-family', 'zibo-737-800'];

@@ -34,6 +34,14 @@ function projectPreExecutionCatalogue(definition, expectedData = module.exports.
     'pmdg-777': 'bundled/msfs/pmdg-777',
   };
   assertAndRemove(projected.presentation, 'studioProfileKey', studioProfiles[definition.id], 'reviewed Studio profile');
+  const panelLights = { cockpit: ['user.panel1.set', 'user.panel2.set', 'user.panel3.set', 'user.panel4.set', 'user.panel5.set'] };
+  const directLighting = {
+    'asobo-787': panelLights,
+    'workingtitle-747-8': panelLights,
+    'inibuilds-a330': { cockpit: ['user.integral.set', 'user.mcu.set'], flood: ['user.mainFlood.set', 'user.pedestal.set'],
+      displays: ['user.captPfd.set', 'user.foPfd.set', 'user.captNd.set', 'user.foNd.set'] },
+  };
+  assertAndRemove(projected.presentation, 'directLighting', directLighting[definition.id], 'Day and Night lighting groups');
   // Only these existing events complete a pressed switch. Keep their original
   // payloads, order and delays in the frozen catalogue comparison.
   const releases = {

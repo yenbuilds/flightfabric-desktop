@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aircraftCommandInput as parse } from '../../src/aircraft/command-input.js';
+import { aircraftCommandInput as parse, aircraftCommandValueLabel } from '../../src/aircraft/controls/command-input.js';
+
+test('command labels preserve signed targets and split hyphenated settings', () => {
+  assert.equal(aircraftCommandValueLabel(-1200), '-1200');
+  assert.equal(aircraftCommandValueLabel(-3.2), '-3.2');
+  assert.equal(aircraftCommandValueLabel(0), '0');
+  assert.equal(aircraftCommandValueLabel('taxi-light'), 'taxi light');
+});
 
 test('command editor requires an explicit valid setting and preserves exact aircraft detents', () => {
   const pack = { kind: 'enum', values: ['off', 'auto'] };

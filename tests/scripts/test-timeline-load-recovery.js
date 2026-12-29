@@ -7,7 +7,7 @@ const { pathToFileURL } = require('node:url');
 async function main() {
   const url = file => pathToFileURL(path.resolve(__dirname, '../../frontend', file)).href;
   const { createPinia, setActivePinia } = await import(url('node_modules/pinia/dist/pinia.mjs'));
-  const { useTimelineStore } = await import(url('src/vue/stores/timeline.js'));
+  const { useTimelineStore } = await import(url('src/vue/stores/logbook/timeline.js'));
   const originalSetTimeout = globalThis.setTimeout, originalClearTimeout = globalThis.clearTimeout;
   let now = 0, sequence = 0;
   const timers = new Map();

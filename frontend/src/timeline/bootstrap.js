@@ -1,35 +1,33 @@
 ﻿// ES module - strict mode is implicit in modules.
 import { watch } from 'vue';
-import { buildTimelineEventRows } from './events.js';
-import { MARKER_LABELS, TYPE_LABELS } from './constants.js';
-import { buildTimelineEventDetailState } from './detail-state.js';
+import { buildTimelineEventRows } from './events/rows.js';
+import { MARKER_LABELS, TYPE_LABELS } from './events/labels.js';
+import { buildTimelineEventDetailState } from './events/detail.js';
 import {
   buildTimelineAltitudeProfileModel,
   updateTimelineAltitudeProfileCursor,
-} from './altitude-profile.js';
+} from './replay/altitude-profile.js';
 import {
   eventPassesMapFilter as mapEventPassesFilter,
   getEventPosition as getMapEventPosition,
   getTimelineEventMarkerVisual as getMapEventMarkerVisual,
-} from './event-map-presentation.js';
-import {
-  createTimelineMapController,
-} from './map-controller.js';
-import { createTimelineMap3dController } from './map-3d-controller.js';
-import { createTimelineMapViewSwitch } from './map-view-switch.js';
+} from './map/event-markers.js';
+import { createTimelineMapController } from './map/controller-2d.js';
+import { createTimelineMap3dController } from './map/controller-3d.js';
+import { createTimelineMapViewSwitch } from './map/view-switch.js';
 import {
   getEventAttitudeDeg,
   normalizeTimelineTrackPoints,
-} from './track-points.js';
-import { createPFD } from './pfd.js';
+} from './replay/track-points.js';
+import { createPFD } from './pfd/instruments.js';
 import {
   createScrubber,
   formatTimeOffset as formatTimelineOffset,
-} from './scrubber.js';
+} from './replay/scrubber.js';
 import { buildTimelineSummaryState, compactTimelineEvents, formatDuration, normalizeTimelineForUI } from './model.js';
-import { attachTimelinePfdOverlayFitter } from './pfd-overlay.js';
+import { attachTimelinePfdOverlayFitter } from './pfd/overlay.js';
 import { createTimelinePageController } from './page-controller.js';
-import { createTimelineProfileController } from './pfd-profile.js';
+import { createTimelineProfileController } from './pfd/profile-canvas.js';
 import { createTimelineRuntime } from './runtime.js';
 import { approachProfileApi } from '../landing/approach-profile-renderer.js';
 

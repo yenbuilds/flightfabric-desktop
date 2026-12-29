@@ -1,3 +1,4 @@
+import '../../../shared/voice-phrases.js';
 import {
   isDigitToken,
   isSpokenNumber,
@@ -5,13 +6,15 @@ import {
   normalizeVoiceText,
   parseAviationNumber,
   stripMatchingUnitSuffix,
-} from './aviation-number-parser.js';
-import { parseComRadioFrequency } from '../aircraft/com-radio.js';
-import { parseSpokenSquawk } from '../aircraft/transponder.js';
-import { normalizeAviationAcronyms } from './aviation-acronyms.js';
-import { answerFlightPlanQuery } from './flight-plan-queries.js';
+} from './language/aviation-number-parser.js';
+import { parseComRadioFrequency } from '../aircraft/avionics/com-radio.js';
+import { parseSpokenSquawk } from '../aircraft/avionics/transponder.js';
+import { normalizeAviationAcronyms } from './language/aviation-acronyms.js';
+import { answerFlightPlanQuery } from './language/flight-plan-queries.js';
 
-const NUMERIC_SLOT = ' {value}';
+const { NUMERIC_SLOT, hasPersonalVoiceAlias, isNumericWord } = globalThis.FlightFabricVoicePhrases;
+export { hasPersonalVoiceAlias };
+
 // The catalogue assigns 0 to bundled aircraft phrases, 1 to global phrases
 // and 2 to personal aircraft phrases.
 const STANDARD_PRIORITY = -1;
@@ -317,11 +320,6 @@ function voicePhrases(catalogue) {
   return phrases;
 }
 
-function isNumericWord(word) {
-  return parseAviationNumber(word) !== null
-    || ['minus', 'negative', 'plus', 'point', 'decimal'].includes(word);
-}
-
 // Protect an omitted or malformed setting without reserving an entire prefix.
 // A connective inside a name such as "back to full" is not a spoken digit.
 function invalidSetting(value, prefix, input) {
@@ -331,22 +329,6 @@ function invalidSetting(value, prefix, input) {
   if (!words.length) return true;
   if (!isNumericWord(words[0]) && !target.startsWith('flight level ')) return false;
   return hasAmbiguousLeadingTo(value, prefix, input) || !parsePatternValue(target, prefix, input);
-}
-
-// Discovery uses the same spelling and slot boundaries as voice. It only
-// needs to know which examples might be redirected.
-export function hasPersonalVoiceAlias(phrase, aliases) {
-  if (!aliases || typeof phrase !== 'string' || !phrase) return false;
-  if (phrase.endsWith(NUMERIC_SLOT)) {
-    return Object.hasOwn(aliases, normalizeVoiceText(phrase.slice(0, -NUMERIC_SLOT.length)) + NUMERIC_SLOT);
-  }
-  const text = normalizeVoiceText(phrase);
-  if (Object.hasOwn(aliases, text)) return true;
-  for (let i = text.indexOf(' '); i > 0 && i <= 80 - NUMERIC_SLOT.length; i = text.indexOf(' ', i + 1)) {
-    if (Object.hasOwn(aliases, text.slice(0, i) + NUMERIC_SLOT)
-        && text.slice(i + 1).split(' ').some(isNumericWord)) return true;
-  }
-  return false;
 }
 
 function matchPhrases(text, phrases, requiredUnits) {

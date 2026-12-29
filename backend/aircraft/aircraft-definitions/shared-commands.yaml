@@ -1706,6 +1706,20 @@ commands:
         - set screens {value}
       example: displays seventy five percent
       hints: [ SET DISPLAY BRIGHTNESS, SET ALL SCREENS, SET ALL PFDS ]
+  configuration.cockpit.day:
+    label: Day cockpit
+    group: presets
+    kind: preset
+    input: none
+    speech:
+      patterns: [day cockpit, set day cockpit]
+  configuration.cockpit.night:
+    label: Night cockpit
+    group: presets
+    kind: preset
+    input: none
+    speech:
+      patterns: [night cockpit, set night cockpit]
   configuration.apu.start:
     label: Start APU
     group: presets

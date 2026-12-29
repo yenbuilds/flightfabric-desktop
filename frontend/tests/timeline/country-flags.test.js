@@ -9,7 +9,7 @@ import {
   countryFlagSrc,
   flightRouteSegments,
   normalizeCountryCode,
-} from '../../src/timeline/country-flags.js';
+} from '../../src/timeline/flights/country-flags.js';
 
 const flagsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets', 'flags');
 

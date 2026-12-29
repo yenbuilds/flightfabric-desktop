@@ -1,7 +1,7 @@
 import { createApp, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import AircraftCommandBrowser from '../../frontend/src/vue/components/AircraftCommandBrowser.vue';
-import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft-controls.js';
+import AircraftCommandBrowser from '../../frontend/src/vue/components/aircraft/AircraftCommandBrowser.vue';
+import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft/aircraft-controls.js';
 import '../../frontend/index.css';
 
 const profiles = await (await fetch('/command-capabilities')).json();

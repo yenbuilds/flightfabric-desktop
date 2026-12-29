@@ -18,6 +18,8 @@ const {
 };
 const {
   buildAircraftCommandCatalogue,
+  filterPanelVoiceHints,
+  resolveAircraftCommandConfiguration,
   resolveProfileControls,
   resolveAircraftCommandRequest,
 } = require('./aircraft-command-catalogue') as typeof import('./aircraft-command-catalogue');
@@ -581,7 +583,7 @@ function validateProfileToken(
 
 function validateSimState(options: ResolveOptions): { code: string; error: string } | null {
   if (options.personalPreset) {
-    if (!options.canUseLocalCommands?.()) return { code: 'auth_required', error: 'Personal presets require the desktop.' };
+    if (!options.canUseLocalCommands?.()) return { code: 'auth_required', error: 'Personal presets require aircraft control access.' };
     if (options.profile !== profileLoader.getActiveProfile()
         || options.profileRevision !== profileLoader.getActiveProfileRevision?.()) {
       return { code: 'stale_profile', error: 'The aircraft changed during this preset.' };
@@ -864,7 +866,7 @@ function aircraftControlGroups(
   for (const step of translated?.controlRequests ?? [rawRequest]) {
     const request = normalizeControlRequest(step);
     if (!request || validateProfileToken(request, profileKey, revision, true)) return [];
-    if (command && !presetsOnly && request.control === 'user-control' && local) {
+    if (command && request.control === 'user-control' && local) {
       for (const write of local.controls.get(request.target)?.writes.values() ?? []) {
         groups.add(JSON.stringify([local.key, revision, write.type, write.name]));
       }
@@ -1602,25 +1604,45 @@ function buildAircraftIntegrationInventory(
 
 // Studio uses the same mapping checks as live controls. A missing transport is
 // expected offline. No simulator state or current profile is needed to edit.
-export function buildPresetDesignCatalogue(profile: GenericRecord) {
+function buildDesignCatalogue(profile: GenericRecord, studio: 'panel' | 'preset') {
   const catalogue = buildAircraftCommandCatalogue(profile, {
+    // Preset Studio checks what a saved phrase overrides. Panel Studio
+    // advertises only the phrases still available after those overrides.
+    excludeAircraftAliases: studio === 'preset',
     resolveControl(request) {
       const result = resolveAircraftControl(request, { profile, fromCommand: true, profileRevision: 0 });
       return { ok: result.ok || result.code === 'unsupported_action' };
     },
   });
-  // Only concrete bindings can be steps. Personal presets are published
-  // separately as localCommands and must never be nested in a draft.
   const commands = catalogue.commands.map(command => {
     const { id, label, group, kind, input, description, speech, msfsRadio } = command;
     return { id, label, group, kind, input, description, speech, ...(msfsRadio ? { msfsRadio } : {}) };
   });
-  return { configurationId: catalogue.configurationId, commands };
+  return { ...catalogue, commands };
+}
+
+export function buildPresetDesignCatalogue(profile: GenericRecord) {
+  // Personal presets cannot be nested inside a preset draft.
+  const { commands, configurationId, personalAliases } = buildDesignCatalogue(profile, 'preset');
+  const { bindings } = resolveAircraftCommandConfiguration(profile);
+  const available = new Set(commands.map(command => command.id));
+  const recipes = bindings.flatMap(binding => binding.presetTargets && available.has(binding.commandId)
+    ? [{ id: binding.commandId, steps: binding.presetTargets }] : []);
+  // Retain the aircraft's own delays, guards and observations when copying a
+  // built-in procedure. Only the lighting scenes have individually editable targets.
+  const defaults = [...recipes, ...commands
+    .filter(command => command.kind === 'preset' && command.input.kind === 'none'
+      && !recipes.some(recipe => recipe.id === command.id))
+    .map(({ id }) => ({ id, steps: [{ command: id }] }))];
+  return { configurationId, commands, defaults, personalAliases };
 }
 
 export function buildPanelDesignCatalogue(profile: GenericRecord) {
-  const { configurationId, commands } = buildPresetDesignCatalogue(profile);
-  return { configurationId, commands: commands.filter(({ kind, id }) => kind !== 'preset' || id === 'configuration.apu.start') };
+  const { commands, configurationId, localCommands, personalAliases } = buildDesignCatalogue(profile, 'panel');
+  // Saved panels reference commands by ID. Never include a preset's steps or
+  // personal voice phrases in the panel editor or the shared library.
+  const personal = (localCommands ?? []).map(({ id, label, group, kind, input }) => ({ id, label, group, kind, input }));
+  return { configurationId, commands: [...filterPanelVoiceHints(commands, personalAliases), ...personal] };
 }
 
 function buildAircraftControlCapabilities(profile: unknown, options: ResolveOptions = {}): GenericRecord {
@@ -2054,13 +2076,15 @@ async function executeAircraftCommand(
   const commandId = typeof id === 'string' ? id.trim() : '';
   const local = resolveProfileControls(options.profile || profileLoader.getActiveProfile());
   const directControl = local?.controls.has(commandId);
+  const directPreset = local?.configuration.bindings.some(binding => binding.commandId === commandId
+    && binding.presetTargets?.some(({ command }) => local.controls.has(command)));
   const preset = local?.configuration.presets?.get(commandId);
   if (preset && (options.presetsOnly || !options.canUseLocalCommands?.())) return {
-    ok: false, code: 'auth_required', error: 'Personal presets require the desktop.', completedStepCount: 0,
+    ok: false, code: 'auth_required', error: 'Personal presets require aircraft control access.', completedStepCount: 0,
   };
   const ids = preset ? preset.map(step => step.command) : [commandId];
   const exterior = ids.some(id => id.startsWith('lights.') || id.startsWith('configuration.lights.'));
-  const lighting = ids.some(id => id.startsWith('configuration.lighting.'));
+  const lighting = ids.some(id => id.startsWith('configuration.lighting.') || id.startsWith('configuration.cockpit.'));
   if (!preset && !directControl && (!provider || (!exterior && !lighting))) {
     return executeAircraftCommandSteps(provider, rawRequest, options);
   }
@@ -2076,7 +2100,7 @@ async function executeAircraftCommand(
   if (provider) for (const lock of locks) lock.add(provider);
   try {
     const result = await executeAircraftCommandSteps(provider, rawRequest, options);
-    if (preset) return personalPresetResult(result, commandId);
+    if (preset || directPreset) return personalPresetResult(result, commandId);
     if (!directControl) return result;
     // Native diagnostics and step actions can contain local variable names.
     const { ok, code, commandLabel, request, profileKey, profileRevision, transportAcknowledged, confirmed } = result;

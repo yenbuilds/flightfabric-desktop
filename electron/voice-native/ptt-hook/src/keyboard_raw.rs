@@ -68,6 +68,9 @@ fn decode(keyboard: RAWKEYBOARD) -> Result<Packet, Failure> {
                 _ => return Err(Failure::Runtime),
             }
         }
+        // AltGr can send a synthetic Ctrl with Right Alt's E0 38 scan code.
+        // Ignore both edges so it cannot start or end a Right Ctrl hold.
+        0x11 if keyboard.MakeCode == 0x38 && flags & RI_KEY_E0 != 0 => return Ok(Packet::Ignore),
         0x11 => {
             if flags & RI_KEY_E0 != 0 {
                 VK_RCONTROL

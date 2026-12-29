@@ -54,7 +54,7 @@ test('Boeing flap detents and generic speedbrake scope remain aircraft-specific'
 });
 
 test('spoken flap and speedbrake confirmations describe selection, with ground arming separate', async () => {
-  const { formatAviationReadback: readback } = await import('../../frontend/src/voice/local-readback.js');
+  const { formatAviationReadback: readback } = await import('../../frontend/src/voice/language/local-readback.js');
   assert.equal(readback({ commandId: 'surfaces.flaps.set', input: { value: '3' } }), 'Flaps 3 selected.');
   assert.equal(readback({ commandId: 'surfaces.spoilers.set', input: { value: 'half' } }), 'Speedbrake half selected.');
   assert.equal(readback({ commandId: 'surfaces.autobrake.set', input: { value: 'medium' } }), 'Autobrake medium set.');

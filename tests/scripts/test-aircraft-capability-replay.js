@@ -12,7 +12,7 @@ const { projectSerializedServerMessageForClient } = require(runtime('core/messag
 const transports = ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator', 'simbridge-mcdu'];
 const frontend = Promise.all([
   import('../../frontend/node_modules/pinia/dist/pinia.mjs'),
-  import('../../frontend/src/vue/stores/aircraft-controls.js'),
+  import('../../frontend/src/vue/stores/aircraft/aircraft-controls.js'),
   import('../../frontend/src/aircraft/control-controller.js'),
   import('../../frontend/src/voice/command-interpreter.js'),
   import('../../frontend/src/vue/components/aircraft-specific/mcp-input.js'),

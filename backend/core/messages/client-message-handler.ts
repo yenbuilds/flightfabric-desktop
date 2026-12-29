@@ -30,6 +30,7 @@ const { PHASES } = require('../../lifecycle/phases');
 const { getDisplayAppVersion } = require('../updates/app-version');
 const {
   APP_SETTINGS_DEFAULTS,
+  assertDistinctNetworkPorts,
   normalizeAppSettings,
   sanitizeAppSettingsPatch: sanitizeSharedAppSettingsPatch,
 } = require('../../../shared/app-settings-shared.js');
@@ -718,10 +719,10 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
         require('../../aircraft/control/preset-studio') as typeof import('../../aircraft/control/preset-studio');
       let response: AnyRecord;
       try {
-        const { revision, presets, aliases, profile } = save
+        const { revision, presets, aliases, incompletePhrases, profile } = save
           ? savePresetStudio(APP_DATA_DIR, profileKey, msg.revision, msg.edit)
           : readPresetStudio(APP_DATA_DIR, profileKey);
-        response = { ...reply, ok: true, revision, presets, aliases, catalogue: buildPresetDesignCatalogue(profile) };
+        response = { ...reply, ok: true, revision, presets, aliases, incompletePhrases, catalogue: buildPresetDesignCatalogue(profile) };
       } catch (error) {
         response = { ...reply, ok: false, error: error instanceof PresetStudioError ? error.message
           : save ? 'Could not verify the save. Reload the aircraft before trying again.' : 'Could not open the aircraft presets.' };
@@ -859,6 +860,7 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     case 'saveAppSettings': {
       try {
         const patch = sanitizeAppSettingsPatch(msg.settings);
+        if (patch.network) assertDistinctNetworkPorts(patch.network);
         const savedSettings = updateUserSettings(patch);
 
         const restartReasons = [];
@@ -949,8 +951,11 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
       try {
         const presetsOnly = ws.__ffToolbarPresetClient === true
           && ws.__ffPrivilegedClient !== true && ws.__ffAircraftControlClient !== true;
-        const canUseLocalCommands = () => isLocalDesktop(ws) && ws.__ffToolbarPresetClient !== true
-          && commandGrant === undefined && msg.phoneVoiceSessionId === undefined;
+        // Keep the initiating grant throughout queued and multi-step writes.
+        // Neither a toolbar nor a native voice grant can run a personal preset.
+        const desktop = isLocalDesktop(ws);
+        const canUseLocalCommands = () => (desktop ? isLocalDesktop(ws) : ws.__ffAircraftControlClient === true)
+          && ws.__ffToolbarPresetClient !== true && commandGrant === undefined && msg.phoneVoiceSessionId === undefined;
         const groups = aircraftControlService.aircraftControlGroups(msg, { command, presetsOnly, localCommands: canUseLocalCommands() });
         const liveControlSignal = provider?.getLiveControlSignal?.();
         const execute = command ? aircraftControlService.executeAircraftCommand : aircraftControlService.executeAircraftControl;

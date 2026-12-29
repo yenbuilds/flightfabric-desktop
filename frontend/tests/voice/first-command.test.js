@@ -9,12 +9,12 @@ import {
   firstCommandBlockReason,
   initVoiceFirstCommandRuntime,
   normalizeFirstCommandRecord,
-} from '../../src/voice/first-command.js';
-import { firstVoiceCommandExample } from '../../src/voice/command-examples.js';
-import { useAircraftControlsStore } from '../../src/vue/stores/aircraft-controls.js';
-import { usePromptsStore } from '../../src/vue/stores/prompts.js';
-import { useVoiceControlStore } from '../../src/vue/stores/voice-control.js';
-import { useVoiceFirstCommandStore } from '../../src/vue/stores/voice-first-command.js';
+} from '../../src/voice/setup/first-command.js';
+import { firstVoiceCommandExample } from '../../src/voice/setup/command-examples.js';
+import { useAircraftControlsStore } from '../../src/vue/stores/aircraft/aircraft-controls.js';
+import { usePromptsStore } from '../../src/vue/stores/shell/prompts.js';
+import { useVoiceControlStore } from '../../src/vue/stores/voice/voice-control.js';
+import { useVoiceFirstCommandStore } from '../../src/vue/stores/voice/voice-first-command.js';
 
 const HEADING = {
   id: 'flightGuidance.heading.set', label: 'Selected heading',

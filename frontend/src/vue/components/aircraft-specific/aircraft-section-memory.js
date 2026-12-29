@@ -5,7 +5,7 @@ import {
   unref,
   watch,
 } from 'vue';
-import { useTabsStore } from '../../stores/tabs.js';
+import { useTabsStore } from '../../stores/shell/tabs.js';
 
 const STORAGE_PREFIX = 'flight-fabric:aircraft-section:v1:';
 export const AIRCRAFT_SECTION_VISIBILITY = Symbol('aircraft-section-visibility');

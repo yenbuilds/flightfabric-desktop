@@ -10,6 +10,7 @@ const { MSG } = require('./message-types') as {
 };
 import { normalizeRouteAirportCode, sanitizeFlightPlanFields } from '../flight-plan/flight-plan-relay';
 import { parseAircraftPanels } from '../settings/aircraft-panels';
+import { filterPanelVoiceHints } from '../../aircraft/control/aircraft-command-catalogue';
 import { isLocalDesktop } from './client-message-authorization';
 const { sanitizeVoiceStatusFields } = require('./voice-status-relay') as typeof import('./voice-status-relay');
 const { sanitizeToolbarFlightHistory } = require('../toolbar/toolbar-flight-history') as typeof import('../toolbar/toolbar-flight-history');
@@ -375,13 +376,40 @@ function sanitizeMetadataValue(
   return projected;
 }
 
-function sanitizeControlCapabilities(value: unknown): unknown {
+function sanitizeControlCapabilities(value: unknown, includePanelPresets: boolean): unknown {
   // Command input enum values and speech strings are scalar leaves at depth 6:
   // aircraftCommands -> commands[] -> command -> input/speech -> array -> value.
   // Aircraft integrations can legitimately expose more than 100 reviewed
   // readbacks/actions, so keep this trusted catalogue complete for the UI.
   // Keep the broader metadata surface on the stricter default depth limit.
-  return sanitizeMetadataValue(value, 0, 6, 512);
+  const projected = sanitizeMetadataValue(value, 0, 6, 512);
+  const source = (value as ServerMessage | null)?.aircraftCommands;
+  const catalogue = (projected as ServerMessage | null)?.aircraftCommands;
+  if (source?.personalAliases) {
+    for (const key of ['commands', 'inventory']) {
+      if (Array.isArray(catalogue?.[key])) catalogue[key] = filterPanelVoiceHints(catalogue[key], source.personalAliases);
+    }
+  }
+  // localCommands stays on the sensitive-field list everywhere else. A
+  // controls browser gets only available button descriptors, with dimmer IDs
+  // already published by the active aircraft. Never copy aliases or recipes.
+  const presets = source?.localCommands;
+  if (includePanelPresets && Array.isArray(presets) && Array.isArray(catalogue?.commands)) {
+    const dimmers = new Set(catalogue.commands.flatMap((command: ServerMessage) =>
+      Array.isArray(command?.brightnessFields) ? command.brightnessFields : []));
+    const descriptors = presets.slice(0, 16).flatMap(preset => {
+      const id = safeBoundedString(preset?.id, 76, /^user\.preset\.[a-z][A-Za-z0-9]{0,63}$/);
+      const label = safeBoundedString(preset?.label, 128, /^[^\p{C}<>]+$/u);
+      if (!id || !label || preset.kind !== 'preset' || preset.input?.kind !== 'none') return [];
+      const brightnessFields = Array.isArray(preset.brightnessFields)
+        ? preset.brightnessFields.slice(0, 512).filter((field: unknown) => typeof field === 'string' && dimmers.has(field))
+        : [];
+      return [{ id, label, kind: 'preset', group: 'presets', input: { kind: 'none' },
+        ...(brightnessFields.length ? { brightnessFields } : {}) }];
+    });
+    if (descriptors.length) catalogue.localCommands = descriptors;
+  }
+  return projected;
 }
 
 function sanitizeEndReason(value: unknown): string {
@@ -427,7 +455,7 @@ function projectProvenance(value: unknown): ServerMessage | null {
   return projected;
 }
 
-function projectAircraftProfile(message: ServerMessage): ServerMessage {
+function projectAircraftProfile(message: ServerMessage, includePanelPresets: boolean): ServerMessage {
   const rawProfile = message.profile && typeof message.profile === 'object' && !Array.isArray(message.profile)
     ? message.profile as ServerMessage
     : {};
@@ -453,7 +481,7 @@ function projectAircraftProfile(message: ServerMessage): ServerMessage {
   }
   profile.aircraftTitle = safeAircraftLabel(rawProfile.aircraftTitle, rawProfile.name);
   if (rawProfile.controlCapabilities && typeof rawProfile.controlCapabilities === 'object') {
-    profile.controlCapabilities = sanitizeControlCapabilities(rawProfile.controlCapabilities);
+    profile.controlCapabilities = sanitizeControlCapabilities(rawProfile.controlCapabilities, includePanelPresets);
   }
 
   const projected: ServerMessage = {
@@ -464,7 +492,7 @@ function projectAircraftProfile(message: ServerMessage): ServerMessage {
   const previousDisplayName = safeAircraftLabel(message.previousDisplayName, null);
   const source = safeBoundedString(message.source, 80, SAFE_CONTROL_TOKEN);
   const provenance = projectProvenance(message.provenance);
-  const controlCapabilities = sanitizeControlCapabilities(message.controlCapabilities);
+  const controlCapabilities = sanitizeControlCapabilities(message.controlCapabilities, includePanelPresets);
   if (previousDisplayName) projected.previousDisplayName = previousDisplayName;
   if (source) projected.source = source;
   if (provenance) projected.provenance = provenance;
@@ -523,7 +551,7 @@ function projectDataSource(source: unknown): unknown {
   return projected;
 }
 
-function projectDataSources(message: ServerMessage): ServerMessage {
+function projectDataSources(message: ServerMessage, includePanelPresets: boolean): ServerMessage {
   const primary = projectDataSource(message.primary);
   const secondary = Array.isArray(message.secondary)
     ? message.secondary.map(projectDataSource)
@@ -544,7 +572,7 @@ function projectDataSources(message: ServerMessage): ServerMessage {
   if (Number.isSafeInteger(message.profileRevision) && message.profileRevision >= 0) {
     projected.profileRevision = message.profileRevision;
   }
-  const controlCapabilities = sanitizeControlCapabilities(message.controlCapabilities);
+  const controlCapabilities = sanitizeControlCapabilities(message.controlCapabilities, includePanelPresets);
   if (controlCapabilities !== undefined) projected.controlCapabilities = controlCapabilities;
   return projected;
 }
@@ -933,6 +961,14 @@ function projectAircraftCommandResult(
   ) {
     projected.completedStepCount = message.completedStepCount;
   }
+  // A completed step may still lack aircraft readback. Preserve only the
+  // bounded count for a paired screen, independently of private step details.
+  if (client?.__ffAircraftControlClient === true
+      && Number.isSafeInteger(message.unconfirmedStepCount) && message.unconfirmedStepCount > 0
+      && message.unconfirmedStepCount <= projected.completedStepCount
+      && projected.completedStepCount <= projected.stepCount) {
+    projected.unconfirmedStepCount = message.unconfirmedStepCount;
+  }
   const failedStepLabel = safeBoundedString(message.failedStepLabel, 160, SAFE_ACTION_TEXT);
   if (failedStepLabel) projected.failedStepLabel = failedStepLabel;
   if (Array.isArray(message.acceptedStepLabels)) {
@@ -1105,7 +1141,7 @@ export function projectServerMessageForClient(
 
   switch (type) {
     case MSG.AIRCRAFT_PROFILE:
-      return projectAircraftProfile(value);
+      return projectAircraftProfile(value, client?.__ffAircraftControlClient === true && client.__ffToolbarPresetClient !== true);
     case MSG.TOOLBAR_FLIGHT_HISTORY: {
       const history = sanitizeToolbarFlightHistory(value);
       const aircraft = history.aircraft;
@@ -1122,7 +1158,7 @@ export function projectServerMessageForClient(
     case MSG.AIRCRAFT_CHANGED:
       return projectAircraftChanged(value);
     case MSG.DATA_SOURCES:
-      return projectDataSources(value);
+      return projectDataSources(value, client?.__ffAircraftControlClient === true && client.__ffToolbarPresetClient !== true);
     case MSG.FLIGHT_SUMMARY:
       return projectFlightSummary(value);
     case MSG.FLIGHT_TIME:

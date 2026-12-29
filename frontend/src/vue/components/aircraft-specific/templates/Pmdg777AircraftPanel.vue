@@ -38,7 +38,7 @@ import {
 } from 'vue';
 import AircraftSectionRibbon from '../AircraftSectionRibbon.vue';
 import { mcpDraftKey, submitMcpDraft } from '../mcp-input.js';
-import { useAircraftControlsStore } from '../../../stores/aircraft-controls.js';
+import { useAircraftControlsStore } from '../../../stores/aircraft/aircraft-controls.js';
 
 const props = defineProps({
   values: { type: Object, default: () => ({}) },

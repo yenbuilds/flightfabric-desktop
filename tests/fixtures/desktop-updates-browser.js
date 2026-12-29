@@ -1,10 +1,10 @@
 import { createApp, h, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import DesktopUpdates from '../../frontend/src/vue/components/DesktopUpdates.vue';
-import SystemBanners from '../../frontend/src/vue/components/SystemBanners.vue';
-import { useDesktopUpdatesStore } from '../../frontend/src/vue/stores/desktop-updates.js';
-import { useStatusStore } from '../../frontend/src/vue/stores/status.js';
-import { useSettingsUiStore } from '../../frontend/src/vue/stores/settings-ui.js';
+import DesktopUpdates from '../../frontend/src/vue/components/system/DesktopUpdates.vue';
+import SystemBanners from '../../frontend/src/vue/components/system/SystemBanners.vue';
+import { useDesktopUpdatesStore } from '../../frontend/src/vue/stores/system/desktop-updates.js';
+import { useStatusStore } from '../../frontend/src/vue/stores/system/status.js';
+import { useSettingsUiStore } from '../../frontend/src/vue/stores/settings/settings-ui.js';
 const pinia = createPinia(); setActivePinia(pinia);
 const updates = useDesktopUpdatesStore(), status = useStatusStore(), settings = useSettingsUiStore();
 const calls = [];

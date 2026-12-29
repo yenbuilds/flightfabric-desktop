@@ -6,9 +6,9 @@ import {
   ref,
   watch,
 } from 'vue';
-import { freshNavRadios, navRadioReady } from '../../../../aircraft/nav-radio.js';
-import { useAircraftControlsStore } from '../../../stores/aircraft-controls.js';
-import { useAircraftSpecificStore } from '../../../stores/aircraft-specific.js';
+import { freshNavRadios, navRadioReady } from '../../../../aircraft/avionics/nav-radio.js';
+import { useAircraftControlsStore } from '../../../stores/aircraft/aircraft-controls.js';
+import { useAircraftSpecificStore } from '../../../stores/aircraft/aircraft-specific.js';
 import AircraftHotGroupModal from '../AircraftHotGroupModal.vue';
 import { useAircraftPageSections, useAircraftSectionNavigation } from '../aircraft-page-sections.js';
 import { AIRCRAFT_SECTION_VISIBILITY } from '../aircraft-section-memory.js';

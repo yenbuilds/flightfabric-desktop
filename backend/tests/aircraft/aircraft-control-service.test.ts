@@ -244,7 +244,10 @@ test('FlyByWire A32NX catalogue exposes guarded FCU custom-event commands with n
     'flightGuidance.altitudeMode.set',
     'propulsion.throttleDetent.set',
   ]);
-  assert.equal(commandIds.length, 94);
+  assert.equal(commandIds.length, 96);
+  assert.deepEqual(commandIds.filter(id => id.startsWith('configuration.cockpit.')), [
+    'configuration.cockpit.day', 'configuration.cockpit.night',
+  ]);
   assert.deepEqual(commandIds.filter(id => id.startsWith('systems.engineM')), [
     'systems.engineMode.set', 'systems.engineMaster1.set', 'systems.engineMaster2.set',
   ]);
@@ -455,6 +458,8 @@ test('Fenix A32X catalogue exposes one reviewed UI and voice command slice acros
     'configuration.lighting.flood',
     'configuration.lighting.displays',
     'configuration.lighting.all',
+    'configuration.cockpit.day',
+    'configuration.cockpit.night',
   ];
 
   for (const variant of ['a319', 'a320', 'a321'] as const) {
@@ -633,6 +638,8 @@ test('iniBuilds A350 catalogue exposes the shared page controls to voice across 
     'configuration.lighting.flood',
     'configuration.lighting.displays',
     'configuration.lighting.all',
+    'configuration.cockpit.day',
+    'configuration.cockpit.night',
   ];
 
   for (const variant of ['900', '1000'] as const) {
@@ -814,6 +821,8 @@ test('PMDG 777 variants share cockpit commands, with simulator COM only on the 3
     'configuration.lighting.cockpit',
     'configuration.lighting.displays',
     'configuration.lighting.all',
+    'configuration.cockpit.day',
+    'configuration.cockpit.night',
   ];
 
   for (const variant of ['pmdg-777', 'pmdg-777-200er', 'pmdg-777-200lr', 'pmdg-777f'] as const) {
@@ -1121,6 +1130,8 @@ test('PMDG 737 catalogue exposes the complete reviewed UI and voice command slic
     'configuration.lighting.cockpit',
     'configuration.lighting.displays',
     'configuration.lighting.all',
+    'configuration.cockpit.day',
+    'configuration.cockpit.night',
   ]);
   assert.deepEqual(commands.get('flightGuidance.altitude.set').speech.patterns, [
     'set altitude {value}',

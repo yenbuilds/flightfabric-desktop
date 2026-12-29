@@ -998,100 +998,44 @@ async function assertAircraftSearchSmoke(windowRef) {
   );
   await click(windowRef, 'document.querySelector("[data-aircraft-search-mode=page]")', 'cockpit page search mode');
 
-  await waitFor(
-    windowRef,
-    "document.querySelector('[data-aircraft-quick-actions]') && document.querySelector('[data-aircraft-preset]')",
-    'Aircraft preset fixture mounted during control search',
-  );
   const controlsView = await evaluate(windowRef, `(() => ({
     selected: document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace,
     controlsVisible: document.getElementById('aircraft-cockpit-view').checkVisibility(),
-    presetsVisible: document.getElementById('aircraft-presets-view').checkVisibility(),
-    presetsInert: document.getElementById('aircraft-presets-view').inert,
+    presetsVisible: document.getElementById('aircraft-panels-view').checkVisibility(),
+    presetsInert: document.getElementById('aircraft-panels-view').inert,
     searchWidth: document.querySelector('.aircraft-find--expanded').getBoundingClientRect().width,
     overflow: document.documentElement.scrollWidth > innerWidth + 2,
   }))()`);
   assert.equal(controlsView.selected, 'controls', 'Find controls should select Cockpit controls');
   assert.equal(controlsView.controlsVisible, true, 'control search should show its cockpit panel');
-  assert.equal(controlsView.presetsVisible, false, 'control search should hide the Presets panel');
-  assert.equal(controlsView.presetsInert, true, 'hidden Presets should not receive keyboard input');
+  assert.equal(controlsView.presetsVisible, false, 'control search should hide Panels');
+  assert.equal(controlsView.presetsInert, true, 'hidden Panels should not receive keyboard input');
   assert.ok(controlsView.searchWidth >= 360, 'expanded desktop Aircraft search should retain useful input width');
   assert.equal(controlsView.overflow, false, 'expanded desktop Aircraft search should not overflow horizontally');
 
-  await click(windowRef, 'document.getElementById("aircraft-presets-tab")', 'Presets view');
+  await click(windowRef, 'document.getElementById("aircraft-panels-tab")', 'Panels view');
   await waitFor(windowRef, `(() => {
-    const presets = document.getElementById('aircraft-presets-view');
+    const presets = document.getElementById('aircraft-panels-view');
     const controls = document.getElementById('aircraft-cockpit-view');
-    return document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace === 'presets'
+    return document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace === 'panels'
       && presets.checkVisibility() && !presets.inert && !controls.checkVisibility() && controls.inert
       && !document.querySelector('.aircraft-find--expanded');
-  })()`, 'visible Presets view with cockpit controls hidden and search closed');
+  })()`, 'visible Panels view with cockpit controls hidden and search closed');
+  await waitFor(windowRef, "document.querySelector('[data-panel-apply=\"configuration.lights.takeoff\"]')", 'default preset grid');
   const presetLayout = await evaluate(windowRef, `(() => {
+    const grid = document.querySelector('#aircraft-panels-view .panel-canvas');
     const tools = document.querySelector('.aircraft-page-tools');
-    const actions = document.querySelector('.aircraft-page-tool-actions');
-    const presetsSection = document.querySelector('[data-aircraft-presets-section]');
-    const cards = [...document.querySelectorAll('[data-aircraft-quick-actions] [data-aircraft-preset]')];
-    if (!tools || !actions || !presetsSection || cards.length === 0) return { missing: true };
-    const rect = (element) => {
-      const value = element.getBoundingClientRect();
-      return {
-        width: value.width,
-        height: value.height,
-        left: value.left,
-        right: value.right,
-        top: value.top,
-        bottom: value.bottom,
-      };
-    };
     return {
-      missing: false,
-      viewportWidth: window.innerWidth,
-      pageWidth: Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0),
-      tools: rect(tools),
-      actions: rect(actions),
-      presetsSection: rect(presetsSection),
-      presetSectionCount: document.querySelectorAll('[data-aircraft-presets-section]').length,
-      presetsAvailableWidth: (() => {
-        const container = presetsSection.parentElement;
-        const style = getComputedStyle(container);
-        return container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      })(),
-      parameterizedPresetVisible: Boolean(document.querySelector('[data-aircraft-quick-actions] [data-aircraft-preset="configuration.lighting.cockpit"]')),
-      cards: cards.map((card) => ({
-        card: rect(card),
-        copy: rect(card.firstElementChild),
-        action: rect(card.querySelector('button')),
-      })),
+      count: grid.querySelectorAll('[data-panel-command]').length,
+      sliders: grid.querySelectorAll('[data-panel-brightness]').length,
+      aboveGrid: tools.getBoundingClientRect().bottom <= grid.getBoundingClientRect().top,
+      overflow: document.documentElement.scrollWidth > innerWidth + 2,
     };
   })();`);
-  assert.equal(presetLayout.missing, false, 'Presets view should render every layout region');
-  assert.equal(presetLayout.presetSectionCount, 1, 'Presets view should keep grouped actions in one section');
-  assert.ok(
-    presetLayout.presetsSection.width >= presetLayout.presetsAvailableWidth * 0.98,
-    'Aircraft presets should own a full row in the Presets view',
-  );
-  assert.ok(
-    presetLayout.presetsSection.top >= presetLayout.actions.bottom + 6,
-    'Aircraft presets should render below the utility toolbar',
-  );
-  assert.equal(presetLayout.parameterizedPresetVisible, false, 'parameterized presets should stay out of the one-tap quick-action surface');
-  assert.equal(presetLayout.cards.length, 2, 'desktop fixture should exercise a realistic multi-preset grid');
-  assert.deepEqual(
-    presetLayout.cards.filter(({ card, copy }) => copy.width < card.width * 0.55),
-    [],
-    'desktop preset copy should not collapse into a word-by-word column',
-  );
-  assert.deepEqual(
-    presetLayout.cards.filter(({ card, copy, action }) => card.height >= 180 || action.left < copy.right - 2),
-    [],
-    'every desktop preset should use a compact horizontal card layout',
-  );
-  assert.ok(
-    presetLayout.pageWidth <= presetLayout.viewportWidth + 2,
-    'desktop Aircraft presets should not create horizontal overflow',
-  );
+  assert.deepEqual(presetLayout, { count:3, sliders:1, aboveGrid:true, overflow:false },
+    'the default panel groups the two buttons and one adjustable preset below Aircraft tools');
 
-  await click(windowRef, 'document.querySelector(".aircraft-find__launcher")', 'Find controls from Presets');
+  await click(windowRef, 'document.querySelector(".aircraft-find__launcher")', 'Find controls from Panels');
   await waitFor(windowRef, "document.activeElement?.id === 'aircraft-find-input'", 'catalogue search input focus');
   await click(windowRef, 'document.querySelector("[data-aircraft-search-mode=page]")', 'Find on this page');
   await evaluate(windowRef, "document.getElementById('aircraft-find-input').focus();");
@@ -1395,7 +1339,7 @@ async function assertAircraftSearchSmoke(windowRef) {
   await setInputValue(windowRef, 'aircraft-profile-correction-select', 'auto', { preventScroll: true });
   await waitFor(
     windowRef,
-    "document.querySelector('[data-aircraft-page-mode=\"generic\"]') && document.querySelector('[data-aircraft-quick-actions]') && getComputedStyle(document.querySelector('.aircraft-find')).display !== 'none'",
+    "document.querySelector('[data-aircraft-page-mode=\"generic\"]') && document.querySelector('#aircraft-panels-view [data-panel-apply]') && getComputedStyle(document.querySelector('.aircraft-find')).display !== 'none'",
     'generic Aircraft mobile tools fixture',
   );
   await click(windowRef, "document.getElementById('aircraft-profile-correction-btn')", 'mobile aircraft profile correction');
@@ -1442,12 +1386,13 @@ async function assertAircraftSearchSmoke(windowRef) {
     document.querySelector('.aircraft-page-tools')?.scrollIntoView({ block: 'start', behavior: 'auto' });
     return true;
   })();`);
+  await waitFor(windowRef, "document.querySelector('#aircraft-panels-view [data-panel-apply]')", 'mobile preset grid');
   const mobileToolsCollapsed = await evaluate(windowRef, `(() => {
     const tools = document.querySelector('.aircraft-page-tools');
     const voice = document.querySelector('[data-aircraft-voice-control-trigger]');
     const launcher = document.querySelector('.aircraft-find__launcher');
-    const preset = document.querySelector('[data-aircraft-presets-section]');
-    const cards = [...document.querySelectorAll('[data-aircraft-quick-actions] [data-aircraft-preset]')];
+    const preset = document.getElementById('aircraft-panels-view');
+    const cards = [...document.querySelectorAll('#aircraft-panels-view [data-panel-command^="configuration.lights."]')];
     if (!tools || !voice || !launcher || !preset || cards.length === 0) return { missing: true };
     const rect = (element) => {
       const value = element.getBoundingClientRect();
@@ -1476,9 +1421,9 @@ async function assertAircraftSearchSmoke(windowRef) {
   assert.ok(mobileToolsCollapsed.preset.width >= mobileToolsCollapsed.tools.width * 0.98, 'mobile Aircraft preset should own a full row');
   assert.equal(mobileToolsCollapsed.cards.length, 2, 'mobile fixture should retain both one-tap presets');
   assert.deepEqual(
-    mobileToolsCollapsed.cards.filter(({ card, apply }) => apply.width < card.width - 26),
+    mobileToolsCollapsed.cards.filter(({ card, apply }) => apply.width < 44 || apply.height < 44 || apply.width > card.width),
     [],
-    'every mobile preset action should span its card width',
+    'mobile preset buttons are reachable and fit their tiles',
   );
   assert.ok(mobileToolsCollapsed.pageWidth <= mobileToolsCollapsed.viewportWidth + 2, 'collapsed mobile Aircraft tools should not overflow horizontally');
 
@@ -1494,7 +1439,7 @@ async function assertAircraftSearchSmoke(windowRef) {
     const search = document.querySelector('.aircraft-find--expanded');
     const panel = document.getElementById('aircraft-find-panel');
     const voice = document.querySelector('[data-aircraft-voice-control-trigger]');
-    const preset = document.querySelector('[data-aircraft-presets-section]');
+    const preset = document.getElementById('aircraft-panels-view');
     if (!tools || !actions || !search || !panel || !voice || !preset) return { missing: true };
     const rect = (element) => {
       const value = element.getBoundingClientRect();
@@ -1516,13 +1461,13 @@ async function assertAircraftSearchSmoke(windowRef) {
   assert.ok(mobileToolsExpanded.voiceHeight >= 44, 'expanded mobile search should keep the direct Voice launcher available');
   assert.ok(mobileToolsExpanded.search.width >= mobileToolsExpanded.tools.width - 6, 'expanded mobile search should use the full tools width');
   assert.ok(mobileToolsExpanded.panel.width >= mobileToolsExpanded.search.width - 2, 'expanded mobile search panel should fill its search region');
-  assert.ok(mobileToolsExpanded.preset.height > 0, 'catalogue discovery keeps the Presets view visible');
-  assert.equal(await evaluate(windowRef, "document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace"), 'presets', 'catalogue discovery preserves the current view');
+  assert.ok(mobileToolsExpanded.preset.height > 0, 'catalogue discovery keeps the Panels view visible');
+  assert.equal(await evaluate(windowRef, "document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace"), 'panels', 'catalogue discovery preserves the current view');
   assert.ok(mobileToolsExpanded.pageWidth <= mobileToolsExpanded.viewportWidth + 2, 'expanded mobile Aircraft tools should not overflow horizontally');
   await setInputValue(windowRef, 'aircraft-find-input', 'set lights for cruise');
   await waitFor(windowRef, "document.querySelector('[data-aircraft-search-result=\"configuration.lights.cruise\"]')", 'production catalogue search matches voice wording');
   await click(windowRef, "document.querySelector('[data-aircraft-search-result=\"configuration.lights.cruise\"] button')", 'reveal an existing preset from catalogue search');
-  await waitFor(windowRef, "document.activeElement?.getAttribute('data-aircraft-preset') === 'configuration.lights.cruise'", 'production preset destination focus');
+  await waitFor(windowRef, "document.activeElement?.getAttribute('data-panel-command') === 'configuration.lights.cruise'", 'production preset destination focus');
   await click(windowRef, 'document.querySelector(".aircraft-find__launcher")', 'reopen catalogue search');
   await click(windowRef, 'document.querySelector("[data-aircraft-search-mode=page]")', 'generic mobile cockpit page search');
   assert.equal(await evaluate(windowRef, "document.querySelector('[data-aircraft-workspace]').dataset.aircraftWorkspace"), 'controls', 'On this page opens Cockpit controls');
@@ -2251,7 +2196,9 @@ async function assertTabScrollRestoration(windowRef) {
   const cases = [
     { tabId: 'autopilot', profile: 'pmdg-737' },
     { tabId: 'autopilot', profile: 'pmdg-777' },
-    ...['panel-studio', 'settings', 'system', 'dispatch', 'timeline', 'livemap'].map(tabId => ({ tabId })),
+    { tabId: 'panel-studio' },
+    ...(PRESET_STUDIO_ENABLED ? [{ tabId: 'preset-studio' }] : []),
+    ...['settings', 'system', 'dispatch', 'timeline', 'livemap'].map(tabId => ({ tabId })),
   ];
   for (const width of [1440, 390, 320]) {
     await setContentSizeAndWait(windowRef, width, 900, 'tab scroll restoration');
@@ -2276,6 +2223,11 @@ async function assertTabScrollRestoration(windowRef) {
       await wait(120);
     };
     for (const { tabId, profile } of cases) {
+      if (tabId === 'preset-studio' && width <= 760) {
+        assert.equal(await evaluate(windowRef, "Boolean(document.querySelector('.mobile-tab[data-tab=preset-studio], .mobile-more-item[data-tab=preset-studio]'))"),
+          false, 'Preset Studio stays out of mobile navigation');
+        continue;
+      }
       if (profile) {
         await setInputValue(windowRef, 'aircraft-profile-correction-select', `bundled/msfs/${profile}`);
         await waitFor(windowRef, `document.querySelector('[data-aircraft-template="${profile}"]')`, 'Aircraft template for scroll checks');
@@ -2284,6 +2236,10 @@ async function assertTabScrollRestoration(windowRef) {
       if (tabId === 'panel-studio') {
         await waitFor(windowRef, "document.querySelector('#tab-panel-studio [data-studio-start]')?.checkVisibility()",
           'studio receives its own catalogue over the desktop connection');
+      }
+      if (tabId === 'preset-studio') {
+        await waitFor(windowRef, "document.querySelector('#tab-preset-studio [data-new-preset]:enabled')?.checkVisibility()",
+          'Preset Studio loads its offline catalogue over the desktop connection');
       }
       if (profile) {
         await click(windowRef, "document.querySelector('[data-aircraft-view=controls]')", `${profile} cockpit controls before scroll check`);

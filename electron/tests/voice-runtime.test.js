@@ -1551,7 +1551,7 @@ test('Settings voice test runs the real Zipformer pipeline without aircraft or s
   try { require.resolve('sherpa-onnx-node'); require.resolve('sherpa-onnx-win-x64'); } catch {
     t.skip('Install Electron dependencies to run the native setup test.'); return;
   }
-  const { createVoiceSetupTest, initialVoiceTestState } = await import('../../frontend/src/voice/voice-setup-test.js');
+  const { createVoiceSetupTest, initialVoiceTestState } = await import('../../frontend/src/voice/setup/voice-setup-test.js');
   const { readWave } = require('sherpa-onnx-node');
   const engine = createVoiceSpeechEngine();
   let controller, onChunk, resolveResult;
@@ -1615,7 +1615,7 @@ test('native Zipformer preserves final APU letters and heading digits, recognize
     return;
   }
   const { readWave } = require('sherpa-onnx-node');
-  const { normalizeAviationAcronyms } = await import('../../frontend/src/voice/aviation-acronyms.js');
+  const { normalizeAviationAcronyms } = await import('../../frontend/src/voice/language/aviation-acronyms.js');
   const { interpretAircraftVoiceCommand } = await import('../../frontend/src/voice/command-interpreter.js');
   const { resolveBackendRuntimeFile } = require('../../tests/scripts/backend-runtime-paths');
   const { defaultAircraftCommandSet } = require(resolveBackendRuntimeFile('aircraft', 'integration-engine', 'index.js'));

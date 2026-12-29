@@ -84,6 +84,18 @@
     }
 
     #[test]
+    fn ignores_both_edges_of_the_altgr_control_companion() {
+        // Synthetic fixture for the packet identified by Blender's Windows input handler.
+        // https://github.com/blender/blender/blob/8cb6b388974a817afedf1317ce26f0c75aa5f181/intern/ghost/intern/GHOST_SystemWin32.cc#L1281-L1290
+        for flags in [RI_KEY_E0, RI_KEY_E0 | RI_KEY_BREAK] {
+            assert_eq!(
+                decode(packet(0x11, 0x38, flags as u16)),
+                Ok(Packet::Ignore)
+            );
+        }
+    }
+
+    #[test]
     fn ignores_unmapped_fake_keys_and_cancels_overrun_without_a_release() {
         assert_eq!(decode(packet(255, 0x2a, 0)).unwrap(), Packet::Ignore);
         assert_eq!(decode(packet(0x10, 0x2a, 2)).unwrap(), Packet::Ignore);
