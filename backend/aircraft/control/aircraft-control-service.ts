@@ -83,6 +83,8 @@ type ResolveOptions = {
   personalReadback?: { fieldId: string; expectedValue: string | number | boolean; timeoutMs: number; freshness: 'field' };
   liveControlSignal?: AbortSignal;
   presetsOnly?: boolean;
+  canUseLocalCommands?: () => boolean;
+  personalPreset?: boolean;
   canExecute?: () => boolean;
   capabilities?: unknown;
   getSimState?: () => unknown;
@@ -578,6 +580,13 @@ function validateProfileToken(
 }
 
 function validateSimState(options: ResolveOptions): { code: string; error: string } | null {
+  if (options.personalPreset) {
+    if (!options.canUseLocalCommands?.()) return { code: 'auth_required', error: 'Personal presets require the desktop.' };
+    if (options.profile !== profileLoader.getActiveProfile()
+        || options.profileRevision !== profileLoader.getActiveProfileRevision?.()) {
+      return { code: 'stale_profile', error: 'The aircraft changed during this preset.' };
+    }
+  }
   const interrupted = options.liveControlSignal?.aborted
     ? { code: 'sim_state_blocked', error: 'This command requires uninterrupted live flight.' }
     : null;
@@ -840,28 +849,27 @@ function resolveDeclaredAircraftIntegration(
 // still resolves the live profile, permissions, capabilities and simulator state.
 function aircraftControlGroups(
   rawRequest: unknown,
-  { command, presetsOnly }: { command: boolean; presetsOnly: boolean },
+  { command, presetsOnly, localCommands }: { command: boolean; presetsOnly: boolean; localCommands?: boolean },
 ): string[] {
   const profile = profileLoader.getActiveProfile();
   const profileKey = getProfileKey(profile);
-  if (command && !presetsOnly) {
-    const local = resolveProfileControls(profile);
-    const id = (rawRequest as GenericRecord | null)?.commandId;
-    const route = typeof id === 'string' && local?.controls.get(id.trim());
-    if (route) return [...route.writes.values()].map(write =>
-      JSON.stringify([local!.key, resolveCurrentProfileRevision({}), write.type, write.name]));
-  }
+  const local = resolveProfileControls(profile);
   const integration = resolveDeclaredAircraftIntegration(profile, profileKey);
-  if (!integration) return [];
-
   const translated = command ? resolveAircraftCommandRequest(rawRequest, profile) : null;
-  if (translated && (!translated.ok || (presetsOnly && translated.definition.kind !== 'preset'))) return [];
+  if (translated && (!translated.ok || (presetsOnly && translated.definition.kind !== 'preset')
+      || (translated.personalPreset && (!localCommands || presetsOnly)))) return [];
   const revision = resolveCurrentProfileRevision({});
   const groups = new Set<string>();
+  if (translated?.personalPreset) groups.add(JSON.stringify([profileKey, revision, 'personalPreset']));
   for (const step of translated?.controlRequests ?? [rawRequest]) {
     const request = normalizeControlRequest(step);
     if (!request || validateProfileToken(request, profileKey, revision, true)) return [];
-    if (!request.actionId) continue;
+    if (command && !presetsOnly && request.control === 'user-control' && local) {
+      for (const write of local.controls.get(request.target)?.writes.values() ?? []) {
+        groups.add(JSON.stringify([local.key, revision, write.type, write.name]));
+      }
+    }
+    if (!request.actionId || !integration) continue;
     const action = integration.actions[request.actionId];
     if (!action || !normalizeAircraftIntegrationActionInput(action, request.value).ok) return [];
     groups.add(JSON.stringify([profileKey, revision, integration.id, action.guard.groupId]));
@@ -1594,19 +1602,25 @@ function buildAircraftIntegrationInventory(
 
 // Studio uses the same mapping checks as live controls. A missing transport is
 // expected offline. No simulator state or current profile is needed to edit.
-export function buildPanelDesignCatalogue(profile: GenericRecord) {
+export function buildPresetDesignCatalogue(profile: GenericRecord) {
   const catalogue = buildAircraftCommandCatalogue(profile, {
     resolveControl(request) {
       const result = resolveAircraftControl(request, { profile, fromCommand: true, profileRevision: 0 });
       return { ok: result.ok || result.code === 'unsupported_action' };
     },
   });
-  const commands = catalogue.commands.flatMap(command => {
+  // Only concrete bindings can be steps. Personal presets are published
+  // separately as localCommands and must never be nested in a draft.
+  const commands = catalogue.commands.map(command => {
     const { id, label, group, kind, input, description, speech, msfsRadio } = command;
-    if (kind === 'preset' && id !== 'configuration.apu.start') return [];
-    return [{ id, label, group, kind, input, description, speech, ...(msfsRadio ? { msfsRadio } : {}) }];
+    return { id, label, group, kind, input, description, speech, ...(msfsRadio ? { msfsRadio } : {}) };
   });
   return { configurationId: catalogue.configurationId, commands };
+}
+
+export function buildPanelDesignCatalogue(profile: GenericRecord) {
+  const { configurationId, commands } = buildPresetDesignCatalogue(profile);
+  return { configurationId, commands: commands.filter(({ kind, id }) => kind !== 'preset' || id === 'configuration.apu.start') };
 }
 
 function buildAircraftControlCapabilities(profile: unknown, options: ResolveOptions = {}): GenericRecord {
@@ -1819,8 +1833,13 @@ async function executeAircraftControl(
   }
 
   const outcome = normalizeProviderExecutionResult(result, resolved);
+  if (options.personalPreset && outcome.ok) {
+    const interrupted = options.canExecute && !options.canExecute()
+      ? { code: 'auth_required', error: 'The client disconnected.' } : validateSimState(options);
+    if (interrupted) return { ...buildResolvedResultBase(resolved), ...interrupted, ok: false, executionStarted: !outcome.noOp };
+  }
   if (options.personalReadback && outcome.ok && outcome.confirmed !== true) {
-    return { ...outcome, ok: false, confirmed: false, code: 'readback_unavailable', transportAcknowledged: true };
+    return { ...outcome, ok: false, confirmed: false, code: 'readback_unavailable', transportAcknowledged: true, executionStarted: true };
   }
   return outcome;
 }
@@ -1845,15 +1864,12 @@ async function executeAircraftCommandSteps(
   };
 
   const providerCapabilities = getProviderAircraftControlCapabilities(provider);
-  // Use the normalized command input (e.g. false), never the aircraft's
-  // encoded numeric write or a confirmation target supplied by a client.
-  const route = resolveProfileControls(profile)?.controls.get(translated.command.commandId);
+  const routes = resolveProfileControls(profile)?.controls;
   const executionOptions: ResolveOptions = {
     ...options,
-    personalReadback: route?.confirmationTimeoutMs ? {
-      fieldId: route.field, expectedValue: translated.command.input.value,
-      freshness: 'field', timeoutMs: route.confirmationTimeoutMs,
-    } : undefined,
+    ...(translated.personalPreset ? {
+      personalPreset: true, requireProfileToken: true, profileRevision: resolveCurrentProfileRevision(options),
+    } : {}),
     fromCommand: true,
     liveControlSignal: options.liveControlSignal ?? provider?.getLiveControlSignal?.(),
     profile,
@@ -1885,7 +1901,16 @@ async function executeAircraftCommandSteps(
         request: translated.command,
       };
     }
-    preflightSteps.push({ label: step.label, resolved, settleMs: Number.isFinite(step.settleMs) ? Math.max(0, Math.min(10_000, Number(step.settleMs))) : 0 });
+    // Each confirmation belongs to its source command's normalized input
+    // (including false and zero), never to a client's target or an encoded write.
+    const command = step.command ?? translated.command;
+    const route = routes?.get(command.commandId);
+    const personalReadback = route?.confirmationTimeoutMs ? {
+      fieldId: route.field, expectedValue: command.input.value,
+      freshness: 'field', timeoutMs: route.confirmationTimeoutMs,
+    } : undefined;
+    preflightSteps.push({ label: step.label, resolved, personalReadback,
+      settleMs: Number.isFinite(step.settleMs) ? Math.max(0, Math.min(10_000, Number(step.settleMs))) : 0 });
   }
 
   const completedSteps: GenericRecord[] = [];
@@ -1894,13 +1919,19 @@ async function executeAircraftCommandSteps(
     const step = preflightSteps[index];
     const result = options.canExecute && !options.canExecute()
       ? { ok: false, code: 'auth_required', error: 'The requesting panel is no longer connected.' }
-      : await executeAircraftControl(provider, step.resolved.request, executionOptions);
+      : await executeAircraftControl(provider, step.resolved.request, {
+        ...executionOptions, personalReadback: step.personalReadback,
+        // A capability can disappear while the preceding step is awaiting feedback.
+        capabilities: translated.personalPreset ? options.capabilities : executionOptions.capabilities,
+      });
+    const hasReadback = translated.personalPreset && result.ok && (result.confirmedValue != null
+      || result.baro?.confirmedSides?.length || (result.confirmedValues && Object.keys(result.confirmedValues).length > 0));
     const stepResult = {
       index,
       label: step.label,
       ok: result.ok === true,
       code: result.code,
-      ...(result.confirmed !== undefined ? { confirmed: result.confirmed } : {}),
+      ...(result.confirmed !== undefined ? { confirmed: result.confirmed } : hasReadback ? { confirmed: true } : {}),
       ...(result.observedValue !== undefined ? { observedValue: result.observedValue } : {}),
       ...(result.noOp === true ? { noOp: true } : {}),
       ...(result.idempotent === true ? { idempotent: true } : {}),
@@ -1980,30 +2011,72 @@ async function executeAircraftCommandSteps(
   };
 }
 
-// Lighting presets can overlap. Hold one lock for the
-// complete recipe, including the gap between its individually guarded steps.
+// Strip provider actions and native diagnostics, which may include local names.
+// A later matching reading cannot confirm an earlier write or APU start request.
+function personalPresetResult(result: GenericRecord, commandId: string): GenericRecord {
+  const { ok, code, commandLabel, request, profileKey, profileRevision, stepCount, completedStepCount,
+    failedStepLabel, failedStepIndex, executionStarted } = result;
+  const steps = (result.steps as GenericRecord[] ?? []).map(step => ({
+    index: step.index, label: step.label, ok: step.ok, code: step.code,
+    confirmed: step.confirmed, noOp: step.noOp, transportAcknowledged: step.transportAcknowledged,
+  }));
+  const unconfirmedStepCount = steps.filter(step => step.ok && (step.code === 'sent_unconfirmed' || step.confirmed === false
+    || (step.confirmed !== true && !step.noOp && step.code !== 'already_satisfied'))).length;
+  const progress = {
+    ok, commandId, commandLabel, request, profileKey, profileRevision, stepCount, completedStepCount, steps,
+    ...(unconfirmedStepCount ? { unconfirmedStepCount } : {}),
+    ...(steps.some(step => step.transportAcknowledged && !step.confirmed) ? { transportAcknowledged: true } : {}),
+  };
+  if (!ok) {
+    const stopped = failedStepLabel ? `Preset stopped at ${failedStepLabel}.` : 'The preset could not be applied.';
+    return {
+      ...progress, code, failedStepLabel, failedStepIndex, executionStarted,
+      error: unconfirmedStepCount ? `${stopped} Earlier changes are unconfirmed.` : stopped,
+    };
+  }
+  return {
+    ...progress, code: unconfirmedStepCount ? 'sent_unconfirmed' : 'executed', error: '',
+    confirmed: unconfirmedStepCount ? null : true, noOp: steps.every(step => step.noOp),
+  };
+}
+
+// Hold every affected lighting lock for the entire recipe, including the
+// gap between its individually guarded steps.
 const lightingPresetProviders = new WeakSet<object>();
 const exteriorLightProviders = new WeakSet<object>();
+const personalPresetProviders = new WeakSet<object>();
 async function executeAircraftCommand(
   provider: AircraftControlProvider | null | undefined,
   rawRequest: unknown,
   options: ResolveOptions = {},
 ): Promise<GenericRecord> {
-  const commandId = (rawRequest as GenericRecord | null)?.commandId;
-  const directControl = typeof commandId === 'string' && resolveProfileControls(options.profile || profileLoader.getActiveProfile())?.controls.has(commandId.trim());
-  const exterior = typeof commandId === 'string' && (commandId.startsWith('lights.') || commandId.startsWith('configuration.lights.'));
-  const lighting = typeof commandId === 'string' && commandId.startsWith('configuration.lighting.');
-  if (!directControl && (!provider || (!exterior && !lighting))) {
+  const id = (rawRequest as GenericRecord | null)?.commandId;
+  const commandId = typeof id === 'string' ? id.trim() : '';
+  const local = resolveProfileControls(options.profile || profileLoader.getActiveProfile());
+  const directControl = local?.controls.has(commandId);
+  const preset = local?.configuration.presets?.get(commandId);
+  if (preset && (options.presetsOnly || !options.canUseLocalCommands?.())) return {
+    ok: false, code: 'auth_required', error: 'Personal presets require the desktop.', completedStepCount: 0,
+  };
+  const ids = preset ? preset.map(step => step.command) : [commandId];
+  const exterior = ids.some(id => id.startsWith('lights.') || id.startsWith('configuration.lights.'));
+  const lighting = ids.some(id => id.startsWith('configuration.lighting.'));
+  if (!preset && !directControl && (!provider || (!exterior && !lighting))) {
     return executeAircraftCommandSteps(provider, rawRequest, options);
   }
-  const inFlight = exterior ? exteriorLightProviders : lighting ? lightingPresetProviders : null;
-  if (provider && inFlight?.has(provider)) return {
-    ok: false, code: 'action_in_flight', error: exterior ? 'An exterior light command is already being applied.' : 'A cockpit lighting preset is already being applied.',
-    commandId, request: rawRequest, completedStepCount: 0,
+  const locks: WeakSet<object>[] = [];
+  if (exterior) locks.push(exteriorLightProviders);
+  if (lighting) locks.push(lightingPresetProviders);
+  if (preset) locks.push(personalPresetProviders);
+  if (provider && locks.some(lock => lock.has(provider))) return {
+    ok: false, code: 'action_in_flight', error: preset ? 'A conflicting preset or control is already being applied.'
+      : exterior ? 'An exterior light command is already being applied.' : 'A cockpit lighting preset is already being applied.',
+    commandId, completedStepCount: 0, ...(!preset ? { request: rawRequest } : {}),
   };
-  if (provider) inFlight?.add(provider);
+  if (provider) for (const lock of locks) lock.add(provider);
   try {
     const result = await executeAircraftCommandSteps(provider, rawRequest, options);
+    if (preset) return personalPresetResult(result, commandId);
     if (!directControl) return result;
     // Native diagnostics and step actions can contain local variable names.
     const { ok, code, commandLabel, request, profileKey, profileRevision, transportAcknowledged, confirmed } = result;
@@ -2017,7 +2090,7 @@ async function executeAircraftCommand(
         : 'The aircraft command could not be completed.',
     };
   }
-  finally { if (provider) inFlight?.delete(provider); }
+  finally { if (provider) for (const lock of locks) lock.delete(provider); }
 }
 
 const aircraftControlServiceApi = {
@@ -2028,6 +2101,7 @@ const aircraftControlServiceApi = {
   GENERIC_MSFS_ACTIONS,
   buildAircraftControlCapabilities,
   buildPanelDesignCatalogue,
+  buildPresetDesignCatalogue,
   executeAircraftCommand,
   executeAircraftControl,
   resolveAircraftCommand,

@@ -57,6 +57,7 @@ integration:
     - bundled/msfs/pmdg-777f
   presentation:
     templateId: pmdg-777
+    studioProfileKey: bundled/msfs/pmdg-777
     cockpitLightingGroups:
       - actionId: lighting.dome.set
         label: dome

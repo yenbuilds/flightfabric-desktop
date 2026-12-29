@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import type { AircraftIntegrationDefinition } from '../../aircraft/integration-engine/integration-types';
+
+const { defaultAircraftIntegrationRegistry } = require('../../aircraft/integration-engine') as {
+  defaultAircraftIntegrationRegistry: { resolveForProfile: (key: string) => AircraftIntegrationDefinition | null };
+};
 
 const { getAppDataRoot, getSettingsDir } = require('../../utils/storage-paths.js') as {
   getAppDataRoot: () => string;
@@ -70,6 +75,25 @@ function loadLibrary(file: FileTarget, profileKey: string): Library {
     || !('revision' in raw) || typeof raw.revision !== 'number'
     || !Number.isSafeInteger(raw.revision) || raw.revision < 0) throw new Error('Invalid panel library');
   return { version: LIBRARY_VERSION, profileKey, revision: raw.revision, panels };
+}
+
+// Keep a pre-existing variant library and its revision independent.
+// Bind once per session so deleting its last panel cannot redirect
+// a pending save to a different file. An empty variant rejoins on next startup.
+const variantLibraries = new Map<string, boolean>();
+export function panelLibraryKey(key: string): string {
+  const family = defaultAircraftIntegrationRegistry.resolveForProfile(key)?.presentation.studioProfileKey;
+  if (!family || key === family) return key;
+  const file = panelFile(key);
+  if (!variantLibraries.has(file.targetPath)) {
+    try {
+      variantLibraries.set(file.targetPath, loadLibrary(file, key).panels.length > 0);
+    } catch {
+      // Surface a damaged file through the normal read error. Never treat it as empty.
+      variantLibraries.set(file.targetPath, true);
+    }
+  }
+  return variantLibraries.get(file.targetPath) ? key : family;
 }
 
 // Revision check and atomic replacement run in the same event-loop turn.

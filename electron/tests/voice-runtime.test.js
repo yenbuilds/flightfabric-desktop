@@ -1617,10 +1617,10 @@ test('native Zipformer preserves final APU letters and heading digits, recognize
   const { readWave } = require('sherpa-onnx-node');
   const { normalizeAviationAcronyms } = await import('../../frontend/src/voice/aviation-acronyms.js');
   const { interpretAircraftVoiceCommand } = await import('../../frontend/src/voice/command-interpreter.js');
-  const headingCatalogue = { commands: [{
-    id: 'heading', speech: { patterns: ['set heading {value}'] },
-    input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees' },
-  }] };
+  const { resolveBackendRuntimeFile } = require('../../tests/scripts/backend-runtime-paths');
+  const { defaultAircraftCommandSet } = require(resolveBackendRuntimeFile('aircraft', 'integration-engine', 'index.js'));
+  const headingCatalogue = { commands: [defaultAircraftCommandSet.definitions['flightGuidance.heading.set']] };
+  assert.deepEqual(interpretAircraftVoiceCommand('set heading two seven zero', headingCatalogue).input, { value: 270 });
   const engine = createVoiceSpeechEngine();
   t.after(() => engine.shutdown());
   await engine.initialize();

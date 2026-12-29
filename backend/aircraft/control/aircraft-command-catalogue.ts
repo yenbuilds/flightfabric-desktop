@@ -21,6 +21,7 @@ const { defaultAircraftCommandSet, defaultAircraftIntegrationRegistry } = requir
   defaultAircraftCommandSet: AircraftCommandSet;
   defaultAircraftIntegrationRegistry: {
     getById(adapterId: string): GenericRecord | null;
+    resolveForProfile(key: string): AircraftIntegrationDefinition | null;
     resolveIntegration(adapterId: string, context: { profileKey: unknown }): AircraftIntegrationDefinition | null;
   };
 };
@@ -67,6 +68,7 @@ const incompletePhrases = incompleteSettingPhrases();
 
 export type AircraftCommandConfiguration = Readonly<{
   definitions?: Readonly<Record<string, AircraftCommandDefinition>>;
+  presets?: CompiledAircraft['configuration']['presets'];
   bindings: readonly AircraftCommandBinding[];
   id: string;
 }>;
@@ -440,10 +442,10 @@ function controlCompiler(base: AircraftControlCompiler['base']): AircraftControl
         return !!action && action.routes.every(route => route.transport !== 'sdk');
       });
     },
-    normalizeAlias(definition, binding, alias) {
-      const inputValue = alias.value === undefined ? {} : { value: alias.value };
+    normalizeFixedCommand(definition, binding, target) {
+      const inputValue = target.value === undefined ? {} : { value: target.value };
       const normalized = normalizeCommandInput(definition, binding, inputValue);
-      return normalized.ok ? { command: alias.command, ...normalized.input } : null;
+      return normalized.ok ? { command: target.command, ...normalized.input } : null;
     },
   };
 }
@@ -470,24 +472,66 @@ export function resolveProfileControls(profile: unknown): CompiledAircraft | und
   return userAircraft.get(profile) ?? bundledControls(profile);
 }
 
-export function loadUserAircraft(root: string, loadBase: (override: string | undefined, titles: readonly string[]) => GenericRecord | null) {
-  userAircraft.load(root, controlCompiler((override, titles) => {
+export function personalAircraftCompiler(loadBase: (override: string | undefined, titles: readonly string[]) => GenericRecord | null) {
+  return controlCompiler((override, titles) => {
     const profile = loadBase(override, titles);
     if (!profile || (override && profile._profileKey !== override) || profile.abstract) return null;
     return { profile, name: profile.name, ...baseCommandConfiguration(profile), defaults: bundledControls(profile) };
-  }));
+  });
 }
 
+export function loadUserAircraft(root: string, loadBase: Parameters<typeof personalAircraftCompiler>[0]) {
+  userAircraft.load(root, personalAircraftCompiler(loadBase), key => {
+    const integration = defaultAircraftIntegrationRegistry.resolveForProfile(key);
+    return integration?.presentation.studioProfileKey === key ? integration.trustedProfileKeys : [];
+  });
+}
+
+// A personal preset request identifies the local definition. It cannot
+// carry alternative steps, bindings or simulator targets.
+const presetRequestKeys = new Set([
+  'type', 'requestId', 'commandId', 'input', 'profileKey', 'profileRevision', 'expectedProfileKey', 'expectedProfileRevision',
+]);
 export function resolveAircraftCommandRequest(rawRequest: unknown, profile: unknown): GenericRecord {
   const configuration = resolveAircraftCommandConfiguration(profile);
   const request = normalizeAircraftCommandRequest(rawRequest, configuration.definitions);
-  if (!request) {
+  if (!request || (configuration.presets?.has(request.commandId)
+      && Object.keys(rawRequest as object).some(key => !presetRequestKeys.has(key)))) {
     return { ok: false, code: 'invalid_command_request', error: 'Invalid aircraft command request.' };
   }
   return resolveConfiguredCommand(request, configuration);
 }
 
 function resolveConfiguredCommand(
+  request: NormalizedAircraftCommandRequest,
+  configuration: AircraftCommandConfiguration,
+): GenericRecord {
+  const preset = configuration.presets?.get(request.commandId);
+  if (!preset) return resolveBoundCommand(request, configuration);
+  const definition = configuration.definitions![request.commandId];
+  const input = normalizeCommandInput(definition, undefined, request.input);
+  if (input.ok === false) return { ok: false, code: 'invalid_command_input', error: input.error, command: request };
+
+  // Resolve the same command IDs and fixed inputs as individual requests.
+  // Keep the source of every control step for its guard and readback contract.
+  const controlSteps: GenericRecord[] = [];
+  for (const target of preset) {
+    const child = resolveBoundCommand({
+      ...request, commandId: target.command, input: target.value === undefined ? {} : { value: target.value },
+    }, configuration);
+    if (!child.ok) return child;
+    for (const step of child.controlSteps) {
+      controlSteps.push({ ...step, command: child.command });
+    }
+  }
+  return {
+    ok: true, command: request, definition, configurationId: configuration.id, input: definition.input,
+    kind: 'preset', personalPreset: true, controlSteps,
+    controlRequests: controlSteps.map(step => step.request), controlRequest: controlSteps[0].request,
+  };
+}
+
+function resolveBoundCommand(
   request: NormalizedAircraftCommandRequest,
   configuration: AircraftCommandConfiguration,
 ): GenericRecord {
@@ -650,6 +694,17 @@ export function buildAircraftCommandCatalogue(
     if (allRoutesAvailable) commands.push(descriptor);
   }
   const local = userAircraft.get(profile);
+  // These commands have no UI entries or toolbar permission. Send only the
+  // available descriptors to the desktop. The steps never leave the backend.
+  const localCommands: AircraftCommandDefinition[] = [];
+  for (const commandId of configuration.presets?.keys() ?? []) {
+    const resolved = resolveConfiguredCommand({
+      commandId, input: {}, profileKey: null, profileRevision: null, requestId: null,
+    }, configuration);
+    if (resolved.ok && resolved.controlRequests.every((request: AircraftCommandRequest) => options.resolveControl(request).ok)) {
+      localCommands.push(resolved.definition);
+    }
+  }
   const defaults = bundledControls(local?.profile ?? profile);
   // Resolve identical keys once. Keep the source priority for spoken values
   // where a literal and a different {value} key can match the same transcript.
@@ -666,6 +721,7 @@ export function buildAircraftCommandCatalogue(
   return {
     configurationId: configuration.id,
     ...(local ? { panelProfileKey: local.key } : {}),
+    ...(localCommands.length ? { localCommands } : {}),
     ...(Object.keys(personalAliases).length ? { personalAliases } : {}),
     profileKey,
     profileRevision: normalizeProfileRevision(options.profileRevision),
@@ -676,6 +732,7 @@ export function buildAircraftCommandCatalogue(
 
 
 module.exports = {
+  personalAircraftCompiler,
   loadUserAircraft,
   resolveProfileControls,
   cockpitLightingGroups,

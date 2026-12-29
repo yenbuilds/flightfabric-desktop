@@ -18,7 +18,7 @@ import { useVoiceFirstCommandStore } from '../../src/vue/stores/voice-first-comm
 
 const HEADING = {
   id: 'flightGuidance.heading.set', label: 'Selected heading',
-  input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees' },
+  input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees', minimumSpokenDigits: 3 },
   speech: { patterns: ['set heading {value}'] },
 };
 const ALTITUDE = {

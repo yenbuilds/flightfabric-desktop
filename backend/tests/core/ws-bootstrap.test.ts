@@ -315,6 +315,19 @@ test('CDU replies allow read-only viewing without leaking diagnostics or removin
   assert.equal(projectServerMessageForClient({}, { ...message, ok: false, error: 'Failed at C:\\private\\sdk.dll' })?.error, 'CDU request failed.');
 });
 
+test('Preset Studio replies remain private across direct and serialized projection, including access loss', () => {
+  const reply = { type: 'presetStudio', requestId: 'edit', ok: true, presets: [{ phrases: ['going dark'] }] };
+  const encoded = JSON.stringify(reply);
+  const desktop = { __ffLoopbackClient: true, __ffPrivilegedClient: true };
+  assert.deepEqual(projectServerMessageForClient(desktop, reply), reply);
+  assert.equal(projectSerializedServerMessageForClient(desktop, encoded), encoded);
+  for (const client of [{}, { __ffAircraftControlClient: true }, { __ffPrivilegedClient: true },
+    { ...desktop, __ffPrivilegedClient: false }, { ...desktop, __ffToolbarPresetClient: true }]) {
+    assert.equal(projectServerMessageForClient(client, reply), null);
+    assert.equal(projectSerializedServerMessageForClient(client, encoded), null);
+  }
+});
+
 test('only the local desktop receives private aircraft paths and voice aliases', () => {
   const profileMessage = {
     type: 'aircraftProfile',
@@ -325,6 +338,7 @@ test('only the local desktop receives private aircraft paths and voice aliases',
         aircraftCommands: {
           commands: [{ id: 'lights.beacon.set', label: 'Beacon' }],
           personalAliases: { 'start the beacon': { command: 'lights.beacon.set', value: true } },
+          localCommands: [{ id: 'user.preset.night', label: 'Private night lighting', input: { kind: 'none' } }],
         },
       },
       aircraftTitle: 'C:\\Users\\pilot\\AppData\\Local\\Packages\\aircraft.cfg',
@@ -345,6 +359,10 @@ test('only the local desktop receives private aircraft paths and voice aliases',
   assert.deepEqual(remote, projectedProfile);
   const catalogue = projectedProfile?.profile.controlCapabilities.aircraftCommands;
   assert.equal(catalogue.personalAliases, undefined);
+  assert.equal(catalogue.localCommands, undefined);
+  for (const client of [{ __ffAircraftControlClient: true }, { __ffLoopbackClient: true, __ffToolbarPresetClient: true }]) {
+    assert.doesNotMatch(JSON.stringify(projectServerMessageForClient(client, profileMessage) ?? {}), /user\.preset|Private night/);
+  }
   assert.deepEqual(catalogue.commands, profileMessage.profile.controlCapabilities.aircraftCommands.commands);
   assert.equal(projectedProfile?.profile.aircraftConfigPath, undefined);
   assert.equal(projectedProfile?.profile.aircraftTitle, 'Fixture Aircraft');

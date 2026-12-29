@@ -493,7 +493,7 @@ test('fixed navigation is resolved centrally with no retired workspace entry poi
   for (const resolver of ['resolveTabs', 'resolveNavigation']) {
     assert(config.includes(`export function ${resolver}(`), 'route and navigation definitions remain centralized');
   }
-  assert(store.includes('resolveTabs(canUsePanelStudio.value)') && store.includes('resolveNavigation(canUsePanelStudio.value, phonePanels.value)'),
+  assert(store.includes('resolveTabs(canUseStudios.value)') && store.includes('resolveNavigation(canUseStudios.value, phonePanels.value)'),
     'routes and navigation use the same desktop access check');
   assert(desktop.includes('tabs.desktopNavigationPrimaryTabs') && mobile.includes('tabs.mobileNavigationPrimaryTabs'), 'both navigation surfaces use store data');
   assert(runtime.includes('resolvedTabsStore.mobileNavigationPrimaryTabs.filter(tab => !tab.dialog).map(tab => tab.id)'),
@@ -1461,7 +1461,8 @@ test('remote access defaults to local-only and LAN aircraft control is narrowly 
   assert(!wsBootstrap.includes('isAircraftControlClient: hasValidToken'), 'privileged WS authentication and aircraft-control pairing must stay distinct');
   const messageHandler = readRepoFile('backend/core/messages/client-message-handler.js');
   const messageAuthorization = readRepoFile('backend/core/messages/client-message-authorization.js');
-  assert(messageHandler.includes("require('./client-message-authorization')"), 'standard client messages should use the shared authorization policy');
+  assert(messageHandler.includes("from './client-message-authorization'") && messageHandler.includes('isClientMessageAuthorized(ws, msg.type)'),
+    'standard client messages should use the shared authorization policy');
   assert(simbridgeCore.includes("require('./messages/client-message-authorization')"), 'simbridge special messages should use the shared authorization policy');
   assert(messageAuthorization.includes('AIRCRAFT_CONTROL_MESSAGE_TYPE_SET.has(messageType)'), 'only classified aircraft controls should use the LAN scope');
   assert(messageAuthorization.includes('client?.__ffAircraftControlClient === true'), 'authorization policy should require the scoped WS capability');

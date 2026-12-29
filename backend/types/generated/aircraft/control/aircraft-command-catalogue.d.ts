@@ -1,4 +1,4 @@
-import { type CompiledAircraft } from './user-aircraft';
+import { type AircraftControlCompiler, type CompiledAircraft } from './user-aircraft';
 import type { LightingPresetGroup } from '../integration-engine/schemas/cockpit-lighting-schema.js';
 import type { AircraftCommandBinding, AircraftCommandDefinition, AircraftCommandInput } from '../integration-engine/schemas/command-schema.js';
 /** Return independent presentation values; callers cannot mutate the frozen catalogue. */
@@ -6,6 +6,7 @@ export declare function cockpitLightingGroups(adapterId: string): readonly Light
 type GenericRecord = Record<string, any>;
 export type AircraftCommandConfiguration = Readonly<{
     definitions?: Readonly<Record<string, AircraftCommandDefinition>>;
+    presets?: CompiledAircraft['configuration']['presets'];
     bindings: readonly AircraftCommandBinding[];
     id: string;
 }>;
@@ -18,7 +19,8 @@ export type NormalizedAircraftCommandRequest = Readonly<{
 }>;
 export declare function resolveAircraftCommandConfiguration(profile: unknown): AircraftCommandConfiguration;
 export declare function resolveProfileControls(profile: unknown): CompiledAircraft | undefined;
-export declare function loadUserAircraft(root: string, loadBase: (override: string | undefined, titles: readonly string[]) => GenericRecord | null): void;
+export declare function personalAircraftCompiler(loadBase: (override: string | undefined, titles: readonly string[]) => GenericRecord | null): AircraftControlCompiler;
+export declare function loadUserAircraft(root: string, loadBase: Parameters<typeof personalAircraftCompiler>[0]): void;
 export declare function resolveAircraftCommandRequest(rawRequest: unknown, profile: unknown): GenericRecord;
 export declare function buildAircraftCommandCatalogue(profile: unknown, options: {
     profileRevision?: unknown;
@@ -84,6 +86,21 @@ export declare function buildAircraftCommandCatalogue(profile: unknown, options:
     }) & {
         priority?: number;
     }>;
+    localCommands?: Readonly<{
+        description?: string;
+        group: string;
+        id: string;
+        indication?: Readonly<{
+            fields: readonly string[];
+            states?: Readonly<Record<string, boolean | string>>;
+            when?: Readonly<Record<string, boolean>>;
+            exclusive?: readonly string[];
+        }>;
+        input: AircraftCommandInput;
+        kind?: "action" | "preset";
+        label: string;
+        speech?: import("../integration-engine/schemas/command-schema.js").AircraftCommandSpeech;
+    }>[];
     panelProfileKey?: string;
     configurationId: string;
 };

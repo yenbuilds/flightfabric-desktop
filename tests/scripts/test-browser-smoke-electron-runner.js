@@ -4,6 +4,7 @@
 const assert = require('assert/strict');
 const fs = require('fs');
 const { app, BrowserWindow } = require('electron');
+const { PRESET_STUDIO_ENABLED } = require('../../shared/app-settings-shared.js');
 
 const targetUrl = process.env.FF_BROWSER_SMOKE_URL;
 const timeoutMs = Number(process.env.FF_BROWSER_SMOKE_TIMEOUT || 30000);
@@ -2170,7 +2171,8 @@ async function runFixedNavigationSmoke(windowRef) {
   assert.equal(result.retired, false, 'fresh startup offers no workspace picker, selector or suggestion');
   assert.equal(result.stored, null, 'startup must not create a retired workspace preference');
   assert.equal(result.mapActive, true, 'fresh startup opens the live map');
-  assert.deepEqual(result.tabs, ['autopilot', 'panel-studio', 'livemap', 'dispatch', 'timeline', 'settings', 'system']);
+  assert.deepEqual(result.tabs, ['autopilot', 'panel-studio', ...(PRESET_STUDIO_ENABLED ? ['preset-studio'] : []), 'livemap', 'dispatch', 'timeline', 'settings', 'system']);
+  assert.equal(await evaluate(windowRef, "Boolean(document.getElementById('tab-preset-studio'))"), PRESET_STUDIO_ENABLED);
   assert.deepEqual(result.actions, ['Setup', 'Connect a phone or tablet'], 'permanent setup actions should remain available alongside page routes');
   assert.deepEqual(result.mobile, ['livemap', 'autopilot', 'dispatch', 'timeline']);
 }

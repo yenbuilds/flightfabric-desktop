@@ -61,8 +61,8 @@ function freezeTree<T>(value: T): T {
   return value;
 }
 
-function parseDefinition(text: string, userFile = false): unknown {
-  if (!userFile && text.startsWith('{')) {
+function parseDefinition(text: string): unknown {
+  if (text.startsWith('{')) {
     try {
       const data: unknown = JSON.parse(text, (key, value) => {
         if (RESERVED_KEYS.has(key)) throw new Error(`unsupported key "${key}"`);
@@ -74,6 +74,10 @@ function parseDefinition(text: string, userFile = false): unknown {
       if (!(error instanceof SyntaxError)) throw error;
     }
   }
+  return checkedYamlDocument(text, false).toJS({ maxAliasCount: 0 });
+}
+
+function checkedYamlDocument(text: string, userFile: boolean) {
   const { isAlias, isScalar, parseDocument, visit } = require('yaml') as typeof import('yaml');
   const document = parseDocument(text, {
     version: '1.2', schema: 'core', strict: true, uniqueKeys: true,
@@ -97,19 +101,27 @@ function parseDefinition(text: string, userFile = false): unknown {
       }
     },
   });
-  return document.toJS({ maxAliasCount: 0 });
+  return document;
 }
 
-/** Local files always take the strict syntax tree path, even for JSON-shaped input. */
-export function readUserYaml(filePath: string): unknown {
-  let text: string;
+/** Keep the BOM and exact line endings for revision checks in Preset Studio. */
+export function readUserYamlText(filePath: string): string {
   try {
     const bytes = readBundledDefinitionBytes(filePath, MAX_FILE_BYTES, true);
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     throw new Error('Expected a stable UTF-8 regular file up to 64 KiB');
   }
-  return parseDefinition(text, true);
+}
+
+/** Local files always take the strict syntax tree path, even for JSON-shaped input. */
+export function parseUserYamlDocument(text: string) {
+  if (Buffer.byteLength(text) > MAX_FILE_BYTES) throw new Error('Aircraft file exceeds 64 KiB');
+  return checkedYamlDocument(text, true);
+}
+
+export function readUserYaml(filePath: string): unknown {
+  return parseUserYamlDocument(readUserYamlText(filePath)).toJS({ maxAliasCount: 0 });
 }
 
 /** Shared parsing boundary for bundled data. Tags, aliases and executable modules are never loaded. */

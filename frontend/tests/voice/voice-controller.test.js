@@ -28,7 +28,7 @@ function createHarness(options = {}) {
   const command = {
     id: 'flightGuidance.heading.set',
     label: 'Selected heading',
-    input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees' },
+    input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees', minimumSpokenDigits: 3 },
     speech: { patterns: ['set heading {value}', 'heading {value}'], hints: ['HEADING'] },
   };
   const defaultCatalogue = {
@@ -433,6 +433,133 @@ test('voice and engine choices share ownership so a late voice reply cannot rest
   assert.equal(store.runtime.readback.selectedVoice, '');
 });
 
+test('Settings previews active commands, personal phrases and corrections without operating the aircraft or panels', async t => {
+  const panels = [];
+  const h = createHarness({ showPanel: name => panels.push(name), availability: { enabled: false } });
+  t.after(() => h.controller.dispose());
+  const catalogue = h.aircraftControlsStore.aircraftCommandCatalogue;
+  const altitude = { id: 'flightGuidance.altitude.set', label: 'Selected altitude',
+    input: { kind: 'number', min: 0, max: 50000, step: 100, units: 'feet' },
+    speech: { patterns: ['set altitude {value}'] } };
+  const squawk = { id: 'surveillance.squawk.set', label: 'Squawk',
+    input: { kind: 'number', min: 0, max: 7777, step: 1, units: 'squawk' },
+    speech: { patterns: ['squawk {value}'] } };
+  const lights = { id: 'user.lights.set', label: 'Cabin lights', input: { kind: 'boolean' } };
+  for (const command of [altitude, squawk, lights]) catalogue.commands[command.id] = command;
+  catalogue.personalAliases = {
+    'climb to flight level {value}': { command: altitude.id, priority: 1 },
+    'cabin dark': { command: lights.id, value: false, priority: 2 },
+    'heading {value}': { command: null, priority: 2 },
+  };
+  await h.controller.initialize();
+  async function check(text, matched, expected, interpretedTranscript = '') {
+    assert.equal(await h.voiceStore.actions.startVoiceTest(), true);
+    const sessionId = h.captures.length === 1 ? 'session_12345678' : 'session_next_' + h.captures.length;
+    await h.emitRecognition({ type: 'partial', sessionId, text });
+    assert.equal(h.voiceStore.voiceTest.commandPreview, null);
+    h.captures.at(-1).callbacks.onChunk({ sampleRate: 48000, samples: new Float32Array([0.2, -0.2]), sequence: 0 });
+    await h.voiceStore.actions.finishVoiceTest();
+    await h.emitRecognition({ type: 'final', sessionId, text });
+    await new Promise(resolve => setImmediate(resolve));
+    const result = h.voiceStore.voiceTest;
+    assert.equal(result.transcript, text);
+    assert.deepEqual(result.commandPreview, { matched, text: expected, interpretedTranscript }, text);
+    assert.equal(result.recognized, false, 'a different target must not pass the heading 270 sample');
+    assert.equal(result.playbackAvailable, true);
+    assert.match(result.message, /No command was sent/);
+  }
+  await check('SET ALTITUDE FLIGHT LEVEL TWO FIVE ZERO', true, 'Selected altitude: 25,000 ft');
+  await check('climb to flight level two hundred', true, 'Selected altitude: 20,000 ft');
+  await check('climb to flight level six hundred', false, 'Invalid command target.');
+  await check('uh cabin dark', true, 'Cabin lights: Off', 'cabin dark');
+  await check('squawk zero four two one', true, 'Squawk: 0421');
+  await check('set heading two seven seven', true, 'Selected heading: 277°');
+  await check('heading two seven zero', false, 'Command unavailable for this aircraft.');
+  await check('open approach panel', false, 'No aircraft command matched.');
+  await check('what is the departure', false, 'No aircraft command matched.');
+  assert.deepEqual(panels, []);
+  assert.deepEqual(h.sentCommands, []);
+  assert.deepEqual(h.spokenReadbacks, []);
+  assert.equal(h.voiceStore.lastCommand, '');
+});
+
+test('Settings only previews the original aircraft after final cleanup and ignores cancelled results', async t => {
+  const h = createHarness();
+  t.after(() => h.controller.dispose());
+  await h.controller.initialize();
+  const store = h.aircraftControlsStore;
+  const { startVoiceTest, finishVoiceTest, cancelVoiceTest } = h.voiceStore.actions;
+  const text = 'set heading two seven zero';
+  await startVoiceTest();
+  await finishVoiceTest();
+  let release;
+  const cleanup = new Promise(resolve => { release = resolve; });
+  h.captures[0].cancel = () => cleanup;
+  await h.emitRecognition({ type: 'final', sessionId: 'session_12345678', text });
+  assert.equal(h.voiceStore.voiceTest.phase, 'recognizing');
+  store.aircraftCommandCatalogue.profileRevision++;
+  release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.voiceStore.voiceTest.commandPreview, null);
+  assert.equal(h.voiceStore.voiceTest.recognized, true);
+  await startVoiceTest();
+  await finishVoiceTest();
+  await cancelVoiceTest();
+  await startVoiceTest();
+  await h.emitRecognition({ type: 'final', sessionId: 'session_next_2', text });
+  assert.equal(h.voiceStore.voiceTest.phase, 'listening');
+  store.aircraftCommandCatalogue = { ...store.aircraftCommandCatalogue };
+  h.controller.handleAircraftContextChange({ preserveResult: true });
+  await finishVoiceTest();
+  await h.emitRecognition({ type: 'final', sessionId: 'session_next_3', text });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.voiceStore.voiceTest.commandPreview.text, 'Selected heading: 270°');
+  store.aircraftCommandCatalogue.configurationId = 'different';
+  h.controller.handleAircraftContextChange({ preserveResult: true });
+  assert.equal(h.voiceStore.voiceTest.commandPreview, null);
+  assert.equal(h.voiceStore.voiceTest.transcript, text);
+  assert.deepEqual(h.sentCommands, []);
+  assert.deepEqual(h.spokenReadbacks, []);
+});
+
+test('Settings ignores a retained catalogue after disconnect until a fresh profile is active', async t => {
+  setActivePinia(createPinia());
+  const controls = useAircraftControlsStore();
+  const aircraftControl = createAircraftControlController({ WebSocketRef: { OPEN: 1 }, aircraftControlsStore: controls });
+  const profile = { _profileKey: 'bundled/msfs/fbw-a32nx', profileRevision: 1 };
+  aircraftControl.setActiveProfileToken(profile);
+  aircraftControl.applyControlCapabilities({ aircraftCommands: {
+    profileKey: profile._profileKey, profileRevision: 1, configurationId: 'fbw-a32nx',
+    commands: [{ id: 'radios.com1.swap', label: 'Swap COM 1', input: { kind: 'none' },
+      speech: { patterns: ['swap com one'] } }],
+  } });
+  const h = createHarness({ aircraftControlsStore: controls, aircraftControl });
+  t.after(() => h.controller.dispose());
+  await h.controller.initialize();
+  async function finish(sessionId) {
+    await h.voiceStore.actions.finishVoiceTest();
+    await h.emitRecognition({ type: 'final', sessionId, text: 'swap com one' });
+    await new Promise(resolve => setImmediate(resolve));
+    return h.voiceStore.voiceTest.commandPreview;
+  }
+  await h.voiceStore.actions.startVoiceTest();
+  aircraftControl.clearProfileToken();
+  h.controller.handleSimulatorStateChange({ blocked: true });
+  assert.ok(controls.getAircraftCommand('radios.com1.swap'));
+  assert.equal(await finish('session_12345678'), null);
+  await h.voiceStore.actions.startVoiceTest();
+  aircraftControl.setActiveProfileToken(profile);
+  h.controller.handleAircraftContextChange({ preserveResult: true });
+  assert.equal(await finish('session_next_2'), null, 'reconnect cannot attach a preview to an offline test');
+  await h.voiceStore.actions.startVoiceTest();
+  h.controller.handleSimulatorStateChange({ blocked: true });
+  assert.equal((await finish('session_next_3')).text, 'Swap COM 1', 'a blocked write still allows preview');
+  aircraftControl.clearProfileToken();
+  h.controller.handleSimulatorStateChange({ blocked: true });
+  assert.equal(h.voiceStore.voiceTest.commandPreview, null);
+  assert.equal(h.voiceStore.voiceTest.transcript, 'swap com one');
+});
+
 test('Settings voice test works in a release without an aircraft and cannot dispatch after reconnect', async () => {
   const h = createHarness({ availability: { enabled: false, reason: 'MSFS is not connected.' } });
   await h.controller.initialize();
@@ -451,6 +578,7 @@ test('Settings voice test works in a release without an aircraft and cannot disp
   await h.emitRecognition({ type: 'final', sessionId: 'session_12345678', text: 'set heading two seven zero' });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.voiceStore.voiceTest.recognized, true);
+  assert.equal(h.voiceStore.voiceTest.commandPreview, null);
   assert.deepEqual(h.sentCommands, []);
   assert.deepEqual(h.spokenReadbacks, []);
   assert.equal(await h.controller.begin(), true, 'ordinary PTT recovers after testing');
@@ -3346,7 +3474,7 @@ test('backgrounded stock 737 voice cancels pre-replay speech and delivers a conf
   const profileKey = 'bundled/xplane/laminar-737-800';
   aircraft.setActiveProfileToken({ _profileKey: profileKey, profileRevision: 1 });
   aircraft.applyControlCapabilities({ aircraftCommands: { profileKey, profileRevision: 1, configurationId: 'generic', commands: [{
-    id: 'flightGuidance.heading.set', label: 'Selected heading', input: { kind: 'number', units: 'degrees', min: 0, max: 359, step: 1 },
+    id: 'flightGuidance.heading.set', label: 'Selected heading', input: { kind: 'number', units: 'degrees', minimumSpokenDigits: 3, min: 0, max: 359, step: 1 },
     speech: { patterns: ['set heading {value}'] },
   }] } });
   aircraft.updateAvailability();

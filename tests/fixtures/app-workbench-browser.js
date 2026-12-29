@@ -10,6 +10,7 @@ import { emitAppSettings, emitAppSettingsSaved, emitWsClose, emitWsMessage, emit
 import { useAppSettingsStore } from '../../frontend/src/vue/stores/app-settings.js';
 import { useAircraftControlsStore } from '../../frontend/src/vue/stores/aircraft-controls.js';
 import { useAircraftPanelsStore, usePanelStudioStore } from '../../frontend/src/vue/stores/aircraft-panels.js';
+import { usePresetStudioStore } from '../../frontend/src/vue/stores/preset-studio.js';
 import { createDefaultGuidancePanel } from '../../frontend/src/vue/aircraft-specific/panel-templates.js';
 import { useLiveMapStore } from '../../frontend/src/vue/stores/live-map.js';
 import { useAircraftSpecificStore } from '../../frontend/src/vue/stores/aircraft-specific.js';
@@ -324,6 +325,11 @@ window.workbenchTest = { tabs, status, flight, controls, specific, simbrief, sto
     await nextTick();
   },
   toolbar: useToolbarPanelStore(), toolbarFixture, voice: useVoiceControlStore(), settingsEditor: useSettingsEditorStore(), settingsForm: useSettingsFormStore(),
+  preparePresets() {
+    this.prepareStudio({});
+    this.presets = usePresetStudioStore();
+    this.presets.connect(scope, message => { sent.push(message); return true; });
+  },
   prepareStudio(catalogues, libraries = []) {
     this.stopTelemetry();
     status.resetTelemetry('simconnectDisconnected');

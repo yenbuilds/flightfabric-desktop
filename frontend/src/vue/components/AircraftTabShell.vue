@@ -419,7 +419,7 @@ function configureVoice() {
           <span>{{ voice.settingsAction }}</span>
         </button>
         <p v-else class="aircraft-welcome-copy">Set up voice on your PC. View your aircraft here, or pair this device to use cockpit controls.</p>
-        <button v-if="tabs.canUsePanelStudio" type="button" class="ff-button-secondary aircraft-welcome-voice"
+        <button v-if="tabs.canUseStudios" type="button" class="ff-button-secondary aircraft-welcome-voice"
           data-open-studio @click="tabs.requestTabChange('panel-studio')">Open Panel Studio</button>
         <div v-if="featuredAircraft.length" class="aircraft-welcome-featured">
           <h4 id="aircraft-featured-title">{{ featuredGroup.heading }}</h4>

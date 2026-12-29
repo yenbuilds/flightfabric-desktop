@@ -1,6 +1,7 @@
 <script setup>
 import AircraftTabShell from './AircraftTabShell.vue';
 import PanelStudio from './PanelStudio.vue';
+import { defineAsyncComponent } from 'vue';
 import FlightWorkspaceBar from './FlightWorkspaceBar.vue';
 import FlightTabShell from './FlightTabShell.vue';
 import LandingPanel from './LandingPanel.vue';
@@ -14,9 +15,10 @@ import TakeoffPanel from './TakeoffPanel.vue';
 import TimelineTabShell from './TimelineTabShell.vue';
 import { useLandingStore } from '../stores/landing.js';
 import { useTabsStore } from '../stores/tabs.js';
-import { getFlightFabricAppSettings } from '../../app/shared-globals.js';
+import { getFlightFabricAppSettings, PRESET_STUDIO_ENABLED } from '../../app/shared-globals.js';
 
 const { TAKEOFF_SCORING_ENABLED } = getFlightFabricAppSettings();
+const PresetStudio = PRESET_STUDIO_ENABLED ? defineAsyncComponent(() => import('./PresetStudio.vue')) : null;
 const landing = useLandingStore();
 const tabs = useTabsStore();
 </script>
@@ -42,6 +44,11 @@ const tabs = useTabsStore();
 
     <div id="tab-panel-studio" class="tab-section" :class="tabs.tabSectionClass('panel-studio')">
       <PanelStudio :active="tabs.activeTabId === 'panel-studio'" />
+    </div>
+
+    <div v-if="PRESET_STUDIO_ENABLED && (tabs.canUseStudios || tabs.activeTabId === 'preset-studio')" id="tab-preset-studio"
+      class="tab-section" :class="tabs.tabSectionClass('preset-studio')">
+      <PresetStudio :active="tabs.activeTabId === 'preset-studio'" />
     </div>
 
     <div id="tab-landing" class="tab-section" :class="tabs.tabSectionClass('landing')">

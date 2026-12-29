@@ -137,6 +137,7 @@ integration:
     - bundled/msfs/fenix-a321
   presentation:
     templateId: fenix-a32x
+    studioProfileKey: bundled/msfs/fenix-a320
     cockpitLightingGroups:
       - actionId: lighting.preset.panels.set
         label: Panel backlighting

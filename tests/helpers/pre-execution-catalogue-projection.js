@@ -26,6 +26,14 @@ function projectPreExecutionCatalogue(definition, expectedData = module.exports.
     delete object[key];
   };
   assertAndRemove(projected, 'catalogue', { order: expectedData.catalogue[definition.id].order }, 'reviewed catalogue order');
+  const studioProfiles = {
+    'fenix-a32x': 'bundled/msfs/fenix-a320',
+    'inibuilds-a350': 'bundled/msfs/inibuilds-a350-900',
+    'microsoft-inibuilds-a32x': 'bundled/msfs/inibuilds-a320neo-v2',
+    'pmdg-737': 'bundled/msfs/pmdg-737',
+    'pmdg-777': 'bundled/msfs/pmdg-777',
+  };
+  assertAndRemove(projected.presentation, 'studioProfileKey', studioProfiles[definition.id], 'reviewed Studio profile');
   // Only these existing events complete a pressed switch. Keep their original
   // payloads, order and delays in the frozen catalogue comparison.
   const releases = {

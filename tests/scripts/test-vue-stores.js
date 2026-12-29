@@ -79,6 +79,7 @@ async function main() {
   const { useTakeoffStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'takeoff.js'));
   const { useAircraftControlsStore, normalizeAircraftSearchText } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-controls.js'));
   const { useAircraftPanelsStore, usePanelStudioStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-panels.js'));
+  const { usePresetStudioStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'preset-studio.js'));
   const { usePanelCatalogueStore } = await import(toFrontendUrl('src', 'vue', 'stores', 'aircraft-controls.js'));
   const { arrange, copyLayout, nextTile, resizedBox, readPanelFile, writePanelFile } =
     await import(toFrontendUrl('src', 'aircraft', 'panel-layout.js'));
@@ -678,6 +679,107 @@ async function main() {
     }
   });
 
+  await test('a family layout follows a variant change while live commands and panel replies retain the exact revision', async () => {
+    resetStoreTestContext();
+    const controls = useAircraftControlsStore(), library = useAircraftPanelsStore(), sent = [];
+    const family = 'bundled/msfs/pmdg-737';
+    const activate = (model, revision, key) => controls.applyControlCapabilities({ aircraftCommands: {
+      profileKey: family + model, profileRevision: revision, studioProfileKey: key, commands: [],
+    } });
+    try {
+      activate('-700', 1, family);
+      library.connect('aircraft-control', msg => { sent.push(msg); return true; });
+      const opening = library.open();
+      const first = sent.at(-1);
+      assert.equal(first.profileKey, family);
+      assert.equal(controls.aircraftCommandCatalogue.profileKey, family + '-700');
+      activate('-900', 2, family);
+      assert.equal(await opening, false);
+      const second = sent.at(-1);
+      assert.equal(second.profileKey, family);
+      assert.equal(second.profileRevision, 2);
+      library.receive({ ...first, panels: [], revision: 4 });
+      assert.equal(library.revision, null);
+      library.receive({ ...second, panels: [{ id: 'taxi', name: 'Taxi', commandIds: ['lights.taxi.set'] }], revision: 5 });
+      assert.equal(library.selected?.id, 'taxi');
+      assert.equal(controls.aircraftCommandCatalogue.profileKey, family + '-900');
+      activate('-600', 3); // An existing model-specific library keeps its own key.
+      assert.equal(sent.at(-1).profileKey, family + '-600');
+      assert.equal(library.savedPanels.length, 0);
+    } finally {
+      library.$dispose();
+    }
+  });
+
+  await test('a shared 777 library preserves each model’s startup panel and screen settings across upgrades and switches', () => {
+    const { storage } = resetStoreTestContext();
+    const controls = useAircraftControlsStore(), panels = useAircraftPanelsStore(), requests = [];
+    const family = 'bundled/msfs/pmdg-777', lr = family + '-200lr';
+    const radios = 'builtin:radios', lights = 'builtin:exterior-lights';
+    const pin = key => 'ff_aircraft_panel_start:' + key;
+    const selection = key => 'ff_aircraft_panel_v1:' + key;
+    const layout = key => 'ff_aircraft_panel_layout:' + JSON.stringify([key, lights]);
+    // A phone upgrading from 0.15.1 has per-model preferences even with no My Panels.
+    storage.setItem(pin(family), radios);
+    storage.setItem(pin(lr), lights);
+    storage.setItem(selection(lr), lights);
+    storage.setItem(layout(lr), 'tablet');
+    storage.setItem(layout(lr) + ':fit', 'exact');
+    const common = [{ id: 'lights.taxi.set' }, { id: 'lights.beacon.set' }];
+    const activate = (profileKey, profileRevision) => {
+      const previous = requests.length;
+      controls.applyControlCapabilities({ aircraftCommands: {
+        profileKey, profileRevision, configurationId: 'pmdg-777',
+        ...(profileKey === lr ? { studioProfileKey: family } : {}),
+        commands: profileKey === lr ? common : [...common, { id: 'radios.com1.swap' }, { id: 'radios.com1.setStandby' }],
+      } });
+      assert.equal(requests.length, previous + 1);
+      const request = requests.at(-1);
+      assert.equal(request.profileKey, family);
+      assert.equal(request.profileRevision, profileRevision);
+      return { ...request, panels: [], revision: 0 };
+    };
+    try {
+      panels.connect('aircraft-control', request => { requests.push(request); return true; });
+      panels.receive(activate(family, 1));
+      assert.equal(panels.selected.id, radios);
+      panels.receive(activate(lr, 2));
+      assert.equal(storage.getItem(pin(family)), radios, 'the -200LR has no Radios panel and must leave the -300ER pin alone');
+      assert.equal(panels.pinnedId, lights);
+      assert.equal(panels.selected.id, lights);
+      assert.equal(panels.layoutChoice, 'tablet');
+      assert.equal(panels.fitChoice, 'exact');
+      assert.equal(panels.showRequested, true);
+      panels.chooseLayout('phone');
+      panels.chooseFit('comfort');
+      assert.equal(panels.togglePin(), true);
+      assert.equal(storage.getItem(pin(lr)), '');
+      const stale = activate(lr, 3);
+      const current = activate(family, 4);
+      panels.receive(stale);
+      panels.receive({ ...stale, error: 'profile' });
+      assert.equal(panels.busy, true);
+      assert.equal(panels.revision, null);
+      panels.receive(current);
+      assert.equal(panels.selected.id, radios);
+      assert.equal(panels.showRequested, true);
+      panels.select(lights);
+      assert.equal(panels.layoutChoice, 'auto');
+      assert.equal(panels.fitChoice, 'auto');
+      assert.equal(storage.getItem(selection(family)), lights);
+      panels.select(radios);
+      panels.receive(activate(lr, 5));
+      assert.equal(panels.pinnedId, '');
+      assert.equal(panels.showRequested, false);
+      assert.equal(panels.selected.id, lights);
+      assert.equal(panels.layoutChoice, 'phone');
+      assert.equal(panels.fitChoice, 'comfort');
+      assert.equal(storage.getItem(selection(lr)), lights);
+    } finally {
+      panels.$dispose();
+    }
+  });
+
   await test('a custom aircraft has its own panel layout while readings and voice retain the live profile token', async () => {
     resetStoreTestContext();
     const { effectScope, ref } = await import(toFrontendUrl('node_modules', 'vue', 'index.mjs'));
@@ -724,6 +826,200 @@ async function main() {
       library.$dispose();
       scope.stop();
     }
+  });
+
+  await test('Preset Studio owns the file revision through late replies, save timeouts and reconnection', () => {
+    resetStoreTestContext();
+    const studio = usePresetStudioStore(), sent = [];
+    const first = 'bundled/msfs/pmdg-737', second = 'bundled/msfs/fbw-a32nx';
+    const send = m => { sent.push(m); return true; };
+    const reply = (request, data = {}) => studio.receive({ ...request, ok:true, revision:'before', presets:[], aliases:{},
+      catalogue:{ commands:[{ id:'configuration.apu.start', label:'Start APU', input:{ kind:'none' } }] }, ...data });
+    studio.connect('aircraft-control', send);
+    assert.equal(studio.load(first), false);
+    studio.connect('full-control', send);
+    assert(studio.load(first));
+    assert(!studio.load(first));
+    assert(studio.load(second));
+    reply(sent[0]);
+    reply(sent[1], { profileKey:first });
+    assert(studio.busy && !studio.snapshot);
+    reply(sent[1]);
+    assert(studio.start('create'));
+    studio.draft.label = 'My starter';
+    studio.add('configuration.apu.start');
+    assert(!studio.load(first));
+    const previous = globalThis.setTimeout;
+    let expire;
+    try {
+      globalThis.setTimeout = callback => { expire = callback; return 1; };
+      assert(studio.save());
+      assert(!studio.save());
+      studio.cancel();
+      assert(studio.saving && studio.draft);
+      assert(!studio.load(first));
+      assert.equal(sent.at(-1).revision, 'before');
+      assert.deepEqual(sent.at(-1).edit.preset.steps, [{ command:'configuration.apu.start' }]);
+      expire();
+      expire();
+      assert(!studio.busy && studio.needsReload && !studio.save());
+      assert.match(studio.error, /unconfirmed/);
+      assert.equal(sent.length, 3);
+    } finally { globalThis.setTimeout = previous; }
+    studio.cancel();
+    assert(studio.load(second));
+    reply(sent[2], { revision:'late' });
+    assert(!studio.snapshot && studio.busy);
+    reply(sent[3], { revision:'after', presets:[sent[2].edit.preset] });
+    assert(studio.remove(studio.selected.id));
+    assert(!studio.remove(studio.selected.id));
+    studio.disconnect();
+    assert(!studio.snapshot && !studio.busy && !studio.draft);
+    studio.connect('full-control', send);
+    assert(studio.load(first));
+    reply(sent[4]);
+    assert(studio.busy && !studio.snapshot);
+    reply(sent[5]);
+    assert.equal(studio.profileKey, first);
+    assert.deepEqual(sent.map(m => m.type), ['requestPresetStudio','requestPresetStudio','savePresetStudio',
+      'requestPresetStudio','savePresetStudio','requestPresetStudio']);
+  });
+
+  await test('Preset Studio reconnects to the draft revision and never retries a write or changes aircraft', () => {
+    resetStoreTestContext();
+    const studio = usePresetStudioStore(), sent = [];
+    const key = 'bundled/msfs/pmdg-737', other = 'bundled/msfs/fbw-a32nx';
+    const send = m => { sent.push(m); return true; };
+    const command = 'configuration.lighting.cockpit';
+    const original = { id:'user.preset.dusk', label:'Dusk', phrases:['dusk lighting'],
+      steps:[{ command, value:30 }, { command, value:15 }] };
+    const reply = (request, fields = {}) => studio.receive({ ...request, ok:true, revision:'before',
+      aliases:{}, presets:[original], catalogue:{ commands:[{ id:command, label:'Cockpit lighting',
+        input:{ kind:'number', min:0, max:100, step:1 }, speech:{ patterns:['cockpit lighting {value}'] } }] }, ...fields });
+    const reconnect = () => {
+      studio.disconnect();
+      assert(!studio.canEdit && !studio.busy && !studio.snapshot && !studio.draft);
+      studio.connect('full-control', send);
+      assert.equal(sent.at(-1).type, 'requestPresetStudio');
+      assert.equal(sent.at(-1).profileKey, key);
+      assert(studio.busy && !studio.save() && !studio.load(other));
+      return sent.at(-1);
+    };
+    studio.connect('full-control', send);
+    studio.load(key);
+    reply(sent[0]);
+    studio.start('update');
+    studio.draft.label = 'Evening';
+    studio.draft.phrases = 'evening lighting';
+    studio.move(1, -1);
+    studio.draft.steps[0].value = '4.';
+    studio.add(command);
+    const expected = JSON.parse(JSON.stringify(studio.draft));
+    const stale = reconnect(), current = reconnect();
+    reply(stale, { ok:false, error:'obsolete' });
+    reply(stale);
+    reply(current, { profileKey:other });
+    assert(studio.busy && !studio.error);
+    reply(current);
+    assert.deepEqual(JSON.parse(JSON.stringify(studio.draft)), expected, 'partial input and order survive');
+    studio.draft.steps[0].value = '40';
+    studio.draft.steps[2].value = '10';
+    assert(studio.save());
+    const write = sent.at(-1);
+    assert.deepEqual(write.edit.stepOrigins, [1,0,null]);
+    assert.deepEqual(write.edit.preset.steps.map(s => s.value), [40,30,10]);
+    const checking = reconnect();
+    reply(write, { revision:'saved', presets:[write.edit.preset] });
+    assert(studio.busy && !studio.saved);
+    reply(checking, { revision:'saved', presets:[write.edit.preset] });
+    assert.equal(sent.filter(m => m.type === 'savePresetStudio').length, 1);
+    assert(!studio.save(), 'an interrupted save must never repeat after the file changed');
+    assert.equal(studio.draft.label, 'Evening');
+    assert(studio.needsReload && studio.error);
+    studio.cancel();
+    studio.load(key);
+    reply(sent.at(-1), { revision:'saved', presets:[write.edit.preset] });
+    assert.equal(studio.selected.label, 'Evening');
+    assert.equal(studio.snapshot.revision, 'saved');
+  });
+
+  await test('Preset Studio keeps a blocked draft through read failures but forgets it on revoked access', () => {
+    resetStoreTestContext();
+    const studio = usePresetStudioStore(), sent = [];
+    const key = 'bundled/msfs/pmdg-737';
+    const send = m => { sent.push(m); return true; };
+    const reply = fields => studio.receive({ ...sent.at(-1), ok:true, revision:'original',
+      aliases:{}, presets:[], catalogue:{ commands:[] }, ...fields });
+    studio.connect('full-control', send);
+    studio.load(key);
+    reply();
+    studio.start('create');
+    studio.draft.label = 'Unfinished';
+    const previous = globalThis.setTimeout;
+    let expire;
+    try {
+      globalThis.setTimeout = callback => { expire = callback; return 1; };
+      studio.disconnect();
+      studio.disconnect();
+      studio.connect('full-control', send);
+      expire();
+    } finally { globalThis.setTimeout = previous; }
+    assert(studio.needsReload && !studio.busy && studio.error);
+    assert(studio.checkDraft() && !studio.checkDraft());
+    expire();
+    assert(studio.busy && !studio.error);
+    reply({ ok:false, error:'File unavailable' });
+    assert(studio.needsReload && studio.error === 'File unavailable');
+    studio.checkDraft();
+    reply({ revision:'external' });
+    assert.equal(studio.snapshot.revision, 'original');
+    assert.equal(studio.draft.label, 'Unfinished');
+    assert(studio.needsReload);
+    studio.checkDraft();
+    reply();
+    assert(!studio.needsReload && !studio.error);
+    assert.equal(studio.draft.label, 'Unfinished');
+    studio.disconnect();
+    studio.connect('aircraft-control', send);
+    studio.connect('full-control', send);
+    assert(!studio.snapshot && !studio.draft && !studio.profileKey);
+    assert.equal(sent.length, 5);
+  });
+
+  await test('Preset Studio validates typed targets, phrase conflicts and voice eligibility without running steps', () => {
+    resetStoreTestContext();
+    const studio = usePresetStudioStore(), sent = [];
+    studio.connect('full-control', m => { sent.push(m); return true; });
+    assert(studio.load('bundled/msfs/pmdg-737'));
+    studio.receive({ ...sent[0], ok:true, revision:'r', presets:[], aliases:{ 'taxi mode':{ command:'lights.taxi.set' } },
+      catalogue:{ commands:[
+        { id:'lights.taxi.set', label:'Taxi lights', input:{kind:'boolean'}, speech:{patterns:['taxi lights {value}']} },
+        { id:'surfaces.flaps.set', label:'Flaps', input:{kind:'enum',values:['up','1','2']}, speech:{patterns:['flaps {value}']} },
+        { id:'surveillance.squawk', label:'Squawk', input:{kind:'number',min:0,max:7777,step:1,units:'squawk'} },
+      ] } });
+    assert(studio.start('create'));
+    studio.draft.label = 'Taxi configuration';
+    studio.add('lights.taxi.set');
+    studio.draft.steps[0].value = false;
+    studio.add('surfaces.flaps.set');
+    studio.draft.steps[1].value = '3';
+    assert(!studio.save());
+    studio.draft.steps[1].value = 'up';
+    for (const phrase of ['Taxi mode', 'test mode\nTest Mode', 'show taxi panel', 'taxi lights', 'test']) {
+      studio.draft.phrases = phrase;
+      assert(!studio.save(), phrase);
+    }
+    studio.draft.phrases = 'taxi lights on';
+    assert.match(studio.phraseCheck.warning, /override Taxi lights/);
+    studio.add('surveillance.squawk');
+    studio.draft.steps[2].value = '0042';
+    assert.match(studio.validation.error, /cannot be used by voice/);
+    studio.draft.phrases = '';
+    assert(studio.save());
+    assert.deepEqual(sent[1].edit.preset.steps.map(s => s.value), [false, 'up', 42]);
+    studio.receive({ ...sent[1], ok:false, error:'The aircraft file changed. Reload before editing again.' });
+    assert(!studio.busy && studio.draft && studio.error);
+    assert.equal(sent.length, 2);
   });
 
   await test('Panel Studio owns a separate profile, catalogue and requests across late replies and reconnection', async () => {
@@ -1262,6 +1558,36 @@ async function main() {
     assert.deepEqual(ids('dial heading'), [], 'same-profile catalogue replacement drops retired commands');
     controls.applyControlCapabilities({});
     assert.deepEqual(ids(''), [], 'an empty catalogue cannot retain an old search index');
+  });
+
+  await test('local presets dispatch by alias with the current profile and stay out of the aircraft and panel lists', async () => {
+    resetStoreTestContext();
+    const { createAircraftControlController } = await import(toFrontendUrl('src', 'aircraft', 'control-controller.js'));
+    const { interpretAircraftVoiceCommand } = await import(toFrontendUrl('src', 'voice', 'command-interpreter.js'));
+    const controls = useAircraftControlsStore(), panels = useAircraftPanelsStore(), sent = [];
+    const controller = createAircraftControlController({
+      aircraftControlsStore: controls, getAuthorizationScope: () => 'full-control',
+      getWs: () => ({ readyState: WebSocket.OPEN }), getWsSend: () => message => sent.push(message),
+    });
+    const token = { profileKey: 'bundled/msfs/fbw-a32nx', profileRevision: 7 };
+    const preset = { id: 'user.preset.nightCockpit', label: 'Night cockpit', group: 'presets', kind: 'preset', input: { kind: 'none' } };
+    const personalAliases = { 'going dark': { command: preset.id, priority: 2 } };
+    const commands = [{ id: 'configuration.lights.takeoff', label: 'Takeoff lights', kind: 'preset', input: { kind: 'none' } }];
+    controller.setActiveProfileToken({ _profileKey: token.profileKey, profileRevision: token.profileRevision });
+    controller.applyControlCapabilities({ aircraftCommands: { ...token, commands, localCommands: [preset], personalAliases } });
+    assert.deepEqual(Object.keys(controls.aircraftCommandCatalogue.commands), [commands[0].id]);
+    assert.deepEqual(controls.findAircraftCommands('going dark'), []);
+    assert.deepEqual(controls.findAircraftCommands('night cockpit'), []);
+    assert.equal(panels.layoutCommands[preset.id], undefined);
+    const match = interpretAircraftVoiceCommand('going dark', controls.aircraftCommandCatalogue);
+    assert.equal(controller.sendCommand(match.commandId, match.input), true);
+    assert.equal(controller.sendCommand(match.commandId, match.input), false, 'a repeat cannot queue another run');
+    assert.deepEqual(sent, [{ type: 'executeAircraftCommand', commandId: preset.id, input: {}, ...token, requestId: sent[0].requestId }]);
+    controller.clearPendingRequests();
+    controller.applyControlCapabilities({ aircraftCommands: { ...token, commands, personalAliases } });
+    assert.equal(interpretAircraftVoiceCommand('going dark', controls.aircraftCommandCatalogue).reason, 'unavailable');
+    assert.equal(controller.sendCommand(match.commandId, match.input), false, 'a retired target cannot be sent');
+    assert.equal(sent.length, 1);
   });
 
   await test('desktop voice hints and search follow personal phrases without changing the original commands', async () => {
@@ -2555,12 +2881,20 @@ async function main() {
     const profiles = useProfilesStore();
     profiles.setAuthorizationScope('full-control');
     assert.deepEqual(ids(tabs.desktopPrimaryTabs), ids(resolveTabs(true).desktopPrimary));
-    assert.deepEqual(ids(tabs.desktopNavigationPrimaryTabs), ['livemap', 'autopilot', 'panel-studio', 'dispatch', 'timeline', 'settings', 'system']);
+    const studioTabs = sharedSettings.PRESET_STUDIO_ENABLED ? ['preset-studio'] : [];
+    assert.deepEqual(ids(tabs.desktopNavigationPrimaryTabs), ['livemap', 'autopilot', 'panel-studio', ...studioTabs, 'dispatch', 'timeline', 'settings', 'system']);
     assert.deepEqual(ids(tabs.mobileNavigationMoreTabs), ['panel-studio', 'settings', 'system']);
+    tabs.setActiveTab('panel-studio');
+    assert.equal(tabs.requestNavigationTabChange('preset-studio'), sharedSettings.PRESET_STUDIO_ENABLED);
+    assert.equal(tabs.activeTabId, sharedSettings.PRESET_STUDIO_ENABLED ? 'preset-studio' : 'panel-studio');
     profiles.setAuthorizationScope('aircraft-control');
     for (const group of [tabs.desktopPrimaryTabs, tabs.desktopNavigationPrimaryTabs, tabs.mobileNavigationMoreTabs]) {
       assert(!ids(group).includes('panel-studio'), 'paired browsers keep only live panel access');
+      assert(!ids(group).includes('preset-studio'), 'paired browsers cannot edit presets');
     }
+    tabs.setActiveTab('settings');
+    assert.equal(tabs.requestNavigationTabChange('preset-studio'), false);
+    assert.equal(tabs.activeTabId, 'settings', 'a stale shortcut cannot enter the editor');
     assert.equal('setWorkspace' in tabs, false, 'retired workspace selection cannot reorder navigation');
     for (const view of ['livemap', 'flight']) {
       tabs.setActiveTab(view);

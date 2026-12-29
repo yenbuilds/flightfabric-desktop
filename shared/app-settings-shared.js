@@ -14,6 +14,8 @@
   // Takeoff capture and debrief are enabled for the upcoming release candidate.
   // Source-only release gate: never restore this from user settings or env.
   const TAKEOFF_SCORING_ENABLED = true;
+  // Keep the editor out of 0.16.0. Personal YAML presets work independently.
+  const PRESET_STUDIO_ENABLED = false;
 
   const APP_SETTINGS_DEFAULTS = Object.freeze({
     aircraftProfile: 'auto',
@@ -169,6 +171,7 @@
     APP_SETTINGS_DEFAULTS,
     FIXED_TELEMETRY_POLL_RATE_MS,
     TAKEOFF_SCORING_ENABLED,
+    PRESET_STUDIO_ENABLED,
     normalizeAppSettings,
     sanitizeAppSettingsPatch,
     sanitizeSimulatorProtocol,

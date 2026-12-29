@@ -2278,6 +2278,22 @@ async function main() {
   });
 
   console.log('\n--- fixed navigation ---\n');
+  await test('Preset Studio is a desktop aircraft destination for local editors only', async () => {
+    function localEditor({ useProfilesStore, useTabsStore }) {
+      useProfilesStore().setAuthorizationScope('full-control');
+      useTabsStore().setActiveTab('preset-studio');
+    }
+    const desktop = await renderComponent(path.join('src', 'vue', 'components', 'DesktopTabs.vue'), localEditor);
+    assert.match(desktop.html, /data-tab="panel-studio"/);
+    assert.equal(desktop.html.includes('data-tab="preset-studio"'), sharedSettings.PRESET_STUDIO_ENABLED);
+    const mobile = await renderComponent(path.join('src', 'vue', 'components', 'MobileTabs.vue'), localEditor);
+    assert.doesNotMatch(mobile.html, /data-tab="preset-studio"/);
+    const shell = await renderComponent(path.join('src', 'vue', 'components', 'MainContentShell.vue'), localEditor);
+    assert.equal(shell.html.includes('id="tab-preset-studio"'), sharedSettings.PRESET_STUDIO_ENABLED);
+    if (sharedSettings.PRESET_STUDIO_ENABLED) assert.match(shell.html, /id="tab-preset-studio" class="tab-section active"/);
+    else assert.match(shell.html, /id="tab-livemap" class="tab-section active"/);
+  });
+
   await test('DesktopTabs keeps four task destinations and a fixed Manage group', async () => {
     const { html } = await renderComponent(path.join('src', 'vue', 'components', 'DesktopTabs.vue'),
       ({ useTabsStore }) => useTabsStore().setActiveTab('settings'));
@@ -2553,6 +2569,7 @@ async function main() {
       assert.match(html, new RegExp(`id="${id}"`), `${id} should render from the main Vue shell`);
     }
     assert.doesNotMatch(html, /id="tab-profiles"/, 'the retired Profiles workspace should not render in the main shell');
+    assert.doesNotMatch(html, /id="tab-preset-studio"/, 'read-only viewers do not mount the preset editor');
     assert.doesNotMatch(html, /id="tab-cues"|id="vue-flight-cues-tab-root"|data-flight-cues-page/, 'removed Flight Cues must not mount');
     assert.equal(Object.hasOwn(pinia.state.value, 'flightCues'), false, 'removed Flight Cues must not start its background store');
     assert.equal(sharedSettings.TAKEOFF_SCORING_ENABLED, true);

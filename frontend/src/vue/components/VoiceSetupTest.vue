@@ -28,7 +28,7 @@ onBeforeUnmount(() => { void voice.cancelVoiceTest(); });
   <section class="min-w-0" aria-labelledby="voice-test-title" data-voice-test>
     <div class="setup-test-heading"><SetupIllustration kind="headset" /><div><h4 id="voice-test-title" tabindex="-1" class="text-base font-semibold text-fg">1. Try your microphone</h4><p class="mt-1 text-xs text-muted-fg">No simulator needed. This test cannot control the aircraft.</p></div></div>
     <slot />
-    <p class="mt-3 text-sm text-fg">Say: <strong>“{{ VOICE_TEST_PHRASE }}”</strong></p>
+    <p class="mt-3 text-sm text-fg">Say <strong>“{{ VOICE_TEST_PHRASE }}”</strong> or try a voice command for the loaded aircraft.</p>
     <p class="mt-1 text-xs text-muted-fg">Press Start, then speak. Records for five seconds.</p>
     <p v-if="!voice.runtime.enabled" id="voice-test-unavailable" class="mt-2 text-xs text-muted-fg">Enable voice control above to run the test.</p>
     <p v-else-if="!voice.runtime.available" id="voice-test-unavailable" class="mt-2 text-xs text-warning">{{ voice.runtime.error || 'Speech recognition is unavailable. Try turning voice control off and on again.' }}</p>
@@ -47,7 +47,13 @@ onBeforeUnmount(() => { void voice.cancelVoiceTest(); });
       <label for="voice-test-level" class="text-xs text-muted-fg">Input level · {{ state.deviceLabel || 'Selected microphone' }}</label>
       <meter id="voice-test-level" class="mt-1 block h-3 w-full accent-primary" min="0" max="100" :value="state.level">{{ state.level }}%</meter>
     </div>
-    <p class="mt-2 text-xs" :class="state.phase === 'error' ? 'text-warning' : state.recognized ? 'text-success' : 'text-muted-fg'" role="status" aria-live="polite" data-voice-test-status>{{ state.phase === 'playing' ? 'Playing your recording…' : state.message }}</p>
+    <div class="mt-2 break-words" role="status" aria-live="polite" data-voice-test-status>
+      <p class="text-xs" :class="state.phase === 'error' ? 'text-warning' : state.recognized ? 'text-success' : 'text-muted-fg'">{{ state.phase === 'playing' ? 'Playing your recording…' : state.message }}</p>
+      <template v-if="state.commandPreview">
+        <p v-if="state.commandPreview.interpretedTranscript" class="mt-2 text-sm text-fg"><span class="text-muted-fg">Interpreted as</span> “{{ state.commandPreview.interpretedTranscript }}”</p>
+        <p class="mt-2 text-sm text-fg" data-voice-test-command><strong v-if="state.commandPreview.matched">Matched · </strong>{{ state.commandPreview.text }}</p>
+      </template>
+    </div>
     <p v-if="state.recognized" class="mt-3 text-sm text-success" data-voice-microphone-passed>✓ Microphone and recognition checked</p>
     <p v-if="state.transcript" class="mt-2 break-words text-sm text-fg" data-voice-test-transcript><span class="text-muted-fg">Heard:</span> {{ state.transcript }}</p>
   </section>

@@ -26,11 +26,15 @@ type Control = Press & {
     increase?: Press;
     decrease?: Press;
 };
-type Alias = {
+type FixedCommand = {
     command: string;
     value?: boolean | string | number;
 };
-type CompiledAliases = Record<string, Alias | {
+export type PersonalPreset = {
+    label: string;
+    steps: FixedCommand[];
+};
+type CompiledAliases = Record<string, FixedCommand | {
     command: null;
 }>;
 type LocalAircraft = {
@@ -60,13 +64,14 @@ type Document = {
     add?: Record<string, Control>;
     replace?: Record<string, Control>;
     aliases?: Record<string, unknown>;
+    presets?: Record<string, unknown>;
     aircraft?: LocalAircraft;
     fields?: Fields;
 };
 export type AircraftControlDefaults = Pick<Document, 'add' | 'replace'> & {
     schemaVersion: 1;
     override: string;
-    aliases?: Record<string, Alias>;
+    aliases?: Record<string, FixedCommand>;
 };
 type StandardWrite = {
     type: 'standard';
@@ -90,6 +95,7 @@ type Configuration = {
     id: string;
     bindings: readonly AircraftCommandBinding[];
     definitions: Readonly<Record<string, AircraftCommandDefinition>>;
+    presets?: ReadonlyMap<string, readonly FixedCommand[]>;
 };
 export type CompiledAircraft = {
     key: string;
@@ -111,11 +117,17 @@ export type AircraftControlCompiler = {
     definitions: Configuration['definitions'];
     incompletePhrases: ReadonlySet<string>;
     eligible: (profile: object, binding: AircraftCommandBinding) => boolean;
-    normalizeAlias: (definition: AircraftCommandDefinition, binding: AircraftCommandBinding | undefined, alias: Alias) => Alias | null;
+    normalizeFixedCommand: (definition: AircraftCommandDefinition, binding: AircraftCommandBinding | undefined, target: FixedCommand) => FixedCommand | null;
 };
 export declare function normalizeAircraftTitle(title: unknown): string;
-export declare function readAircraft(file: string): Document;
-export declare function compileAircraft(data: Document, compiler: AircraftControlCompiler, bundled?: boolean, reportAlias?: (error: Error) => void): CompiledAircraft;
+export declare function readAircraft(file: string, separateOverrides?: Set<string>): Document;
+export declare function validateAircraftDocument(data: unknown): Document;
+export declare function compileAircraft(data: Document, compiler: AircraftControlCompiler, bundled?: boolean, reportIssue?: (error: Error) => void): CompiledAircraft;
+export declare function listUserAircraftFiles(root: string): {
+    folder: string;
+    files: string[];
+    canCreate: boolean;
+};
 declare class UserAircraft {
     private views;
     private readonly studios;
@@ -129,8 +141,9 @@ declare class UserAircraft {
     aliases: CompiledAliases;
     get(profile: unknown): CompiledAircraft;
     studio(key: string): object;
+    createView(plane: CompiledAircraft, aircraft?: LocalAircraft): object;
     select<T extends object>(base: T, key: string, title: unknown): T;
-    load(root: string, compiler: AircraftControlCompiler): void;
+    load(root: string, compiler: AircraftControlCompiler, familyMembers: (key: string) => readonly string[]): void;
 }
 export declare const userAircraft: UserAircraft;
 export {};

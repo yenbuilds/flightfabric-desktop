@@ -22,6 +22,7 @@ import {
 import { createPushToTalkTone } from './push-to-talk-tone.js';
 import { answerFlightPlanQuery, canAskFlightPlan } from './flight-plan-queries.js';
 import { formatSquawk } from '../aircraft/transponder.js';
+import { aircraftCommandUnitLabel, aircraftCommandValueLabel } from '../aircraft/command-input.js';
 import { createVoiceSetupTest } from './voice-setup-test.js';
 
 const VOICE_CAPTURE_PREFERENCES_KEY = 'flight-fabric.voice-capture-preferences.v1';
@@ -32,6 +33,25 @@ function formatCommand(match) {
     ? `: ${match.commandId === 'surveillance.squawk.set' ? formatSquawk(match.input.value) : String(match.input.value)}`
     : '';
   return `${match.label}${value}`;
+}
+
+function sameCatalogue(catalogue, session) {
+  return catalogue.profileKey === session.profileKey && catalogue.profileRevision === session.profileRevision
+    && catalogue.configurationId === session.configurationId;
+}
+
+function formatPreview(match, command) {
+  if (!match.ok) {
+    return { 'invalid-value': 'Invalid command target.', ambiguous: 'More than one command matched.',
+      unavailable: 'Command unavailable for this aircraft.' }[match.reason] || 'No aircraft command matched.';
+  }
+  const value = match.input.value;
+  if (value === undefined || match.commandId === 'surveillance.squawk.set') return formatCommand(match);
+  if (typeof value === 'boolean') return `${match.label}: ${value ? 'On' : 'Off'}`;
+  if (typeof value === 'string') return `${match.label}: ${aircraftCommandValueLabel(value)}`;
+  const unit = aircraftCommandUnitLabel(command);
+  const suffix = unit === 'degrees' ? '°' : unit === '%' ? '%' : unit && unit !== 'mach' ? ` ${unit}` : '';
+  return `${match.label}: ${value.toLocaleString('en-US', { maximumFractionDigits: 6 })}${suffix}`;
 }
 
 export function createVoiceControlController({
@@ -68,11 +88,36 @@ export function createVoiceControlController({
   const spokenReadback = readback || createLocalReadback({ globalRef });
   const acknowledgementTone = pushToTalkTone || createPushToTalkTone({ globalRef });
   const unsubscribers = [];
-  const voiceTest = createVoiceSetupTest({ api, voiceStore, globalRef, createCapture,
+  const voiceTest = createVoiceSetupTest({ api, voiceStore, globalRef, createCapture, createCommandPreview,
     cancelReadback: () => { spokenReadback.cancel?.(); acknowledgementTone.cancel?.(); },
     canStart: () => !disposed && !active && !voiceStore.controllerSetup?.active && !shortcutRecording
       && !voiceStore.shortcutRecording?.active && !deviceDiscovery && !pendingCommand,
   });
+
+  function createCommandPreview() {
+    // A disconnect can leave the last catalogue visible after its profile was retired.
+    const catalogue = activeCatalogue();
+    const { profileKey, profileRevision, configurationId } = catalogue;
+    const isCurrent = (current = activeCatalogue()) => aircraftControl?.isActiveProfile?.(profileKey, profileRevision) !== false
+      && sameCatalogue(current, { profileKey, profileRevision, configurationId });
+    if (!isCurrent(catalogue) || !hasVoiceCommands(catalogue)) return null;
+    return {
+      isCurrent,
+      describe(transcript) {
+        const current = activeCatalogue();
+        if (!isCurrent(current) || !hasVoiceCommands(current)) return null;
+        const match = interpretAircraftVoiceCommand(transcript, current);
+        let command;
+        if (match.ok) {
+          command = Array.isArray(current.commands)
+            ? current.commands.find(item => item.id === match.commandId)
+            : aircraftControlsStore.getAircraftCommand?.(match.commandId) ?? current.commands?.[match.commandId];
+        }
+        return { matched: match.ok, text: formatPreview(match, command),
+          interpretedTranscript: match.interpretedTranscript === match.transcript ? '' : match.interpretedTranscript || '' };
+      },
+    };
+  }
 
   function storageRef() {
     try { return globalRef?.localStorage || null; } catch { return null; }
@@ -691,12 +736,8 @@ export function createVoiceControlController({
     voiceStore.setTranscript(transcript);
     const catalogue = activeCatalogue();
     if (session.transcriptionOnly) {
-      const catalogueUnchanged = catalogue.profileKey === session.profileKey
-        && catalogue.profileRevision === session.profileRevision
-        && catalogue.configurationId === session.configurationId;
-      const match = catalogueUnchanged && hasVoiceCommands(catalogue)
-        ? interpretAircraftVoiceCommand(transcript, catalogue)
-        : null;
+      const match = sameCatalogue(catalogue, session) && hasVoiceCommands(catalogue)
+        ? interpretAircraftVoiceCommand(transcript, catalogue) : null;
       if (match?.ok) {
         const description = formatCommand(match);
         voiceStore.setLastCommand(match.interpretedTranscript
@@ -1168,6 +1209,7 @@ export function createVoiceControlController({
   }
 
   function handleAircraftContextChange({ preserveResult = false } = {}) {
+    voiceTest.refreshCommandPreview(preserveResult);
     // Off-aircraft development sessions are permanently non-dispatchable and
     // remain useful even if the backend reconnects while the user is speaking.
     // The final-result path separately refuses to preview a command from a
@@ -1191,6 +1233,7 @@ export function createVoiceControlController({
 
   function handleSimulatorStateChange(state = {}) {
     if (state?.blocked === true) {
+      voiceTest.refreshCommandPreview(true);
       if (active && !active.transcriptionOnly) {
         void cancel('sim-state-blocked');
         return;

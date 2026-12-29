@@ -71,6 +71,11 @@ export function createAircraftControlController({
     controlsStore?.setFeedback?.(feedback);
   }
 
+  function isActiveProfile(profileKey, profileRevision) {
+    return activeProfileToken !== null && activeProfileToken.profileKey === profileKey
+      && activeProfileToken.profileRevision === profileRevision;
+  }
+
   function applyControlCapabilities(capabilities = {}, expectedProfileToken = null) {
     if (expectedProfileToken && typeof expectedProfileToken === 'object') {
       const expectedProfileKey = typeof expectedProfileToken.profileKey === 'string'
@@ -78,12 +83,10 @@ export function createAircraftControlController({
         : '';
       const expectedProfileRevision = Number(expectedProfileToken.profileRevision);
       if (
-        !activeProfileToken
-        || !expectedProfileKey
+        !expectedProfileKey
         || !Number.isSafeInteger(expectedProfileRevision)
         || expectedProfileRevision < 0
-        || activeProfileToken.profileKey !== expectedProfileKey
-        || activeProfileToken.profileRevision !== expectedProfileRevision
+        || !isActiveProfile(expectedProfileKey, expectedProfileRevision)
       ) {
         return false;
       }
@@ -571,6 +574,7 @@ export function createAircraftControlController({
     clearProfileToken,
     clearPendingRequests,
     handleResult,
+    isActiveProfile,
     resetProfileState,
     send,
     sendCommand,

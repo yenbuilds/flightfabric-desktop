@@ -9,6 +9,7 @@ export type AircraftCommandInput = Readonly<{
     max: number;
     step: number;
     units: string;
+    minimumSpokenDigits?: number;
 } | {
     kind: 'enum';
     values: readonly string[];

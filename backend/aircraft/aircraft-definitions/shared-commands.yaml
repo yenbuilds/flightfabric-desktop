@@ -242,7 +242,7 @@ commands:
       hints: [ CAPTAIN TERRAIN, CAPTAIN TERRAIN DISPLAY ]
   flightGuidance.course.captain:
     label: Captain course
-    input: { kind: number, min: 0, max: 359, step: 1, units: degrees }
+    input: { kind: number, min: 0, max: 359, step: 1, units: degrees, minimumSpokenDigits: 3 }
     speech: { set: captain course }
   flightGuidance.captain.verticalView:
     label: Captain vertical view
@@ -274,7 +274,7 @@ commands:
       hints: [ FIRST OFFICER TERRAIN, FIRST OFFICER TERRAIN DISPLAY ]
   flightGuidance.course.firstOfficer:
     label: First officer course
-    input: { kind: number, min: 0, max: 359, step: 1, units: degrees }
+    input: { kind: number, min: 0, max: 359, step: 1, units: degrees, minimumSpokenDigits: 3 }
     speech: { set: first officer course }
   flightGuidance.firstOfficer.verticalView:
     label: First officer vertical view
@@ -714,7 +714,7 @@ commands:
       hints: [ SWITCH COM TWO ]
   flightGuidance.heading.set:
     label: Selected heading
-    input: { kind: number, min: 0, max: 359, step: 1, units: degrees }
+    input: { kind: number, min: 0, max: 359, step: 1, units: degrees, minimumSpokenDigits: 3 }
     speech:
       patterns:
         - set heading {value}
@@ -725,7 +725,7 @@ commands:
     group: presets
     kind: preset
     description: Set both MCP course windows to the same course.
-    input: { kind: number, min: 0, max: 359, step: 1, units: degrees }
+    input: { kind: number, min: 0, max: 359, step: 1, units: degrees, minimumSpokenDigits: 3 }
     speech:
       patterns:
         - set course {value}

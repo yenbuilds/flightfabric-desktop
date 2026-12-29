@@ -118,7 +118,7 @@ function expandActions(authored: AuthoredIntegration['actions'], display?: Minim
 const trustedProfileKey = { type: 'string', pattern: '^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*(?![\\s\\S])' };
 const { definitions } = require('../profiles/user-aircraft-schema.json');
 const validateDefaults = createDocumentValidator<NonNullable<AircraftIntegrationDefinition['controlDefaults']>>({
-  definitions, $ref: '#/definitions/aircraft',
+  definitions, $ref: '#/definitions/aircraft', type: 'object', properties: { presets: false },
 });
 const definitionSchema = strictObject({
   id: adapterIdSchema,
@@ -128,7 +128,8 @@ const definitionSchema = strictObject({
     profiles: { type: 'array', minItems: 1, uniqueItems: true, items: bundledProfileKeySchema },
     com: { type: 'boolean' }, nav: { type: 'boolean' },
   }),
-  presentation: strictObject({ templateId: adapterIdSchema, cockpitLightingGroups: cockpitLightingGroupsSchema,
+  presentation: strictObject({ templateId: adapterIdSchema, studioProfileKey: bundledProfileKeySchema,
+    cockpitLightingGroups: cockpitLightingGroupsSchema,
     cockpitLightingSwitches: cockpitLightingSwitchesSchema }, ['templateId']),
   commands: integrationCommandsSchema,
   controlDefaults: { type: 'object' },
@@ -138,7 +139,8 @@ const definitionSchema = strictObject({
   behavior: integrationBehaviorSchema,
   catalogue: catalogueSchema,
 }, ['id', 'aircraft', 'trustedProfileKeys', 'presentation', 'fields', 'actions']);
-const validate = createDocumentValidator<{ schemaVersion: 1; integration: AuthoredIntegration; profiles?: Record<string, unknown> }>(strictObject({
+type ProfileIdentity = { namespace?: string; simulator?: string; id?: string; abstract?: boolean };
+const validate = createDocumentValidator<{ schemaVersion: 1; integration: AuthoredIntegration; profiles?: Record<string, ProfileIdentity> }>(strictObject({
   schemaVersion: { const: 1 }, integration: definitionSchema,
   // Profile documents are validated by their existing schema/normalizer at the
   // profile-source boundary. They do not grant integration write authority.
@@ -151,6 +153,15 @@ export function loadAircraftIntegrationDefinition(filePath: string, expectedId?:
     const { integration, profiles } = loadYamlDocument(filePath, validate, AIRCRAFT_DEFINITION_MAX_BYTES);
     if (expectedId !== undefined && integration.id !== expectedId) {
       throw new Error(`expected integration "${expectedId}", received "${integration.id}"`);
+    }
+    const { studioProfileKey } = integration.presentation;
+    if (studioProfileKey) {
+      const profile = profiles?.[studioProfileKey];
+      if (!profile || profile.abstract || !integration.trustedProfileKeys.includes(studioProfileKey)
+          || studioProfileKey !== `${profile.namespace}/${profile.simulator}/${profile.id}`
+          || integration.trustedProfileKeys.some(key => key.split('/')[1] !== profile.simulator)) {
+        throw new Error('studioProfileKey must name a concrete trusted profile in this document for the same simulator');
+      }
     }
     if (integration.controlDefaults) {
       const defaults = validateDefinition(integration.controlDefaults, validateDefaults, 'integration/controlDefaults');

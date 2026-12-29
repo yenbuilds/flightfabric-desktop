@@ -5,7 +5,12 @@
 // allowlist narrow; everything else requires the full per-session token, except
 // for the separately paired aircraft-control capability.
 
+const { PRESET_STUDIO_ENABLED } = require('../../../shared/app-settings-shared.js') as {
+  PRESET_STUDIO_ENABLED: boolean;
+};
+
 type ClientAuthorizationFlags = {
+  __ffLoopbackClient?: boolean;
   __ffPrivilegedClient?: boolean;
   __ffAircraftControlClient?: boolean;
   __ffToolbarPresetClient?: boolean;
@@ -38,6 +43,8 @@ export const PRIVILEGED_CLIENT_MESSAGE_TYPES = Object.freeze([
   'saveAircraftPanels',
   'requestPanelStudio',
   'savePanelStudio',
+  'requestPresetStudio',
+  'savePresetStudio',
   'fuelUnit',
   'flightPlan',
   'voiceStatus',
@@ -71,6 +78,10 @@ const PRIVILEGED_CLIENT_MESSAGE_TYPE_SET: ReadonlySet<string> = new Set(
   PRIVILEGED_CLIENT_MESSAGE_TYPES,
 );
 
+export function isLocalDesktop(client: ClientAuthorizationFlags | null | undefined): boolean {
+  return client?.__ffLoopbackClient === true && client.__ffPrivilegedClient === true;
+}
+
 export function isClientMessageAuthorized(
   client: ClientAuthorizationFlags | null | undefined,
   messageType: unknown,
@@ -87,6 +98,9 @@ export function isClientMessageAuthorized(
       || client?.__ffAircraftControlClient === true;
   }
   if (PRIVILEGED_CLIENT_MESSAGE_TYPE_SET.has(messageType)) {
+    if (messageType === 'requestPresetStudio' || messageType === 'savePresetStudio') {
+      return PRESET_STUDIO_ENABLED === true && isLocalDesktop(client) && client?.__ffToolbarPresetClient !== true;
+    }
     return client?.__ffPrivilegedClient === true;
   }
   return false;

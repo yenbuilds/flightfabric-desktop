@@ -6,7 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { checkPanelRotations } = require('../fixtures/panel-viewports');
 const ROOT = path.resolve(__dirname, '../..');
-const { TAKEOFF_SCORING_ENABLED } = require('../../shared/app-settings-shared');
+const { TAKEOFF_SCORING_ENABLED, PRESET_STUDIO_ENABLED } = require('../../shared/app-settings-shared');
 const OUTPUT = path.join(ROOT, '.tmp/app-workbench-browser');
 // In picker order. Use the same qualified profiles to build the real offline catalogues below.
 const STUDIO_STARTERS = {
@@ -864,6 +864,239 @@ async function browser() {
       app.exit(0);
       return;
     }
+    async function checkPresetStudio() {
+      // Only this fixture opts in. The other workbench pages use the shipping gate.
+      const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
+      const { buildPresetDesignCatalogue } = require(runtime('aircraft/control/aircraft-control-service.js'));
+      const { readPresetStudio, savePresetStudio } = require(runtime('aircraft/control/preset-studio.js'));
+      const root = process.env.FF_WORKBENCH_USER_DATA;
+      const folder = path.join(root, 'Custom', 'Aircraft');
+      fs.mkdirSync(folder, { recursive:true });
+      const file = path.join(folder, 'pmdg-737.yaml');
+      fs.writeFileSync(file, `# PMDG 737-800. The first percentage covers panels and flood lighting.
+# The second sets flight display brightness. Edit these values and restart FlightFabric.
+schemaVersion: 1
+override: bundled/msfs/pmdg-737
+
+presets:
+  user.preset.nightCockpit:
+    label: Night cockpit
+    steps:
+      - { command: configuration.lighting.cockpit, value: 30 }
+      - { command: configuration.lighting.displays, value: 50 }
+
+  user.preset.dayCockpit:
+    label: Day cockpit
+    steps:
+      - { command: configuration.lighting.cockpit, value: 10 } # panels and flood
+      - { command: configuration.lighting.displays, value: 90 } # flight displays
+
+aliases:
+  "night cockpit": { command: user.preset.nightCockpit }
+  "going dark": { command: user.preset.nightCockpit }
+  "day cockpit": { command: user.preset.dayCockpit }
+  "daytime cockpit": { command: user.preset.dayCockpit }
+`);
+      const url = new URL(process.env.FF_WORKBENCH_TEST_URL);
+      url.search = '?desktop=1&presetStudioFixture=1';
+      win.setContentSize(1440, 900);
+      await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled:false });
+      await win.loadURL(url.href);
+      for (let n = 0; n < 180 && !await evaluate('return Boolean(window.workbenchTest);'); n++) await wait(50);
+      const start = await evaluate(`localStorage.setItem('ff_preset_studio_profile', 'bundled/msfs/fenix-a321');
+        workbenchTest.preparePresets(); return workbenchTest.sent.length;`);
+      await pointerActivate('.app-sidebar [data-tab="preset-studio"]', false);
+      const pick = selector => pointerActivate('#tab-preset-studio ' + selector, false);
+      const fill = (selector, value) => evaluate(`const el=document.querySelector('#tab-preset-studio '+${JSON.stringify(selector)});
+        el.value=${JSON.stringify(value)}; el.dispatchEvent(new Event('input',{bubbles:true}));`);
+      const key = 'bundled/msfs/pmdg-737';
+      const stock = 'bundled/xplane/laminar-737-800', zibo = 'bundled/xplane/zibo-737-800';
+      const options = () => evaluate("return Array.from(document.querySelector('#preset-aircraft').options, o => o.value);");
+      const chooseAircraft = (id, selector = '#preset-aircraft') => evaluate(`const select = document.querySelector(${JSON.stringify(selector)});
+        select.value=${JSON.stringify(id)}; select.dispatchEvent(new Event('change')); await workbenchTest.nextTick();`);
+      let replies = 0;
+      async function reply(type, expected = key, deliver = true) {
+        const messages = await evaluate(`return workbenchTest.sent.slice(${start}).filter(m=>m.type.endsWith('PresetStudio'));`);
+        assert.equal(messages.length, ++replies);
+        const { requestId, profileKey, revision, edit, type:actual } = messages.at(-1);
+        assert.equal(profileKey, expected);
+        assert.equal(actual, type);
+        const { profile, ...snapshot } = edit ? savePresetStudio(root, profileKey, revision, edit) : readPresetStudio(root, profileKey);
+        const response = { ...snapshot, type:'presetStudio', ok:true, requestId, profileKey, catalogue:buildPresetDesignCatalogue(profile) };
+        if (!deliver) return response;
+        await evaluate(`workbenchTest.presets.receive(${JSON.stringify(response)});`);
+        await wait(80);
+      }
+      const targets = () => evaluate("return Array.from(document.querySelectorAll('#tab-preset-studio .target'),e=>e.textContent);");
+      async function reconnect() {
+        await evaluate('workbenchTest.presets.disconnect();');
+        assert(!await evaluate("return !!document.querySelector('[data-preset-name]');"));
+        await evaluate('workbenchTest.preparePresets();');
+        assert(await evaluate("return document.querySelector('[data-save-preset]').disabled;"));
+        await reply('requestPresetStudio');
+      }
+      await reply('requestPresetStudio', 'bundled/msfs/fenix-a320');
+      assert.equal(await evaluate("return localStorage.getItem('ff_preset_studio_profile');"), 'bundled/msfs/fenix-a320',
+        'a remembered A321 opens its shared Fenix library');
+      assert.deepEqual(await options(), [...Object.keys(STUDIO_STARTERS).filter(id => id.startsWith('bundled/msfs/')), ...STUDIO_LIGHTING],
+        'the same MSFS aircraft as Panel Studio, in the same order');
+      await chooseAircraft(key);
+      await reply('requestPresetStudio');
+      assert.deepEqual(await targets(), ['30 %','50 %']);
+      await capture('preset-studio-library');
+      await pick('[data-preset="user.preset.dayCockpit"]');
+      assert.deepEqual(await targets(), ['10 %','90 %']);
+      await pick('[data-edit-preset]');
+      assert(await evaluate("return document.activeElement.matches('[data-preset-name]');"));
+      await fill('[data-preset-phrases]', 'going dark');
+      assert(await evaluate("return document.querySelector('[data-save-preset]').disabled;"), 'another preset owns this phrase');
+      await fill('[data-preset-phrases]', 'day cockpit\ndaytime cockpit');
+      await fill('[data-step] input', '101');
+      assert(await evaluate("return document.querySelector('[data-save-preset]').disabled;"));
+      await fill('[data-step] input', '15');
+      await fill('.picker input','lights');
+      await capture('preset-studio-edit');
+      await pick('[data-move="1"]');
+      await reconnect();
+      assert.deepEqual(await evaluate("return Array.from(document.querySelectorAll('[data-step] input'), el=>el.value);"), ['90','15']);
+      assert(await evaluate("return document.activeElement.matches('[data-preset-name]');"), 'restored editor regains keyboard focus');
+      await pick('[data-preview-preset]');
+      assert.deepEqual(await targets(), ['90 %','15 %']);
+      assert.equal(await evaluate("return workbenchTest.sent.filter(m=>m.type==='savePresetStudio').length;"), 0);
+      await pick('[data-save-preset]');
+      await reply('savePresetStudio');
+      assert.match(fs.readFileSync(file,'utf8'), /lighting\.displays, value: 90 \} # flight displays\s+- \{ command: configuration\.lighting\.cockpit, value: 15 \} # panels and flood/);
+      await pick('[data-copy-preset]');
+      assert.equal(await evaluate("return document.querySelector('[data-preset-phrases]').value;"), '');
+      await pick('[data-save-preset]');
+      await reply('savePresetStudio');
+      await pick('[data-delete-preset]');
+      assert(await evaluate("return document.activeElement.textContent==='Cancel';"));
+      await pick('[data-confirm-delete]');
+      await reply('savePresetStudio');
+      await pick('[data-new-preset]');
+      await fill('[data-preset-name]','Custom lighting');
+      await fill('.picker input','cockpit lighting');
+      await pick('[data-add-step="configuration.lighting.cockpit"]');
+      await fill('[data-step] input','45');
+      await fill('[data-preset-phrases]','custom lighting');
+      const baseline = fs.readFileSync(file,'utf8');
+      fs.appendFileSync(file, '# manual edit\n');
+      await reconnect();
+      assert(await evaluate("return document.querySelector('[data-save-preset]').disabled && document.querySelector('[data-preset-name]').value==='Custom lighting';"));
+      assert.equal(fs.readFileSync(file,'utf8'), baseline + '# manual edit\n');
+      fs.writeFileSync(file, baseline);
+      await pick('[data-check-draft]');
+      await reply('requestPresetStudio');
+      assert(await evaluate("return !document.querySelector('[data-save-preset]').disabled;"));
+      assert(await evaluate("return document.activeElement.matches('[data-preset-name]');"), 'retry returns focus to the draft');
+      for (const width of [900, 320]) {
+        win.setContentSize(width, 810);
+        await wait(120);
+        await capture('preset-studio-' + width);
+        assert(await evaluate("const el=document.querySelector('.preset-studio'); return el.clientWidth>0 && el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth;"), 'preset editor fits ' + width);
+      }
+      win.setContentSize(1440, 900);
+      await wait(150);
+      await pick('[data-save-preset]');
+      await reply('savePresetStudio', key, false); // The file changed but the acknowledgement was lost.
+      await reconnect();
+      assert(await evaluate("return document.querySelector('[data-save-preset]').disabled;"));
+      await pick('[data-discard-draft]');
+      await reply('requestPresetStudio');
+      assert(await evaluate("return !!document.querySelector('[data-preset=\"user.preset.customLighting\"]');"));
+      assert.equal(await evaluate("return workbenchTest.sent.filter(m=>m.type==='savePresetStudio').length;"), 4, 'reconnect never replays a save');
+      const saved = readPresetStudio(root, key);
+      assert.deepEqual(saved.presets.map(p => p.steps.map(s => s.value)), [[30,50],[90,15],[45]]);
+      assert.equal(saved.aliases['custom lighting'].command,'user.preset.customLighting');
+      assert.match(fs.readFileSync(file,'utf8'), /# PMDG 737-800/);
+
+      const beforeXP = fs.readFileSync(file,'utf8');
+      const panelPreference = await evaluate("return localStorage.getItem('ff_panel_studio_profile');");
+      await pick('[data-preset-simulator="xplane"]');
+      await reply('requestPresetStudio', stock);
+      assert.deepEqual(await options(), Object.keys(STUDIO_STARTERS).filter(id => id.startsWith('bundled/xplane/')),
+        'the same X-Plane aircraft as Panel Studio, in the same order');
+      assert.deepEqual(await targets(), [], 'switching simulators clears the previous library');
+      await pick('[data-new-preset]');
+      await fill('[data-preset-name]', 'Wing inspection');
+      await fill('.picker input', 'lights.wing.set');
+      await pick('[data-add-step="lights.wing.set"]');
+      assert(await evaluate(`return document.querySelector('#preset-aircraft').disabled &&
+        document.querySelector('[data-preset-simulator="msfs"]').disabled;`), 'a draft keeps its simulator and aircraft');
+      await evaluate(`workbenchTest.connectAircraft();
+        workbenchTest.profiles.handleMessage({ type:'profileList', profiles:workbenchTest.profiles.builtInProfiles });
+        await workbenchTest.nextTick();`);
+      assert.equal(await evaluate("return document.querySelector('#preset-aircraft').value;"), stock, 'live detection cannot redirect the editor');
+      await pick('[data-preview-preset]');
+      assert.deepEqual(await targets(), ['On']);
+      await capture('preset-studio-xplane');
+      await pick('[data-save-preset]');
+      await reply('savePresetStudio', stock);
+      assert.deepEqual(readPresetStudio(root, stock).presets[0].steps, [{ command:'lights.wing.set', value:true }]);
+      assert.equal(fs.readFileSync(file,'utf8'), beforeXP, 'the MSFS file is untouched');
+
+      await chooseAircraft(zibo);
+      const late = await reply('requestPresetStudio', zibo, false);
+      await pick('[data-preset-simulator="msfs"]');
+      await evaluate(`workbenchTest.presets.receive(${JSON.stringify(late)});`);
+      assert(await evaluate('return workbenchTest.presets.busy && !workbenchTest.presets.snapshot;'), 'stale reply leaves the newer read pending');
+      await reply('requestPresetStudio');
+      assert.equal(await evaluate("return document.querySelector('#preset-aircraft').value;"), key);
+      assert.deepEqual(await targets(), ['30 %','50 %'], 'a late X-Plane library cannot replace the PMDG presets');
+      await pick('[data-preset-simulator="xplane"]');
+      await reply('requestPresetStudio', zibo);
+      assert.equal(await evaluate("return localStorage.getItem('ff_preset_studio_profile');"), zibo, 'each simulator remembers its own aircraft');
+      await chooseAircraft(stock);
+      await reply('requestPresetStudio', stock);
+      assert.deepEqual(await targets(), ['On'], 'the X-Plane preset reopens from its own file');
+      await pick('[data-preset-simulator="msfs"]');
+      await reply('requestPresetStudio');
+      assert.equal(await evaluate("return localStorage.getItem('ff_panel_studio_profile');"), panelPreference, 'the two editors remember independent choices');
+      assert(!await evaluate("return !!document.querySelector('#preset-variant');"), 'no variant picker without a personal file');
+      const variant = 'bundled/msfs/pmdg-737-700';
+      const variantFile = path.join(folder, 'pmdg-737-700.yaml');
+      const variantYaml = `schemaVersion: 1
+override: ${variant}
+presets:
+  user.preset.logo:
+    label: Logo light
+    steps:
+      - { command: lights.logo.set, value: false }
+`;
+      fs.writeFileSync(variantFile, variantYaml);
+      await evaluate(`const profiles = workbenchTest.profiles;
+        profiles.handleMessage({ type:'profileList', profiles:profiles.builtInProfiles,
+          customProfiles:[{ qualifiedId:${JSON.stringify(variant)}, name:'Personal lighting', simulator:'msfs' }] });
+        await workbenchTest.nextTick();`);
+      assert.deepEqual(await evaluate("return Array.from(document.querySelector('#preset-variant').options, o=>o.value);"), [key, variant]);
+      assert(!(await options()).includes(variant), 'an existing override stays inside its family');
+      await chooseAircraft(variant, '#preset-variant');
+      await reply('requestPresetStudio', variant);
+      assert.deepEqual(await targets(), ['Off']);
+      assert.equal(await evaluate("return document.querySelector('#preset-aircraft').value;"), key);
+      await pick('[data-edit-preset]');
+      assert(await evaluate("return document.querySelector('#preset-variant').disabled;"), 'an exact draft keeps its file');
+      await pick('[data-cancel-preset]');
+      await pick('[data-preset-simulator="xplane"]');
+      await reply('requestPresetStudio', stock);
+      await pick('[data-preset-simulator="msfs"]');
+      await reply('requestPresetStudio', variant);
+      assert.equal(await evaluate("return document.querySelector('#preset-variant').value;"), variant);
+      await chooseAircraft(key, '#preset-variant');
+      await reply('requestPresetStudio');
+      assert.deepEqual(await targets(), ['30 %','50 %']);
+      assert.equal(fs.readFileSync(variantFile, 'utf8'), variantYaml);
+      assert.equal(fs.readFileSync(file, 'utf8'), beforeXP);
+      assert.deepEqual(await evaluate(`return workbenchTest.sent.slice(${start}).filter(m=>['canonical','executeAircraftCommand','saveAppSettings'].includes(m.type));`), []);
+      console.log('Preset Studio passed offline MSFS and X-Plane editing, aircraft switching, validation, preview, temporary YAML and narrow layouts.');
+    }
+    if (process.env.FF_PRESET_STUDIO_ONLY === '1') {
+      await checkPresetStudio();
+      assert.deepEqual(errors, [], 'Preset Studio has no renderer errors');
+      app.exit(0);
+      return;
+    }
     async function checkPanelStudio() {
       const url = new URL(process.env.FF_WORKBENCH_TEST_URL);
       url.search = '?desktop=1';
@@ -888,6 +1121,11 @@ async function browser() {
       const tap = selector => pointerActivate('#tab-panel-studio ' + selector, true);
       const names = () => evaluate(`return document.querySelector('[data-studio-aircraft]').value;`);
       const studioOptions = () => evaluate(`return Array.from(document.querySelector('[data-studio-aircraft]').options, o => o.value);`);
+      assert.deepEqual(await evaluate(`const options = [...document.querySelector('[data-studio-aircraft]').options];
+        return ['fenix-a320','inibuilds-a350-900','pmdg-737','pmdg-777','inibuilds-a320neo-v2'].map(id =>
+          options.find(o=>o.value==='bundled/msfs/'+id)?.label);`),
+        ['Fenix Airbus A32X', 'iniBuilds Airbus A350', 'PMDG Boeing 737', 'PMDG Boeing 777', 'Microsoft / iniBuilds A320neo V2 / A321LR'],
+        'one family name describes each shared library');
       assert.equal(await names(), 'bundled/msfs/pmdg-737', 'a retired Studio choice falls back to the supported starter');
       assert(await evaluate(`return !workbenchTest.sent.some(m => m.type === 'requestPanelStudio'
         && m.profileKey === 'bundled/msfs/workingtitle-citation-longitude');`), 'the old preference never opens the hidden profile');
@@ -1679,7 +1917,9 @@ async function browser() {
       assert.deepEqual(await panelToast(), ['Panel deleted', 'Parking']);
       // Personal controls can appear on new aircraft and bundled ones without a starter.
       const customKeys = ['local/msfs/example-twin', 'bundled/msfs/workingtitle-citation-longitude'];
-      await evaluate(`const keys = ${JSON.stringify(customKeys)}, id = 'user.cabinFan.set';
+      const beforeCustom = await studioOptions();
+      const variant = 'bundled/msfs/pmdg-737-700';
+      await evaluate(`const keys = ${JSON.stringify([...customKeys, variant])}, id = 'user.cabinFan.set';
         const catalogue = { configurationId:'generic', commands:[
           { id, label:'Cabin fan', group:'user', input:{ kind:'boolean' } },
           { id:'user.vent.set', label:'Vent', group:'user', input:{ kind:'enum', values:['off','auto','high'] } },
@@ -1690,16 +1930,31 @@ async function browser() {
         const boxes = [[0,0,1,2],[1,0,2,2],[0,2,2,2],[3,0,1,1],[2,2,2,2]];
         const layout = { style:'cockpit', items:boxes.map(box=>({face:'auto', phone:box, tablet:box})) };
         const library = { revision:1, panels:[{ id:'cabin', name:'Cabin', commandIds:catalogue.commands.map(c=>c.id), layout }] };
-        workbenchTest.prepareStudio(Object.fromEntries(keys.map(key => [key, catalogue])), keys.map(key => [key, library]));
-        const profiles = workbenchTest.profiles, installed = profiles.builtInProfiles;
+        const catalogues = await (await fetch('/studio-catalogues')).json();
+        workbenchTest.prepareStudio({ ...catalogues, ...Object.fromEntries(keys.map(key => [key, catalogue])) }, keys.map(key => [key, library]));
+        const profiles = workbenchTest.profiles, installed = profiles.builtInProfiles.map(p =>
+          p.qualifiedId === keys[2] ? { ...p, hasVariantPanels:true } : p);
         profiles.handleMessage({ type:'profileList', profiles:installed, customProfiles:[
           { qualifiedId:keys[0], name:'Example Twin', simulator:'msfs' },
           ...installed.filter(p => p.qualifiedId === keys[1] || p.id === 'fbw-a32nx' || p.id === 'asobo-787'),
+          ...installed.filter(p => ['fenix-a321','inibuilds-a350-1000','pmdg-737-700','pmdg-777f'].includes(p.id))
+            .map(({ qualifiedId, name, simulator }) => ({ qualifiedId, name, simulator })),
         ] });
         await workbenchTest.nextTick();`);
       const choices = await studioOptions();
+      assert.deepEqual(choices, [...beforeCustom, ...customKeys], 'variant overrides add no duplicate family libraries');
       assert.equal(choices.filter(key => key === 'bundled/msfs/fbw-a32nx').length, 1, 'an override keeps one entry');
       assert.equal(choices.filter(key => key === 'bundled/msfs/asobo-787').length, 1, 'one library for built-in and personal lights');
+      await selectAircraft('bundled/msfs/fenix-a320');
+      assert(!await visible('[data-studio-variant]'), 'a personal aircraft file alone does not create a separate panel library');
+      const family = 'bundled/msfs/pmdg-737';
+      await selectAircraft(family);
+      assert.deepEqual(await studioState("return Array.from(find('[data-studio-variant]').options, o=>o.value);"), [family, variant]);
+      await studioState(`const select=find('[data-studio-variant]'); select.value=${JSON.stringify(variant)};
+        select.dispatchEvent(new Event('change')); await workbenchTest.nextTick();`);
+      assert.equal(await names(), family, 'the parent picker stays on the family');
+      assert(await visible('[data-saved-panel="cabin"]'), 'previously saved variant panels are still accessible');
+      assert.equal(await evaluate("return localStorage.getItem('ff_panel_studio_profile');"), variant);
       for (const key of customKeys) {
         assert(choices.includes(key), key + ' is available offline');
         await selectAircraft(key);
@@ -2307,7 +2562,7 @@ async function browser() {
       await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
       await wait(150);
       const nav = await evaluate("return {desktop:[...document.querySelectorAll('.desktop-tab[data-tab]')].map(el=>el.dataset.tab),mobile:[...document.querySelectorAll('.mobile-tab[data-tab]')].map(el=>el.dataset.tab),retired:Boolean(document.querySelector('[data-workspace-option], #workspace-welcome, #workspace-suggestion')),legacy:localStorage.getItem('ff_workspace_v1')};");
-      assert.deepEqual(nav.desktop, ['autopilot', 'panel-studio', 'livemap', 'dispatch', 'timeline', 'settings', 'system'], name + ': aircraft controls lead the fixed desktop order');
+      assert.deepEqual(nav.desktop, ['autopilot', 'panel-studio', ...(PRESET_STUDIO_ENABLED ? ['preset-studio'] : []), 'livemap', 'dispatch', 'timeline', 'settings', 'system'], name + ': aircraft controls lead the fixed desktop order');
       assert.deepEqual(nav.mobile, ['livemap', 'autopilot', 'dispatch', 'timeline'], name + ': fixed mobile order');
       assert.equal(nav.retired, false);
       assert.equal(nav.legacy, 'planning', 'old settings remain harmless and untouched');
@@ -2972,25 +3227,30 @@ async function browser() {
     await evaluate("workbenchTest.voice.runtime.controllerEnabled=false;await workbenchTest.nextTick();");
     // Exercise the real test controller/UI with microphone and recognition I/O
     // substituted. A disconnected simulator must not block setup diagnostics.
-    await evaluate(`const {createVoiceSetupTest}=await import('/frontend/src/voice/voice-setup-test.js');
+    await evaluate(`const {createVoiceControlController}=await import('/frontend/src/voice/voice-controller.js');
       const voice=workbenchTest.voice;
-      voice.setState('blocked','MSFS is not connected.');
-      window.voiceTestIo={open:false,cancelled:0,speech:[],audio:0};
-      window.voiceTestController=createVoiceSetupTest({voiceStore:voice,
-        api:{startRecognition:async()=>({sessionId:'ui-test'}),sendAudio:()=>voiceTestIo.audio++,
-          finishRecognition:async()=>{await voiceTestController.handleRecognitionEvent({type:'final',sessionId:'ui-test',text:'set heading two seven zero'});return {finishing:true};},
+      window.voiceTestIo={open:false,cancelled:0,speech:[],audio:0,sends:0,
+        controls:{availability:{enabled:false},aircraftCommandCatalogue:{commands:{}}}};
+      window.voiceTestController=createVoiceControlController({voiceStore:voice,globalRef:{},
+        aircraftControlsStore:voiceTestIo.controls,aircraftControl:{sendCommand:()=>voiceTestIo.sends++},
+        api:{getRuntimeInfo:async()=>({enabled:true,available:true,pushToTalk:{accelerator:'Control+Alt+Space',registered:true}}),
+          onRecognitionEvent:listener=>{voiceTestIo.recognize=listener;return ()=>{};},onPushToTalk:()=>()=>{},onRuntimeState:()=>()=>{},
+          startRecognition:async()=>({sessionId:'ui-test'}),sendAudio:()=>voiceTestIo.audio++,
+          finishRecognition:async()=>{await voiceTestIo.recognize({type:'final',sessionId:'ui-test',text:voiceTestIo.text});return {finishing:true};},
           cancelRecognition:async()=>{voiceTestIo.cancelled++;},
           speakReadback:async text=>{voiceTestIo.speech.push(text);return {started:true};}},
         createCapture:callbacks=>({start:async()=>{voiceTestIo.open=true;window.voiceTestChunk=callbacks.onChunk;return {deviceLabel:'Test microphone'};},stop:async()=>{voiceTestIo.open=false;},cancel:async()=>{voiceTestIo.open=false;}})});
-      voice.bindRuntime({startVoiceTest:voiceTestController.start,finishVoiceTest:voiceTestController.finish,
-        cancelVoiceTest:voiceTestController.cancel,testSpokenFeedback:voiceTestController.testSpokenFeedback,
-        startButtonTest:voiceTestController.startButtonTest,cancelButtonTest:voiceTestController.cancelButtonTest,
-        practiceButtonEvent:type=>voiceTestController.handleButtonEvent({type,pttAttemptId:'screen-practice'},'screen')});`);
+      await voiceTestController.initialize();
+      voice.setSpokenReadbacks(false);`);
     for (const width of [1440, 320]) {
       win.setContentSize(width, 900);
       await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: width === 320, maxTouchPoints: 5 });
       assert(await evaluate("return document.querySelector('[data-voice-spoken-feedback]').closest('label').checkVisibility() && document.querySelector('[data-voice-test-feedback]').checkVisibility();"), `spoken feedback controls are visible without expanding another section at ${width}px`);
-      await evaluate("document.querySelector('[data-voice-test-start]').scrollIntoView({block:'center'});");
+      await evaluate(`voiceTestIo.text='set heading two seven zero';
+        voiceTestIo.controls.aircraftCommandCatalogue={commands:{}};
+        voiceTestIo.controls.availability.enabled=false;
+        voiceTestController.handleAircraftContextChange();
+        document.querySelector('[data-voice-test-start]').scrollIntoView({block:'center'});`);
       await pointerActivate('[data-voice-test-start]', width === 320);
       if (width === 1440) assert(await evaluate("return document.activeElement.matches('[data-voice-test-cancel]');"), 'starting a test moves focus from the disabled Start button to Cancel');
       await evaluate("voiceTestChunk({sampleRate:16000,samples:new Float32Array([0.1,-0.1]),sequence:0});document.querySelector('[data-voice-test]').scrollIntoView({block:'center'});await workbenchTest.nextTick();");
@@ -3001,6 +3261,23 @@ async function browser() {
       if (width === 1440) assert(await evaluate("return document.activeElement.matches('[data-voice-test-start]');"), 'finishing a test keeps keyboard focus on Test again');
       assert(await evaluate('return document.documentElement.scrollWidth<=innerWidth;'), 'test fits the viewport');
       await capture(`voice-test-result-${width}`);
+      await evaluate(`const altitude={id:'flightGuidance.altitude.set',label:'Selected altitude',
+          input:{kind:'number',min:0,max:50000,step:100,units:'feet'},speech:{patterns:['set altitude {value}']}};
+        voiceTestIo.text='SET ALTITUDE FLIGHT LEVEL TWO FIVE ZERO';
+        voiceTestIo.controls.aircraftCommandCatalogue={profileKey:'test',profileRevision:1,configurationId:'test',commands:{[altitude.id]:altitude}};
+        voiceTestIo.controls.availability.enabled=true;
+        voiceTestController.handleAircraftContextChange();`);
+      await pointerActivate('[data-voice-test-start]', width === 320);
+      await evaluate("voiceTestChunk({sampleRate:16000,samples:new Float32Array([0.1,-0.1]),sequence:0});");
+      await pointerActivate('[data-voice-test-finish]', width === 320);
+      assert(await evaluate(`return !voiceTestIo.open && !voiceTestIo.sends && !voiceTestIo.speech.length
+        && document.querySelector('[data-voice-test-command]')?.textContent.includes('Selected altitude: 25,000 ft')
+        && document.querySelector('[data-voice-test-transcript]').textContent.includes(voiceTestIo.text)
+        && document.querySelector('[data-voice-test-status]').textContent.includes('No command was sent.')
+        && !document.querySelector('[data-voice-microphone-passed]') && document.documentElement.scrollWidth<=innerWidth;`),
+      'Settings previews the actual target beside the transcript without sending or claiming the heading sample passed');
+      await evaluate("document.querySelector('[data-voice-test]').scrollIntoView({block:'center'});");
+      await capture(`voice-test-command-${width}`);
       await pointerActivate('[data-voice-input-choice="screen"]', width===320);
       await pointerActivate('[data-voice-button-check]', width===320);
       assert(await evaluate("return workbenchTest.voice.buttonTest.phase==='waiting' && !voiceTestIo.open && document.activeElement.matches('[data-voice-button-practice]');"), 'button practice is silent and focuses its next action');
@@ -3103,6 +3380,7 @@ async function browser() {
     assert.deepEqual(errors, [], 'no browser runtime or asset errors');
     reportPhase('Voice navigation');
     await checkPanelStudio();
+    await checkPresetStudio();
     await checkAircraftWaiting();
     await checkVoiceNavigation();
     await checkPhoneSetup();

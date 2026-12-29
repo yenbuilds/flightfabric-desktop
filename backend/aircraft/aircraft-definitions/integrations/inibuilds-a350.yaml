@@ -50,6 +50,7 @@ integration:
     - bundled/msfs/inibuilds-a350-1000
   presentation:
     templateId: inibuilds-a350
+    studioProfileKey: bundled/msfs/inibuilds-a350-900
     cockpitLightingGroups:
       - actionId: lighting.preset.panels.set
         label: Panel backlighting

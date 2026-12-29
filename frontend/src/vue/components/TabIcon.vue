@@ -24,6 +24,9 @@ defineProps({
     <rect x="3" y="3" width="7" height="11" rx="1.5" /><rect x="14" y="3" width="7" height="6" rx="1.5" />
     <rect x="3" y="18" width="7" height="3" rx="1" /><rect x="14" y="13" width="7" height="8" rx="1.5" />
   </svg>
+  <svg v-else-if="kind === 'preset-studio'" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" />
+  </svg>
   <svg v-else-if="kind === 'voice'" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
     <rect x="9" y="2.5" width="6" height="12" rx="3" stroke-width="1.8" />
     <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" stroke-width="1.8" stroke-linecap="round" />

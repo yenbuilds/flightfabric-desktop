@@ -24,6 +24,7 @@ integration:
     - bundled/msfs/inibuilds-a321lr
   presentation:
     templateId: microsoft-inibuilds-a32x
+    studioProfileKey: bundled/msfs/inibuilds-a320neo-v2
   # Experimental lighting for this profile key only. See docs/MSFS-AIRLINER-LIGHTING.md.
   controlDefaults:
     schemaVersion: 1

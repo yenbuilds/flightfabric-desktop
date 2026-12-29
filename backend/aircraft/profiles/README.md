@@ -72,7 +72,9 @@ With `"climb to flight level {value}": { command: flightGuidance.altitude.set }`
 “climb to flight level two hundred” selects 20,000 feet. The built-in
 “set altitude 300” selects 30,000 feet. Say “set altitude 300 feet” for 300 feet.
 
-The Settings microphone test shows the transcript without sending commands.
+With your aircraft loaded, try a personal phrase in **Settings → Voice → Start
+microphone test**. You can compare what FlightFabric heard with the matched
+command and target without sending anything to the aircraft.
 Personal phrases change what FlightFabric does with the transcript. They
 do not train the recognizer.
 
@@ -84,7 +86,7 @@ also fails does it try dropping an optional “to” before a setting.
 
 When several phrases match at the same stage, the highest priority wins.
 
-1. The active MSFS aircraft's personal YAML file
+1. The active aircraft's personal YAML file
 2. Global `Custom\voice.yaml` for either simulator
 3. Phrases bundled with the aircraft
 4. Standard FlightFabric commands
@@ -132,6 +134,80 @@ on the desktop, so paired devices still show the built-in phrases.
   “set heading” stay reserved. Voice phrases do not change panel buttons,
   command permissions or simulator bindings.
 
+### Personal presets
+
+Define personal presets in the aircraft YAML file under
+`%APPDATA%\Flight Fabric\Custom\Aircraft`. Add optional voice phrases to
+`aliases` in the same file. Restart FlightFabric to use the changes.
+
+For a family such as the PMDG 737, save the preset once. FlightFabric checks
+every step against each model. A preset that needs a missing command or
+a personal switch stays off that model. A separate aircraft file for a
+variant takes priority. No files are merged.
+
+On X-Plane 12 you can combine the commands FlightFabric already supports
+for the stock 737-800, stock A330-300, Zibo 737-800X and ToLiss A320 family.
+For example, in `xplane-zibo-737-800.yaml`,
+use `schemaVersion: 1`, `override: bundled/xplane/zibo-737-800`, `presets`
+and optional `aliases`. Custom datarefs, simulator writes and aircraft
+matching rules are unavailable in this format.
+
+#### Example for the FlyByWire A32NX
+
+Save this example in `Custom\Aircraft\my-a32nx.yaml` under
+`%APPDATA%\Flight Fabric`. If you already have a file for this aircraft,
+merge the entries into it. Restart FlightFabric with the FlyByWire A32NX
+loaded. On the desktop, “night cockpit” or “going dark” applies three
+separate brightness settings. “My departure lights” leaves the strobes
+in AUTO. The original takeoff lights preset is unchanged. Try the phrases
+in the Settings microphone test first to check the match without running it.
+
+```yaml
+schemaVersion: 1
+override: bundled/msfs/fbw-a32nx
+presets:
+  user.preset.nightCockpit:
+    label: Night cockpit
+    steps:
+      - { command: configuration.lighting.cockpit, value: 25 }
+      - { command: configuration.lighting.flood, value: 5 }
+      - { command: configuration.lighting.displays, value: 45 }
+  user.preset.departureLights:
+    label: Departure lights
+    steps:
+      - { command: lights.landing.set, value: true }
+      - { command: lights.runwayTurnoff.set, value: true }
+      - { command: lights.noseMode.set, value: takeoff }
+      - { command: lights.strobeMode.set, value: auto }
+aliases:
+  "night cockpit": { command: user.preset.nightCockpit }
+  "going dark": { command: user.preset.nightCockpit }
+  "my departure lights": { command: user.preset.departureLights }
+```
+
+Use up to 16 presets per aircraft and 1–12 ordered steps per preset.
+Start each ID with `user.preset.` followed by a lowercase letter and
+up to 63 more letters or digits. Choose [command IDs](../aircraft-definitions/shared-commands.yaml)
+available to the aircraft, including its existing presets and personal
+controls. Give each step its fixed setting. Omit `value` for a command
+without an input. For example, `configuration.apu.start` requests the
+aircraft's normal APU start procedure. It does not wait for APU availability.
+Personal presets cannot call each other, add delays or specify simulator writes.
+
+Aliases are optional and belong in that same aircraft file. You can also
+[override a phrase](#override-a-voice-phrase) such as “takeoff lights”
+by pointing it to `user.preset.departureLights`. In a full local profile,
+put both sections under `integration.controlDefaults`. A preset
+needs a complete phrase to run by voice. Each step must also be eligible
+for voice control. The label alone never triggers it. Personal presets
+stay off the toolbar and paired devices.
+
+Review the steps before use. An invalid preset is disabled and reported
+with the other custom file issues. FlightFabric checks all actions before
+starting. If a later action fails, earlier changes stay in place. Progress
+counts individual aircraft actions, so one step such as landing lights
+can count as two. Check any unconfirmed changes before repeating a preset.
+
 ### Change a switch on an existing MSFS aircraft
 
 Save one file per aircraft, for example `Custom\Aircraft\my-a32nx.yaml`.
@@ -148,7 +224,8 @@ replace:
 ```
 
 This changes the command in the Control library, saved panels and voice.
-Other commands, dedicated aircraft actions and preset steps keep their shipped
+Personal presets calling this command use the replacement. Other commands,
+dedicated aircraft actions and built-in preset steps keep their shipped
 behaviour. The override covers every livery matching that key. A forced manual
 match alone cannot activate a custom control.
 
@@ -248,7 +325,7 @@ For an existing aircraft, omit `profiles` and `integration.id`. Set
 `integration.controlDefaults.override` to its bundled profile key.
 You can also put a complete short-form file inside
 `integration.controlDefaults`. Personal files cannot register trusted adapters,
-select SDK routes, define action sequences or replace scoring rules.
+select SDK routes, define low-level simulator procedures or replace scoring rules.
 The live profile uses the characteristics you supply. Category can affect
 live scoring. History keeps the bundled base key, so later rescoring may
 differ if you supplied a different category.

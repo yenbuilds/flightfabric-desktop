@@ -9,7 +9,7 @@ import {
 
 test('complete overrides use the active target and preserve questions, navigation and incomplete requests', () => {
   const fan = { id: 'user.cabinFan.set', label: 'Cabin fan', input: { kind: 'boolean' } };
-  const heading = { id: 'flightGuidance.heading.set', input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees' },
+  const heading = { id: 'flightGuidance.heading.set', input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees', minimumSpokenDigits: 3 },
     speech: { patterns: ['set heading {value}'] } };
   const apu = { id: 'configuration.apu.start', input: { kind: 'none' }, speech: { patterns: ['start the apu'] } };
   const alias = { command: fan.id, value: true };
@@ -38,6 +38,28 @@ test('complete overrides use the active target and preserve questions, navigatio
   assert.equal(interpretAircraftVoiceCommand('cabin fan on', { ...catalogue, commands: [] }).ok, false);
   assert.equal(interpretAircraftVoiceCommand('start the apu', { ...catalogue, commands: [apu, fan] }).commandId, fan.id);
   assert.equal(interpretAircraftVoiceCommand('start the apu', { ...catalogue, commands: [apu] }).ok, false);
+});
+
+test('local command names need an explicit alias and unavailable targets keep blocking fallback', () => {
+  const preset = { id: 'user.preset.nightCockpit', label: 'Night cockpit', kind: 'preset', input: { kind: 'none' } };
+  const catalogue = { commands: [], localCommands: [preset] };
+  assert.equal(hasVoiceCommands(catalogue), false);
+  assert.equal(interpretAircraftVoiceCommand('night cockpit', catalogue).ok, false);
+  const alias = { command: preset.id, priority: 2 };
+  catalogue.personalAliases = { 'going dark': alias, 'dim the cockpit': alias, 'bad value': { ...alias, value: 20 } };
+  assert.equal(hasVoiceCommands(catalogue), true);
+  for (const phrase of ['going dark', 'dim the cockpit']) {
+    const match = interpretAircraftVoiceCommand(phrase, catalogue);
+    assert.equal(match.commandId, preset.id);
+    assert.equal(match.label, preset.label);
+    assert.deepEqual(match.input, {});
+  }
+  assert.equal(interpretAircraftVoiceCommand('bad value', catalogue).reason, 'invalid-value');
+  catalogue.localCommands = [];
+  assert.equal(hasVoiceCommands(catalogue), false);
+  catalogue.personalAliases['takeoff lights'] = { command: 'user.preset.departureLights', priority: 2 };
+  catalogue.commands = [{ id: 'configuration.lights.takeoff', input: { kind: 'none' }, speech: { patterns: ['takeoff lights'] } }];
+  assert.equal(interpretAircraftVoiceCommand('takeoff lights', catalogue).reason, 'unavailable');
 });
 
 test('numeric overrides follow the matched pattern through corrections without taking neighbouring commands', () => {
@@ -360,12 +382,12 @@ const catalogue = Object.freeze({
   commands: Object.freeze({
     heading: Object.freeze({
       id: 'flightGuidance.heading.set', label: 'Selected heading',
-      input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees' },
+      input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees', minimumSpokenDigits: 3 },
       speech: { patterns: ['set heading {value}', 'heading {value}'], hints: ['HEADING'] },
     }),
     courses: Object.freeze({
       id: 'flightGuidance.course.setBoth', label: 'Captain + FO course windows',
-      input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees' },
+      input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees', minimumSpokenDigits: 3 },
       speech: {
         patterns: [
           'set course {value}',
@@ -524,7 +546,7 @@ const fbwA32nxCatalogue = Object.freeze({
     },
     {
       id: 'flightGuidance.heading.set', label: 'Selected heading',
-      input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees' },
+      input: { kind: 'number', min: 0, max: 359, step: 1, units: 'degrees', minimumSpokenDigits: 3 },
       speech: { patterns: ['set heading {value}', 'heading {value}'] },
     },
     {

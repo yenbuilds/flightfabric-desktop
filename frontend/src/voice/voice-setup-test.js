@@ -6,18 +6,20 @@ const RECORDING_MS = 5000;
 const SESSION_MS = 15000;
 
 export function initialVoiceTestState() {
-  return { phase: 'idle', message: '', transcript: '', recognized: false, level: 0,
+  return { phase: 'idle', message: '', transcript: '', commandPreview: null, recognized: false, level: 0,
     heardAudio: false, deviceLabel: '', playbackAvailable: false, feedbackMessage: '' };
 }
 
-// This controller has no aircraft catalogue, command sender or simulator access.
-// It tests the same PCM/recognition path and checks only the displayed sample.
+// The optional preview only describes a final transcript. This controller has
+// no command sender, simulator access or push-to-talk dispatch path.
 export function createVoiceSetupTest({ api, voiceStore, canStart = () => true,
+  createCommandPreview = () => null,
   globalRef = globalThis, createCapture = createPcmCapture,
   cancelReadback = () => {}, timers = globalThis } = {}) {
   let active = null;
   let closing = null;
   let recording = null;
+  let preview = null;
   let playback = null;
   let disposed = false;
   let feedbackGeneration = 0;
@@ -26,6 +28,11 @@ export function createVoiceSetupTest({ api, voiceStore, canStart = () => true,
   const updateButton = (patch) => voiceStore.setButtonTestState?.(patch);
   const update = (patch) => voiceStore.setVoiceTestState?.(patch);
   const isBusy = () => Boolean(active || closing || playback || buttonSession);
+  function refreshCommandPreview(preserveResult) {
+    if (!preview || (preserveResult && preview.isCurrent())) return;
+    preview = null;
+    if (voiceStore.voiceTest?.commandPreview) update({ commandPreview: null });
+  }
   function endButtonTest(phase = 'idle', message = '') {
     const session = buttonSession;
     buttonSession = null;
@@ -92,6 +99,7 @@ export function createVoiceSetupTest({ api, voiceStore, canStart = () => true,
     feedbackOwned = false;
     const session = active;
     active = null;
+    preview = null;
     if (session) clearTimers(session);
     recording = null;
     if (!session && !closing && !playback) {
@@ -159,6 +167,7 @@ export function createVoiceSetupTest({ api, voiceStore, canStart = () => true,
       void fail(session, 'The voice test timed out. Check microphone access and try again.');
     }, SESSION_MS);
     try {
+      preview = createCommandPreview();
       const recognition = await api.startRecognition();
       session.id = recognition?.sessionId || '';
       if (!session.id) throw new Error('The recognition session could not start.');
@@ -194,7 +203,8 @@ export function createVoiceSetupTest({ api, voiceStore, canStart = () => true,
       session.ready = true;
       voiceStore.setInputDevicesError?.('');
       update({ phase: 'listening', deviceLabel: info.deviceLabel,
-        message: 'Listening for five seconds. Say the test phrase.' });
+        message: preview ? 'Listening for five seconds. Say an aircraft command.'
+          : 'Listening for five seconds. Say the test phrase.' });
       session.recordTimer = timers.setTimeout(() => { void finish(); }, RECORDING_MS);
       return true;
     } catch (error) {
@@ -225,11 +235,17 @@ export function createVoiceSetupTest({ api, voiceStore, canStart = () => true,
     const transcript = String(event.text || '').trim().slice(0, 4096);
     const heading = /^set heading (.+)$/.exec(normalizeVoiceText(transcript).replace(/\.$/, ''));
     const recognized = Boolean(heading && parseAviationNumber(heading[1], { units: 'degrees' }) === 270);
+    let commandPreview = null;
+    // A preview failure must not strand the microphone or lose the recording.
+    if (transcript && preview) {
+      try { commandPreview = preview.describe(transcript); }
+      catch { commandPreview = { matched: false, text: 'Command preview unavailable.' }; }
+    }
     recording = session.frames ? { chunks: session.chunks, frames: session.frames, sampleRate: session.sampleRate } : null;
     active = null;
-    update({ phase: 'complete', transcript, recognized, level: 0,
-      playbackAvailable: Boolean(recording), message: recognized
-        ? 'Test phrase recognized: heading 270°. No command was sent.'
+    update({ phase: 'complete', transcript, recognized, commandPreview, level: 0,
+      playbackAvailable: Boolean(recording), message: commandPreview ? 'No command was sent.'
+        : recognized ? 'Test phrase recognized: heading 270°. No command was sent.'
         : transcript ? 'Speech recognized. Try saying the displayed test phrase again.'
           : session.heardAudio ? 'Sound detected, but no speech was recognized. Try again.'
             : 'No sound detected. Check the microphone and its input volume, then try again.' });
@@ -302,6 +318,6 @@ export function createVoiceSetupTest({ api, voiceStore, canStart = () => true,
 
   return Object.freeze({ start, finish, cancel, playRecording, testSpokenFeedback,
     startButtonTest, handleButtonEvent, cancelButtonTest: () => endButtonTest(),
-    handleRecognitionEvent, get busy() { return isBusy(); },
+    handleRecognitionEvent, refreshCommandPreview, get busy() { return isBusy(); },
     async dispose() { disposed = true; await cancel(); } });
 }

@@ -15,7 +15,11 @@ import { loadYamlDocument, readBundledDefinitionBytes } from '../../../aircraft/
 
 const { defaultAircraftIntegrationRegistry, createAircraftIntegrationRegistry } = require('../../../aircraft/integration-engine/index');
 const pmdgPath = join(ORIGINAL_SOURCE_DIR, '../aircraft-definitions/integrations', 'pmdg-737.yaml');
-const pmdg = () => ({ schemaVersion: 1, integration: structuredClone(defaultAircraftIntegrationRegistry.getById('pmdg-737')) });
+function integrationDocument<T extends { presentation: { studioProfileKey?: string } }>(integration: T) {
+  const key = integration.presentation.studioProfileKey;
+  return { schemaVersion: 1, integration, ...(key ? { profiles: { [key]: readBundledProfile(key) } } : {}) };
+}
+const pmdg = () => integrationDocument(structuredClone(defaultAircraftIntegrationRegistry.getById('pmdg-737')));
 
 function withFile(contents: string, run: (filePath: string) => void) {
   const directory = mkdtempSync(join(tmpdir(), 'ff-integration-yaml-'));
@@ -73,6 +77,19 @@ test('bundled lighting requires the owning profile and rejects other control tra
   rejects(changed({ add: { 'user.test.set': { inputEvent: 'bad name' } } }), /controlDefaults/);
 });
 
+test('a Studio profile must be concrete, trusted and co-located with its simulator family', () => {
+  const { integration, profiles } = pmdg();
+  const key = integration.presentation.studioProfileKey;
+  const profile = profiles![key];
+  rejects(JSON.stringify({ schemaVersion: 1, integration }), /studioProfileKey/);
+  for (const change of [{ abstract: true }, { simulator: 'xplane' }, { id: 'other' }]) {
+    rejects(JSON.stringify({ schemaVersion: 1, integration, profiles: { [key]: { ...profile, ...change } } }), /studioProfileKey/);
+  }
+  for (const trustedProfileKeys of [['bundled/msfs/other'], [key, 'bundled/xplane/other']]) {
+    rejects(JSON.stringify({ schemaVersion: 1, profiles, integration: { ...integration, trustedProfileKeys } }), /studioProfileKey/);
+  }
+});
+
 test('all migrated integrations retain the independent pre-conversion catalogue fingerprints', () => {
   const baseline = JSON.parse(readFileSync(join(process.cwd(), 'tests/fixtures/aircraft-yaml-catalogue-baseline.json'), 'utf8'));
   const { projectPreExecutionCatalogue } = require(join(process.cwd(), 'tests/helpers/pre-execution-catalogue-projection.js'));
@@ -92,6 +109,8 @@ test('all migrated integrations retain the independent pre-conversion catalogue 
     assert.equal(Object.keys(projectPreExecutionCatalogue(definition).actions).length, expected.actions);
     for (const profileKey of definition.trustedProfileKeys) {
       assert.equal(defaultAircraftIntegrationRegistry.resolveForProfile(profileKey).id, definition.id);
+      assert.equal(defaultAircraftIntegrationRegistry.resolveIntegration(definition.id, { profileKey }).presentation.studioProfileKey,
+        definition.presentation.studioProfileKey, profileKey);
       assert.equal(defaultAircraftIntegrationRegistry.resolveIntegration(definition.id, {
         profileKey: profileKey.replace(/^bundled\//, 'local/'),
       }), null, 'matching local identity cannot grant trusted write authority');
@@ -427,7 +446,7 @@ test('full definitions reject unsupported fields, coercion and invalid independe
     mutate(document);
     rejects(JSON.stringify(document), /definition|invalid|readback|route|input/i);
   }
-  const booleanDocument = { schemaVersion: 1, integration: structuredClone(defaultAircraftIntegrationRegistry.getById('fenix-a32x')) };
+  const booleanDocument = integrationDocument(structuredClone(defaultAircraftIntegrationRegistry.getById('fenix-a32x')));
   booleanDocument.integration.fields['lights.wing'].sources[0].decode.falseValues.push(1);
   rejects(JSON.stringify(booleanDocument), /overlapping true\/false/);
 });
@@ -564,6 +583,7 @@ test('co-located underscore profile IDs load consistently without granting integ
   const document = { ...pmdg(), profiles: {
     [profileKey]: { ...readBundledProfile('bundled/msfs/pmdg-737'), id: 'pmdg_737_untrusted' },
   } };
+  delete document.integration.presentation.studioProfileKey;
   try {
     mkdirSync(join(directory, 'integrations'), { recursive: true });
     const filePath = join(directory, 'integrations', 'pmdg-737.yaml');
@@ -591,7 +611,7 @@ test('canonical barometer and COM contracts accept mapping-key reordering withou
   }
   for (const id of ['fbw-a32nx', 'fbw-a380x', 'fenix-a32x']) {
     const original = loadAircraftIntegrationDefinition(join(ORIGINAL_SOURCE_DIR, '../aircraft-definitions/integrations', `${id}.yaml`), id);
-    const document = { schemaVersion: 1, integration: reorderMappingKeys(original) };
+    const document = integrationDocument(reorderMappingKeys(original));
     const baroAction = Object.values(original.actions).find(action => action.routes.some(route => 'baro' in route));
     assert.ok(baroAction, 'the real integration has a canonical barometer action');
     assert.notDeepEqual(Object.keys(document.integration.actions[baroAction.id]),

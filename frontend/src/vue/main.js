@@ -5,6 +5,8 @@ import DevicePairingRequest from './components/DevicePairingRequest.vue';
 import { useAppSettingsStore } from './stores/app-settings.js';
 import { useAircraftControlsStore } from './stores/aircraft-controls.js';
 import { useAircraftPanelsStore, usePanelStudioStore } from './stores/aircraft-panels.js';
+import { usePresetStudioStore } from './stores/preset-studio.js';
+import { PRESET_STUDIO_ENABLED } from '../app/shared-globals.js';
 import { useAircraftSpecificStore } from './stores/aircraft-specific.js';
 import { useFlightStore } from './stores/flight.js';
 import { useFeedbackStore } from './stores/feedback.js';
@@ -93,6 +95,7 @@ export const vueRuntimeContext = {
     aircraftControls,
     aircraftPanels,
     panelStudio: usePanelStudioStore(pinia),
+    presetStudio: PRESET_STUDIO_ENABLED ? usePresetStudioStore(pinia) : null,
     aircraftSpecific,
     feedback,
     flight,

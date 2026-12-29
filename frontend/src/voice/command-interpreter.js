@@ -98,9 +98,7 @@ function parseValue(text, input, { allowFlightLevelShorthand = false, valueAlias
       return value === null ? null : { value };
     }
     const parsedValue = parseAviationNumber(valueText, {
-      // Voice headings spoken digit-by-digit should use the normal three
-      // digits. This prevents a clipped trailing zero from turning 270 into 27.
-      minimumDigitSequenceLength: input.units === 'degrees' ? 3 : 0,
+      minimumDigitSequenceLength: input.minimumSpokenDigits,
       units: input.units,
     });
     // In aviation phraseology a three-digit altitude target is a flight level:
@@ -255,9 +253,8 @@ function collectPatternCorrections(spoken, parts, input, repairs, fallbacks) {
 }
 
 function commandList(catalogue) {
-  if (Array.isArray(catalogue?.commands)) return catalogue.commands;
-  if (catalogue?.commands && typeof catalogue.commands === 'object') return Object.values(catalogue.commands);
-  return [];
+  const commands = Array.isArray(catalogue?.commands) ? catalogue.commands : Object.values(catalogue?.commands || {});
+  return Array.isArray(catalogue?.localCommands) ? commands.concat(catalogue.localCommands) : commands;
 }
 
 export function hasVoiceCommands(catalogue) {

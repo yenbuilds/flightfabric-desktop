@@ -6,6 +6,11 @@
   <title>FlightFabric workspace verification</title>
   <link rel="stylesheet" href="/workbench-tailwind.css">
   <script src="/shared/app-settings-shared.js"></script>
+  <script>
+    if (new URLSearchParams(location.search).has('presetStudioFixture')) {
+      globalThis.FlightFabricAppSettings = Object.freeze({ ...globalThis.FlightFabricAppSettings, PRESET_STUDIO_ENABLED: true });
+    }
+  </script>
 </head>
 <body class="ff-app-shell bg-bg text-fg font-sans antialiased min-h-screen flex flex-col">
   <div id="vue-app-root" class="contents"></div>

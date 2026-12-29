@@ -10,7 +10,7 @@ import { AIRCRAFT_DEFINITION_MAX_BYTES, createDocumentValidator, loadYamlDocumen
 export type AircraftCommandInput = Readonly<
   | { kind: 'none' }
   | { kind: 'boolean' }
-  | { kind: 'number'; min: number; max: number; step: number; units: string }
+  | { kind: 'number'; min: number; max: number; step: number; units: string; minimumSpokenDigits?: number }
   | { kind: 'enum'; values: readonly string[]; aliases?: Readonly<Record<string, string>> }
 >;
 
@@ -166,7 +166,9 @@ const inputSchema = { oneOf: [
   strictObject({ kind: { const: 'none' } }),
   strictObject({ kind: { const: 'boolean' } }),
   strictObject({ kind: { const: 'number' }, min: { type: 'number' }, max: { type: 'number' },
-    step: { type: 'number', exclusiveMinimum: 0 }, units: { type: 'string', pattern: '^[a-z][a-z-]*(?![\\s\\S])' } }),
+    step: { type: 'number', exclusiveMinimum: 0 }, units: { type: 'string', pattern: '^[a-z][a-z-]*(?![\\s\\S])' },
+    minimumSpokenDigits: { type: 'integer', minimum: 1 },
+  }, ['kind', 'min', 'max', 'step', 'units']),
   strictObject({ kind: { const: 'enum' },
     values: { type: 'array', minItems: 1, maxItems: 64, uniqueItems: true, items: enumValue },
     aliases: { type: 'object', minProperties: 1, maxProperties: 64, propertyNames: enumValue, additionalProperties: enumValue },

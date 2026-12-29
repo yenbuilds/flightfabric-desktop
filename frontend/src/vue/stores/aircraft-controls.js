@@ -101,12 +101,9 @@ const DEFAULT_AIRCRAFT_INTEGRATION = Object.freeze({
 
 const SAFE_COMMAND_ID_RE = /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$/;
 
-function copyAircraftCommandCatalogue(rawCatalogue) {
-  if (!rawCatalogue || typeof rawCatalogue !== 'object' || Array.isArray(rawCatalogue)) {
-    return cloneDefaults(DEFAULT_AIRCRAFT_COMMAND_CATALOGUE);
-  }
+function copyAvailableCommands(descriptors) {
   const commands = {};
-  for (const descriptor of Array.isArray(rawCatalogue.commands) ? rawCatalogue.commands : []) {
+  for (const descriptor of Array.isArray(descriptors) ? descriptors : []) {
     const id = typeof descriptor?.id === 'string' ? descriptor.id.trim() : '';
     if (!id || id.length > 120 || !SAFE_COMMAND_ID_RE.test(id)) continue;
     commands[id] = Object.freeze({
@@ -148,6 +145,17 @@ function copyAircraftCommandCatalogue(rawCatalogue) {
         : {}),
     });
   }
+  return commands;
+}
+
+function copyAircraftCommandCatalogue(rawCatalogue) {
+  if (!rawCatalogue || typeof rawCatalogue !== 'object' || Array.isArray(rawCatalogue)) {
+    return cloneDefaults(DEFAULT_AIRCRAFT_COMMAND_CATALOGUE);
+  }
+  const commands = copyAvailableCommands(rawCatalogue.commands);
+  // Local commands can be invoked by ID but don't populate the library, preset cards or panel picker.
+  const localCommands = Object.values(copyAvailableCommands(rawCatalogue.localCommands))
+    .filter(command => !commands[command.id]);
   const inventory = [];
   for (const descriptor of Array.isArray(rawCatalogue.inventory) ? rawCatalogue.inventory : []) {
     const id = typeof descriptor?.id === 'string' ? descriptor.id.trim() : '';
@@ -178,7 +186,9 @@ function copyAircraftCommandCatalogue(rawCatalogue) {
   }
   return {
     ...(typeof rawCatalogue.panelProfileKey === 'string' ? { panelProfileKey: rawCatalogue.panelProfileKey } : {}),
+    ...(typeof rawCatalogue.studioProfileKey === 'string' ? { studioProfileKey: rawCatalogue.studioProfileKey } : {}),
     ...(rawCatalogue.personalAliases ? { personalAliases: rawCatalogue.personalAliases } : {}),
+    ...(localCommands.length ? { localCommands } : {}),
     configurationId: typeof rawCatalogue.configurationId === 'string'
       ? rawCatalogue.configurationId.slice(0, 64)
       : '',
@@ -466,9 +476,9 @@ const catalogueGetters = {
 
 const catalogueActions = {
   getAircraftCommand(commandId) {
-    return typeof commandId === 'string'
-      ? this.aircraftCommandCatalogue.commands[commandId] || null
-      : null;
+    if (typeof commandId !== 'string') return null;
+    const { commands, localCommands } = this.aircraftCommandCatalogue;
+    return commands[commandId] || localCommands?.find(command => command.id === commandId) || null;
   },
 
   findAircraftCommands(query = '', { includePresets = true, group = '' } = {}) {

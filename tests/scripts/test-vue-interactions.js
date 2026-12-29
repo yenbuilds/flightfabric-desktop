@@ -8092,8 +8092,41 @@ async function main() {
   });
 
   console.log('\n--- tabs runtime ---\n');
+  await test('Preset Studio startup waits for desktop access and respects intervening navigation', async () => {
+    for (const [scope, navigate, expected] of [
+      ['full-control', false, sharedSettings.PRESET_STUDIO_ENABLED ? 'preset-studio' : 'livemap'],
+      ['full-control', true, 'timeline'],
+      ['aircraft-control', false, 'livemap'],
+      ['read-only', false, 'livemap'],
+    ]) {
+      const storage = createStorage({ [LAST_ACTIVE_TAB_STORAGE_KEY]: 'preset-studio' });
+      const documentRef = new FakeDocument(), windowRef = new FakeWindow(documentRef);
+      resetGlobals(windowRef, documentRef, storage);
+      setActivePinia(createPinia());
+      const tabs = useTabsStore();
+      const cleanup = initTabsRuntime({ tabsStore: tabs, windowRef, documentRef, storage });
+      try {
+        assert.equal(tabs.activeTabId, 'livemap');
+        if (navigate) tabs.requestTabChange('timeline');
+        useProfilesStore().setAuthorizationScope(scope);
+        await nextTick();
+        assert.equal(tabs.activeTabId, expected);
+        assert.equal(storage.getItem(LAST_ACTIVE_TAB_STORAGE_KEY), expected);
+        if (expected === 'preset-studio') {
+          useProfilesStore().resetAuthorizationScope();
+          await nextTick();
+          assert.equal(tabs.activeTabId, 'preset-studio', 'a disconnected editor can show the reconnect prompt');
+          useProfilesStore().setAuthorizationScope('aircraft-control');
+          await nextTick();
+          assert.equal(tabs.activeTabId, 'livemap', 'a paired session leaves the desktop editor');
+        }
+      } finally { cleanup(); }
+    }
+  });
+
   await test('only explicit tab routes override viewer memory after pairing', async () => {
     for (const [search, expected] of [['?aircraftControlToken=fixture', 'timeline'], ['?tab=autopilot', 'autopilot'],
+      ...(!sharedSettings.PRESET_STUDIO_ENABLED ? [['?tab=preset-studio', 'timeline']] : []),
       ['?aircraftControlToken=fixture&tab=dispatch', 'dispatch'], ['?wsPort=8099', 'timeline']]) {
       const storage = createStorage();
       storage.setItem(LAST_ACTIVE_TAB_STORAGE_KEY, 'timeline');

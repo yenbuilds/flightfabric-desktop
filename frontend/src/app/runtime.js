@@ -432,6 +432,7 @@ export async function initAppRuntime({
       }
       aircraftPanels?.connect('read-only', null);
       runtimeStores.panelStudio?.connect('read-only', null);
+      runtimeStores.presetStudio?.disconnect();
       setFlightState('disconnected');
       aircraftControl.clearProfileToken('Connection to FlightFabric lost.');
       aircraftControl.clearPendingRequests('Connection lost before control request completed.');
@@ -452,10 +453,14 @@ export async function initAppRuntime({
       if (msg?.type === 'authorizationScope') {
         aircraftPanels?.connect(connection.getAuthorizationScope(), connection.send);
         runtimeStores.panelStudio?.connect(connection.getAuthorizationScope(), connection.send);
+        runtimeStores.presetStudio?.connect(connection.getAuthorizationScope(), connection.send);
         simbriefStore.connectSession(msg.backendInstanceId, connection.getAuthorizationScope() === 'full-control');
       } else if (msg?.type === 'aircraftSpecificState') {
         // Keep the originating socket's clock with the snapshot through frame batching.
         msg.serverClockOffsetMs = serverClockOffsetMs;
+      } else if (msg?.type === 'presetStudio') {
+        runtimeStores.presetStudio?.receive(msg);
+        return;
       } else if (msg?.type === 'aircraftPanels') {
         if (!msg.studio) aircraftPanels?.receive(msg);
         if (msg.studio || !msg.requestId) runtimeStores.panelStudio?.receive(msg);

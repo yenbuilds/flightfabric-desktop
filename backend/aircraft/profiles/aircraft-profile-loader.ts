@@ -37,6 +37,7 @@ const {
   defaultAircraftIntegrationRegistry,
 } = require('../integration-engine') as {
   defaultAircraftIntegrationRegistry: {
+    resolveForProfile: (key: string) => GenericRecord | null;
     resolveIntegration: (
       adapterId: unknown,
       context: { profileKey: unknown },
@@ -134,6 +135,7 @@ type StabilityScoringCriteriaOverrides = Partial<{
 type ProfileSummary = {
   abstract: boolean;
   hasControlDefaults?: true;
+  studioProfileKey?: string;
   bundledProfileKey: string | null;
   id: string;
   localOverrideUpdateStatus: 'changed' | 'legacy' | null;
@@ -1160,13 +1162,15 @@ function listProfiles(): ProfileSummary[] {
     const normalized = normalizeProfileDocument(rawProfile, {
       defaultNamespace: namespace, defaultSimulator: simulator,
     });
-    const integration = defaultAircraftIntegrationRegistry.resolveIntegration(
-      normalized.integration?.aircraftSpecific?.adapter, { profileKey },
-    );
+    // Siblings can inherit the adapter. Summaries describe the raw document,
+    // so look up presentation by trusted profile membership instead.
+    const integration = defaultAircraftIntegrationRegistry.resolveForProfile(profileKey);
     return {
       id: normalized.id, name: normalized.name, namespace, simulator,
       qualifiedId: profileKey, abstract: normalized.abstract === true,
-      ...(integration?.controlDefaults?.override === profileKey ? { hasControlDefaults: true as const } : {}),
+      ...(integration?.presentation?.studioProfileKey ? { studioProfileKey: integration.presentation.studioProfileKey } : {}),
+      ...(integration?.id === normalized.integration?.aircraftSpecific?.adapter &&
+        integration?.controlDefaults?.override === profileKey ? { hasControlDefaults: true as const } : {}),
       source: namespace, remoteInstall: null, bundledProfileKey: null,
       localOverrideUpdateStatus: null,
     };
@@ -1264,9 +1268,9 @@ function setActiveProfileFromTitle(title: unknown, {
     });
   }
   const key = profile._qualifiedId || '';
-  if (!xplane && profile.simulator === 'msfs' && (!configuredProfile ||
-      (key !== 'bundled/msfs/generic' && userAircraft.studio(key) && detectProfile(title, { hint })?._qualifiedId === key))) {
-    profile = userAircraft.select(profile, key, configuredProfile ? undefined : title);
+  if ((profile.simulator === 'xplane' || (!xplane && profile.simulator === 'msfs')) && (!configuredProfile ||
+      (userAircraft.studio(key) && detectProfile(title, { hint, xplane })?._qualifiedId === key))) {
+    profile = userAircraft.select(profile, key, !configuredProfile && profile.simulator === 'msfs' ? title : undefined);
   }
   // Descriptive updates can refresh the display during a command. Replacing
   // the resolved profile or loading an aircraft still starts a new revision.

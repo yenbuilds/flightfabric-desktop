@@ -23,8 +23,15 @@ function createPanelLibrary(studio) {
   const tabs = useTabsStore();
   const pinnedId = ref(''), editing = ref(false), showRequested = ref(false);
   let startedFor = '', rememberedId = '';
-  const catalogueKey = computed(() => controls.aircraftCommandCatalogue.panelProfileKey || controls.aircraftCommandCatalogue.profileKey);
+  const modelKey = computed(() => {
+    const catalogue = controls.aircraftCommandCatalogue;
+    return catalogue.panelProfileKey || catalogue.profileKey;
+  });
+  const catalogueKey = computed(() => controls.aircraftCommandCatalogue.studioProfileKey || modelKey.value);
   const profileKey = studio ? ref('') : catalogueKey;
+  // A family shares saved designs. Its models can have different default
+  // panels, so each device keeps its original per-model selection and pin.
+  const deviceKey = studio ? profileKey : modelKey;
   const profileRevision = computed(() => controls.aircraftCommandCatalogue.profileRevision);
   const scope = ref('read-only');
   const canEdit = computed(() => scope.value === 'full-control');
@@ -73,7 +80,7 @@ function createPanelLibrary(studio) {
   const selected = computed(() => available.value.find(panel => panel.id === selectedId.value) || available.value[0]);
   const busy = ref(false), error = ref('');
   const designPreference = computed(() => 'ff_panel_studio_selection:' + profileKey.value);
-  const preference = computed(() => studio ? designPreference.value : 'ff_aircraft_panel_v1:' + profileKey.value);
+  const preference = computed(() => studio ? designPreference.value : 'ff_aircraft_panel_v1:' + deviceKey.value);
   let send, pending, sequence = 0, opened = false;
 
   // The handle follows this browser across aircraft.
@@ -114,7 +121,7 @@ function createPanelLibrary(studio) {
   const layoutChoice = ref('auto');
   const fitChoice = ref('auto');
   const layoutKey = computed(() => selected.value?.layout
-    ? (studio ? 'ff_panel_studio_layout:' : 'ff_aircraft_panel_layout:') + JSON.stringify([profileKey.value, selected.value.id]) : '');
+    ? (studio ? 'ff_panel_studio_layout:' : 'ff_aircraft_panel_layout:') + JSON.stringify([deviceKey.value, selected.value.id]) : '');
   watch(layoutKey, key => {
     const saved = key && readStorageValue(key);
     layoutChoice.value = saved === 'phone' || saved === 'tablet' ? saved : 'auto';
@@ -132,7 +139,7 @@ function createPanelLibrary(studio) {
     return writeStorageValue(layoutKey.value + ':fit', choice);
   }
 
-  const pinKey = computed(() => 'ff_aircraft_panel_start:' + profileKey.value);
+  const pinKey = computed(() => 'ff_aircraft_panel_start:' + deviceKey.value);
   function togglePin() {
     if (!paired.value || !selected.value) return false;
     const id = pinnedId.value === selected.value.id ? '' : selected.value.id;
@@ -189,7 +196,7 @@ function createPanelLibrary(studio) {
     const requestId = (studio ? 'studio-' : 'panels-') + ++sequence;
     return new Promise(resolve => {
       const owner = { requestId, resolve, saving: !!edit,
-        openPinned: !edit && !tabs.panelShortcutOpen && !!pinnedId.value && startedFor !== profileKey.value };
+        openPinned: !edit && !tabs.panelShortcutOpen && !!pinnedId.value && startedFor !== deviceKey.value };
       pending = owner;
       busy.value = true;
       error.value = '';
@@ -254,8 +261,8 @@ function createPanelLibrary(studio) {
     if (opened || pinnedId.value || (canEdit.value &&
         (readStorageValue(preference.value) || readStorageValue(designPreference.value)))) open();
   }
-  watch([profileKey, profileRevision], ([key], [previous]) => {
-    if (key !== previous) { startedFor = rememberedId = ''; }
+  watch([deviceKey, profileKey, profileRevision], ([model, library], [previousModel, previousLibrary]) => {
+    if (model !== previousModel || library !== previousLibrary) { startedFor = rememberedId = ''; }
     retire();
     restore();
   }, { flush: 'sync' });
@@ -280,14 +287,14 @@ function createPanelLibrary(studio) {
       savedPanels.value = message.panels;
       revision.value = message.revision;
       const pinned = available.value.find(p => p.id === pinnedId.value);
-      const startup = startedFor !== profileKey.value;
+      const startup = startedFor !== deviceKey.value;
       if (!pinned && pinnedId.value) {
         pinnedId.value = '';
         writeStorageValue(pinKey.value, '');
       }
       if (!selectedId.value) selectedId.value = (startup && pinned?.id) || rememberedId || readStorageValue(preference.value);
       rememberedId = selectedId.value = selected.value?.id || '';
-      startedFor = profileKey.value;
+      startedFor = deviceKey.value;
       if (startup && pinned && pending?.openPinned && !editing.value && tabs.activeTabId !== 'panel-studio'
           && tabs.requestTabChange('autopilot')) showRequested.value = true;
     }

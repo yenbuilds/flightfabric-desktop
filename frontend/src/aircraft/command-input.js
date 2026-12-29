@@ -30,3 +30,10 @@ export function aircraftCommandValueLabel(value) {
   if (value === 'nav1' || value === 'nav2') return 'NAV ' + value.at(-1);
   return String(value).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/-/g, ' ');
 }
+
+export function aircraftCommandUnitLabel(command) {
+  const units = command?.input?.units;
+  return { 'feet-per-minute': 'ft/min', feet: 'ft', degrees: 'degrees',
+    knots: 'kt', 'com-megahertz': 'MHz', megahertz: 'MHz', percent: '%', hpa: 'hPa', inhg: 'inHg' }[units]
+    || units || '';
+}

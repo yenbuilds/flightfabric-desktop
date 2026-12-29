@@ -34,6 +34,7 @@ const descriptions = {
   timeline: 'Saved flights, replay and landing review', settings: 'Preferences and integrations',
   system: 'Connection, devices and services',
   'panel-studio': 'Design custom aircraft panels without starting the simulator',
+  'preset-studio': 'Create and edit aircraft presets',
   'toolbar-panel': 'Install, update or repair the MSFS toolbar',
   'voice-settings': 'Settings for microphone, push to talk and spoken feedback',
   'voice-control': 'Aircraft tool with example phrases and a talk button',
@@ -41,6 +42,7 @@ const descriptions = {
 };
 const searchKeywords = {
   'panel-studio': ['editor', 'layout', 'offline'],
+  'preset-studio': ['editor', 'sequence', 'steps'],
   setup: ['setup', 'introduction', 'intro', 'welcome', 'guide', 'getting', 'started'],
   'voice-control': ['voice', 'commands', 'phrases'],
   'voice-settings': ['voice', 'control', 'microphone', 'mic', 'push', 'to', 'talk', 'push-to-talk', 'ptt', 'setup'],

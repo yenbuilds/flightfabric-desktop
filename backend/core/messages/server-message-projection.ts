@@ -10,6 +10,7 @@ const { MSG } = require('./message-types') as {
 };
 import { normalizeRouteAirportCode, sanitizeFlightPlanFields } from '../flight-plan/flight-plan-relay';
 import { parseAircraftPanels } from '../settings/aircraft-panels';
+import { isLocalDesktop } from './client-message-authorization';
 const { sanitizeVoiceStatusFields } = require('./voice-status-relay') as typeof import('./voice-status-relay');
 const { sanitizeToolbarFlightHistory } = require('../toolbar/toolbar-flight-history') as typeof import('../toolbar/toolbar-flight-history');
 
@@ -33,10 +34,6 @@ export const PUBLIC_STORAGE_LABELS = Object.freeze({
   originTargetFile: 'Previous versions stored the origin here',
   flightLogsDir: 'Stored on this PC in your flight logs folder',
 });
-
-export function isLocalDesktop(client: ClientScopeFlags | null | undefined): boolean {
-  return client?.__ffLoopbackClient === true && client.__ffPrivilegedClient === true;
-}
 
 // The toolbar may narrow these types with a subscription. The same limit
 // applies to direct replies, snapshots and broadcasts without a subscription.
@@ -149,6 +146,7 @@ export const UNPAIRED_SUPPRESSED_SERVER_MESSAGE_TYPES: ReadonlyArray<string> = O
   MSG.TIMELINE_LIST,
   MSG.LOGBOOK,
   MSG.PROFILE_LIST,
+  MSG.PRESET_STUDIO,
   MSG.DEVICE_PAIRING_REQUESTS,
   MSG.DEVICE_PAIRING_APPROVAL_RESULT,
 ]);
@@ -198,6 +196,7 @@ const SAFE_ACTION_VERIFICATION = new Set(['untested', 'partial', 'verified']);
 const SAFE_TRANSPORT_MODES = new Set(['direct-lvar', 'mobiflight']);
 const SENSITIVE_FIELD_NAMES = new Set([
   'personalaliases',
+  'localcommands',
   'aircraftconfigpath',
   'previousaircraftconfigpath',
   'filepath',
@@ -1068,7 +1067,7 @@ function projectPrivilegeDeniedResult(message: ServerMessage): ServerMessage | n
 function canSkipProjectionForFullControl(client: ClientScopeFlags, type: unknown): boolean {
   if (client.__ffToolbarPresetClient || type === MSG.VOICE_STATUS) return false;
   return isLocalDesktop(client) ||
-    (type !== MSG.AIRCRAFT_PROFILE && type !== MSG.DATA_SOURCES
+    (type !== MSG.AIRCRAFT_PROFILE && type !== MSG.DATA_SOURCES && type !== MSG.PRESET_STUDIO
       && type !== MSG.FLIGHT_PLAN && type !== MSG.APP_SETTINGS && type !== MSG.APP_SETTINGS_SAVED
       && type !== MSG.DISK_WARNING && type !== MSG.FLIGHT_RECORDING);
 }

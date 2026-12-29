@@ -173,6 +173,7 @@ const TEST_STEPS = [
   ['node', ['--test', 'dist/backend/tests/aircraft/aircraft-control-service.test.js', 'dist/backend/tests/aircraft/autopilot-targets.test.js']],
   ['node', ['--test', 'dist/backend/tests/aircraft/takeoff-lights.test.js']],
   ['node', ['--test', 'dist/backend/tests/aircraft/cockpit-lighting.test.js']],
+  ['node', ['--test', 'dist/backend/tests/aircraft/preset-studio.test.js']],
   ['node', ['--test', 'dist/backend/tests/aircraft/exterior-lights.test.js']],
   ['node', ['--test', 'tests/scripts/test-aircraft-command-matrix.js', 'frontend/tests/aircraft/preset-observation.test.js']],
   ['node', ['--test', 'tests/scripts/test-aircraft-pages.js']],

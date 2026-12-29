@@ -20,7 +20,7 @@ import { meanLongitudeDegrees } from '../../utils/aviation-frames';
 const { MSG } = require('./message-types');
 const path = require('path');
 const timeSource = require('../time-source');
-const { aircraftProfileSettingKey } = require('../../aircraft/profiles/aircraft-profile-identity.js');
+const { aircraftProfileSettingKey, parseProfileLocator } = require('../../aircraft/profiles/aircraft-profile-identity.js');
 const { APP_DATA_DIR, loadUserSettings, updateUserSettings, SETTINGS_FILE } = require('../settings/user-settings');
 const { DESTINATION_TARGET_FILE, ORIGIN_TARGET_FILE } = require('../flight-plan/destination-target-store');
 const { withFlightCountriesList, withLandingCountryList } = require('../../landing/airport-country') as typeof import('../../landing/airport-country');
@@ -36,11 +36,11 @@ const {
 const BACKEND_VERSION = getDisplayAppVersion();
 const { getLastUpdateMsg } = require('../updates/update-checker');
 const aircraftControlService = require('../../aircraft/control/aircraft-control-service');
-const { isClientMessageAuthorized } = require('./client-message-authorization');
+import { isClientMessageAuthorized, isLocalDesktop } from './client-message-authorization';
 import { createFlightPlanRelay, normalizeRouteAirportCode, sanitizeFlightPlanFields } from '../flight-plan/flight-plan-relay';
-import { isLocalDesktop, PUBLIC_STORAGE_LABELS } from './server-message-projection';
-import { aircraftPanelLibrary } from '../settings/aircraft-panels';
-import { buildPanelDesignCatalogue } from '../../aircraft/control/aircraft-control-service';
+import { PUBLIC_STORAGE_LABELS } from './server-message-projection';
+import { aircraftPanelLibrary, panelLibraryKey } from '../settings/aircraft-panels';
+import { buildPanelDesignCatalogue, buildPresetDesignCatalogue } from '../../aircraft/control/aircraft-control-service';
 import { userAircraft } from '../../aircraft/control/user-aircraft';
 const { sanitizeVoiceStatusFields } = require('./voice-status-relay') as typeof import('./voice-status-relay');
 
@@ -700,6 +700,35 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     || createFlightCsvStore({ flightCsvWriter, recordingBundleGuard, Debug });
 
   switch (msg.type) {
+    case 'requestPresetStudio':
+    case 'savePresetStudio': {
+      if (ws.readyState !== undefined && ws.readyState !== 1) return;
+      const requestId = typeof msg.requestId === 'string' && msg.requestId.length <= 100 ? msg.requestId : null;
+      const profileKey = typeof msg.profileKey === 'string' && msg.profileKey.length <= 128
+        && parseProfileLocator(msg.profileKey)?.profileKey === msg.profileKey ? msg.profileKey : null;
+      const reply = { type: MSG.PRESET_STUDIO, requestId, profileKey };
+      const save = msg.type === 'savePresetStudio';
+      if (!requestId || !profileKey || (save && typeof msg.revision !== 'string')) {
+        ws.send(JSON.stringify({ ...reply, ok: false, error: 'Invalid Preset Studio request.' }));
+        return;
+      }
+      // Resolve the selected file afresh. Never broadcast personal data or
+      // apply an editor change to the running simulator or command registry.
+      const { PresetStudioError, readPresetStudio, savePresetStudio } =
+        require('../../aircraft/control/preset-studio') as typeof import('../../aircraft/control/preset-studio');
+      let response: AnyRecord;
+      try {
+        const { revision, presets, aliases, profile } = save
+          ? savePresetStudio(APP_DATA_DIR, profileKey, msg.revision, msg.edit)
+          : readPresetStudio(APP_DATA_DIR, profileKey);
+        response = { ...reply, ok: true, revision, presets, aliases, catalogue: buildPresetDesignCatalogue(profile) };
+      } catch (error) {
+        response = { ...reply, ok: false, error: error instanceof PresetStudioError ? error.message
+          : save ? 'Could not verify the save. Reload the aircraft before trying again.' : 'Could not open the aircraft presets.' };
+      }
+      ws.send(JSON.stringify(response));
+      return;
+    }
     case 'requestPanelStudio':
     case 'savePanelStudio':
     case 'requestAircraftPanels':
@@ -719,14 +748,15 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
           const entry = profileLoader.listProfiles().find((item: AnyRecord) =>
             !item.abstract && item.qualifiedId === profileKey);
           const profile = userAircraft.studio(profileKey) || (entry && profileLoader.loadProfile(entry.qualifiedId));
-          if (!profile || (userAircraft.get(profile)?.key ?? profile._profileKey) !== profileKey) {
+          if (!profile || (userAircraft.get(profile)?.key ?? profile._profileKey) !== profileKey
+              || panelLibraryKey(profileKey) !== profileKey) {
             ws.send(JSON.stringify({ ...reply, error: 'profile' }));
             return;
           }
           if (!save) catalogue = buildPanelDesignCatalogue(profile);
         } else {
           const profile = profileLoader.getActiveProfile();
-          if (!profileKey || profileKey !== (userAircraft.get(profile)?.key || profile?._profileKey || profile?._qualifiedId)
+          if (!profileKey || profileKey !== panelLibraryKey(userAircraft.get(profile)?.key || profile?._profileKey || profile?._qualifiedId)
               || msg.profileRevision !== profileLoader.getActiveProfileRevision()) {
             ws.send(JSON.stringify({ ...reply, error: 'profile' }));
             return;
@@ -740,7 +770,7 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
       ws.send(JSON.stringify({ ...reply, ...result.library, catalogue, error: result.error,
         ...(!studio ? { profileRevision: msg.profileRevision } : {}) }));
       // Studio metadata and inactive aircraft layouts stay on the desktop.
-      if (save && !result.error && profileKey === (userAircraft.get(profileLoader.getActiveProfile())?.key ?? profileLoader.getActiveProfileId())) {
+      if (save && !result.error && profileKey === panelLibraryKey(userAircraft.get(profileLoader.getActiveProfile())?.key ?? profileLoader.getActiveProfileId())) {
         broadcast?.({ type, ...result.library, profileRevision: profileLoader.getActiveProfileRevision() });
       }
       return;
@@ -919,12 +949,15 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
       try {
         const presetsOnly = ws.__ffToolbarPresetClient === true
           && ws.__ffPrivilegedClient !== true && ws.__ffAircraftControlClient !== true;
-        const groups = aircraftControlService.aircraftControlGroups(msg, { command, presetsOnly });
+        const canUseLocalCommands = () => isLocalDesktop(ws) && ws.__ffToolbarPresetClient !== true
+          && commandGrant === undefined && msg.phoneVoiceSessionId === undefined;
+        const groups = aircraftControlService.aircraftControlGroups(msg, { command, presetsOnly, localCommands: canUseLocalCommands() });
         const liveControlSignal = provider?.getLiveControlSignal?.();
         const execute = command ? aircraftControlService.executeAircraftCommand : aircraftControlService.executeAircraftControl;
         const result = await queueAircraftWrite(groups, () => execute(provider, msg, {
           liveControlSignal,
           presetsOnly,
+          canUseLocalCommands,
           canExecute: () => isClientMessageAuthorized(ws, msg.type) && (ws.readyState === undefined || ws.readyState === 1)
             && (!command || commandGrant === undefined || commandGrant()),
           profile: profileLoader.getActiveProfile(),
@@ -1317,6 +1350,13 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
     case 'listProfiles': {
       try {
         const profiles = profileLoader.listProfiles();
+        if (isLocalDesktop(ws)) {
+          for (const p of profiles) {
+            if (p.studioProfileKey && p.studioProfileKey !== p.qualifiedId && panelLibraryKey(p.qualifiedId) === p.qualifiedId) {
+              p.hasVariantPanels = true;
+            }
+          }
+        }
         ws.send(JSON.stringify({ type: MSG.PROFILE_LIST, profiles, ...(isLocalDesktop(ws) ? {
           customProfiles: userAircraft.profiles, customIssues: userAircraft.issues,
         } : {}) }));

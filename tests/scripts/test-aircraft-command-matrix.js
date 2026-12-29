@@ -89,9 +89,7 @@ function candidateValues(input) {
 
 function spokenValue(pattern, input, value) {
   let spoken = typeof value === 'boolean' ? value ? 'on' : 'off' : String(value);
-  if (input.units === 'degrees' || input.units === 'squawk') {
-    spoken = spoken.padStart(input.units === 'degrees' ? 3 : 4, '0');
-  }
+  spoken = spoken.padStart(input.units === 'squawk' ? 4 : input.minimumSpokenDigits ?? 0, '0');
   if (input.units === 'feet') {
     if (pattern.includes('flight level')) {
       if (value % 100) return null;
@@ -118,6 +116,42 @@ test('a saved beacon switch and voice resolve the same Fenix actions and indicat
       const resolved = resolveAircraftCommand(request, options);
       assert.equal(resolved.controlRequest.actionId, `lights.beacon.${name}`, variant);
       assert.equal(resolved.action.verification, 'untested');
+    }
+  }
+});
+
+test('whole flight path angles work without relaxing heading or course digit checks', async () => {
+  const { interpretAircraftVoiceCommand: interpret } = await import('../../frontend/src/voice/command-interpreter.js');
+  const angle = 'flightGuidance.flightPathAngle.set';
+  for (const id of ['fbw-a32nx', 'fenix-a320', 'pmdg-777']) {
+    const profile = loader.loadProfile(`bundled/msfs/${id}`);
+    const options = { profile, capabilities: msfsCapabilities, profileRevision: 1 };
+    const catalogue = buildAircraftControlCapabilities(profile, options).aircraftCommands;
+    catalogue.personalAliases = { 'select angle {value}': { command: angle, priority: 1 } };
+    for (const [text, value] of [
+      ['fpa minus three', -3], ['set flight path angle -3', -3], ['fpa zero', 0],
+      ['select angle negative three degrees', -3], ['fpa minus three point two', -3.2],
+    ]) {
+      const match = interpret(text, catalogue);
+      assert.equal(match.commandId, angle, `${id}: ${text}`);
+      assert.deepEqual(match.input, { value });
+      assert.equal(resolveAircraftCommand(match, options).ok, true, text);
+    }
+    assert.equal(interpret('fpa minus ten', catalogue).ok, false);
+  }
+
+  const profile = loader.loadProfile('bundled/msfs/pmdg-737');
+  const catalogue = buildAircraftControlCapabilities(profile, { capabilities: msfsCapabilities }).aircraftCommands;
+  for (const [prefix, command] of [
+    ['set heading', 'flightGuidance.heading.set'], ['set courses', 'flightGuidance.course.setBoth'],
+    ['captain course', 'flightGuidance.course.captain'], ['first officer course', 'flightGuidance.course.firstOfficer'],
+  ]) {
+    catalogue.personalAliases = { 'dial target {value}': { command, priority: 2 } };
+    for (const phrase of [prefix, 'dial target']) {
+      assert.equal(interpret(phrase + ' two seven', catalogue).ok, false, prefix);
+      const match = interpret(phrase + ' two seven zero', catalogue);
+      assert.equal(match.commandId, command, prefix);
+      assert.deepEqual(match.input, { value: 270 });
     }
   }
 });

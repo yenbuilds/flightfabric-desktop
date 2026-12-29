@@ -13,6 +13,11 @@ export const FEATURED_AIRCRAFT = Object.freeze({
       'pmdg-777': 'PMDG Boeing 777',
       'tfdi-md-11': 'TFDi Design MD-11',
     },
+    // Families offered through lighting profiles keep their place after
+    // the featured aircraft without adding them to the waiting screen.
+    additionalStudioLabels: {
+      'inibuilds-a320neo-v2': 'Microsoft / iniBuilds A320neo V2 / A321LR',
+    },
   },
   xplane: {
     heading: 'X-Plane 12 aircraft controls (experimental)',

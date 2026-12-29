@@ -23,6 +23,7 @@ type Library = {
     panels: Panel[];
 };
 export declare function parseAircraftPanels(value: unknown): Panel[] | null;
+export declare function panelLibraryKey(key: string): string;
 export declare function aircraftPanelLibrary(profileKey: string, edit?: {
     revision: unknown;
     panels: unknown;

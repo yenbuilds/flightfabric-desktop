@@ -1,73 +1,23 @@
 <script setup>
-import { computed, provide, watch } from 'vue';
-import { readStorageValue, writeStorageValue } from '../../app/browser-environment.js';
-import { defaultStudioProfileKey } from '../aircraft-specific/panel-templates.js';
-import { FEATURED_AIRCRAFT } from '../aircraft-specific/template-registry.js';
-import { useAircraftControlsStore, usePanelCatalogueStore } from '../stores/aircraft-controls.js';
+import { computed, provide } from 'vue';
+import { useStudioAircraft } from '../composables/useStudioAircraft.js';
+import { usePanelCatalogueStore } from '../stores/aircraft-controls.js';
 import { PANEL_STUDIO, usePanelStudioStore } from '../stores/aircraft-panels.js';
-import { useProfilesStore } from '../stores/profiles.js';
 import { useTabsStore } from '../stores/tabs.js';
 import { openPhoneSettings } from '../settings-navigation.js';
 import TabIcon from './TabIcon.vue';
 import AircraftCustomPanels from './AircraftCustomPanels.vue';
 
 const props = defineProps({ active: Boolean });
-const profiles = useProfilesStore();
 const tabs = useTabsStore();
-const live = useAircraftControlsStore();
 const library = usePanelStudioStore();
 provide(PANEL_STUDIO, { library, controls: usePanelCatalogueStore(), studio: true });
 
-const simulators = { msfs: 'MSFS 2024', xplane: 'X-Plane 12' };
-// Follow Aircraft controls' order, keeping the exact model that owns each library.
-const aircraft = computed(() => {
-  const installed = profiles.builtInProfiles.filter(p => !p.abstract && p.qualifiedId);
-  return Object.keys(simulators).flatMap(simulator => {
-    const featured = Object.keys(FEATURED_AIRCRAFT[simulator].labels)
-      .map(id => installed.find(p => p.simulator === simulator && p.id === id))
-      .filter(Boolean);
-    // Controls can ship without a starter panel. A personal override still
-    // edits the same library, so show each qualified key only once.
-    const choices = new Map(featured.map(p => [p.qualifiedId, p]));
-    for (const p of [...installed.filter(item => item.hasControlDefaults), ...profiles.customProfiles]) {
-      if (p.simulator === simulator && !choices.has(p.qualifiedId)) choices.set(p.qualifiedId, p);
-    }
-    return [...choices.values()];
-  });
+const { profiles, simulators, aircraft, family, selected, choices, choose, chooseSimulator } = useStudioAircraft({
+  active: () => props.active, editor: library, load: library.chooseAircraft, preference: 'ff_panel_studio_profile',
+  variantAvailable: p => p.hasVariantPanels === true,
 });
-const selected = computed(() => aircraft.value.find(p => p.qualifiedId === library.profileKey));
-const choices = computed(() => aircraft.value.filter(p => p.simulator === selected.value?.simulator));
 const saving = computed(() => library.busy && library.revision !== null);
-const preference = 'ff_panel_studio_profile';
-const lastAircraft = new Map();
-
-function choose(key) {
-  const profile = aircraft.value.find(p => p.qualifiedId === key);
-  if (profile && library.chooseAircraft(key)) {
-    lastAircraft.set(profile.simulator, key);
-    writeStorageValue(preference, key);
-  }
-}
-
-function chooseSimulator(simulator) {
-  if (simulator === selected.value?.simulator) return;
-  const options = aircraft.value.filter(p => p.simulator === simulator);
-  const preferred = options.find(p => p.qualifiedId === lastAircraft.get(simulator))
-    || options.find(p => p.qualifiedId === defaultStudioProfileKey)
-    || options[0] || aircraft.value[0];
-  if (preferred) choose(preferred.qualifiedId);
-}
-
-// Pick a starting point once. Automatic aircraft detection and simulator
-// settings never take the editor away from a profile the user chose.
-watch([() => props.active, () => library.canEdit, aircraft], ([active, ready, available]) => {
-  if (!active || !ready || !available.length || selected.value) return;
-  const saved = readStorageValue(preference);
-  const previous = available.find(p => p.qualifiedId === saved);
-  const current = available.find(p => p.qualifiedId === (live.aircraftCommandCatalogue.panelProfileKey || live.aircraftCommandCatalogue.profileKey));
-  if (previous || current) choose((previous || current).qualifiedId);
-  else chooseSimulator(profiles.selectedSimulator || available[0].simulator);
-}, { immediate: true });
 </script>
 
 <template>
@@ -86,9 +36,14 @@ watch([() => props.active, () => library.canEdit, aircraft], ([active, ready, av
             :disabled="saving || !aircraft.some(p => p.simulator === id)" :data-studio-simulator="id"
             :aria-pressed="selected?.simulator === id" @click="chooseSimulator(id)">{{ name }}</button>
         </div>
-        <select :value="library.profileKey" data-studio-aircraft aria-label="Panel aircraft"
+        <select :value="family?.qualifiedId" data-studio-aircraft aria-label="Panel aircraft"
           :disabled="saving" @change="choose($event.target.value)">
           <option v-for="p in choices" :key="p.qualifiedId" :value="p.qualifiedId">{{ p.name }}</option>
+        </select>
+        <select v-if="family?.variants.length" :value="library.profileKey" data-studio-variant aria-label="Panel library"
+          :disabled="saving" @change="choose($event.target.value)">
+          <option :value="family.qualifiedId">Family panels</option>
+          <option v-for="p in family.variants" :key="p.qualifiedId" :value="p.qualifiedId">{{ p.name }}</option>
         </select>
       </div>
     </div>

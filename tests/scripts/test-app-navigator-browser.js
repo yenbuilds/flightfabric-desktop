@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const ROOT = path.resolve(__dirname, '../..');
+const { PRESET_STUDIO_ENABLED } = require('../../shared/app-settings-shared.js');
 const OUTPUT = path.join(ROOT, '.tmp/app-navigator-browser');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -36,9 +37,10 @@ async function browser() {
       return { active: document.getElementById(field.getAttribute('aria-activedescendant'))?.getAttribute('aria-selected'),
         tabStops: options.filter(option => option.tabIndex >= 0).length };`);
     assert.deepEqual(semantics, { active: 'true', tabStops: 0 }, 'combobox owns one active result without duplicate Tab stops');
-    const routes = ['livemap', 'flight', 'autopilot', 'dispatch', 'timeline', 'settings', 'system'];
+    const routes = ['livemap', 'flight', 'autopilot', 'panel-studio', 'dispatch', 'timeline', 'settings', 'system'];
     const options = await evaluate("return [...document.querySelectorAll('#app-navigator-results [role=option]')].map(option => option.id);");
     for (const id of routes) assert.ok(options.includes('navigator-result-' + id), `${id} is available in search`);
+    assert.equal(options.includes('navigator-result-preset-studio'), PRESET_STUDIO_ENABLED);
     assert.equal(await evaluate("return Boolean(document.querySelector('#app-navigator-results kbd'));"), false, 'search results omit number shortcuts');
     assert.equal(await evaluate("return navigatorTest.key(document.activeElement, '3');"), false, 'numbers can be typed into search');
     assert.equal(await evaluate("return Boolean(document.querySelector('#navigator-result-cues'));"), false, 'removed Flight Cues is absent from navigation');
@@ -92,6 +94,13 @@ async function browser() {
     assert.deepEqual(await evaluate("return [...document.querySelectorAll('[role=option]')].map(element => element.id);"), ['navigator-result-panel-studio']);
     await evaluate("navigatorTest.key(document.activeElement, 'Enter'); await navigatorTest.settle();");
     assert.equal(await evaluate('return navigatorTest.tabs.activeTabId;'), 'panel-studio', 'the desktop editor is searchable before a flight');
+
+    await evaluate("navigatorTest.shell.openNavigator(); await navigatorTest.settle(); navigatorTest.query('preset editor'); await navigatorTest.settle();");
+    assert.deepEqual(await evaluate("return [...document.querySelectorAll('[role=option]')].map(element => element.id);"),
+      PRESET_STUDIO_ENABLED ? ['navigator-result-preset-studio'] : []);
+    await evaluate("navigatorTest.key(document.activeElement, 'Enter'); await navigatorTest.settle();");
+    assert.equal(await evaluate('return navigatorTest.tabs.activeTabId;'), PRESET_STUDIO_ENABLED ? 'preset-studio' : 'panel-studio');
+    if (!PRESET_STUDIO_ENABLED) await evaluate("navigatorTest.key(document.activeElement, 'Escape'); await navigatorTest.settle();");
 
     await evaluate("navigatorTest.tabs.requestTabChange('flight'); navigatorTest.shell.openNavigator(); await navigatorTest.settle(); navigatorTest.query('voice commands'); await navigatorTest.settle();");
     assert.deepEqual(await evaluate("return [...document.querySelectorAll('[role=option]')].map(element => element.id);"), ['navigator-result-voice-control']);
@@ -183,7 +192,8 @@ async function main() {
           <div contenteditable=""><span id="editable-child" tabindex="0">Edit here</span></div><div id="plaintext" contenteditable="plaintext-only">Edit here</div>
           <div id="slider" role="slider" tabindex="0">Slider</div><div id="mobile-more-sheet" hidden><button id="more-search">Search</button></div></div>
           <section id="other-dialog" role="dialog" aria-modal="true" data-cdu-modal hidden><button id="cdu-key">CDU key</button></section>
-          <div id="navigator-app"></div><script type="module" src="/tests/fixtures/app-navigator-browser.js"></script></body></html>`);
+          <div id="navigator-app"></div><script src="/shared/app-settings-shared.js"></script>
+          <script type="module" src="/tests/fixtures/app-navigator-browser.js"></script></body></html>`);
       });
     } }], resolve: { alias: { vue: path.join(ROOT, 'frontend/node_modules/vue/dist/vue.runtime.esm-bundler.js'), pinia: path.join(ROOT, 'frontend/node_modules/pinia/dist/pinia.mjs') } },
     server: { host: '127.0.0.1', port: 0, watch: null } });

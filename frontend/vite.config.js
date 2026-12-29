@@ -3,7 +3,9 @@ import vue from '@vitejs/plugin-vue';
 import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { createRequire } from 'node:module';
 
+const sharedSettings = createRequire(import.meta.url)('../shared/app-settings-shared.js');
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const COMPILED_TAILWIND = resolve(__dirname, '../frontend-dist/tailwind.css');
 
@@ -68,6 +70,8 @@ function compiledTailwindStylesheet() {
 export default defineConfig({
   root: __dirname,
   plugins: [vue(), compiledTailwindStylesheet()],
+  // Let Vite omit the editor chunk and styles when the release switch is off.
+  define: { 'import.meta.PRESET_STUDIO_ENABLED': sharedSettings.PRESET_STUDIO_ENABLED === true },
 
   // The build wrapper copies static assets explicitly; Vite has no public directory.
   publicDir: false,

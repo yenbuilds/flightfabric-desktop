@@ -22,7 +22,7 @@ const canSetUpPhone = computed(() => systemHost.isElectron || profiles.authoriza
 const groups = computed(() => {
   const primary = tabs.desktopNavigationPrimaryTabs;
   const secondary = tabs.desktopNavigationSecondaryTabs;
-  const aircraft = tab => tab.id === 'autopilot' || tab.id === 'panel-studio';
+  const aircraft = tab => ['autopilot', 'panel-studio', 'preset-studio'].includes(tab.id);
   const utility = tab => ['settings', 'system'].includes(tab.id);
   return [
     { id: 'aircraft', label: 'Aircraft', tabs: primary.filter(aircraft) },

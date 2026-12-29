@@ -13,7 +13,6 @@ export declare const PUBLIC_STORAGE_LABELS: Readonly<{
     originTargetFile: "Previous versions stored the origin here";
     flightLogsDir: "Stored on this PC in your flight logs folder";
 }>;
-export declare function isLocalDesktop(client: ClientScopeFlags | null | undefined): boolean;
 export declare const TOOLBAR_SUBSCRIBABLE_MESSAGE_TYPES: readonly string[];
 export declare const UNPAIRED_PASSTHROUGH_SERVER_MESSAGE_TYPES: ReadonlyArray<string>;
 export declare const UNPAIRED_PROJECTED_SERVER_MESSAGE_TYPES: ReadonlyArray<string>;

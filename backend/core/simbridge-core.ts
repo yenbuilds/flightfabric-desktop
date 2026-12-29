@@ -127,6 +127,7 @@ const { getAppVersion } = require('./updates/app-version');
 const profileLoader = require('../aircraft/profiles/aircraft-profile-loader');
 import { loadUserAircraft } from '../aircraft/control/aircraft-command-catalogue';
 import { userAircraft } from '../aircraft/control/user-aircraft';
+import { panelLibraryKey } from './settings/aircraft-panels';
 const { finalizeRecordingForShutdown, runSimbridgeShutdownSequence, runShutdownTask: runWithTimeout } = require('./runtime/simbridge-shutdown') as {
   runShutdownTask: (task: () => unknown, timeoutMs: number, label: string, strict?: boolean) => Promise<unknown>;
   finalizeRecordingForShutdown: (options: AnyRecord) => Promise<void>;
@@ -587,9 +588,16 @@ async function runSimbridgeCore({
     if (!aircraftControlService || typeof aircraftControlService.buildAircraftControlCapabilities !== 'function') {
       return null;
     }
-    return aircraftControlService.buildAircraftControlCapabilities(profile, {
+    const capabilities = aircraftControlService.buildAircraftControlCapabilities(profile, {
       capabilities: getProviderControlCapabilities(),
     });
+    const commands = capabilities?.aircraftCommands;
+    const key = commands?.panelProfileKey || commands?.profileKey;
+    if (key) {
+      const library = panelLibraryKey(key);
+      if (library !== key) commands.studioProfileKey = library;
+    }
+    return capabilities;
   }
 
   function getDestinationTarget() {

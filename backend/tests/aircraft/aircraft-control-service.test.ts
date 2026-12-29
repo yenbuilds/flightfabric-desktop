@@ -154,7 +154,7 @@ test('aircraft command catalogue treats generic fallback as a first-class config
     capabilities.aircraftCommands.commands.map((command) => [command.id, command]),
   );
   assert.deepEqual(commands.get('flightGuidance.heading.set').input, {
-    kind: 'number', min: 0, max: 359, step: 1, units: 'degrees',
+    kind: 'number', min: 0, max: 359, step: 1, units: 'degrees', minimumSpokenDigits: 3,
   });
   assert.equal(commands.has('surfaces.gear.set'), true);
   assert.equal(commands.has('surfaces.flaps.adjust'), true);
@@ -1132,7 +1132,7 @@ test('PMDG 737 catalogue exposes the complete reviewed UI and voice command slic
   assert.equal(commands.get('flightGuidance.course.setBoth').group, 'presets');
   assert.equal(commands.get('flightGuidance.course.setBoth').speech?.example, 'set courses two seven zero');
   assert.deepEqual(commands.get('flightGuidance.course.setBoth').input, {
-    kind: 'number', min: 0, max: 359, step: 1, units: 'degrees',
+    kind: 'number', min: 0, max: 359, step: 1, units: 'degrees', minimumSpokenDigits: 3,
   });
   assert.deepEqual(commands.get('flightGuidance.course.setBoth').speech.patterns, [
     'set course {value}',

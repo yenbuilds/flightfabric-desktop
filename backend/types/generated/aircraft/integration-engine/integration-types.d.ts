@@ -463,6 +463,8 @@ export type AircraftIntegrationDefinition = Readonly<{
     id: string;
     presentation: Readonly<{
         templateId: string;
+        /** Preferred concrete profile for Studio when this integration covers several variants. */
+        studioProfileKey?: string;
         cockpitLightingGroups?: readonly LightingPresetGroup[];
         cockpitLightingSwitches?: readonly LightingPresetSwitch[];
     }>;

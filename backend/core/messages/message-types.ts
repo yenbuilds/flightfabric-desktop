@@ -131,6 +131,7 @@ const MSG = Object.freeze({
   // Persisted UI-configurable app settings.
   APP_SETTINGS: 'appSettings',
   AIRCRAFT_PANELS: 'aircraftPanels',
+  PRESET_STUDIO: 'presetStudio', // Local desktop only. Includes personal steps and phrases.
   APP_SETTINGS_SAVED: 'appSettingsSaved',
 });
 

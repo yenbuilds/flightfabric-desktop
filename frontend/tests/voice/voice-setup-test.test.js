@@ -38,6 +38,7 @@ function harness(options = {}) {
     async close() { this.closed = true; }
   }
   const controller = createVoiceSetupTest({ api, voiceStore: state, timers,
+    createCommandPreview: options.createCommandPreview,
     canStart: options.canStart || (() => true),
     globalRef: options.globalRef || { AudioContext },
     cancelReadback: () => calls.push(['cancel-readback']),
@@ -123,6 +124,21 @@ test('voice setup uses selected microphone and real recognition API without chan
   assert.equal(h.state.selectedInputDeviceId, 'selected-mic');
   assert.deepEqual(h.state.runtime, { enabled: true, available: true });
   assert.equal(h.scheduled.size, 0);
+  await h.controller.dispose();
+});
+
+test('a failed command preview preserves the microphone result, playback and retry', async () => {
+  const h = harness({ createCommandPreview: () => ({ describe() { throw new Error('preview failed'); } }) });
+  await h.controller.start();
+  h.audio();
+  await h.controller.finish();
+  await h.final('SET HEADING TWO SEVEN ZERO');
+  assert.equal(h.state.voiceTest.phase, 'complete');
+  assert.equal(h.state.voiceTest.recognized, true);
+  assert.equal(h.state.voiceTest.playbackAvailable, true);
+  assert.equal(h.state.voiceTest.commandPreview.matched, false);
+  assert.equal(await h.controller.start(), true);
+  assert.equal(h.state.voiceTest.commandPreview, null);
   await h.controller.dispose();
 });
 

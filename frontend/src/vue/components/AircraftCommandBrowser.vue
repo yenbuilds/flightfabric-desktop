@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { AIRCRAFT_COMMAND_GROUP_LABELS } from '../stores/aircraft-controls.js';
-import { aircraftCommandDraftKey, aircraftCommandInput, aircraftCommandValueLabel } from '../../aircraft/command-input.js';
+import { aircraftCommandDraftKey, aircraftCommandInput, aircraftCommandUnitLabel as unit, aircraftCommandValueLabel } from '../../aircraft/command-input.js';
 import { usePanelWorkspace } from '../stores/aircraft-panels.js';
 import { requiresPanelHold } from '../../aircraft/panel-layout.js';
 
@@ -71,9 +71,6 @@ const request = (command, input = {}) => ({ type: 'canonical', commandId: comman
 const disabled = command => reference.value || studio || props.preview || busy.value || controls.isCommandDisabled(request(command));
 const value = command => aircraftCommandInput(command.input, drafts[command.id]);
 const phrase = command => controls.commandVoiceExample(command);
-const unit = command => ({ 'feet-per-minute': 'ft/min', feet: 'ft', degrees: 'degrees',
-  knots: 'kt', 'com-megahertz': 'MHz', megahertz: 'MHz', percent: '%', hpa: 'hPa', inhg: 'inHg' }[command.input.units]
-  || command.input.units || '');
 async function apply(command, input = value(command)) {
   if (controls.getAircraftCommand(command.id) !== command || command.kind !== 'action'
     || disabled(command) || input === null) return false;
