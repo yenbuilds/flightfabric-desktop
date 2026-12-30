@@ -145,7 +145,8 @@ You can work with the simulator closed.
    Search or filter by aircraft system to add commands.
    To run it by voice, enter one phrase per line.
 3. Select **Preview** to review the steps without sending any commands.
-4. Select **Save preset** and restart FlightFabric to use your changes.
+4. Select **Save preset** or **Save copy**. When you're ready to use the changes,
+   select **Restart FlightFabric** in the saved message and confirm.
 
 Default presets are ready to use. On aircraft with separate lighting groups,
 copy **Night cockpit** to change the brightness for each group. Procedures

@@ -5,13 +5,15 @@ import { formatSquawk } from '../../../aircraft/avionics/transponder.js';
 import { useStudioAircraft } from '../../composables/useStudioAircraft.js';
 import { AIRCRAFT_COMMAND_GROUP_LABELS, normalizeAircraftSearchText } from '../../stores/aircraft/aircraft-controls.js';
 import { usePresetStudioStore } from '../../stores/aircraft/preset-studio.js';
+import { useSettingsUiStore } from '../../stores/settings/settings-ui.js';
 import TabIcon from '../shell/TabIcon.vue';
 
 const props = defineProps({ active: Boolean });
 const studio = usePresetStudioStore();
+const settingsUi = useSettingsUiStore();
 const { profiles, simulators, aircraft, family, choices, choose, chooseSimulator } = useStudioAircraft({
-  active: () => props.active, editor: studio, load: studio.load, preference: 'ff_preset_studio_profile',
-  variantAvailable: (p, source) => source.customProfiles.some(item => item.qualifiedId === p.qualifiedId),
+  active: () => props.active, editor: studio, preference: 'ff_preset_studio_profile',
+  load: p => studio.load(p.qualifiedId),
 });
 const aircraftLocked = computed(() => studio.saving || !!studio.draft);
 
@@ -61,12 +63,12 @@ watch(() => studio.draft, (draft, previous) => {
   preview.value = false;
   query.value = system.value = '';
   if (draft) focus(nameInput);
-  else focus(studio.saved || previous?.id || previous?.copied ? editButton : newButton);
+  else focus(studio.saved || previous?.mode !== 'create' ? editButton : newButton);
 });
 watch(() => studio.profileKey, () => { deleting.value = ''; });
 function backToPresets() {
   const draft = studio.draft;
-  const source = draft.id ? studio.selected : null;
+  const source = draft.mode === 'update' ? studio.selected : null;
   const original = source?.steps || [];
   const changed = draft.label !== (source?.label || '') || draft.phrases !== (source?.phrases.join('\n') || '')
     || draft.steps.length !== original.length || draft.steps.some((step, i) => {
@@ -119,7 +121,7 @@ function changeStep(index, delta) {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
             Presets
           </button>
-          <h3>{{ studio.draft.id ? 'Edit preset' : 'New preset' }}</h3>
+          <h3>{{ studio.draft.mode === 'update' ? 'Edit preset' : 'New preset' }}</h3>
         </div>
         <button v-else-if="studio.canEdit && studio.profileKey" type="button" class="reload" title="Reload presets from the aircraft file"
           :disabled="studio.busy || !!deleting" @click="studio.load(studio.profileKey)">
@@ -158,7 +160,15 @@ function changeStep(index, delta) {
           @click="studio.cancel(); studio.load(studio.profileKey)">Discard draft and reload</button>
       </div>
       <p v-else-if="studio.busy" role="status">{{ studio.saving ? 'Saving…' : studio.draft ? 'Checking the aircraft file…' : 'Loading presets…' }}</p>
-      <p v-else-if="studio.saved" class="saved" role="status">Saved. Restart FlightFabric to use your changes.</p>
+      <p v-else-if="studio.saved" class="saved" role="status">
+        Saved.
+        <button v-if="settingsUi.restartActionAvailable" type="button" data-restart-preset
+          :disabled="settingsUi.restartActionDisabled" @click="settingsUi.requestConfirmedRestart()">
+          {{ settingsUi.restartActionBusy ? settingsUi.restartActionLabel : 'Restart FlightFabric' }}
+        </button>
+        <template v-else>Restart FlightFabric</template>
+        <template v-if="!settingsUi.restartActionBusy"> to use your changes.</template>
+      </p>
       <template v-if="studio.snapshot">
         <div v-if="studio.draft" class="edit-bar">
           <label v-if="editing" class="name">Preset name
@@ -175,7 +185,7 @@ function changeStep(index, delta) {
             <button type="button" class="ff-button-primary" data-save-preset
               :disabled="studio.busy || !studio.validation.preset || studio.needsReload" @click="studio.save()">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-              {{ studio.draft.copied ? 'Save copy' : 'Save preset' }}
+              {{ studio.draft.mode === 'duplicate' ? 'Save copy' : 'Save preset' }}
             </button>
           </div>
           <dialog ref="discardDialog" aria-labelledby="preset-discard-title" @keydown.stop>
@@ -359,6 +369,7 @@ svg { width:1.125rem; height:1.125rem; flex:none; fill:none; stroke:currentColor
 .warning { color:rgb(var(--warning)); }
 .tools.warning { margin-top:.75rem; }
 .saved { color:rgb(var(--primary)); }
+.saved button { padding:0; font-size:inherit; text-decoration:underline; text-underline-offset:.2em; }
 .studio-workspace, .empty, .edit-bar { margin-top:.75rem; }
 .studio-items { min-width:0; flex:auto; overflow:auto; scrollbar-width:thin; padding:3px; }
 .studio-items [role=group] { align-items:center; }

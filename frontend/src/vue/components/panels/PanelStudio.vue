@@ -14,8 +14,9 @@ const library = usePanelStudioStore();
 provide(PANEL_STUDIO, { library, controls: usePanelCatalogueStore(), studio: true });
 
 const { profiles, simulators, aircraft, family, selected, choices, choose, chooseSimulator } = useStudioAircraft({
-  active: () => props.active, editor: library, load: library.chooseAircraft, preference: 'ff_panel_studio_profile',
-  variantAvailable: p => p.hasVariantPanels === true,
+  active: () => props.active, editor: library, preference: 'ff_panel_studio_profile',
+  includeVariant: p => p.hasVariantPanels === true,
+  load: p => library.chooseAircraft(p.qualifiedId, p.hasVariantPanels ? p.qualifiedId : p.studioProfileKey),
 });
 const saving = computed(() => library.busy && library.revision !== null);
 </script>
@@ -40,10 +41,12 @@ const saving = computed(() => library.busy && library.revision !== null);
           :disabled="saving" @change="choose($event.target.value)">
           <option v-for="p in choices" :key="p.qualifiedId" :value="p.qualifiedId">{{ p.name }}</option>
         </select>
-        <select v-if="family?.variants.length" :value="library.profileKey" data-studio-variant aria-label="Panel library"
+        <select v-if="family?.variants.length" :value="library.profileKey" data-studio-variant aria-label="Panel model and library"
           :disabled="saving" @change="choose($event.target.value)">
           <option :value="family.qualifiedId">Family panels</option>
-          <option v-for="p in family.variants" :key="p.qualifiedId" :value="p.qualifiedId">{{ p.name }}</option>
+          <option v-for="p in family.variants" :key="p.qualifiedId" :value="p.qualifiedId">
+            {{ p.name }} · {{ p.hasVariantPanels ? 'Own panels' : 'Family panels' }}
+          </option>
         </select>
       </div>
     </div>

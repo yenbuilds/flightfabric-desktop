@@ -341,15 +341,30 @@ window.workbenchTest = { tabs, status, flight, controls, specific, simbrief, sto
     controls.setAvailability({ enabled:false, reason:'Simulator disconnected.' });
     useProfilesStore().handleMessage({ type:'profileList', profiles:fixture.profiles });
     const studio = usePanelStudioStore(), saved = new Map(libraries);
-    studio.connect(scope, message => {
+    const sendStudio = message => {
       sent.push(message);
-      const { profileKey, requestId } = message;
+      const { profileKey, modelKey, requestId } = message;
       const current = saved.get(profileKey) || { panels:[], revision:0 };
       if (message.type === 'savePanelStudio') saved.set(profileKey, { panels:message.panels, revision:current.revision + 1 });
-      queueMicrotask(() => studio.receive({ studio:true, profileKey, requestId,
-        ...(saved.get(profileKey) || current), catalogue:catalogues[profileKey] }));
+      queueMicrotask(() => studio.receive({ studio:true, profileKey, requestId, ...(modelKey ? { modelKey } : {}),
+        ...(saved.get(profileKey) || current),
+        ...(message.type === 'requestPanelStudio' ? { catalogue:catalogues[modelKey || profileKey] } : {}) }));
       return true;
-    });
+    };
+    studio.connect(scope, sendStudio);
+    this.restartStudioBackend = async () => {
+      const profiles = useProfilesStore(), customProfiles = profiles.customProfiles;
+      studio.connect('read-only', null);
+      profiles.resetAuthorizationScope();
+      await nextTick();
+      profiles.setAuthorizationScope(scope);
+      studio.connect(scope, sendStudio);
+      await nextTick();
+      // An empty independent library has rejoined its family. The exact
+      // aircraft override is still installed on this backend.
+      profiles.handleMessage({ type:'profileList', profiles:fixture.profiles, customProfiles });
+      await nextTick();
+    };
     this.connectAircraft = () => controls.applyControlCapabilities(fixture.capabilities);
   },
   async open(tab) { timeline.closeTimelineMobileViewer(); tabs.requestTabChange(tab); await nextTick(); },

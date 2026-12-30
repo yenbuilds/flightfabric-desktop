@@ -175,6 +175,7 @@ function copyAircraftCommandCatalogue(rawCatalogue) {
       input: descriptor.input && typeof descriptor.input === 'object'
         ? Object.freeze({ ...descriptor.input })
         : Object.freeze({ kind: 'none' }),
+      mapped: descriptor.mapped !== false,
       supported: descriptor.supported === true,
       actionIds: Object.freeze((Array.isArray(descriptor.actionIds) ? descriptor.actionIds : [])
         .filter((actionId) => (

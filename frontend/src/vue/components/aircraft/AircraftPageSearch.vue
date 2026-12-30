@@ -490,8 +490,11 @@ defineExpose({ open: () => expandSearch(), close: collapseSearch,
               <p v-if="command.description">{{ command.description }}</p>
               <p v-if="controls.commandVoiceExample(command)" class="aircraft-find__voice">Say “{{ controls.commandVoiceExample(command) }}”</p>
               <p v-if="controls.commandUnavailableReason(command.id)" class="aircraft-find__reason">{{ controls.commandUnavailableReason(command.id) }}</p>
+              <p v-if="command.kind === 'preset' && panels.panelNavigationReason" class="aircraft-find__reason">{{ panels.panelNavigationReason }}</p>
             </div>
-            <button type="button" class="aircraft-find__link" :aria-label="`${command.kind === 'preset' ? 'Show preset' : 'Show control'}: ${command.label}`" @click="openCommand(command, $event)">{{ command.kind === 'preset' ? 'Show preset' : 'Show control' }}</button>
+            <button type="button" class="aircraft-find__link" :disabled="command.kind === 'preset' && !!panels.panelNavigationReason"
+              :aria-label="`${command.kind === 'preset' ? 'Show preset' : 'Show control'}: ${command.label}`"
+              @click="openCommand(command, $event)">{{ command.kind === 'preset' ? 'Show preset' : 'Show control' }}</button>
             <button v-if="panels.canEdit" type="button" class="aircraft-find__link"
               :aria-label="`Add ${command.label} to panel`" @click="emit('add-to-panel', command.id)">Add to panel</button>
           </li>
@@ -537,7 +540,8 @@ defineExpose({ open: () => expandSearch(), close: collapseSearch,
 .aircraft-find__link { min-height: 2.75rem; padding: .5rem .7rem; border-radius: 4px; font-size: .8125rem; text-align: left; color: rgb(var(--foreground)); }
 .aircraft-find__link { color: rgb(var(--primary)); text-decoration: underline; text-underline-offset: .2rem; }
 .aircraft-find__switch { max-width: 100%; padding-inline: .15rem; color: rgb(var(--muted-foreground)); }
-.aircraft-find__link:hover { background: rgb(var(--primary) / .08); }
+.aircraft-find__link:enabled:hover { background: rgb(var(--primary) / .08); }
+.aircraft-find__link:disabled { color: rgb(var(--muted-foreground)); text-decoration: none; }
 .aircraft-find__link:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
 .aircraft-find__results { margin: 0; padding: 0 .25rem; list-style: none; max-height: min(24rem, 45dvh, var(--aircraft-search-results-height, 45dvh)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .aircraft-find__results li { display: flex; align-items: center; gap: 1rem; padding: .75rem .25rem; border-top: 1px solid rgb(var(--border) / .6); }

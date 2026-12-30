@@ -5,16 +5,8 @@ import { formatSquawk } from '../../../aircraft/avionics/transponder.js';
 import { hasPersonalVoiceAlias, interpretAircraftVoiceCommand } from '../../../voice/command-interpreter.js';
 
 const maxPhrases = 128;
+const aircraftAliasPriority = 2;
 const validPhrase = text => text.length <= 80 && /^[a-z0-9]+( [a-z0-9]+)+$/i.test(text);
-
-function newId(label, presets, commands) {
-  const words = label.toLowerCase().match(/[a-z0-9]+/g) || [];
-  const name = words.map((word, i) => i ? word[0].toUpperCase() + word.slice(1) : word).join('');
-  const base = 'user.preset.' + (/^[a-z]/.test(name) ? name : 'preset' + name).slice(0, 60);
-  let id = base;
-  for (let i = 2; commands.has(id) || presets.some(p => p.id === id); i++) id = base + i;
-  return id;
-}
 
 // A studio session owns a file revision and an offline catalogue together.
 // It has no dependency on the current simulator profile or command sender.
@@ -31,7 +23,7 @@ export const usePresetStudioStore = defineStore('presetStudio', () => {
     // The design catalogue deliberately omits this file's aliases for
     // override detection. Restore them when advertising usable phrases.
     const personalAliases = { ...catalogue.personalAliases };
-    for (const [phrase, alias] of Object.entries(aliases)) personalAliases[phrase] = { ...alias, priority: 2 };
+    for (const [phrase, alias] of Object.entries(aliases)) personalAliases[phrase] = { ...alias, priority: aircraftAliasPriority };
     return (catalogue.defaults || []).map(({ id, steps }) => {
       const { label, speech } = commands.value.get(id);
       const example = [speech?.example, ...(speech?.patterns || [])]
@@ -167,8 +159,10 @@ export const usePresetStudioStore = defineStore('presetStudio', () => {
     error.value = '';
     saved.value = false;
     draft.value = {
-      id: mode === 'update' ? source.id : '',
-      copied: mode === 'duplicate',
+      mode,
+      // Panel buttons outlive deleted presets and can be shared across models.
+      // Keep existing IDs verbatim and give every new draft its own command ID.
+      id: mode === 'update' ? source.id : 'user.preset.p' + crypto.randomUUID().replaceAll('-', ''),
       label: mode === 'duplicate' ? source.label.slice(0, 57) + ' (copy)' : source?.label || '',
       // A copy never takes the original's phrases.
       phrases: mode === 'update' ? source.phrases.join('\n') : '',
@@ -199,25 +193,27 @@ export const usePresetStudioStore = defineStore('presetStudio', () => {
   const phrases = computed(() => (draft.value?.phrases || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean));
   const phraseError = computed(() => {
     if (!phrases.value.length) return '';
+    // The draft replaces its own phrases and competes with the other aliases in this file.
     const aliases = Object.fromEntries(Object.entries(snapshot.value.aliases)
-      .filter(([, alias]) => alias.command !== draft.value.id).map(([key, alias]) => [key.toLowerCase(), alias]));
+      .filter(([, alias]) => alias.command !== draft.value.id)
+      .map(([key, alias]) => [key.toLowerCase(), { ...alias, priority: aircraftAliasPriority }]));
     if (phrases.value.length + Object.keys(aliases).length > maxPhrases) return 'This aircraft can have up to ' + maxPhrases + ' phrases.';
     const seen = new Set();
     const catalogue = snapshot.value.catalogue;
-    // Only the pure text matcher is needed. A blocked or reserved phrase must
-    // still resolve to the proposed ID before the editor offers to save it.
-    const target = { id: draft.value.id || 'user.preset.draft', input: { kind: 'none' } };
+    const target = { id: draft.value.id, input: { kind: 'none' } };
     for (const text of phrases.value) {
       const key = text.toLowerCase();
       if (!validPhrase(text)) {
         return 'Use at least two words per phrase, single spaces and up to 80 letters or digits.';
       }
       if (seen.has(key)) return 'Remove the repeated phrase “' + text + '”.';
-      if (hasPersonalVoiceAlias(key, aliases)) return '“' + text + '” is already assigned for this aircraft.';
+      const assigned = '“' + text + '” is already assigned for this aircraft.';
+      if (Object.hasOwn(aliases, key)) return assigned;
       if (incompletePhrases.value.has(key)) return '“' + text + '” is incomplete. Choose another phrase.';
       seen.add(key);
       const match = interpretAircraftVoiceCommand(key, { commands: catalogue.commands, localCommands: [target],
-        personalAliases: { [key]: { command: target.id, priority: 2 } } });
+        personalAliases: { ...aliases, [key]: { command: target.id, priority: aircraftAliasPriority } } });
+      if (match.reason === 'ambiguous') return assigned;
       if (match.commandId !== target.id) return '“' + text + '” is reserved or incomplete. Choose another phrase.';
     }
     return '';
@@ -250,13 +246,12 @@ export const usePresetStudioStore = defineStore('presetStudio', () => {
       steps.push({ command: step.command, ...input });
     }
     if (phraseError.value) return { error: phraseError.value };
-    const id = data.id || newId(label, presets.value, commands.value);
-    return { preset: { id, label, steps, phrases: phrases.value } };
+    return { preset: { id: data.id, label, steps, phrases: phrases.value } };
   });
   function save() {
     const { preset } = validation.value;
     if (!preset) return false;
-    if (!draft.value.id) return request({ type: 'create', preset });
+    if (draft.value.mode !== 'update') return request({ type: 'create', preset });
     // Keep identity through moves and value changes, even for identical steps.
     return request({ type: 'update', preset, stepOrigins: draft.value.steps.map(step => step.origin ?? null) });
   }

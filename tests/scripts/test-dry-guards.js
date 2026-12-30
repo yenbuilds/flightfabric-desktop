@@ -933,6 +933,8 @@ test('footer connection info is Vue state driven', () => {
 
 test('system banners are Vue state driven', () => {
   const systemBannersSource = readRepoFile('frontend/src/vue/components/system/SystemBanners.vue');
+  const presetStudioSource = readRepoFile('frontend/src/vue/components/panels/PresetStudio.vue');
+  const settingsUiStoreSource = readRepoFile('frontend/src/vue/stores/settings/settings-ui.js');
   const statusStoreSource = readRepoFile('frontend/src/vue/stores/system/status.js');
   const telemetryWarningsSource = readRepoFile('frontend/src/telemetry/warnings.js');
   const appRuntimeSource = readRepoFile('frontend/src/app/runtime.js');
@@ -945,8 +947,11 @@ test('system banners are Vue state driven', () => {
   assert(systemBannersSource.includes('status.updateBannerVisible'), 'SystemBanners should render update warning visibility from the status store');
   assert(systemBannersSource.includes('status.restartRequiredBannerVisible'), 'SystemBanners should render restart-required visibility from the status store');
   assert(systemBannersSource.includes('useSettingsUiStore()'), 'SystemBanners should reuse the shared restart action store');
-  assert(systemBannersSource.includes('settingsUi.requestRestart()'), 'SystemBanners restart button should delegate through the shared restart action');
-  assert(systemBannersSource.includes('window.confirm('), 'SystemBanners restart button should confirm before restarting the app');
+  for (const source of [systemBannersSource, presetStudioSource]) {
+    assert(source.includes('settingsUi.requestConfirmedRestart()'), 'The banner and Preset Studio should share restart confirmation');
+  }
+  assert.match(settingsUiStoreSource, /requestConfirmedRestart\(\)\s*\{[^}]*window\.confirm\([^}]*this\.requestRestart\(\)/,
+    'The shared confirmation should precede the existing Settings restart action');
   assert(systemBannersSource.includes('status.dismissUpdateBanner()'), 'SystemBanners should own update dismissal through the store');
   assert(systemBannersSource.includes('status.dismissRestartRequiredBanner()'), 'SystemBanners should own restart-required dismissal through the store');
   assert(telemetryWarningsSource.includes('statusStore?.showDiskWarning?.(msg)'), 'warning shim should delegate disk warnings to the store');

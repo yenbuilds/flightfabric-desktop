@@ -15,18 +15,6 @@ const dismissButtonClass = 'hover:text-white p-1';
 const closeIconClass = 'w-4 h-4';
 const restartButtonClass = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-amber-100/60 bg-amber-700/25 text-xs font-semibold text-white hover:bg-amber-700/40 transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
 
-function confirmRestartRequiredAction() {
-  if (typeof window === 'undefined' || typeof window.confirm !== 'function') return true;
-  return window.confirm(settingsUi.restartActionSaveRequired
-    ? 'Save your settings changes, then restart FlightFabric? The app will restart only after saving succeeds.'
-    : 'Restart FlightFabric now to apply the pending changes?');
-}
-
-async function requestRestartFromBanner() {
-  if (settingsUi.restartActionDisabled || !confirmRestartRequiredAction()) return false;
-  return settingsUi.requestRestart();
-}
-
 useBodyStyle(
   () => status.systemBannerOffsetPx,
   'paddingTop',
@@ -85,7 +73,7 @@ useBodyStyle(
             :disabled="settingsUi.restartActionDisabled"
             :title="settingsUi.restartActionTitle"
             :aria-label="settingsUi.restartActionLabel"
-            @click="requestRestartFromBanner()"
+            @click="settingsUi.requestConfirmedRestart()"
           >
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0018.36 5.64M18.36 5.64A9 9 0 005.64 18.36" />

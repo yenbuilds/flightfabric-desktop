@@ -730,6 +730,7 @@ export function buildAircraftCommandCatalogue(
     if (!definition) continue;
     const inputContract = binding.input || definition.input;
     const actionIds = new Set<string>();
+    let mapped = true;
     let allRoutesAvailable = true;
     for (const commandInput of sampleInputs(inputContract, binding)) {
       const resolved = resolveConfiguredCommand({
@@ -738,7 +739,7 @@ export function buildAircraftCommandCatalogue(
         profileKey: null, profileRevision: null, requestId: null,
       }, configuration);
       if (resolved.ok !== true) {
-        allRoutesAvailable = false;
+        mapped = allRoutesAvailable = false;
         continue;
       }
       for (const request of resolved.controlRequests as AircraftCommandRequest[]) {
@@ -749,14 +750,17 @@ export function buildAircraftCommandCatalogue(
         ) {
           actionIds.add(request.actionId);
         }
+        // A missing transport can recover. A missing aircraft mapping cannot.
+        // Check every step even when an earlier one is currently offline.
+        const route = options.resolveControl(request);
+        if (route.ok !== true) allRoutesAvailable = false;
+        if (route.code === 'unmapped_control') mapped = false;
       }
-      if (!resolved.controlRequests.every(
-        (request: AircraftCommandRequest) => options.resolveControl(request).ok === true,
-      )) allRoutesAvailable = false;
     }
     const descriptor = describeCommand(binding, definition);
     inventory.push({
       ...descriptor,
+      mapped,
       supported: allRoutesAvailable,
       ...(actionIds.size > 0 ? { actionIds: [...actionIds] } : {}),
     });

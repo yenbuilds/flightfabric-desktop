@@ -22,13 +22,17 @@ function createPanelLibrary(studio) {
   const controls = studio ? usePanelCatalogueStore() : useAircraftControlsStore();
   const tabs = useTabsStore();
   const pinnedId = ref(''), editing = ref(false), showRequested = ref(false);
-  let startedFor = '', rememberedId = '';
+  let startedFor = '', rememberedId = '', openPinned = false;
   const modelKey = computed(() => {
     const catalogue = controls.aircraftCommandCatalogue;
     return catalogue.panelProfileKey || catalogue.profileKey;
   });
   const catalogueKey = computed(() => controls.aircraftCommandCatalogue.studioProfileKey || modelKey.value);
-  const profileKey = studio ? ref('') : catalogueKey;
+  // Change the model and its library together. Studio drafts follow the
+  // model, while saves, broadcasts and revision checks follow the library.
+  const design = studio ? ref({ modelKey: '', libraryKey: '' }) : null;
+  const profileKey = studio ? computed(() => design.value.modelKey) : catalogueKey;
+  const libraryKey = studio ? computed(() => design.value.libraryKey) : catalogueKey;
   // A family shares saved designs. Its models can have different default
   // panels, so each device keeps its original per-model selection and pin.
   const deviceKey = studio ? profileKey : modelKey;
@@ -37,6 +41,7 @@ function createPanelLibrary(studio) {
   const canEdit = computed(() => scope.value === 'full-control');
   const paired = computed(() => !studio && scope.value === 'aircraft-control');
   const canRead = computed(() => canEdit.value || paired.value);
+  const panelNavigationReason = computed(() => canRead.value && editing.value ? 'Finish editing your panel first.' : '');
   const savedPanels = ref([]), revision = ref(null), selectedId = ref('');
   // My Panels = savedPanels, the only data the PC reads and writes.
   // Default Panels = shipped definitions for the current aircraft.
@@ -64,9 +69,9 @@ function createPanelLibrary(studio) {
       // Saved IDs cannot contain a colon. Keep pins independent of list order.
       return { ...panel, id: 'builtin:' + panel.defaultPanelKey, isDefaultPanel: true };
     }
-    // Generate the preset grids only from commands this client can run.
-    // Saved grids retain the inventory geometry when a binding drops out.
-    const { systems, tablet } = createDefaultSystemPanels(action, guidance.value, controls.aircraftCommandCatalogue.commands);
+    // Presets use the same stable geometry as other panels. Personal presets
+    // only enter the catalogue through the current client's live commands.
+    const { systems, tablet } = createDefaultSystemPanels(action, guidance.value, layoutCommands.value);
     const cdu = !studio && integratedCduName(controls.aircraftCommandCatalogue.configurationId);
     const focused = [guidance.value, cdu && { defaultPanelKey: 'cdu', name: cdu },
       ...systems, createDefaultApproachPanel(action, guidance.value)].filter(Boolean);
@@ -84,7 +89,7 @@ function createPanelLibrary(studio) {
   const selected = computed(() => available.value.find(panel => panel.id === selectedId.value)
     || available.value.find(panel => panel.defaultPanelKey !== 'cdu') || available.value[0]);
   const busy = ref(false), error = ref('');
-  const designPreference = computed(() => 'ff_panel_studio_selection:' + profileKey.value);
+  const designPreference = computed(() => 'ff_panel_studio_selection:' + libraryKey.value);
   const preference = computed(() => studio ? designPreference.value : 'ff_aircraft_panel_v1:' + deviceKey.value);
   let send, pending, sequence = 0, opened = false;
 
@@ -149,12 +154,14 @@ function createPanelLibrary(studio) {
     if (!paired.value || !selected.value) return false;
     const id = pinnedId.value === selected.value.id ? '' : selected.value.id;
     if (!writeStorageValue(pinKey.value, id)) return false;
+    cancelStartupNavigation();
+    rememberedId = selectedId.value = selected.value.id;
     pinnedId.value = id;
     return true;
   }
   function showPanel(name) {
     if (studio || !canRead.value || revision.value === null || busy.value) return 'Open Panels when the aircraft is ready.';
-    if (editing.value) return 'Finish editing your panel first.';
+    if (panelNavigationReason.value) return panelNavigationReason.value;
     const normalize = value => panelNameKey(value).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     const spoken = normalize(name);
     const find = value => {
@@ -173,10 +180,12 @@ function createPanelLibrary(studio) {
   }
   function select(id) {
     if (!available.value.some(panel => panel.id === id)) return;
+    cancelStartupNavigation();
     rememberedId = selectedId.value = id;
     writeStorageValue(preference.value, id);
   }
   function settle(success, reason = '') {
+    if (!success) cancelStartupNavigation();
     const owner = pending;
     pending = null;
     if (owner) clearTimeout(owner.timer);
@@ -200,8 +209,8 @@ function createPanelLibrary(studio) {
     }
     const requestId = (studio ? 'studio-' : 'panels-') + ++sequence;
     return new Promise(resolve => {
-      const owner = { requestId, resolve, saving: !!edit,
-        openPinned: !edit && !tabs.panelShortcutOpen && !!pinnedId.value && startedFor !== deviceKey.value };
+      const owner = { requestId, resolve, saving: !!edit };
+      openPinned = !edit && !tabs.panelShortcutOpen && !!pinnedId.value && startedFor !== deviceKey.value;
       pending = owner;
       busy.value = true;
       error.value = '';
@@ -214,16 +223,18 @@ function createPanelLibrary(studio) {
       try {
         const type = studio ? (edit ? 'savePanelStudio' : 'requestPanelStudio')
           : (edit ? 'saveAircraftPanels' : 'requestAircraftPanels');
-        if (!send({ type, requestId, profileKey: profileKey.value,
+        if (!send({ type, requestId, profileKey: libraryKey.value,
+          ...(studio && profileKey.value !== libraryKey.value ? { modelKey: profileKey.value } : {}),
           ...(!studio ? { profileRevision: profileRevision.value } : {}), ...edit })) fail();
       } catch { fail(); }
     });
   }
-  function chooseAircraft(key) {
+  function chooseAircraft(key, owner = key) {
     // A different design supersedes a read, but an accepted save owns its
     // acknowledgement. The server checks the bundled and validated local keys.
-    if (!studio || !canEdit.value || !key || pending?.saving) return false;
-    profileKey.value = key;
+    if (!studio || !canEdit.value || !key || !owner || pending?.saving) return false;
+    if (profileKey.value === key && libraryKey.value === owner) return true;
+    design.value = { modelKey: key, libraryKey: owner };
     return true;
   }
   function open() {
@@ -231,7 +242,8 @@ function createPanelLibrary(studio) {
     if (revision.value === null) return request();
     return Promise.resolve(true);
   }
-  function save(next, baseRevision) {
+  function save(next, baseRevision, owner = libraryKey.value) {
+    if (owner !== libraryKey.value) return Promise.resolve(false);
     if (!Array.isArray(next) || next.some(panel => typeof panel?.id !== 'string' || panel.isDefaultPanel || panel.id.startsWith('builtin:'))) {
       return Promise.resolve(false);
     }
@@ -247,11 +259,17 @@ function createPanelLibrary(studio) {
     send = sender;
     restore();
   }
-  // A slow startup load may still restore the selection, but a later manual
-  // navigation owns the visible screen, even if the user switches back.
+  // The library and live capabilities can arrive in either order. Open once
+  // when the pinned panel is ready, unless the user has already navigated.
   function cancelStartupNavigation() {
-    if (pending) pending.openPinned = false;
+    openPinned = false;
   }
+  if (!studio) watch(() => selected.value?.id, id => {
+    if (!openPinned || !id || id !== pinnedId.value) return;
+    openPinned = false;
+    if (!editing.value && tabs.activeTabId !== 'panel-studio'
+        && tabs.requestTabChange('autopilot')) showRequested.value = true;
+  }, { flush: 'sync' });
   watch(() => tabs.activeTabId, cancelStartupNavigation, { flush: 'sync' });
   if (!studio) watch(() => tabs.panelShortcutOpen, cancelStartupNavigation, { flush: 'sync' });
   function restore() {
@@ -266,7 +284,7 @@ function createPanelLibrary(studio) {
     if (opened || pinnedId.value || (canEdit.value &&
         (readStorageValue(preference.value) || readStorageValue(designPreference.value)))) open();
   }
-  watch([deviceKey, profileKey, profileRevision], ([model, library], [previousModel, previousLibrary]) => {
+  watch([deviceKey, libraryKey, profileRevision], ([model, library], [previousModel, previousLibrary]) => {
     if (model !== previousModel || library !== previousLibrary) { startedFor = rememberedId = ''; }
     retire();
     restore();
@@ -284,24 +302,25 @@ function createPanelLibrary(studio) {
     // It cannot supply the design catalogue or acknowledge a studio request.
     if (studio && !reply && revision.value === null) return;
     const needsCatalogue = studio && reply && !pending.saving;
-    const applicable = message.profileKey === profileKey.value && (studio || message.profileRevision === profileRevision.value)
+    const applicable = message.profileKey === libraryKey.value && (studio || message.profileRevision === profileRevision.value)
+      && (!studio || !reply || (message.modelKey ?? message.profileKey) === profileKey.value)
       && (!needsCatalogue || Array.isArray(message.catalogue?.commands))
       && Number.isSafeInteger(message.revision) && Array.isArray(message.panels);
     if (needsCatalogue && applicable) controls.replaceCatalogue({ ...message.catalogue, profileKey: profileKey.value });
     if (applicable && (revision.value === null || message.revision > revision.value)) {
       savedPanels.value = message.panels;
       revision.value = message.revision;
-      const pinned = available.value.find(p => p.id === pinnedId.value);
       const startup = startedFor !== deviceKey.value;
-      if (!pinned && pinnedId.value) {
+      // Only saved panels can be deleted by a library update. A built-in
+      // panel may be temporarily absent while its commands are unavailable.
+      if (pinnedId.value && !pinnedId.value.startsWith('builtin:') && !savedPanels.value.some(p => p.id === pinnedId.value)) {
         pinnedId.value = '';
         writeStorageValue(pinKey.value, '');
       }
-      if (!selectedId.value) selectedId.value = (startup && pinned?.id) || rememberedId || readStorageValue(preference.value);
-      rememberedId = selectedId.value = selected.value?.id || '';
+      if (!selectedId.value) selectedId.value = (startup && pinnedId.value) || rememberedId || readStorageValue(preference.value);
+      if (!selectedId.value?.startsWith('builtin:')) selectedId.value = selected.value?.id || '';
+      rememberedId = selectedId.value;
       startedFor = deviceKey.value;
-      if (startup && pinned && pending?.openPinned && !editing.value && tabs.activeTabId !== 'panel-studio'
-          && tabs.requestTabChange('autopilot')) showRequested.value = true;
     }
     if (!reply) return;
     if (message.error || !applicable) {
@@ -313,8 +332,8 @@ function createPanelLibrary(studio) {
       settle(false, reasons[message.error] || 'Could not access panels on the PC. Check the file and try again.');
     } else settle(true);
   }
-  return { profileKey, profileRevision, canRead, canEdit, paired, busy, error, savedPanels, revision, layoutCommands, guidance, groups, available, selected,
+  return { profileKey, libraryKey, profileRevision, canRead, canEdit, paired, busy, error, savedPanels, revision, layoutCommands, guidance, groups, available, selected,
     select, open, save, connect, receive, chooseAircraft, pinnedId, togglePin, layoutChoice, chooseLayout, fitChoice, chooseFit,
     handleSide, chooseHandleSide, controlsLocked, toggleLock, haptics, toggleHaptics, pulse,
-    showPanel, showRequested, editing, cancelStartupNavigation };
+    showPanel, showRequested, editing, panelNavigationReason, cancelStartupNavigation };
 }

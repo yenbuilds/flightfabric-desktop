@@ -1712,14 +1712,14 @@ commands:
     kind: preset
     input: none
     speech:
-      patterns: [day cockpit, set day cockpit]
+      patterns: [day cockpit, day cockpit lighting]
   configuration.cockpit.night:
     label: Night cockpit
     group: presets
     kind: preset
     input: none
     speech:
-      patterns: [night cockpit, set night cockpit]
+      patterns: [night cockpit, night cockpit lighting]
   configuration.apu.start:
     label: Start APU
     group: presets

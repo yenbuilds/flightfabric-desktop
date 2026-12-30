@@ -906,7 +906,7 @@ aliases:
   "daytime cockpit": { command: user.preset.dayCockpit }
 `);
       const url = new URL(process.env.FF_WORKBENCH_TEST_URL);
-      url.search = '?desktop=1';
+      url.search = '?desktop=1&restart=1';
       if (!PRESET_STUDIO_ENABLED) url.searchParams.set('presetStudioFixture', '1');
       win.setContentSize(1440, 900);
       await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', { enabled:false });
@@ -990,7 +990,7 @@ aliases:
       await pick('[data-preset="configuration.cockpit.night"]');
       assert.deepEqual(await targets(), ['25 %','45 %'], 'the PMDG has no independent flood setting');
       assert.match(await evaluate("return document.querySelector('.preset-studio .phrases').textContent;"),
-        /set night cockpit/, 'a default advertises a phrase that the personal file has not overridden');
+        /night cockpit lighting/, 'a default advertises a phrase that the personal file has not overridden');
       await pick('[data-preset="user.preset.nightCockpit"]');
       await checkFit('preset-studio-library');
       assert(await evaluate(`const item = document.querySelector('.preset-studio [data-preset]').getBoundingClientRect();
@@ -1036,7 +1036,14 @@ aliases:
       assert.deepEqual(await targets(), ['90 %','15 %']);
       assert.equal(await evaluate("return workbenchTest.sent.filter(m=>m.type==='savePresetStudio').length;"), 0);
       await pick('[data-save-preset]');
+      assert(!await evaluate("return !!document.querySelector('[data-restart-preset]');"), 'wait for a successful save before offering restart');
       await reply('savePresetStudio');
+      await checkFit('preset-studio-saved');
+      await evaluate(`window.originalRestartConfirm = window.confirm;
+        window.confirm = message => { window.restartPrompt = message; return false; };`);
+      await pick('[data-restart-preset]');
+      assert.match(await evaluate('window.confirm = window.originalRestartConfirm; return window.restartPrompt;'), /Restart FlightFabric now/);
+      assert.equal(await evaluate('return workbenchTest.setupFixture.restarts;'), 0, 'cancel keeps Preset Studio open');
       assert.match(fs.readFileSync(file,'utf8'), /lighting\.displays, value: 90 \} # flight displays\s+- \{ command: configuration\.lighting\.cockpit, value: 15 \} # panels and flood/);
       await pick('[data-copy-preset]');
       assert.equal(await evaluate("return document.querySelector('[data-preset-phrases]').value;"), '');
@@ -1052,6 +1059,7 @@ aliases:
       await pick('[data-add-step="configuration.lighting.cockpit"]');
       await fill('[data-step] input','45');
       await fill('[data-preset-phrases]','custom lighting');
+      const customId = await evaluate('return workbenchTest.presets.validation.preset.id;');
       const baseline = fs.readFileSync(file,'utf8');
       fs.appendFileSync(file, '# manual edit\n');
       await reconnect();
@@ -1077,11 +1085,11 @@ aliases:
       assert(await evaluate("return document.querySelector('[data-save-preset]').disabled;"));
       await pick('[data-discard-draft]');
       await reply('requestPresetStudio');
-      assert(await evaluate("return !!document.querySelector('[data-preset=\"user.preset.customLighting\"]');"));
+      assert(await evaluate(`return !!document.querySelector('[data-preset="${customId}"]');`));
       assert.equal(await evaluate("return workbenchTest.sent.filter(m=>m.type==='savePresetStudio').length;"), 4, 'reconnect never replays a save');
       const saved = readPresetStudio(root, key);
       assert.deepEqual(saved.presets.map(p => p.steps.map(s => s.value)), [[30,50],[90,15],[45]]);
-      assert.equal(saved.aliases['custom lighting'].command,'user.preset.customLighting');
+      assert.equal(saved.aliases['custom lighting'].command, customId);
       assert.match(fs.readFileSync(file,'utf8'), /# PMDG 737-800/);
 
       await pick('[data-new-preset]');
@@ -1207,10 +1215,11 @@ presets:
       assert.match(await warning(), /overrides Beacon lights/);
       await pick('[data-save-preset]');
       await reply('savePresetStudio', dreamliner);
-      assert.deepEqual(await flagged(), ['user.preset.arrivalLights']);
+      const arrivalId = readPresetStudio(root, dreamliner).aliases['arrival lights'].command;
+      assert.deepEqual(await flagged(), [arrivalId]);
       await pick('.reload');
       await reply('requestPresetStudio', dreamliner);
-      assert.deepEqual(await flagged(), ['user.preset.arrivalLights']);
+      assert.deepEqual(await flagged(), [arrivalId]);
       assert.match(await warning(), /overrides Beacon lights/);
       await checkFit('preset-studio-override');
       win.setContentSize(320, 810);
@@ -1236,6 +1245,21 @@ presets:
       await pick('[data-preset="configuration.cockpit.day"]');
       assert.deepEqual(await targets(), ['10 %','0 %','90 %']);
       assert.deepEqual(await evaluate(`return workbenchTest.sent.slice(${start}).filter(m=>['canonical','executeAircraftCommand','saveAppSettings'].includes(m.type));`), []);
+      await checkFit('preset-studio-saved-320');
+      await evaluate(`const field = document.getElementById('setting-recording-auto-start');
+        field.checked = !field.checked;
+        field.dispatchEvent(new Event('change', { bubbles:true }));
+        window.confirm = message => { window.restartPrompt = message; return true; };
+        await workbenchTest.nextTick();`);
+      await pick('[data-restart-preset]');
+      assert.match(await evaluate('return window.restartPrompt;'), /Save your settings changes, then restart FlightFabric/);
+      assert(await evaluate(`return document.querySelector('[data-restart-preset]').disabled && workbenchTest.setupFixture.restarts === 0;`),
+        'restart waits for acknowledgement of pending settings');
+      await evaluate(`window.confirm = window.originalRestartConfirm;
+        const request = workbenchTest.sent.find(m => m.type === 'saveAppSettings');
+        workbenchTest.emitAppSettingsSaved({ requestId:request.requestId, ok:true, settings:request.settings });
+        await workbenchTest.nextTick();`);
+      assert.equal(await evaluate('return workbenchTest.setupFixture.restarts;'), 1, 'confirmed restart uses the desktop bridge once');
       console.log('Preset Studio passed offline MSFS and X-Plane editing, aircraft switching, validation, preview, temporary YAML and narrow layouts.');
     }
     if (process.env.FF_PRESET_STUDIO_ONLY === '1') {
@@ -1282,6 +1306,8 @@ presets:
       const studioState = body => evaluate(`const studio=document.querySelector('#tab-panel-studio');
         const find=selector=>studio.querySelector(selector); ${body}`);
       const selectAircraft = key => studioState(`const picker=find('[data-studio-aircraft]');
+        picker.value=${JSON.stringify(key)};picker.dispatchEvent(new Event('change'));await workbenchTest.nextTick();`);
+      const selectVariant = key => studioState(`const picker=find('[data-studio-variant]');
         picker.value=${JSON.stringify(key)};picker.dispatchEvent(new Event('change'));await workbenchTest.nextTick();`);
       const gridControls = () => studioState("return Array.from(studio.querySelectorAll('[data-instrument]'), el => el.dataset.instrument);");
       const advertisedCount = () => studioState(`return Number(find('[data-panel-count]')?.innerText.match(/(\\d+) controls/)?.[1]);`);
@@ -2084,7 +2110,14 @@ presets:
         const layout = { style:'cockpit', items:boxes.map(box=>({face:'auto', phone:box, tablet:box})) };
         const library = { revision:1, panels:[{ id:'cabin', name:'Cabin', commandIds:catalogue.commands.map(c=>c.id), layout }] };
         const catalogues = await (await fetch('/studio-catalogues')).json();
-        workbenchTest.prepareStudio({ ...catalogues, ...Object.fromEntries(keys.map(key => [key, catalogue])) }, keys.map(key => [key, library]));
+        catalogues['bundled/msfs/fenix-a321'].commands.push({
+          id:'user.preset.ramp', label:'Ramp', kind:'preset', group:'presets', input:{ kind:'none' },
+        });
+        const libraries = keys.map(key => [key, library]);
+        libraries.push(['bundled/msfs/pmdg-737', { revision:2, panels:[
+          { id:'arrival', name:'Arrival', commandIds:['flightGuidance.heading.set'] },
+        ] }]);
+        workbenchTest.prepareStudio({ ...catalogues, ...Object.fromEntries(keys.map(key => [key, catalogue])) }, libraries);
         const profiles = workbenchTest.profiles, installed = profiles.builtInProfiles.map(p =>
           p.qualifiedId === keys[2] ? { ...p, hasVariantPanels:true } : p);
         profiles.handleMessage({ type:'profileList', profiles:installed, customProfiles:[
@@ -2098,16 +2131,70 @@ presets:
       assert.deepEqual(choices, [...beforeCustom, ...customKeys], 'variant overrides add no duplicate family libraries');
       assert.equal(choices.filter(key => key === 'bundled/msfs/fbw-a32nx').length, 1, 'an override keeps one entry');
       assert.equal(choices.filter(key => key === 'bundled/msfs/asobo-787').length, 1, 'one library for built-in and personal lights');
-      await selectAircraft('bundled/msfs/fenix-a320');
-      assert(!await visible('[data-studio-variant]'), 'a personal aircraft file alone does not create a separate panel library');
+      const fenix = 'bundled/msfs/fenix-a320', a321 = 'bundled/msfs/fenix-a321';
+      const personal = '[data-default-system-panel="My presets"]', ramp = '[data-instrument="user.preset.ramp"]';
+      await selectAircraft(fenix);
+      assert.deepEqual(await studioState("return Array.from(find('[data-studio-variant]').options, o=>o.value);"), [fenix, a321]);
+      assert(!await visible(personal));
+      await selectVariant(a321);
+      await pick(personal);
+      assert.deepEqual(await gridControls(), ['user.preset.ramp']);
+      await pick('[data-panel-edit]');
+      await studioState(`const input=find('[data-panel-name]'); input.value='Ramp panel'; input.dispatchEvent(new Event('input'));`);
+      await selectVariant(fenix);
+      assert(!await visible('[data-panel-editor]') && !await visible(personal), 'the family keeps its own controls and drafts');
+      await selectVariant(a321);
+      assert.equal(await studioState("return find('[data-panel-name]').value;"), 'Ramp panel');
+      await pick('[data-panel-save]');
+      const sharedSave = (await saves()).at(-1);
+      assert.equal(sharedSave.profileKey, fenix);
+      assert.equal(sharedSave.modelKey, a321);
+      assert.deepEqual(sharedSave.panels[0].commandIds, ['user.preset.ramp']);
+      const sharedPanel = '[data-saved-panel="' + sharedSave.panels[0].id + '"]';
+      await selectVariant(fenix);
+      await pick(sharedPanel);
+      assert(await visible(ramp + ' .unavailable'), 'the shared layout cannot grant a variant-only preset');
+      await selectVariant(a321);
+      await pick(sharedPanel);
+      assert(await visible(ramp) && !await visible(ramp + ' .unavailable'), 'the A321 resolves its own button in the same layout');
+      await resizeStudio(900, 800);
+      assert(await inView('[data-studio-variant]'), 'the variant picker remains reachable on a narrow desktop');
+      await resizeStudio(1280, 720);
       const family = 'bundled/msfs/pmdg-737';
       await selectAircraft(family);
       assert.deepEqual(await studioState("return Array.from(find('[data-studio-variant]').options, o=>o.value);"), [family, variant]);
-      await studioState(`const select=find('[data-studio-variant]'); select.value=${JSON.stringify(variant)};
-        select.dispatchEvent(new Event('change')); await workbenchTest.nextTick();`);
+      await selectVariant(variant);
       assert.equal(await names(), family, 'the parent picker stays on the family');
       assert(await visible('[data-saved-panel="cabin"]'), 'previously saved variant panels are still accessible');
       assert.equal(await evaluate("return localStorage.getItem('ff_panel_studio_profile');"), variant);
+      // Deleting the last independent panel leaves revision 2, exactly the
+      // family library's revision. A new draft belongs to the old file.
+      await pick('[data-saved-panel="cabin"]');
+      await pick('[data-panel-edit]');
+      await pick('[data-panel-delete]');
+      await pick('dialog[open] [data-panel-confirm]');
+      const afterRemoval = await saves();
+      assert.equal(afterRemoval.at(-1).profileKey, variant);
+      assert.deepEqual(afterRemoval.at(-1).panels, []);
+      await pick('[data-panel-new]');
+      await pick('[data-panel-blank]');
+      await pick('[data-panel-add="user.cabinFan.set"]');
+      assert(await studioState("return !find('[data-panel-save]').disabled;"));
+      await evaluate('await workbenchTest.restartStudioBackend();');
+      const reopened = await evaluate("return workbenchTest.sent.findLast(m=>m.type==='requestPanelStudio');");
+      assert.equal(reopened.profileKey, family);
+      assert.equal(reopened.modelKey, variant);
+      assert.deepEqual(await gridControls(), ['user.cabinFan.set']);
+      assert(await studioState("return find('[data-panel-save]').disabled;"), 'a matching revision cannot transfer draft ownership');
+      assert.equal((await saves()).length, afterRemoval.length, 'reconnecting never saves a draft');
+      await pick('[data-panel-editor] .panel-alert button');
+      await pick('[data-panel-save]');
+      const copied = (await saves()).at(-1);
+      assert.equal(copied.profileKey, family);
+      assert.equal(copied.modelKey, variant);
+      assert.equal(copied.revision, 2);
+      assert.deepEqual(copied.panels.map(p=>p.commandIds), [['flightGuidance.heading.set'], ['user.cabinFan.set']],
+        'an explicit copy preserves the existing family panel');
       for (const key of customKeys) {
         assert(choices.includes(key), key + ' is available offline');
         await selectAircraft(key);
@@ -2139,6 +2226,7 @@ presets:
         for (let n = 0; n < 180 && !await evaluate('return Boolean(window.workbenchTest);'); n++) await wait(50);
         assert(await evaluate('return Boolean(window.workbenchTest);'), 'waiting fixture mounted');
         await evaluate(`workbenchTest.stopTelemetry();
+          await workbenchTest.authorize('${desktop ? 'full-control' : 'read-only'}');
           workbenchTest.status.resetTelemetry('aircraftChanged'); workbenchTest.status.simConnected=false;
           workbenchTest.status.updateAircraftProfile({profile:{id:'generic',name:'Generic',aircraftTitle:''}});
           workbenchTest.specific.prepareForAircraftChange(); workbenchTest.controls.prepareForAircraftChange();
@@ -2234,6 +2322,9 @@ presets:
           workbenchTest.status.ingestMessage({type:'simState',simconnectConnected:true,inMenu:false});
           workbenchTest.specific.applyProfile({_profileKey:'bundled/msfs/pmdg-737',profileRevision:2,aircraftSpecificTemplateId:'pmdg-737'}); await workbenchTest.nextTick();`);
         await wait(150);
+        assert.equal(await evaluate("return document.getElementById('aircraft-panels-tab').getAttribute('aria-selected');"), 'true',
+          'a newly detected aircraft opens Panels first');
+        await pointerActivate('#aircraft-cockpit-tab', width < 760);
         assert.match(await evaluate("return document.getElementById('tab-autopilot').innerText;"), /Waiting for aircraft data/);
         await evaluate("workbenchTest.status.resetTelemetry('simconnectDisconnected'); workbenchTest.specific.clearSnapshot('disconnected'); await workbenchTest.nextTick();");
         assert(await evaluate("return workbenchTest.status.aircraftNameLabel==='Waiting for aircraft' && document.querySelector('[data-aircraft-page-mode]').dataset.aircraftPageMode==='waiting' && !document.querySelector('[data-cdu-trigger]');"), 'a disconnected simulator hides the recognized aircraft page');
@@ -3605,7 +3696,7 @@ async function main() {
       vite.middlewares.use('/workbench-fixture', (_req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ capabilities, values, profiles })); });
       vite.middlewares.use('/studio-catalogues', (_req, res) => {
         const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
-        const keys = [...Object.keys(STUDIO_STARTERS), ...STUDIO_LIGHTING];
+        const keys = [...Object.keys(STUDIO_STARTERS), ...STUDIO_LIGHTING, 'bundled/msfs/fenix-a321'];
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(Object.fromEntries(keys.map(key => [key, buildPanelDesignCatalogue(loader.loadProfile(key))]))));
       });

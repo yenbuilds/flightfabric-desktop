@@ -15,8 +15,9 @@ function studioKey(profiles, key) {
 
 // Both editors follow Aircraft controls' family order, then installed lighting
 // profiles and personal aircraft. An override keeps its original place.
-function studioAircraft(profiles, variantAvailable) {
+function studioAircraft(profiles, includeVariant) {
   const installed = profiles.builtInProfiles.filter(p => !p.abstract && p.qualifiedId && p.id !== 'generic');
+  const overrides = new Set(profiles.customProfiles.map(p => p.qualifiedId));
   const extra = [...installed.filter(p => p.hasControlDefaults), ...profiles.customProfiles];
   return Object.keys(simulators).flatMap(simulator => {
     const choices = new Map();
@@ -35,18 +36,18 @@ function studioAircraft(profiles, variantAvailable) {
     return [...choices.values()].map(family => ({
       ...family,
       variants: installed.filter(p => p.studioProfileKey === family.qualifiedId
-        && p.qualifiedId !== family.qualifiedId && variantAvailable(p, profiles)),
+        && p.qualifiedId !== family.qualifiedId && (overrides.has(p.qualifiedId) || includeVariant?.(p))),
     }));
   });
 }
 
 // Each editor owns its current profile and admits or refuses the change.
 // Only remember accepted choices, separately for each editor and simulator.
-export function useStudioAircraft({ active, editor, load, preference, variantAvailable }) {
+export function useStudioAircraft({ active, editor, load, preference, includeVariant }) {
   const profiles = useProfilesStore(), live = useAircraftControlsStore();
-  const aircraft = computed(() => studioAircraft(profiles, variantAvailable));
+  const aircraft = computed(() => studioAircraft(profiles, includeVariant));
   const family = computed(() => familyFor(editor.profileKey));
-  const selected = computed(() => libraryFor(editor.profileKey));
+  const selected = computed(() => modelFor(editor.profileKey));
   const choices = computed(() => aircraft.value.filter(p => p.simulator === family.value?.simulator));
   const lastAircraft = new Map();
 
@@ -55,15 +56,15 @@ export function useStudioAircraft({ active, editor, load, preference, variantAva
     return aircraft.value.find(p => p.qualifiedId === id);
   }
 
-  // An older variant preference only opens an exact library if it exists.
-  function libraryFor(key) {
+  // A saved model preference can outlive its local override or panel file.
+  function modelFor(key) {
     const group = familyFor(key);
     return group?.variants.find(p => p.qualifiedId === key) || group;
   }
 
   function choose(key) {
-    const profile = libraryFor(key);
-    if (profile && load(profile.qualifiedId)) {
+    const profile = modelFor(key);
+    if (profile && load(profile)) {
       lastAircraft.set(profile.simulator, profile.qualifiedId);
       writeStorageValue(preference, profile.qualifiedId);
     }
@@ -72,7 +73,7 @@ export function useStudioAircraft({ active, editor, load, preference, variantAva
   function chooseSimulator(simulator) {
     if (simulator === selected.value?.simulator) return;
     const options = aircraft.value.filter(p => p.simulator === simulator);
-    const preferred = libraryFor(lastAircraft.get(simulator))
+    const preferred = modelFor(lastAircraft.get(simulator))
       || options.find(p => p.qualifiedId === defaultStudioProfileKey)
       || options[0] || aircraft.value[0];
     if (preferred) choose(preferred.qualifiedId);
@@ -80,9 +81,15 @@ export function useStudioAircraft({ active, editor, load, preference, variantAva
 
   // Automatic detection and reconnects must never redirect an existing draft.
   watch([active, () => editor.canEdit, aircraft], ([visible, ready, available]) => {
-    if (!visible || !ready || !available.length || selected.value?.qualifiedId === editor.profileKey) return;
+    if (!visible || !ready || !available.length) return;
+    if (selected.value?.qualifiedId === editor.profileKey) {
+      // A backend restart can return an empty variant library to the family
+      // while the exact model remains selectable through its custom profile.
+      if (editor.libraryKey) load(selected.value);
+      return;
+    }
     const catalogue = live.aircraftCommandCatalogue;
-    const preferred = libraryFor(readStorageValue(preference)) || libraryFor(catalogue.panelProfileKey || catalogue.profileKey);
+    const preferred = modelFor(readStorageValue(preference)) || modelFor(catalogue.panelProfileKey || catalogue.profileKey);
     if (preferred) choose(preferred.qualifiedId);
     else chooseSimulator(profiles.selectedSimulator || available[0].simulator);
   }, { immediate: true });

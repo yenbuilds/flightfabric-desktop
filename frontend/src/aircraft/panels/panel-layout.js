@@ -364,7 +364,8 @@ export function createDefaultSystemPanels(find, guidance, catalogue = {}) {
     const upper = stackPanel('overhead', 'Overhead', [systemsAndSigns, switches(lights)]);
     if (systemsAndSigns.commandIds.length && upper.commandIds.length <= limits.controls) tablet.push(upper);
   }
-  const presets = Object.values(catalogue).filter(command => command.kind === 'preset' && isGridCommand(command));
+  const presets = Object.values(catalogue).filter(command =>
+    command.kind === 'preset' && command.mapped !== false && isGridCommand(command));
   const personal = presets.filter(command => command.id.startsWith('user.preset.'));
   const { cards, lights: phases, brightness } = presetGroups(presets.filter(command => !command.id.startsWith('user.')));
   const buttons = cards.filter(c => c.input.kind === 'none');

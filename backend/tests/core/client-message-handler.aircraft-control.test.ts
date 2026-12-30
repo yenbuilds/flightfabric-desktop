@@ -1531,6 +1531,33 @@ test('personal presets resolve the guide YAML and reject client-supplied actions
   });
 });
 
+test('cockpit presets preserve set day and set night aliases without accepting incomplete commands', async () => {
+  await withPersonalPresets(async ({ load, catalogue, interpret, userAircraft }) => {
+    const personal = 'user.preset.redEye', panel = 'configuration.lighting.cockpit';
+    load({
+      schemaVersion: 1, override: 'bundled/msfs/fbw-a32nx',
+      presets: { [personal]: { label: 'Red eye', steps: [{ command: panel, value: 12 }] } },
+      aliases: {
+        'set night': { command: personal },
+        'set day': { command: panel, value: 60 },
+        'start the': { command: personal },
+      },
+    });
+    assert.deepEqual(userAircraft.issues, []);
+    const live = catalogue();
+    assert.equal(interpret('set night', live).commandId, personal);
+    const day = interpret('set day', live);
+    assert.equal(day.commandId, panel);
+    assert.deepEqual(day.input, { value: 60 });
+    assert.equal(interpret('start the', live).reason, 'invalid-value');
+    for (const mode of ['day', 'night']) {
+      for (const phrase of [mode + ' cockpit', mode + ' cockpit lighting']) {
+        assert.equal(interpret(phrase, live).commandId, 'configuration.cockpit.' + mode, phrase);
+      }
+    }
+  });
+});
+
 test('Panel Studio and paired screens only advertise built-in phrases that personal overrides leave available', async () => {
   await withPersonalPresets(async ({ load, catalogue, interpret, send, userAircraft, capabilities }) => {
     const { projectServerMessageForClient: project } = require(resolveBackendPath('core', 'messages', 'server-message-projection.js'));
@@ -1544,7 +1571,7 @@ test('Panel Studio and paired screens only advertise built-in phrases that perso
         aliases: {
           'Night cockpit': { command: personal }, 'my private phrase': { command: personal },
           'lets hit it': { command: personal },
-          ...(both ? { 'set night cockpit': { command: personal } } : {}),
+          ...(both ? { 'night cockpit lighting': { command: personal } } : {}),
           'panel lights {value}': { command: all },
           'swap com {value}': { command: all },
         },
@@ -1555,7 +1582,7 @@ test('Panel Studio and paired screens only advertise built-in phrases that perso
       const paired = project(phone, { type: 'dataSources', controlCapabilities: { aircraftCommands: live } })
         .controlCapabilities.aircraftCommands;
       assert.equal(interpret('night cockpit', live).commandId, personal);
-      assert.equal(interpret('set night cockpit', live).commandId, both ? personal : night);
+      assert.equal(interpret('night cockpit lighting', live).commandId, both ? personal : night);
       assert.equal(interpret("let's hit it", live).commandId, personal);
       assert.equal(interpret('panel lights fifty percent', live).commandId, all);
       assert.equal(interpret('swap com one', live).commandId, all);
@@ -1564,7 +1591,7 @@ test('Panel Studio and paired screens only advertise built-in phrases that perso
         'a paired projection must not change the desktop catalogue');
       for (const entries of [design.commands, paired.commands, paired.inventory]) {
         const speech = id => entries.find(command => command.id === id).speech;
-        assert.deepEqual(speech(night).patterns, both ? [] : ['set night cockpit']);
+        assert.deepEqual(speech(night).patterns, both ? [] : ['night cockpit lighting']);
         assert(!speech('configuration.lights.takeoff').patterns.includes("let's hit it"));
         assert.equal(speech(panel).example, undefined);
         assert(!speech(panel).patterns.includes('panel lights {value}'));
@@ -1592,6 +1619,40 @@ test('Panel Studio and paired screens only advertise built-in phrases that perso
       assert(!patterns.includes('engage vor/loc') && !patterns.includes('engage vor loc'));
       assert.equal(patterns[0], 'engage localizer');
     }
+  });
+});
+
+test('Panel Studio uses the exact model catalogue with the shared family revision and saved IDs', async () => {
+  await withPersonalPresets(async ({ load, loader, send, calls, catalogue }) => {
+    const profileKey = 'bundled/msfs/pmdg-737', modelKey = profileKey + '-900';
+    const id = 'user.preset.ramp';
+    load({ schemaVersion: 1, override: modelKey, presets: {
+      [id]: { label: 'Ramp', steps: [{ command: 'lights.beacon.set', value: true }] },
+    } }, 'PMDG 737-800');
+    const token = buildProfileToken(loader);
+    assert.equal(token.profileKey, profileKey);
+    const request = { type: 'requestPanelStudio', profileKey, modelKey };
+    const design = await send('', request);
+    assert.equal(design.modelKey, modelKey);
+    assert.equal(design.profileKey, profileKey);
+    assert.deepEqual(design.catalogue.commands.find(item => item.id === id),
+      { id, kind: 'preset', group: 'presets', label: 'Ramp', input: { kind: 'none' } });
+    const publications = [];
+    const panels = [{ id: 'ground', name: 'Ground', commandIds: [id] }];
+    const edit = { ...request, type: 'savePanelStudio', revision: design.revision, panels };
+    const saved = await send('', edit, undefined, { broadcast: message => publications.push(message) });
+    assert.equal(saved.revision, 1);
+    assert.deepEqual(publications, [{ type: 'aircraftPanels', version: 2, ...token, revision: 1, panels }]);
+    const family = await send('', { type: 'requestPanelStudio', profileKey });
+    assert.deepEqual(family.panels, panels);
+    assert(!family.catalogue.commands.some(item => item.id === id));
+    assert(!catalogue().localCommands?.some(item => item.id === id));
+    assert.equal((await send('', edit)).error, 'conflict');
+    for (const message of [request, { ...edit, revision: 1 }]) {
+      assert.equal((await send('', { ...message, modelKey: 'bundled/msfs/pmdg-777' })).error, 'profile');
+    }
+    assert.deepEqual(buildProfileToken(loader), token);
+    assert.deepEqual(calls, []);
   });
 });
 
@@ -2807,6 +2868,8 @@ test('an existing variant library stays independent while empty and absent libra
     loader.setActiveProfile(variant);
     const token = buildProfileToken(loader);
     assert.deepEqual((await send('requestPanelStudio', { profileKey: variant })).panels, individual);
+    assert.equal((await send('requestPanelStudio', { profileKey: family, modelKey: variant })).error, 'profile');
+    assert.equal((await send('savePanelStudio', { profileKey: family, modelKey: variant, panels: [], revision: 1 })).error, 'profile');
     assert.deepEqual((await send('requestAircraftPanels', token)).panels, individual);
     assert.equal((await send('requestAircraftPanels', { ...token, profileKey: family })).error, 'profile');
     const renamed = [{ ...individual[0], name: 'Exterior lights' }];

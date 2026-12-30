@@ -194,7 +194,7 @@ function checkPress(event) {
     event.stopPropagation();
   }
 }
-const changed = computed(() => draft.value && draft.value.revision !== library.revision);
+const changed = computed(() => draft.value && (draft.value.libraryKey !== library.libraryKey || draft.value.revision !== library.revision));
 const existing = computed(() => draft.value && library.savedPanels.find(p => p.id === draft.value.id));
 const editorTitle = computed(() => existing.value ? `Edit ${existing.value.name}` : draft.value?.copy ? 'Edit copy' : 'New panel');
 const deleteTitle = computed(() => existing.value && `Delete “${existing.value.name}”?`);
@@ -386,6 +386,7 @@ function openDraft({ id, isDefaultPanel, name = 'My panel', commandIds = [], lay
     id: create ? undefined : id,
     name: create ? nextName(name) : name,
     copy: !!isDefaultPanel || copy,
+    libraryKey: library.libraryKey,
     revision: library.revision,
     position: create ? library.savedPanels.length : library.savedPanels.findIndex(panel => panel.id === id),
     commandIds: [...commandIds],
@@ -688,7 +689,7 @@ async function commit(action) {
       ...(panel.layout ? { layout: copyLayout(panel.layout) } : {}),
     });
   }
-  const ok = await library.save(next, panel.revision);
+  const ok = await library.save(next, panel.revision, panel.libraryKey);
   if (!ok || draft.value !== panel) return;
   if (!removePanel) {
     library.select(id);

@@ -31,6 +31,23 @@ const takeoffLightsProfiles = new Set([
   'microsoft-737-max-8', 'inibuilds-a320neo-v2', 'inibuilds-a321lr', 'inibuilds-tristar',
 ]);
 
+test('default preset grids keep mapped controls offline without advertising unmapped procedures', async () => {
+  const { createDefaultSystemPanels } = await import('../../frontend/src/aircraft/panels/panel-layout.js');
+  function presets(descriptors) {
+    const catalogue = Object.fromEntries(descriptors.map(command => [command.id, command]));
+    const { systems } = createDefaultSystemPanels(id => catalogue[id], null, catalogue);
+    return systems.find(panel => panel.defaultPanelKey === 'presets')?.commandIds || [];
+  }
+  for (const { qualifiedId, simulator, abstract } of loader.listProfiles()) {
+    if (abstract) continue;
+    const profile = loader.loadProfile(qualifiedId);
+    const expected = presets(buildPanelDesignCatalogue(profile).commands);
+    const capabilities = { simulator, actionTypes: [], integrationTransports: [] };
+    const { inventory } = buildAircraftControlCapabilities(profile, { capabilities }).aircraftCommands;
+    assert.deepEqual(presets(inventory), expected, qualifiedId);
+  }
+});
+
 test('Panel Studio and connected devices agree on complete radio pairs for each supported aircraft', async () => {
   const { defaultAircraftIntegrationRegistry: registry } = require(runtime('aircraft/integration-engine/index.js'));
   const { createDefaultSystemPanels, isGridCommand } = await import('../../frontend/src/aircraft/panels/panel-layout.js');

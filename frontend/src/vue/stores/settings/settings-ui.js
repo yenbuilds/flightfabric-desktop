@@ -165,6 +165,15 @@ export const useSettingsUiStore = defineStore('settingsUi', {
       this.restartActionBound = this._onRestartAction !== null;
     },
 
+    async requestConfirmedRestart() {
+      if (this.restartActionDisabled) return false;
+      const message = this.restartActionSaveRequired
+        ? 'Save your settings changes, then restart FlightFabric? The app will restart only after saving succeeds.'
+        : 'Restart FlightFabric now to apply the pending changes?';
+      if (!window.confirm(message)) return false;
+      return this.requestRestart();
+    },
+
     async requestRestart() {
       if (typeof this._onRestartAction !== 'function') return false;
       const result = await this._onRestartAction();

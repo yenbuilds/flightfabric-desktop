@@ -131,9 +131,11 @@ async function apply(command, input = value(command)) {
             <p v-if="command.description" class="mt-0.5 text-xs leading-relaxed text-gray-400">{{ command.description }}</p>
             <p v-if="phrase(command)" class="aircraft-command-voice-hint" :class="{ invisible: command.missing }">Say “{{ phrase(command) }}”</p>
             <p v-if="reference && controls.commandUnavailableReason(command.id)" class="mt-1 text-xs text-amber-300">{{ controls.commandUnavailableReason(command.id) }}</p>
+            <p v-if="reference && command.kind === 'preset' && layouts.panelNavigationReason" class="mt-1 text-xs text-warning">{{ layouts.panelNavigationReason }}</p>
           </div>
           <div v-if="reference" class="flex flex-wrap items-center gap-x-4 sm:justify-end">
             <button type="button" class="aircraft-command-add" :aria-label="`${showLabel(command)}: ${command.label}`"
+              :disabled="command.kind === 'preset' && !!layouts.panelNavigationReason"
               @click="emit('show-control', command)">{{ showLabel(command) }}</button>
             <button v-if="layouts.canEdit" type="button" class="aircraft-command-add"
               :aria-label="`Add ${command.label} to panel`" @click="emit('add-to-panel', command.id)">+ Add to panel</button>
@@ -193,7 +195,8 @@ async function apply(command, input = value(command)) {
   min-height: 48px !important;
 }
 .aircraft-command-add { display: block; color: rgb(var(--selection)); font-size: .8125rem; font-weight: 600; }
-.aircraft-command-add:hover { text-decoration: underline; }
+.aircraft-command-add:enabled:hover { text-decoration: underline; }
+.aircraft-command-add:disabled { color: rgb(var(--muted-foreground)); }
 .aircraft-command-panel .aircraft-command-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));

@@ -156,6 +156,9 @@ async function browser() {
     await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await ready('[data-aircraft-template="pmdg-737"]');
     async function checkAircraftDiscovery() {
+      // This flow checks the read-only preset cards. Earlier grid tests leave
+      // the panel library connected, unlike a standalone discovery run.
+      await evaluate("layoutTest.setPanelScope?.('read-only'); await layoutTest.settle();");
       async function click(selector) {
         const point = await evaluate(`const element=document.querySelector(${JSON.stringify(selector)});
           element.scrollIntoView({block:'nearest',behavior:'instant'});const r=element.getBoundingClientRect();
@@ -697,6 +700,29 @@ async function browser() {
             return r.width>=40 && r.height>=40 && r.left>=tile.left-1 && r.right<=tile.right+1 && r.bottom<=tile.bottom+1;
           });`), 'preset widgets stay inside their tile at ' + width);
       }
+      if (process.env.FF_PRESET_GRID_ONLY === '1') {
+        // PMDG's SDK can reconnect while a pilot edits an independent dimmer.
+        await click(target(dimmer));
+        await setInput(target(dimmer), '42');
+        await evaluate(`const input = document.querySelector('${target(dimmer)}');
+          const bounds = () => JSON.stringify(input.getBoundingClientRect());
+          const before = bounds();
+          for (const connected of [false, true]) {
+            layoutTest.setAircraftValues({});
+            layoutTest.setSdkControls(connected);
+            await layoutTest.settle();
+            await new Promise(requestAnimationFrame);
+            if (document.activeElement !== input || input.value !== '42' || bounds() !== before)
+              throw new Error('SDK change moved the cockpit dimmer or lost its focused draft');
+            for (const id of ['configuration.lights.takeoff', 'configuration.apu.start']) {
+              const tile = document.querySelector('[data-panel-command="' + id + '"]');
+              if (!tile || !!tile.querySelector('button:enabled') !== connected || tile.innerText.includes('Unavailable') === connected)
+                throw new Error(id + ' must stay in place and require a live SDK route');
+              if (!connected) tile.querySelector('button')?.click();
+            }
+          }`);
+        assert.equal(await evaluate('return layoutTest.sent.length;'), initialWrites, 'Unavailable SDK controls cannot dispatch');
+      }
       await setInput(target(courses), '360');
       assert(await evaluate("return document.querySelector('[data-panel-apply=\"flightGuidance.course.setBoth\"]').disabled;"));
       await setInput(target(courses), '125');
@@ -728,12 +754,37 @@ async function browser() {
       ], 'hold and release uses the same personal ID as voice');
       win.setContentSize(1440, 1000);
       if (process.env.FF_PRESET_GRID_ONLY === '1') {
+        const night = 'configuration.cockpit.night';
+        const findNight = async () => {
+          await click('[aria-label="Find controls"]');
+          await setInput('#aircraft-find-input', 'Night cockpit');
+        };
+        const checkEditingActions = async selector => {
+          await ready(selector);
+          assert(await evaluate(`const row = document.querySelector('${selector}');
+            return row.querySelector('button[aria-label^="Show preset"]').disabled
+              && row.innerText.includes('Finish editing your panel first.')
+              && row.querySelector('button[aria-label^="Add "]').matches(':enabled');`),
+            'Editing blocks Show preset with a visible reason and keeps Add to panel available');
+        };
+        const beforeEditing = await evaluate('return layoutTest.panels.revision;');
         await click('[aria-label="Find controls"]');
         await setInput('#aircraft-find-input', 'My evening lights');
         await click('[data-aircraft-search-result="user.preset.myLights"] button:last-child');
         await ready('[data-panel-offer]');
+        await findNight();
+        await checkEditingActions('[data-aircraft-search-result="' + night + '"]');
+        await click('[aria-label="Close Aircraft search"]');
         await click('.panel-start .ff-button-primary');
         await ready('[data-instrument="user.preset.myLights"]');
+        await click('[aria-label="Find controls"]');
+        await click('[aria-controls="aircraft-controls-modal"]');
+        await setInput('[data-aircraft-controls-modal] input[type="search"]', 'Night cockpit');
+        await checkEditingActions('[data-command-reference="' + night + '"]');
+        await click('[aria-label="Close aircraft controls"]');
+        await click('[aria-label="Close Aircraft search"]');
+        assert.deepEqual(await evaluate('return [layoutTest.panels.revision, layoutTest.sent.length];'),
+          [beforeEditing, initialWrites + 4], 'Browsing during editing never saves or dispatches');
         for (const [query, id] of [['Cockpit lighting', dimmer], ['taxi', 'lights.taxi.set']]) {
           await setInput('[aria-label="Find panel controls"]', query);
           await click('[data-panel-add="' + id + '"]');
@@ -758,11 +809,6 @@ async function browser() {
             return true;
           });
           await layoutTest.settle();`);
-        const night = 'configuration.cockpit.night';
-        const findNight = async () => {
-          await click('[aria-label="Find controls"]');
-          await setInput('#aircraft-find-input', 'Night cockpit');
-        };
         await findNight();
         await click('[data-aircraft-search-result="' + night + '"] button:last-child');
         await ready('[data-panel-offer]');

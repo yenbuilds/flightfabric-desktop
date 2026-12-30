@@ -742,15 +742,16 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
       let result: ReturnType<typeof aircraftPanelLibrary>;
       let catalogue: ReturnType<typeof buildPanelDesignCatalogue> | undefined;
       const profileKey = msg.profileKey;
+      const modelKey = studio ? msg.modelKey ?? profileKey : profileKey;
       try {
         if (studio) {
-          // Only the privileged desktop may open a different validated profile.
-          // Never resolve a client-supplied path or change the active profile.
+          // The model supplies controls. Only its PC-resolved library owns
+          // the panels and revision, including when a family shares a file.
           const entry = profileLoader.listProfiles().find((item: AnyRecord) =>
-            !item.abstract && item.qualifiedId === profileKey);
-          const profile = userAircraft.studio(profileKey) || (entry && profileLoader.loadProfile(entry.qualifiedId));
-          if (!profile || (userAircraft.get(profile)?.key ?? profile._profileKey) !== profileKey
-              || panelLibraryKey(profileKey) !== profileKey) {
+            !item.abstract && item.qualifiedId === modelKey);
+          const profile = userAircraft.studio(modelKey) || (entry && profileLoader.loadProfile(entry.qualifiedId));
+          if (!profile || (userAircraft.get(profile)?.key ?? profile._profileKey) !== modelKey
+              || panelLibraryKey(modelKey) !== profileKey) {
             ws.send(JSON.stringify({ ...reply, error: 'profile' }));
             return;
           }
@@ -769,6 +770,7 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
         return;
       }
       ws.send(JSON.stringify({ ...reply, ...result.library, catalogue, error: result.error,
+        ...(modelKey !== profileKey ? { modelKey } : {}),
         ...(!studio ? { profileRevision: msg.profileRevision } : {}) }));
       // Studio metadata and inactive aircraft layouts stay on the desktop.
       if (save && !result.error && profileKey === panelLibraryKey(userAircraft.get(profileLoader.getActiveProfile())?.key ?? profileLoader.getActiveProfileId())) {

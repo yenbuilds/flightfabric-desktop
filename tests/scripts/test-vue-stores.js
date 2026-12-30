@@ -370,7 +370,8 @@ async function main() {
     const personal = preset('user.preset.evening');
     const activate = localCommands => controls.applyControlCapabilities({ aircraftCommands: {
       profileKey, profileRevision:1, commands:builtIn, localCommands,
-      inventory:[{ ...preset('configuration.lights.landing'), supported:false }],
+      inventory:[{ ...preset('configuration.lights.landing'), supported:false, mapped:true },
+        { ...preset('configuration.lights.afterTakeoff'), supported:false, mapped:false }],
     } });
     try {
       activate([personal]);
@@ -378,14 +379,15 @@ async function main() {
       panels.open();
       panels.receive({ ...requests.at(-1), panels:[], revision:0 });
       const find = id => panels.available.find(panel => panel.id === 'builtin:' + id);
-      assert.deepEqual(find('presets').commandIds, ['configuration.lights.takeoff','configuration.lights.afterLanding',
+      assert.deepEqual(find('presets').commandIds, ['configuration.lights.takeoff','configuration.lights.landing','configuration.lights.afterLanding',
         'configuration.cockpit.night','configuration.lighting.cockpit','configuration.lighting.flood']);
+      assert(!controls.getAircraftCommand('configuration.lights.landing'), 'an unavailable tile cannot grant execution');
       assert.deepEqual(find('my-presets').commandIds, [personal.id]);
       assert.deepEqual(panels.savedPanels, [], 'no write or library seed is needed');
       for (const panel of [find('presets'), find('my-presets')]) {
         const file = readPanelFile(writePanelFile(panel, profileKey));
         assert.deepEqual(file, { name: panel.name, commandIds: panel.commandIds, layout: panel.layout, profileKey });
-        for (const id of file.commandIds) assert.ok(isGridCommand(controls.getAircraftCommand(id)));
+        for (const id of file.commandIds) assert.ok(isGridCommand(panels.layoutCommands[id]));
       }
       assert.ok(requiresPanelHold(personal.id) && canHoldToActivate(personal), 'the hold is independent of file options');
       assert.ok(requiresPanelHold('configuration.apu.start'));
@@ -970,6 +972,41 @@ async function main() {
       'requestPresetStudio','savePresetStudio','requestPresetStudio']);
   });
 
+  await test('new presets cannot reuse a saved button across variants or after deletion', () => {
+    resetStoreTestContext();
+    const studio = usePresetStudioStore(), sent = [];
+    const command = 'lights.beacon.set';
+    const family = 'bundled/msfs/pmdg-737', variant = family + '-900';
+    const reply = presets => studio.receive({ ...sent.at(-1), ok:true, revision:String(sent.length), presets, aliases:{},
+      catalogue:{ commands:[{ id:command, label:'Beacon', input:{ kind:'boolean' } }] } });
+    studio.connect('full-control', message => { sent.push(message); return true; });
+    function create(label, value) {
+      assert(studio.start('create'));
+      studio.draft.label = label;
+      studio.add(command);
+      const id = studio.validation.preset.id;
+      studio.draft.steps[0].value = value;
+      assert(studio.save());
+      const { type, preset } = sent.at(-1).edit;
+      assert.equal(type, 'create');
+      assert.equal(preset.id, id, 'preview and save share a single draft ID');
+      assert.match(id, /^user\.preset\.[a-z][A-Za-z0-9]{0,63}$/);
+      reply([preset]);
+      return id;
+    }
+    studio.load(family);
+    reply([]);
+    const departure = create('出発準備', true);
+    studio.load(variant);
+    reply([]);
+    const arrival = create('到着準備', false);
+    assert.notEqual(arrival, departure, 'distinct commands on a shared layout');
+    assert(studio.remove(arrival));
+    reply([]);
+    assert.notEqual(create('到着準備', true), arrival, 'a deleted preset may still have a saved tile');
+    studio.$dispose();
+  });
+
   await test('Preset Studio keeps an unconfirmed delete visible across selection until reload', () => {
     resetStoreTestContext();
     const studio = usePresetStudioStore(), sent = [];
@@ -984,6 +1021,7 @@ async function main() {
     assert(studio.start('duplicate'));
     assert(studio.save());
     const copy = sent[1].edit.preset;
+    assert.notEqual(copy.id, original.id);
     reply(sent[1], 'saved', [original, copy]);
     assert(studio.saved);
 
@@ -1009,6 +1047,7 @@ async function main() {
     reply(sent[3], 'deleted', [original]);
     assert(!studio.error && !studio.needsReload && !studio.saved);
     assert(studio.start('update'));
+    assert.equal(studio.validation.preset.id, original.id, 'a legacy ID survives editing');
   });
 
   await test('Preset Studio reconnects to the draft revision and never retries a write or changes aircraft', () => {
@@ -1157,6 +1196,35 @@ async function main() {
     assert.equal(sent.length, 2);
   });
 
+  await test('Preset Studio distinguishes a numbered scene from a spoken brightness setting', () => {
+    resetStoreTestContext();
+    const studio = usePresetStudioStore(), sent = [];
+    const id = 'user.preset.reading', phrase = 'Panel lights scene one';
+    const lights = 'configuration.lighting.all';
+    const preset = { id, label:'Reading', phrases:[phrase], steps:[{ command:lights, value:30 }] };
+    studio.connect('full-control', m => { sent.push(m); return true; });
+    assert(studio.load('bundled/msfs/fbw-a32nx'));
+    const snapshot = { ok:true, revision:'r', presets:[preset],
+      aliases:{ 'panel lights {value}':{ command:lights }, [phrase.toLowerCase()]:{ command:id } },
+      catalogue:{ commands:[{ id:lights, label:'All lights', input:{ kind:'number', min:0, max:100, step:1, units:'percent' },
+        speech:{ patterns:['all lights {value}'] } }] } };
+    studio.receive({ ...sent[0], ...snapshot });
+    assert(studio.start('update'));
+    studio.draft.label = 'Reading lights';
+    assert(studio.validation.preset, studio.validation.error);
+    for (const conflict of ['Panel lights fifty', 'Panel lights fifty percent']) {
+      studio.draft.phrases = conflict;
+      assert(!studio.save(), conflict);
+      assert.match(studio.validation.error, /already assigned/);
+    }
+    assert.equal(sent.length, 1);
+    studio.draft.phrases = phrase;
+    assert(studio.save());
+    assert.deepEqual(sent[1].edit.preset, { ...preset, label:'Reading lights' });
+    studio.receive({ ...sent[1], ...snapshot, revision:'r2', presets:[sent[1].edit.preset] });
+    assert.equal(studio.selected.label, 'Reading lights');
+  });
+
   await test('Panel Studio owns a separate profile, catalogue and requests across late replies and reconnection', async () => {
     resetStoreTestContext();
     const live = useAircraftControlsStore(), studio = usePanelStudioStore(), design = usePanelCatalogueStore();
@@ -1203,6 +1271,52 @@ async function main() {
     assert.equal(studio.selected.name, 'Taxi');
     assert.equal(live.aircraftCommandCatalogue.profileKey, first);
     assert.deepEqual(sent.map(r => r.type), ['requestPanelStudio','requestPanelStudio','savePanelStudio','requestPanelStudio','requestPanelStudio']);
+    studio.$dispose();
+  });
+
+  await test('Studio keeps a model catalogue through shared saves and live family updates', async () => {
+    const { storage } = resetStoreTestContext();
+    const studio = usePanelStudioStore(), design = usePanelCatalogueStore(), sent = [];
+    const family = 'bundled/msfs/pmdg-737', variant = family + '-900';
+    const ramp = { id:'user.preset.ramp', label:'Ramp', kind:'preset', input:{ kind:'none' } };
+    const panels = [{ id:'ground', name:'Ground', commandIds:[ramp.id] }];
+    const reply = (request, commands) => studio.receive({ ...request, studio:true, revision:0, panels:[], catalogue:{ commands } });
+    studio.connect('full-control', message => { sent.push(message); return true; });
+    studio.chooseAircraft(family);
+    const first = studio.open();
+    studio.chooseAircraft(variant, family);
+    assert.equal(await first, false);
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].profileKey, family);
+    assert.equal(sent[1].modelKey, variant);
+    reply(sent[0], []);
+    assert.equal(studio.revision, null, 'a late reply from the same library cannot replace the model');
+    reply(sent[1], [ramp]);
+    assert.equal(studio.profileKey, variant);
+    assert.equal(design.aircraftCommandCatalogue.profileKey, variant);
+    assert.equal(studio.selected.id, 'builtin:my-presets');
+    assert(studio.chooseAircraft(variant, family));
+    assert.equal(await studio.save(panels, 0, variant), false, 'a draft from a former library cannot reuse the family revision');
+    assert.equal(sent.length, 2, 'unchanged ownership and a stale draft issue no requests');
+    const saving = studio.save(panels, 0, family);
+    const save = sent.at(-1);
+    assert.equal(save.profileKey, family);
+    assert.equal(save.modelKey, variant);
+    assert.equal(studio.chooseAircraft(family), false);
+    studio.receive({ profileKey:family, profileRevision:5, panels, revision:1 });
+    assert(studio.busy, 'a broadcast cannot acknowledge a save');
+    studio.receive({ ...save, studio:true, revision:1 });
+    assert.equal(await saving, true);
+    studio.select('ground');
+    assert.equal(storage.getItem('ff_panel_studio_selection:' + family), 'ground');
+    studio.receive({ profileKey:family, profileRevision:5, panels:[{ ...panels[0], name:'Gate' }], revision:2 });
+    assert.equal(studio.selected.name, 'Gate');
+    assert(design.getAircraftCommand(ramp.id));
+    studio.chooseAircraft(family);
+    assert.equal(sent.length, 4);
+    assert.equal(sent.at(-1).modelKey, undefined);
+    reply(sent.at(-1), []);
+    assert(!design.getAircraftCommand(ramp.id));
     studio.$dispose();
   });
 
@@ -1567,6 +1681,67 @@ async function main() {
     restarted.$dispose();
     live.$dispose();
     design.$dispose();
+  });
+
+  await test('a pinned Presets grid uses the aircraft inventory while X-Plane connects', () => {
+    const { storage } = resetStoreTestContext();
+    const controls = useAircraftControlsStore(), panels = useAircraftPanelsStore(), sent = [];
+    const profileKey = 'bundled/xplane/laminar-737-800', pin = 'ff_aircraft_panel_start:' + profileKey;
+    const takeoff = { id: 'configuration.lights.takeoff', kind: 'preset', input: { kind: 'none' } };
+    const publish = commands => controls.applyControlCapabilities({ aircraftCommands: {
+      profileKey, profileRevision: 1, configurationId: 'laminar-737-800', inventory: [takeoff], commands,
+    } });
+    storage.setItem(pin, 'builtin:presets');
+    panels.connect('aircraft-control', message => { sent.push(message); return true; });
+    publish([]);
+    panels.receive({ ...sent[0], revision: 0, panels: [] });
+    assert.equal(storage.getItem(pin), 'builtin:presets');
+    assert.equal(panels.selected.id, 'builtin:presets');
+    assert.deepEqual(panels.selected.commandIds, [takeoff.id]);
+    assert(!controls.getAircraftCommand(takeoff.id), 'inventory cannot grant execution');
+    assert.equal(panels.showRequested, true);
+    panels.showRequested = false;
+    publish([takeoff]);
+    assert(controls.getAircraftCommand(takeoff.id));
+    assert.equal(panels.selected.id, 'builtin:presets');
+    assert.equal(panels.showRequested, false);
+    assert.equal(sent.length, 1);
+    panels.$dispose();
+  });
+
+  await test('My presets can return after the library reply without taking over a newer choice', () => {
+    for (const choice of ['wait', 'panel', 'tab', 'repin', 'failed load']) {
+      const { storage } = resetStoreTestContext();
+      const controls = useAircraftControlsStore(), panels = useAircraftPanelsStore(), tabs = useTabsStore(), sent = [];
+      const profileKey = 'bundled/msfs/pmdg-737', pin = 'ff_aircraft_panel_start:' + profileKey;
+      const personal = { id: 'user.preset.ramp', label: 'Ramp', kind: 'preset', input: { kind: 'none' } };
+      const publish = localCommands => controls.applyControlCapabilities({ aircraftCommands: {
+        profileKey, profileRevision: 1, commands: [{ id: 'lights.taxi.set' }, { id: 'lights.beacon.set' }], localCommands,
+      } });
+      storage.setItem(pin, 'builtin:my-presets');
+      publish([]);
+      panels.connect('aircraft-control', message => { sent.push(message); return true; });
+      if (choice === 'failed load') {
+        panels.receive({ ...sent[0], error: 'unavailable' });
+        panels.receive({ profileKey, profileRevision: 1, revision: 1, panels: [] });
+      } else panels.receive({ ...sent[0], revision: 0, panels: [] });
+      assert.equal(storage.getItem(pin), 'builtin:my-presets');
+      assert.deepEqual(panels.available.map(panel => panel.id), ['builtin:exterior-lights']);
+      assert.equal(panels.showRequested, false);
+      if (choice === 'panel') panels.select('builtin:exterior-lights');
+      if (choice === 'tab') tabs.requestTabChange('settings');
+      if (choice === 'repin') panels.togglePin();
+      publish([personal]);
+      assert.equal(panels.selected.id, ['panel', 'repin'].includes(choice) ? 'builtin:exterior-lights' : 'builtin:my-presets');
+      assert.equal(panels.showRequested, choice === 'wait');
+      if (choice === 'tab') assert.equal(tabs.activeTabId, 'settings');
+      panels.showRequested = false;
+      publish([]);
+      publish([personal]);
+      assert.equal(panels.showRequested, false, 'a reconnect cannot replay startup navigation');
+      assert.equal(sent.length, 1);
+      panels.$dispose();
+    }
   });
 
   await test('restoring a pinned panel does not navigate away from a newer tab selection', () => {
