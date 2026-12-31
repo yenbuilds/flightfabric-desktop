@@ -120,6 +120,7 @@ export const usePresetStudioStore = defineStore('presetStudio', () => {
   function receive(message) {
     if (!pending || pending.requestId !== message.requestId || profileKey.value !== message.profileKey) return;
     if (message.ok === false && message.error) {
+      if (saving.value && message.needsReload === true) needsReload.value = true;
       error.value = message.error;
       retire();
       return;

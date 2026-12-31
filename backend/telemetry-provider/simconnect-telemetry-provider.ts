@@ -663,6 +663,7 @@ function buildAircraftChangedPayload({
 class SimConnectTelemetryProvider {
   [key: string]: any;
   private _liveControlSession = new AbortController();
+  private _combinedControlSession?: { flight: AbortSignal; sidecar: AbortSignal; signal: AbortSignal };
 
   constructor() {
     this._connected = false;
@@ -789,8 +790,16 @@ class SimConnectTelemetryProvider {
   getLiveControlSignal(): AbortSignal {
     if (!this._isLiveForControl()) return AbortSignal.abort();
     if (this._liveControlSession.signal.aborted) this._liveControlSession = new AbortController();
+    const flight = this._liveControlSession.signal;
     const sidecar = this._lvarBridge?._started && this._lvarBridge.controlSessionSignal;
-    return sidecar ? AbortSignal.any([this._liveControlSession.signal, sidecar]) : this._liveControlSession.signal;
+    if (!sidecar) return flight;
+    // Node keeps cancellation bookkeeping on both source signals for their
+    // lifetime. Compose once per live connection, not once per preset step.
+    const current = this._combinedControlSession;
+    if (current?.flight === flight && current.sidecar === sidecar) return current.signal;
+    const signal = AbortSignal.any([flight, sidecar]);
+    this._combinedControlSession = { flight, sidecar, signal };
+    return signal;
   }
 
   _disconnectSimulator() {

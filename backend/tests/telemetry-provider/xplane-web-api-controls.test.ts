@@ -6,7 +6,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const http = require('node:http');
-const { on, once } = require('node:events');
+const { getEventListeners, on, once } = require('node:events');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { WebSocketServer } = require('ws');
@@ -2140,10 +2140,16 @@ test('replay preserves delivery of a pending write and cancels commands queued b
   assert.equal((await voice.send('set speed two hundred')).confirmedValue, 200);
 });
 
+function controlListenerCounts({ provider }: FakeServer) {
+  return [provider.controlSession.signal, provider.getLiveControlSignal()]
+    .map(signal => getEventListeners(signal, 'abort').length);
+}
+
 test('writes recheck the panel, flight state and profile revision after the name lookup', async (t) => {
   const fake = await startFakeWebApi();
   t.after(fake.close);
   const voice = desktopVoiceConnection(fake);
+  const baseline = controlListenerCounts(fake);
   for (const block of ['auth_required', 'sim_state_blocked', 'stale_profile']) {
     fake.intercept((_method, url) => {
       if (url.pathname.endsWith('/datarefs')) {
@@ -2155,10 +2161,37 @@ test('writes recheck the panel, flight state and profile revision after the name
     });
     const result = await voice.send('set flaps five');
     assert.equal(result.code, block);
+    assert.deepEqual(controlListenerCounts(fake), baseline);
     voice.ws.readyState = 1;
     voice.state.inMenu = false;
   }
   assert.equal(fake.requests.some(r => r.method === 'PATCH'), false);
+});
+
+test('a panel disconnect during stock 737 command lookup prevents the press and allows immediate retry', async (t) => {
+  const aircraft = laminar737Parked();
+  const fake = await startFakeWebApi(aircraft);
+  t.after(fake.close);
+  const voice = desktopVoiceConnection(fake);
+  const baseline = controlListenerCounts(fake);
+  fake.intercept((method, url) => {
+    if (method === 'GET' && url.pathname.endsWith('/commands')) voice.ws.readyState = 3;
+    return false;
+  });
+  const stopped = await voice.send('taxi lights on');
+  assert.equal(stopped.code, 'auth_required');
+  assert.notEqual(stopped.executionStarted, true);
+  assert.equal(fake.requests.some(r => r.method !== 'GET'), false);
+  assert.equal(aircraft.get('laminar/B738/toggle_switch/taxi_light_brightness_pos'), 0);
+  assert.deepEqual(controlListenerCounts(fake), baseline);
+
+  // An unsent command must not consume the switch cooldown. OFF to BRIGHT takes two presses.
+  fake.intercept(() => false);
+  const retry = await desktopVoiceConnection(fake).send('taxi lights on');
+  assert.equal(retry.ok, true, retry.error);
+  assert.equal(activated(fake, 'laminar/B738/toggle_switch/taxi_light_brightness_pos_dn'), 2);
+  assert.equal(aircraft.get('laminar/B738/toggle_switch/taxi_light_brightness_pos'), 2);
+  assert.deepEqual(controlListenerCounts(fake), baseline);
 });
 
 test('readback mismatch, missing data and disconnect never confirm or repeat an accepted write', async (t) => {

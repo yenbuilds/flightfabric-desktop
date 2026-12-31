@@ -936,19 +936,25 @@ aliases:
         const { requestId, profileKey, revision, edit, type:actual } = messages.at(-1);
         assert.equal(profileKey, expected);
         assert.equal(actual, type);
-        const { profile, ...snapshot } = edit ? savePresetStudio(root, profileKey, revision, edit) : readPresetStudio(root, profileKey);
-        const response = { ...snapshot, type:'presetStudio', ok:true, requestId, profileKey, catalogue:buildPresetDesignCatalogue(profile) };
+        const response = { type:'presetStudio', requestId, profileKey };
+        try {
+          const { profile, ...snapshot } = edit ? savePresetStudio(root, profileKey, revision, edit) : readPresetStudio(root, profileKey);
+          Object.assign(response, snapshot, { ok:true, catalogue:buildPresetDesignCatalogue(profile) });
+        } catch (error) {
+          if (!error.needsReload) throw error;
+          Object.assign(response, { ok:false, needsReload:true, error:error.message });
+        }
         if (!deliver) return response;
         await evaluate(`workbenchTest.presets.receive(${JSON.stringify(response)});`);
         await wait(80);
       }
       const targets = () => evaluate("return Array.from(document.querySelectorAll('#tab-preset-studio .target'),e=>e.textContent);");
-      async function reconnect() {
+      async function reconnect(expected = key) {
         await evaluate('workbenchTest.presets.disconnect();');
         assert(!await evaluate("return !!document.querySelector('[data-preset-name]');"));
         await evaluate('workbenchTest.preparePresets();');
         assert(await evaluate("return document.querySelector('[data-save-preset]').disabled;"));
-        await reply('requestPresetStudio');
+        await reply('requestPresetStudio', expected);
       }
       await reply('requestPresetStudio', 'bundled/msfs/fenix-a320');
       assert.equal(await evaluate("return localStorage.getItem('ff_preset_studio_profile');"), 'bundled/msfs/fenix-a320',
@@ -1051,6 +1057,16 @@ aliases:
       await reply('savePresetStudio');
       await pick('[data-delete-preset]');
       assert(await evaluate("return document.activeElement.textContent==='Cancel';"));
+      const changedFile = fs.readFileSync(file,'utf8') + '# external change before delete\n';
+      fs.writeFileSync(file, changedFile);
+      await pick('[data-confirm-delete]');
+      await reply('savePresetStudio');
+      assert.equal(fs.readFileSync(file,'utf8'), changedFile);
+      assert(await evaluate(`return document.activeElement.matches('#tab-preset-studio .reload') &&
+        document.querySelector('[data-delete-preset]').disabled;`), 'a rejected delete offers Reload before editing again');
+      await pick('.reload');
+      await reply('requestPresetStudio');
+      await pick('[data-delete-preset]');
       await pick('[data-confirm-delete]');
       await reply('savePresetStudio');
       await pick('[data-new-preset]');
@@ -1061,6 +1077,20 @@ aliases:
       await fill('[data-preset-phrases]','custom lighting');
       const customId = await evaluate('return workbenchTest.presets.validation.preset.id;');
       const baseline = fs.readFileSync(file,'utf8');
+      fs.appendFileSync(file, '# manual edit\n');
+      await pick('[data-preview-preset]');
+      await pick('[data-save-preset]');
+      await reply('savePresetStudio');
+      assert(await evaluate(`return document.querySelector('[data-save-preset]').disabled &&
+        document.activeElement.matches('[data-check-draft]') && !workbenchTest.presets.save();`),
+        'a stale save keeps the draft and offers a file check before another write');
+      assert.equal(fs.readFileSync(file,'utf8'), baseline + '# manual edit\n');
+      fs.writeFileSync(file, baseline);
+      await pick('[data-check-draft]');
+      await reply('requestPresetStudio');
+      assert(await evaluate("return document.activeElement.matches('[data-preview-preset]');"),
+        'the preview has an enabled keyboard destination after the file is restored');
+      await pick('[data-preview-preset]');
       fs.appendFileSync(file, '# manual edit\n');
       await reconnect();
       assert(await evaluate("return document.querySelector('[data-save-preset]').disabled && document.querySelector('[data-preset-name]').value==='Custom lighting';"));
@@ -1081,12 +1111,14 @@ aliases:
       await wait(150);
       await pick('[data-save-preset]');
       await reply('savePresetStudio', key, false); // The file changed but the acknowledgement was lost.
+      const saves = () => evaluate("return workbenchTest.sent.filter(m=>m.type==='savePresetStudio').length;");
+      const beforeReconnect = await saves();
       await reconnect();
       assert(await evaluate("return document.querySelector('[data-save-preset]').disabled;"));
       await pick('[data-discard-draft]');
       await reply('requestPresetStudio');
       assert(await evaluate(`return !!document.querySelector('[data-preset="${customId}"]');`));
-      assert.equal(await evaluate("return workbenchTest.sent.filter(m=>m.type==='savePresetStudio').length;"), 4, 'reconnect never replays a save');
+      assert.equal(await saves(), beforeReconnect, 'reconnect never replays a save');
       const saved = readPresetStudio(root, key);
       assert.deepEqual(saved.presets.map(p => p.steps.map(s => s.value)), [[30,50],[90,15],[45]]);
       assert.equal(saved.aliases['custom lighting'].command, customId);
@@ -1186,6 +1218,60 @@ presets:
       assert.deepEqual(await targets(), ['30 %','50 %']);
       assert.equal(fs.readFileSync(variantFile, 'utf8'), variantYaml);
       assert.equal(fs.readFileSync(file, 'utf8'), beforeXP);
+
+      // A backend restart can drop a variant from the picker while its draft is open.
+      await chooseAircraft(variant, '#preset-variant');
+      await reply('requestPresetStudio', variant);
+      await pick('[data-edit-preset]');
+      fs.renameSync(variantFile, variantFile + '.bak');
+      await reconnect(variant);
+      assert(await evaluate("return !document.querySelector('#preset-variant') && document.querySelector('[data-save-preset]').disabled;"));
+      await pick('[data-discard-draft]');
+      await reply('requestPresetStudio');
+      assert.deepEqual(await targets(), ['30 %','50 %'], 'discard returns to the visible family library');
+      await pick('[data-copy-preset]');
+      await pick('[data-save-preset]');
+      await reply('savePresetStudio');
+      assert(!fs.existsSync(variantFile), 'saving a family preset must not recreate the vanished override');
+
+      // Extend a default to the limit with a procedure, switches, selectors and a numeric target.
+      await pick('[data-preset="configuration.cockpit.night"]');
+      await pick('[data-copy-preset]');
+      const nightCopyId = await evaluate('return workbenchTest.presets.draft.id;');
+      assert.equal(await evaluate("return document.querySelector('[data-preset-name]').value;"), 'Night cockpit (copy)');
+      const additions = [
+        ['configuration.lights.afterLanding'], ['lights.logo.set', true], ['lights.wing.set', false],
+        ['lights.wheelWell.set', false], ['cabin.seatBelts.set', 'on'], ['cabin.noSmoking.set', 'auto'],
+        ['navigation.captain.range', '10'], ['navigation.firstOfficer.range', '20'],
+        ['surfaces.autobrake.set', 'off'], ['radios.com1.setStandby', 124.875],
+      ];
+      for (const [id, value] of additions) {
+        await pick('[data-add-step="' + id + '"]');
+        if (value !== undefined) {
+          const input = typeof value === 'number' ? 'input' : 'select';
+          await fill('[data-step="' + id + '"] ' + input, String(value));
+        }
+      }
+      assert(await evaluate(`return !document.querySelector('[data-add-step]:enabled')
+        && document.querySelectorAll('[data-step]').length === 12;`));
+      await pick('[data-step="radios.com1.setStandby"] [data-move="0"]');
+      await pick('[data-add-step="radios.com1.setStandby"]');
+      assert(await evaluate("return document.querySelector('[data-save-preset]').disabled;"), 'a new step cannot reuse a removed target');
+      await fill('[data-step="radios.com1.setStandby"] input', '124.875');
+      await pick('[data-preview-preset]');
+      const previewed = ['25 %', '45 %', '', 'On', 'Off', 'Off', 'on', 'auto', '10', '20', 'off', '124.875 MHz'];
+      assert.deepEqual(await targets(), previewed);
+      await pick('[data-save-preset]');
+      await reply('savePresetStudio');
+      await pick('.reload');
+      await reply('requestPresetStudio');
+      assert.deepEqual(await targets(), previewed);
+      assert.deepEqual(readPresetStudio(root, key).presets.find(p => p.id === nightCopyId).steps, [
+        { command:'configuration.lighting.cockpit', value:25 }, { command:'configuration.lighting.displays', value:45 },
+        ...additions.map(([command, value]) => value === undefined ? { command } : { command, value }),
+      ]);
+      await pick('[data-preset="configuration.cockpit.night"]');
+      assert.deepEqual(await targets(), ['25 %', '45 %'], 'the original default is unchanged');
 
       const dreamliner = 'bundled/msfs/asobo-787';
       await chooseAircraft(dreamliner);

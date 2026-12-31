@@ -495,8 +495,9 @@ const catalogueActions = {
       .filter(({ command, label, text }) => (includePresets || command.kind !== 'preset')
         && (!group || command.group === group)
         && (!needle || label.includes(needle) || (spoken ? spoken.commandId === command.id : text.includes(needle))))
-      .map(entry => ({ ...entry, rank: !needle || entry.label === needle ? 0
-        : entry.label.includes(needle) ? 1 : 2 }))
+      // A personal phrase can be the exact label of a different built-in preset.
+      .map(entry => ({ ...entry, rank: spoken?.commandId === entry.command.id ? -1
+        : !needle || entry.label === needle ? 0 : entry.label.includes(needle) ? 1 : 2 }))
       .sort((a, b) => a.rank - b.rank || a.command.label.localeCompare(b.command.label)
         || a.command.id.localeCompare(b.command.id))
       .map(entry => entry.command);

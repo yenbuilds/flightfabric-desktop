@@ -1838,6 +1838,112 @@ test('personal presets own every affected switch across waits and retire after a
   });
 });
 
+test('personal presets respect a shared course selector cooldown and recheck the live session before the next write', async t => {
+  await withPersonalPresets(async ({ load, send, pc }) => {
+    const id = 'user.preset.courses';
+    const captain = 'flightGuidance.course.captain', firstOfficer = 'flightGuidance.course.firstOfficer';
+    load({ schemaVersion: 1, override: 'bundled/msfs/pmdg-737', presets: {
+      [id]: { label: 'Set courses', steps: [{ command: captain, value: 271 }, { command: firstOfficer, value: 273 }] },
+    } }, 'PMDG 737-800');
+    // Keep the real provider's SDK route, readback and shared 450 ms guard.
+    const { SimConnectTelemetryProvider } = require(resolveBackendPath('telemetry-provider', 'simconnect-telemetry-provider.js'));
+    const { LvarSidecarBridge } = require(resolveBackendPath('telemetry-provider', 'lvar-sidecar-bridge.js'));
+    const provider = new SimConnectTelemetryProvider();
+    const selected = { courseLeftDeg: 180, courseRightDeg: 180 };
+    const writes = [];
+    let snapshotSequence = 1;
+    provider._connected = provider._simRunning = true;
+    provider._sdkBridge = { isDataConnected: () => true, getSnapshot: () => ({
+      status: 'running', adapterId: 'clientdata-manifest', snapshotSequence, normalized: { automation: { ap: { selected } } },
+    }) };
+    const bridge = new LvarSidecarBridge();
+    bridge._started = true;
+    const receive = message => bridge._onStdout(JSON.stringify(message) + '\n');
+    receive({ type: 'status', state: 'connected' });
+    let loseSecondReply = false;
+    let lateReply!: () => void;
+    bridge._proc = { stdin: { write(payload) {
+      const { name: command, requestId, value } = JSON.parse(payload);
+      writes.push([command, value]);
+      setTimeout(() => {
+        if (command === '#84132') selected.courseLeftDeg = value;
+        if (command === '#84133') selected.courseRightDeg = value;
+        snapshotSequence++;
+        const ack = () => receive({ type: 'sendSdkEventAck', requestId, ok: true, sendId: requestId });
+        if (loseSecondReply && command === '#84133') lateReply = ack;
+        else ack();
+      }, 100);
+    } } };
+    provider._lvarBridge = bridge;
+    provider._ensureControlWriteBridge = async () => bridge;
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+    const advance = async ms => {
+      await new Promise(resolve => setImmediate(resolve));
+      t.mock.timers.tick(ms);
+      await new Promise(resolve => setImmediate(resolve));
+    };
+    const run = () => send(id, {}, pc, { provider });
+    const firstSession = provider.getLiveControlSignal();
+    const complete = run();
+    await advance(100);
+    await advance(349);
+    assert.deepEqual(writes, [['#84132', 271]]);
+    await advance(101);
+    await advance(100);
+    const result = await complete;
+    assert.equal(result.confirmed, true, result.code);
+    assert.deepEqual(writes, [['#84132', 271], ['#84133', 273]]);
+    assert.equal(provider.getLiveControlSignal(), firstSession, 'each step shares the same live session');
+
+    await advance(500);
+    selected.courseLeftDeg = selected.courseRightDeg = 180;
+    snapshotSequence++;
+    writes.length = 0;
+    const interrupted = run();
+    await advance(100);
+    const other = buildWs({ aircraftControl: true });
+    assert.equal((await send(firstOfficer, { input: { value: 90 } }, other, { provider })).code, 'action_in_progress');
+    provider._handleRustSystemEvent({ name: 'SimStop' });
+    provider._handleRustSystemEvent({ name: 'SimStart' });
+    await advance(500);
+    const stopped = await interrupted;
+    assert.equal(stopped.code, 'sim_state_blocked');
+    assert.equal(stopped.completedStepCount, 1);
+    assert.deepEqual(writes, [['#84132', 271]], 'no replay or second write after the session changed');
+    assert.equal(firstSession.aborted, true);
+    assert.notEqual(provider.getLiveControlSignal(), firstSession);
+    const retry = run();
+    await advance(100);
+    assert.equal((await retry).confirmed, true, 'a fresh run skips the already confirmed selector');
+    assert.deepEqual(writes, [['#84132', 271], ['#84133', 273]]);
+
+    // The second selector moves but the acknowledgement never reaches the bridge.
+    await advance(500);
+    selected.courseLeftDeg = selected.courseRightDeg = 180;
+    snapshotSequence++;
+    writes.length = 0;
+    loseSecondReply = true;
+    const lost = run();
+    await advance(100);
+    await advance(450);
+    await advance(100);
+    assert.equal(bridge._pendingRequests.size, 1);
+    await advance(3900);
+    const timeout = await lost;
+    assert.equal(timeout.code, 'action_failed');
+    assert.equal(timeout.executionStarted, true);
+    assert.equal(timeout.completedStepCount, 1);
+    assert.equal(bridge._pendingRequests.size, 0);
+    assert.equal(provider._aircraftIntegrationActionsInFlight.size, 0);
+    const repeated = await run();
+    assert.equal(repeated.confirmed, true);
+    assert.equal(repeated.noOp, true);
+    lateReply();
+    assert.equal(bridge._pendingRequests.size, 0);
+    assert.deepEqual(writes, [['#84132', 271], ['#84133', 273]], 'neither the retry nor the late reply repeats the writes');
+  });
+});
+
 test('personal presets preserve each independent readback and earlier unconfirmed results in a full local profile', async () => {
   await withPersonalPresets(async ({ load, userAircraft, send, calls, provider }) => {
     const id = 'user.preset.cabin';
@@ -2604,6 +2710,12 @@ test('Preset Studio edits offline without switching aircraft, publishing drafts 
     const stale = await send(pc, remove);
     assert.equal(stale.ok, false);
     assert(stale.error);
+    assert.equal(stale.needsReload, true, 'the editor cannot keep writing against this revision');
+    const invalid = await send(pc, { ...save, revision: saved.revision, edit: {
+      type: 'update', preset: { ...preset, steps: [{ command: light.id, value: 110 }] },
+    } });
+    assert.equal(invalid.ok, false);
+    assert(!invalid.needsReload, 'an invalid target can be corrected without discarding the draft');
     assert.deepEqual((await send(pc)).presets, [preset]);
     assert.deepEqual((await send(pc, { ...remove, revision: saved.revision })).presets, []);
     assert.deepEqual(buildProfileToken(loader), active);

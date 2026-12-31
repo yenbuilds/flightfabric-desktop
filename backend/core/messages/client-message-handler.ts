@@ -724,8 +724,11 @@ async function handleClientMessage(ws, msg, context: ClientMessageContext) {
           : readPresetStudio(APP_DATA_DIR, profileKey);
         response = { ...reply, ok: true, revision, presets, aliases, incompletePhrases, catalogue: buildPresetDesignCatalogue(profile) };
       } catch (error) {
-        response = { ...reply, ok: false, error: error instanceof PresetStudioError ? error.message
-          : save ? 'Could not verify the save. Reload the aircraft before trying again.' : 'Could not open the aircraft presets.' };
+        // An unexpected failure building the reply can follow a completed write.
+        const known = error instanceof PresetStudioError;
+        response = { ...reply, ok: false, ...(save && (!known || error.needsReload) ? { needsReload: true } : {}),
+          error: known ? error.message
+            : save ? 'Could not verify the save. Reload the aircraft before trying again.' : 'Could not open the aircraft presets.' };
       }
       ws.send(JSON.stringify(response));
       return;

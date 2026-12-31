@@ -154,14 +154,16 @@ test('app-owned lockfiles match the root package version', () => {
 });
 
 test('app-owned dependency locks retain the security patch floors', () => {
+  const wsFloor = '8.23.4';
+  const tarFloor = '8.2.1';
   const patchFloors = [
     ['package-lock.json', 'node_modules/brace-expansion', '5.0.8'],
     ['package-lock.json', 'node_modules/fast-uri', '3.1.5'],
     ['package-lock.json', 'node_modules/cross-spawn', '7.1.1'],
-    ['package-lock.json', 'node_modules/ws', '8.23.0'],
+    ['package-lock.json', 'node_modules/ws', wsFloor],
     ['package-lock.json', 'node_modules/postcss', '8.5.18'],
     ['backend/package-lock.json', 'node_modules/fast-uri', '3.1.5'],
-    ['backend/package-lock.json', 'node_modules/ws', '8.23.0'],
+    ['backend/package-lock.json', 'node_modules/ws', wsFloor],
     ['frontend/package-lock.json', 'node_modules/postcss', '8.5.18'],
     ['frontend/package-lock.json', 'node_modules/vite', '6.4.5'],
     ['electron/package-lock.json', 'node_modules/@electron/asar', '4.3.1'],
@@ -169,7 +171,7 @@ test('app-owned dependency locks retain the security patch floors', () => {
     ['electron/package-lock.json', 'node_modules/electron-builder', '26.15.0'],
     ['electron/package-lock.json', 'node_modules/brace-expansion', '5.0.8'],
     ['electron/package-lock.json', 'node_modules/cross-spawn', '7.1.1'],
-    ['electron/package-lock.json', 'node_modules/tar', '8.0.2'],
+    ['electron/package-lock.json', 'node_modules/tar', tarFloor],
     ['electron/package-lock.json', 'node_modules/postcss', '8.5.18'],
   ];
 
@@ -189,8 +191,12 @@ test('app-owned dependency locks retain the security patch floors', () => {
   // Include nested copies, not just hoisted locks. semver has a patched release per major line.
   const semverFloors = { 5: '5.7.3', 6: '6.3.2', 7: '7.8.6' };
   const minimumVersions = new Map([
-    ['minimatch', '11.0.8'],
-    ['glob', '14.0.6'],
+    ['ws', wsFloor],
+    ['tar', tarFloor],
+    ['minimatch', '11.0.25'],
+    ['@isaacs/nonrecursive-glob-match', '1.1.11'],
+    ['glob', '15.0.14'],
+    ['js-yaml', '4.3.3'],
     ['http-cache-semantics', '4.3.0'],
     ['plist', '5.0.1'],
   ]);

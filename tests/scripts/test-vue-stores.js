@@ -1191,9 +1191,23 @@ async function main() {
     assert.equal(studio.phraseOverrides.size, 0);
     assert(studio.save());
     assert.deepEqual(sent[1].edit.preset.steps.map(s => s.value), [false, 'up', 42]);
-    studio.receive({ ...sent[1], ok:false, error:'The aircraft file changed. Reload before editing again.' });
+    studio.receive({ ...sent[1], ok:false, error:'The aircraft file changed. Reload before editing again.', needsReload:true });
     assert(!studio.busy && studio.draft && studio.error);
+    assert(studio.needsReload && !studio.save(), 'a file conflict blocks another stale submission');
     assert.equal(sent.length, 2);
+    assert(studio.checkDraft());
+    studio.receive({ ...sent[1], ok:true, revision:'late', presets:[], aliases:{}, catalogue:{ commands:[] } });
+    assert(studio.busy && studio.needsReload, 'a retired save cannot complete the check');
+    studio.receive({ ...sent[2], ok:true, revision:'changed', presets:[], aliases:{}, catalogue:{ commands:[] } });
+    assert.equal(studio.draft.label, 'Taxi configuration');
+    assert(studio.needsReload && !studio.save());
+    assert(studio.checkDraft());
+    studio.receive({ ...sent[3], ...studio.snapshot, requestId:sent[3].requestId });
+    assert(!studio.needsReload && studio.save(), 'restoring the original file permits an explicit save');
+    studio.receive({ ...sent[4], ok:false, error:'Check the target.' });
+    assert(!studio.needsReload && studio.draft, 'a validation error leaves the draft editable');
+    assert.deepEqual(sent.map(m => m.type), ['requestPresetStudio', 'savePresetStudio',
+      'requestPresetStudio', 'requestPresetStudio', 'savePresetStudio']);
   });
 
   await test('Preset Studio distinguishes a numbered scene from a spoken brightness setting', () => {
@@ -1898,14 +1912,21 @@ async function main() {
     });
     const token = { profileKey: 'bundled/msfs/fbw-a32nx', profileRevision: 7 };
     const preset = { id: 'user.preset.nightCockpit', label: 'Night cockpit', group: 'presets', kind: 'preset', input: { kind: 'none' } };
-    const personalAliases = { 'going dark': { command: preset.id, priority: 2 } };
-    const commands = [{ id: 'configuration.lights.takeoff', label: 'Takeoff lights', kind: 'preset', input: { kind: 'none' } }];
+    // The A32NX guide's personal preset predates the identically named default.
+    const personalAliases = { 'going dark': { command: preset.id, priority: 2 }, 'night cockpit': { command: preset.id, priority: 2 } };
+    const commands = [{ id: 'configuration.cockpit.night', label: 'Night cockpit', group: 'presets', kind: 'preset',
+      input: { kind: 'none' }, speech: { patterns: ['night cockpit', 'night cockpit lighting'] } }];
     controller.setActiveProfileToken({ _profileKey: token.profileKey, profileRevision: token.profileRevision });
     controller.applyControlCapabilities({ aircraftCommands: { ...token, commands, localCommands: [preset], personalAliases } });
     assert.deepEqual(Object.keys(controls.aircraftCommandCatalogue.commands), [commands[0].id, preset.id]);
     const personal = controls.getAircraftCommand(preset.id);
     assert.deepEqual(controls.findAircraftCommands('going dark'), [personal]);
-    assert.deepEqual(controls.findAircraftCommands('night cockpit'), [personal]);
+    const original = controls.getAircraftCommand(commands[0].id);
+    assert.equal(interpretAircraftVoiceCommand('night cockpit', controls.aircraftCommandCatalogue).commandId, personal.id);
+    assert.deepEqual(controls.findAircraftCommands('night cockpit').map(c => c.id), [personal.id, original.id],
+      'a personal phrase comes first while the original remains searchable by label');
+    assert.deepEqual(controls.findAircraftCommands('night cockpit lighting'), [original]);
+    assert.equal(controls.commandVoiceExample(original), 'night cockpit lighting');
     assert.equal(controls.commandVoiceExample(personal), 'going dark');
     assert.equal(panels.layoutCommands[preset.id], personal);
     const match = interpretAircraftVoiceCommand('going dark', controls.aircraftCommandCatalogue);

@@ -5,6 +5,16 @@ SAPI Microsoft David Desktop at rate 0, 16 kHz mono PCM16. The X-Plane desktop
 push-to-talk regression uses it to distinguish the ToLiss FCU push from a numeric
 heading change on either 737.
 
+## Takeoff light presets — 31 December 2026
+
+The short-command suite now has **98 WAV files / 391 inputs**. Four new Windows
+SAPI recordings use the same rate 0, 48 kHz mono PCM16 settings and four leading
+offsets as the earlier tests. Zira reads both takeoff presets and “do not set
+takeoff lights”. David reads the deliberately similar “set take a flight”.
+The latter two must yield no command. The original vocabulary missed three of
+Zira's four “set takeoff lights” inputs. Both presets must select the right
+configuration on every replay. See the [catalogue comparison](../../../docs/VOICE-RECOGNITION-REVIEW-2026-09-23.md#takeoff-light-presets--31-december-2026).
+
 ## Engage word hint — 5 November 2026
 
 The production vocabulary adds `ENGAGE :1.5`, preserving all existing hints and

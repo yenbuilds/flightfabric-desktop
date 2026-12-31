@@ -863,5 +863,35 @@
     "spoken": "do not engage v nav",
     "aircraft": "pmdg-737",
     "expected": null
+  },
+  {
+    "file": "set-takeoff-lights-zira.wav",
+    "spoken": "set takeoff lights",
+    "aircraft": "pmdg-737",
+    "expected": {
+      "commandId": "configuration.lights.takeoff",
+      "input": {}
+    }
+  },
+  {
+    "file": "set-after-takeoff-lights-zira.wav",
+    "spoken": "set after takeoff lights",
+    "aircraft": "pmdg-737",
+    "expected": {
+      "commandId": "configuration.lights.afterTakeoff",
+      "input": {}
+    }
+  },
+  {
+    "file": "takeoff-near-miss-david.wav",
+    "spoken": "set take a flight",
+    "aircraft": "pmdg-737",
+    "expected": null
+  },
+  {
+    "file": "takeoff-negated-zira.wav",
+    "spoken": "do not set takeoff lights",
+    "aircraft": "pmdg-737",
+    "expected": null
   }
 ]

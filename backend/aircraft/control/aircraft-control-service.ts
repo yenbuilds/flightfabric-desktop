@@ -1,5 +1,7 @@
 'use strict';
 
+import { setTimeout as wait } from 'node:timers/promises';
+import type { AircraftIntegrationAction, AircraftIntegrationDefinition } from '../integration-engine/integration-types';
 import { encodeFrequencyBcd16Mhz, normalizeComFrequencyMhz, normalizeNavFrequencyMhz } from '../../utils/radio-frequency';
 
 const profileLoader = require('../profiles/aircraft-profile-loader.js') as {
@@ -41,26 +43,6 @@ type ProviderControlCapabilities = {
   mobiflight?: unknown;
   simulator?: string | null;
 };
-type AircraftIntegrationAction = Readonly<{
-  id: string;
-  guard: Readonly<{ groupId: string }>;
-  input?: Readonly<{ max: number; min: number; step: number; type: 'number' }>;
-  routes?: readonly Readonly<{ transport?: string }>[];
-  verification: 'untested' | 'partial' | 'verified';
-}>;
-type AircraftIntegrationDefinition = Readonly<{
-  msfsRadioBanks?: Readonly<{ nav: boolean }>;
-  actions: Readonly<Record<string, AircraftIntegrationAction>>;
-  aircraft: Readonly<{
-    family: string;
-    vendor: string;
-  }>;
-  fields: Readonly<Record<string, Readonly<{ id: string }>>>;
-  id: string;
-  presentation: Readonly<{
-    templateId: string;
-  }>;
-}>;
 type AircraftIntegrationRegistry = {
   resolveAction: (context: {
     actionId?: unknown;
@@ -1936,9 +1918,28 @@ async function executeAircraftCommandSteps(
   }
 
   const completedSteps: GenericRecord[] = [];
+  const presetActions = translated.personalPreset ? resolveDeclaredAircraftIntegration(profile)?.actions : undefined;
+  const lastGroupWrite = new Map<string, number>();
   let lastExecutionResult: GenericRecord | null = null;
   for (let index = 0; index < preflightSteps.length; index += 1) {
     const step = preflightSteps[index];
+    // A quick confirmation can leave the next selector in the same group
+    // inside its cooldown. Pace only this preset's own writes. The provider
+    // still enforces the guard and a refused command is never replayed.
+    const action = step.resolved.action.type === 'aircraft-integration'
+      ? presetActions?.[step.resolved.request.actionId] : undefined;
+    const previous = action && lastGroupWrite.get(action.guard.groupId);
+    if (action && previous !== undefined) {
+      const cooldown = action.routes.reduce((ms, route) =>
+        'holdMs' in route && route.holdMs ? Math.max(ms, route.holdMs) : ms, action.guard.cooldownMs);
+      const remaining = cooldown - Math.max(0, Date.now() - previous);
+      if (remaining > 0) {
+        const signal = executionOptions.liveControlSignal;
+        try { await wait(remaining, undefined, { signal }); }
+        catch (error) { if (!signal?.aborted) throw error; }
+        // The normal per-write checks below report an interrupted session.
+      }
+    }
     const result = options.canExecute && !options.canExecute()
       ? { ok: false, code: 'auth_required', error: 'The requesting panel is no longer connected.' }
       : await executeAircraftControl(provider, step.resolved.request, {
@@ -1989,6 +1990,7 @@ async function executeAircraftCommandSteps(
       };
     }
     completedSteps.push(stepResult);
+    if (action && !result.noOp) lastGroupWrite.set(action.guard.groupId, Date.now());
     lastExecutionResult = result;
     // A step that asked for settling time gets it only once it has confirmed
     // and only when another step follows; a skipped no-op still counts as

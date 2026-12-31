@@ -20,7 +20,7 @@ const aircraftLocked = computed(() => studio.saving || !!studio.draft);
 const query = ref(''), system = ref(''), preview = ref(false), deleting = ref('');
 const nameInput = ref(null), searchInput = ref(null), editButton = ref(null), newButton = ref(null);
 const cancelDelete = ref(null), deleteButton = ref(null), previewButton = ref(null), sequence = ref(null);
-const checkButton = ref(null), commandList = ref(null), discardDialog = ref(null);
+const checkButton = ref(null), reloadButton = ref(null), commandList = ref(null), discardDialog = ref(null);
 const editing = computed(() => studio.draft && !preview.value);
 const emptyDraft = computed(() => editing.value && !studio.draft.label && !studio.draft.phrases && !studio.draft.steps.length);
 const current = computed(() => studio.draft ? studio.validation.preset : studio.selected);
@@ -91,13 +91,17 @@ function remove() {
   if (studio.remove(deleting.value)) deleting.value = '';
 }
 watch(() => studio.saving, (saving, previous) => {
-  if (previous && !saving && !studio.draft) focus(studio.selected ? editButton : newButton);
+  if (previous && !saving && !studio.draft && document.activeElement === document.body) {
+    if (studio.needsReload) focus(reloadButton);
+    else focus(studio.selected && !studio.selected.isDefault ? editButton : newButton);
+  }
 });
 watch(() => studio.busy, busy => {
   // A restored editor and its retry button are disabled or absent during
   // the read. Restore focus only if the user hasn't moved elsewhere.
   if (!busy && studio.draft && document.activeElement === document.body) {
-    focus(studio.needsReload ? checkButton : nameInput);
+    if (studio.needsReload) focus(checkButton);
+    else focus(preview.value ? previewButton : nameInput);
   }
 });
 function changeStep(index, delta) {
@@ -123,7 +127,7 @@ function changeStep(index, delta) {
           </button>
           <h3>{{ studio.draft.mode === 'update' ? 'Edit preset' : 'New preset' }}</h3>
         </div>
-        <button v-else-if="studio.canEdit && studio.profileKey" type="button" class="reload" title="Reload presets from the aircraft file"
+        <button v-else-if="studio.canEdit && studio.profileKey" ref="reloadButton" type="button" class="reload" title="Reload presets from the aircraft file"
           :disabled="studio.busy || !!deleting" @click="studio.load(studio.profileKey)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
           Reload
@@ -157,7 +161,7 @@ function changeStep(index, delta) {
         <button v-if="studio.draft && studio.needsReload" ref="checkButton" type="button" class="ff-button-secondary"
           data-check-draft @click="studio.checkDraft()">Check file again</button>
         <button v-if="studio.draft" type="button" class="ff-button-secondary" data-discard-draft
-          @click="studio.cancel(); studio.load(studio.profileKey)">Discard draft and reload</button>
+          @click="studio.cancel(); choose(studio.profileKey)">Discard draft and reload</button>
       </div>
       <p v-else-if="studio.busy" role="status">{{ studio.saving ? 'Saving…' : studio.draft ? 'Checking the aircraft file…' : 'Loading presets…' }}</p>
       <p v-else-if="studio.saved" class="saved" role="status">

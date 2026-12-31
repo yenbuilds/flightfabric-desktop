@@ -49,10 +49,15 @@ const validateEdit = createDocumentValidator<Edit>({
 const compiler = personalAircraftCompiler(loadUserAircraftBase);
 // Incomplete settings are reserved across aircraft, including commands absent in this editor's catalogue.
 const incompletePhrases = Object.freeze([...compiler.incompletePhrases]);
-const conflict = 'The aircraft file changed. Reload before editing again.';
 
 /** Only these messages are suitable for forwarding to the desktop editor. */
-export class PresetStudioError extends Error {}
+export class PresetStudioError extends Error {
+  constructor(message: string, readonly needsReload = false) { super(message); }
+}
+
+function fileConflict() {
+  return new PresetStudioError('The aircraft file changed. Reload before editing again.', true);
+}
 
 function checked<T>(context: string, operation: () => T): T {
   try { return operation(); }
@@ -70,7 +75,7 @@ function snapshot(key: string, file: string, source: string | undefined,
   // Unlike startup, refuse a partial compilation. Saving must never discard
   // a disabled alias or silently change a broken sequence in the same file.
   const plane = compileAircraft(data, compiler);
-  if (plane.key !== key) throw new PresetStudioError(conflict);
+  if (plane.key !== key) throw fileConflict();
   const phrases = Object.keys(data.aliases ?? {});
   const presets: StudioPreset[] = [];
   for (const [id, steps] of plane.configuration.presets ?? []) {
@@ -215,7 +220,7 @@ export function readPresetStudio(root: string, profileKey: string) {
 export function savePresetStudio(root: string, profileKey: string, revision: string, edit: unknown) {
   if (!validateEdit(edit)) throw new PresetStudioError('Check the preset ID, label, steps and phrases.');
   const opened = openAircraft(root, profileKey);
-  if (opened.state.revision !== revision) throw new PresetStudioError(conflict);
+  if (opened.state.revision !== revision) throw fileConflict();
   const { file, source, yaml, targetPath } = opened;
   return checked('Cannot save the aircraft file.', () => {
     applyEdit(opened, edit, profileKey);
@@ -227,7 +232,7 @@ export function savePresetStudio(root: string, profileKey: string, revision: str
     const next = snapshot(profileKey, file, data, validateAircraftDocument(result));
     // Keep the final file check and the guarded atomic replacement in one
     // synchronous operation, including changes made outside FlightFabric.
-    if (openAircraft(root, profileKey).state.revision !== revision) throw new PresetStudioError(conflict);
+    if (openAircraft(root, profileKey).state.revision !== revision) throw fileConflict();
     safeReplaceTextFileSync({ rootDir: root, targetPath, allowedBasenames: [file], operation: 'presetStudio', data });
     return next;
   });

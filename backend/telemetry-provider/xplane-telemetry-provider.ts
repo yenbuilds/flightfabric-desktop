@@ -197,6 +197,27 @@ class XPlaneHttpError extends Error {
 
 type JsonRequest = { method?: 'GET' | 'POST' | 'PATCH'; body?: object; signal?: AbortSignal };
 
+// The flight and aircraft signals can live for hours. Detach each control's
+// cancellation hooks when it settles instead of accumulating AbortSignal.any
+// registrations on those sessions for every attempt.
+function controlRequestSignal(...sources: AbortSignal[]) {
+  const controller = new AbortController();
+  const cancel = (event: Event) => controller.abort((event.target as AbortSignal).reason);
+  for (const source of sources) {
+    if (source.aborted) {
+      controller.abort(source.reason);
+      break;
+    }
+    source.addEventListener('abort', cancel, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    release() {
+      for (const source of sources) source.removeEventListener('abort', cancel);
+    },
+  };
+}
+
 function requestJson(urlString: string, options: JsonRequest = {}): Promise<AnyRecord> {
   return new Promise<AnyRecord>((resolve, reject) => {
     const url = new URL(urlString);
@@ -913,7 +934,6 @@ class XPlaneTelemetryProvider {
 
     const session = this.controlSession.signal;
     const liveSession = this.getLiveControlSignal();
-    const signal = AbortSignal.any([session, liveSession]);
     const blocked = (): ControlBlock | null => {
       if (!this._connected || !this._available || this._stopped) return { code: 'provider_disconnected', error: 'X-Plane is disconnected.' };
       if (session.aborted || !this.activeIntegrationConfig(profileKey, options.profileRevision)) {
@@ -929,6 +949,7 @@ class XPlaneTelemetryProvider {
     const initial = blocked();
     if (initial) return { ok: false, ...initial, backendSource };
     const fields = new Map((config.confirmationFields || []).map(field => [field.id, field]));
+    const { signal, release } = controlRequestSignal(session, liveSession);
     // X-Plane refuses a request before applying it when its incoming traffic policy denies access.
     const isDenied = (error: unknown) => error instanceof XPlaneHttpError && error.status === 403;
     const denied = (name: string) => new XPlaneRouteUnavailable('provider_error', name, 'X-Plane denied access to this control.');
@@ -942,6 +963,9 @@ class XPlaneTelemetryProvider {
       }
     };
     const send = async (name: string, url: string, init: Parameters<typeof requestJson>[1]) => {
+      // The initiating panel can disconnect or lose access during ID lookup.
+      // No write has started, so the route can release its cooldown.
+      if (blocked()) throw new XPlaneRouteUnavailable('provider_error', name);
       try {
         await requestJson(url, init);
       } catch (error) {
@@ -989,7 +1013,7 @@ class XPlaneTelemetryProvider {
           await send(dataref, `${this._restBaseUrl}/datarefs/${id}/value${indexQuery}`, { method: 'PATCH', body: { data }, signal });
         },
       },
-    });
+    }).finally(release);
     return { ...result, backendSource, integrationId: adapterId, actionId: integrationAction.id,
       routeId: route.id, transportMode: route.transport };
   }
@@ -1003,11 +1027,7 @@ class XPlaneTelemetryProvider {
       return { ok: false, code: 'unsupported_action_type', error: 'This action has no X-Plane command or dataref mapping.' };
     }
     const session = this.controlSession.signal;
-    const signal = AbortSignal.any([session, AbortSignal.timeout(HTTP_TIMEOUT_MS)]);
     const liveSession = this.getLiveControlSignal();
-    // A pause retires lookups and observations. An already sent write can
-    // still return its acknowledgement within the original request deadline.
-    const readSignal = AbortSignal.any([signal, liveSession]);
     const blocked = (): ControlBlock | null => {
       if (!this._connected || !this._available || this._stopped) return { code: 'provider_disconnected', error: 'X-Plane is disconnected.' };
       if (!options.profileKey || options.profileRevision == null) return { code: 'profile_token_required', error: 'The current aircraft profile token is required.' };
@@ -1035,6 +1055,10 @@ class XPlaneTelemetryProvider {
     let id = cache.get(name);
     let executionStarted = false;
     let valueUrl = '';
+    // A pause retires lookups and observations. An already sent write can
+    // still return its acknowledgement within the original request deadline.
+    const { signal, release } = controlRequestSignal(session, AbortSignal.timeout(HTTP_TIMEOUT_MS));
+    const { signal: readSignal, release: releaseRead } = controlRequestSignal(signal, liveSession);
     try {
       // Only a cached ID explicitly rejected by the write endpoint may be retried.
       for (;;) {
@@ -1107,6 +1131,9 @@ class XPlaneTelemetryProvider {
       }
       return { ok: false, code: 'provider_error', executionStarted, error: signal.aborted
         ? 'The X-Plane control request timed out.' : 'X-Plane could not complete the control request.' };
+    } finally {
+      releaseRead();
+      release();
     }
   }
 

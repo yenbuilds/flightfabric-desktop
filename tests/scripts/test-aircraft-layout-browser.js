@@ -115,6 +115,7 @@ async function checkMountedNumericDrafts({ evaluate }) {
 }
 
 async function browser() {
+  const layoutStartedAt = performance.now();
   const { app, BrowserWindow } = require('electron');
   app.setPath('userData', path.join(OUTPUT, `user-data-${process.pid}`));
   app.disableHardwareAcceleration();
@@ -3077,7 +3078,7 @@ async function browser() {
       }
       win.setContentSize(1440, 960);
       assert.deepEqual(errors, [], 'no custom panel browser errors');
-      console.log('Custom panels passed on desktop and simulated phones and tablets in both orientations.');
+      console.log(`[aircraft layout ${((performance.now() - layoutStartedAt) / 1000).toFixed(1)}s] Custom panels passed on desktop and simulated phones and tablets in both orientations.`);
       if (process.env.FF_CUSTOM_PANELS_ONLY !== '1') await checkNavigation();
     }
     async function checkPanelNavigation({ allFamilies, capture, click, state, setInput, swipe }) {
@@ -4608,9 +4609,10 @@ async function main() {
     const env = { ...process.env, FF_AIRCRAFT_LAYOUT_TEST_URL: `http://127.0.0.1:${server.httpServer.address().port}/aircraft-layout-test` };
     delete env.ELECTRON_RUN_AS_NODE;
     const child = require('node:child_process').spawn(require('../../electron/node_modules/electron'), [__filename], { env, cwd: ROOT, windowsHide: true, stdio: 'inherit' });
-    // The aircraft pages take about 200 s. The 11 starter panels add over
-    // 200 native rotation cycles (~250 s). Individual render waits stay bounded.
-    const timeoutMs = 550000;
+    // Full runs took up to 548 s locally. Hosted Windows reached the old 550 s
+    // limit after the panel rotations, before navigation and discovery finished.
+    // Keep the individual render waits and all rotation checks unchanged.
+    const timeoutMs = 12 * 60 * 1000;
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; child.kill(); }, timeoutMs);
     const code = await new Promise((resolve, reject) => { child.on('error', reject); child.on('exit', resolve); });

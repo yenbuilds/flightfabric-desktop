@@ -235,7 +235,9 @@ Review the steps before use. An invalid preset is disabled and reported
 with the other custom file issues. FlightFabric checks all actions before
 starting. If a later action fails, earlier changes stay in place. Progress
 counts individual aircraft actions, so one step such as landing lights
-can count as two. Check any unconfirmed changes before repeating a preset.
+can count as two. Check the cockpit before trying again. A retry starts
+from the first step. FlightFabric can skip targets it confirms are already
+set, but a button press or an increment can run again.
 
 ### Change a switch on an existing MSFS aircraft
 
