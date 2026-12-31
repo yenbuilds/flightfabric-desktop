@@ -1,6 +1,6 @@
 {
-  "version": "0.16.0",
-  "downloadUrl": "https://github.com/yenbuilds/flight-fabric/releases/download/v0.16.0/FlightFabric.Setup.0.16.0.exe",
-  "message": "Public alpha · Share panels across supported aircraft variants, add up to 64 controls per panel and preview voice commands in Settings without sending them to the aircraft.",
+  "version": "0.17.0",
+  "downloadUrl": "https://github.com/yenbuilds/flight-fabric/releases/download/v0.17.0/FlightFabric.Setup.0.17.0.exe",
+  "message": "Public alpha · Build cockpit sequences in Preset Studio, add them to your panels and run them with a personal voice phrase.",
   "urgent": false
 }

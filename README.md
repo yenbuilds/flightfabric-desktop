@@ -10,7 +10,7 @@
     &nbsp;&middot;&nbsp;
     <a href="RELEASE_NOTES.md">What's new</a>
   </p>
-  <p><strong><span data-release-channel>Public alpha</span></strong> · v<span data-release-version>0.16.0</span> · Windows 64-bit · Free</p>
+  <p><strong><span data-release-channel>Public alpha</span></strong> · v<span data-release-version>0.17.0</span> · Windows 64-bit · Free</p>
   <p data-release-note>Still in development. Expect bugs and incomplete aircraft support.</p>
 </div>
 
@@ -80,7 +80,7 @@ FlightFabric.
 
 To check your download, compare its SHA-256 checksum with the value GitHub
 shows beside the installer on the
-<a data-release-notes href="https://github.com/yenbuilds/flight-fabric/releases/tag/v0.16.0">release page</a>.
+<a data-release-notes href="https://github.com/yenbuilds/flight-fabric/releases/tag/v0.17.0">release page</a>.
 You don't need to do this to install the app.
 
 </details>
