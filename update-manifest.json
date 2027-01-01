@@ -1,6 +1,6 @@
 {
-  "version": "0.17.0",
-  "downloadUrl": "https://github.com/yenbuilds/flight-fabric/releases/download/v0.17.0/FlightFabric.Setup.0.17.0.exe",
-  "message": "Public alpha · Build cockpit sequences in Preset Studio, add them to your panels and run them with a personal voice phrase.",
+  "version": "0.17.1",
+  "downloadUrl": "https://github.com/yenbuilds/flight-fabric/releases/download/v0.17.1/FlightFabric.Setup.0.17.1.exe",
+  "message": "Public alpha · FlightFabric uses less processing time to check which aircraft controls are available in MSFS 2024 and X-Plane 12.",
   "urgent": false
 }
