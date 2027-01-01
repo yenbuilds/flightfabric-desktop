@@ -1627,8 +1627,10 @@ export function buildPanelDesignCatalogue(profile: GenericRecord) {
   return { configurationId, commands: [...filterPanelVoiceHints(commands, personalAliases), ...personal] };
 }
 
-function buildAircraftControlCapabilities(profile: unknown, options: ResolveOptions = {}): GenericRecord {
-  const aircraftSpecific: GenericRecord = {};
+// Live state needs current action and dependency availability on every tick.
+// Only profile and provider updates need the full command catalogue.
+function buildAircraftSpecificCapabilities(profile: unknown, options: ResolveOptions = {}) {
+  const aircraftSpecific: Record<string, boolean> = {};
   const actions = getAircraftSpecificActionMap(profile);
   for (const [actionId, action] of Object.entries(actions || {})) {
     if (!isSafeTokenString(
@@ -1647,13 +1649,18 @@ function buildAircraftControlCapabilities(profile: unknown, options: ResolveOpti
     }).ok === true;
   }
 
+  return { actions: aircraftSpecific, dependencies: buildAircraftSpecificDependencies(profile, options) };
+}
+
+function buildAircraftControlCapabilities(profile: unknown, options: ResolveOptions = {}): GenericRecord {
+  const { actions: aircraftSpecific, dependencies } = buildAircraftSpecificCapabilities(profile, options);
   return {
     surface: buildControlCapabilityGroup(UI_SURFACE_CAPABILITY_REQUESTS, profile, options),
     lights: buildControlCapabilityGroup(UI_LIGHT_CAPABILITY_REQUESTS, profile, options),
     autopilot: buildControlCapabilityGroup(UI_AUTOPILOT_CAPABILITY_REQUESTS, profile, options),
     autopilotPulse: buildControlCapabilityGroup(UI_AUTOPILOT_PULSE_CAPABILITY_REQUESTS, profile, options),
     aircraftSpecific,
-    aircraftSpecificDependencies: buildAircraftSpecificDependencies(profile, options),
+    aircraftSpecificDependencies: dependencies,
     aircraftIntegration: buildAircraftIntegrationInventory(profile, aircraftSpecific),
     aircraftCommands: buildAircraftCommandCatalogue(profile, {
       profileRevision: resolveCurrentProfileRevision(options),
@@ -2126,6 +2133,7 @@ const aircraftControlServiceApi = {
   AUTOPILOT_SELECTOR_KEYS,
   GENERIC_MSFS_ACTIONS,
   buildAircraftControlCapabilities,
+  buildAircraftSpecificCapabilities,
   buildPanelDesignCatalogue,
   buildPresetDesignCatalogue,
   executeAircraftCommand,

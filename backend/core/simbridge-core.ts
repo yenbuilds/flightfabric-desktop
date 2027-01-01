@@ -947,13 +947,10 @@ async function runSimbridgeCore({
     onStateObserverError: (error) => {
       console.warn('[aircraft-specific-jsonl] State write failed (non-critical):', error?.message || String(error));
     },
-    getCapabilities: () => {
-      const capabilities = buildControlCapabilities(profileLoader.getActiveProfile());
-      return {
-        actions: capabilities?.aircraftSpecific || {},
-        dependencies: capabilities?.aircraftSpecificDependencies || {},
-      };
-    },
+    getCapabilities: () => aircraftControlService.buildAircraftSpecificCapabilities(
+      profileLoader.getActiveProfile(),
+      { capabilities: getProviderControlCapabilities() },
+    ),
   });
   const wsListeningPromise = waitForServerListening(wss, 'WebSocket');
 

@@ -2,13 +2,18 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveBackendRuntimeFile: runtime } = require('./backend-runtime-paths');
 const loader = require(runtime('aircraft/profiles/aircraft-profile-loader.js'));
-const { buildAircraftControlCapabilities, buildPanelDesignCatalogue, executeAircraftCommand, resolveAircraftCommand, resolveAircraftControl } = require(runtime('aircraft/control/aircraft-control-service.js'));
+const {
+  buildAircraftControlCapabilities, buildAircraftSpecificCapabilities, buildPanelDesignCatalogue,
+  executeAircraftCommand, resolveAircraftCommand, resolveAircraftControl,
+} = require(runtime('aircraft/control/aircraft-control-service.js'));
 
 const msfsCapabilities = {
   simulator: 'msfs',
   actionTypes: ['aircraft-integration', 'key-event', 'simvar', 'lvar', 'input-event'],
   integrationTransports: ['sdk', 'simconnect-sequence', 'lvar', 'mobiflight-calculator', 'input-event'],
 };
+const xp = { simulator: 'xplane', actionTypes: ['command', 'dataref', 'aircraft-integration'],
+  integrationTransports: ['xplane-command', 'xplane-dataref'] };
 const liveState = { simconnectConnected: true, inMenu: false };
 
 const gearVoiceProfiles = new Set([
@@ -48,11 +53,29 @@ test('default preset grids keep mapped controls offline without advertising unma
   }
 });
 
+test('live aircraft state follows transport loss and recovery without a profile change', () => {
+  for (const [key, connected] of [['bundled/msfs/fenix-a320', msfsCapabilities], ['bundled/xplane/zibo-737-800', xp]]) {
+    const profile = loader.loadProfile(key);
+    const offline = { simulator: connected.simulator, actionTypes: [], integrationTransports: [] };
+    const read = capabilities => {
+      const options = { capabilities, profileRevision: 7 };
+      const state = buildAircraftSpecificCapabilities(profile, options);
+      const full = buildAircraftControlCapabilities(profile, options);
+      assert.deepEqual(state, { actions: full.aircraftSpecific, dependencies: full.aircraftSpecificDependencies }, key);
+      return state;
+    };
+    const ready = read(connected);
+    assert.ok(Object.values(ready.actions).some(Boolean), key);
+    const lost = read(offline);
+    assert.equal(Object.values(lost.actions).some(Boolean), false, key);
+    if (connected === msfsCapabilities) assert.equal(lost.dependencies.mobiflightEventModule.connected, false);
+    assert.deepEqual(read(connected), ready, key);
+  }
+});
+
 test('Panel Studio and connected devices agree on complete radio pairs for each supported aircraft', async () => {
   const { defaultAircraftIntegrationRegistry: registry } = require(runtime('aircraft/integration-engine/index.js'));
   const { createDefaultSystemPanels, isGridCommand } = await import('../../frontend/src/aircraft/panels/panel-layout.js');
-  const xp = { simulator: 'xplane', actionTypes: ['command', 'dataref', 'aircraft-integration'],
-    integrationTransports: ['xplane-command', 'xplane-dataref'] };
   for (const [capabilities, names, pairs] of [
     [msfsCapabilities, ['pmdg-737', 'pmdg-777', 'fenix-a319', 'fenix-a320', 'fenix-a321',
       'inibuilds-a350-900', 'inibuilds-a350-1000'], ['com', 'nav']],
